@@ -6,7 +6,7 @@ What to install and do on the primary workstation to develop, check and run impr
 
 ## The machine
 
-- **The primary workstation** is the next workstation, Windows 11 x64, from its setup on (decision 24): improvedbroccoli is developed, checked and run there, its keys are made there, and the owner trades from it (Kenning's decisions 10, 25 and 29). Until then it's Kusanagi, where the repo was imported (`C:\Users\stebe\dev\improvedbroccoli`), as a development PC only. At the new PC's setup, note its hostname here.
+- **The primary workstation** is **tara**, Windows 11 Pro x64, from its setup on 2026-11-30 (decisions 24 and 26): improvedbroccoli is developed, checked and run there, its keys are made there, and the owner trades from it (Kenning's decisions 10, 25 and 29). The repo is at `C:\Users\stebe\dev\improvedbroccoli`. Kusanagi, where the repo was imported, stays a development PC only. fluffyfiesta isn't installed on tara.
 - **The screen** is at least 1920×1080 at 100% scaling (Kenning's decision 10). The page is laid out for it.
 - **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7).
 - **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
@@ -32,7 +32,13 @@ What to install and do on the primary workstation to develop, check and run impr
 - **A separate pnpm install,** and any global npm packages.
 
 **Notes on installing:**
-- **Node.js:** download the Node.js 24 Windows installer (`.msi`, x64) from nodejs.org. Then turn on Corepack once, in a new terminal:
+- **Node.js:** download the Node.js 24 Windows installer (`.msi`, x64) from nodejs.org, or install it with winget, naming the version (tara has 24.22.3, installed so on 2026-11-30; winget fetches nodejs.org's own installer and checks its hash):
+
+  ```
+  winget install OpenJS.NodeJS.24 --version 24.22.3 --exact
+  ```
+
+  Then turn on Corepack once, in a new terminal **run as administrator**: Node's folder is under `C:\Program Files`, and in an ordinary terminal `corepack enable` fails with `EPERM`.
 
   ```
   corepack enable
@@ -117,7 +123,7 @@ pnpm test
 ```
 
 - **`pnpm typecheck`** prints nothing past its command line when the code is clean.
-- **`pnpm test`** passes every test, against the simulated Kalshi. Run one file with `pnpm -s test <file>`, never `npx vitest`.
+- **`pnpm test`** passes every test, against the simulated Kalshi. Run one file with `pnpm -s test <file>`, never `npx vitest`. Claude Code runs tests from its Bash tool: on tara, `pnpm test` from its PowerShell tool once printed nothing and reported success for a run with a failing test (2026-11-30). On tara the whole suite takes about 51 s of the hook's one-minute budget, and a first, cold run took 61 s.
 - **The other checks** (`pnpm check:links`, `check:standalone`, `check:mutation`, `check:guarded`, and `check:budgets`, which reports Kenning's decision 23's test budgets) each end with a one-line summary of problems found. The pre-push hook runs them, with the typecheck and the tests, before every push, and CI runs them again after it (CI runs while the repo is public, the owner's temporary fix for GitHub billing, 2026-11-23; see [checkpoints.md](checkpoints.md)).
 - **`pnpm test:ui`** runs the page's Playwright tests against the fake core. The first time on a machine, fetch the browser with `pnpm exec playwright install chromium`.
 - **`pnpm start`** runs improvedbroccoli from the source, for development. It talks to Kalshi's production, so what it shows and does is real. Electron Forge draws its own screen, with the app's lines in an App tab; that screen is cleared when the app exits, taking the last lines with it. Its `q` key and Ctrl+C stop Forge rather than close improvedbroccoli cleanly, so end a run by closing improvedbroccoli's window.

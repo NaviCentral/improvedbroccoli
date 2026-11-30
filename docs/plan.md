@@ -69,9 +69,11 @@ What it proves: improvedbroccoli trades on its own keys, beside fluffyfiesta, wi
 above. Each step is its own commit or commits. A money-path step gets the review the table under "Testing and process" sets, and the
 owner approves each commit on a guarded path.
 
-1. **Records from 2026 only** (decision 7). The records backfill (`packages/core/src/ledger/backfill.ts`) reads every fill from the
+1. **Records from 2026 only** (decisions 7 and 25). The records backfill (`packages/core/src/ledger/backfill.ts`) reads every fill from the
    account's first, and the market records those fills name. It reads nothing from before 2026-01-01 instead, at the records' own year
-   boundary: the clock `records-year.ts` uses, checked first. The fill catch-up needs no change: with an empty ledger its first round
+   boundary: the clock `records-year.ts` uses, checked first (US Eastern: 2026-01-01T05:00:00Z). The hourly records reader
+   (`account-records.ts`) is bounded at the same start (decision 25): with an empty ledger it would read every settlement and credit since
+   the account opened, and its other four lists in full. The fill catch-up needs no change: with an empty ledger its first round
    starts at the local midnight of the day it runs (`fill-catchup.ts`), and a test holds that. This is the money path (the ledger):
    behaviour tests for the boundary, a fresh-eyes review at xhigh, mutation entries, and the owner's approval.
 2. **The recorders keep little** (decisions 18 and 21). A watched instrument's trades and book snapshots are kept for a rolling
@@ -79,7 +81,8 @@ owner approves each commit on a guarded path.
    storage, the recorders): unit tests, a batched review, and the owner's approval of each commit.
 3. **The workstation for the checks.** It's the PC that holds improvedbroccoli's keys and runs the production checks, set up by
    [workstation-setup.md](workstation-setup.md). The keys are bound to the PC that made them (Electron's `safeStorage`), so they're made
-   on it. *Decided (decision 24): the next workstation, Windows 11 x64, which becomes the primary workstation.*
+   on it. *Decided (decision 24): the next workstation, Windows 11 x64, which becomes the primary workstation. It is tara (decision 26),
+   set up on 2026-11-30.*
 4. **The run sheet,** in [cutover.md](cutover.md), as improvedbroccoli's own section, before fluffyfiesta's history. It holds:
    - real open markets from Kalshi's public data, each with a fallback;
    - each check's exact orders and its worst case;

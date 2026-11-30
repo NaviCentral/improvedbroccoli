@@ -274,3 +274,26 @@ the box exists" for the PC that holds improvedbroccoli's keys and runs the cut-o
       one Kalshi account (decision 5).
 
     Why: the owner, a. The keys are made once, where the owner will trade, and the production checks need Windows, which it runs.
+
+## The records' start reaches the hourly reader, and tara (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, on the two points put to them that day: "1a" (the guarded-paths test's time limit, a commit of its
+own) and "2a" (decision 25); and, asked whether this PC is the next workstation of decision 24: "Yes, tara is primary" (decision 26).
+
+25. **The hourly records reader starts at 2026-01-01 too,** in the cut-over's step 1 with the backfill. Decision 7's start covers every list
+    the core copies from Kalshi's history, not only the backfill's fills.
+    - **The start** is 2026-01-01 00:00 US Eastern, the clock the year's figures use, kept in one place (`ledger/records-start.ts`) for the
+      backfill and the reader.
+    - **The reader** (`ledger/account-records.ts`) asks for settlements and credits from no earlier than the start, and from the start when
+      nothing is kept. Deposits, withdrawals and the two transfer lists have no time filter at Kalshi (its docs, read 2026-11-30), so the
+      core keeps no item of any list that is timed before the start. How an item with no time is treated is in [ledger.md](ledger.md).
+    - **The fill catch-up** needs no bound of its own: with an empty ledger it starts at the local midnight of the day it first runs, and
+      its earliest held time counts only fills and order events.
+
+    Why: the owner, 2a. Without it, the first hourly round after the key setup on the cut-over day would copy every settlement, credit,
+    deposit, withdrawal and transfer since the account opened, which decision 7 rules out.
+26. **tara is the next workstation of decision 24,** and so the primary workstation: Windows 11 Pro x64, set up on 2026-11-30 by
+    [workstation-setup.md](workstation-setup.md). improvedbroccoli's keys are made on it and the cut-over's production checks run on it.
+    Kusanagi stays a development PC.
+
+    Why: the owner, "Yes, tara is primary".

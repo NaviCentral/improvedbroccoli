@@ -8,9 +8,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 - The import is in: fluffyfiesta's tree, renamed improvedbroccoli, its decision citations marked as fluffyfiesta's, and the clashes with
   fluffyfiesta on Kusanagi, the PC it was made on, fixed (decision 6).
 - **The cut-over is under way,** started by the owner on 2026-11-30 ([docs/plan.md](docs/plan.md), "The cut-over, in detail"). Next: its
-  step 1, the records from 2026 only. improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
-- **The primary workstation moves to the next workstation** (Windows 11 x64; decision 24). improvedbroccoli's keys are made there and
-  the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC until the move.
+  step 1, the records from 2026 only, which bounds the hourly records reader too (decision 25). improvedbroccoli has no keys yet, and no
+  order has reached Kalshi from it.
+- **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
+  there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
   under the perps safety rules; a local server on a Windows 11 x64 box, with thin clients on any OS; the chart-first window; parity.
   Event-contract work beyond what is carried is Later, with YES shown by default.
@@ -148,9 +149,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 
 ## Machine and repo
 
-- **The primary workstation is the next workstation** (Windows 11 x64; decision 24), from its setup on: development, the packaged checks
-  and every production check run there, improvedbroccoli's keys are made there, and the owner trades from there. Until then, Kusanagi
-  (the PC the import was made on) is a development PC, and nothing of improvedbroccoli's runs in production. Before writing in the repo, `git fetch` and check `git status -sb` against the remote.
+- **The primary workstation is tara** (Windows 11 x64; decisions 24 and 26), from its setup on 2026-11-30: development, the packaged
+  checks and every production check run there, improvedbroccoli's keys are made there, and the owner trades from there. Kusanagi (the PC
+  the import was made on) stays a development PC, and nothing of improvedbroccoli's runs in production on it. Before writing in the repo, `git fetch` and check `git status -sb` against the remote.
 - **Wherever fluffyfiesta runs on the same PC** (decision 6; it does on Kusanagi), improvedbroccoli keeps its own:
   - data and keys folder, `%APPDATA%\improvedbroccoli`;
   - environment-variable prefix, `IMPROVEDBROCCOLI_`;
