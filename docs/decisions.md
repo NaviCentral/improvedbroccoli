@@ -354,3 +354,32 @@ put to them for 9a and 13b: "14a, 15a, 17a"; and on the points the fresh-eyes re
 
     Why: the owner, 13b and 17a. At the cut-over the one-off key, the account's most powerful key, was left on Kalshi after the setup:
     a step left to memory can be missed.
+
+## The perps limits, the margin cash and how step 1 is settled (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, at the perps phase's start, on the three points put to them: "23a, 24a, 25b".
+
+30. **The perps limits** (fluffyfiesta's decision 10; decision 15), enforced by the perps gateway:
+    - **Markets:** `KXBTCPERP` and `KXETHPERP` only.
+    - **Each position:** at most $150 notional, and at most $10 lost if its stop fills, fees included.
+    - **At once:** one position open, and at most 2 resting perps orders.
+    - **The day:** no new entry after $20 lost in a day, fees and funding included.
+    - **The margin balance:** at most $100.
+
+    Why: the owner, 23a. Crypto perps trade around the clock without the equities' session bands and have the busiest books, and while
+    a gap's worst case is unverified (decision 32) these sizes keep it small.
+31. **Cash reaches the margin balance by hand,** moved by the owner on Kalshi's site, up to decision 30's $100. The app moves none.
+
+    Why: the owner, 24a. Kalshi's API transfer from event contracts to margin is "not yet available" (its margin guide, read 2026-11-30),
+    and moving it by hand keeps one more money lever out of the app.
+32. **Step 1's facts are settled by production checks in the app,** not by asking Kalshi's support (the owner's 25b). Order-placing
+    checks run only in the app (CLAUDE.md), so the margin client and a gateway holding decision 30's limits come first, and the checks
+    follow, each put to the owner with its exact orders and worst case:
+    - a read-only check: whether margin is on for the account, its perps tier and fees;
+    - a minimum-quantity check: how an API order opens an isolated position, and whether a margin order group's trigger leaves the
+      position's Kalshi-held stop.
+
+    Whether a gap can lose more than an isolated position's margin can't be shown by a check; it stays unverified unless Kalshi's docs
+    come to say.
+
+    Why: the owner, 25b, knowing the first orders then come before the worst case is known.

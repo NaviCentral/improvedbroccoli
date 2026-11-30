@@ -70,20 +70,18 @@ What it proves: improvedbroccoli opens, protects and closes a perps position on 
 money path's review (the table under "Testing and process"), and the owner approves each commit on a guarded path. The facts it rests on
 are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps and record are in [cutover.md](cutover.md).
 
-1. **The facts the safety rules rest on, settled first** (decision 15). Kalshi's docs (read 2026-11-30) leave these open:
-   - **How an API order opens an isolated position.** Isolated positions sit in each market's isolated subaccount (64 to 4095), but an
-     order's `subaccount` is documented for 0 to 63 only, and nothing on an order names the margin mode.
-   - **Whether a gap can lose more than an isolated position's margin.** The docs say nothing of an insurance fund, auto-deleveraging or
-     socialized loss.
-   - **Whether a margin order group's trigger, or a cancel, also removes a position's exit trigger.** The kill switch must leave the stops.
-   - **Whether margin is on for the account** (`GET /margin/enabled`; Kalshi rolls it out member by member), and the account's perps tier
-     and fees.
-   - **How cash reaches the margin balance:** the API's event-contract-to-margin transfer is "not yet available".
+1. **The owner's limits** (decision 30) and **the margin cash, moved by hand** (decision 31). *Decided 2026-11-30.*
+2. **The facts the safety rules rest on** (decision 15), open in Kalshi's docs (read 2026-11-30) and settled by production checks in the
+   app (decision 32), each as soon as the code below can make it:
+   - **whether margin is on for the account** (`GET /margin/enabled`; Kalshi rolls it out member by member), its perps tier and fees: a
+     read-only check, once step 3's signed reads exist;
+   - **how an API order opens an isolated position** (isolated positions sit in each market's subaccount, 64 to 4095, but an order's
+     `subaccount` is documented for 0 to 63 only), and **whether a margin order group's trigger also removes a position's exit trigger**:
+     a minimum-quantity check, once steps 3 to 5 can place and guard an order;
+   - **whether a gap can lose more than an isolated position's margin:** no check can show it, so it stays unverified unless Kalshi's
+     docs come to say.
 
-   They are settled by the docs where they speak, the owner's look at Kalshi's site, and, where needed, the owner's question to Kalshi's
-   support or a read-only production check. A fact that breaks a safety rule goes back to the owner before anything is built on it.
-2. **The owner's limits** (fluffyfiesta's decision 10; decision 15): the markets, each position's size and its loss to its stop, the
-   positions open at once, the day's loss, and the cash on the margin balance. Recorded in the decision log.
+   A fact that breaks a safety rule goes back to the owner before anything more is built on it.
 3. **Signed margin reads and the margin feed.**
    - Reads, signed with the read key: positions, balance, risk, orders, fills, order groups and exit triggers.
    - The margin WebSocket's private `fill`, `user_orders` and `order_group_updates`. It has no positions channel, so positions are read
@@ -98,7 +96,7 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
 
    The money key signs. Perps writes have their own rate-limit bucket.
 5. **The perps gateway:**
-   - the owner's limits;
+   - the owner's limits (decision 30);
    - isolated margin only;
    - **no entry without a Kalshi-held stop:** the entry and its stop are one intent, and the stop is set as soon as Kalshi allows it (on
      the position once it exists, or pending on its entry: settled in step 1);

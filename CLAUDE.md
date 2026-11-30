@@ -12,8 +12,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   switch leaving fluffyfiesta's order, and the chart round trip's Close (decision 27). Two fixes came before it closed: a `failed`
   transfer ends the move (decision 28), and the key setup deletes the one-off key itself (decision 29; its production check passed).
 - **The perps money path is under way,** started by the owner on 2026-11-30 ([docs/plan.md](docs/plan.md), "The perps money path, in
-  detail"). Next: step 1, the facts the safety rules rest on (how an API order opens an isolated position, whether a gap can lose more
-  than the margin, whether a group trigger leaves the stops), and step 2, the owner's limits.
+  detail"). The limits are decided (decision 30), and margin cash is moved by hand (decision 31). The facts the
+  safety rules rest on are settled by production checks in the app as the code can make them (decision 32). Next: step 3, signed margin
+  reads and the margin feed, then the read-only check.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
