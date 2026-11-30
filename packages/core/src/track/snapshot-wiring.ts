@@ -16,7 +16,7 @@ import type { EventWithMarkets } from '../kalshi/types';
 import { pastFailed, readEvent, readEventView, readSeries, type EventReadClient, type PastResults, type ReadDeps } from '../pricing/reads';
 import type { Resolutions } from '../pricing/resolutions';
 import type { FollowedSeriesStore } from './followed-series-store';
-import { eventClose, parseHorizonOverride } from './horizons';
+import { eventClose } from './horizons';
 import { buildSnapshot, notObservedSnapshot, type SuccessfulEventRead } from './snapshot-builder';
 import type { SnapshotFile, SnapshotStore } from './snapshot-file';
 import { keyText, parseTrackSnapshot, snapshotKey, toRow, type SnapshotKey } from './snapshot-format';
@@ -79,8 +79,6 @@ export interface SnapshotWiringParts {
   followed: FollowedMirror;
   /** The open events, and the series' past results from the event views' own store (`pastResultsFor`), so a series is read once a run. */
   eventLive: Pick<EventLive, 'openEvents' | 'onOpenEventsChange' | 'pastResultsFor'>;
-  /** The synthetic-only test switch. */
-  horizonsOverride?: number[] | null;
   log?: (message: string) => void;
   /** Timers, injectable so the service's own timing can be tested elsewhere; the real ones by default. */
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -105,23 +103,6 @@ function keyOfText(text: string): SnapshotKey {
     throw new TypeError('not a snapshot key');
   }
   return { eventTicker, horizonSec, closeTs, source };
-}
-
-/**
- * The command-line switch main gives the core's process for the test switch IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS (the desktop app's main must
- * hold the same text: the core imports nothing from the desktop app, so the two are kept equal by a test on each side).
- */
-export const SNAPSHOT_HORIZONS_SWITCH = '--improvedbroccoli-snapshot-horizons=';
-
-/**
- * The test switch's horizons from the core process's command line, in synthetic mode only: the real horizons are minutes
- * to days away, and the packaged check needs seconds. Outside synthetic mode, or when the value isn't a valid list
- * (`parseHorizonOverride`), it is ignored, so a stray switch can never change what a real run records.
- */
-export function horizonOverrideFromArgv(argv: readonly string[], synthetic: boolean): number[] | null {
-  if (!synthetic) return null;
-  const arg = argv.find((a) => a.startsWith(SNAPSHOT_HORIZONS_SWITCH));
-  return arg === undefined ? null : parseHorizonOverride(arg.slice(SNAPSHOT_HORIZONS_SWITCH.length));
 }
 
 /** What the service needs of the core, built from the core's parts. */
@@ -257,7 +238,6 @@ export function buildSnapshotDeps(parts: SnapshotWiringParts): SnapshotServiceDe
     onFollowedChange: (cb) => parts.followed.onChange(cb),
     openEvents: () => parts.eventLive.openEvents(),
     onOpenEventsChange: (cb) => parts.eventLive.onOpenEventsChange(cb),
-    horizonsOverride: parts.horizonsOverride ?? null,
     log,
 
     async listSeriesEvents(seriesTicker, signal) {

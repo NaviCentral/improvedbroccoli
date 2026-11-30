@@ -66,7 +66,6 @@ import { waitForFlush } from './quit-flush';
 import { createQuitGate } from './quit-gate';
 import { RestartPolicy } from './restart-policy';
 import { ShutdownCoordinator, type ShutdownReason } from './shutdown';
-import { snapshotHorizonsArgs } from './snapshot-horizons-switch';
 import { createKillSwitchTray, type KillSwitchTray } from './tray';
 import { TRAY_ICON_DATA_URL } from './tray-icon';
 import { isAllowedNavigation, isExternalLink, isTrustedMainEvent, resolveAppFile, type Origins } from './url-guard';
@@ -326,9 +325,9 @@ function run(): void {
     fork: () =>
       forkCore({
         // A packaged core gets the parent's environment with the variables that weaken or reroute TLS emptied (core-env.ts); a development run keeps process.env.
-        // Its only arguments are the snapshot horizons' test switch, against the simulated Kalshi only (snapshot-horizons-switch.ts).
+        // The core takes no arguments.
         spawn: () =>
-          utilityProcess.fork(path.join(__dirname, 'core.cjs'), snapshotHorizonsArgs(process.env, synthetic), coreForkOptions(app.isPackaged, process.env)) as unknown as ChildLike,
+          utilityProcess.fork(path.join(__dirname, 'core.cjs'), [], coreForkOptions(app.isPackaged, process.env)) as unknown as ChildLike,
         // `latched` and `groups` are main's latch and the order groups the latch file is known to hold (latch-holder.ts), worked out at every fork, so a restarted core never gets stale ones or ones main holds only in memory.
         init: {
           type: 'init',

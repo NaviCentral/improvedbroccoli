@@ -76,7 +76,7 @@
  * and before a shutdown, when the storage's writer has first reported ready and the event service exists (whichever comes last). It is given the pricing's reads and
  * the series listing through the REST client (looked up at each call, always at the background priority), the event service's resolutions and its open events, the
  * store's snapshot methods through the storage's api, a `SnapshotFile` in the environment's market-data folder (`marketDataDir`, the store's own, never the shared
- * folder), the followed series store, the test switch (`horizonOverrideFromArgv`, honoured only against the simulated Kalshi) and the core's log (fixed phrases and
+ * folder), the followed series store and the core's log (fixed phrases and
  * counts). A build that throws is one fixed line and is not tried again. It stops in the shutdown's synchronous step, ahead of the event service it listens to; the
  * storage's chain then flushes it and waits for its file's queue before the storage stops. The data channel's `track-record` is answered by the reader
  * (`track/track-record-reader.ts`), given to every channel while the storage exists: the store's `snapshotsForSeries` through the storage's api, and the outcomes
@@ -150,7 +150,7 @@ import { startStorage, type StorageHandle } from './storage-wiring';
 import { marketDataDir } from './storage/store';
 import { FollowedSeriesStore } from './track/followed-series-store';
 import { SnapshotFile } from './track/snapshot-file';
-import { horizonOverrideFromArgv, startSnapshotTracking, type SnapshotClient } from './track/snapshot-wiring';
+import { startSnapshotTracking, type SnapshotClient } from './track/snapshot-wiring';
 import { createTrackRecordReader } from './track/track-record-reader';
 import { createAccountKeys, type AccountKeys } from './trading-keys';
 import { balanceFigures, createAccountReads, type AccountReads } from './value/account-reads';
@@ -509,8 +509,6 @@ export interface CoreDeps {
    * first reported ready and the event service exists.
    */
   startSnapshotTracking?: typeof startSnapshotTracking;
-  /** The core process's command line, read once for the track record's test switch (tests give one). Default `process.argv`. Honoured only against the simulated Kalshi. */
-  argv?: readonly string[];
 }
 
 /** What `init` sets up: the folders are those of docs/stopping.md. */
@@ -2841,7 +2839,6 @@ export function startCore(deps: CoreDeps): void {
         file,
         followedStore,
         eventLive: events,
-        horizonsOverride: horizonOverrideFromArgv(deps.argv ?? process.argv, runSynthetic),
         // The service's own phrases are fixed ones too ("start failed" and so on); one that does not name its module gets it here.
         log: (line) => log(/^snapshots?[: ]/.test(line) ? line : `snapshots: ${line}`),
       });

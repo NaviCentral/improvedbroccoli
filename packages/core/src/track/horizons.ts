@@ -91,27 +91,3 @@ export function plannedHorizons(close: number, open: number | null, horizons: re
   }
   return planned;
 }
-
-/** The most horizons the test switch may name. */
-export const MAX_OVERRIDE_HORIZONS = 10;
-
-/**
- * Reads the test switch's horizons: comma-separated whole seconds above 0, at most 10 of them, spaces around each
- * allowed. Anything else, an empty or missing value included, gives null, so a typo never half-applies. The result is largest first
- * with repeats dropped, like a built-in set, so two entries can never ask for the same snapshot. Whether to honour it (synthetic
- * mode only) is the caller's decision, not this function's.
- */
-export function parseHorizonOverride(text: string | undefined): number[] | null {
-  if (text === undefined) return null;
-  const parts = text.split(',').map((p) => p.trim());
-  if (parts.length > MAX_OVERRIDE_HORIZONS) return null;
-  const seconds: number[] = [];
-  for (const part of parts) {
-    // Plain digits only, no sign, no exponent, no leading zero: "1e3", "+5" and "030" are mistakes, not horizons.
-    if (!/^[1-9][0-9]*$/.test(part)) return null;
-    const n = Number(part);
-    if (!Number.isSafeInteger(n)) return null;
-    seconds.push(n);
-  }
-  return [...new Set(seconds)].sort((a, b) => b - a);
-}

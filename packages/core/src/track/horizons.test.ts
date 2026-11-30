@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventClose, eventOpen, horizonsFor, parseHorizonOverride, plannedHorizons } from './horizons';
+import { eventClose, eventOpen, horizonsFor, plannedHorizons } from './horizons';
 
 describe('horizonsFor', () => {
   const LONGEST = [2_419_200, 604_800, 86_400, 3600, 300, 30];
@@ -103,29 +103,4 @@ describe('plannedHorizons', () => {
   it('does not plan a horizon that is not a number', () => {
     expect(plannedHorizons(CLOSE, null, [Number.NaN, 30]).map((p) => p.horizonSec)).toEqual([30]);
   });
-});
-
-describe('parseHorizonOverride', () => {
-  it('reads comma-separated whole seconds, largest first, spaces allowed', () => {
-    expect(parseHorizonOverride('20,10,5')).toEqual([20, 10, 5]);
-    expect(parseHorizonOverride(' 5 , 20,10 ')).toEqual([20, 10, 5]);
-    expect(parseHorizonOverride('7')).toEqual([7]);
-  });
-
-  it('drops a repeated horizon, so two entries never ask for the same snapshot', () => {
-    expect(parseHorizonOverride('10,10,5')).toEqual([10, 5]);
-  });
-
-  it('accepts ten horizons and refuses eleven', () => {
-    const ten = Array.from({ length: 10 }, (_, i) => i + 1);
-    expect(parseHorizonOverride(ten.join(','))).toEqual([...ten].reverse());
-    expect(parseHorizonOverride([...ten, 11].join(','))).toBeNull();
-  });
-
-  it.each([[undefined], [''], [' '], [','], ['10,'], [',10'], ['10,,5'], ['0'], ['-5'], ['+5'], ['1.5'], ['1e3'], ['010'], ['abc'], ['10,abc'], ['10;5'], ['9007199254740993']])(
-    '%j gives null',
-    (text) => {
-      expect(parseHorizonOverride(text)).toBeNull();
-    },
-  );
 });

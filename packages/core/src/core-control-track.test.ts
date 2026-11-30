@@ -275,7 +275,6 @@ function start(over: Partial<CoreDeps> = {}): void {
       throw new Error('no order client in these tests');
     },
     startupRetryDelayMs: () => 60_000,
-    argv: ['node', 'core.cjs'],
     ...over,
   });
 }
@@ -348,9 +347,8 @@ describe('the snapshot tracking in the core', () => {
     port.send({ type: 'event-subscribe', id: 2, eventTicker: EVENT, record: false });
     await until(() => o.eventLive.openEvents().includes(EVENT), 'the event to be open');
 
-    // The event service's resolutions, no test switch without one on the command line, and the core's log.
+    // The event service's resolutions and the core's log.
     expect(o.resolutions().valid).toBe(true);
-    expect(o.horizonsOverride).toBeNull();
     // The core's log: a line that names its module goes out as it is, and one of the service's bare phrases gets the module's name.
     o.log?.('snapshots: a fixed phrase');
     o.log?.('snapshot: another fixed phrase');
@@ -368,16 +366,6 @@ describe('the snapshot tracking in the core', () => {
     await tracked[0]!.file.append([snapshot(PAST, nowSec() - 7200)]);
     expect(readFileSync(fileOf(environment), 'utf8')).toContain(PAST);
     expect(existsSync(path.join(tmp.dir, 'snapshots.jsonl'))).toBe(false);
-  });
-
-  it.each([
-    [true, [60, 30]],
-    [false, null],
-  ] as const)('honours the test switch only against the simulated Kalshi (simulated: %s)', async (synthetic, expected) => {
-    start({ startSnapshotTracking: standInTracking, argv: ['node', 'core.cjs', '--improvedbroccoli-snapshot-horizons=30,60'] });
-    await init({ synthetic });
-    allUp();
-    expect(tracked[0]!.horizonsOverride).toEqual(expected);
   });
 
   it('starts right after the event service when the storage was all up before it', async () => {

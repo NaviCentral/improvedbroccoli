@@ -11,9 +11,7 @@ import {
   buildSnapshotDeps,
   FILE_RETRY_MS,
   FollowedList,
-  horizonOverrideFromArgv,
   LIST_LIMIT,
-  SNAPSHOT_HORIZONS_SWITCH,
   SnapshotTooLate,
   startSnapshotTracking,
   type SnapshotClient,
@@ -875,12 +873,10 @@ describe('the store and the file', () => {
 });
 
 describe('the parts passed through', () => {
-  it('hands on the followed series, the open events, the test switch and the clock', () => {
+  it('hands on the followed series, the open events and the clock', () => {
     const h = harness();
-    h.parts.horizonsOverride = [20, 5];
     const deps = buildSnapshotDeps(h.parts);
     expect(deps.followed()).toEqual([{ seriesTicker: SERIES, followedAt: 1 }]);
-    expect(deps.horizonsOverride).toEqual([20, 5]);
     expect(deps.nowMs()).toBe(NOW);
     h.open.add(EVENT);
     expect(deps.openEvents()).toEqual([EVENT]);
@@ -888,7 +884,6 @@ describe('the parts passed through', () => {
     expect(h.openListeners.size).toBe(1);
     off();
     expect(h.openListeners.size).toBe(0);
-    expect(h.deps.horizonsOverride).toBeNull();
   });
 });
 
@@ -951,7 +946,7 @@ describe('starting the tracking', () => {
       getFails?: number;
       /** Replaces the followed read, to hold it or to fail it at a chosen moment. */
       get?: () => Promise<{ series: FollowedSeries[] }>;
-      /** The listed events close in 5 minutes on the fake clock, so a horizon of 5 seconds can fall. */
+      /** The listed events close in 5 minutes on the fake clock, so the daily series' last quote (30 seconds before the close) can fall. */
       closing?: boolean;
       /** The pause between tries, 0 by default. */
       delayMs?: number;
@@ -998,7 +993,6 @@ describe('starting the tracking', () => {
       file: { append: h.file.append, reconcile },
       followedStore,
       eventLive: h.parts.eventLive,
-      horizonsOverride: [5],
       log: o.log ?? ((l) => void h.lines.push(l)),
       retryDelayMs: () => o.delayMs ?? 0,
       ...(o.clearTimer ? { clearTimer: o.clearTimer } : {}),
@@ -1106,7 +1100,7 @@ describe('starting the tracking', () => {
     const { h, t, order } = tracking({ closing: true });
     h.file.append.mockRejectedValue(new Error('full'));
     await vi.waitFor(() => expect(order).toContain('listing'));
-    // the horizon of 5 seconds falls 295 seconds from now: the snapshots are taken, and the file refuses their lines
+    // the fake series is daily: its last quote, 30 seconds before the close, falls 270 seconds from now; the snapshots are taken, and the file refuses their lines
     await vi.advanceTimersByTimeAsync(1000); // the service plans and arms its timers first
     await vi.advanceTimersByTimeAsync(295_000);
     expect(h.rows.length).toBeGreaterThan(0);
@@ -1119,7 +1113,7 @@ describe('starting the tracking', () => {
     expect(h.file.append).toHaveBeenCalledTimes(refused + 1);
     const flushed = h.file.append.mock.lastCall![0];
     expect(flushed.length).toBe(h.rows.length);
-    expect(flushed.every((s) => s.horizonSec === 5)).toBe(true);
+    expect(flushed.map((s) => s.horizonSec)).toContain(30);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -1214,23 +1208,5 @@ describe('starting the tracking', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(order.filter((x) => x === 'followed read').length).toBeLessThanOrEqual(reads + 1);
     expect(reconcile).not.toHaveBeenCalled();
-  });
-});
-
-describe("the test switch on the core's command line", () => {
-  it('is the text main passes, and only that', () => {
-    // The desktop app's test of main's side must hold the same text.
-    expect(SNAPSHOT_HORIZONS_SWITCH).toBe('--improvedbroccoli-snapshot-horizons=');
-  });
-
-  it('gives the horizons, largest first, in synthetic mode', () => {
-    expect(horizonOverrideFromArgv(['node', 'core.cjs', `${SNAPSHOT_HORIZONS_SWITCH}5, 20`], true)).toEqual([20, 5]);
-  });
-
-  it('is ignored outside synthetic mode, when absent, and when the list is not valid', () => {
-    expect(horizonOverrideFromArgv([`${SNAPSHOT_HORIZONS_SWITCH}5,20`], false)).toBeNull();
-    expect(horizonOverrideFromArgv(['node', 'core.cjs'], true)).toBeNull();
-    expect(horizonOverrideFromArgv([`${SNAPSHOT_HORIZONS_SWITCH}5,x`], true)).toBeNull();
-    expect(horizonOverrideFromArgv([`${SNAPSHOT_HORIZONS_SWITCH}`], true)).toBeNull();
   });
 });

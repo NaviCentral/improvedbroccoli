@@ -198,8 +198,6 @@ The core runs in an Electron utility process. Main supervises it (`core-supervis
     then the channel answers "the track record is not available". The store's read goes through the storage ("storage is not running"
     while its worker is down); the outcomes are read from Kalshi through the REST client at the interactive priority, and come back
     `failed` before the client exists (only when an event is old enough to ask about), with the snapshots still sent.
-  - **A test switch** gives the tracking short horizons: main passes `IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS` to the core's fork arguments only
-    against the simulated Kalshi (`snapshot-horizons-switch.ts`).
 - **The ticket's requests** (ticket-i, KaDesk's decision 47; [order-entry.md](order-entry.md), "As built (ticket-i)"). The data channel carries the minimal ticket's requests to the core's ticket service:
   - **The requests:** `ticket-preview`, `ticket-place`, `ticket-take` (`{ intent }`), `ticket-cancel`, `ticket-close` (`{ ticker }`), `ticket-put-back`, and the `ticket-subscribe` / `ticket-unsubscribe` pair.
   - **The pools:** previews have their own pool of 4 in flight, the order requests theirs of 8, and subscriptions are limited to 4. None shares the channel's other limit.

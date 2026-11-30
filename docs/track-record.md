@@ -17,8 +17,6 @@ outcomes are read from Kalshi each time and never stored.
   frequency (`one_off`, `custom` and the rest) takes the longest set.
 - **An event's close is its markets' earliest close, and its open their latest open.** A horizon before the open, or at or after the
   close, is skipped; one exactly at the open is kept (`eventClose`, `eventOpen`, `plannedHorizons`).
-- **A test override** (`parseHorizonOverride`): whole seconds, comma-separated, at most 10, deduplicated and largest first; anything
-  else gives none. The caller honours it only in a run against the simulated Kalshi.
 
 ## What a snapshot holds (`snapshot-builder.ts`)
 
@@ -79,12 +77,11 @@ outcomes are read from Kalshi each time and never stored.
   line about unreadable rows names the series, and a ticker never goes to the log, so the core logs a fixed phrase instead
   (`track record: stored rows that could not be read were left out`); the count reaches the window as `skipped`.
 
-## Wiring it into the core (`snapshot-wiring.ts`, started from `core-control.ts`; main's switch in `snapshot-horizons-switch.ts`)
+## Wiring it into the core (`snapshot-wiring.ts`, started from `core-control.ts`)
 
 - **`startSnapshotTracking`** takes the pricing client (with `eventsWithMarkets`), the resolutions, the store's snapshot methods
-  (`snapshotKeys`, `snapshotRows`, `insertSnapshots`), a `SnapshotFile`, the followed series store, the live events
-  (`openEvents`, `onOpenEventsChange`) and the test override (`horizonOverrideFromArgv`: `--improvedbroccoli-snapshot-horizons=`, honoured only
-  against the simulated Kalshi; main's side of that switch is below). It retries each of its steps itself,
+  (`snapshotKeys`, `snapshotRows`, `insertSnapshots`), a `SnapshotFile`, the followed series store and the live events
+  (`openEvents`, `onOpenEventsChange`). It retries each of its steps itself,
   reconciles the file and the store once, then starts the service. It returns `stop` and `flush`: at shutdown `stop()`, then
   `await flush()`, then wait for the file's queue.
 - **The snapshot file's folder is the store's own,** the per-environment market-data folder (`marketDataDir(dataDir, environment)`,
@@ -124,12 +121,6 @@ outcomes are read from Kalshi each time and never stored.
   Kalshi can't give a snapshot back, but a stuck file (a virus scanner, a full disk) costs its last lines, not the storage's clean stop
   (the next start's reconcile rebuilds each copy from the other). A stop or flush that throws is one fixed line (`snapshots: the tracking could
   not be stopped cleanly`, `snapshots: the file could not be flushed`); each runs once.
-- **Main's side of the test switch** (`apps/desktop/src/snapshot-horizons-switch.ts`, used in `main.ts`): `IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS`
-  becomes `--improvedbroccoli-snapshot-horizons=<value>` in the core's fork arguments, only against the simulated Kalshi and only when the value is
-  digits, commas and spaces, 1 to 100 characters; any other value is dropped whole. So a variable left in the environment can't change
-  what a real run records, and the core still checks the list itself (`parseHorizonOverride`). The core holds the same switch text and
-  imports nothing from the desktop app; main's test reads the core's file and pins the two equal, and reads `main.ts` to pin that the
-  arguments reach the fork.
 - **`snapshot-format.ts` and `snapshot-wiring.ts` are guarded too** (the owner's choices, 2026-11-22): the format decides what counts as
   a readable line and builds the rows both copies are made from; the wiring's save, retry and flush decide whether a snapshot reaches
   both copies.
