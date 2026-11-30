@@ -1605,8 +1605,42 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
       const raw = this.seriesRaw(parts[1]!, now);
       return raw ? { status: 200, body: { series: raw } } : notFound;
     }
+    // The margin account's signed reads (the perps phase's step 3): signed and read-scoped like the portfolio reads. Not Kalshi data: margin is on, the Basic
+    // tier's buckets, a fee rate for every simulated perp and for decision 30's two markets, an empty primary balance and no position.
+    const marginAccount = this.marginAccountRoute(path);
+    if (marginAccount !== undefined) {
+      const key = this.signedBy(u, headers);
+      if (!key) return fail(401, 'unauthorized', 'a signed request with a registered key is required');
+      if (!key.scopes.includes('read')) return fail(403, 'insufficient_scope', 'read required');
+      return { status: 200, body: marginAccount };
+    }
     if (parts[0] === 'margin') return marginRoute(path, parts, qs, now) ?? notFound;
     return notFound;
+  }
+
+  /** The simulated margin account's reply for `path`, or undefined when `path` is not one of its signed reads. */
+  private marginAccountRoute(path: string): unknown {
+    const tickers = [...SYNTHETIC_PERPS.map((p) => p.ticker), 'KXBTCPERP', 'KXETHPERP'];
+    const zero = '0.0000';
+    switch (path) {
+      case 'margin/enabled':
+        return { enabled: true };
+      case 'account/limits/perps':
+        return { usage_tier: 'basic', read: { refill_rate: 400, bucket_capacity: 400 }, write: { refill_rate: 200, bucket_capacity: 200 }, grants: [] };
+      case 'margin/fee_tiers':
+        return { maker_fee_rates: Object.fromEntries(tickers.map((t) => [t, 0.0005])), taker_fee_rates: Object.fromEntries(tickers.map((t) => [t, 0.0012])) };
+      case 'margin/balance':
+        return {
+          subaccount_balances: [
+            { subaccount: 0, subaccount_type: 'cross', position_value: zero, account_equity: zero, maintenance_margin: zero, initial_margin: zero, resting_orders_margin: zero, available_balance: zero },
+          ],
+          settled_funds: zero,
+        };
+      case 'margin/positions':
+        return { positions: [] };
+      default:
+        return undefined;
+    }
   }
 
   /**

@@ -1,0 +1,32 @@
+# The perps phase's production checks
+
+The run sheets of the perps money path's production checks ([plan.md](plan.md), "The perps money path, in detail"; decision 32), newest
+last. Each is approved by the owner with its exact orders and worst case before it runs (CLAUDE.md, "Production only"), and is recorded
+under its own heading as results and log evidence only: the owner's balances, positions, fills and fee rates are account data and stay
+out of the repo.
+
+## Check R: the margin account's signed reads (read-only), for the owner's approval
+
+**What it shows** (decision 32's first check): with improvedbroccoli's read key, Kalshi answers the margin account's signed reads, and
+whether margin is on for the account, its perps API tier, and whether decision 30's two markets have fee rates. **Read-only: no order,
+no transfer, no cash moved. The worst case is $0.**
+
+**Before:** the step's commit is pushed, and tara's copy is at it. improvedbroccoli's keys are set up on tara (they were, at the
+cut-over's step 8 check).
+
+**The steps,** on tara, in a new PowerShell window at `c:\Users\stebe\dev\improvedbroccoli`:
+1. `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction SilentlyContinue; $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`.
+   No SIMULATED KALSHI band; LATCHED and PRODUCTION ORDERS OFF, so nothing can be sent.
+2. Within a few seconds of `live feed live: connected`, the window logs three lines:
+   - `perps: margin is on for the account`, or `perps: margin is off for the account`;
+   - `perps: the perps API tier is <tier> (<n> read and <m> write tokens a second)`;
+   - `perps: fee rates are read for KXBTCPERP and KXETHPERP`, or `perps: no fee rate for <market>`.
+
+   A read that failed says `... could not be read` instead.
+3. Close improvedbroccoli, then the PowerShell window.
+
+**What to report back:** whether margin is on or off, and whether the fee line names both markets. Claude reads the window's log file for
+the fixed `perps:` lines only.
+
+**Afterwards:** the result goes under this heading. If margin is off, the phase stops there and goes back to the owner: nothing can be
+traded until Kalshi turns margin on for the account.

@@ -133,7 +133,9 @@ import type { AuditInput } from './ledger/types';
 import type { PrivateOrderUpdate } from './live/private-messages';
 import { watchParent } from './parent-watch';
 import { createKalshiRest, createPerpsRest, orderTransport, ORDER_READ_TOKENS_PER_SECOND } from './rest-wiring';
+import { createMarginAccount } from './kalshi/margin-account';
 import { createMarginClient } from './kalshi/margin-client';
+import { createPerpsAccountCheck, type PerpsAccountCheck } from './perps/account-check';
 import { createPerpService, type PerpService } from './perp-service';
 import { ClockOffset, measuring } from './kalshi/clock-offset';
 import { recordingFetch, type RestLine } from './kalshi/rest-recorder';
@@ -652,6 +654,8 @@ export function startCore(deps: CoreDeps): void {
   // The perp reads (the chart phase; read-only): their own REST client and bucket, built once after a good `init`, gone from the shutdown on.
   let perpService: PerpService | undefined;
   const perpsOpen = (): PerpService | undefined => (shuttingDown ? undefined : perpService);
+  // The perps account check (the perps phase's step 2, decision 32): built with the perp reads, on their client; it reads at each keys message.
+  let perpsAccountCheck: PerpsAccountCheck | undefined;
   // The margin parser's warnings are fixed phrases (a record and a field, never a value): the first few are logged, the rest only counted.
   let perpWarnings = 0;
   const perpWarning = (line: string): void => {
@@ -2447,6 +2451,9 @@ export function startCore(deps: CoreDeps): void {
         const rest = (deps.createPerpsRest ?? createPerpsRest)(synthetic ? { environment, synthetic, fake, log } : { environment, synthetic, log });
         perpService = createPerpService({ client: createMarginClient(rest.client, { onWarning: perpWarning }), log });
         void perpService.refreshList();
+        // Signed with the read key held at each run; the keys may have come before this was built, so it runs once now.
+        perpsAccountCheck = createPerpsAccountCheck({ account: createMarginAccount(rest.client), auth: () => accountKeys?.read(), log });
+        perpsAccountCheck.keysChanged();
       } catch {
         log('the perp reads could not be set up');
       }
@@ -3185,6 +3192,7 @@ export function startCore(deps: CoreDeps): void {
     } catch {
       log('the pause marker could not be stopped');
     }
+    perpsAccountCheck?.stop();
     // The quit's wait (KaDesk's decision 45 point 6): with the latch set and a sweep under way, the sweep gets up to QUIT_WAIT_MS before the synchronous step
     // stops the gateway and the order writer. Without either, or for any quit but the owner's, the shutdown begins at once (not a tick later). Every call gets the same answer.
     return (shutdownPromise ??= reason === 'user' && quitWaitsForSweep() ? waitForSweepAtQuit().then(() => shutdownCore()) : shutdownCore());
@@ -3227,6 +3235,8 @@ export function startCore(deps: CoreDeps): void {
               }
               // The account view's first read may be waiting for the read key: tell it the keys changed (given a key or taken away), once they are in place.
               notifyAccountReady();
+              // The perps account check reads again for the key held now (decision 32); it never throws.
+              perpsAccountCheck?.keysChanged();
               // The shard funding starts once the ledger is ready and the read key is held: the keys may be the last of the two to come.
               startFunding();
             }
