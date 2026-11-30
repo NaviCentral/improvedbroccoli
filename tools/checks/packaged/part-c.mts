@@ -1,8 +1,8 @@
-// The packaged set, part C: the rehearsal of turning production orders on (KaDesk's decisions 50 and 51; the start, fluffyfiesta's decision 15 cut 6). It runs only against a separate
-// packaged build (built from a worktree). It never runs the main repo's own build: that build is part A's.
+// The packaged set, part C: the rehearsal of turning production orders on (KaDesk's decisions 50 and 51; the start, fluffyfiesta's decision 15 cut 6). It runs the
+// main repo's packaged build, as part A does, or another build that run.mts's --exe names (IMPROVEDBROCCOLI_EXE). The separate build it once needed went with the
+// constant Kenning's decision 38 removed. It runs before each gate, beside part A (the owner's 40a, 2026-11-30).
 // It always runs in the simulated Kalshi and a throwaway profile under the temporary folder (port 9423). Nothing can reach Kalshi: a simulated
-// run refuses every order and never contacts Kalshi. Usage (through run.mts, which needs --exe <the rehearsal build's improvedbroccoli.exe>):
-// node tools/checks/packaged/run.mts c --exe <path>
+// run refuses every order and never contacts Kalshi. Usage (through run.mts): node tools/checks/packaged/run.mts c [--exe <another improvedbroccoli.exe>]
 //
 // It needs a quiet machine: it moves the real mouse. Every click is guarded by the PowerShell helpers (the window under the pointer must
 // belong to improvedbroccoli). Sections: 1 preconditions, 2 start in simulated production, 3 the chip says off and offers the turn-on, 4 a turn-on
@@ -16,9 +16,9 @@
 // Every text a step waits for is quoted from the app's code: the chip's labels and the dialog's words from packages/ui/src
 // (ProductionOrdersMarker.tsx, controls/Dialog.tsx, status-chip.ts, capability-label.ts), the log lines from production-orders-holder.ts and
 // main.ts (`[main] environment ...`), the core's lines from packages/core/src/core-control.ts.
-import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { assertNothingRunning, connectPage, improvedbroccoliProcs, killAll, launch, makeCheck, partBudgetMs, paths, ps, realClick, run, sleep, until, waitFor } from './lib.mts';
 import type { App, Page } from './lib.mts';
 
@@ -152,26 +152,11 @@ async function turnOnFromChip(a: App, p: Page, label: string, answer: typeof DIA
 }
 
 // ---- 1. Preconditions -------------------------------------------------------------------------------------------------------------
-/** A path's real path in one spelling, to compare paths on Windows (the resolved path as written when it cannot be resolved). */
-const realNorm = (x: string): string => {
-  let p = resolve(x);
-  try {
-    p = realpathSync(p);
-  } catch {
-    // missing: compared as written
-  }
-  return p.split('\\').join('/').toLowerCase();
-};
-
 async function preconditionsSection(): Promise<void> {
-  const exe = process.env.IMPROVEDBROCCOLI_EXE;
-  if (!exe) {
-    c.check('IMPROVEDBROCCOLI_EXE names the rehearsal build', false, 'it is not set: run this part through run.mts with --exe <the rehearsal build\'s improvedbroccoli.exe>');
-    halted = true;
-    return;
-  }
+  // The build run.mts named (--exe), else the main repo's own (lib.mts's default).
+  const exe = paths.EXE;
   if (!existsSync(exe)) {
-    c.check('the rehearsal build exists', false, `not at ${exe}`);
+    c.check('the build exists', false, `not at ${exe}`);
     halted = true;
     return;
   }
@@ -182,17 +167,11 @@ async function preconditionsSection(): Promise<void> {
     // missing
   }
   if (!isFile || basename(exe).toLowerCase() !== 'improvedbroccoli.exe') {
-    c.check('the rehearsal build is a file named improvedbroccoli.exe', false, exe);
+    c.check('the build is a file named improvedbroccoli.exe', false, exe);
     halted = true;
     return;
   }
-  const own = resolve(paths.ROOT, 'apps/desktop/out/improvedbroccoli-win32-x64/improvedbroccoli.exe');
-  if (realNorm(exe) === realNorm(own)) {
-    c.check('the build is not the main repo\'s own build', false, 'this part runs only against a rehearsal build, built in a worktree: never the main repo\'s build, which is run in the owner\'s profile');
-    halted = true;
-    return;
-  }
-  c.check('IMPROVEDBROCCOLI_EXE is a rehearsal build, not the main repo\'s own', true, exe);
+  c.check('the build to run is a packaged improvedbroccoli.exe', true, exe);
   try {
     await assertNothingRunning();
   } catch (e) {
@@ -396,7 +375,7 @@ async function quitSection(): Promise<void> {
 
 // ---- The run ----------------------------------------------------------------------------------------------------------------------
 async function main(): Promise<void> {
-  await section(1, 'Preconditions: a rehearsal build, nothing running', preconditionsSection, true);
+  await section(1, 'Preconditions: a packaged build, nothing running', preconditionsSection, true);
   if (halted) return;
   await section(2, 'Start in simulated production', startSection);
   await section(3, 'The chip says off and offers the turn-on', chipOffSection);
