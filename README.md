@@ -1,7 +1,7 @@
 # improvedbroccoli
 
 A private, single-user Kalshi workstation for Windows 11 x64, built with Electron, TypeScript and React, aiming at TradingView
-parity for Kalshi's event contracts and its perpetual contracts: a chart for each instrument, technical analysis on it, and orders
+parity for Kalshi's perpetual contracts first (orders on perps are its primary use) and its event contracts: a chart for each instrument, technical analysis on it, and orders
 placed and closed from the chart. It talks only to Kalshi's production API; tests and CI use a simulated Kalshi. It is a fork of
 fluffyfiesta (`NaviCentral/fluffyfiesta`), whose tree it imported once on 2026-11-29 and which goes on beside it; it carries
 fluffyfiesta's money path, which came from Kenning, KaDesk and KVoo before it.

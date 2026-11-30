@@ -4,19 +4,25 @@ improvedbroccoli is a private, single-user Kalshi workstation (Electron + TypeSc
 for perpetuals first (decision 12) and event contracts, on fluffyfiesta's money path. It is a fork of fluffyfiesta (`NaviCentral/fluffyfiesta`), whose tree it
 imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluffyfiesta goes on separately (decision 1).
 
-**Status (2026-11-29):**
+**Status (2026-11-30):**
 - The import is in: fluffyfiesta's tree, renamed improvedbroccoli, its decision citations marked as fluffyfiesta's, and the clashes with
   fluffyfiesta on this PC fixed (decision 6).
-- improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
-- **No phase is under way.** The cut-over waits for the owner to start it ([docs/plan.md](docs/plan.md)).
+- **The cut-over is under way,** started by the owner on 2026-11-30 ([docs/plan.md](docs/plan.md), "The cut-over, in detail"). Next: its
+  step 1, the records from 2026 only. improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
+- **Open with the owner:** which PC holds improvedbroccoli's keys and runs the cut-over's production checks (its step 3), with the
+  project moving to another workstation.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
   under the perps safety rules; a local server on a Windows 11 x64 box, with thin clients on any OS; the chart-first window; parity.
   Event-contract work beyond what is carried is Later, with YES shown by default.
-- **The event tab's Strategy section is cut** (decision 19, 2026-11-30), before the cut-over.
+- **The event tab's Strategy section is cut** (decisions 19 and 22, 2026-11-30). News stays Later, with no language model (decision 23).
 - **Open, to settle at the server phase's start:** what the box does when the trading client's link drops, and how the clients are built
   and checked on each OS (decision 16).
 - The guarded-paths list (`guarded-paths.txt`), the pre-push hook (`.githooks/pre-push`, which `pnpm install` turns on) and the checks named
   below are in place.
+- **To resume on another workstation:** set it up by [docs/workstation-setup.md](docs/workstation-setup.md) (the clone, the commit
+  identity, `pnpm install --frozen-lockfile`, which turns on the pre-push hook). Then read this file, the plan's current phase and the
+  decision log's latest entries. Nothing lives outside the repo: Claude's memory folder was empty on 2026-11-30 (rule 6 below). Keys
+  and data don't travel with a clone; improvedbroccoli's keys are made on the PC that uses them.
 
 ## Resume here
 
@@ -143,7 +149,7 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 ## Machine and repo
 
 - **This PC is the primary workstation:** development, the packaged checks and every production check run here, and the owner trades from
-  here. Before writing in the repo, `git fetch` and check `git status -sb` against the remote.
+  here. ("This PC" is the one the import was made on, 2026-11-29, until the owner names another: open, see Status.) Before writing in the repo, `git fetch` and check `git status -sb` against the remote.
 - **fluffyfiesta runs on this PC too** (decision 6). improvedbroccoli keeps its own:
   - data and keys folder, `%APPDATA%\improvedbroccoli`;
   - environment-variable prefix, `IMPROVEDBROCCOLI_`;
