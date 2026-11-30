@@ -252,8 +252,8 @@ describe('track-record', () => {
   it('failNext is not spent by another kind of request', () => {
     const { core, sent } = made();
     core.trackRecord.failNext = 'the request failed';
-    core.receive({ type: 'next-events', id: 1, seriesTicker: SERIES, excludeEventTicker: null, afterTs: null, limit: 3 });
-    expect(sent[0]?.type).toBe('next-events-result');
+    core.receive({ type: 'event-history', id: 1, seriesTicker: SERIES, eventTicker: 'KXANY-1', periodMinutes: 60, fromTs: 0, toTs: 3600 });
+    expect(sent[0]?.type).toBe('event-history-result');
     core.receive(req({ id: 2 }));
     expect(sent[1]).toEqual({ type: 'error', id: 2, message: 'the request failed' });
   });
