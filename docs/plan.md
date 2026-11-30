@@ -73,8 +73,9 @@ owner approves each commit on a guarded path.
    account's first, and the market records those fills name. It reads nothing from before 2026-01-01 instead, at the records' own year
    boundary: the clock `records-year.ts` uses, checked first (US Eastern: 2026-01-01T05:00:00Z). The hourly records reader
    (`account-records.ts`) is bounded at the same start (decision 25): with an empty ledger it would read every settlement and credit since
-   the account opened, and its other four lists in full. The fill catch-up needs no change: with an empty ledger its first round
-   starts at the local midnight of the day it runs (`fill-catchup.ts`), and a test holds that. This is the money path (the ledger):
+   the account opened, and its other four lists in full. The fill catch-up (`fill-catchup.ts`) is bounded at the same start too
+   (decision 25, the owner's 3a): after a backfill and before its first stored mark, it would read from the local midnight of the
+   earliest fill's day, which can be in 2025. This is the money path (the ledger):
    behaviour tests for the boundary, a fresh-eyes review at xhigh, mutation entries, and the owner's approval.
 2. **The recorders keep little** (decisions 18 and 21). A watched instrument's trades and book snapshots are kept for a rolling
    60 minutes, and the raw feed's files for seven days, public and private, one day's file deleted at a time. These are guarded (the

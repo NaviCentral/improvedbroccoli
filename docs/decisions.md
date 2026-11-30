@@ -278,7 +278,8 @@ the box exists" for the PC that holds improvedbroccoli's keys and runs the cut-o
 ## The records' start reaches the hourly reader, and tara (2026-11-30)
 
 The owner, 2026-11-30, in this repo's chat, on the two points put to them that day: "1a" (the guarded-paths test's time limit, a commit of its
-own) and "2a" (decision 25); and, asked whether this PC is the next workstation of decision 24: "Yes, tara is primary" (decision 26).
+own) and "2a" (decision 25); on the point step 1's fresh-eyes review left: "3a" (decision 25, the fill catch-up); and, asked whether this
+PC is the next workstation of decision 24: "Yes, tara is primary" (decision 26).
 
 25. **The hourly records reader starts at 2026-01-01 too,** in the cut-over's step 1 with the backfill. Decision 7's start covers every list
     the core copies from Kalshi's history, not only the backfill's fills.
@@ -287,11 +288,14 @@ own) and "2a" (decision 25); and, asked whether this PC is the next workstation 
     - **The reader** (`ledger/account-records.ts`) asks for settlements and credits from no earlier than the start, and from the start when
       nothing is kept. Deposits, withdrawals and the two transfer lists have no time filter at Kalshi (its docs, read 2026-11-30), so the
       core keeps no item of any list that is timed before the start. How an item with no time is treated is in [ledger.md](ledger.md).
-    - **The fill catch-up** needs no bound of its own: with an empty ledger it starts at the local midnight of the day it first runs, and
-      its earliest held time counts only fills and order events.
+    - **The fill catch-up is bounded at the same start** (the owner's 3a, on step 1's fresh-eyes review the same day). With an empty
+      ledger it starts at the local midnight of the day it first runs. But after a records backfill and before its first stored mark, it
+      starts at the local midnight of the earliest fill's day, which on a PC west of US Eastern can be in 2025, and it had no exact cut of
+      its own. So its `min_ts` is never before the start, and it records no fill timed before it.
 
-    Why: the owner, 2a. Without it, the first hourly round after the key setup on the cut-over day would copy every settlement, credit,
-    deposit, withdrawal and transfer since the account opened, which decision 7 rules out.
+    Why: the owner, 2a and 3a. Without it, the first hourly round after the key setup on the cut-over day would copy every settlement,
+    credit, deposit, withdrawal and transfer since the account opened, and the catch-up could copy fills from the end of 2025, which
+    decision 7 rules out.
 26. **tara is the next workstation of decision 24,** and so the primary workstation: Windows 11 Pro x64, set up on 2026-11-30 by
     [workstation-setup.md](workstation-setup.md). improvedbroccoli's keys are made on it and the cut-over's production checks run on it.
     Kusanagi stays a development PC.
