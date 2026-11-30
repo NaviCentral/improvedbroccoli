@@ -32,7 +32,7 @@ const killBar = (page: Page) => killButton(page).locator('..');
 /** The page's promise chains (a press, then its refresh) are microtasks: a timer's round trip inside the page means they have run. */
 const settle = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
 
-const DIDNT_ACCEPT ="Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+K.";
+const DIDNT_ACCEPT ="Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+J.";
 const DIDNT_ACCEPT_NO_HOTKEY = "Main didn't accept the kill switch. Use the tray.";
 
 // The kill switch's bar -----------------------------------------------------------------------------------------------------------------
@@ -100,7 +100,7 @@ test.describe('the kill switch armed', () => {
   test('a hotkey main could not register is warned about, beside the button', async ({ page, desk }) => {
     await page.goto('/');
     await desk.flush();
-    const warning = 'The kill switch hotkey Ctrl+Alt+Shift+K is unavailable: another program holds it. Use the KILL SWITCH button or the tray.';
+    const warning = 'The kill switch hotkey Ctrl+Alt+Shift+J is unavailable: another program holds it. Use the KILL SWITCH button or the tray.';
     await expect(page.getByText(warning)).toHaveCount(0);
 
     await desk.setKillSwitch({ ...ARMED, hotkey: 'unavailable' });

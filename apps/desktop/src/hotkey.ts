@@ -10,9 +10,9 @@
  */
 
 /** Electron's accelerator for the key. */
-export const KILL_SWITCH_ACCELERATOR = 'Control+Alt+Shift+K';
+export const KILL_SWITCH_ACCELERATOR = 'Control+Alt+Shift+J';
 /** The key as shown to the owner. */
-export const KILL_SWITCH_HOTKEY_LABEL = 'Ctrl+Alt+Shift+K';
+export const KILL_SWITCH_HOTKEY_LABEL = 'Ctrl+Alt+Shift+J';
 /** How long it waits before trying again while another program holds the key. */
 export const HOTKEY_RETRY_MS = 60_000;
 /**

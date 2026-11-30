@@ -1,5 +1,7 @@
 # Kalshi facts
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 What improvedbroccoli relies on about Kalshi, each fact marked with where it comes from: **[docs]** (read on docs.kalshi.com), **[demo]** (seen in Kalshi's demo environment in KaDesk's runs, before Kenning's decision 24 ended Kenning's use of it) or **[production]** (seen in production: KVoo's market-data reads, KaDesk's runs from 2026-11-21, and Kenning's own). Facts are verified against docs.kalshi.com (index: https://docs.kalshi.com/llms.txt); anything not yet verified is marked **unverified**. Under each heading, KVoo's research comes first, then what KaDesk learned.
 
 ## Environments and endpoints

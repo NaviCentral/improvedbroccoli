@@ -196,7 +196,7 @@ describe('creation', () => {
     const { tray, labels } = make({ initial: { state: st({ triggerPending: true }), hotkey: 'unavailable' } });
     expect(tray.tooltips).toEqual(['improvedbroccoli · PRODUCTION · LATCHED · TRIGGER PENDING · HOTKEY UNAVAILABLE']);
     expect(labels()[1]).toBe('LATCHED · TRIGGER PENDING');
-    expect(labels()[2]).toBe('Hotkey Ctrl+Alt+Shift+K unavailable: another program holds it');
+    expect(labels()[2]).toBe('Hotkey Ctrl+Alt+Shift+J unavailable: another program holds it');
   });
 
   it('an initial state of null is the unknown latch, and a given state is a copy main cannot change later', () => {
@@ -256,7 +256,7 @@ describe('the menu', () => {
     expect(m).toHaveLength(6);
     expect(m[0]?.label).toBe('Kill switch: latch now');
     expect(m[1]).toEqual({ label: 'LATCHED', enabled: false });
-    expect(m[2]).toEqual({ label: 'Hotkey: Ctrl+Alt+Shift+K', enabled: false });
+    expect(m[2]).toEqual({ label: 'Hotkey: Ctrl+Alt+Shift+J', enabled: false });
     expect(m[3]).toEqual({ type: 'separator' });
     expect(m[4]?.label).toBe('Show improvedbroccoli');
     expect(m[5]?.label).toBe('Quit improvedbroccoli');
@@ -301,7 +301,7 @@ describe('the menu', () => {
   it('an unavailable hotkey is said in its own disabled line', () => {
     const { ks, menu } = make();
     ks.update(st(), 'unavailable');
-    expect(menu()[2]).toEqual({ label: 'Hotkey Ctrl+Alt+Shift+K unavailable: another program holds it', enabled: false });
+    expect(menu()[2]).toEqual({ label: 'Hotkey Ctrl+Alt+Shift+J unavailable: another program holds it', enabled: false });
   });
 
   it('has no re-arm and no other item', () => {
@@ -319,7 +319,7 @@ describe('the menu', () => {
     expect((buildMenu.mock.calls.at(-1)?.[0] as TrayMenuItem[]).map((m) => m.label)).toEqual([
       'Kill switch: latch now',
       'LATCHED',
-      'Hotkey: Ctrl+Alt+Shift+K',
+      'Hotkey: Ctrl+Alt+Shift+J',
       undefined,
       'Show improvedbroccoli',
       'Quit improvedbroccoli',

@@ -1,5 +1,7 @@
 # Open items
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 The known, unfixed defects and gaps in the code improvedbroccoli carries from KaDesk, and in the knowledge it takes from KVoo, so none is lost. Carried from Kenning's open items on 2026-11-27, leaving out the items only about research, Friday or the research service (fluffyfiesta's decision 7). Each item gives what is wrong or missing, where, its source, and "touches money" where it does. An item closes when it is fixed or answered: record that in [decisions.md](decisions.md) or in the doc that owns the rule, then delete it here.
 
 Dates are those of the source. Several items were last looked at in KVoo (to 2026-11-16) or KaDesk (to 2026-11-22); where a later run may have answered one, the item says so.

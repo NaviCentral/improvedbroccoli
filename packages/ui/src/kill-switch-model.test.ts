@@ -177,10 +177,10 @@ describe('pressText', () => {
     expect(pressText(true)).toBe('');
   });
   it('says to use the tray or the hotkey when main did not accept it', () => {
-    expect(pressText(false)).toBe("Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+K.");
+    expect(pressText(false)).toBe("Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+J.");
   });
   it('still offers the hotkey when the state says it is registered, or does not say, or there is no state', () => {
-    const phrase = "Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+K.";
+    const phrase = "Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+J.";
     expect(pressText(false, st({ hotkey: 'registered' }))).toBe(phrase);
     expect(pressText(false, st())).toBe(phrase);
     expect(pressText(false, null)).toBe(phrase);
@@ -197,7 +197,7 @@ describe('pressText', () => {
 });
 
 describe('hotkeyNote', () => {
-  const WARNING = 'The kill switch hotkey Ctrl+Alt+Shift+K is unavailable: another program holds it. Use the KILL SWITCH button or the tray.';
+  const WARNING = 'The kill switch hotkey Ctrl+Alt+Shift+J is unavailable: another program holds it. Use the KILL SWITCH button or the tray.';
   it('warns only when the hotkey is unavailable', () => {
     expect(hotkeyNote(st({ hotkey: 'unavailable' }))).toBe(WARNING);
     expect(hotkeyNote(st({ latched: true, hotkey: 'unavailable' }))).toBe(WARNING);

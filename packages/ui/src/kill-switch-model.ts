@@ -92,7 +92,7 @@ export function rearmNote(outcome: RearmOutcome | null, state: KillSwitchState |
 export function pressText(accepted: boolean, state?: KillSwitchState | null): string {
   if (accepted) return '';
   const hotkey = typeof state === 'object' && state !== null ? (state.hotkey as unknown) : undefined;
-  return hotkey === 'unavailable' ? "Main didn't accept the kill switch. Use the tray." : "Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+K.";
+  return hotkey === 'unavailable' ? "Main didn't accept the kill switch. Use the tray." : "Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+J.";
 }
 
 /**
@@ -101,5 +101,5 @@ export function pressText(accepted: boolean, state?: KillSwitchState | null): st
  */
 export function hotkeyNote(state: KillSwitchState | null): string {
   const hotkey = typeof state === 'object' && state !== null ? (state.hotkey as unknown) : undefined;
-  return hotkey === 'unavailable' ? 'The kill switch hotkey Ctrl+Alt+Shift+K is unavailable: another program holds it. Use the KILL SWITCH button or the tray.' : '';
+  return hotkey === 'unavailable' ? 'The kill switch hotkey Ctrl+Alt+Shift+J is unavailable: another program holds it. Use the KILL SWITCH button or the tray.' : '';
 }

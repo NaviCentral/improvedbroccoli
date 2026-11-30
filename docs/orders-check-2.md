@@ -1,5 +1,7 @@
 # fluffyfiesta: the production checks for orders from the chart, part 2 (the phase's gate)
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
+
 The run sheet for the production checks of the move by amend (plan step 5) and the orders from the chart (step 6; decision 15 cut 5), and for
 the phase's gate ([plan.md](plan.md), "Phases": "a 1-contract round trip placed and closed from the chart, and a far resting order dragged
 to a new price and cancelled"). Part 1 is [orders-check.md](orders-check.md). Each check is approved by the owner with its exact orders and

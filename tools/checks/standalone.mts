@@ -1,9 +1,9 @@
 /**
- * improvedbroccoli stands alone (fluffyfiesta's decision 4): after the import, its code and configuration never name the three older projects it
- * comes from (the one whose tree it imported, and the two that one came from), so no package, tool, file, process or doc link
- * leads into any of them. The one exception is a history citation of their decision logs ("<name>'s D53", "<name>'s decision
- * 47", "<name>'s decisions 7 and 12"), in any of the apostrophe forms code needs (', \', \\' or &#x27;). Docs may cite all three
- * as history, so `docs/` and the Markdown files at the repo's root aren't scanned; everything else is.
+ * improvedbroccoli stands alone (decision 8; fluffyfiesta's decision 4 before it): after the import, its code and configuration never name the
+ * four older projects it comes from (the one whose tree it imported, which goes on beside it, and the three that one came from),
+ * so no package, tool, file, process or doc link leads into any of them. The one exception is a history citation of their decision logs
+ * ("<name>'s D53", "<name>'s decision 47", "<name>'s decisions 7 and 12"), in any of the apostrophe forms code needs (', \', \\' or &#x27;).
+ * Docs may cite all four as history, so `docs/` and the Markdown files at the repo's root aren't scanned; everything else is.
  * Each file's path is checked as well as its contents; a path can't hold a citation, so the exception doesn't apply to it.
  *
  *   node tools/checks/standalone.mts     scans the tracked files and new ones git doesn't ignore
@@ -20,9 +20,10 @@ import { fileURLToPath } from 'node:url';
 const FIRST = ['K', 'V', 'o', 'o'].join('');
 const SECOND = ['K', 'a', 'D', 'e', 's', 'k'].join('');
 const THIRD = ['K', 'e', 'n', 'n', 'i', 'n', 'g'].join('');
-export const PATTERN = new RegExp(`${FIRST}|${SECOND}|${THIRD}`, 'i');
+const FOURTH = ['f', 'l', 'u', 'f', 'f', 'y', 'f', 'i', 'e', 's', 't', 'a'].join('');
+export const PATTERN = new RegExp(`${FIRST}|${SECOND}|${THIRD}|${FOURTH}`, 'i');
 /** A history citation of an older project's decision log, which a line may carry: the names' exact capitals, then 's (written ', \', \\' or &#x27;). */
-export const CITATION = new RegExp(`(?:${FIRST}|${SECOND}|${THIRD})(?:'|\\\\'|\\\\\\\\'|&#x27;)s (?:D\\d+|decisions? \\d+)`, 'g');
+export const CITATION = new RegExp(`(?:${FIRST}|${SECOND}|${THIRD}|${FOURTH})(?:'|\\\\'|\\\\\\\\'|&#x27;)s (?:D\\d+|decisions? \\d+)`, 'g');
 
 /** Whether the check scans a file: everything but `docs/` and the root's Markdown. */
 export function inScope(file: string): boolean {

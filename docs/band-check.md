@@ -1,5 +1,7 @@
 # The resting band's production check (decision 69): the run sheet
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
+
 *Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo).*
 
 **For the owner's approval (decisions 25, 26 and 69),** with its exact orders and worst-case cost. It is the production check of

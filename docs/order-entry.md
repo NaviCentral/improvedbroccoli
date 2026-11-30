@@ -1,5 +1,7 @@
 # Placing an order
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 *What the order gateway checks before an order goes to Kalshi, and what the ticket shows: the checks, the caps, the order ID and retry rule, Kalshi's errors and the clock, `post_only` and orders that fill at once (post-only is the ticket's toggle, off by default: fluffyfiesta's decision 15 cut 4), the slippage limit (native confirmations and price bands are gone: fluffyfiesta's decision 15 cuts 2 and 3), the identical-order rule and the live-feed guard. Sources: KaDesk's plan ("The money path", "The safety layer by phase"), KaDesk's decisions 3, 5, 8, 9, 12 and 15 in KaDesk's decision log, and KVoo's D22, KaDesk's D48 (points 7 and 9), KaDesk's D49, KaDesk's D51 (points 3 and 4), D122 (points 1 and 3) and architecture notes on the order gateway, native orders and rate limiting, restated here so this file stands alone. Written 2026-11-16 for phase 1 (KaDesk's decision 9); revised 2026-11-16 after review (KaDesk's decision 15); the order API and the order calls (money path step 4) added 2026-11-17 (KaDesk's decision 21 points 1, 3 and 8).*
 
 ## How to read this file

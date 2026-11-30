@@ -1,5 +1,7 @@
 # Pricing, value and payoff
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 This file states the rules for every number that says what a market is worth: fair probabilities, expected value (EV), Kelly size, fees as they enter those figures, the event grid and ladder that show them, and the payoff preview with its presets. The page's screen layout is in Kenning's plan, "The screen"; the live data they read is in [market-data.md](market-data.md); the order ticket and the gateway are in [order-entry.md](order-entry.md).
 
 **The code.** The core's side is `packages/core/src/pricing` (fair probabilities, fees, EV, Kelly, the payoff engine, legs and presets), `value`, `payoff` and `events` (the event service, the payoff view and the preset builds). The screen's side is in `packages/ui`: the grid, ladder and payoff parts. All of it is imported from KaDesk with its tests and keeps its rules.

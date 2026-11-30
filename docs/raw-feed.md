@@ -1,5 +1,7 @@
 # The raw feed
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 *How KaDesk records Kalshi's WebSocket messages as they arrive, so a session could be replayed (the plan's goal 2, "The raw feed"; KaDesk's decision 17; the replay of a recorded session
 is parked: KaDesk's decision 68). Written 2026-11-17, before the code. Everything recorded stays on this PC: it is never uploaded, never committed, and never read in bulk by an AI tool (CLAUDE.md, "Data boundary").*
 

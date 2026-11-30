@@ -95,8 +95,8 @@ describe('the page content security policy', () => {
   });
 
   it('falls back to the configured port, then to any local port', () => {
-    const configured = devPolicy.transformIndexHtml(html, { server: { httpServer: null, config: { server: { port: 5199 } } } });
-    expect(configured).toContain('ws://localhost:5199');
+    const configured = devPolicy.transformIndexHtml(html, { server: { httpServer: null, config: { server: { port: 5299 } } } });
+    expect(configured).toContain('ws://localhost:5299');
     expect(devPolicy.transformIndexHtml(html)).toContain('ws://localhost:*');
   });
 });

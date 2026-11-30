@@ -1,5 +1,7 @@
 # Workstation setup
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 What to install and do on the primary workstation to develop, check and run improvedbroccoli. None of it travels with a clone of the repo. Windows 11 x64 is the only platform. The setup is adapted from KaDesk's and KVoo's setup guides, with every demo-environment step dropped (Kenning's decision 24).
 
 ## The machine

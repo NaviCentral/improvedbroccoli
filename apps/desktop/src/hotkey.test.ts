@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HOTKEY_RETRY_MS, KILL_SWITCH_ACCELERATOR, KILL_SWITCH_HOTKEY_LABEL, PRESS_JOIN_MS, registerKillSwitchHotkey, type HotkeyStatus } from './hotkey';
 
-const REGISTERED_LINE = 'kill switch hotkey registered (Ctrl+Alt+Shift+K)';
-const UNAVAILABLE_LINE = 'kill switch hotkey unavailable: another program holds Ctrl+Alt+Shift+K; the tray and the button still work';
+const REGISTERED_LINE = 'kill switch hotkey registered (Ctrl+Alt+Shift+J)';
+const UNAVAILABLE_LINE = 'kill switch hotkey unavailable: another program holds Ctrl+Alt+Shift+J; the tray and the button still work';
 
 /** Timers the test runs by hand. */
 function fakeTimers() {
@@ -75,8 +75,8 @@ function make(shortcut = fakeShortcut(), over: { onPress?: () => void; log?: (l:
 
 describe('the names', () => {
   it('the accelerator and the label are the documented key', () => {
-    expect(KILL_SWITCH_ACCELERATOR).toBe('Control+Alt+Shift+K');
-    expect(KILL_SWITCH_HOTKEY_LABEL).toBe('Ctrl+Alt+Shift+K');
+    expect(KILL_SWITCH_ACCELERATOR).toBe('Control+Alt+Shift+J');
+    expect(KILL_SWITCH_HOTKEY_LABEL).toBe('Ctrl+Alt+Shift+J');
     expect(HOTKEY_RETRY_MS).toBe(60_000);
     expect(PRESS_JOIN_MS).toBe(1000);
   });
@@ -86,7 +86,7 @@ describe('registration', () => {
   it('registers at once, with the accelerator, and is registered', () => {
     const { hotkey, shortcut, lines, timers } = make();
     expect(shortcut.register).toHaveBeenCalledTimes(1);
-    expect(shortcut.register.mock.calls[0]?.[0]).toBe('Control+Alt+Shift+K');
+    expect(shortcut.register.mock.calls[0]?.[0]).toBe('Control+Alt+Shift+J');
     expect(hotkey.status()).toBe('registered');
     expect(lines).toEqual([REGISTERED_LINE]);
     expect(timers.setTimer).not.toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe('registration', () => {
 
   it('checks isRegistered as a second check, with the accelerator', () => {
     const { shortcut } = make();
-    expect(shortcut.isRegistered).toHaveBeenCalledWith('Control+Alt+Shift+K');
+    expect(shortcut.isRegistered).toHaveBeenCalledWith('Control+Alt+Shift+J');
   });
 
   it('a refusal (false) is unavailable and logs the fixed phrase', () => {
@@ -393,7 +393,7 @@ describe('dispose', () => {
     const { hotkey, shortcut } = make();
     hotkey.dispose();
     expect(shortcut.unregister).toHaveBeenCalledTimes(1);
-    expect(shortcut.unregister).toHaveBeenCalledWith('Control+Alt+Shift+K');
+    expect(shortcut.unregister).toHaveBeenCalledWith('Control+Alt+Shift+J');
   });
 
   it('does not unregister a key it never held', () => {

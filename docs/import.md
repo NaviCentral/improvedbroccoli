@@ -1,5 +1,7 @@
 # The import
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
+
 fluffyfiesta's import of Kenning comes first. Kenning's record of its own import, of KaDesk, follows as history, under its
 own heading.
 

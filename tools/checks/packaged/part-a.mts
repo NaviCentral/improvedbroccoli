@@ -463,15 +463,15 @@ async function hotkeySection(): Promise<void> {
     c.note('skipped: no running app');
     return;
   }
-  // hotkey.ts logs `kill switch hotkey registered (Ctrl+Alt+Shift+K)` or `kill switch hotkey unavailable: another program holds ...`.
+  // hotkey.ts logs `kill switch hotkey registered (Ctrl+Alt+Shift+J)` or `kill switch hotkey unavailable: another program holds ...`.
   if (a.lines.some((l) => l.includes('kill switch hotkey unavailable'))) {
-    c.check('the hotkey Ctrl+Alt+Shift+K is registered', false, 'another program holds it: close it and run again');
+    c.check('the hotkey Ctrl+Alt+Shift+J is registered', false, 'another program holds it: close it and run again');
     return;
   }
   // Without the registered line, the real key press is not sent: it would reach whichever program holds the key, or none.
-  const registered = a.lines.some((l) => l.includes('kill switch hotkey registered (Ctrl+Alt+Shift+K)'));
-  if (!c.check('main registered the hotkey Ctrl+Alt+Shift+K', registered,
-    registered ? '' : "main's log has no \"kill switch hotkey registered (Ctrl+Alt+Shift+K)\" line: the key isn't pressed")) return;
+  const registered = a.lines.some((l) => l.includes('kill switch hotkey registered (Ctrl+Alt+Shift+J)'));
+  if (!c.check('main registered the hotkey Ctrl+Alt+Shift+J', registered,
+    registered ? '' : "main's log has no \"kill switch hotkey registered (Ctrl+Alt+Shift+J)\" line: the key isn't pressed")) return;
   if (!(await ensureArmed('before the hotkey'))) {
     c.note('skipped: the app could not be armed');
     return;

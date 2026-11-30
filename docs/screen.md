@@ -1,5 +1,7 @@
 # The screen
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 improvedbroccoli's screen is one page per event. This doc holds its rules. It was built in Kenning's page phase (to 2026-12-06): one tab per event
 holding KaDesk's sections (the event grid or the ladder, the order book, the ticket, the payoff cards and risk graph, the account panel and
 the market picker) and a new candle chart, laid out by the page itself: nothing on it can be moved, docked or added. What was built, and

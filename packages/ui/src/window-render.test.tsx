@@ -162,7 +162,7 @@ describe('the hotkey note', () => {
     const html = note(st({ hotkey: 'unavailable' }));
     expect(html).toContain('role="alert"');
     expect(html).toContain('color:#e8c766');
-    expect(html).toContain('The kill switch hotkey Ctrl+Alt+Shift+K is unavailable: another program holds it. Use the KILL SWITCH button or the tray.');
+    expect(html).toContain('The kill switch hotkey Ctrl+Alt+Shift+J is unavailable: another program holds it. Use the KILL SWITCH button or the tray.');
   });
 
   it('shows nothing for a registered hotkey, one not known yet, or no state', () => {

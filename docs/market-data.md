@@ -1,5 +1,7 @@
 # Kalshi market data: what the code relies on
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 *The Kalshi market-data facts behind the catalog sync, the candle service, the live WebSocket feed and the simulated Kalshi, written into KaDesk's docs on 2026-11-16 (KaDesk's decision 9). Each fact ends with its status: checked on docs.kalshi.com today, seen in production today, or unverified (inherited from the code it was copied with, whose "checked live" notes were made by an older project, not by KaDesk). Check an unverified fact before building on it, and change its status here when you do.*
 
 ## Candles and their windows

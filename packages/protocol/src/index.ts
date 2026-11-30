@@ -554,7 +554,7 @@ export interface KillSwitchState {
   triggerPending: boolean;
   /** A re-arm is under way (its native confirmation is open). */
   rearming: boolean;
-  /** The global hotkey (Ctrl+Alt+Shift+K): 'unavailable' while another program holds it (the tray and the button still work). Main adds it; absent before it is known. */
+  /** The global hotkey (Ctrl+Alt+Shift+J): 'unavailable' while another program holds it (the tray and the button still work). Main adds it; absent before it is known. */
   hotkey?: 'registered' | 'unavailable';
   /**
    * An order group tripped and latched improvedbroccoli (KaDesk's decision 32 point 2): set when the core reports a trip, cleared by the owner's re-arm. Kept in

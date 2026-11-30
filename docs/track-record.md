@@ -1,5 +1,7 @@
 # The track record
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 *Phase 2 (Kenning's plan, "Phases"; KaDesk's decision 64). The core's side is copied from the older project's tested code (KaDesk's decision 4, [import.md](import.md));
 the core's wiring, main's test switch and the window's panel are built on it. This file states the rules the copied code relies on (KaDesk's decision 9
 point 3).*

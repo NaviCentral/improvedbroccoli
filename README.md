@@ -1,9 +1,10 @@
 # improvedbroccoli
 
-A private, single-user Kalshi workstation for Windows 11 x64, built with Electron, TypeScript and React. It is Kenning's engine
-with a chart-first screen: a chart for each instrument, technical analysis on it, and orders placed and closed from the chart,
-for Kalshi's event contracts and its perpetual contracts. It talks only to Kalshi's production API; tests and CI use a simulated
-Kalshi. It succeeds Kenning (`NaviCentral/Kenning`), whose code it imports once.
+A private, single-user Kalshi workstation for Windows 11 x64, built with Electron, TypeScript and React, aiming at TradingView
+parity for Kalshi's event contracts and its perpetual contracts: a chart for each instrument, technical analysis on it, and orders
+placed and closed from the chart. It talks only to Kalshi's production API; tests and CI use a simulated Kalshi. It is a fork of
+fluffyfiesta (`NaviCentral/fluffyfiesta`), whose tree it imported once on 2026-11-29 and which goes on beside it; it carries
+fluffyfiesta's money path, which came from Kenning, KaDesk and KVoo before it.
 
 - **Working notes for Claude Code, and where things stand:** [CLAUDE.md](CLAUDE.md).
 - **The plan:** [docs/plan.md](docs/plan.md).
@@ -14,4 +15,4 @@ Kalshi. It succeeds Kenning (`NaviCentral/Kenning`), whose code it imports once.
 - **The rest:** [Kalshi's facts](docs/kalshi-facts.md), [pricing, value and payoff](docs/pricing.md), [the screen](docs/screen.md),
   [the main process](docs/desktop.md), [market data](docs/market-data.md), [the raw feed](docs/raw-feed.md),
   [the track record](docs/track-record.md), [open items](docs/open-items.md), [the import](docs/import.md) and
-  [checkpoints](docs/checkpoints.md).
+  [checkpoints](docs/checkpoints.md) (the last two, and the run sheets, are fluffyfiesta's history).

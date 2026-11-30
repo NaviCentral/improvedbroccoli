@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // The window's tests (KaDesk's decision 62): Chromium loads the renderer's Vite dev server, and the fake core stands in for the core and the preload.
 const CI = !!process.env.CI;
-const PORT = 5199;
+const PORT = 5299;
 const BASE_URL = `http://localhost:${PORT}`;
 
 export default defineConfig({

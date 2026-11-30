@@ -5,6 +5,7 @@ import { tempRepo, type TempRepo } from './repo-test-support.mts';
 const OLD = ['K', 'V', 'o', 'o'].join(''); // kept in parts, as in the check itself
 const SECOND = ['K', 'a', 'D', 'e', 's', 'k'].join('');
 const THIRD = ['K', 'e', 'n', 'n', 'i', 'n', 'g'].join('');
+const FOURTH = ['f', 'l', 'u', 'f', 'f', 'y', 'f', 'i', 'e', 's', 't', 'a'].join(''); // the project whose tree improvedbroccoli imported
 
 describe('inScope', () => {
   it('scans everything but docs and the root Markdown', () => {
@@ -56,6 +57,19 @@ describe('scan', () => {
   it("still finds the third project's name beside its citation, or a citation in the wrong case", () => {
     const text = [`// ${THIRD}'s D53; see C:/dev/${THIRD}`, `// ${THIRD}'s plan`, `// ${THIRD.toLowerCase()}'s D53`].join('\n');
     expect(scan('a.ts', text).map((h) => h.line)).toEqual([1, 2, 3]);
+  });
+
+  it('finds the fourth older project, the one whose tree improvedbroccoli imported, in any case', () => {
+    const text = [`'@${FOURTH}/core'`, `C:/dev/${FOURTH}/docs`, `${FOURTH.toUpperCase()}_SYNTHETIC`, `--${FOURTH}-text`, `${FOURTH}'s gateway`,
+      'const ok = 1;'].join('\n');
+    expect(scan('a.ts', text).map((h) => h.line)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("passes a history citation of the fourth project's decisions, in every apostrophe form code needs, and still finds its name beside one", () => {
+    const cited = [`// ${FOURTH}'s decision 29 point 2`, `it('limits (${FOURTH}\\'s decision 15, cut 6)')`, `"(${FOURTH}\\\\'s decisions 26 and 28)"`,
+      `(${FOURTH}&#x27;s decision 30)`].join('\n');
+    expect(scan('a.ts', cited)).toEqual([]);
+    expect(scan('a.ts', `// ${FOURTH}'s decision 4; see C:/dev/${FOURTH}`).map((h) => h.line)).toEqual([1]);
   });
 
   it('still finds a name beside a citation on the same line, or a citation of something other than a decision', () => {

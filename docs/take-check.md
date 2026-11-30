@@ -1,5 +1,7 @@
 # The take order's production check: the run sheet
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
+
 *Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo).*
 
 *Note (2026-11-27): the second press is gone (fluffyfiesta's decision 15, cut 1). One press of Take or Close sends the order, with no `Take now`, `Close now` or question, and the take's cost, fee and at-once band show under the buttons before the press. The steps below are left as they ran; a run of them again skips the second press.*

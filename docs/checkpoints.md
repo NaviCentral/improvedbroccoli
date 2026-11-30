@@ -1,5 +1,7 @@
 # Checkpoints
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
+
 fluffyfiesta's checkpoints (CLAUDE.md, "Checkpoints to try by hand") come first, newest first. Kenning's follow as
 history, under their own heading.
 

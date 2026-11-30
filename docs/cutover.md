@@ -1,5 +1,7 @@
 # The cut-over: the run sheet
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
+
 fluffyfiesta's cut-over comes first. Kenning's own cut-over from KaDesk (2026-11-23) follows as history, under its own heading.
 
 ## fluffyfiesta's cut-over: approved by the owner on 2026-11-27 (decision 23)

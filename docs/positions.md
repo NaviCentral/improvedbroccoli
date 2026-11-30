@@ -1,5 +1,7 @@
 # Positions, closes and changing orders
 
+*Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
+
 *What a position is, how it's closed, how an order is changed, what improvedbroccoli does with orders it didn't place, and how positions and orders are reconciled. Sources: KaDesk's plan's money path and safety table, KaDesk's decisions 5, 8 and 12 in KaDesk's decision log, and KVoo's D25, KaDesk's D26, KaDesk's D48 (points 8 and 11), KaDesk's D49, KaDesk's D51 (point 2) and its native-orders and order-safety notes at `7874b45`. Written 2026-11-16 for phase 1 (KaDesk's decision 9), and revised on 2026-11-16 after review (KaDesk's decision 15).*
 
 Each rule has a phase: **1** (the money path, before the gate), **2** (event views and trading), or **Later**. They follow the safety table in KaDesk's plan. The rules here run in the gateway in the core and sit on a guarded path (KaDesk's decision 7 point 2): a change to them needs the owner's approval and a fresh-eyes review. The gateway's other checks and the caps are in [order-entry.md](order-entry.md); the kill switch, the order group, the latch, the trading lock and the markers are in [stopping.md](stopping.md); the ledger is in [ledger.md](ledger.md); the keys' setup is in [workstation-setup.md](workstation-setup.md).

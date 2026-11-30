@@ -1,7 +1,7 @@
 """Mutation checks for the kill switch's global hotkey, a guarded path: each entry changes one thing, and the named tests must then fail.
 
 Covers apps/desktop/src/hotkey.ts (test: hotkey.test.ts). The rules are docs/stopping.md, "The kill switch and the latch", "What sets it off". What the entries aim at:
-- the key is Ctrl+Alt+Shift+K (Electron's accelerator and the label shown to the owner), registered at once;
+- the key is Ctrl+Alt+Shift+J (Electron's accelerator and the label shown to the owner), registered at once;
 - a refusal (false), a throw and an `isRegistered` that says false after a true answer all count as unavailable;
 - while unavailable it tries again every 60 s with the injected timers, and a success becomes registered and tells the listeners;
 - the status is logged with fixed phrases, once at the start and at each change, never at every retry;
