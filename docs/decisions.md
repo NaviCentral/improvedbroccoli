@@ -235,3 +235,22 @@ The owner, 2026-11-30, in this repo's chat, on the four points the cut's fresh-e
 
     Why: the owner, 1a to 4a. Shift+click was a money-path behaviour, and the cut must not add an order path. The rest is code the cut
     left unused.
+
+## News without a language model (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat: "we do still want to have some sort of "news" fetching, just not the LLM analysis that we had
+previously considered and tested".
+
+23. **improvedbroccoli fetches news, and no language model reads, summarises or judges it.**
+    - **What it shows:** each article's headline and its publisher's own summary line, from news feeds searched by the event's subject or
+      the perp's underlying, listed for the instrument on screen and marked on the chart's time axis. This is fluffyfiesta's decisions 7
+      and 16, carried.
+    - **What it doesn't:** no model-written summaries, estimates, sentiment or analysis. That closes fluffyfiesta's decision 16's
+      "model-written summaries are a later option" for improvedbroccoli. It also keeps out Kenning's research service, the language model
+      on Friday that was built and tested there, which fluffyfiesta's decision 7 cut.
+    - **Sources are approved with their terms** at the start of the news work, as fluffyfiesta's plan has it. A source sees which
+      instruments interest the owner, so the queries are built from the instrument's subject, never from the owner's account data.
+    - **When:** Later in the plan, as before (decision 13's order).
+
+    Why: the owner. News shows what moved a market; the model's analysis is what the owner doesn't want. With no model there's no model
+    key, running cost or prompt for the data boundary to guard.

@@ -253,9 +253,17 @@ order is money path, with fresh-eyes review at xhigh, mutation tests and product
 - **improvedbroccoli:** adds them to the carried keys as each slice lands. The kill switch's hotkey stays the only global key. The
   dark theme exists.
 
+### 12. News
+
+- **TradingView:** a News Flow and news alerts (KVoo's map of 2026-11-09, history; not re-read here).
+- **improvedbroccoli** (decision 23, Later): each article's headline and its publisher's own summary line, from approved news feeds
+  searched by the event's subject or the perp's underlying, listed for the instrument on screen and marked on the chart's time axis.
+  No language model reads, summarises or judges it.
+
 ### Not built
 
 - Pine Script and any scripting; strategies and backtesting.
+- Any language model's analysis or summaries of the news (decision 23).
 - Ideas, chats, publishing and shared links.
 - Broker integration: improvedbroccoli talks to Kalshi itself.
 - Email and webhook alerts (the data boundary).

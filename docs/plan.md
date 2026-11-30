@@ -61,7 +61,7 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 | **The server** (decision 16) | In production, from a client on another PC, through the box: a minimum-size perps position opened and closed; with the client's link cut, the box stops trading and the position's stop stays on Kalshi |
 | **The chart-first window** | The owner opens and closes a minimum-size perps position from the popped-out window on the second screen, with the main window open |
 | **Parity**, one slice at a time, indicators first (decision 20; [parity.md](parity.md) maps them, preliminary) | The owner tries each slice and approves |
-| **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news |
+| **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
 
 ## What the owner does by hand
 
