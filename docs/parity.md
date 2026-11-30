@@ -101,7 +101,8 @@ brings in about 3 KB a second, and about 7.5 KB a second at its busiest minute, 
 - **Perps' trades can come without the margin feed.** Polling `GET /margin/trades` costs 10 tokens a page of up to 1,000 trades, and
   the Bitcoin perp's hour took 9 pages. The feed's `trade` channel is the live path once its signed handshake is verified.
 
-**Design points:**
+**Decided (decision 18, 2026-11-30):** the points below, and the recorder keeps trades for that rolling hour. The forming bar comes in the
+perps money path phase; sub-minute intervals, tick charts, footprint and taker flow come in a parity slice.
 - **A rolling 60 minutes rather than a dump at the hour.** A dump would leave a sub-minute chart 60 minutes deep at :59 and empty at
   :01.
 - **Hand a minute over to Kalshi's candle only once Kalshi serves it,** since Kalshi never serves the period in progress. Compare the

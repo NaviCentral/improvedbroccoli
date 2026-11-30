@@ -169,3 +169,23 @@ event plans still a later plan". Earlier the same day, on the box: "The box will
     ([screen.md](screen.md)).
 
     Why: the owner, "in order to simplify the default trading chart view".
+
+## A rolling hour of trades (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, answering the four points put to them on keeping a watched instrument's trades: "1a, 2a, 3a,
+4a".
+
+18. **A watched instrument's trades are kept for a rolling 60 minutes; past that, Kalshi's 1-minute candles stand for them.**
+    - **Rolling, not dumped at the hour,** so a sub-minute chart is always an hour deep.
+    - **A minute goes over to Kalshi's candle only once Kalshi serves it.** The minute built from the trades is compared with Kalshi's at
+      the seam, so a missed trade shows and the chart doesn't jump.
+    - **The carried recorder keeps trades for that hour,** where it now keeps them for 365 days (`DEFAULT_RETENTION`,
+      `packages/core/src/storage/recorder-store.ts`). Nothing reads the recorded trades back today. The change is listed before the
+      cut-over in plan.md, since the cut-over's runs record. How long the book snapshots and the raw messages are kept was put to the owner
+      the same day.
+    - **Where it's built:** the live forming bar, which needs live trades, in the perps money path phase. Sub-minute intervals, tick
+      charts, footprint and taker flow come in a parity slice.
+    - **The load is negligible:** measured in [parity.md](parity.md), "Keeping the last hour of trades".
+
+    Why: the owner, 1a to 4a. Kalshi never serves the bar in progress, so a live perps chart needs live trades first, and past the hour
+    Kalshi's candles serve.
