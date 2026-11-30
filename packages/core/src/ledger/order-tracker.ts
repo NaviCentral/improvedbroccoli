@@ -3,14 +3,14 @@
  * gateway (step 9) will hand it the order client's answers the same way (`record`).
  *
  * The steps are written one at a time, in the order they came, through the ledger service. A step that names a Kalshi order ID is first
- * matched to the order whose rows named that order ID, if any (`orderKeyFor`), whatever its key, so an order fluffyfiesta made still gets its
+ * matched to the order whose rows named that order ID, if any (`orderKeyFor`), whatever its key, so an order improvedbroccoli made still gets its
  * steps from an update without its `client_order_id`, and an order the reconciler added under `kalshi:<order ID>` gets them too. Else a
  * step keyed by a client order ID the store holds for another Kalshi order ID (one reused by another order) is keyed
  * `kalshi:<order ID>` instead, so it is kept apart. A step the ledger can't take yet (not ready, gone, a failed write) stays first in line and is
  * tried again after a growing wait (1 s, doubling to 30 s), so a step is never written out of order. A step refused for good (an order or
  * a request that can't be read, or asked in a way the ledger can't take) is dropped with a line. A step for an order the store doesn't
  * hold (`not-committed`) is handed to the order reconciler (`onNotCommitted`, step 7b-ii), which reads the order and adds it; one keyed
- * like fluffyfiesta's (a UUID) is said in a line too, since fluffyfiesta commits its own before it sends (another tool may use UUIDs as well). A step
+ * like improvedbroccoli's (a UUID) is said in a line too, since improvedbroccoli commits its own before it sends (another tool may use UUIDs as well). A step
  * written after the order had ended (`after-end`) and one naming a second Kalshi order ID (`other-order-id`) are kept by the store and
  * said in a line, since they mean the feed and the store disagree; an amended row after the end (KaDesk's decision 28) still counts in the day's
  * cost, so it says no line.
@@ -90,7 +90,7 @@ export class OrderTracker {
       if (e.kind !== 'order') return;
       const steps = stepsFromFeed(e.order, this.now());
       if (steps.length === 0) {
-        this.sayLimited('status', 'ledger: an order update had a status fluffyfiesta does not know; nothing was recorded');
+        this.sayLimited('status', 'ledger: an order update had a status improvedbroccoli does not know; nothing was recorded');
         return;
       }
       this.record(steps);
@@ -176,7 +176,7 @@ export class OrderTracker {
       if (outcome.result === 'after-end' && head.kind !== 'amended') this.say('ledger: an order update came after its order had ended; it is kept but does not count');
       else if (outcome.result === 'other-order-id') this.say('ledger: an order update named a second Kalshi order ID for one order');
       else if (outcome.result === 'not-committed') {
-        if (LOWER_UUID.test(head.orderKey)) this.sayLimited('missing', "ledger: an order update came for an order keyed like fluffyfiesta's that the store does not hold; it is looked up");
+        if (LOWER_UUID.test(head.orderKey)) this.sayLimited('missing', "ledger: an order update came for an order keyed like improvedbroccoli's that the store does not hold; it is looked up");
         if (head.orderId !== undefined) {
           try {
             this.o.onNotCommitted?.(head);

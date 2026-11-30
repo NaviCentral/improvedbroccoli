@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoreToUi, PayoffLeg, PayoffPresetSpec, PayoffPresets, UiToCore } from '@fluffyfiesta/protocol';
+import type { CoreToUi, PayoffLeg, PayoffPresetSpec, PayoffPresets, UiToCore } from '@improvedbroccoli/protocol';
 import { FakeCore } from './fake-core';
 import { EVENTS_UNAVAILABLE, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';
 import { emptyPayoffView, payoffFigures, payoffPresets, payoffView } from './fake-payoff';

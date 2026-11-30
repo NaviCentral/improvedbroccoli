@@ -613,7 +613,7 @@ describe('check 6, the netting setting: read fresh at each order', () => {
   });
 });
 
-describe('check 7, the clock: fluffyfiesta\'s offset from Kalshi\'s clock', () => {
+describe('check 7, the clock: improvedbroccoli\'s offset from Kalshi\'s clock', () => {
   it('the limit is 5 s', () => {
     expect(CLOCK_LIMIT_MS).toBe(5_000);
   });
@@ -641,13 +641,13 @@ describe('check 7, the clock: fluffyfiesta\'s offset from Kalshi\'s clock', () =
     await expectRefused(s, GOOD, 'clock-unknown');
   });
 
-  it('clock-off when fluffyfiesta is ahead by 5001 ms', async () => {
+  it('clock-off when improvedbroccoli is ahead by 5001 ms', async () => {
     const s = setup({ clock: { offsetMs: () => CLOCK_LIMIT_MS + 1, kalshiNow: () => NOW } });
     await expectRefused(s, GOOD, 'clock-off');
     expect(s.marketCalls).toEqual([]);
   });
 
-  it('clock-off when fluffyfiesta is behind by 5001 ms', async () => {
+  it('clock-off when improvedbroccoli is behind by 5001 ms', async () => {
     const s = setup({ clock: { offsetMs: () => -(CLOCK_LIMIT_MS + 1), kalshiNow: () => NOW } });
     await expectRefused(s, GOOD, 'clock-off');
   });

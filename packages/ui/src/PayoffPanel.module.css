@@ -7,8 +7,8 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .scroll {
@@ -22,7 +22,7 @@
 }
 
 .eventName {
-  font-size: var(--fluffyfiesta-text-size);
+  font-size: var(--improvedbroccoli-text-size);
   white-space: nowrap;
 }
 
@@ -54,8 +54,8 @@
 
 .sectionTitle {
   padding: 0 10px;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -71,8 +71,8 @@
 .problem {
   display: block;
   padding-top: 2px;
-  color: var(--fluffyfiesta-warning);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-warning);
+  font-size: var(--improvedbroccoli-text-size-small);
   white-space: normal;
 }
 
@@ -96,7 +96,7 @@
 }
 
 .label {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .value {
@@ -111,12 +111,12 @@
 }
 
 .message {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .state {
   padding: 6px 10px 0;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .errorRow {
@@ -126,7 +126,7 @@
 }
 
 .closeNow td {
-  border-top: 1px solid var(--fluffyfiesta-border);
+  border-top: 1px solid var(--improvedbroccoli-border);
   font-style: italic;
 }
 
@@ -142,8 +142,8 @@
 
 .updating {
   padding: 0 10px;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .updatingHidden {
@@ -158,7 +158,7 @@
 }
 
 .livePrice {
-  font-size: var(--fluffyfiesta-text-size-small);
+  font-size: var(--improvedbroccoli-text-size-small);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

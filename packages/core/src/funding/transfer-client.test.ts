@@ -1,5 +1,5 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import type { OrderFetch } from '../kalshi/orders';
 import type { TradingKey } from '../trading-keys';

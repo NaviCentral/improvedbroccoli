@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type CoreToUi } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type CoreToUi } from '@improvedbroccoli/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeCore } from './fake-core';
 

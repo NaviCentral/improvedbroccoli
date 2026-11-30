@@ -44,13 +44,13 @@ function marketOf(ticker: string): Market {
   return { ticker, eventTicker: 'KXTEST', status: 'active', exchangeIndex: 0, exchangeIndexGiven: true, priceRanges: [{ start: 0, end: 10000, step: 100 }] } as unknown as Market;
 }
 
-/** An order the store holds open, fluffyfiesta's, in `subaccount`, that Kalshi's lists don't show (in flight), in an event of its own. */
+/** An order the store holds open, improvedbroccoli's, in `subaccount`, that Kalshi's lists don't show (in flight), in an event of its own. */
 let heldCounter = 0;
 function held(subaccount: number): CommittedOrder {
   heldCounter += 1;
   return {
     orderKey: `held-${String(heldCounter)}`,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount,
     ticker: `KXOTHER${String(heldCounter)}-1`,
     eventTicker: `KXOTHER${String(heldCounter)}`,
@@ -267,7 +267,7 @@ describe('the gateway: the store\'s orders in flight are those of the trading ac
     [3, 3, 'open-orders-cap'],
     [3, 0, 'placed'],
     [0, 3, 'placed'],
-  ] as const)('account %i with 3 open orders of fluffyfiesta\'s in account %i: %s', async (account, storeAccount, expected) => {
+  ] as const)('account %i with 3 open orders of improvedbroccoli\'s in account %i: %s', async (account, storeAccount, expected) => {
     const mod = await loadGateway();
     const s = setup(mod, { account: () => account, store: three(storeAccount) });
     const r = await s.gateway.place(GOOD);

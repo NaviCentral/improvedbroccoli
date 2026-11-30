@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PayoffLeg, PayoffPresetSpec, PayoffView } from '@fluffyfiesta/protocol';
+import type { PayoffLeg, PayoffPresetSpec, PayoffView } from '@improvedbroccoli/protocol';
 import type { Timers } from './data-port';
 import type { PayoffHandle, PayoffLiveEvent, PayoffLiveListener, PayoffSpec } from './request-client';
 import { EVENT_RETRY_MS, REFUSED_WITHOUT_WORDS } from './use-event-live';

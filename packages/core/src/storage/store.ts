@@ -15,7 +15,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Period, SeriesRef, WorkspaceEventRef } from '@fluffyfiesta/protocol';
+import type { Period, SeriesRef, WorkspaceEventRef } from '@improvedbroccoli/protocol';
 import type { Candle, KalshiEvent, Market, Series } from '../kalshi/types';
 import * as candles from './candle-store';
 import * as catalog from './catalog-store';
@@ -183,7 +183,7 @@ export const MARKETDATA_MIGRATIONS: readonly Migration[] = [
     //  - trades: Kalshi's time in milliseconds. `ts` stays whole seconds (retention, spans and the band use it); old rows keep NULL.
     //  - markets and events: the fields pricing needs. Strikes and fee multipliers are plain decimal text (kalshi/decimal.ts).
     //  - distribution_snapshots: the event ladder's forward-only track record, one row per event,
-    //    horizon, close and source. The source says where the numbers came from ('quotes': fluffyfiesta's own reading of the live quotes;
+    //    horizon, close and source. The source says where the numbers came from ('quotes': improvedbroccoli's own reading of the live quotes;
     //    'percentiles': Kalshi's percentile endpoint), and the payload is JSON whose shape depends on it, with each market's strikes
     //    inside, so a record survives the catalog dropping a settled market. It can't be fetched again, so it is never pruned: the
     //    clean-up (`runRetentionStep`) leaves it alone. The store methods that write and read it are under "The track record's
@@ -208,7 +208,7 @@ export const MARKETDATA_MIGRATIONS: readonly Migration[] = [
           event_ticker TEXT NOT NULL,
           horizon_seconds INTEGER NOT NULL, -- seconds before close; 0 = the last quote before close
           close_ts INTEGER NOT NULL,        -- the close the horizon was measured from (a close can move)
-          source TEXT NOT NULL,             -- where the numbers came from: 'quotes' (fluffyfiesta's reading of the live quotes) or 'percentiles' (Kalshi's endpoint)
+          source TEXT NOT NULL,             -- where the numbers came from: 'quotes' (improvedbroccoli's reading of the live quotes) or 'percentiles' (Kalshi's endpoint)
           taken_ts INTEGER NOT NULL,        -- when the numbers were read, Unix seconds
           payload TEXT NOT NULL,            -- JSON whose shape depends on the source, with each market's strikes inside
           UNIQUE (event_ticker, horizon_seconds, close_ts, source)

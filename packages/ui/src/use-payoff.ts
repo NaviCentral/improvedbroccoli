@@ -10,7 +10,7 @@
  * `init` its channel has no event service, and at `init` the core builds its channel again on the same port, so nothing else would send
  * the subscription again.
  */
-import type { PayoffLeg, PayoffPresetSpec, PayoffView } from '@fluffyfiesta/protocol';
+import type { PayoffLeg, PayoffPresetSpec, PayoffView } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { livePayoff } from './data';
 import type { Timers } from './data-port';

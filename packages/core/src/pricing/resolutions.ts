@@ -3,7 +3,7 @@
  *
  * The values are the owner's own work from public facts (contract terms, settlement sources), kept in a reviewed file in the
  * repo and changed only by commit, the same on both workstations. `series-resolutions.json` holds Kalshi's series; the fake's
- * (`KXSYN…`) are in `synthetic-resolutions.json`, added only when the core runs against the simulated Kalshi (`FLUFFYFIESTA_SYNTHETIC=1`), so no invented ticker sits in the real list.
+ * (`KXSYN…`) are in `synthetic-resolutions.json`, added only when the core runs against the simulated Kalshi (`IMPROVEDBROCCOLI_SYNTHETIC=1`), so no invented ticker sits in the real list.
  *
  * A file is all or nothing: any other key, a duplicate entry or a value that fails its rule makes the whole file invalid, and
  * then no series has a resolution, so no event is proven, and `problems` says why. A unit test reads the committed files, so an
@@ -171,7 +171,7 @@ export function mergeResolutions(a: Resolutions, b: Resolutions): Resolutions {
   return problems.length > 0 ? { valid: false, problems } : { valid: true, entries };
 }
 
-/** The bundled resolutions: Kalshi's series, plus the fake's when `syntheticEvents` is set (the core sets it in a simulated run, `FLUFFYFIESTA_SYNTHETIC=1`). */
+/** The bundled resolutions: Kalshi's series, plus the fake's when `syntheticEvents` is set (the core sets it in a simulated run, `IMPROVEDBROCCOLI_SYNTHETIC=1`). */
 export function bundledResolutions(opts: { syntheticEvents: boolean }): Resolutions {
   const real = parseResolutions(seriesResolutionsJson);
   return opts.syntheticEvents ? mergeResolutions(real, parseResolutions(syntheticResolutionsJson)) : real;

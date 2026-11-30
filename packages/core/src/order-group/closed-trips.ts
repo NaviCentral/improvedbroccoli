@@ -1,12 +1,12 @@
 /**
- * The start-up check (Kenning's decision 62, the owner's): an order group may have tripped while fluffyfiesta was closed, and Kalshi can't be asked
- * (a group read shows no tripped state; docs/kalshi-facts.md, "Order groups"). So at the first fill catch-up round of a run, fluffyfiesta
+ * The start-up check (Kenning's decision 62, the owner's): an order group may have tripped while improvedbroccoli was closed, and Kalshi can't be asked
+ * (a group read shows no tripped state; docs/kalshi-facts.md, "Order groups"). So at the first fill catch-up round of a run, improvedbroccoli
  * looks at the fills it hadn't heard of that happened before the run began: fills of its own orders that went in a group (any order
- * of fluffyfiesta's but an immediate close; an order the ledger doesn't know yet counts too, the safe side) on one exchange shard,
+ * of improvedbroccoli's but an immediate close; an order the ledger doesn't know yet counts too, the safe side) on one exchange shard,
  * totalling at least the group's held limit (`GROUP_LIMIT`, 3 contracts) within any 15 seconds by Kalshi's fill times, could have
  * tripped that shard's group. For each such shard the keeper is told (`tripWhileClosed`), which latches as a trip does. When nothing
- * could have tripped, the check is clean (`clean()`), and the groups may be reset to a known state. Only the shards fluffyfiesta keeps a group
- * on count (0, 2 and 3); a fill on another (shard 1, combos) can't trip a group of fluffyfiesta's.
+ * could have tripped, the check is clean (`clean()`), and the groups may be reset to a known state. Only the shards improvedbroccoli keeps a group
+ * on count (0, 2 and 3); a fill on another (shard 1, combos) can't trip a group of improvedbroccoli's.
  *
  * `createStartUpCheck` is what the core wires to the fill catch-up: its `beforeFirstRound` takes the snapshot of the trade IDs the
  * ledger holds once the ledger is ready and before the first round records anything (review, 2026-11-25: read at the catch-up's build
@@ -56,14 +56,14 @@ export interface ClosedTripDeps {
   held(): Promise<ReadonlySet<string> | null>;
   /** When this run began (Kalshi's time where known): a fill at or after it is this run's, heard live. */
   runStartMs: number;
-  /** The shards fluffyfiesta keeps a group on; a fill on any other is left out. */
+  /** The shards improvedbroccoli keeps a group on; a fill on any other is left out. */
   indexes: readonly number[];
-  /** Whether the fill's order was fluffyfiesta's and went in a group: true for any of fluffyfiesta's orders but an immediate close, false for a
+  /** Whether the fill's order was improvedbroccoli's and went in a group: true for any of improvedbroccoli's orders but an immediate close, false for a
    *  close or an order placed elsewhere, null when the ledger doesn't know the order (counted, the safe side). */
   ownGrouped(orderId: string): Promise<boolean | null>;
-  /** The shard's group may have tripped while fluffyfiesta was closed: latch as a trip does. */
+  /** The shard's group may have tripped while improvedbroccoli was closed: latch as a trip does. */
   tripWhileClosed(exchangeIndex: number): void;
-  /** Nothing could have tripped a group while fluffyfiesta was closed. */
+  /** Nothing could have tripped a group while improvedbroccoli was closed. */
   clean(): void;
   log(line: string): void;
 }
@@ -100,7 +100,7 @@ export async function checkClosedTrips(fills: readonly PrivateFill[], d: ClosedT
       .map(([shard]) => shard)
       .sort((a, b) => a - b);
     if (shards.length === 0) {
-      d.log(counted.length > 0 ? 'order group: fills arrived while fluffyfiesta was closed, too few to have tripped a group' : 'order group: the start-up check found nothing that could have tripped a group');
+      d.log(counted.length > 0 ? 'order group: fills arrived while improvedbroccoli was closed, too few to have tripped a group' : 'order group: the start-up check found nothing that could have tripped a group');
       d.clean();
       return [];
     }
@@ -147,7 +147,7 @@ export function createStartUpCheck(d: StartUpCheckDeps): { beforeFirstRound(): P
   let held: ReadonlySet<string> | null = null;
   let settled = false;
   const owned = new Map<string, Promise<boolean | null>>();
-  /** fluffyfiesta's own order that went in a group: any but an immediate close; null when the ledger doesn't know it. */
+  /** improvedbroccoli's own order that went in a group: any but an immediate close; null when the ledger doesn't know it. */
   const ownGrouped = (orderId: string): Promise<boolean | null> => {
     let found = owned.get(orderId);
     if (found === undefined) {
@@ -156,7 +156,7 @@ export function createStartUpCheck(d: StartUpCheckDeps): { beforeFirstRound(): P
         if (key === undefined) return null;
         const order = await d.ledger.getOrder(key);
         if (order === undefined) return null;
-        return order.source === 'fluffyfiesta' && order.immediateClose !== true;
+        return order.source === 'improvedbroccoli' && order.immediateClose !== true;
       })().catch(() => null);
       owned.set(orderId, found);
     }

@@ -1,4 +1,4 @@
-import type { Bar, ChartInterval } from '@fluffyfiesta/protocol';
+import type { Bar, ChartInterval } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { dayBreaks, mergeLive, slotTime, toChartPoints, type ChartPoint } from './bar-grid';
 

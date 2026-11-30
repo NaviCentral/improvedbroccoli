@@ -16,7 +16,7 @@ import { MARKETDATA_MIGRATIONS, MarketDataStore } from '../../packages/core/src/
 import { useTempDir } from '../../packages/core/src/test-support/temp-dir';
 import { compareDatabases, LEDGER_SCHEMA_VERSION, MARKETDATA_VERSION, OWN_ORDER_KEY, runImport, type ImportOptions, type ImportReport } from './data-import.mts';
 
-const tmp = useTempDir('fluffyfiesta-imp-test-');
+const tmp = useTempDir('improvedbroccoli-imp-test-');
 const TOOL = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data-import.mts');
 const TICKER = 'KXSYNTH-26NOV-T1';
 
@@ -29,8 +29,8 @@ const OLD_OWN = ['k', 'e', 'n', 'n', 'i', 'n', 'g'].join('');
 const OLD_IMPORTED = ['k', 'a', 'd', 'e', 's', 'k'].join('');
 const OLD_KEY = '22222222-3333-4444-8555-666666666666';
 /** The seeded ledger's order rows per source, before and after the rewrite (`none`: the steps). */
-const SOURCES_BEFORE = { fluffyfiesta: 0, kalshi: 1, [OLD_OWN]: 1, [OLD_IMPORTED]: 1, none: 2 };
-const SOURCES_AFTER = { fluffyfiesta: 2, kalshi: 1, [OLD_OWN]: 0, [OLD_IMPORTED]: 0, none: 2 };
+const SOURCES_BEFORE = { improvedbroccoli: 0, kalshi: 1, [OLD_OWN]: 1, [OLD_IMPORTED]: 1, none: 2 };
+const SOURCES_AFTER = { improvedbroccoli: 2, kalshi: 1, [OLD_OWN]: 0, [OLD_IMPORTED]: 0, none: 2 };
 const countsText = (c: Record<string, number>): string => Object.entries(c).map(([k, n]) => `${k}=${n}`).join(', ');
 /** The owner's state files: the owner decided none of them is carried over, so they are decoys in the source. */
 const STATE_FILES = ['followed-series.json', 'probabilities.json', 'probabilities-history.jsonl', 'watchlists.json'];
@@ -96,7 +96,7 @@ async function buildOlder(root: string, olderOrders = true): Promise<string> {
   ledger.addAudit({ atMs, source: 'core', kind: 'intent', orderKey, ticker: TICKER, outcome: 'placed' });
   ledger.close();
   // The older app's own order (open) and one it imported from the app before it (executed), with the source values its ledger stores
-  // (decision 22). fluffyfiesta's store writes neither, so they go in by SQL, as the older app's store wrote them. Without them, the
+  // (decision 22). improvedbroccoli's store writes neither, so they go in by SQL, as the older app's store wrote them. Without them, the
   // ledger holds Kalshi's order only.
   if (olderOrders) {
     const raw = new DatabaseSync(path.join(prod, 'ledger.db'));
@@ -146,7 +146,7 @@ async function buildOlder(root: string, olderOrders = true): Promise<string> {
 }
 
 function stagingFolders(): string[] {
-  return fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('fluffyfiesta-import-'));
+  return fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('improvedbroccoli-import-'));
 }
 
 afterEach(() => {
@@ -218,7 +218,7 @@ describe('a full import', () => {
     expect(detail('snapshots.jsonl size, lines and sha256')).toMatch(/^\d+ bytes, 3 lines, sha256 [0-9a-f]{64}$/);
     expect(detail('raw/2026-11-21.main.jsonl size, lines and sha256')).toMatch(/, 2 lines,/);
 
-    // fluffyfiesta's own stores open the copies, and hold what the older app held
+    // improvedbroccoli's own stores open the copies, and hold what the older app held
     const ledger = LedgerStore.open(path.join(tmp.file('new'), 'data', 'production', 'ledger.db'), 'production');
     expect(ledger.recordCount()).toBe(3);
     expect(ledger.conflictCount()).toBe(1);
@@ -329,7 +329,7 @@ describe('a full import', () => {
 
   it('lists staging folders left by earlier runs, in every run, and deletes none', async () => {
     await buildOlder(tmp.file('old'));
-    const left = fs.mkdtempSync(path.join(os.tmpdir(), 'fluffyfiesta-import-earlier-'));
+    const left = fs.mkdtempSync(path.join(os.tmpdir(), 'improvedbroccoli-import-earlier-'));
     try {
       fs.writeFileSync(path.join(left, 'ledger.db'), 'copy');
       const line = `staging folder left by an earlier run at ${left}: it holds a copy of the ledger; delete it`;
@@ -368,7 +368,7 @@ describe('the source rewrite (decision 22)', () => {
     const sourceRows = rows(path.join(tmp.file('old'), 'data', 'production', 'ledger.db'));
     const { report, lines } = await run();
     expect(report.result).toBe('done');
-    const before = { fluffyfiesta: 0, kalshi: 1, [OLD_OWN]: 0, [OLD_IMPORTED]: 0, none: 0 };
+    const before = { improvedbroccoli: 0, kalshi: 1, [OLD_OWN]: 0, [OLD_IMPORTED]: 0, none: 0 };
     expect(report.orderSources).toEqual({ before, after: before, rewritten: 0 });
     expect(lines).toContain('sources      ledger.db order_events.source: nothing to rewrite');
     expect(report.checks.filter((c) => c.name.includes('(rewritten)'))).toEqual([]);
@@ -395,7 +395,7 @@ describe('the source rewrite (decision 22)', () => {
     }
   });
 
-  it("rewrites the older app's source values to fluffyfiesta's in the copy only, changes nothing else, and reports the counts before and after", async () => {
+  it("rewrites the older app's source values to improvedbroccoli's in the copy only, changes nothing else, and reports the counts before and after", async () => {
     await buildOlder(tmp.file('old'));
     const oldLedger = path.join(tmp.file('old'), 'data', 'production', 'ledger.db');
     const sourceRows = rows(oldLedger);
@@ -407,7 +407,7 @@ describe('the source rewrite (decision 22)', () => {
     expect(JSON.parse(fs.readFileSync(path.join(tmp.file('new'), 'data', 'import-report.json'), 'utf8')).orderSources).toEqual(report.orderSources);
     expect(lines).toContain(`sources      ledger.db order_events.source before: ${countsText(SOURCES_BEFORE)}`);
     expect(lines).toContain(`sources      ledger.db order_events.source after: ${countsText(SOURCES_AFTER)}`);
-    expect(lines.some((l) => l.startsWith('rewrote      ledger.db order_events.source: 2 rows to fluffyfiesta'))).toBe(true);
+    expect(lines.some((l) => l.startsWith('rewrote      ledger.db order_events.source: 2 rows to improvedbroccoli'))).toBe(true);
     // the copy was checked equal before the rewrite, and every check after it is equal too
     const detail = (name: string): string | undefined => report.checks.find((c) => c.name === name)?.detail;
     expect(detail('ledger.db order_events count per source')).toBe(countsText(SOURCES_BEFORE));
@@ -419,12 +419,12 @@ describe('the source rewrite (decision 22)', () => {
 
     // row by row: the copy is the source with the two older values rewritten, every other column as it was; the source keeps its own
     const published = path.join(tmp.file('new'), 'data', 'production', 'ledger.db');
-    expect(rows(published)).toEqual(sourceRows.map((r) => ({ ...r, source: r['source'] === OLD_OWN || r['source'] === OLD_IMPORTED ? 'fluffyfiesta' : r['source'] })));
+    expect(rows(published)).toEqual(sourceRows.map((r) => ({ ...r, source: r['source'] === OLD_OWN || r['source'] === OLD_IMPORTED ? 'improvedbroccoli' : r['source'] })));
     expect(rows(oldLedger)).toEqual(sourceRows);
-    // fluffyfiesta's store opens it, at the same version, and takes the older app's open order as its own (so its kill switch covers it)
+    // improvedbroccoli's store opens it, at the same version, and takes the older app's open order as its own (so its kill switch covers it)
     const ledger = LedgerStore.open(published, 'production');
     expect(ledger.schemaVersion()).toBe(LEDGER_SCHEMA_VERSION);
-    expect(ledger.openOrders().map((o) => o.source).sort()).toEqual(['fluffyfiesta', 'kalshi']);
+    expect(ledger.openOrders().map((o) => o.source).sort()).toEqual(['improvedbroccoli', 'kalshi']);
     ledger.close();
   });
 
@@ -439,7 +439,7 @@ describe('the source rewrite (decision 22)', () => {
   }
 
   it.each<[string, (dir: string) => void, string]>([
-    ["a row that isn't an older value rewritten too", (dir) => tamper(dir, "UPDATE order_events SET source = 'fluffyfiesta' WHERE source = 'kalshi'"), 'order_events count per source'],
+    ["a row that isn't an older value rewritten too", (dir) => tamper(dir, "UPDATE order_events SET source = 'improvedbroccoli' WHERE source = 'kalshi'"), 'order_events count per source'],
     [
       'another column changed, its counts and sums kept',
       (dir) => tamper(dir, "UPDATE order_events SET max_cost = max_cost + 1 WHERE max_cost = 57000; UPDATE order_events SET max_cost = max_cost - 1 WHERE max_cost = 420000"),
@@ -478,14 +478,14 @@ describe('the refusals (nothing copied, nothing written)', () => {
     for (const dryRun of [false, true]) await refused(/^the source ledger's order_events table has no source column$/, { dryRun });
   });
 
-  it.each([OLD_OWN, 'fluffyfiesta'])("a commit that is or will be fluffyfiesta's without a lower-case UUID key (source %s), in a dry run too, the key never shown", async (source) => {
+  it.each([OLD_OWN, 'improvedbroccoli'])("a commit that is or will be improvedbroccoli's without a lower-case UUID key (source %s), in a dry run too, the key never shown", async (source) => {
     await buildOlder(tmp.file('old'));
     const key = 'ABCDEF01-2345-4678-89AB-CDEF01234567';
     const db = new DatabaseSync(path.join(tmp.file('old'), 'data', 'production', 'ledger.db'));
     db.prepare("INSERT INTO order_events (order_key, environment, kind, at_ms, source) VALUES (?, 'production', 'committed', 1, ?)").run(key, source);
     db.close();
     for (const dryRun of [false, true]) {
-      const { report, lines } = await refused(/^the source ledger has 1 order commit that would be fluffyfiesta's without the lower-case UUID key/, { dryRun });
+      const { report, lines } = await refused(/^the source ledger has 1 order commit that would be improvedbroccoli's without the lower-case UUID key/, { dryRun });
       expect(lines.join('\n') + JSON.stringify(report)).not.toMatch(/ABCDEF01|abcdef01/);
     }
   });
@@ -581,7 +581,7 @@ describe('the refusals (nothing copied, nothing written)', () => {
     await refused(/same folder, or one is inside/, { from: tmp.file('old'), to: tmp.dir });
   });
 
-  it('a destination that already holds a file (fluffyfiesta has run, or an import already happened)', async () => {
+  it('a destination that already holds a file (improvedbroccoli has run, or an import already happened)', async () => {
     await buildOlder(tmp.file('old'));
     write(path.join(tmp.file('new'), 'data', 'production', 'ledger.db'), 'x');
     const before = hashes(tmp.file('new'));
@@ -602,24 +602,24 @@ describe('the refusals (nothing copied, nothing written)', () => {
     expect(report.reason).toMatch(/already holds data/);
   });
 
-  it('a ledger that records another environment, or a newer schema than fluffyfiesta has', async () => {
+  it('a ledger that records another environment, or a newer schema than improvedbroccoli has', async () => {
     await buildOlder(tmp.file('old'));
     const ledger = path.join(tmp.file('old'), 'data', 'production', 'ledger.db');
     sqlite(ledger, "UPDATE meta SET value = 'demo' WHERE key = 'environment'", false);
     await refused(/source ledger.db does not record the production environment/);
     sqlite(ledger, "UPDATE meta SET value = 'production' WHERE key = 'environment'", false);
     sqlite(ledger, `UPDATE meta SET value = '${LEDGER_SCHEMA_VERSION + 1}' WHERE key = 'schema_version'`, false);
-    await refused(/source ledger is version 6, newer than fluffyfiesta's 5/);
+    await refused(/source ledger is version 6, newer than improvedbroccoli's 5/);
   });
 
-  it('a market-data file that records another environment, or a newer version than fluffyfiesta has', async () => {
+  it('a market-data file that records another environment, or a newer version than improvedbroccoli has', async () => {
     await buildOlder(tmp.file('old'));
     const market = path.join(tmp.file('old'), 'data', 'production', 'marketdata.db');
     sqlite(market, "UPDATE meta SET value = 'demo' WHERE key = 'environment'", false);
     await refused(/source marketdata.db does not record the production environment/);
     sqlite(market, "UPDATE meta SET value = 'production' WHERE key = 'environment'", false);
     sqlite(market, `PRAGMA user_version = ${MARKETDATA_VERSION + 1}`, false);
-    await refused(/source market data is version 8, newer than fluffyfiesta's 7/);
+    await refused(/source market data is version 8, newer than improvedbroccoli's 7/);
   });
 
   it('a database that does not pass the quick check, the ledger or the market data', async () => {
@@ -658,7 +658,7 @@ describe('--dry-run', () => {
     expect(lines.filter((l) => l.startsWith('would copy'))).toHaveLength(6);
     expect(lines.at(-1)).toBe('import: dry run, 6 files would be copied');
     expect(report.orderSources).toEqual({ before: SOURCES_BEFORE, after: SOURCES_AFTER, rewritten: 2 });
-    expect(lines).toContain(`would rewrite ledger.db order_events.source: 2 rows to fluffyfiesta (before ${countsText(SOURCES_BEFORE)}; after ${countsText(SOURCES_AFTER)})`);
+    expect(lines).toContain(`would rewrite ledger.db order_events.source: 2 rows to improvedbroccoli (before ${countsText(SOURCES_BEFORE)}; after ${countsText(SOURCES_AFTER)})`);
     expect(fs.existsSync(tmp.file('new'))).toBe(false);
     expect(hashes(tmp.file('old'))).toEqual(before);
   });
@@ -843,15 +843,15 @@ describe('compareDatabases', () => {
   });
 });
 
-describe("fluffyfiesta's own versions", () => {
-  it('the tool knows the ledger schema version and the market-data migration count that fluffyfiesta has', async () => {
+describe("improvedbroccoli's own versions", () => {
+  it('the tool knows the ledger schema version and the market-data migration count that improvedbroccoli has', async () => {
     const ledger = LedgerStore.open(tmp.file('v', 'ledger.db'), 'production');
     expect(ledger.schemaVersion()).toBe(LEDGER_SCHEMA_VERSION);
     ledger.close();
     expect(MARKETDATA_MIGRATIONS.length).toBe(MARKETDATA_VERSION);
   });
 
-  it("the tool's key of fluffyfiesta's own orders is the store's", () => {
+  it("the tool's key of improvedbroccoli's own orders is the store's", () => {
     expect([OWN_ORDER_KEY.source, OWN_ORDER_KEY.flags]).toEqual([LOWER_UUID.source, LOWER_UUID.flags]);
   });
 });

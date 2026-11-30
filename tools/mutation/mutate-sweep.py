@@ -10,15 +10,15 @@ Covers
 The rules are docs/stopping.md ("As built (step 9d-ii)") and KaDesk's D45 points 5, 6 and 8. Lean entries (KaDesk\'s D44 point 2): decisions, limits,
 fail-closed branches, and the rules that keep data out of the logs.
 What the entries aim at:
-- which orders it targets: fluffyfiesta's rows of the store (`source`), the listed orders matched by order ID or by client order ID, those of an order group main
-  holds (and no other group), a lower-case UUID the store holds as fluffyfiesta's (ended rows included; a failed read counts as not fluffyfiesta's and makes the round not
+- which orders it targets: improvedbroccoli's rows of the store (`source`), the listed orders matched by order ID or by client order ID, those of an order group main
+  holds (and no other group), a lower-case UUID the store holds as improvedbroccoli's (ended rows included; a failed read counts as not improvedbroccoli's and makes the round not
   done), the store's accepted and cancel-asked orders the list does not show (only the trading account's rows when the account is an integer 0 to 63, any
-  account's when none is set; a row committed or unknown in any account still holds `done` back), and never an order fluffyfiesta did not place;
+  account's when none is set; a row committed or unknown in any account still holds `done` back), and never an order improvedbroccoli did not place;
 - the list read: the filters (resting, 1000 a page, the cursor passed on), the trading account (step 12b, KaDesk's decision 57 point 1: asked at each round; an integer 1 to 63 is named as `subaccount`; 0, anything else or a throw names none, so every subaccount is read; each bound, the integer check, always none, always 0, 0 named and an account asked once are entries; the core gives the sweep the account keys' account at each call), `SWEEP_PAGES`, a failed, rejected or skipped page, the end of the cursor;
 - the cancels: the batch size (`batchSize()`, the halved cap), the `kill` priority, the latch checked before each batch, `SPLIT_ON`'s six codes and only those
   (each removed, two others added, every code split), a batch of one never split, the halving, the entries sent again; a `not-found` entry proved by `getOrder`
   (canceled or executed only; absent and a failed read prove nothing), the steps written for the key;
-- done only when everything holds (a complete list, caught up, none of fluffyfiesta's listed, every target cancelled or proved gone, none committed or unknown), the
+- done only when everything holds (a complete list, caught up, none of improvedbroccoli's listed, every target cancelled or proved gone, none committed or unknown), the
   caught-up bar (`>=`, the offset, the margin, the start time, an offset not measured, a failed read) and the store read failing;
 - the retry backoff (1 s, doubling, 30 s; the order of the two lines), the constants;
 - when it runs and stops: `start` (a start while under way, the start time, the size cap, the first round), `sweeping`, `halt` (the epoch, the timer cleared,
@@ -116,13 +116,13 @@ M = [
  # ---- done
  ('done: an incomplete list is done', P, DONE_LINE, "const done = caughtUp && listed.size === 0 && pending === 0 && !unsettled;", [T]),
  ('done: a round that is not caught up is done', P, DONE_LINE, "const done = complete && listed.size === 0 && pending === 0 && !unsettled;", [T]),
- ('done: a list that still shows an order of fluffyfiesta\'s is done', P, DONE_LINE, "const done = complete && caughtUp && pending === 0 && !unsettled;", [T]),
+ ('done: a list that still shows an order of improvedbroccoli\'s is done', P, DONE_LINE, "const done = complete && caughtUp && pending === 0 && !unsettled;", [T]),
  ('done: a target not cancelled or proved gone is done', P, DONE_LINE, "const done = complete && caughtUp && listed.size === 0 && !unsettled;", [T]),
  ('done: an order committed or unknown in the store is done', P, DONE_LINE, "const done = complete && caughtUp && listed.size === 0 && pending === 0;", [T]),
 
  # ---- when it starts (core-control.ts)
  ('begin: a latch turning set does not start it, a clear does', CC, "        if (latched) {" + NL + "          begin();", "        if (!latched) {" + NL + "          begin();", [CT]),
- ('begin: a sweep is not started at its build when fluffyfiesta is latched', CC, "      if (latch.isLatched() !== false) begin();" + NL, "", [CT]),
+ ('begin: a sweep is not started at its build when improvedbroccoli is latched', CC, "      if (latch.isLatched() !== false) begin();" + NL, "", [CT]),
 ]
 
 GROUPS = {
@@ -132,7 +132,7 @@ GROUPS = {
     'split': "a batch refused whole: never a batch of one, the entries sent again",
     'prove': "an entry's result: a not-found entry proved by getOrder",
     'latch': "the latch: a latched() that throws counts as set (not cleared)",
-    'done': "done only when the list was complete, Kalshi caught up, none of fluffyfiesta's listed, every target gone, none committed or unknown",
+    'done': "done only when the list was complete, Kalshi caught up, none of improvedbroccoli's listed, every target gone, none committed or unknown",
     'begin': "when it starts: a latch turning set starts the sweep, a clear does not",
 }
 

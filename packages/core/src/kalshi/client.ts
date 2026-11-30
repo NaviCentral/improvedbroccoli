@@ -6,9 +6,9 @@
  * a bounded count (Developer Agreement §4.3). Combo markets are filtered out of
  * every market list.
  */
-import { addressVerdict, authHeaders, KALSHI_BASE_URLS, REST_SCHEMES, type KalshiEnvironment, type Signer } from '@fluffyfiesta/kalshi-sign';
-import { parseApiKeys } from '@fluffyfiesta/kalshi-keys';
-import type { ApiKeysResponse } from '@fluffyfiesta/kalshi-keys';
+import { addressVerdict, authHeaders, KALSHI_BASE_URLS, REST_SCHEMES, type KalshiEnvironment, type Signer } from '@improvedbroccoli/kalshi-sign';
+import { parseApiKeys } from '@improvedbroccoli/kalshi-keys';
+import type { ApiKeysResponse } from '@improvedbroccoli/kalshi-keys';
 import { safeText } from './sanitize';
 import {
   parseBalance,
@@ -50,7 +50,7 @@ import type {
 /** The most pages `positionsAll` reads (1000 positions a page); more rejects. */
 export const POSITIONS_ALL_MAX_PAGES = 10;
 
-/** The Kalshi environment a client talks to: production only (defined beside the address rule, in `@fluffyfiesta/kalshi-sign`). */
+/** The Kalshi environment a client talks to: production only (defined beside the address rule, in `@improvedbroccoli/kalshi-sign`). */
 export type { KalshiEnvironment };
 /** Kalshi's recommended REST addresses (docs.kalshi.com, "API Environments", checked 2026-11-16), kept beside the address rule. */
 export { KALSHI_BASE_URLS };
@@ -59,7 +59,7 @@ export { KALSHI_BASE_URLS };
  * Checks the address a client is given before anything is sent, and throws a fixed phrase that names no address if it may not be
  * used. It takes only an `https:` address on Kalshi's production domain (kalshi.com; the demo domain, kalshi.co, is refused),
  * or an `http:` address on this PC (loopback) for a test's fake, with no user name, password, query or fragment (`addressVerdict` in
- * `@fluffyfiesta/kalshi-sign`, which the live feed and the key bootstrap use too). Anything else is refused: the demo domain, a host that is not Kalshi's (a
+ * `@improvedbroccoli/kalshi-sign`, which the live feed and the key bootstrap use too). Anything else is refused: the demo domain, a host that is not Kalshi's (a
  * mistyped or look-alike one would get the signed headers), plain `http:` to Kalshi, `https:` to this PC and any other scheme.
  */
 function checkAddress(baseUrl: string, environment: KalshiEnvironment): void {
@@ -308,7 +308,7 @@ export class KalshiPublicClient {
         const res = await this.fetchFn(url, {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'fluffyfiesta',
+            'User-Agent': 'improvedbroccoli',
             // The signed path is the full URL path without the query: the base URL's own path, then the route.
             ...(auth ? authHeaders(auth.signer, auth.keyId, 'GET', `${new URL(this.baseUrl).pathname}${path}`, this.signNow()) : {}),
           },

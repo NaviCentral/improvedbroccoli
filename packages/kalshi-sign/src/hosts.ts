@@ -2,7 +2,7 @@
  * Which Kalshi environment a host belongs to, whether a host is this machine, and the address rule built on them.
  *
  * Every sender of signed headers decides by `addressVerdict` where it may send: the core's REST client and live feed, and the key
- * bootstrap's signed call (`@fluffyfiesta/kalshi-keys`). It lives here, beside the signing, because all of them depend on this package
+ * bootstrap's signed call (`@improvedbroccoli/kalshi-keys`). It lives here, beside the signing, because all of them depend on this package
  * (the keys package sits below the core, so the rule can't live in the core); guarded with it.
  */
 
@@ -11,7 +11,7 @@ export type KalshiEnvironment = 'production';
 
 /**
  * The environment a Kalshi host belongs to: production, or Kalshi's demo, whose domain is recognised only so that an address on it is
- * refused as `other-environment` (demo keys work only against demo, and fluffyfiesta never talks to demo).
+ * refused as `other-environment` (demo keys work only against demo, and improvedbroccoli never talks to demo).
  */
 export type KalshiHostEnvironment = 'production' | 'demo';
 

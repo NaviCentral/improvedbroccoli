@@ -62,7 +62,7 @@
  *   it, raising or lowering, as the lift is never saved; a raise that fails leaves the group at its lower limit (the safe side) and is tried again. An update that
  *   ends after the group was replaced resyncs the new group, as the lift may have changed meanwhile. Kalshi triggers a group at once when the new limit is already reached: that arrives as the feed's `triggered` and is
  *   a trip as any other.
- * - **A trip while fluffyfiesta was closed (Kenning's decision 62).** `tripWhileClosed()` is the start-up check's word that fills which arrived while fluffyfiesta was closed could
+ * - **A trip while improvedbroccoli was closed (Kenning's decision 62).** `tripWhileClosed()` is the start-up check's word that fills which arrived while improvedbroccoli was closed could
  *   have tripped this slot's group: the keeper trips as for a live trip (the group held back, main told, again until it latches) but tells main
  *   `tripped('while-closed')`; a live trip tells `'live'`. A no-op when already tripped or stopped.
  * - **The status (Kenning's decision 62)** is `status()`, `onStatus` told on each change: `tripped` while the trip or main's latch is set; else `none` while there is
@@ -75,9 +75,9 @@
 import type { LatchView } from '../gateway/latch-state';
 import type { PrivateGroupUpdate } from '../live/private-messages';
 import { GROUP_ID, type GroupCreated, type GroupDone, type GroupRead, type OrderClient } from '../kalshi/orders';
-import type { OrderGroupShardState } from '@fluffyfiesta/protocol';
+import type { OrderGroupShardState } from '@improvedbroccoli/protocol';
 
-/** Why a trip is told to main: the group tripped while fluffyfiesta ran, or the start-up check found it may have while fluffyfiesta was closed (Kenning's decision 62). */
+/** Why a trip is told to main: the group tripped while improvedbroccoli ran, or the start-up check found it may have while improvedbroccoli was closed (Kenning's decision 62). */
 export type TripWhy = 'live' | 'while-closed';
 
 export interface GroupKeeperOptions {
@@ -123,7 +123,7 @@ export interface GroupKeeper {
   keysChanged(): void;
   /** The caps' lift began or ended (step 13b): the held group's limit is raised to `LIFTED_GROUP_LIMIT` or lowered to `GROUP_LIMIT`, whichever `capsLifted` now says. */
   capsChanged(): void;
-  /** The start-up check found fills that could have tripped the group while fluffyfiesta was closed: trips it as a live trip does, telling main `'while-closed'`. A no-op when tripped or stopped. */
+  /** The start-up check found fills that could have tripped the group while improvedbroccoli was closed: trips it as a live trip does, telling main `'while-closed'`. A no-op when tripped or stopped. */
   tripWhileClosed(): void;
   /** The group's state for the status line (Kenning's decision 62): tripped, none, live or checking. */
   status(): OrderGroupShardState;
@@ -633,7 +633,7 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
     },
     tripWhileClosed() {
       if (stopped || trip) return;
-      tripNow('order group: the group may have tripped while fluffyfiesta was closed; main is told to latch', 'while-closed');
+      tripNow('order group: the group may have tripped while improvedbroccoli was closed; main is told to latch', 'while-closed');
     },
     status: computeStatus,
     stop() {

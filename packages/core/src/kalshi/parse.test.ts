@@ -820,7 +820,7 @@ describe('the balance', () => {
 
   it('fails the read when the balance or the portfolio value is missing or unusable, rather than guess', () => {
     expect(() => parseBalance(syntheticBalance({ balance_dollars: undefined }))).toThrow(TypeError);
-    expect(() => parseBalance(syntheticBalance({ balance_dollars: '1.2345678' }))).toThrow(TypeError); // finer than fluffyfiesta's unit
+    expect(() => parseBalance(syntheticBalance({ balance_dollars: '1.2345678' }))).toThrow(TypeError); // finer than improvedbroccoli's unit
     expect(() => parseBalance(syntheticBalance({ portfolio_value: undefined }))).toThrow(TypeError);
     expect(() => parseBalance(syntheticBalance({ portfolio_value: 12.5 }))).toThrow(TypeError);
     expect(() => parseBalance(null)).toThrow(TypeError);
@@ -862,7 +862,7 @@ describe('positions', () => {
     ...overrides,
   });
 
-  it('maps market and event positions to fluffyfiesta\'s units', () => {
+  it('maps market and event positions to improvedbroccoli\'s units', () => {
     const p = parsePositionsPage(page());
     expect(p.markets).toEqual([
       {

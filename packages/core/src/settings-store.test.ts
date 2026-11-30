@@ -1,5 +1,5 @@
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { DEFAULT_SETTINGS, type AppSettings } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type AppSettings } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { useTempDir } from './test-support/temp-dir';
 import { SettingsError, SettingsStore } from './settings-store';
@@ -28,7 +28,7 @@ vi.mock('node:fs/promises', async (orig) => {
   };
 });
 
-const tmp = useTempDir('fluffyfiesta-settings-');
+const tmp = useTempDir('improvedbroccoli-settings-');
 const open = () => new SettingsStore({ dir: tmp.dir, readRetryMs: 1 });
 const { file } = tmp;
 const changed: AppSettings = { snapshotIntervalSec: 30, tradesDays: 90, snapshotFullDays: 7, snapshotThinDays: 60, renderer: 'always', upDownColors: 'blue-orange', bankroll: 5_000_000_000, kellyFraction: 0.5, spreadThreshold: 500, referenceSize: 1000, interestRate: 0.05, gridColumns: ['price', 'value'], valueAgainst: 'mine', replaceDefault: 'new', alertSounds: false };
@@ -223,7 +223,7 @@ describe('the settings', () => {
   it('a file that was lost stays lost at the next start (the main file is gone, a .bad file is beside it), until the owner saves', async () => {
     await writeFile(file('settings.json'), '{not json'); // damaged, and there is no backup (a hand-made file: a first save leaves one)
     expect(await open().get()).toEqual({ settings: DEFAULT_SETTINGS, notice: 'started-empty' }); // the first start after the damage
-    // the owner does nothing and fluffyfiesta is started again: the main file is absent now, and the defaults must not look like their choice
+    // the owner does nothing and improvedbroccoli is started again: the main file is absent now, and the defaults must not look like their choice
     const second = await open().get();
     expect(second).toEqual({ settings: DEFAULT_SETTINGS, notice: 'started-empty' });
     expect(await open().get()).toEqual({ settings: DEFAULT_SETTINGS, notice: 'started-empty' });

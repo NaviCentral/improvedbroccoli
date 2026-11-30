@@ -1,4 +1,4 @@
-import type { ProductionOrdersState } from '@fluffyfiesta/protocol';
+import type { ProductionOrdersState } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProductionOrdersHolder } from './production-orders-holder';
 import {
@@ -44,10 +44,10 @@ function setup(o: { holder?: () => ProductionOrdersHolder | undefined; log?: (l:
 
 describe('the production orders IPC', () => {
   it('has the fixed channel names', () => {
-    expect(PRODUCTION_ORDERS_STATE_CHANNEL).toBe('fluffyfiesta:production-orders:state');
-    expect(PRODUCTION_ORDERS_BROADCAST_CHANNEL).toBe('fluffyfiesta:production-orders-state');
-    expect(PRODUCTION_ORDERS_TURN_ON_CHANNEL).toBe('fluffyfiesta:production-orders:turn-on');
-    expect(PRODUCTION_ORDERS_TURN_OFF_CHANNEL).toBe('fluffyfiesta:production-orders:turn-off');
+    expect(PRODUCTION_ORDERS_STATE_CHANNEL).toBe('improvedbroccoli:production-orders:state');
+    expect(PRODUCTION_ORDERS_BROADCAST_CHANNEL).toBe('improvedbroccoli:production-orders-state');
+    expect(PRODUCTION_ORDERS_TURN_ON_CHANNEL).toBe('improvedbroccoli:production-orders:turn-on');
+    expect(PRODUCTION_ORDERS_TURN_OFF_CHANNEL).toBe('improvedbroccoli:production-orders:turn-off');
   });
 
   it('registers the state, turn-on and turn-off handlers, and no other', () => {

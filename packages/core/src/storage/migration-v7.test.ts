@@ -10,7 +10,7 @@ import { useTempDir } from '../test-support/temp-dir';
 import { migrate, userVersion } from './migrations';
 import { MARKETDATA_MIGRATIONS, MarketDataStore, SNAPSHOTS_FOR_SERIES_SQL } from './store';
 
-const tmp = useTempDir('fluffyfiesta-v7-');
+const tmp = useTempDir('improvedbroccoli-v7-');
 const open: { close(): void }[] = [];
 afterEach(async () => {
   while (open.length) {

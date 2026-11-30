@@ -13,7 +13,7 @@
  * counted and retried, and the buffers are bounded (what overflows is dropped, counted, and marked as a gap). Only counts and
  * fixed phrases are logged: never a ticker, price or ID.
  */
-import type { FeedState } from '@fluffyfiesta/protocol';
+import type { FeedState } from '@improvedbroccoli/protocol';
 import type { AsyncApi, StoreApi } from '../storage/rpc';
 import type {
   BookLevel, BookSnapshotRow, RetentionPolicy, SpanClose, SpanEndReason, SpanKind, SpanOpen, TradeRow,
@@ -78,7 +78,7 @@ export interface RecorderOptions {
   retention?: RetentionPolicy;
   /**
    * The clean-up deletes recordings, so it must not run on numbers the owner did not choose: with this set, and no `retention`, it
-   * waits (looking again as often as its first delay) until `configure` has given it the retention to keep (fluffyfiesta has no settings for it yet).
+   * waits (looking again as often as its first delay) until `configure` has given it the retention to keep (improvedbroccoli has no settings for it yet).
    */
   retentionUntilConfigured?: boolean;
   /**
@@ -220,7 +220,7 @@ export class Recorder {
     return { ...this.counters, tradesBuffered: this.trades.length, spansOpen: this.spans.size };
   }
 
-  /** The settings the owner can change while fluffyfiesta runs: how often a book snapshot is taken, and what the clean-up keeps. */
+  /** The settings the owner can change while improvedbroccoli runs: how often a book snapshot is taken, and what the clean-up keeps. */
   configure(settings: { snapshotEveryMs?: number; retention?: RetentionPolicy }): void {
     if (settings.snapshotEveryMs !== undefined) this.snapshotEveryMs = settings.snapshotEveryMs;
     if (settings.retention !== undefined) this.retention = settings.retention;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoreToUi, UiToCore } from '@fluffyfiesta/protocol';
+import type { CoreToUi, UiToCore } from '@improvedbroccoli/protocol';
 import { FakeCore } from './fake-core';
 import { historyMarket, nextEvent, nextEventMarket } from './fake-ladder';
 

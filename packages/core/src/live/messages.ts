@@ -1,5 +1,5 @@
 /**
- * Kalshi's WebSocket messages, read into fluffyfiesta's own shapes. The message shapes are unverified by fluffyfiesta (inherited from the
+ * Kalshi's WebSocket messages, read into improvedbroccoli's own shapes. The message shapes are unverified by improvedbroccoli (inherited from the
  * code it was copied with); see docs/market-data.md.
  *
  * Everything from the socket is untrusted: a message that is not valid JSON, has a field of the wrong type, or has a price or
@@ -96,7 +96,7 @@ export type ServerMessage =
    */
   | { kind: 'fee-update'; sid: number; seq: number | null; eventTicker: string; feeTypeOverride: string | null; feeMultiplierOverride: string | null }
   /**
-   * A message type fluffyfiesta does not use (event_lifecycle, channels it never subscribed), with its subscription and number when it
+   * A message type improvedbroccoli does not use (event_lifecycle, channels it never subscribed), with its subscription and number when it
    * carries them: a dropped message still takes its place in its subscription's sequence.
    */
   | { kind: 'ignored'; type: string; sid: number | null; seq: number | null }

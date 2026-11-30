@@ -8,7 +8,7 @@
  * p/100 × q/10000 dollars, which is exactly p × q micro-dollars. Pure: it reads only its arguments, and only the markets listed (the
  * event's) count, so a position in another event's market is ignored.
  */
-import type { AccountPosition } from '@fluffyfiesta/protocol';
+import type { AccountPosition } from '@improvedbroccoli/protocol';
 import type { TabSummary } from '../shell/tab-registry';
 import { dollarsDown, dollarsUp } from '../ticket/ticket-model';
 import { MINUS } from '../theme/numbers';

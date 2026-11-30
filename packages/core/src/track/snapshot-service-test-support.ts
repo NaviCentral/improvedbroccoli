@@ -1,4 +1,4 @@
-import type { FollowedSeries, TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { FollowedSeries, TrackSnapshot } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { keyText } from './snapshot-format';
 import { createSnapshotService, type ListedEvent, type NotObservedContext, type SnapshotServiceDeps } from './snapshot-service';

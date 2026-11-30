@@ -21,7 +21,7 @@
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: var(--fluffyfiesta-text-heading);
+  color: var(--improvedbroccoli-text-heading);
 }
 
 /* The drawn book: column titles, then the region the levels are counted in, then one line for the levels not shown. */
@@ -43,7 +43,7 @@
 .cols {
   flex: none;
   font-size: 12px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   text-transform: uppercase;
   letter-spacing: 1px;
 }
@@ -103,17 +103,17 @@
 }
 
 .size {
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
 }
 
 .dim {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .none {
   flex: none;
   font-size: 12px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   padding: 0 6px;
   line-height: 16px;
 }
@@ -137,7 +137,7 @@
   height: 14px;
   line-height: 14px;
   font-size: 12px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

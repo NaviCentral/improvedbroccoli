@@ -2,7 +2,7 @@
  * The class of an event, which decides only the page's Outcomes section (docs/screen.md, "Event types"): KVoo's D62 and D63 as the
  * carried code knows them. Pure; it reads only what the page receives, the event's live view.
  */
-import type { EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventLiveView } from '@improvedbroccoli/protocol';
 
 export type OutcomesKind = 'ladder' | 'grid' | 'single' | 'unknown';
 

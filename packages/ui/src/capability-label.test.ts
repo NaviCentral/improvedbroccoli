@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Capability, Environment } from '@fluffyfiesta/protocol';
+import type { Capability, Environment } from '@improvedbroccoli/protocol';
 import { capabilityLabel, simulatedBand, simulatedLabel, type CapabilityTone } from './capability-label';
 
 describe('capabilityLabel', () => {

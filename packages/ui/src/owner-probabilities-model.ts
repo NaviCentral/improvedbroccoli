@@ -6,7 +6,7 @@
  * Values are whole tenths of a percent everywhere (455 is 45.5%), as the core stores them, so no sum or scaling here goes through
  * floating point: a sum of 97.5% is exactly 975, and "exactly 100%" is exactly 1000.
  */
-import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES, type EventCoverage, type EventGridMarket, type EventOwner, type EventProbabilitySource, type FairMethod, type OwnerProbability } from '@fluffyfiesta/protocol';
+import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES, type EventCoverage, type EventGridMarket, type EventOwner, type EventProbabilitySource, type FairMethod, type OwnerProbability } from '@improvedbroccoli/protocol';
 
 /** The whole of a bracket event: 100.0%, in tenths of a percent. */
 export const FULL = MAX_OWNER_PROBABILITY;
@@ -31,7 +31,7 @@ const INVALID_NUMBER = 'Not a number: type a percentage such as 45.5.';
  * Reads what the owner typed. Lenient about the form, strict about the value: blanks around it, one percent sign at the end, and a
  * comma for the decimal point ("45,5") are all fine, and an empty box clears the value. It is refused, with a short reason, when it
  * isn't a number, is below 0 or above 100, or has more than one decimal (the value is kept to a tenth of a percent, so "45.55"
- * would have to be rounded, and fluffyfiesta never rounds what the owner typed). The digits are read as text, so there is no rounding to go wrong.
+ * would have to be rounded, and improvedbroccoli never rounds what the owner typed). The digits are read as text, so there is no rounding to go wrong.
  */
 export function parseOwnerPercent(input: string): ParsedOwnerValue {
   let t = input.trim();
@@ -66,7 +66,7 @@ export function editDecision(draft: string, pushed: number | null): EditDecision
 export function mineLock(owner: Pick<EventOwner, 'state'>, payout: EventGridMarket['payout']): string | null {
   if (owner.state === 'loading') return 'Reading your probabilities; they can be changed once they are read.';
   if (owner.state !== 'ready') return "Your probabilities couldn't be read, so they can't be changed until they can.";
-  if (payout !== 'one-dollar') return "This market doesn't pay $1 (or its payout couldn't be read), so fluffyfiesta takes no probability for it.";
+  if (payout !== 'one-dollar') return "This market doesn't pay $1 (or its payout couldn't be read), so improvedbroccoli takes no probability for it.";
   return null;
 }
 
@@ -253,9 +253,9 @@ export function activityTotals(map: Readonly<Record<string, CellActivity>>): { h
 }
 
 /**
- * Whether leaving a Mine cell saves what was typed: it does unless the owner left fluffyfiesta (the window lost the focus: the
+ * Whether leaving a Mine cell saves what was typed: it does unless the owner left improvedbroccoli (the window lost the focus: the
  * browser blurs the box then, and the draft waits for the owner's return) or the box is gone or switched off (its row went away, or
- * the owner's file stopped being readable). Moving the focus anywhere inside fluffyfiesta, including to nothing in particular, is the owner
+ * the owner's file stopped being readable). Moving the focus anywhere inside improvedbroccoli, including to nothing in particular, is the owner
  * leaving the cell. The box's own state is read after the blur has finished: Chrome sends the blur of a removed box before it detaches
  * it, so `connected` read inside the event would still say true.
  */
@@ -329,7 +329,7 @@ export function ladderBreaks(markets: readonly StrikeMarket[]): Set<string> {
 /** The note above the rows for flagged markets, or null with none. */
 export function ladderBreakNote(flagged: ReadonlySet<string>): string | null {
   if (flagged.size === 0) return null;
-  return `${flagged.size} marked market${flagged.size === 1 ? ' has' : 's have'} a probability that doesn't fit the ladder: it is higher than a lower strike's for "above", or than a higher strike's for "below". fluffyfiesta changes nothing.`;
+  return `${flagged.size} marked market${flagged.size === 1 ? ' has' : 's have'} a probability that doesn't fit the ladder: it is higher than a lower strike's for "above", or than a higher strike's for "below". improvedbroccoli changes nothing.`;
 }
 
 /** The hover note of a flagged row. */
@@ -353,7 +353,7 @@ export function probabilityHeading(source: EventProbabilitySource | undefined): 
 
 /** Said beside the method menu when the method can't take effect yet: it is saved, and applies once the event is proven to cover every outcome. */
 export function methodNote(coverage: EventCoverage): string | null {
-  return coverage.kind === 'proven' ? null : 'Saved; it applies once fluffyfiesta can prove the event covers every outcome.';
+  return coverage.kind === 'proven' ? null : 'Saved; it applies once improvedbroccoli can prove the event covers every outcome.';
 }
 
 export type OwnerNoteKind = 'loading' | 'failed' | 'notice';
@@ -365,8 +365,8 @@ export type OwnerNoteKind = 'loading' | 'failed' | 'notice';
 export function ownerNotes(owner: EventOwner): { kind: OwnerNoteKind; text: string }[] {
   const notes: { kind: OwnerNoteKind; text: string }[] = [];
   if (owner.state === 'loading') notes.push({ kind: 'loading', text: 'Reading your probabilities…' });
-  if (owner.state === 'failed') notes.push({ kind: 'failed', text: "Your probabilities couldn't be read; fluffyfiesta is trying again. The method shown is the default until the file can be read." });
-  if (owner.notice === 'restored-from-backup') notes.push({ kind: 'notice', text: 'Your probabilities file was damaged, so fluffyfiesta restored them from its backup. The last changes may be missing.' });
-  if (owner.notice === 'started-empty') notes.push({ kind: 'notice', text: 'Your probabilities file was damaged and there was no backup, so fluffyfiesta started with none. Enter them again.' });
+  if (owner.state === 'failed') notes.push({ kind: 'failed', text: "Your probabilities couldn't be read; improvedbroccoli is trying again. The method shown is the default until the file can be read." });
+  if (owner.notice === 'restored-from-backup') notes.push({ kind: 'notice', text: 'Your probabilities file was damaged, so improvedbroccoli restored them from its backup. The last changes may be missing.' });
+  if (owner.notice === 'started-empty') notes.push({ kind: 'notice', text: 'Your probabilities file was damaged and there was no backup, so improvedbroccoli started with none. Enter them again.' });
   return notes;
 }

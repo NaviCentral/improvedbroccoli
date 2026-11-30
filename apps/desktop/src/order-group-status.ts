@@ -1,16 +1,16 @@
 /**
- * Main's holder of the order groups' status (Kenning's decision 62) and the IPC handler behind `window.fluffyfiesta.orderGroups`, with Electron's parts
+ * Main's holder of the order groups' status (Kenning's decision 62) and the IPC handler behind `window.improvedbroccoli.orderGroups`, with Electron's parts
  * passed in, so both are tested in Node (`main.ts` wires the real ones). The core says each shard's group state (`{ type:
  * 'order-group-status', status }`); main keeps the latest, tells its listeners at every change (main sends it to the main window on
  * `ORDER_GROUP_BROADCAST_CHANNEL`), and answers it on `ORDER_GROUP_STATE_CHANNEL`. The page can only read it. Display only. The handler
  * checks its sender first; an untrusted sender, a holder that isn't built yet, or an unexpected throw answers `null`, and a throw logs one
  * fixed phrase, never the error's text. Arguments from the page are ignored.
  */
-import type { OrderGroupShardState, OrderGroupStatus } from '@fluffyfiesta/protocol';
+import type { OrderGroupShardState, OrderGroupStatus } from '@improvedbroccoli/protocol';
 
-export const ORDER_GROUP_STATE_CHANNEL = 'fluffyfiesta:order-groups:state';
+export const ORDER_GROUP_STATE_CHANNEL = 'improvedbroccoli:order-groups:state';
 /** Main sends the status to the main window on this channel at every change. */
-export const ORDER_GROUP_BROADCAST_CHANNEL = 'fluffyfiesta:order-groups-state';
+export const ORDER_GROUP_BROADCAST_CHANNEL = 'improvedbroccoli:order-groups-state';
 
 export interface OrderGroupStatusHolder {
   /** The latest well-formed status; `null` until a core says one, and after `reset`. */
@@ -103,7 +103,7 @@ export interface OrderGroupHandlerDeps<E> {
   log?: (line: string) => void;
 }
 
-/** Registers the one handler behind `window.fluffyfiesta.orderGroups`. */
+/** Registers the one handler behind `window.improvedbroccoli.orderGroups`. */
 export function registerOrderGroupHandlers<E>({ handle, isTrusted, holder, log }: OrderGroupHandlerDeps<E>): void {
   handle(ORDER_GROUP_STATE_CHANNEL, (e): OrderGroupStatus | null => {
     try {

@@ -25,7 +25,7 @@ const mkt = (over: Partial<Market> = {}): Market =>
   ({ status: 'finalized', result: 'yes', settlementValue: null, settlementTs: 1_790_000_000, closeTs: 1_789_000_000, ...over }) as Market;
 
 const E_FILLS = "Kalshi's fills could not all be read. Try again in a moment.";
-const E_DRAINED = "fluffyfiesta's ledger is still writing what was read; try again in a moment.";
+const E_DRAINED = "improvedbroccoli's ledger is still writing what was read; try again in a moment.";
 const E_MARKETS = "Kalshi couldn't be reached for the market results; read again to continue.";
 
 interface Rig {
@@ -262,7 +262,7 @@ describe('the records backfill', () => {
     expect(b.state()).toMatchObject({ status: 'cancelled', error: null });
   });
 
-  it('writes a market result from Kalshi\'s read: yes, no and scalar, in fluffyfiesta\'s units, with the exact record text', async () => {
+  it('writes a market result from Kalshi\'s read: yes, no and scalar, in improvedbroccoli\'s units, with the exact record text', async () => {
     const markets: Record<string, Market | null> = {
       Y: mkt({ result: 'yes', settlementTs: 1_790_000_001 }),
       N: mkt({ result: 'no', status: 'settled', settlementTs: 1_790_000_002 }),
@@ -458,19 +458,19 @@ describe('the records backfill', () => {
     const l = createRecordsBackfill(rig({ record: async () => { throw new Error('disk'); } }, [page(['a'])]).deps);
     l.start();
     await finished(l);
-    expect(l.state()).toMatchObject({ status: 'failed', error: "fluffyfiesta's ledger could not keep what was read. Try again in a moment." });
+    expect(l.state()).toMatchObject({ status: 'failed', error: "improvedbroccoli's ledger could not keep what was read. Try again in a moment." });
 
     const t = createRecordsBackfill(rig({ tickers: async () => { throw new Error('KXTICKER-1 db'); } }).deps);
     t.start();
     await finished(t);
-    expect(t.state()).toMatchObject({ status: 'failed', error: "fluffyfiesta's ledger could not list the markets traded. Try again in a moment." });
+    expect(t.state()).toMatchObject({ status: 'failed', error: "improvedbroccoli's ledger could not list the markets traded. Try again in a moment." });
 
     const w = createRecordsBackfill(
       rig({ tickers: async () => ({ held: ['A'], settled: [] }), addResult: async () => { throw new Error('db'); } }).deps,
     );
     w.start();
     await finished(w);
-    expect(w.state()).toMatchObject({ status: 'failed', error: "fluffyfiesta's ledger could not keep what was read. Try again in a moment." });
+    expect(w.state()).toMatchObject({ status: 'failed', error: "improvedbroccoli's ledger could not keep what was read. Try again in a moment." });
   });
 
   it('cancels mid-run: the state says so at once, nothing read after it is recorded, and the market read\'s signal is aborted', async () => {

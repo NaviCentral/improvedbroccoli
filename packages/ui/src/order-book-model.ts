@@ -6,7 +6,7 @@
  * that Kalshi sends the same ones in the order book; the rule is a safe reading (a $0 or $1 level is no real price) until it is checked.
  * A book that has not loaded is "waiting", never "empty", and one that cannot be trusted is shown softly (greyed, with a note).
  */
-import type { LiveBook } from '@fluffyfiesta/protocol';
+import type { LiveBook } from '@improvedbroccoli/protocol';
 import { bookView, bookWords, isSoft, type BookView } from './book-state';
 import { buildLadder, type Ladder } from './ladder';
 

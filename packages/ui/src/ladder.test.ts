@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BookLevel } from '@fluffyfiesta/protocol';
+import type { BookLevel } from '@improvedbroccoli/protocol';
 import { buildLadder } from './ladder';
 
 const bids: BookLevel[] = [

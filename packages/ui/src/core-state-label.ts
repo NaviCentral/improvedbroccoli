@@ -1,4 +1,4 @@
-import type { CoreState } from '@fluffyfiesta/protocol';
+import type { CoreState } from '@improvedbroccoli/protocol';
 
 /** How loudly the page shows a state: `ok` is calm, `wait` is in progress, `bad` needs the owner's attention. */
 export type Tone = 'ok' | 'wait' | 'bad';

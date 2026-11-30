@@ -6,7 +6,7 @@
  * Everything outside (the clock, timers, Kalshi's reads, the store) comes in through `deps`, so the timing rules, which guard
  * rows that can't be fetched again, can be tested with fakes.
  */
-import type { FollowedSeries, TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { FollowedSeries, TrackSnapshot } from '@improvedbroccoli/protocol';
 import { eventClose, eventOpen, horizonsFor, plannedHorizons } from './horizons';
 import { keyText } from './snapshot-format';
 
@@ -172,7 +172,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
   /** Series followed when the service started whose missed horizons haven't been recorded yet. */
   const missedPending = new Set<string>();
   /**
-   * When the service started, in ms. A "closed" row says fluffyfiesta wasn't running, so only a horizon before this gets one, however late the
+   * When the service started, in ms. A "closed" row says improvedbroccoli wasn't running, so only a horizon before this gets one, however late the
    * listing that plans it comes.
    */
   let startedAtMs = 0;
@@ -380,8 +380,8 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
           const slot = await acquireSlot(job);
           if (slot.status === 'cancelled') return;
           if (slot.status === 'expired') {
-            // Waited for a slot until the window closed. fluffyfiesta was running, so the row says the read failed, not that fluffyfiesta was closed
-            // (`closed` is kept for time fluffyfiesta wasn't running).
+            // Waited for a slot until the window closed. improvedbroccoli was running, so the row says the read failed, not that improvedbroccoli was closed
+            // (`closed` is kept for time improvedbroccoli wasn't running).
             await recordGap(job, 'read-failed', myController.signal);
             return;
           }
@@ -404,7 +404,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
             slot.release();
           }
           if (tooLate) {
-            // As above: the wait for a slot used up the window while fluffyfiesta was running.
+            // As above: the wait for a slot used up the window while improvedbroccoli was running.
             await recordGap(job, 'read-failed', myController.signal);
             return;
           }
@@ -488,7 +488,7 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
     } else {
       const f = await frequencyOf(seriesTicker, pass);
       if (!f.ok) return null;
-      // A frequency fluffyfiesta doesn't recognise (or none) takes the longest set, which `horizonsFor` handles.
+      // A frequency improvedbroccoli doesn't recognise (or none) takes the longest set, which `horizonsFor` handles.
       horizons = horizonsFor(f.value ?? '');
     }
     // From the latest open, so every market is open when the snapshot is read.
@@ -660,8 +660,8 @@ export function createSnapshotService(deps: SnapshotServiceDeps): SnapshotServic
     }
 
     // Horizons that passed unread: followed series only, and only after the series was followed. One that passed
-    // before this service started is "closed" (fluffyfiesta was); one at or after the start, past its retry window with no job, passed while
-    // fluffyfiesta ran but its listing came too late to read it, so it is "read-failed", never "closed".
+    // before this service started is "closed" (improvedbroccoli was); one at or after the start, past its retry window with no job, passed while
+    // improvedbroccoli ran but its listing came too late to read it, so it is "read-failed", never "closed".
     for (const series of [...missedPending]) {
       if (signal.aborted) return false;
       // Read again here: the owner may have unfollowed the series while this pass was waiting.

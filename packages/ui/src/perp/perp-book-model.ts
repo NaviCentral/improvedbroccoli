@@ -10,7 +10,7 @@
  * - **The line under the ladder** (`message`): "loading" until the first read, "no orders on the book" for a book read empty, and
  *   "no such perp" once the market read said so (the book is then no longer read).
  */
-import type { PerpBookView } from '@fluffyfiesta/protocol';
+import type { PerpBookView } from '@improvedbroccoli/protocol';
 import { DASH, formatContract, formatContracts, formatUnderlying, type PerpPriceSpec } from './perp-price';
 
 /** The book is read again this often while the tab is shown. */

@@ -10,7 +10,7 @@ What the entries aim at:
 - the limits: `FLIP_DEBOUNCE_MS`, `FLIP_CATCH_UP_TRIES`, `FLIP_RECHECK_MS`, `FLIP_READY_TRIES`, `FLIP_PAGES`, `FLIP_RETRIES` (12 rounds, then the market is
   dropped until the next fill: the bound, the count counted from the rounds and reset by a fresh fill or reconnect, a retry's own timer not fresh), the page size and
   the one-second step;
-- which markets: an open order of fluffyfiesta's, on the trading account, in the four states, in the market (the event from that order); the debounce (a burst of
+- which markets: an open order of improvedbroccoli's, on the trading account, in the four states, in the market (the event from that order); the debounce (a burst of
   fills is one check); one market at a time and a market queued once; the store that can't be read (the fill taken up again, a check retried);
 - skipped while latched (a latch that throws counts as set), the catch-up (Kalshi's portfolio at the fill floor plus the margin, `>=`, a timestamp or a floor
   that fails or isn't finite never read as caught up, the 30 tries and the line once);
@@ -18,16 +18,16 @@ What the entries aim at:
   twice or a position that isn't a whole number is no verdict), Kalshi's resting orders (the filters, the pages and their cursor, a failed or skipped page, an
   order a page repeats counted once, more than `FLIP_PAGES` pages) and the store's open orders;
 - the count: the far side (the asks for a YES position, the bids for a NO one), the position's size, Kalshi's listed far-side orders at their remaining count,
-  fluffyfiesta's orders in flight at their largest count (and not those the lists show, by order ID or client order ID), only the market's own orders, fluffyfiesta's own
+  improvedbroccoli's orders in flight at their largest count (and not those the lists show, by order ID or client order ID), only the market's own orders, improvedbroccoli's own
   only, the trading account only; fits at exactly the size;
 - the trading account (step 12b, KaDesk's decision 57): asked at each check; none valid (undefined, a throw, not an integer 0 to 63) checks nothing, a throw not taken as the
-  primary account, the positions, Kalshi's resting orders, the store's fluffyfiesta-open-order filters and the fill's take-up all use it, not 0;
-- the excess from fluffyfiesta's orders in flight alone (listed orders no larger than the position): nothing cancelled, the market checked again;
-- what it cancels: only fluffyfiesta's own far-side resting orders (never one it didn't place), through the gateway's cancel and the store's own key, newest first by the
+  primary account, the positions, Kalshi's resting orders, the store's improvedbroccoli-open-order filters and the fill's take-up all use it, not 0;
+- the excess from improvedbroccoli's orders in flight alone (listed orders no larger than the position): nothing cancelled, the market checked again;
+- what it cancels: only improvedbroccoli's own far-side resting orders (never one it didn't place), through the gateway's cancel and the store's own key, newest first by the
   store's commit time, one at a time, each one's remaining count off the total, until it fits; nothing placed in their place; a cancel not confirmed (or thrown)
-  stopping the round and checked again; the line carrying a count, said only when one went through; still over with an order of fluffyfiesta's in flight, retried;
+  stopping the round and checked again; the line carrying a count, said only when one went through; still over with an order of improvedbroccoli's in flight, retried;
 - the reconnect check: the reconciler waited for every second up to `FLIP_READY_TRIES` (the 60 s give-up), then the markets checked anyway; every market with an open
-  order of fluffyfiesta's, its event from that order;
+  order of improvedbroccoli's, its event from that order;
 - the lines: fixed phrases, never a ticker, a key or an ID;
 - stop: nothing starts, reads or cancels after it;
 - the core's wiring: the guard built after the gateway and kept, what it is given (the shared portfolio reads, the order client, the ledger, the gateway's cancel,
@@ -98,7 +98,7 @@ M = [
  ('total: the far side is the near one', P, "    const far = farSide(position);", "    const far = farSide(-position);", [T]),
  ('total: an order in flight counts at its commit count', P, "        inFlight += Math.max(c.count, c.largestCount);", "        inFlight += c.count;", [T]),
  ('total: a total equal to the position is over (`<` for `<=`)', P, "    if (total <= size) {", "    if (total < size) {", [T]),
- ('cancel: an order is cancelled that fluffyfiesta didn\'t place', P, OWN_FILTER, "      .filter((k) => typeof k.clientOrderId === 'string')", [T]),
+ ('cancel: an order is cancelled that improvedbroccoli didn\'t place', P, OWN_FILTER, "      .filter((k) => typeof k.clientOrderId === 'string')", [T]),
  ('cancel: the cancel goes to Kalshi straight, past the gateway', P, "        result = await o.cancel(order.key);", "        result = await (o.orders as unknown as { cancel(k: string): Promise<CancelResult> }).cancel(order.key);", [T]),
  ('cancel: a cancel that throws counts as cancelled', P, "        result = { kind: 'not-confirmed' };", "        result = { kind: 'canceled' };", [T]),
  ('cancel: a cancel not confirmed is not checked again', P, "    if (unconfirmed) return 'retry';" + NL, "", [T]),
@@ -111,8 +111,8 @@ GROUPS = {
     'catchup': "the catch-up: the portfolio at the fill floor plus the margin, a failed or non-finite timestamp or floor never caught up, the tries and the give-up",
     'reads': "the reads and a failed one: positions, Kalshi's resting orders and the store each fail closed (retried, no verdict), a stop during them",
     'pages': "Kalshi's resting orders: the filters, the cursor, a failed or skipped page, an order a page repeats, the page limit",
-    'total': "the far-side total: the far side, the position's size, listed orders at their remaining count, fluffyfiesta's in flight at their largest, fits at the size, the excess from orders in flight alone",
-    'cancel': "what it cancels: only fluffyfiesta's own far-side resting orders, through the gateway, newest first, one at a time, until it fits; a cancel not confirmed; the line; still over",
+    'total': "the far-side total: the far side, the position's size, listed orders at their remaining count, improvedbroccoli's in flight at their largest, fits at the size, the excess from orders in flight alone",
+    'cancel': "what it cancels: only improvedbroccoli's own far-side resting orders, through the gateway, newest first, one at a time, until it fits; a cancel not confirmed; the line; still over",
     'feed': "what the private feed feeds the guard: a fill, an order update with a fill, a stream start or a missed message on the fill or order channel; a throw never escapes",
 }
 

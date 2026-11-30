@@ -1,17 +1,17 @@
 /* The list of a menu or a select. Its z-index is copied by Ark UI to the element that positions it, above the page's own layers. */
 .list {
-  z-index: var(--fluffyfiesta-z-popup);
+  z-index: var(--improvedbroccoli-z-popup);
   box-sizing: border-box;
   min-width: 180px;
   max-height: min(440px, var(--available-height, 440px));
   overflow-y: auto;
   padding: 4px 0;
-  border: 1px solid var(--fluffyfiesta-border);
-  border-radius: var(--fluffyfiesta-radius);
-  background: var(--fluffyfiesta-bg-popup);
-  box-shadow: var(--fluffyfiesta-shadow-popup);
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size);
+  border: 1px solid var(--improvedbroccoli-border);
+  border-radius: var(--improvedbroccoli-radius);
+  background: var(--improvedbroccoli-bg-popup);
+  box-shadow: var(--improvedbroccoli-shadow-popup);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size);
   outline: none;
 }
 
@@ -34,21 +34,21 @@
 }
 
 .item[data-highlighted] {
-  background: var(--fluffyfiesta-bg-popup-hover);
-  color: var(--fluffyfiesta-text-strong);
+  background: var(--improvedbroccoli-bg-popup-hover);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 /* A list used from the keyboard (`data-keys`, keyboard-bar.ts) also marks the item the keys are on with a 2 px bar in the ring colour, as
    an inset shadow so the item's size and layout do not change; under the pointer the fill alone shows, as in TradingView. The fill
    alone is 1.2:1 against the list, so it was the only sign of where the keys are. The ring (#5b9cf6) on the highlight fill
-   (--fluffyfiesta-bg-popup-hover, grey-600 #303030) is 4.7:1. A disabled item is not chosen, so it gets no bar. */
+   (--improvedbroccoli-bg-popup-hover, grey-600 #303030) is 4.7:1. A disabled item is not chosen, so it gets no bar. */
 .list[data-keys] .item[data-highlighted]:not(:disabled):not([data-disabled]) {
-  box-shadow: inset 2px 0 0 var(--fluffyfiesta-focus-ring);
+  box-shadow: inset 2px 0 0 var(--improvedbroccoli-focus-ring);
 }
 
 .item:disabled,
 .item[data-disabled] {
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
   cursor: default;
 }
 
@@ -74,19 +74,19 @@
 
 .shortcut {
   margin-left: 24px;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 /* On the lit item's lighter grey the secondary grey is only 3.9:1, so there the keys take the ordinary text colour (6.6:1). */
 .item[data-highlighted] .shortcut {
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
 }
 
 /* The arrow of an item that opens a submenu. */
 .more {
   margin-left: 16px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 /* A disabled item's keys and arrow are greyed with it. */
@@ -105,8 +105,8 @@
 /* A group's label (read with its items by a screen reader) and a message line look the same. */
 .heading {
   padding: 8px 14px 4px 32px;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -117,8 +117,8 @@
   box-sizing: border-box;
   max-width: 320px;
   padding: 8px 14px 4px 32px;
-  color: var(--fluffyfiesta-warning);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-warning);
+  font-size: var(--improvedbroccoli-text-size-small);
   line-height: 1.4;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -128,10 +128,10 @@
   height: 1px;
   margin: 4px 0;
   border: 0;
-  background: var(--fluffyfiesta-border);
+  background: var(--improvedbroccoli-border);
 }
 
 .chevron {
   margin-left: -2px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }

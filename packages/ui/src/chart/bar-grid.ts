@@ -23,7 +23,7 @@
  *
  * **Volume** is in whole contracts here (the bar's 0.01-contract units divided by 100).
  */
-import { barEnd, barOpen, easternMidnightAtOrBefore, nextEasternMidnight, type Bar, type ChartInterval } from '@fluffyfiesta/protocol';
+import { barEnd, barOpen, easternMidnightAtOrBefore, nextEasternMidnight, type Bar, type ChartInterval } from '@improvedbroccoli/protocol';
 
 /** One point for the chart. `candle` (0 to 100, percent of the chosen view) is absent for a quiet slot. */
 export interface ChartPoint {

@@ -6,7 +6,7 @@ import { DEFAULT_RETENTION, decodeBook, encodeBook, type TradeRow } from './reco
 import { migrate, userVersion } from './migrations';
 import { useTempDir } from '../test-support/temp-dir';
 
-const tmp = useTempDir('fluffyfiesta-rec-');
+const tmp = useTempDir('improvedbroccoli-rec-');
 const stores: MarketDataStore[] = [];
 afterEach(() => {
   while (stores.length) {

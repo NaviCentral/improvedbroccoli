@@ -1,4 +1,4 @@
-import { type CoreToUi, type TicketIntent, type TicketState } from '@fluffyfiesta/protocol';
+import { type CoreToUi, type TicketIntent, type TicketState } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel, MAX_ACTIVE_REQUESTS, MAX_TICKET_ORDERS, MAX_TICKET_PREVIEWS, MAX_TICKET_SUBSCRIPTIONS } from './data-channel';
 import { sent, dropped, failures, services, gate, idle, reply, useChannelFixture, withStore } from './data-channel-test-support';

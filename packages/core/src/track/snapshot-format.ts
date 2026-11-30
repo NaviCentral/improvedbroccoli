@@ -5,7 +5,7 @@
  * Both copies are read back at start to rebuild each other, so what is read is checked strictly: a line or a payload
  * that doesn't fit is skipped and counted, never half-trusted.
  */
-import type { DistributionBin, TrackSnapshot, TrackSnapshotMarket } from '@fluffyfiesta/protocol';
+import type { DistributionBin, TrackSnapshot, TrackSnapshotMarket } from '@improvedbroccoli/protocol';
 
 /** A `distribution_snapshots` row, as the store takes and gives it. `source` stays `quotes`. */
 export interface SnapshotRow {

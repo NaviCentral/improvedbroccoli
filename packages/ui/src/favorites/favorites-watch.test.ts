@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceFavorite } from '@fluffyfiesta/protocol';
+import type { WorkspaceFavorite } from '@improvedbroccoli/protocol';
 import type { FavoriteChange } from '../workspace/workspace-model';
 import { createFavoritesWatch, favoriteChangeText, type FavoriteLook } from './favorites-watch';
 

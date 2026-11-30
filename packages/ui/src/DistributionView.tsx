@@ -11,7 +11,7 @@
  * event's own), or reference prices (the margin is not removed from them). A threshold ladder whose prices were out of order is marked "adjusted".
  * With no distribution, the view says only why.
  */
-import type { EventDistribution, EventProbabilitySource } from '@fluffyfiesta/protocol';
+import type { EventDistribution, EventProbabilitySource } from '@improvedbroccoli/protocol';
 import { useMemo, useRef } from 'react';
 import { buildDistribution, moveText, niceTicks, noShapeText, quantileText, shapeNotes, stackDots, valueText, type DistributionShape } from './distribution-model';
 import s from './DistributionView.module.css';

@@ -77,7 +77,7 @@ class TestStore extends JsonFileStore<Data> {
 
 const errno = (code: string) => Object.assign(new Error(`${code}: secret-path`), { code });
 
-const tmp = useTempDir('fluffyfiesta-jfs-');
+const tmp = useTempDir('improvedbroccoli-jfs-');
 beforeEach(() => {
   hook.access = undefined;
   hook.copyFile = undefined;

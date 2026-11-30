@@ -4,7 +4,7 @@ test('the page connects to the fake core and shows the status line, the toolbar,
   await page.goto('/');
   await desk.flush();
 
-  await expect(page.locator('[data-fluffyfiesta-status]').getByRole('button', { name: /^Production orders: OFF/ })).toHaveText('PRODUCTION ORDERS OFF');
+  await expect(page.locator('[data-improvedbroccoli-status]').getByRole('button', { name: /^Production orders: OFF/ })).toHaveText('PRODUCTION ORDERS OFF');
   await expect(page.getByRole('toolbar', { name: 'Page toolbar' })).toBeVisible();
 
   // The window opens on the pinned Account tab, with nothing else in the strip.
@@ -17,7 +17,7 @@ test('the page connects to the fake core and shows the status line, the toolbar,
   await expect(account.getByText(/^As of /)).toBeVisible();
 
   // The packaged checks find the window by this heading.
-  await expect(page.locator('main h1')).toHaveText('fluffyfiesta');
+  await expect(page.locator('main h1')).toHaveText('improvedbroccoli');
   // The window never scrolls: the toolbar, the strip, the tab and the status line share the height.
   const scrolls = await page.evaluate(() => (document.scrollingElement?.scrollHeight ?? 0) > window.innerHeight);
   expect(scrolls).toBe(false);

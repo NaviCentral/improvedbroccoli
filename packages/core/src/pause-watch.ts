@@ -11,7 +11,7 @@
  * - **What was told is remembered only once the tell returns,** so a tell that throws is tried again at the next answer.
  * - Logs are fixed phrases, and the failed reads are said only when the status goes from known to unknown. Never throws.
  */
-import type { PauseStatus } from '@fluffyfiesta/protocol';
+import type { PauseStatus } from '@improvedbroccoli/protocol';
 import type { ExchangeStatus } from './kalshi/client';
 
 export const PAUSE_READ_EVERY_MS = 60_000;

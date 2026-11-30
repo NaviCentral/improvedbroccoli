@@ -1,13 +1,13 @@
 /**
- * The followed series: the series whose events the snapshot service (a later part of fluffyfiesta) takes snapshots of, in
+ * The followed series: the series whose events the snapshot service (a later part of improvedbroccoli) takes snapshots of, in
  * `followed-series.json` in the data folder. Each entry records WHEN the series was followed, because that time tells a horizon
- * fluffyfiesta missed while it was closed from one that passed before anyone followed the series. Unfollowing removes the
+ * improvedbroccoli missed while it was closed from one that passed before anyone followed the series. Unfollowing removes the
  * entry and nothing else: every snapshot already taken is kept.
  *
  * The safety of the file is `JsonFileStore`'s, the same as the watchlists'. What is here is the shape of the data, the limit and
  * the changes. Errors the UI may be told about are `FollowedSeriesError`s, whose messages are fixed phrases.
  */
-import { isTicker, type FollowedSeries } from '@fluffyfiesta/protocol';
+import { isTicker, type FollowedSeries } from '@improvedbroccoli/protocol';
 import { JsonFileStore, type StoreNotice } from '../json-file-store';
 
 /** The most series that can be followed: each one costs a list read every 15 minutes, so the cap keeps the snapshot reads small. */

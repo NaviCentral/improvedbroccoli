@@ -4,7 +4,7 @@
  * signed handshake is unverified, so the feed waits): the market and its funding estimate every 5 s, the book every 2 s, and the chart its
  * bars once, the latest every 30 s and older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds.
  */
-import type { ChartInterval, PerpBar, PerpBookView } from '@fluffyfiesta/protocol';
+import type { ChartInterval, PerpBar, PerpBookView } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Pending, PerpMarketReply } from '../data';
 import { useTimeZone } from '../settings';

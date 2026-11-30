@@ -10,7 +10,7 @@
  * only if the catalog already has them.
  *
  * After every run, an incremental or a held-back one included, the stale markets (all of them, 500 at
- * most per run) are resolved one by one: a market that settled while fluffyfiesta was closed shows up as
+ * most per run) are resolved one by one: a market that settled while improvedbroccoli was closed shows up as
  * settled and stops being stale. Kalshi's `min_updated_ts` tracks metadata only, so an incremental run
  * refreshes no prices beyond those of the markets it happens to return; the catalog's prices are as of
  * the last full sync, and a market's quote is refreshed when it's read.
@@ -329,7 +329,7 @@ export class CatalogSync {
   }
 
   /**
-   * A market that settled while fluffyfiesta was closed, or that left the lists for any other reason, was flagged
+   * A market that settled while improvedbroccoli was closed, or that left the lists for any other reason, was flagged
    * stale. Ask Kalshi about each (the live endpoint first, which has the open and recently settled ones, then the archive for the older settled ones) and write
    * what it says, which clears the flag. A market neither endpoint knows stays stale.
    */

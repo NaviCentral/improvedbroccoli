@@ -6,8 +6,8 @@
  * Synthetic values only.
  */
 import type { Locator, Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import { accountTab, expect, openEvent, stripTab, tabPart, test, type TabPart } from './fixtures';
 import { addSingleMarketEvent, eventOf, ticketOf } from './trade-setup';
 
@@ -46,18 +46,18 @@ async function expectFits(page: Page, boxes: [string, Locator][]): Promise<void>
   const after = await pageScroll(page);
   expect([after.top, after.left], 'the page did not scroll').toEqual([0, 0]);
   // The status line is drawn at the bottom of the window, and each box is inside the window above it (the page ends where the line starts).
-  const line = await page.locator('[data-fluffyfiesta-status]').boundingBox();
+  const line = await page.locator('[data-improvedbroccoli-status]').boundingBox();
   expect(line, 'the status line is drawn').not.toBeNull();
   expect(line!.y + line!.height, 'the status line ends at the bottom of the window').toBeCloseTo(after.innerHeight, 0);
   expect(line!.height, 'the status line is one thin row').toBeLessThanOrEqual(40);
-  const chips = await page.locator('[data-fluffyfiesta-status] > *').evaluateAll((els) =>
+  const chips = await page.locator('[data-improvedbroccoli-status] > *').evaluateAll((els) =>
     els.map((el) => ({ label: el.getAttribute('aria-label') ?? '', x: el.getBoundingClientRect().x, right: el.getBoundingClientRect().right })));
   expect(chips[0]?.label, 'the live feed is first').toMatch(/^Live feed: /);
   expect(Math.min(...chips.map((c) => c.x)), 'the live feed is farthest left').toBe(chips[0]!.x);
   for (const c of chips) expect(c.right, `${c.label} lies inside the window`).toBeLessThanOrEqual(after.innerWidth + 0.5);
   const kill = await page.getByRole('button', { name: 'KILL SWITCH' }).boundingBox();
   expect(after.innerWidth - (kill!.x + kill!.width), 'the KILL SWITCH is at the far right').toBeLessThanOrEqual(16);
-  expect(await page.locator('[data-fluffyfiesta-status]').evaluate((el) => el.scrollWidth <= el.clientWidth), 'nothing in the line is clipped').toBe(true);
+  expect(await page.locator('[data-improvedbroccoli-status]').evaluate((el) => el.scrollWidth <= el.clientWidth), 'nothing in the line is clipped').toBe(true);
   for (const [name, locator] of boxes) {
     const box = await locator.boundingBox();
     expect(box, `${name} is drawn`).not.toBeNull();

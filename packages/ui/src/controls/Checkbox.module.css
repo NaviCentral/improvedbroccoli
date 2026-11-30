@@ -2,13 +2,13 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
   cursor: pointer;
   user-select: none;
 }
 
 .root[data-disabled] {
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
   cursor: default;
 }
 
@@ -20,23 +20,23 @@
   box-sizing: border-box;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--fluffyfiesta-border-control);
+  border: 1px solid var(--improvedbroccoli-border-control);
   border-radius: 3px;
   background: transparent;
 }
 
 .root:hover:not([data-disabled]) .box {
-  border-color: var(--fluffyfiesta-border-control-hover);
+  border-color: var(--improvedbroccoli-border-control-hover);
 }
 
 .box[data-state='checked'] {
-  border-color: var(--fluffyfiesta-accent);
-  background: var(--fluffyfiesta-accent);
-  color: var(--fluffyfiesta-text-on-color);
+  border-color: var(--improvedbroccoli-accent);
+  background: var(--improvedbroccoli-accent);
+  color: var(--improvedbroccoli-text-on-color);
 }
 
 .box[data-focus-visible] {
-  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
   outline-offset: 1px;
 }
 

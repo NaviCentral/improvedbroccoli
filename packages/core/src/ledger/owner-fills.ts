@@ -10,7 +10,7 @@
  * held: a YES ask against a YES position sells YES at the YES price; a YES bid against a NO position sells NO at 1 less the YES price. A
  * fill that crosses zero is two markers: a sell of the side held for the part that closes it, then a buy of the other side for the rest.
  */
-import { MAX_OWNER_FILLS, type OwnerFill } from '@fluffyfiesta/protocol';
+import { MAX_OWNER_FILLS, type OwnerFill } from '@improvedbroccoli/protocol';
 import type { PrivateFill } from '../live/private-messages';
 
 /** $1 in $0.0001 units. */

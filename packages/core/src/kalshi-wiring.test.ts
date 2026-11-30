@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { addressVerdict, authHeaders, FEED_SCHEMES, KALSHI_FEED_URLS, loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { addressVerdict, authHeaders, FEED_SCHEMES, KALSHI_FEED_URLS, loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SYNTHETIC_BASE_URL, SyntheticKalshi } from './kalshi/synthetic';
 import { BAD_ENVIRONMENT, BAD_SYNTHETIC, createKalshiFeedSide, FEED_SIDE_STOPPED, SIMULATED_FEED_FAILED, type KalshiFeedSide } from './kalshi-wiring';
@@ -257,6 +257,6 @@ describe('a simulated run, end to end', () => {
     const headers = { ...authHeaders(signer, KEY_ID, 'GET', '/trade-api/v2/api_keys') };
     const res = await side.fake!.fetch(`${SYNTHETIC_BASE_URL}/api_keys`, { headers });
     const body = (await res.json()) as { api_keys: { name: string; scopes: string[] }[] };
-    expect(body.api_keys[0]).toMatchObject({ name: 'fluffyfiesta read', scopes: ['read'] });
+    expect(body.api_keys[0]).toMatchObject({ name: 'improvedbroccoli read', scopes: ['read'] });
   });
 });

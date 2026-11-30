@@ -29,7 +29,7 @@
  * not set is never `event-not-found` (a test sets `emptyPayoffView(..., 'event-not-found')` for that). A spec function that throws
  * reaches the caller (`FakeCore.faults` for a page's message), where the real core logs the failure and pushes nothing.
  */
-import type { CoreToUi, PayoffFigures, PayoffLeg, PayoffPresetCard, PayoffPresetKind, PayoffPresetSpec, PayoffPresets, PayoffView } from '@fluffyfiesta/protocol';
+import type { CoreToUi, PayoffFigures, PayoffLeg, PayoffPresetCard, PayoffPresetKind, PayoffPresetSpec, PayoffPresets, PayoffView } from '@improvedbroccoli/protocol';
 import { MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';
 
 /** The view's fields a test sets: everything but the event and the legs, which are always the subscription's. */

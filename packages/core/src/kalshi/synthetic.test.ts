@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CandleService } from '../candle-service';
 import { CatalogSync } from '../catalog-sync';
@@ -287,7 +287,7 @@ describe('the synthetic candles', () => {
 });
 
 describe('the synthetic source through the real catalog sync and candle service', () => {
-  const tmp = useTempDir('fluffyfiesta-synth-');
+  const tmp = useTempDir('improvedbroccoli-synth-');
   let store: MarketDataStore;
   beforeEach(async () => {
     store = await MarketDataStore.open(tmp.dir, 'production');
@@ -830,8 +830,8 @@ describe('the HTTP face, through the real client', () => {
     await expect(k.apiKeys(asTrading)).rejects.toMatchObject({ status: 403 });
     const listed = await k.apiKeys(auth);
     expect(listed.keys).toEqual([
-      { apiKeyId: KEY_ID, name: 'fluffyfiesta read', keyType: 'ed25519', scopes: ['read'], subaccount: null },
-      { apiKeyId: tradingId, name: 'fluffyfiesta trading', keyType: 'ed25519', scopes: ['write::trade'], subaccount: null },
+      { apiKeyId: KEY_ID, name: 'improvedbroccoli read', keyType: 'ed25519', scopes: ['read'], subaccount: null },
+      { apiKeyId: tradingId, name: 'improvedbroccoli trading', keyType: 'ed25519', scopes: ['write::trade'], subaccount: null },
     ]);
     expect(listed).toMatchObject({ attestationExpiresAt: NOW + 7 * DAY, attestationMalformed: false });
     expect(await client.apiKeys(auth)).toEqual(listed); // the client's own read gets the same answer through the HTTP face

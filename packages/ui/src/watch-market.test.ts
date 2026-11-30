@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Timers } from './data-port';
 import { applyEvent, holdEvent, liveView, NO_LIVE, type Held, type StateEvent } from './live-market-state';
-import type { CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToUi } from '@improvedbroccoli/protocol';
 import { RequestClient, RequestFailed, type LiveEvent, type LiveListener, type LiveSpec } from './request-client';
 import { SILENCE_MS, tickerBoxSpec, watchMarket, type WatchClient } from './watch-market';
 

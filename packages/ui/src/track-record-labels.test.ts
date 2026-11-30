@@ -145,11 +145,11 @@ describe('what the track record panel says instead of its figures', () => {
     expect(readStarted(clean, 'KXA')).toBe(clean);
   });
 
-  it('knows the not-ready refusal, which fluffyfiesta asks again by itself, from the others, which wait for Refresh', () => {
+  it('knows the not-ready refusal, which improvedbroccoli asks again by itself, from the others, which wait for Refresh', () => {
     expect(isTrackRecordNotReady('the track record is not available')).toBe(true);
     expect(isTrackRecordNotReady('storage is not running')).toBe(false);
     expect(isTrackRecordNotReady('')).toBe(false);
-    expect(readFailedLine('the track record is not available')).toBe('Couldn’t read the track record: the track record is not available. fluffyfiesta is trying again.');
+    expect(readFailedLine('the track record is not available')).toBe('Couldn’t read the track record: the track record is not available. improvedbroccoli is trying again.');
   });
 
   it('does not call events unsettled when Kalshi could not be asked', () => {

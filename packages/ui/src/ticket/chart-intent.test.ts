@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AccountOrder } from '@fluffyfiesta/protocol';
+import type { AccountOrder } from '@improvedbroccoli/protocol';
 import type { OwnerLine } from '../chart/owner-lines';
 import {
   cellIntent,
@@ -60,7 +60,7 @@ const order = (orderKey: string, action: 'buy' | 'sell', price: number, count: n
   ticker,
 });
 
-// fluffyfiesta's YES bid at 40¢ for 2 and its YES ask (a YES sell) at 60¢ for 3, as the YES view draws them.
+// improvedbroccoli's YES bid at 40¢ for 2 and its YES ask (a YES sell) at 60¢ for 3, as the YES view draws them.
 const BID = ownLine('bid|own|4000', 40, 'bid', ['k-bid']);
 const ASK = ownLine('ask|own|6000', 60, 'ask', ['k-ask']);
 const ORDERS = [order('k-bid', 'buy', 4000, 200), order('k-ask', 'sell', 6000, 300)];

@@ -1,4 +1,4 @@
-import type { KeyStatus, KeysApi } from '@fluffyfiesta/protocol';
+import type { KeyStatus, KeysApi } from '@improvedbroccoli/protocol';
 
 export interface KeyStatusFollower {
   /** Stops listening and drops any answer still on its way. */

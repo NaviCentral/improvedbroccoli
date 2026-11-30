@@ -1,5 +1,5 @@
 /**
- * The limits of the shard funding (the cash fluffyfiesta moves between exchange shards 0, 2 and 3 itself; docs/order-entry.md, "As built
+ * The limits of the shard funding (the cash improvedbroccoli moves between exchange shards 0, 2 and 3 itself; docs/order-entry.md, "As built
  * (shard funding)"). Constants in micro-dollars ($0.000001) and milliseconds; changing one is the owner's decision, as with `DAILY_CAP`.
  * Two environment variables may LOWER a limit, never raise one (named use: the owner's or Claude's production check of the funding,
  * at the owner's word). A value that is not a plain whole number, or that would raise the limit, is ignored with a fixed phrase.
@@ -47,8 +47,8 @@ export const STUCK_NOTICE_MS = 30 * 60 * 1000;
 /** How long the journal keeps its entries. */
 export const JOURNAL_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 
-export const FLOOR_ENV = 'FLUFFYFIESTA_FUNDING_FLOOR_MICRO';
-export const WAIT_ENV = 'FLUFFYFIESTA_FUNDING_WAIT_MS';
+export const FLOOR_ENV = 'IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO';
+export const WAIT_ENV = 'IMPROVEDBROCCOLI_FUNDING_WAIT_MS';
 
 /** The fixed phrases a refused setting, or a setting that lowered a limit, logs (never the value). */
 export const LOG_FLOOR_IGNORED = 'funding: the floor setting was ignored (it can only lower the floor, as a whole number of micro-dollars)';
@@ -93,8 +93,8 @@ function wholeNumber(text: string): number | undefined {
 }
 
 /**
- * The limits for an environment. `FLUFFYFIESTA_FUNDING_FLOOR_MICRO` (0 up to the largest floor) sets every shard's floor to the lower of
- * its constant and the value; `FLUFFYFIESTA_FUNDING_WAIT_MS` (1 up to the constant) shortens the order's wait. Anything else (larger,
+ * The limits for an environment. `IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO` (0 up to the largest floor) sets every shard's floor to the lower of
+ * its constant and the value; `IMPROVEDBROCCOLI_FUNDING_WAIT_MS` (1 up to the constant) shortens the order's wait. Anything else (larger,
  * non-numeric, negative, fractional, leading zeros, empty) is ignored and logged with a fixed phrase; a value that does lower a limit
  * is applied and logged with another. Never throws.
  */

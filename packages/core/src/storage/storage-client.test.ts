@@ -11,7 +11,7 @@ import { DATA_DIR_PLACEHOLDER, describeMigration, fatalHello, HOME_DIR_PLACEHOLD
 import { MARKETDATA_MIGRATIONS, MarketDataStore } from './store';
 import { useTempDir } from '../test-support/temp-dir';
 
-const tmp = useTempDir('fluffyfiesta-worker-');
+const tmp = useTempDir('improvedbroccoli-worker-');
 
 async function script(name: string, body: string): Promise<string> {
   const file = tmp.file(`${name}.cjs`);
@@ -148,7 +148,7 @@ describe('the ready hello (what the worker tells the core once its store is open
 });
 
 describe("a failed start's error text", () => {
-  const folder = 'C:\\Users\\someone\\AppData\\Roaming\\fluffyfiesta';
+  const folder = 'C:\\Users\\someone\\AppData\\Roaming\\improvedbroccoli';
   it('has the data folder replaced, however the path is spelled', () => {
     const text = [
       `unable to open database file: ${folder}\\marketdata.db`,
@@ -165,8 +165,8 @@ describe("a failed start's error text", () => {
   });
 
   it('has the normalized and the resolved spellings replaced too, each as backslashes, forward slashes and doubled backslashes', () => {
-    const messy = 'C:\\Users\\someone\\.\\AppData\\..\\AppData\\Roaming\\fluffyfiesta\\';
-    const clean = 'C:\\Users\\someone\\AppData\\Roaming\\fluffyfiesta'; // path.win32.normalize(messy), without the trailing separator
+    const messy = 'C:\\Users\\someone\\.\\AppData\\..\\AppData\\Roaming\\improvedbroccoli\\';
+    const clean = 'C:\\Users\\someone\\AppData\\Roaming\\improvedbroccoli'; // path.win32.normalize(messy), without the trailing separator
     const text = [
       `a: ${clean}\\marketdata.db`,
       `b: ${clean.replaceAll('\\', '/')}/marketdata.db`,
@@ -193,9 +193,9 @@ describe("a failed start's error text", () => {
       `cwd ${home.replaceAll('\\', '/')}/projects`,
       `cwd ${home.replaceAll('\\', '\\\\')}\\\\projects`,
       `cwd ${home.toLowerCase()}\\projects`,
-      `db ${home}\\AppData\\Roaming\\fluffyfiesta\\marketdata.db`,
+      `db ${home}\\AppData\\Roaming\\improvedbroccoli\\marketdata.db`,
     ].join('\n');
-    const out = redactDataDir(text, `${home}\\AppData\\Roaming\\fluffyfiesta`, home);
+    const out = redactDataDir(text, `${home}\\AppData\\Roaming\\improvedbroccoli`, home);
     expect(out).not.toMatch(/someone|AppData/i);
     expect(out.split(HOME_DIR_PLACEHOLDER)).toHaveLength(5); // four of them
     expect(out).toContain(`db ${DATA_DIR_PLACEHOLDER}\\marketdata.db`); // the longer match won: the data folder, not the home

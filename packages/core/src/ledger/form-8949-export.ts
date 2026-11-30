@@ -7,7 +7,7 @@
  * zero, the gain is their difference, and the totals are the sums of the rounded rows. All of it in BigInt, never a float. Dates are
  * mm/dd/yyyy (US Eastern, as `form8949Rows` dates them). Box C rows come first, then box F. A data report, not tax advice.
  */
-import type { ExportCell, ExportSheet, Form8949File } from '@fluffyfiesta/protocol';
+import type { ExportCell, ExportSheet, Form8949File } from '@improvedbroccoli/protocol';
 import type { PrivateFill } from '../live/private-messages';
 import { countText, form8949Rows, lotSettlements, type Form8949Row } from './form-8949';
 import type { ExportRecord } from './ledger-export';

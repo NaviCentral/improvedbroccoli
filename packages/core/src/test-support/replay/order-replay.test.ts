@@ -9,7 +9,7 @@ import { useTempDir } from '../temp-dir';
 import { startReplayCore, type ReplayCore } from './replay-harness';
 import { loadSequence } from './sequence-format';
 
-const tmp = useTempDir('fluffyfiesta-order-replay-');
+const tmp = useTempDir('improvedbroccoli-order-replay-');
 const sequence = (name: string) => loadSequence(path.join(__dirname, 'sequences', name));
 
 /** The group main holds at start (the harness's `groups`): 00's one raise from 2 to 3 contracts. */

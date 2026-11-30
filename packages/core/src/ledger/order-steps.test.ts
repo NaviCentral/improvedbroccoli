@@ -396,7 +396,7 @@ describe('every step carries the atMs given', () => {
 });
 
 describe('the real ledger store accepts the mapped steps', () => {
-  const tmp = useTempDir('fluffyfiesta-order-steps-');
+  const tmp = useTempDir('improvedbroccoli-order-steps-');
   const opened: LedgerStore[] = [];
   afterEach(() => {
     for (const s of opened.splice(0)) s.close();
@@ -408,7 +408,7 @@ describe('the real ledger store accepts the mapped steps', () => {
     opened.push(store);
     const commit: OrderCommitInput = {
       orderKey: KEY,
-      source: 'fluffyfiesta',
+      source: 'improvedbroccoli',
       subaccount: 0,
       ticker: 'KXTEST-1',
       eventTicker: 'KXTEST',

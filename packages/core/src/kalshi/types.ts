@@ -1,16 +1,16 @@
 /**
- * fluffyfiesta's own view of Kalshi's public data.
+ * improvedbroccoli's own view of Kalshi's public data.
  *
  * Everything numeric is an integer: prices in $0.0001 units, quantities in 0.01
  * contracts, times in Unix seconds. Kalshi's raw objects are not kept: a
- * field fluffyfiesta doesn't map here is dropped, and mapping a new one means a
+ * field improvedbroccoli doesn't map here is dropped, and mapping a new one means a
  * migration plus a resync.
  */
 
 export type Raw = Record<string, unknown>;
 
 /*
- * Payout and fee fields: "unreadable" is never "absent". A field of this kind that Kalshi sends but fluffyfiesta
+ * Payout and fee fields: "unreadable" is never "absent". A field of this kind that Kalshi sends but improvedbroccoli
  * can't read as the expected type is kept as its JSON text (a payout field capped at 2,000 characters, a fee field at
  * 200), never as null. Null (or '' on a series) means Kalshi sent none. So the $1 test's allow-list refuses
  * a strike or bounds value it doesn't know, and the pricing refuses:
@@ -154,7 +154,7 @@ export interface Ohlc {
 }
 
 export interface Candle {
-  /** Bar open time, Unix seconds. Kalshi stamps the END of the bar; fluffyfiesta shifts it back. */
+  /** Bar open time, Unix seconds. Kalshi stamps the END of the bar; improvedbroccoli shifts it back. */
   openTs: number;
   endTs: number;
   periodMinutes: number;

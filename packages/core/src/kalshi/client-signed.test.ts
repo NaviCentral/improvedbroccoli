@@ -1,5 +1,5 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it, vi } from 'vitest';
 import { BALANCE_SPACING_MS, KalshiHttpError, KalshiPublicClient, KalshiRedirectError, KALSHI_BASE_URLS } from './client';
 import { syntheticBalance, syntheticEventPosition, syntheticMarketPosition } from './fixtures';

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceEventRef, WorkspaceFavoriteSeries } from '@fluffyfiesta/protocol';
+import type { WorkspaceEventRef, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 import type { SeriesNewEvent } from '../workspace/workspace-model';
 import { createSeriesWatch, lookSeriesOpenEvents, seriesNewEventText } from './series-watch';
 

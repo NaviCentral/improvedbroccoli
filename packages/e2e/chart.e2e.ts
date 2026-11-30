@@ -5,9 +5,9 @@
 // in the candle colours (the greys of the grid and the text are not) and where their middle is on the 0 to 100% scale. Bars are the
 // tests' own (`pageData.setCandles`), flat and at known prices, so a price's place on the screen is known. Synthetic tickers only; no
 // sleeps (waiting assertions and polls on the canvas).
-import type { Bar, UiToCore, Workspace } from '@fluffyfiesta/protocol';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { Bar, UiToCore, Workspace } from '@improvedbroccoli/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import type { Locator, Page } from '@playwright/test';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
 import { ticketOf, typePrice } from './trade-setup';
@@ -80,8 +80,8 @@ const chart = (page: Page) => section(page).getByTestId('candle-chart');
 const row = (page: Page, ticker: string) => tabPart(page, EVENT, 'outcomes').locator(`[data-testid="event-row"][data-ticker="${ticker}"]`);
 
 /** The page's own keys for the price axis choice and the Bid/Ask choice (chart-scale.ts and chart-quotes.ts). */
-const SCALE_KEY = 'fluffyfiesta.chart.scale';
-const QUOTES_KEY = 'fluffyfiesta.chart.quotes';
+const SCALE_KEY = 'improvedbroccoli.chart.scale';
+const QUOTES_KEY = 'improvedbroccoli.chart.quotes';
 
 /**
  * Loads the page and opens the event through the toolbar field with the market `pick` picked. The chart's axis is the whole 0 to 100%

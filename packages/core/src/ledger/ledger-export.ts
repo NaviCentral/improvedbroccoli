@@ -29,7 +29,7 @@
  * A field Kalshi didn't give is null. A field that is there but can't be read exactly makes the record "unreadable": its row keeps its kind,
  * its time and its id, with a note saying so, and nothing else. A record with no time of its own, and none in its JSON, is dated 0.
  */
-import type { LedgerExportKind, LedgerExportRow } from '@fluffyfiesta/protocol';
+import type { LedgerExportKind, LedgerExportRow } from '@improvedbroccoli/protocol';
 import type { PrivateFill } from '../live/private-messages';
 
 /** One of Kalshi's account records as the ledger keeps it, its latest version: its kind (as the ledger's records table names it), its key, its own time (Unix ms, or null) and Kalshi's item as received (JSON text). */

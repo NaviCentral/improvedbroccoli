@@ -1,25 +1,25 @@
 // Runs the packaged checks one part after another and prints one line per part (KaDesk's decision 50). The parts can't run side by side: they
-// share the packaged app, the mouse and the keyboard. Nothing here ever ends a fluffyfiesta that was running before the run (it may be the
-// owner's): a part is refused while any fluffyfiesta runs.
+// share the packaged app, the mouse and the keyboard. Nothing here ever ends a improvedbroccoli that was running before the run (it may be the
+// owner's): a part is refused while any improvedbroccoli runs.
 //
 //   node tools/checks/packaged/run.mts                   part a (simulated production: the simulated Kalshi, a throwaway profile; about 3 minutes)
 //   node tools/checks/packaged/run.mts a c --exe <path>  parts a and c (c: the production turn-on rehearsal: a separate build, built in a
 //                                                        worktree, the simulated Kalshi, a throwaway profile; about 1 minute)
 //   node tools/checks/packaged/run.mts --list            the parts and their files (launches nothing); --help prints this usage
-//   --exe <path>        the rehearsal build's fluffyfiesta.exe (required when c is named, refused otherwise; never the main repo's own build);
-//                       part c gets it as FLUFFYFIESTA_EXE, part a never does
+//   --exe <path>        the rehearsal build's improvedbroccoli.exe (required when c is named, refused otherwise; never the main repo's own build);
+//                       part c gets it as IMPROVEDBROCCOLI_EXE, part a never does
 //   --timeout <min>     the longest one part may run (default 5 for a, 4 for c); each part gets that less 90 s as its own deadline
-//                       (FLUFFYFIESTA_PART_BUDGET_MS), so its cleanup ends before this timeout
+//                       (IMPROVEDBROCCOLI_PART_BUDGET_MS), so its cleanup ends before this timeout
 //
 // Both parts run against the simulated Kalshi only: no order reaches Kalshi. The set has no part that places a real order: the production
 // checks the cut-over needs (1-contract and far post-only orders, in the app on this PC) are written separately, each approved by the owner
 // with its exact orders and worst-case cost (Kenning's decisions 25 and 26). On Ctrl+C, run.mts waits up to 30 s for the running part to end by itself
 // (its own signal handler runs its cleanup), and only then ends its process tree.
 //
-// Each part's output goes to <name>.log in FLUFFYFIESTA_CHECK_OUT (a "fluffyfiesta-checks" folder in the temporary folder by default) and to the
+// Each part's output goes to <name>.log in IMPROVEDBROCCOLI_CHECK_OUT (a "improvedbroccoli-checks" folder in the temporary folder by default) and to the
 // screen, and summary.json there lists what ran. Exit 0 only if every part that ran got at least one step done and passed. Build the app
-// first (`pnpm --filter @fluffyfiesta/desktop package`) and leave the PC alone for the run: the steps make real clicks and key presses in
-// fluffyfiesta's windows, and no agent may run meanwhile.
+// first (`pnpm --filter @improvedbroccoli/desktop package`) and leave the PC alone for the run: the steps make real clicks and key presses in
+// improvedbroccoli's windows, and no agent may run meanwhile.
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -27,12 +27,12 @@ import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { assertNothingRunning, killAll, paths, sleep } from './lib.mts';
 
-// FLUFFYFIESTA_EXE in the shell must never reach part a: lib.mts has already read it into paths.EXE, so drop it from the environment every part
+// IMPROVEDBROCCOLI_EXE in the shell must never reach part a: lib.mts has already read it into paths.EXE, so drop it from the environment every part
 // is spawned with and put the main build back. Part c is given its
 // rehearsal build explicitly, through its own environment (`extraEnv` below), from --exe only.
-delete process.env.FLUFFYFIESTA_EXE;
+delete process.env.IMPROVEDBROCCOLI_EXE;
 /** The main repo's own build: the default for part a, and the one build part c must never be given. */
-const MAIN_EXE = resolve(paths.ROOT, 'apps/desktop/out/fluffyfiesta-win32-x64/fluffyfiesta.exe');
+const MAIN_EXE = resolve(paths.ROOT, 'apps/desktop/out/improvedbroccoli-win32-x64/improvedbroccoli.exe');
 paths.EXE = MAIN_EXE;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -43,7 +43,7 @@ const PARTS: Record<string, { file: string; what: string }> = {
 };
 /** The default timeout of each part, in minutes. */
 const DEFAULT_MIN: Record<string, number> = { a: 5, c: 4 };
-const USAGE = 'Usage: node tools/checks/packaged/run.mts [a] [c] [--exe <rehearsal fluffyfiesta.exe>] [--timeout <min>] [--list] [--help]';
+const USAGE = 'Usage: node tools/checks/packaged/run.mts [a] [c] [--exe <rehearsal improvedbroccoli.exe>] [--timeout <min>] [--list] [--help]';
 
 const die = (msg: string, code = 2): never => {
   console.log(`${msg}\n${USAGE}`);
@@ -84,7 +84,7 @@ if (list) {
   for (const n of names) console.log(`${n}  ${(PARTS[n] as { file: string }).file}`);
   process.exit(0);
 }
-if (names.includes('c') && !exeArg) die('Part c needs --exe <path>: the rehearsal build\'s fluffyfiesta.exe (a separate build, built in a worktree).');
+if (names.includes('c') && !exeArg) die('Part c needs --exe <path>: the rehearsal build\'s improvedbroccoli.exe (a separate build, built in a worktree).');
 if (exeArg && !names.includes('c')) die('--exe is for part c only (part a runs the main build).');
 /** A path's real path in one spelling (Windows paths compare without regard to case); the plain resolved path when it cannot be resolved. */
 const realNorm = (x: string): string => {
@@ -96,7 +96,7 @@ const realNorm = (x: string): string => {
   }
   return p.split('\\').join('/').toLowerCase();
 };
-/** The rehearsal build's path (part c only): an existing file named fluffyfiesta.exe, and not the main repo's own build (compared by real path). */
+/** The rehearsal build's path (part c only): an existing file named improvedbroccoli.exe, and not the main repo's own build (compared by real path). */
 const rehearsalExe = exeArg ? resolve(exeArg) : null;
 if (rehearsalExe) {
   let isFile = false;
@@ -106,7 +106,7 @@ if (rehearsalExe) {
     // missing
   }
   if (!isFile) die(`The rehearsal build is missing or is not a file: ${rehearsalExe}`, 1);
-  if (basename(rehearsalExe).toLowerCase() !== 'fluffyfiesta.exe') die(`--exe must be a fluffyfiesta.exe: ${rehearsalExe}`);
+  if (basename(rehearsalExe).toLowerCase() !== 'improvedbroccoli.exe') die(`--exe must be a improvedbroccoli.exe: ${rehearsalExe}`);
   if (realNorm(rehearsalExe) === realNorm(MAIN_EXE)) die('Part c runs only against a rehearsal build: --exe is the main repo\'s own build.');
 }
 for (const n of names) {
@@ -114,7 +114,7 @@ for (const n of names) {
   if (!existsSync(f)) die(`Part ${n}'s file is missing: ${f}`, 1);
 }
 // The main build is needed only by the part that uses it (a); part c brings its own.
-if (names.some((n) => n !== 'c') && !existsSync(paths.EXE)) die(`The packaged app is missing: ${paths.EXE}\nBuild it first: pnpm --filter @fluffyfiesta/desktop package`, 1);
+if (names.some((n) => n !== 'c') && !existsSync(paths.EXE)) die(`The packaged app is missing: ${paths.EXE}\nBuild it first: pnpm --filter @improvedbroccoli/desktop package`, 1);
 /** What `paths.EXE` is outside part c, put back after it: the cleanup's process lookups follow the folder of the build the part ran. */
 const mainBuildExe = MAIN_EXE;
 
@@ -152,7 +152,7 @@ function runPart(name: string, file: string, extra: string[], logPath: string, l
     let fallback: ReturnType<typeof setTimeout> | undefined;
     const budgetMs = Math.max(limitMs - 90_000, 30_000);
     const child = spawn(process.execPath, [join(HERE, file), ...extra], {
-      env: { ...process.env, FLUFFYFIESTA_CHECK_OUT: paths.OUT, FLUFFYFIESTA_PART_BUDGET_MS: String(budgetMs), ...extraEnv },
+      env: { ...process.env, IMPROVEDBROCCOLI_CHECK_OUT: paths.OUT, IMPROVEDBROCCOLI_PART_BUDGET_MS: String(budgetMs), ...extraEnv },
       windowsHide: true,
     });
     const emit = (s: string): void => {
@@ -198,7 +198,7 @@ function runPart(name: string, file: string, extra: string[], logPath: string, l
     current = { pid: child.pid, stop };
     timer = setTimeout(() => {
       // Part c is ended at once (grace 0): its own cleanup does not run, so a timed-out part c leaves its throwaway profile folder under the
-      // temporary folder ("fluffyfiesta-packaged-c-*"; delete it by hand). Its fluffyfiesta is ended by the runner's killAll after it.
+      // temporary folder ("improvedbroccoli-packaged-c-*"; delete it by hand). Its improvedbroccoli is ended by the runner's killAll after it.
       timedOut = true;
       void stop(0);
     }, limitMs);
@@ -252,11 +252,11 @@ const started = Date.now();
 for (const name of names) {
   if (interrupted) break;
   const part = PARTS[name] as { file: string };
-  // Never end a fluffyfiesta that was already running (it may be the owner's, in the owner's profile): refuse instead.
+  // Never end a improvedbroccoli that was already running (it may be the owner's, in the owner's profile): refuse instead.
   try {
     await assertNothingRunning();
   } catch (e) {
-    console.log(`FAIL  part ${name} not started: ${(e as Error).message}. Close fluffyfiesta first.`);
+    console.log(`FAIL  part ${name} not started: ${(e as Error).message}. Close improvedbroccoli first.`);
     results.push({ name, exit: 'not started', passed: 0, failed: 1, seconds: 0, timedOut: false, ok: false });
     break;
   }
@@ -266,9 +266,9 @@ for (const name of names) {
   console.log(`> part ${name} (${part.file})`);
   const t0 = Date.now();
   const limitMs = Math.round((timeoutMin ?? (DEFAULT_MIN[name] as number)) * 60_000);
-  // Part c gets the rehearsal build as FLUFFYFIESTA_EXE; part a is given none. This process's own lookups (the cleanup below) follow it too.
+  // Part c gets the rehearsal build as IMPROVEDBROCCOLI_EXE; part a is given none. This process's own lookups (the cleanup below) follow it too.
   if (name === 'c' && rehearsalExe) paths.EXE = rehearsalExe;
-  const out = await runPart(name, part.file, [], logPath, limitMs, name === 'c' && rehearsalExe ? { FLUFFYFIESTA_EXE: rehearsalExe } : {});
+  const out = await runPart(name, part.file, [], logPath, limitMs, name === 'c' && rehearsalExe ? { IMPROVEDBROCCOLI_EXE: rehearsalExe } : {});
   const a = analyse(out.text);
   currentName = '';
   await sleep(300);
@@ -277,7 +277,7 @@ for (const name of names) {
     await killAll();
   } catch (e) {
     cleanupFailed = true;
-    console.log(`FAIL  could not end fluffyfiesta.exe after part ${name}: ${(e as Error).message}`);
+    console.log(`FAIL  could not end improvedbroccoli.exe after part ${name}: ${(e as Error).message}`);
   }
   paths.EXE = mainBuildExe;
   const failed = a.fails + (cleanupFailed ? 1 : 0);

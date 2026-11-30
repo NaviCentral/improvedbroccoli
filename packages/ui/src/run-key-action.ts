@@ -1,4 +1,4 @@
-import type { KeysOutcome, KeyStatus } from '@fluffyfiesta/protocol';
+import type { KeysOutcome, KeyStatus } from '@improvedbroccoli/protocol';
 import { outcomeResult, type KeyResult, type SuccessText } from './key-panel-text';
 
 /** What the panel does as a key action starts, answers and settles. */

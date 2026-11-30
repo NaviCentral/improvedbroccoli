@@ -8,7 +8,7 @@
  * builds its channel again on the same port, so nothing else would send the subscription again. An unsubscribe for the refused id is
  * harmless: the core holds nothing for it.
  */
-import type { EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventLiveView } from '@improvedbroccoli/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { liveEvent } from './data';
 import type { Timers } from './data-port';

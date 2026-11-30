@@ -1,5 +1,5 @@
 /** Builders for the tab's tests: a ready event of two named outcomes, and a market of it. */
-import type { EventGridMarket, EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventGridMarket, EventLiveView } from '@improvedbroccoli/protocol';
 import { marketOf } from './model-fixtures';
 
 export const market = (ticker: string, over: Partial<EventGridMarket> = {}): EventGridMarket => marketOf(ticker, { probability: null, value: {} as EventGridMarket['value'] }, over);

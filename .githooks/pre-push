@@ -1,5 +1,5 @@
 #!/bin/sh
-# fluffyfiesta's pre-push check (Kenning's decision 23, carrying KaDesk's decision 12, point 5): nothing leaves this PC unless the typecheck,
+# improvedbroccoli's pre-push check (Kenning's decision 23, carrying KaDesk's decision 12, point 5): nothing leaves this PC unless the typecheck,
 # the unit tests, the docs link check, the stand-alone check (KaDesk's decision 9), the mutation scripts'
 # static check (the owner's choice, 2026-11-22: a passage a commit moved fails before the push,
 # not in CI) the guarded-paths check (KaDesk's decision 7, point 2) and the test budgets (Kenning's decisions 23 and 47: the unit

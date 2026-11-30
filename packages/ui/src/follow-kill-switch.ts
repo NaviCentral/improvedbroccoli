@@ -1,4 +1,4 @@
-import type { KillSwitchApi, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { KillSwitchApi, KillSwitchState } from '@improvedbroccoli/protocol';
 import type { FocusSubscription } from './follow-main';
 
 export interface KillSwitchFollower {

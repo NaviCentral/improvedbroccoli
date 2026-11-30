@@ -4,8 +4,8 @@
 // chart's interval (1-minute under an hour, hourly from an hour up), the ladder still has no chart of its own, and a single-market
 // event offers no choice. Synthetic tickers only; no sleeps (waiting assertions and `desk.flush()`). Reads are counted as "at least one":
 // the dev page's StrictMode mounts each effect twice, and the first read is cancelled.
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView, historyMarket } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView, historyMarket } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
 

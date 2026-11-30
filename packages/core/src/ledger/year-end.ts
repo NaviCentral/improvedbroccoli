@@ -4,7 +4,7 @@
  * At 23:59 US Eastern on 31 December, every open position is recorded with its market as Kalshi reports it, one record per position and
  * a summary last. A run starting within 2 minutes after the year's end is on time; a later one is late, because its positions already
  * include fills after the year's end. A failed on-time run (a failed market read included: a position is never recorded with no price)
- * is tried again about every 30 seconds while the window is open, and then the late path takes over. If fluffyfiesta wasn't running then,
+ * is tried again about every 30 seconds while the window is open, and then the late path takes over. If improvedbroccoli wasn't running then,
  * the next check records the year late, marked late: the positions now, the ledger's fills since the year's end (read after the
  * positions), the tickers settled since, and each market's one-minute candle for the year's last minute. A failed candle read fails
  * the run, until the year has had three failed late runs; after that a market whose candle still can't be read is written with
@@ -76,7 +76,7 @@ export function yearEndMs(year: number): number {
 }
 
 /**
- * The first year whose end is recorded. fluffyfiesta's ledger began in November 2026 (step 6a), so an earlier year's end has no ledger behind
+ * The first year whose end is recorded. improvedbroccoli's ledger began in November 2026 (step 6a), so an earlier year's end has no ledger behind
  * it: a late record for it would be today's positions dressed as that year's, and is never made.
  */
 export const FIRST_YEAR = 2026;

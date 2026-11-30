@@ -6,7 +6,7 @@
  * The order the pricing needs is kept by the caller: `infos` are taken from the hub after the read was handed to it
  * (`noteEventRead`), so a live value the read superseded isn't merged back (adapters.ts).
  */
-import { DEFAULT_SETTINGS } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS } from '@improvedbroccoli/protocol';
 import type {
   AccountReadState,
   BasisValues,
@@ -23,7 +23,7 @@ import type {
   KellyView,
   SideValues,
   ValueFigure,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 import { askOf, bidOf } from '../kalshi/quote-sides';
 import type { PriceRange } from '../kalshi/types';
 import { valueSettings, type ValueSettings } from '../settings-apply';

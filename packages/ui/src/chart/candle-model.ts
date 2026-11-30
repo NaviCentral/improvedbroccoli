@@ -3,7 +3,7 @@
  * (screen.md, chart lessons 5 and 6), what the applied range being off by more than a bar means, which points a live update touches,
  * where a time sits on the bar grid, and the owner's fills as markers.
  */
-import type { ChartInterval, OwnerFill } from '@fluffyfiesta/protocol';
+import type { ChartInterval, OwnerFill } from '@improvedbroccoli/protocol';
 import { MINUS } from '../theme/numbers';
 import { slotTime, type ChartPoint } from './bar-grid';
 

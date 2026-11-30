@@ -1,4 +1,4 @@
-import type { FollowedSeries, TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { FollowedSeries, TrackSnapshot } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_CONCURRENT_READS,

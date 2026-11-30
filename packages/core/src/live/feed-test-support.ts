@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, beforeEach } from 'vitest';
 import { LiveFeed, type FeedOptions, type FeedState } from './feed';
 import { until } from '../test-support/wait';

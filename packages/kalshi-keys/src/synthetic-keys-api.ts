@@ -6,7 +6,7 @@
  *
  * It still fakes a key restricted to a numbered subaccount (`subaccount` in the body, which must exist, made with `addSubaccount`; listed back in
  * `GET /api_keys`), only so that tests of the code that carries such a key's subaccount through (the key service's, for one) have one to use.
- * fluffyfiesta makes no such key: the retired subaccount steps (KaDesk's decision 59) were left behind at the import, and the fake's other subaccount,
+ * improvedbroccoli makes no such key: the retired subaccount steps (KaDesk's decision 59) were left behind at the import, and the fake's other subaccount,
  * balance, transfer and order-group calls are gone.
  *
  * It is strict where the real service is: every request's signature is checked against the public key of the key named in

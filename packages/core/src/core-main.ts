@@ -16,7 +16,7 @@ startCore({
   control: parentPort,
   parentPid: process.ppid,
   exit: (code) => process.exit(code),
-  heartbeat: process.env.FLUFFYFIESTA_HEARTBEAT === '1',
+  heartbeat: process.env.IMPROVEDBROCCOLI_HEARTBEAT === '1',
   // To main as a diagnostic (main prints it as `[core] ...` and writes it to its log file); the core's own console only when that fails (core-log.ts).
   log: createCoreLog(parentPort),
   // The lines sent just before the core ends, or when main is gone, would be lost with it: they print on the core's own console too (the init lines then reach the terminal twice, once from main).

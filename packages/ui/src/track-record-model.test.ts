@@ -1,4 +1,4 @@
-import type { DistributionBin, TrackOutcome, TrackSnapshot, TrackSnapshotMarket } from '@fluffyfiesta/protocol';
+import type { DistributionBin, TrackOutcome, TrackSnapshot, TrackSnapshotMarket } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { buildDistribution } from './distribution-model';
 import { defaultHorizon, horizonsOf, locateOutcome, LOG_CLAMP_HIGH, LOG_CLAMP_LOW, marketProbability, pitBin, pitDraw, pitOf, trackRecord } from './track-record-model';

@@ -1,8 +1,8 @@
-// The packaged set, part A (KaDesk's decision 50): the real packaged fluffyfiesta.exe against the simulated Kalshi, run as simulated production (the
-// only environment fluffyfiesta has, Kenning's decision 28), in a throwaway profile under the temporary folder (never the owner's), on port 9421. About 2 minutes. Usage (normally through run.mts): node tools/checks/packaged/part-a.mts
+// The packaged set, part A (KaDesk's decision 50): the real packaged improvedbroccoli.exe against the simulated Kalshi, run as simulated production (the
+// only environment improvedbroccoli has, Kenning's decision 28), in a throwaway profile under the temporary folder (never the owner's), on port 9421. About 2 minutes. Usage (normally through run.mts): node tools/checks/packaged/part-a.mts
 //
 // It needs a quiet machine: it moves the real mouse and presses the hotkey. Every click is guarded by the PowerShell helpers (the window
-// under the pointer must belong to fluffyfiesta, or to explorer for the tray icon); the hotkey is pressed only while fluffyfiesta's window has the
+// under the pointer must belong to improvedbroccoli, or to explorer for the tray icon); the hotkey is pressed only while improvedbroccoli's window has the
 // foreground. Sections: 1 fuses, 2 start, 3 the strict page policy (with an event's tab and its candles drawn under it), 4 the app user model ID, 5 re-arm from the fresh start, 6 the tray's
 // kill switch, 7 the hotkey, 8 key setup in the simulated Kalshi, 9 quit. A step that fails does not stop the later ones where that is safe.
 //
@@ -14,21 +14,21 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assertNothingRunning, cdpClick, clickDialogButton, connectPage, fluffyfiestaProcs, killAll, launch, makeCheck, nativeDialog, partBudgetMs, paths, ps, realClick, realClickAt, run, sleep, textOf, typeInto, until, waitFor } from './lib.mts';
+import { assertNothingRunning, cdpClick, clickDialogButton, connectPage, improvedbroccoliProcs, killAll, launch, makeCheck, nativeDialog, partBudgetMs, paths, ps, realClick, realClickAt, run, sleep, textOf, typeInto, until, waitFor } from './lib.mts';
 import type { App, Page } from './lib.mts';
 
 const PORT = 9421;
-/** The title of every native box main shows (main.ts, key boxes in electron-keys.ts: `title: 'fluffyfiesta'`). */
-const BOX_TITLE = 'fluffyfiesta';
+/** The title of every native box main shows (main.ts, key boxes in electron-keys.ts: `title: 'improvedbroccoli'`). */
+const BOX_TITLE = 'improvedbroccoli';
 
 const c = makeCheck('part a');
 
 let profile = '';
 let app: App | undefined;
 let page: Page | undefined;
-/** The process ID of the fluffyfiesta main process that runs: the one this part spawned. */
+/** The process ID of the improvedbroccoli main process that runs: the one this part spawned. */
 let curMain = 0;
-/** True once this part has started a fluffyfiesta.exe of its own: only then may its cleanup end fluffyfiesta processes (never the owner's). */
+/** True once this part has started a improvedbroccoli.exe of its own: only then may its cleanup end improvedbroccoli processes (never the owner's). */
 let mayKill = false;
 
 /** When the part started, and how long the run's runner gives it (its timeout less 90 s): a section that would start past it is skipped
@@ -168,7 +168,7 @@ const FUSE_STATE: Record<number, string> = { 48: 'DISABLE', 49: 'ENABLE', 114: '
 
 async function fusesSection(): Promise<void> {
   if (!existsSync(paths.EXE)) {
-    c.check('the packaged fluffyfiesta.exe exists', false, `not at ${paths.EXE}; build it with: pnpm --filter @fluffyfiesta/desktop package`);
+    c.check('the packaged improvedbroccoli.exe exists', false, `not at ${paths.EXE}; build it with: pnpm --filter @improvedbroccoli/desktop package`);
     return;
   }
   // @electron/fuses is an ESM package that only apps/desktop depends on: found from there, loaded by its file URL.
@@ -185,31 +185,31 @@ async function fusesSection(): Promise<void> {
   for (const w of wanted) {
     const want = w.enabled ? 'ENABLE' : 'DISABLE';
     const got = stateName(w.name);
-    c.check(`fuse ${w.name} is ${want} in the built fluffyfiesta.exe`, got === want, `read back: ${got}`);
+    c.check(`fuse ${w.name} is ${want} in the built improvedbroccoli.exe`, got === want, `read back: ${got}`);
   }
-  // The two fuses fluffyfiesta leaves at Electron's defaults: noted, not judged.
-  for (const name of ['LoadBrowserProcessSpecificV8Snapshot', 'WasmTrapHandlers']) c.note(`fuse ${name} (Electron's default, not set by fluffyfiesta): ${stateName(name)}`);
+  // The two fuses improvedbroccoli leaves at Electron's defaults: noted, not judged.
+  for (const name of ['LoadBrowserProcessSpecificV8Snapshot', 'WasmTrapHandlers']) c.note(`fuse ${name} (Electron's default, not set by improvedbroccoli): ${stateName(name)}`);
 }
 
 // ---- 2. Start in a fresh profile -------------------------------------------------------------------------------------------------
 async function startSection(): Promise<void> {
-  profile = mkdtempSync(join(tmpdir(), 'fluffyfiesta-packaged-'));
-  // launch() refuses (and never ends anything) when a fluffyfiesta runs; only once it has returned is a fluffyfiesta.exe this part's own, which the
+  profile = mkdtempSync(join(tmpdir(), 'improvedbroccoli-packaged-'));
+  // launch() refuses (and never ends anything) when a improvedbroccoli runs; only once it has returned is a improvedbroccoli.exe this part's own, which the
   // cleanup may end (`mayKill`). A launch that fails after starting the process ends it itself.
   const a = await launch({ port: PORT, profile, synthetic: true });
   mayKill = true;
   app = a;
   curMain = a.pid;
-  c.check('fluffyfiesta.exe started and main says "core ready"', true);
+  c.check('improvedbroccoli.exe started and main says "core ready"', true);
   await ok('main says "environment production" (a simulated run: no order reaches Kalshi)', () => a.waitLine(/\[main\] environment production/, 10000));
   // latch-holder.ts: `no saved latch; starting latched until armed`, a fresh profile starting as a first install does.
   await ok('a fresh profile starts latched ("no saved latch; starting latched until armed")', () => a.waitLine(/\[main\] no saved latch; starting latched until armed/, 10000));
   const p = await connectPage(PORT, 30000);
   page = p;
-  c.check('the page (fluffyfiesta://app/) is there', true);
+  c.check('the page (improvedbroccoli://app/) is there', true);
   // capability-label.ts `simulatedBand`: aria-label and text "SIMULATED KALSHI".
   // The status line (App.tsx, Kenning's decision 50): no environment marker (production is the only one), the live feed's chip first.
-  await ok('the page shows the status line, the live feed first, and no environment marker', () => waitFor(p, `document.querySelector('[data-fluffyfiesta-status] > [role="status"]')?.getAttribute('aria-label')?.startsWith('Live feed: ') === true && !document.querySelector('[aria-label^="Environment:"]')`, 15000, 'the status line'));
+  await ok('the page shows the status line, the live feed first, and no environment marker', () => waitFor(p, `document.querySelector('[data-improvedbroccoli-status] > [role="status"]')?.getAttribute('aria-label')?.startsWith('Live feed: ') === true && !document.querySelector('[aria-label^="Environment:"]')`, 15000, 'the status line'));
   await ok('the page shows the SIMULATED KALSHI band', () => waitFor(p, `${byLabel('SIMULATED KALSHI')}?.textContent === 'SIMULATED KALSHI'`, 15000, 'the SIMULATED KALSHI band'));
   await ok('the page shows the LATCHED band from the fresh start', () => waitFor(p, LATCHED_BAND, 15000, 'the LATCHED band'));
 }
@@ -322,7 +322,7 @@ async function policySection(): Promise<void> {
     entries.push({ level: String(ev.entry?.level ?? ''), source: String(ev.entry?.source ?? ''), text: String(ev.entry?.text ?? '') });
   });
   await p.send('Log.enable'); // replays the entries so far, then sends the new ones
-  await waitFor(p, `document.querySelector('main h1')?.textContent === 'fluffyfiesta'`, 10000, 'the page to settle');
+  await waitFor(p, `document.querySelector('main h1')?.textContent === 'improvedbroccoli'`, 10000, 'the page to settle');
   await sleep(2000);
   await pageParts(p);
   await sleep(1000);
@@ -338,13 +338,13 @@ async function policySection(): Promise<void> {
 
   // The page's look comes two ways, both allowed by the policy: the theme from the page's stylesheet file (the bundle of
   // packages/ui/src/theme/*.css and the page's CSS modules), and the bands' from script (React's style objects, through the CSSOM).
-  // Judged from computed styles that differ from the browser's defaults. The values are theme/tokens.css's (--fluffyfiesta-bg-gap #222222,
-  // --fluffyfiesta-text #b8b8b8, --fluffyfiesta-font with Trebuchet MS), account-tab/AccountTab.tsx's (`h1`) and status-chip.ts's (the status line, a chip).
+  // Judged from computed styles that differ from the browser's defaults. The values are theme/tokens.css's (--improvedbroccoli-bg-gap #222222,
+  // --improvedbroccoli-text #b8b8b8, --improvedbroccoli-font with Trebuchet MS), account-tab/AccountTab.tsx's (`h1`) and status-chip.ts's (the status line, a chip).
   const s = await p.eval<Record<string, string | number>>(`(() => {
     const html = document.documentElement;
     const root = document.getElementById('root')?.firstElementChild;
-    const line = document.querySelector('[data-fluffyfiesta-status]');
-    const band = document.querySelector('[data-fluffyfiesta-status] [aria-label^="Live feed:"]');
+    const line = document.querySelector('[data-improvedbroccoli-status]');
+    const band = document.querySelector('[data-improvedbroccoli-status] [aria-label^="Live feed:"]');
     const h1 = document.querySelector('main h1');
     const g = (el, prop) => (el ? getComputedStyle(el).getPropertyValue(prop).trim() : 'missing');
     return { pageBg: g(html, 'background-color'), rootColor: g(root, 'color'), rootFont: g(root, 'font-family'), lineBg: g(line, 'background-color'),
@@ -357,7 +357,7 @@ async function policySection(): Promise<void> {
   c.check("the window's font family is the theme's (Trebuchet MS)", String(s.rootFont).includes('Trebuchet MS'), `computed: ${s.rootFont}`);
   c.check("the status line's background is #161616", s.lineBg === 'rgb(22, 22, 22)', `computed: ${s.lineBg}`);
   c.check("the live feed's chip is 12px, weight 700", s.bandSize === '12px' && s.bandWeight === '700', `computed: ${s.bandSize}, ${s.bandWeight}`);
-  // The Account tab's heading, 18px since its compact status column (Kenning's decision 53, item 9; 22px before): fluffyfiesta's size, not the browser's.
+  // The Account tab's heading, 18px since its compact status column (Kenning's decision 53, item 9; 22px before): improvedbroccoli's size, not the browser's.
   c.check("the heading is 18px (not the browser's 32px)", s.h1Size === '18px', `computed: ${s.h1Size}`);
 
   // The policy is enforced, not just written: a <style> element added now is refused. Last, since it adds an entry to the log.
@@ -379,9 +379,9 @@ async function appIdSection(): Promise<void> {
     return;
   }
   const r = await ps<{ window: string; process: string; windowExplicit: boolean; processExplicit: boolean }>('appid.ps1', { ProcId: a.pid });
-  // main.ts: `app.setAppUserModelId(app.isPackaged ? 'com.fluffyfiesta.app' : process.execPath)`.
-  c.check("the main window's app user model ID is com.fluffyfiesta.app, set explicitly", r.window === 'com.fluffyfiesta.app' && r.windowExplicit === true, `window: ${r.window}, explicit: ${r.windowExplicit}`);
-  c.check("the process's app user model ID is com.fluffyfiesta.app, set explicitly", r.process === 'com.fluffyfiesta.app' && r.processExplicit === true, `process: ${r.process}, explicit: ${r.processExplicit}`);
+  // main.ts: `app.setAppUserModelId(app.isPackaged ? 'com.improvedbroccoli.app' : process.execPath)`.
+  c.check("the main window's app user model ID is com.improvedbroccoli.app, set explicitly", r.window === 'com.improvedbroccoli.app' && r.windowExplicit === true, `window: ${r.window}, explicit: ${r.windowExplicit}`);
+  c.check("the process's app user model ID is com.improvedbroccoli.app, set explicitly", r.process === 'com.improvedbroccoli.app' && r.processExplicit === true, `process: ${r.process}, explicit: ${r.processExplicit}`);
 }
 
 // ---- 5. Re-arm from the fresh start -----------------------------------------------------------------------------------------------
@@ -431,10 +431,10 @@ async function traySection(): Promise<void> {
     return;
   }
   try {
-    // tray.ts tooltip: `fluffyfiesta · ${envName} · ${latchText}` with envName "SIMULATED PRODUCTION" and latchText "not latched" until pressed. The
-    // icon is matched on SIMULATED PRODUCTION so another fluffyfiesta's icon (a development run's, say) is not taken for this one.
+    // tray.ts tooltip: `improvedbroccoli · ${envName} · ${latchText}` with envName "SIMULATED PRODUCTION" and latchText "not latched" until pressed. The
+    // icon is matched on SIMULATED PRODUCTION so another improvedbroccoli's icon (a development run's, say) is not taken for this one.
     const icon = await ps<TrayIcon>('tray.ps1', { Action: 'icon', Match: 'SIMULATED PRODUCTION' });
-    if (!c.check("fluffyfiesta's tray icon is found", icon.found === true && icon.x !== undefined && icon.y !== undefined && icon.pid !== undefined, icon.found ? `in the ${icon.overflow ? 'overflow' : 'taskbar'}` : 'not found on the taskbar or in the overflow')) return;
+    if (!c.check("improvedbroccoli's tray icon is found", icon.found === true && icon.x !== undefined && icon.y !== undefined && icon.pid !== undefined, icon.found ? `in the ${icon.overflow ? 'overflow' : 'taskbar'}` : 'not found on the taskbar or in the overflow')) return;
     const tip = icon.name ?? '';
     // The right click goes only to an icon whose tooltip names this run's environment.
     if (!c.check('the tray icon found is the simulated production one (its tooltip says SIMULATED PRODUCTION)', tip.includes('SIMULATED PRODUCTION'), `tooltip: ${tip}`)) return;
@@ -478,12 +478,12 @@ async function hotkeySection(): Promise<void> {
   }
   // The window needs the foreground (the chord helper refuses otherwise): a real click on the status line itself, whose box spans the
   // window and doesn't change with a marker's words; its middle is empty or a display-only marker, so the click does nothing.
-  await realClick(p, `document.querySelector('[data-fluffyfiesta-status]')`, [a.pid]);
+  await realClick(p, `document.querySelector('[data-improvedbroccoli-status]')`, [a.pid]);
   await sleep(300);
   // hotkey.ts: the first press always goes through; a key event less than 1 s after another is dropped as a held key's repeat. One press only.
   const from = a.mark();
   const r = await ps<{ result: string; foregroundPid: number; title: string }>('chord.ps1', { AllowPids: String(a.pid), Keys: 'ctrl+alt+shift+k' });
-  if (!c.check('the hotkey chord was pressed while fluffyfiesta had the foreground', r.result === 'pressed', `result: ${r.result}, foreground process ${r.foregroundPid}, window "${r.title}"`)) return;
+  if (!c.check('the hotkey chord was pressed while improvedbroccoli had the foreground', r.result === 'pressed', `result: ${r.result}, foreground process ${r.foregroundPid}, window "${r.title}"`)) return;
   await ok('main says "kill switch pressed (hotkey)"', () => a.waitLine(/\[main\] kill switch pressed \(hotkey\)/, 10000, from));
   await ok('the page shows the LATCHED band after the hotkey', () => waitFor(p, LATCHED_BAND, 10000, 'the LATCHED band'));
   await rearm('after the hotkey');
@@ -521,17 +521,17 @@ async function keysSection(): Promise<void> {
   await ok('the page holds a read key and a trading key', () => waitText(p, (t) => /Read key …\S+ · Trading key …\S+/.test(t), 10000, 'the fingerprints'));
   await ok('the capability band says TRADING', () => waitFor(p, `${byLabel('Keys: TRADING')}?.textContent === 'KEYS: TRADING'`, 10000, 'the TRADING band'));
 
-  // Removing: key-paths.ts `confirmationText`: "Remove fluffyfiesta's PRODUCTION keys from this computer?", buttons Cancel and Remove.
+  // Removing: key-paths.ts `confirmationText`: "Remove improvedbroccoli's PRODUCTION keys from this computer?", buttons Cancel and Remove.
   await waitFor(p, `(() => { const b = ${btn('Remove keys from this computer')}; return !!b && !b.disabled; })()`, 10000, 'the "Remove keys from this computer" button, enabled');
   await realClick(p, btn('Remove keys from this computer'), [a.pid]);
   const removeBox = await nativeDialog(a.pid, 10000, BOX_TITLE);
-  checkBox('removing the keys', removeBox, "Remove fluffyfiesta's PRODUCTION keys from this computer?", 'Remove');
-  await clickDialogButton(a.pid, 'Remove', 5000, BOX_TITLE, requireWords(removeBox, "Remove fluffyfiesta's PRODUCTION keys from this computer?"));
+  checkBox('removing the keys', removeBox, "Remove improvedbroccoli's PRODUCTION keys from this computer?", 'Remove');
+  await clickDialogButton(a.pid, 'Remove', 5000, BOX_TITLE, requireWords(removeBox, "Remove improvedbroccoli's PRODUCTION keys from this computer?"));
   await ok('the page says "Keys removed from this computer."', () => waitText(p, (t) => t.includes('Keys removed from this computer.'), 15000, '"Keys removed from this computer."'));
   await ok('the page says "No keys on this computer" again', () => waitText(p, (t) => t.includes('No keys on this computer'), 10000, 'no keys'));
 
   // Setup 2: the first setup's two keys are still on the simulated Kalshi (removing deletes local files only), so this setup offers to
-  // delete them: key-paths.ts `confirmationText`, "Delete the 2 old fluffyfiesta PRODUCTION keys on Kalshi?", buttons Cancel and "Delete old keys".
+  // delete them: key-paths.ts `confirmationText`, "Delete the 2 old improvedbroccoli PRODUCTION keys on Kalshi?", buttons Cancel and "Delete old keys".
   await setUp('second setup');
   let deleteBox: Box | undefined;
   try {
@@ -540,8 +540,8 @@ async function keysSection(): Promise<void> {
     c.check('the second setup asks to delete the old keys', false, 'no native box within 30 s');
   }
   if (deleteBox) {
-    checkBox('deleting the old keys', deleteBox, 'Delete the 2 old fluffyfiesta PRODUCTION keys on Kalshi?', 'Delete old keys');
-    await clickDialogButton(a.pid, 'Delete old keys', 5000, BOX_TITLE, requireWords(deleteBox, 'Delete the 2 old fluffyfiesta PRODUCTION keys on Kalshi?'));
+    checkBox('deleting the old keys', deleteBox, 'Delete the 2 old improvedbroccoli PRODUCTION keys on Kalshi?', 'Delete old keys');
+    await clickDialogButton(a.pid, 'Delete old keys', 5000, BOX_TITLE, requireWords(deleteBox, 'Delete the 2 old improvedbroccoli PRODUCTION keys on Kalshi?'));
   }
   await ok('the page says "Keys set up." after the second setup', () => waitText(p, (t) => t.includes('Keys set up.') && !t.includes('still on Kalshi'), 45000, '"Keys set up." with no old key left'));
   await ok('the page holds a read key and a trading key again', () => waitText(p, (t) => /Read key …\S+ · Trading key …\S+/.test(t), 10000, 'the fingerprints'));
@@ -549,25 +549,25 @@ async function keysSection(): Promise<void> {
 
 // ---- 9. Quit ---------------------------------------------------------------------------------------------------------------------
 async function quitSection(): Promise<void> {
-  if (curMain === 0 || (await fluffyfiestaProcs()).length === 0) {
-    c.note('skipped: no fluffyfiesta.exe is running');
+  if (curMain === 0 || (await improvedbroccoliProcs()).length === 0) {
+    c.note('skipped: no improvedbroccoli.exe is running');
     return;
   }
   const r = await ps<{ result: string }>('winmsg.ps1', { ProcId: curMain, Action: 'close' });
-  if (!c.check("a close message was posted to fluffyfiesta's window", r.result === 'posted', `result: ${r.result}`)) return;
-  // Closing the main window quits fluffyfiesta (docs/desktop.md "Windows and pages"): the page's flush, the core's shutdown, the exit.
-  await ok('no fluffyfiesta.exe is left within 15 s of closing the window', () => until(async () => (await fluffyfiestaProcs()).length === 0, 15000, 'every fluffyfiesta.exe to end', 250));
+  if (!c.check("a close message was posted to improvedbroccoli's window", r.result === 'posted', `result: ${r.result}`)) return;
+  // Closing the main window quits improvedbroccoli (docs/desktop.md "Windows and pages"): the page's flush, the core's shutdown, the exit.
+  await ok('no improvedbroccoli.exe is left within 15 s of closing the window', () => until(async () => (await improvedbroccoliProcs()).length === 0, 15000, 'every improvedbroccoli.exe to end', 250));
   if (app && curMain === app.pid) c.note(`main's last words: ${app.lines.filter((l) => l.startsWith('[main]')).slice(-2).join(' / ')}`);
 }
 
 // ---- The run -----------------------------------------------------------------------------------------------------------------------
 async function main(): Promise<void> {
-  // The part moves the real mouse and ends fluffyfiesta.exe processes in its cleanup: it refuses to run while any fluffyfiesta is up (the owner's,
+  // The part moves the real mouse and ends improvedbroccoli.exe processes in its cleanup: it refuses to run while any improvedbroccoli is up (the owner's,
   // a development run, another part), and the cleanup then touches nothing.
   try {
     await assertNothingRunning();
   } catch (e) {
-    c.check('no fluffyfiesta is running before the part starts', false, `${msg(e)}; close it and run again (nothing was touched)`);
+    c.check('no improvedbroccoli is running before the part starts', false, `${msg(e)}; close it and run again (nothing was touched)`);
     return;
   }
   await section(1, 'The fuses of the built executable', fusesSection);
@@ -595,12 +595,12 @@ async function doCleanup(): Promise<void> {
   } catch {
     // already closed
   }
-  // Only a fluffyfiesta this part started is ended: when the precondition failed, the owner's fluffyfiesta (or a development run) is left alone.
+  // Only a improvedbroccoli this part started is ended: when the precondition failed, the owner's improvedbroccoli (or a development run) is left alone.
   if (mayKill) {
     try {
       await killAll();
     } catch (e) {
-      c.check('cleanup: no fluffyfiesta.exe is left running', false, msg(e));
+      c.check('cleanup: no improvedbroccoli.exe is left running', false, msg(e));
     }
   }
   if (profile) {
@@ -619,7 +619,7 @@ async function doCleanup(): Promise<void> {
 }
 
 /**
- * Ctrl+C or Ctrl+Break (the runner passes them on): the sections still to come are skipped, the cleanup runs (fluffyfiesta ended, the overflow
+ * Ctrl+C or Ctrl+Break (the runner passes them on): the sections still to come are skipped, the cleanup runs (improvedbroccoli ended, the overflow
  * closed, the profile folder removed), and the part ends. If the run's own end hasn't come 4 s after the cleanup, this ends it.
  */
 let interrupted = false;

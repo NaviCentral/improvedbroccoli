@@ -1,4 +1,4 @@
-import type { PayoffLeg, PayoffPresetSpec } from '@fluffyfiesta/protocol';
+import type { PayoffLeg, PayoffPresetSpec } from '@improvedbroccoli/protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildPayoffView } from './payoff-view';
 import { EVENT } from './fixtures';

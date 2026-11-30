@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TicketIntent, TicketPreview, TicketState } from '@fluffyfiesta/protocol';
+import type { TicketIntent, TicketPreview, TicketState } from '@improvedbroccoli/protocol';
 import {
   INITIAL_FORM,
   cancelText,
@@ -348,7 +348,7 @@ describe('summaryView', () => {
     const a = summaryView(good, withPreview(okPreview({ payoff: { kind: 'withheld', reason: 'not-one-dollar' } })));
     expect(a.lines[4]).toBe('Payout, profit and loss are withheld: this market does not pay $1 a contract');
     const b = summaryView(good, withPreview(okPreview({ payoff: { kind: 'withheld', reason: 'payout-unknown' } })));
-    expect(b.lines[4]).toBe('Payout, profit and loss are withheld: fluffyfiesta cannot tell what this market pays');
+    expect(b.lines[4]).toBe('Payout, profit and loss are withheld: improvedbroccoli cannot tell what this market pays');
     const c = summaryView(good, withPreview(okPreview({ payoff: { kind: 'withheld', reason: 'KXTEST-26NOV21-B1 12345678' } })));
     expect(c.lines[4]).toBe('Payout, profit and loss are withheld: the reason is not known to this window');
     expect(a.canSend).toBe(true);
@@ -486,7 +486,7 @@ describe('summaryView', () => {
     expect(summaryView(good, withPreview({ kind: 'unavailable', reason: 'invalid' })).warnings).toEqual(['No cost can be shown: the request was not valid.']);
     expect(summaryView(good, withPreview({ kind: 'unavailable', reason: 'no-order-group' }))).toEqual({
       lines: [],
-      warnings: ['No cost can be shown: fluffyfiesta has no order group for this market’s exchange shard (it keeps them on shards 0, 2 and 3, and the market must say which shard it is on).'],
+      warnings: ['No cost can be shown: improvedbroccoli has no order group for this market’s exchange shard (it keeps them on shards 0, 2 and 3, and the market must say which shard it is on).'],
       canSend: false,
     });
   });
@@ -841,7 +841,7 @@ describe('stateView', () => {
 describe('result texts', () => {
   it('placeText', () => {
     expect(placeText({ kind: 'placed' }, true)).toBe('Placed: it rests on the book until it fills or you cancel it.');
-    expect(placeText({ kind: 'refused', reason: 'latched' })).toBe('Not placed: fluffyfiesta is latched: re-arm after review.');
+    expect(placeText({ kind: 'refused', reason: 'latched' })).toBe('Not placed: improvedbroccoli is latched: re-arm after review.');
     expect(placeText({ kind: 'refused', reason: 'not-sent' })).toBe('Not placed: the request was not sent: nothing reached Kalshi.');
     expect(placeText({ kind: 'not-placed', code: 'off-grid' })).toBe('Not placed: the price is not on this market’s price grid.');
     expect(placeText({ kind: 'not-placed', code: 'something-new' })).toBe('Not placed: refused (something-new).');
@@ -870,12 +870,12 @@ describe('result texts', () => {
     expect(cancelText({ kind: 'not-sent', reason: 'not-sent' })).toContain('nothing reached Kalshi');
   });
   it('closeText for a refusal', () => {
-    expect(closeText({ kind: 'refused', reason: 'busy' })).toBe('Not closed: fluffyfiesta is busy with another close.');
+    expect(closeText({ kind: 'refused', reason: 'busy' })).toBe('Not closed: improvedbroccoli is busy with another close.');
     expect(closeText({ kind: 'refused', reason: 'in-flight' })).toBe('Not closed: an order is still on its way.');
   });
   it('closeText for flat', () => {
     expect(closeText({ kind: 'flat', fractionLeft: false })).toBe('Already flat: nothing to close.');
-    expect(closeText({ kind: 'flat', fractionLeft: true })).toBe('Nothing more fluffyfiesta can close: less than a whole contract is left. Close it on Kalshi’s site.');
+    expect(closeText({ kind: 'flat', fractionLeft: true })).toBe('Nothing more improvedbroccoli can close: less than a whole contract is left. Close it on Kalshi’s site.');
   });
   it('never says a fraction "cannot be closed": it can, on Kalshi’s site (the checkpoint of 2026-11-20)', () => {
     const texts = [
@@ -893,7 +893,7 @@ describe('result texts', () => {
       expect(t).toContain('Kalshi’s site');
     }
   });
-  it('closeText for blocked says an order fluffyfiesta did not place must be cancelled on Kalshi’s site', () => {
+  it('closeText for blocked says an order improvedbroccoli did not place must be cancelled on Kalshi’s site', () => {
     const t = closeText({ kind: 'blocked' });
     expect(t).toContain('did not place');
     expect(t).toContain('Cancel it on Kalshi’s site');
@@ -953,7 +953,7 @@ describe('result texts', () => {
   });
   it('putBackText', () => {
     expect(putBackText({ kind: 'none' })).toBe('Nothing to put back.');
-    expect(putBackText({ kind: 'refused', reason: 'busy' })).toBe('Not put back: fluffyfiesta is busy with another close.');
+    expect(putBackText({ kind: 'refused', reason: 'busy' })).toBe('Not put back: improvedbroccoli is busy with another close.');
     expect(putBackText({ kind: 'refused', reason: 'no-answer' })).toContain('Look at the orders list');
     expect(putBackText({ kind: 'refused', reason: 'unknown' })).toContain('Look at the orders list');
     expect(putBackText({ kind: 'done', placed: 2, refused: 1, dropped: 0, unknown: 0 })).toBe('Put back: 2 placed, 1 refused.');
@@ -1012,7 +1012,7 @@ describe('reasonText', () => {
     expect(reasonText('no-press')).toBe('refused (no-press)');
   });
   it('says what the owner needs for the main ones', () => {
-    expect(reasonText('latched')).toBe('fluffyfiesta is latched: re-arm after review');
+    expect(reasonText('latched')).toBe('improvedbroccoli is latched: re-arm after review');
     expect(reasonText('locked')).toContain('locked');
     expect(reasonText('daily-cap')).toContain('cap');
     expect(reasonText('market-cap')).toContain('cap');
@@ -1032,29 +1032,29 @@ describe('reasonText', () => {
     expect(closeText({ kind: 'refused', reason: 'invalid' })).toBe('Not closed: the request was not valid.');
     expect(putBackText({ kind: 'refused', reason: 'not-available' })).toBe('Not put back: the ticket is not available yet.');
   });
-  it('says in every frame that fluffyfiesta has no account to trade in (KaDesk\'s decision 57)', () => {
-    const words = 'fluffyfiesta has no account to trade in: restart fluffyfiesta, and if it stays, set up the keys again';
+  it('says in every frame that improvedbroccoli has no account to trade in (KaDesk\'s decision 57)', () => {
+    const words = 'improvedbroccoli has no account to trade in: restart improvedbroccoli, and if it stays, set up the keys again';
     expect(reasonText('no-subaccount')).toBe(words);
     expect(placeText({ kind: 'refused', reason: 'no-subaccount' })).toBe(`Not placed: ${words}.`);
     expect(closeText({ kind: 'refused', reason: 'no-subaccount' })).toBe(`Not closed: ${words}.`);
     expect(putBackText({ kind: 'refused', reason: 'no-subaccount' })).toBe(`Not put back: ${words}.`);
   });
-  it('says in plain words that fluffyfiesta has no order group for a shard (Kenning\'s decision 39)', () => {
-    const words = 'fluffyfiesta has no order group for this market’s exchange shard (it keeps them on shards 0, 2 and 3, and the market must say which shard it is on)';
+  it('says in plain words that improvedbroccoli has no order group for a shard (Kenning\'s decision 39)', () => {
+    const words = 'improvedbroccoli has no order group for this market’s exchange shard (it keeps them on shards 0, 2 and 3, and the market must say which shard it is on)';
     expect(reasonText('no-order-group')).toBe(words);
     expect(placeText({ kind: 'refused', reason: 'no-order-group' })).toBe(`Not placed: ${words}.`);
   });
   it('says in plain words what Kalshi’s two cash answers mean, in a not-placed result (Kenning\'s decision 40)', () => {
     expect(placeText({ kind: 'not-placed', code: 'insufficient_balance' })).toBe(
-      'Not placed: Kalshi says the cash on this market’s exchange shard doesn’t cover the order (fluffyfiesta moves cash itself when its key can, or move cash by hand on Kalshi’s site).',
+      'Not placed: Kalshi says the cash on this market’s exchange shard doesn’t cover the order (improvedbroccoli moves cash itself when its key can, or move cash by hand on Kalshi’s site).',
     );
   });
   it('says Kalshi’s words for the shard cash answer in an unknown result, and still says the order may have gone (Kenning\'s decision 40)', () => {
     expect(placeText({ kind: 'unknown', code: 'insufficient_shard_balance' })).toBe(
-      'Kalshi says there is no cash on this market’s exchange shard (fluffyfiesta moves cash itself when its key can, or move cash by hand on Kalshi’s site). The order may have gone. Look at the orders list before trying again.',
+      'Kalshi says there is no cash on this market’s exchange shard (improvedbroccoli moves cash itself when its key can, or move cash by hand on Kalshi’s site). The order may have gone. Look at the orders list before trying again.',
     );
     expect(closeText({ kind: 'unknown', putBack: 1, code: 'insufficient_shard_balance' })).toBe(
-      'Kalshi says there is no cash on this market’s exchange shard (fluffyfiesta moves cash itself when its key can, or move cash by hand on Kalshi’s site). The close may have gone, and may have filled. Check the position before closing again or putting orders back.',
+      'Kalshi says there is no cash on this market’s exchange shard (improvedbroccoli moves cash itself when its key can, or move cash by hand on Kalshi’s site). The close may have gone, and may have filled. Check the position before closing again or putting orders back.',
     );
     // A code this window doesn't know is not shown (it isn't a refusal), and the order may have gone all the same.
     for (const code of ['brand-new-code', 'KX-1', undefined, 5]) {
@@ -1063,14 +1063,14 @@ describe('reasonText', () => {
   });
   it('says in plain words why an order was refused for want of cash on its shard, in the not-placed frame (shard funding)', () => {
     const words: Record<string, string> = {
-      'funding-off': 'fluffyfiesta can’t move cash to this market’s exchange shard right now (its key can’t move cash, moves are stopped, or its funding journal was damaged today); the order wasn’t sent; move cash by hand on Kalshi’s site',
-      'funding-paused': 'Kalshi says cash moves are paused for this market’s exchange shard (or fluffyfiesta couldn’t read that); the order wasn’t sent',
-      'funding-unreadable': 'fluffyfiesta couldn’t read the cash on this market’s exchange shard; the order wasn’t sent',
-      'funding-limit': 'this order needs more cash moved than fluffyfiesta may move today ($100) or than its shards can spare; move cash by hand on Kalshi’s site',
-      'funding-source': 'fluffyfiesta’s other exchange shards don’t hold enough free cash (above their floors and what their orders hold) to fund this order’s shard; the order wasn’t sent; move cash by hand on Kalshi’s site',
+      'funding-off': 'improvedbroccoli can’t move cash to this market’s exchange shard right now (its key can’t move cash, moves are stopped, or its funding journal was damaged today); the order wasn’t sent; move cash by hand on Kalshi’s site',
+      'funding-paused': 'Kalshi says cash moves are paused for this market’s exchange shard (or improvedbroccoli couldn’t read that); the order wasn’t sent',
+      'funding-unreadable': 'improvedbroccoli couldn’t read the cash on this market’s exchange shard; the order wasn’t sent',
+      'funding-limit': 'this order needs more cash moved than improvedbroccoli may move today ($100) or than its shards can spare; move cash by hand on Kalshi’s site',
+      'funding-source': 'improvedbroccoli’s other exchange shards don’t hold enough free cash (above their floors and what their orders hold) to fund this order’s shard; the order wasn’t sent; move cash by hand on Kalshi’s site',
       'funding-refused': 'Kalshi refused moving cash to this market’s exchange shard; the order wasn’t sent',
       'funding-timeout': 'moving cash to this market’s exchange shard is taking too long; the order wasn’t sent. The move may still complete',
-      'funding-unknown': 'fluffyfiesta couldn’t tell whether the cash move went through; it’s being looked up, and the order wasn’t sent',
+      'funding-unknown': 'improvedbroccoli couldn’t tell whether the cash move went through; it’s being looked up, and the order wasn’t sent',
       'funding-short': 'this market’s exchange shard doesn’t show enough cash for the order (a cash move may have just finished); the order wasn’t sent',
     };
     for (const [code, text] of Object.entries(words)) {
@@ -1300,7 +1300,7 @@ describe('takeView', () => {
     expect(v).toEqual({
       label: 'Take: buy YES at 42¢',
       lines: [],
-      warnings: ['fluffyfiesta can’t judge the take’s price now (the market’s price grid or book can’t be read), so Take is off.'],
+      warnings: ['improvedbroccoli can’t judge the take’s price now (the market’s price grid or book can’t be read), so Take is off.'],
       canTake: false,
       limit: null,
     });
@@ -1412,7 +1412,7 @@ describe('takeText', () => {
     expect(takeText({ kind: 'unknown', code: 'not-a-known-code' })).toBe('The take may have gone, and may have filled. Check the position before taking again.');
   });
   it('says placed but unreadable, and reads a fill it can’t trust as unreadable too', () => {
-    const unreadable = 'The take was placed, but fluffyfiesta could not read how much filled. Check the position.';
+    const unreadable = 'The take was placed, but improvedbroccoli could not read how much filled. Check the position.';
     expect(takeText({ kind: 'unreadable', placed: true, limit: 4900 })).toBe(unreadable);
     expect(takeText({ kind: 'filled', filled: 1.5, left: 0, limit: 4900 })).toBe(unreadable);
     expect(takeText({ kind: 'partial', filled: 100, left: -1, limit: 4900 })).toBe(unreadable);

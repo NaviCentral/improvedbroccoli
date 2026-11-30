@@ -1,4 +1,4 @@
-import type { Bar, OwnerFill } from '@fluffyfiesta/protocol';
+import type { Bar, OwnerFill } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { appliedRangeOff, fillMarkers, fitStep, logicalOf, NOT_FITTED, tailFrom } from './candle-model';
 import { barsOfPush, barsSpec, watchBars } from './chart-live';

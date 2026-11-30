@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's buttons: TradingView's flat, borderless controls that light up under the pointer.
+ * improvedbroccoli's buttons: TradingView's flat, borderless controls that light up under the pointer.
  *
  * - `bar`: a toolbar button (the default);
  * - `icon`: a square button holding only an icon (give it an `aria-label` and a `title`);

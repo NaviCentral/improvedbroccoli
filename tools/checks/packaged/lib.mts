@@ -24,12 +24,12 @@ export { sleep };
 // ---- Where things are --------------------------------------------------------------------------------------------------------------
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
-/** `ROOT`: the repo. `EXE`: the packaged app (override with FLUFFYFIESTA_EXE). `OUT`: where logs go (FLUFFYFIESTA_CHECK_OUT, which run.mts sets; a
+/** `ROOT`: the repo. `EXE`: the packaged app (override with IMPROVEDBROCCOLI_EXE). `OUT`: where logs go (IMPROVEDBROCCOLI_CHECK_OUT, which run.mts sets; a
  * folder in the temporary folder otherwise), made if missing. `PS`: the PowerShell helpers. */
 export const paths: { ROOT: string; EXE: string; OUT: string; PS: string } = {
   ROOT,
-  EXE: process.env.FLUFFYFIESTA_EXE ?? resolve(ROOT, 'apps/desktop/out/fluffyfiesta-win32-x64/fluffyfiesta.exe'),
-  OUT: process.env.FLUFFYFIESTA_CHECK_OUT ?? resolve(tmpdir(), 'fluffyfiesta-checks'),
+  EXE: process.env.IMPROVEDBROCCOLI_EXE ?? resolve(ROOT, 'apps/desktop/out/improvedbroccoli-win32-x64/improvedbroccoli.exe'),
+  OUT: process.env.IMPROVEDBROCCOLI_CHECK_OUT ?? resolve(tmpdir(), 'improvedbroccoli-checks'),
   PS: resolve(HERE, 'ps'),
 };
 mkdirSync(paths.OUT, { recursive: true });
@@ -126,10 +126,10 @@ export async function run(c: Check, main: () => Promise<void>, cleanup?: () => P
   process.exit(process.exitCode ?? 0);
 }
 
-/** The time a part may use, in ms: `FLUFFYFIESTA_PART_BUDGET_MS` (run.mts sets it to the part's timeout less 90 s) when it is a positive integer,
+/** The time a part may use, in ms: `IMPROVEDBROCCOLI_PART_BUDGET_MS` (run.mts sets it to the part's timeout less 90 s) when it is a positive integer,
  * else 150 s. A part keeps its own deadline from it, so its cleanup ends before run.mts's timeout. */
 export function partBudgetMs(): number {
-  const n = Number(process.env.FLUFFYFIESTA_PART_BUDGET_MS);
+  const n = Number(process.env.IMPROVEDBROCCOLI_PART_BUDGET_MS);
   return Number.isInteger(n) && n > 0 ? n : 150_000;
 }
 
@@ -225,11 +225,11 @@ async function listProcesses(filter: string): Promise<WinProc[]> {
   return (Array.isArray(v) ? v : v ? [v] : []) as WinProc[];
 }
 
-/** Every fluffyfiesta.exe process running from the folder of `paths.EXE`: its pid, its parent's, whether it is a main process (its command line
+/** Every improvedbroccoli.exe process running from the folder of `paths.EXE`: its pid, its parent's, whether it is a main process (its command line
  * has no `--type=`: the relauncher helper, the renderers, the GPU and utility processes all have one) and its command line. */
-export async function fluffyfiestaProcs(): Promise<{ pid: number; parent: number; main: boolean; commandLine: string }[]> {
+export async function improvedbroccoliProcs(): Promise<{ pid: number; parent: number; main: boolean; commandLine: string }[]> {
   const dir = exeDir();
-  return (await listProcesses(`Name='fluffyfiesta.exe'`))
+  return (await listProcesses(`Name='improvedbroccoli.exe'`))
     .filter((p) => p.ExecutablePath && norm(p.ExecutablePath).startsWith(dir))
     .map((p) => {
       const commandLine = p.CommandLine ?? '';
@@ -238,17 +238,17 @@ export async function fluffyfiestaProcs(): Promise<{ pid: number; parent: number
 }
 
 /**
- * Throws unless nothing of fluffyfiesta runs: no fluffyfiesta.exe at all (whatever its folder: it may be the owner's installed one, in the owner's
- * profile) and no development fluffyfiesta (an electron.exe whose path or command line is under this repo). Never ends anything.
+ * Throws unless nothing of improvedbroccoli runs: no improvedbroccoli.exe at all (whatever its folder: it may be the owner's installed one, in the owner's
+ * profile) and no development improvedbroccoli (an electron.exe whose path or command line is under this repo). Never ends anything.
  */
 export async function assertNothingRunning(): Promise<void> {
-  const list = await listProcesses(`Name='fluffyfiesta.exe' OR Name='electron.exe'`);
-  const fluffyfiesta = list.filter((p) => p.Name.toLowerCase() === 'fluffyfiesta.exe');
-  if (fluffyfiesta.length > 0) throw new Error(`${fluffyfiesta.length} fluffyfiesta.exe running`);
+  const list = await listProcesses(`Name='improvedbroccoli.exe' OR Name='electron.exe'`);
+  const improvedbroccoli = list.filter((p) => p.Name.toLowerCase() === 'improvedbroccoli.exe');
+  if (improvedbroccoli.length > 0) throw new Error(`${improvedbroccoli.length} improvedbroccoli.exe running`);
   const root = `${norm(paths.ROOT)}/`;
   const slashed = (s: string | null | undefined): string => (s ?? '').split('\\').join('/').toLowerCase();
   const dev = list.some((p) => p.Name.toLowerCase() === 'electron.exe' && (slashed(p.ExecutablePath).startsWith(root) || slashed(p.CommandLine).includes(root)));
-  if (dev) throw new Error('a development fluffyfiesta (electron.exe under this repo) is running');
+  if (dev) throw new Error('a development improvedbroccoli (electron.exe under this repo) is running');
 }
 
 /** taskkill on one process, with its children when `tree`; errors are ignored (it may be gone already). */
@@ -256,14 +256,14 @@ async function taskkill(pid: number, tree = false): Promise<void> {
   await exec(TASKKILL, ['/F', ...(tree ? ['/T'] : []), '/PID', String(pid)]);
 }
 
-/** Kills every fluffyfiesta.exe of the packaged build's folder and waits (up to 10 s) until none is left. For cleanups only: `launch` never
+/** Kills every improvedbroccoli.exe of the packaged build's folder and waits (up to 10 s) until none is left. For cleanups only: `launch` never
  * calls it (it calls `assertNothingRunning`). */
 export async function killAll(): Promise<void> {
-  const first = await fluffyfiestaProcs();
+  const first = await improvedbroccoliProcs();
   for (const p of first) await taskkill(p.pid);
   const t0 = Date.now();
-  for (let left = await fluffyfiestaProcs(); left.length > 0; left = await fluffyfiestaProcs()) {
-    if (Date.now() - t0 > 10000) throw new Error(`fluffyfiesta.exe would not end: ${left.map((p) => p.pid).join(', ')}`);
+  for (let left = await improvedbroccoliProcs(); left.length > 0; left = await improvedbroccoliProcs()) {
+    if (Date.now() - t0 > 10000) throw new Error(`improvedbroccoli.exe would not end: ${left.map((p) => p.pid).join(', ')}`);
     for (const p of left) await taskkill(p.pid);
     await sleep(150);
   }
@@ -295,10 +295,10 @@ export interface LaunchOptions {
 }
 
 /**
- * Throws when any fluffyfiesta runs (`assertNothingRunning`; it never ends one: it may be the owner's), then starts the packaged build with
- * `--remote-debugging-port=<port>` (and `--user-data-dir=<profile>` when given) and no other switch: a packaged fluffyfiesta refuses many
+ * Throws when any improvedbroccoli runs (`assertNothingRunning`; it never ends one: it may be the owner's), then starts the packaged build with
+ * `--remote-debugging-port=<port>` (and `--user-data-dir=<profile>` when given) and no other switch: a packaged improvedbroccoli refuses many
  * (docs/desktop.md, "Windows and pages"). The environment is a copy of
- * this process's without `ELECTRON_RUN_AS_NODE` and without any `FLUFFYFIESTA_*` variable, then `FLUFFYFIESTA_ALLOW_DEBUG=1`, `FLUFFYFIESTA_SYNTHETIC=1`
+ * this process's without `ELECTRON_RUN_AS_NODE` and without any `IMPROVEDBROCCOLI_*` variable, then `IMPROVEDBROCCOLI_ALLOW_DEBUG=1`, `IMPROVEDBROCCOLI_SYNTHETIC=1`
  * when `synthetic`, then `o.env` on top (a value of `undefined` removes a variable). Waits for main's `[main] core ready`; on a timeout,
  * or when the app ends first, it kills the app and throws with the last 20 lines.
  */
@@ -306,11 +306,11 @@ export async function launch(o: LaunchOptions): Promise<App> {
   await assertNothingRunning();
   const env: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(process.env)) {
-    if (/^ELECTRON_RUN_AS_NODE$/i.test(name) || /^FLUFFYFIESTA_/i.test(name)) continue;
+    if (/^ELECTRON_RUN_AS_NODE$/i.test(name) || /^IMPROVEDBROCCOLI_/i.test(name)) continue;
     env[name] = value;
   }
-  env.FLUFFYFIESTA_ALLOW_DEBUG = '1';
-  if (o.synthetic) env.FLUFFYFIESTA_SYNTHETIC = '1';
+  env.IMPROVEDBROCCOLI_ALLOW_DEBUG = '1';
+  if (o.synthetic) env.IMPROVEDBROCCOLI_SYNTHETIC = '1';
   for (const [name, value] of Object.entries(o.env ?? {})) {
     if (value === undefined) delete env[name];
     else env[name] = value;
@@ -361,10 +361,10 @@ export async function launch(o: LaunchOptions): Promise<App> {
       () => {
         if (spawnError) {
           const e = spawnError as NodeJS.ErrnoException;
-          throw new Error(e.code === 'ENOENT' ? `fluffyfiesta.exe not found at ${paths.EXE}: run \`pnpm --filter @fluffyfiesta/desktop package\` first` : `could not start ${paths.EXE}: ${e.message}`);
+          throw new Error(e.code === 'ENOENT' ? `improvedbroccoli.exe not found at ${paths.EXE}: run \`pnpm --filter @improvedbroccoli/desktop package\` first` : `could not start ${paths.EXE}: ${e.message}`);
         }
         if (lines.some((l) => l.includes('[main] core ready'))) return true;
-        if (ended) throw new Error(`fluffyfiesta ended before "[main] core ready"; its last lines:\n${tail()}`);
+        if (ended) throw new Error(`improvedbroccoli ended before "[main] core ready"; its last lines:\n${tail()}`);
         return false;
       },
       o.readyMs ?? 30000,
@@ -378,7 +378,7 @@ export async function launch(o: LaunchOptions): Promise<App> {
     throw e;
   }
   const pid = proc.pid;
-  if (pid === undefined) throw new Error('fluffyfiesta.exe started without a process id');
+  if (pid === undefined) throw new Error('improvedbroccoli.exe started without a process id');
   const waitLine = async (re: RegExp, ms: number, from = 0): Promise<string> => {
     const plain = new RegExp(re.source, re.flags.replace(/[gy]/g, '')); // no lastIndex state between lines
     return until(() => lines.slice(from).find((l) => plain.test(l)), ms, `a line matching ${re}`);
@@ -403,10 +403,10 @@ export interface Page {
   close(): void;
 }
 
-/** Polls the app's target list for the page whose url starts `fluffyfiesta://app/` (default 20 s), connects, enables `Page` and `Runtime`. */
+/** Polls the app's target list for the page whose url starts `improvedbroccoli://app/` (default 20 s), connects, enables `Page` and `Runtime`. */
 export async function connectPage(port: number, ms = 20000): Promise<Page> {
   const target = await until(
-    async () => (await targets(port).catch(() => [])).find((t) => t.type === 'page' && (t.url ?? '').startsWith('fluffyfiesta://app/')),
+    async () => (await targets(port).catch(() => [])).find((t) => t.type === 'page' && (t.url ?? '').startsWith('improvedbroccoli://app/')),
     ms,
     `the page target on port ${port}`,
     100,
@@ -460,7 +460,7 @@ export async function rectOf(page: Page, elExpr: string): Promise<{ x: number; y
  */
 export async function screenPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const p = await page.eval<{ sx: number; sy: number }>(`(() => {
-    const g = window.fluffyfiesta && window.fluffyfiesta.zoom && typeof window.fluffyfiesta.zoom.get === 'function' ? Number(window.fluffyfiesta.zoom.get()) : 1;
+    const g = window.improvedbroccoli && window.improvedbroccoli.zoom && typeof window.improvedbroccoli.zoom.get === 'function' ? Number(window.improvedbroccoli.zoom.get()) : 1;
     const z = Number.isFinite(g) && g > 0 ? g : 1;
     const s = devicePixelRatio / z;
     const bw = (outerWidth - innerWidth * z) / 2;

@@ -850,7 +850,7 @@ describe('the gateway: the commit\'s input', () => {
     expect(s.commits).toEqual([
       {
         orderKey: KEY,
-        source: 'fluffyfiesta',
+        source: 'improvedbroccoli',
         subaccount: 0,
         ticker: 'KXTEST-1',
         eventTicker: 'KXTEST',

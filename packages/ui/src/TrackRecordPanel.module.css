@@ -7,8 +7,8 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .scroll {
@@ -22,7 +22,7 @@
 }
 
 .series {
-  font-size: var(--fluffyfiesta-text-size);
+  font-size: var(--improvedbroccoli-text-size);
   white-space: nowrap;
 }
 
@@ -32,7 +32,7 @@
 }
 
 .stateReady {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .empty {
@@ -40,7 +40,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .note {
@@ -71,7 +71,7 @@
   gap: 4px;
   box-sizing: border-box;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .figureHead {
@@ -82,30 +82,30 @@
 }
 
 .figureTitle {
-  color: var(--fluffyfiesta-text-strong);
-  font-size: var(--fluffyfiesta-text-size);
+  color: var(--improvedbroccoli-text-strong);
+  font-size: var(--improvedbroccoli-text-size);
 }
 
 /* How many events the figure rests on. */
 .count {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .legend,
 .muted {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .summary {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 14px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .summary b {
-  color: var(--fluffyfiesta-text-strong);
+  color: var(--improvedbroccoli-text-strong);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -123,14 +123,14 @@
 }
 
 .score b {
-  color: var(--fluffyfiesta-text-strong);
-  font-size: var(--fluffyfiesta-text-size-title);
+  color: var(--improvedbroccoli-text-strong);
+  font-size: var(--improvedbroccoli-text-size-title);
   font-variant-numeric: tabular-nums;
 }
 
 .scoreName {
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -138,7 +138,7 @@
 .countList {
   margin: 0;
   padding-left: 18px;
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
   line-height: 1.5;
 }
 
@@ -155,19 +155,19 @@
 }
 
 .grid {
-  stroke: var(--fluffyfiesta-chart-grid);
+  stroke: var(--improvedbroccoli-chart-grid);
   stroke-width: 1;
 }
 
 .axis {
-  stroke: var(--fluffyfiesta-border-strong);
+  stroke: var(--improvedbroccoli-border-strong);
   stroke-width: 1;
 }
 
 .axisText,
 .rowLabel {
-  fill: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  fill: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
 }
 
 .rowLabel {
@@ -176,57 +176,57 @@
 
 /* The middle 68% of a forecast: a tint of the accent, with the median marked. */
 .band {
-  fill: color-mix(in srgb, var(--fluffyfiesta-accent) 30%, transparent);
+  fill: color-mix(in srgb, var(--improvedbroccoli-accent) 30%, transparent);
 }
 
 .medianMark {
-  stroke: var(--fluffyfiesta-text-strong);
+  stroke: var(--improvedbroccoli-text-strong);
   stroke-width: 1.5;
 }
 
 /* An open end is the edge of a tail, not a measured place. */
 .openEnd {
-  stroke: var(--fluffyfiesta-text-secondary);
+  stroke: var(--improvedbroccoli-text-secondary);
   stroke-width: 1.5;
   stroke-dasharray: 2 2;
 }
 
 .dotInside {
-  fill: var(--fluffyfiesta-success);
+  fill: var(--improvedbroccoli-success);
 }
 
 .dotOutside {
-  fill: var(--fluffyfiesta-danger);
+  fill: var(--improvedbroccoli-danger);
 }
 
 .dotUnknown {
-  fill: var(--fluffyfiesta-warning);
+  fill: var(--improvedbroccoli-warning);
 }
 
 .bar {
-  fill: var(--fluffyfiesta-accent);
+  fill: var(--improvedbroccoli-accent);
 }
 
 /* The level the bars would all have if the forecast were right. */
 .expected {
-  stroke: var(--fluffyfiesta-text-secondary);
+  stroke: var(--improvedbroccoli-text-secondary);
   stroke-width: 1;
   stroke-dasharray: 4 3;
 }
 
 .diagonal {
-  stroke: var(--fluffyfiesta-text-secondary);
+  stroke: var(--improvedbroccoli-text-secondary);
   stroke-width: 1;
   stroke-dasharray: 4 3;
 }
 
 .reliabilityLine {
-  stroke: var(--fluffyfiesta-accent);
+  stroke: var(--improvedbroccoli-accent);
   stroke-width: 1.25;
 }
 
 .reliabilityDot {
-  fill: var(--fluffyfiesta-accent);
-  stroke: var(--fluffyfiesta-bg);
+  fill: var(--improvedbroccoli-accent);
+  stroke: var(--improvedbroccoli-bg);
   stroke-width: 1;
 }

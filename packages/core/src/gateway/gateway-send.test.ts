@@ -137,9 +137,9 @@ function setup(overrides: Overrides = {}) {
   return { s, gateway };
 }
 
-/** A fluffyfiesta order as the store holds it, accepted by Kalshi. */
+/** A improvedbroccoli order as the store holds it, accepted by Kalshi. */
 function held(over: Partial<CommittedOrder> = {}): CommittedOrder {
-  return { orderKey: 'K1', source: 'fluffyfiesta', ticker: 'KXTEST-1', state: 'accepted', orderId: 'ORD1', ...over } as unknown as CommittedOrder;
+  return { orderKey: 'K1', source: 'improvedbroccoli', ticker: 'KXTEST-1', state: 'accepted', orderId: 'ORD1', ...over } as unknown as CommittedOrder;
 }
 
 describe('the create request', () => {
@@ -162,7 +162,7 @@ describe('the create request', () => {
       orderGroupId: 'GRP1',
     });
     expect(s.commits[0]?.orderKey).toBe('key-1');
-    expect(s.commits[0]?.source).toBe('fluffyfiesta');
+    expect(s.commits[0]?.source).toBe('improvedbroccoli');
     expect(s.commits[0]?.localDate).toBe(DATE);
   });
 
@@ -993,7 +993,7 @@ describe('cancel', () => {
     expect(s.cancels).toEqual([]);
   });
 
-  it("an order that is not fluffyfiesta's own is not sent: no-such-order", async () => {
+  it("an order that is not improvedbroccoli's own is not sent: no-such-order", async () => {
     const { s, gateway } = setup();
     s.orders.set('K1', held({ source: 'kalshi' }));
     expect(await gateway.cancel('K1')).toEqual(notSent('no-such-order'));

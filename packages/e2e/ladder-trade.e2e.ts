@@ -5,8 +5,8 @@
 // The click sends nothing; Send places exactly what it set; and another tab's ticket is never touched. Synthetic tickers only; no sleeps
 // (waiting assertions and `desk.flush()`).
 import type { Locator, Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import { expect, openEvent, stripTab, tabPart, test } from './fixtures';
 import { ticketOf, typePrice } from './trade-setup';
 
@@ -182,7 +182,7 @@ test('after a click on a YES ask the owner sets the size and presses Send: the p
   await send.click();
   // Post-only is off in a new ticket (decision 15, cut 4): the words don't say it rests whole.
   await expect(ticket.getByText('Placed: any part that did not fill at once rests until it fills or you cancel it.')).toBeVisible();
-  const orders = ticket.getByRole('list', { name: 'fluffyfiesta\'s orders in this market' });
+  const orders = ticket.getByRole('list', { name: 'improvedbroccoli\'s orders in this market' });
   await expect(orders.getByRole('listitem')).toHaveCount(1);
   // The order rests on the YES book, as Kalshi keeps it and the core reports it (ticket-service.ts): a YES sell at 36¢, the same as the NO buy at 64¢.
   await expect(orders.getByText('Sell YES 1 @ 36¢ (same as buy NO @ 64¢) · accepted')).toBeVisible();

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Page } from '@playwright/test';
-import type { CoreToUi, KeyStatus, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { CoreToUi, KeyStatus, KillSwitchState } from '@improvedbroccoli/protocol';
 import { startFakeDesk, type FakeDesk, type FakeDeskOptions } from './desk';
 import { installFakePreload, SHIM_CONNECTED, SHIM_RECEIVE, type ShimConfig } from './page-shim';
 
@@ -43,7 +43,7 @@ class StubPage {
 
   constructor() {
     (globalThis as Record<string, unknown>).window = {
-      __fluffyfiestaFake: {
+      __improvedbroccoliFake: {
         connect: () => this.pageConnect(),
         deliver: (messages: CoreToUi[], id: string) => {
           (id === this.currentId ? this.delivered : this.dropped).push({ id, messages });

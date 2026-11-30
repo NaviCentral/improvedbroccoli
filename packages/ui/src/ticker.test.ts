@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTicker } from '@fluffyfiesta/protocol';
+import { isTicker } from '@improvedbroccoli/protocol';
 import { checkTicker } from './ticker';
 
 describe('checkTicker', () => {

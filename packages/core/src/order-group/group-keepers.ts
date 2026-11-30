@@ -2,7 +2,7 @@
  * The core's order groups, one per exchange index (money path step 8b-i; Kenning's decisions 6, 18 and 39; docs/stopping.md, "The order group, Kalshi's backstop").
  * Guarded.
  *
- * - **One slot per index** in `ORDER_GROUP_EXCHANGE_INDEXES` (0, 2 and 3; index 1 holds Kalshi's combos, which fluffyfiesta doesn't trade), each a `createGroupKeeper`
+ * - **One slot per index** in `ORDER_GROUP_EXCHANGE_INDEXES` (0, 2 and 3; index 1 holds Kalshi's combos, which improvedbroccoli doesn't trade), each a `createGroupKeeper`
  *   made with its index. A slot keeps its own group, trip, limit and backoff; this manager only picks the slot, fans calls out and adds the index to a report.
  * - **Held groups are split by index.** Main's `groupIndexes` (id to index) says each held ID's index. Only an absent map (`undefined`) means every held ID is
  *   index 0 (the old code made only index-0 groups). In a present map, an ID whose index is missing or invalid, or names an index with no slot, goes to no slot
@@ -18,10 +18,10 @@
  * - It never triggers, resets or deletes a group (main's). It never throws. It logs fixed phrases only: never a group ID.
  */
 import type { PrivateGroupUpdate } from '../live/private-messages';
-import type { OrderGroupStatus } from '@fluffyfiesta/protocol';
+import type { OrderGroupStatus } from '@improvedbroccoli/protocol';
 import { createGroupKeeper, type GroupKeeper, type GroupKeeperOptions, type TripWhy } from './group-keeper';
 
-/** Kenning's decision 39: the exchange indexes fluffyfiesta keeps a group for; index 1 holds Kalshi's combos, which fluffyfiesta doesn't trade. */
+/** Kenning's decision 39: the exchange indexes improvedbroccoli keeps a group for; index 1 holds Kalshi's combos, which improvedbroccoli doesn't trade. */
 export const ORDER_GROUP_EXCHANGE_INDEXES: readonly number[] = Object.freeze([0, 2, 3]);
 
 const validIndex = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 1000;
@@ -51,7 +51,7 @@ export interface GroupKeepers {
   onOrderRefused(orderGroupId: string, code: string): void;
   keysChanged(): void;
   capsChanged(): void;
-  /** Kenning's decision 62: the start-up check found fills that could have tripped that index's group while fluffyfiesta was closed. True only when that index's slot took
+  /** Kenning's decision 62: the start-up check found fills that could have tripped that index's group while improvedbroccoli was closed. True only when that index's slot took
    *  the trip; false for an index with no slot (a fixed line) or a slot that throws, when the caller must tell main itself. */
   tripWhileClosed?(exchangeIndex: number): boolean;
   /** Kenning's decision 62: each index's group state, in `ORDER_GROUP_EXCHANGE_INDEXES` order; a slot that throws answers `checking`. */

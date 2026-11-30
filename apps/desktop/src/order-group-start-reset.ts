@@ -1,7 +1,7 @@
 /**
  * The start-up reset of the order groups (Kenning's decision 62, the owner's amendment of KaDesk's decision 30 point 5, which reset only at the kill switch's re-arm).
  *
- * At start-up the core checks whether any order group may have tripped while fluffyfiesta was closed. When that check is clean and nothing is tripped, it sends
+ * At start-up the core checks whether any order group may have tripped while improvedbroccoli was closed. When that check is clean and nothing is tripped, it sends
  * `order-groups-clean`, and main resets the groups it holds (unless main is latched), so their state is known again. Only on the app's first core run: a core restarted
  * mid-session may have missed a trip the dead core never reported, and a reset then could undo it, so every later clean report is skipped.
  * The latch is read again right before each group's reset is sent.
@@ -23,7 +23,7 @@ export interface OrderGroupStartReset {
   onClean(): void;
 }
 
-const LATCHED_LINE = 'order group: the start-up reset is skipped: fluffyfiesta is latched';
+const LATCHED_LINE = 'order group: the start-up reset is skipped: improvedbroccoli is latched';
 
 export function createOrderGroupStartReset(o: OrderGroupStartResetOptions): OrderGroupStartReset {
   const timeoutMs = o.timeoutMs ?? TRIGGER_CALL_TIMEOUT_MS;
@@ -100,7 +100,7 @@ export function createOrderGroupStartReset(o: OrderGroupStartResetOptions): Orde
       }
       let latchedLogged = false;
       for (const id of ids) {
-        // The latch may have changed since the check above: a group's reset is sent only while fluffyfiesta is still unlatched.
+        // The latch may have changed since the check above: a group's reset is sent only while improvedbroccoli is still unlatched.
         if (isLatched()) {
           if (!latchedLogged) log(LATCHED_LINE);
           latchedLogged = true;

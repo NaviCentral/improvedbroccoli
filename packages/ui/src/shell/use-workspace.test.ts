@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Workspace } from '@fluffyfiesta/protocol';
+import type { Workspace } from '@improvedbroccoli/protocol';
 import type { Timers } from '../data-port';
 import type { Pending, WorkspaceReply } from '../data-client';
 import { createWorkspaceSync, LOAD_RETRY_MS, SAVE_DELAY_MS } from './use-workspace';

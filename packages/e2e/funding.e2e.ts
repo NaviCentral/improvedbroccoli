@@ -1,8 +1,8 @@
 // The shard funding's line at the top of the account section, as a script against the fake core: kept (set by the script), stopped
 // (latched) and off. The core's status is set with `desk.core.trading.setFunding`. The page's own words and roles; no sleeps.
 import type { Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { FAKE_FUNDING_KEPT } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { FAKE_FUNDING_KEPT } from '@improvedbroccoli/fake-core';
 import { expect, test } from './fixtures';
 
 const account = (page: Page) => page.getByRole('region', { name: 'Account: orders and positions' });
@@ -29,7 +29,7 @@ test('the funding line shows the shards’ cash and what was moved today, then t
   // Off: no money key.
   desk.core.trading.setFunding({ ...FAKE_FUNDING_KEPT, state: 'off' });
   await desk.flush();
-  await expect(line).toHaveText('Funding off: fluffyfiesta’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)');
+  await expect(line).toHaveText('Funding off: improvedbroccoli’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)');
 
   // No funding object in the core: no line at all.
   desk.core.trading.setFunding(null);

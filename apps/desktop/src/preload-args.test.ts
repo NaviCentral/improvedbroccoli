@@ -12,8 +12,8 @@ describe('readEnvironment', () => {
     expect(readEnvironment(['electron', `${ENVIRONMENT_SWITCH}`])).toBeUndefined();
     expect(readEnvironment(['electron', 'something-else'])).toBeUndefined();
     expect(readEnvironment([])).toBeUndefined();
-    expect(readEnvironment(['electron', '--fluffyfiesta-environment'])).toBeUndefined();
-    expect(readEnvironment(['electron', '--fluffyfiesta-environment', 'demo'])).toBeUndefined();
+    expect(readEnvironment(['electron', '--improvedbroccoli-environment'])).toBeUndefined();
+    expect(readEnvironment(['electron', '--improvedbroccoli-environment', 'demo'])).toBeUndefined();
     expect(readEnvironment(['electron', `${ENVIRONMENT_SWITCH}demo `])).toBeUndefined();
     expect(readEnvironment(['electron', `${ENVIRONMENT_SWITCH}production `])).toBeUndefined();
   });
@@ -33,7 +33,7 @@ describe('readSynthetic', () => {
   it('is false when it is absent, or says anything but 1', () => {
     expect(readSynthetic(['electron'])).toBe(false);
     expect(readSynthetic([])).toBe(false);
-    expect(readSynthetic(['electron', '--fluffyfiesta-synthetic=0'])).toBe(false);
-    expect(readSynthetic(['electron', '--fluffyfiesta-synthetic'])).toBe(false);
+    expect(readSynthetic(['electron', '--improvedbroccoli-synthetic=0'])).toBe(false);
+    expect(readSynthetic(['electron', '--improvedbroccoli-synthetic'])).toBe(false);
   });
 });

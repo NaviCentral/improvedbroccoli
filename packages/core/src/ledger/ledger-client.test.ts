@@ -44,8 +44,8 @@ describe('LedgerClient.start', () => {
   it('rejects with the fixed reason at failed, and stops the worker', async () => {
     const worker = new FakeWorker();
     const pending = LedgerClient.start(() => worker);
-    worker.reply({ type: 'failed', reason: 'the ledger file is newer than this fluffyfiesta' });
-    await expect(pending).rejects.toThrow('the ledger file is newer than this fluffyfiesta');
+    worker.reply({ type: 'failed', reason: 'the ledger file is newer than this improvedbroccoli' });
+    await expect(pending).rejects.toThrow('the ledger file is newer than this improvedbroccoli');
     expect(worker.terminate).toHaveBeenCalled();
   });
 

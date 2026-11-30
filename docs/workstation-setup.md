@@ -1,13 +1,13 @@
 # Workstation setup
 
-What to install and do on the primary workstation to develop, check and run fluffyfiesta. None of it travels with a clone of the repo. Windows 11 x64 is the only platform. The setup is adapted from KaDesk's and KVoo's setup guides, with every demo-environment step dropped (Kenning's decision 24).
+What to install and do on the primary workstation to develop, check and run improvedbroccoli. None of it travels with a clone of the repo. Windows 11 x64 is the only platform. The setup is adapted from KaDesk's and KVoo's setup guides, with every demo-environment step dropped (Kenning's decision 24).
 
 ## The machine
 
-- **One development PC.** fluffyfiesta is developed, checked and run only on the primary workstation, hostname Kusanagi, and the owner trades from it (Kenning's decisions 10, 25 and 29). The first repo folder is `C:\Users\stebe\dev\fluffyfiesta`.
+- **One development PC.** improvedbroccoli is developed, checked and run only on the primary workstation, hostname Kusanagi, and the owner trades from it (Kenning's decisions 10, 25 and 29). The first repo folder is `C:\Users\stebe\dev\improvedbroccoli`.
 - **The screen** is at least 1920×1080 at 100% scaling (Kenning's decision 10). The page is laid out for it.
-- **Friday,** the second PC, is no longer used: it ran Kenning's research service, which fluffyfiesta cuts (decision 7). This PC stays the only development PC.
-- **fluffyfiesta's data folder** is `%APPDATA%\fluffyfiesta`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
+- **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (decision 7). This PC stays the only development PC.
+- **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
 - **Claude Code's memory** (`%USERPROFILE%\.claude\projects\...\memory`) is per folder and per PC. What Claude needs in every session is in CLAUDE.md and these docs.
 - **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set them up again.
 - **Files that aren't in git.** `.claude/settings.local.json` holds this PC's own Claude Code permissions.
@@ -17,7 +17,7 @@ What to install and do on the primary workstation to develop, check and run fluf
 | What | Version | What it's for |
 |---|---|---|
 | **Git for Windows** | a current release | The repo. It brings Git Bash, which Claude Code's shell uses. |
-| **GitHub CLI** (`gh`) | a current release | Signing in to the repo, `NaviCentral/fluffyfiesta`. |
+| **GitHub CLI** (`gh`) | a current release | Signing in to the repo, `NaviCentral/improvedbroccoli`. |
 | **Node.js 24** | 24.22.0 or later, not 25 | Building, testing and running the app. Node 24 still ships Corepack, which supplies pnpm. Node 25 and later don't. The repo's `engines` field requires 24.22.0 or later, below 25. |
 | **pnpm**, through Corepack | pinned by `packageManager` in `package.json` (12.14.0 today) | The package manager. Nothing else to install. |
 | **Python 3** | any recent 3 | The mutation scripts (`tools/mutation`) and the docs link check (`tools/docs`). |
@@ -26,7 +26,7 @@ What to install and do on the primary workstation to develop, check and run fluf
 | VS Code with the Claude Code extension (optional) | | How the owner works with Claude. |
 
 **Not needed:**
-- **Visual Studio or its C++ build tools.** fluffyfiesta has no native modules: `node:sqlite` is part of Electron's Node.
+- **Visual Studio or its C++ build tools.** improvedbroccoli has no native modules: `node:sqlite` is part of Electron's Node.
 - **A separate pnpm install,** and any global npm packages.
 
 **Notes on installing:**
@@ -50,11 +50,11 @@ What to install and do on the primary workstation to develop, check and run fluf
    ```
 
    Approve the code in a browser signed in as NaviCentral. `setup-git` lets plain `git` use that login.
-2. **Clone the repo** (`NaviCentral/fluffyfiesta`, public):
+2. **Clone the repo** (`NaviCentral/improvedbroccoli`, public):
 
    ```
-   git clone https://github.com/NaviCentral/fluffyfiesta.git
-   cd fluffyfiesta
+   git clone https://github.com/NaviCentral/improvedbroccoli.git
+   cd improvedbroccoli
    ```
 3. **Set the commit identity for this repo only:**
 
@@ -98,9 +98,9 @@ node node_modules/electron/install.js
 
 ## Keys
 
-- **fluffyfiesta's keys are made at the cut-over.** The owner types a one-off full-access key, and fluffyfiesta makes its own two keys on Kalshi: "fluffyfiesta read" and "fluffyfiesta trading". Nothing is made before then.
+- **improvedbroccoli's keys are made at the cut-over.** The owner types a one-off full-access key, and improvedbroccoli makes its own two keys on Kalshi: "improvedbroccoli read" and "improvedbroccoli trading". Nothing is made before then.
 - **Keys are never kept in files.** No key goes in the repo, in a script, in an environment variable or in a doc. The app stores its keys encrypted with Electron's `safeStorage`, which on Windows ties them to the Windows account on this PC. A copied key folder can't be decrypted elsewhere.
-- **Rotation deletes only those two names,** "fluffyfiesta read" and "fluffyfiesta trading".
+- **Rotation deletes only those two names,** "improvedbroccoli read" and "improvedbroccoli trading".
 - **Claude never reads keys.** It also doesn't read or upload the data folder's database, recordings or logs in bulk.
 - **If this PC is retired,** delete its keys on Kalshi's API keys page.
 - **Kalshi's production API only,** even in development (Kenning's decision 24). Kalshi's demo environment isn't used and its code is removed (Kenning's decision 28), so there are no demo keys. Tests and CI use the simulated Kalshi.
@@ -118,10 +118,10 @@ pnpm test
 - **`pnpm test`** passes every test, against the simulated Kalshi. Run one file with `pnpm -s test <file>`, never `npx vitest`.
 - **The other checks** (`pnpm check:links`, `check:standalone`, `check:mutation`, `check:guarded`, and `check:budgets`, which reports Kenning's decision 23's test budgets) each end with a one-line summary of problems found. The pre-push hook runs them, with the typecheck and the tests, before every push, and CI runs them again after it (CI runs while the repo is public, the owner's temporary fix for GitHub billing, 2026-11-23; see [checkpoints.md](checkpoints.md)).
 - **`pnpm test:ui`** runs the page's Playwright tests against the fake core. The first time on a machine, fetch the browser with `pnpm exec playwright install chromium`.
-- **`pnpm start`** runs fluffyfiesta from the source, for development. It talks to Kalshi's production, so what it shows and does is real. Electron Forge draws its own screen, with the app's lines in an App tab; that screen is cleared when the app exits, taking the last lines with it. Its `q` key and Ctrl+C stop Forge rather than close fluffyfiesta cleanly, so end a run by closing fluffyfiesta's window.
-- **`pnpm start:plain`** runs the same without Forge's screen (its input comes from `NUL`, so Forge prints plain lines), and every line of the app stays in the terminal. The checkpoints use it. Ctrl+C ends fluffyfiesta abruptly in either mode, so close fluffyfiesta's window instead.
-- **The packaged build:** `pnpm --filter @fluffyfiesta/desktop package` (about 10 s) writes the packaged app to `apps/desktop/out/fluffyfiesta-win32-x64/fluffyfiesta.exe`. Build it first: `pnpm check:packaged` runs on that build, and its logs and `summary.json` go to `%TEMP%\fluffyfiesta-checks`.
-- **The simulated Kalshi** starts with `FLUFFYFIESTA_SYNTHETIC` ([desktop.md](desktop.md)). Tests and CI use it, and the packaged check carried from KaDesk, `pnpm check:packaged a` (about 3 minutes), runs the packaged app against it in a throwaway profile under `%TEMP%`, with no keys and nothing of yours touched.
+- **`pnpm start`** runs improvedbroccoli from the source, for development. It talks to Kalshi's production, so what it shows and does is real. Electron Forge draws its own screen, with the app's lines in an App tab; that screen is cleared when the app exits, taking the last lines with it. Its `q` key and Ctrl+C stop Forge rather than close improvedbroccoli cleanly, so end a run by closing improvedbroccoli's window.
+- **`pnpm start:plain`** runs the same without Forge's screen (its input comes from `NUL`, so Forge prints plain lines), and every line of the app stays in the terminal. The checkpoints use it. Ctrl+C ends improvedbroccoli abruptly in either mode, so close improvedbroccoli's window instead.
+- **The packaged build:** `pnpm --filter @improvedbroccoli/desktop package` (about 10 s) writes the packaged app to `apps/desktop/out/improvedbroccoli-win32-x64/improvedbroccoli.exe`. Build it first: `pnpm check:packaged` runs on that build, and its logs and `summary.json` go to `%TEMP%\improvedbroccoli-checks`.
+- **The simulated Kalshi** starts with `IMPROVEDBROCCOLI_SYNTHETIC` ([desktop.md](desktop.md)). Tests and CI use it, and the packaged check carried from KaDesk, `pnpm check:packaged a` (about 3 minutes), runs the packaged app against it in a throwaway profile under `%TEMP%`, with no keys and nothing of yours touched.
 
 **Launching `electron.exe` by hand from a terminal inside VS Code:** first remove the variable `ELECTRON_RUN_AS_NODE`, which VS Code's extension host sets for its terminals:
 

@@ -8,7 +8,7 @@
  * very version, so a file that then vanishes is noticed (not mistaken for a first start), as the settings' is.
  * Errors the page may be told about are `WorkspaceError`s, whose messages are fixed phrases.
  */
-import { parseWorkspace, type Workspace } from '@fluffyfiesta/protocol';
+import { parseWorkspace, type Workspace } from '@improvedbroccoli/protocol';
 import { JsonFileStore, type StoreNotice } from './json-file-store';
 
 const FILE_VERSION = 1;

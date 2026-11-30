@@ -1,7 +1,7 @@
 import { constructTable } from '@tanstack/react-table';
 // TanStack's own store bindings, for a table made outside React (react-table pins this exact table-core as its dependency).
 import { storeReactivityBindings } from '@tanstack/table-core/store-reactivity-bindings';
-import type { BasisValues, EventAccount, EventArbitrage, EventArbitrageSide, EventCoverage, EventGridMarket, EventLiveView, SideValues } from '@fluffyfiesta/protocol';
+import type { BasisValues, EventAccount, EventArbitrage, EventArbitrageSide, EventCoverage, EventGridMarket, EventLiveView, SideValues } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 // Type-only, so nothing of the core ships in the page: the words the pricing core can send.
 import type { NotProvenReason, WithheldReason } from '../../core/src/pricing/types';
@@ -607,12 +607,12 @@ describe('the value columns', () => {
     const kelly = GRID_COLUMN_INFO.find((c) => c.id === 'valueKelly')!;
     expect(columnNote(kelly, 'fair')).toContain('fair probabilities');
     expect(columnNote(kelly, 'mine')).toContain('your own probabilities');
-    expect(columnNote(kelly, 'fair')).toContain("before fluffyfiesta's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)");
+    expect(columnNote(kelly, 'fair')).toContain("before improvedbroccoli's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)");
     const bid = GRID_COLUMN_INFO.find((c) => c.id === 'bid')!;
     expect(columnNote(bid, 'mine')).toBe(bid.note);
   });
 
-  it('have a plain phrase for the words only fluffyfiesta sends', () => {
+  it('have a plain phrase for the words only improvedbroccoli sends', () => {
     expect(reasonPhrase('no-probability')).not.toBe('no-probability');
     expect(reasonPhrase('no-read-key')).not.toBe('no-read-key');
   });

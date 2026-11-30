@@ -6,7 +6,7 @@
  *
  * The choice is the tab's view only: it isn't saved with the tab (the saved tab state is the protocol's, which this doesn't change).
  */
-import type { ChartInterval, EventGridMarket, EventHistoryPeriod, EventLiveView } from '@fluffyfiesta/protocol';
+import type { ChartInterval, EventGridMarket, EventHistoryPeriod, EventLiveView } from '@improvedbroccoli/protocol';
 import { historyRange, type HistoryRange } from '../ladder-model';
 
 /** What the Candles section shows: the selected market's candles, or every outcome's mid over time. */

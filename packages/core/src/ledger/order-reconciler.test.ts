@@ -67,7 +67,7 @@ function order2(over: Partial<KalshiOrder> = {}): KalshiOrder {
 function committed(over: Partial<CommittedOrder> = {}): CommittedOrder {
   const c: Omit<CommittedOrder, 'countedCost' | 'countedFee' | 'largestPaid' | 'largestCount'> = {
     orderKey: UUID1,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: TICKER,
     eventTicker: 'EVT-1',

@@ -1,4 +1,4 @@
-import type { MainToCore } from '@fluffyfiesta/protocol';
+import type { MainToCore } from '@improvedbroccoli/protocol';
 
 type AuditMessage = Extract<MainToCore, { type: 'audit' }>;
 

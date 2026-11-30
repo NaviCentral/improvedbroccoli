@@ -11,7 +11,7 @@
  * is passed in.
  */
 
-import { DEFAULT_SETTINGS } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS } from '@improvedbroccoli/protocol';
 import type { StrikeFields } from './bounds';
 import { HALF_UNITS_PER_DOLLAR, isOld, payoutWithheld, proofCovers, type PayoutResult, type ProofResult, type Valued, type WithheldReason } from './types';
 

@@ -13,34 +13,34 @@ const codeLines = (url: URL): string[] =>
 
 describe('the snapshot horizons switch main gives the core', () => {
   it('is passed against the simulated Kalshi with a valid value, unchanged', () => {
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: '20,5' }, true)).toEqual(['--fluffyfiesta-snapshot-horizons=20,5']);
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: '20, 5' }, true)).toEqual(['--fluffyfiesta-snapshot-horizons=20, 5']);
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: '7' }, true)).toEqual(['--fluffyfiesta-snapshot-horizons=7']);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: '20,5' }, true)).toEqual(['--improvedbroccoli-snapshot-horizons=20,5']);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: '20, 5' }, true)).toEqual(['--improvedbroccoli-snapshot-horizons=20, 5']);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: '7' }, true)).toEqual(['--improvedbroccoli-snapshot-horizons=7']);
     // 100 characters is the most passed
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: '9'.repeat(100) }, true)).toEqual([`--fluffyfiesta-snapshot-horizons=${'9'.repeat(100)}`]);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: '9'.repeat(100) }, true)).toEqual([`--improvedbroccoli-snapshot-horizons=${'9'.repeat(100)}`]);
   });
 
   it('is never passed outside the simulated Kalshi, whatever the value', () => {
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: '20,5' }, false)).toEqual([]);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: '20,5' }, false)).toEqual([]);
   });
 
   it('is not passed for a missing, empty, too long or odd value', () => {
     expect(snapshotHorizonsArgs({}, true)).toEqual([]);
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: undefined }, true)).toEqual([]);
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: '' }, true)).toEqual([]);
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: '9'.repeat(101) }, true)).toEqual([]);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: undefined }, true)).toEqual([]);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: '' }, true)).toEqual([]);
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: '9'.repeat(101) }, true)).toEqual([]);
     for (const value of ['20,x', 'abc', '5;calc', '-5', '20,-5', '+5', '1e3', '5.5', '20\n5', '20,5\n', '\n20', '20\t5', '２０', '20"', '20 --x']) {
-      expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZONS: value }, true), JSON.stringify(value)).toEqual([]);
+      expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS: value }, true), JSON.stringify(value)).toEqual([]);
     }
   });
 
   it('reads only its own variable', () => {
-    expect(SNAPSHOT_HORIZONS_VARIABLE).toBe('FLUFFYFIESTA_SNAPSHOT_HORIZONS');
-    expect(snapshotHorizonsArgs({ FLUFFYFIESTA_SNAPSHOT_HORIZON: '20,5', fluffyfiesta_snapshot_horizons: '20,5' }, true)).toEqual([]);
+    expect(SNAPSHOT_HORIZONS_VARIABLE).toBe('IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS');
+    expect(snapshotHorizonsArgs({ IMPROVEDBROCCOLI_SNAPSHOT_HORIZON: '20,5', improvedbroccoli_snapshot_horizons: '20,5' }, true)).toEqual([]);
   });
 
   it("holds the same text as the core's SNAPSHOT_HORIZONS_SWITCH", () => {
-    expect(SNAPSHOT_HORIZONS_SWITCH).toBe('--fluffyfiesta-snapshot-horizons=');
+    expect(SNAPSHOT_HORIZONS_SWITCH).toBe('--improvedbroccoli-snapshot-horizons=');
     const defs = codeLines(new URL('../../../packages/core/src/track/snapshot-wiring.ts', import.meta.url))
       .map((line) => /^export const SNAPSHOT_HORIZONS_SWITCH = '([^'\\]*)';$/.exec(line.trim()))
       .filter((m) => m !== null);

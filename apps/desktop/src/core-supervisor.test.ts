@@ -1,4 +1,4 @@
-import type { CoreToMain } from '@fluffyfiesta/protocol';
+import type { CoreToMain } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoreSupervisor, type ChildLike } from './core-supervisor';
 import { RestartPolicy } from './restart-policy';

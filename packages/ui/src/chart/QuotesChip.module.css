@@ -1,9 +1,9 @@
 /* The Bid/Ask chip's words, while the lines are on, in the lines' own colours: the chip is also their key. Both pass 4.5:1 on the pressed
    chip's grey (tokens.css). */
 .bid {
-  color: var(--fluffyfiesta-bid);
+  color: var(--improvedbroccoli-bid);
 }
 
 .ask {
-  color: var(--fluffyfiesta-ask);
+  color: var(--improvedbroccoli-ask);
 }

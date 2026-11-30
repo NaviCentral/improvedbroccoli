@@ -6,7 +6,7 @@
  * 24-hour volume (the market its tab opens on). The rows are ordered here, by plain string comparison on ties, so the order never
  * depends on Kalshi's. Like the ladder's reads, a failed read fails the whole request, and an aborted one stops with an AbortError.
  */
-import { MAX_SERIES_PANEL_EVENTS, type SeriesEventRow } from '@fluffyfiesta/protocol';
+import { MAX_SERIES_PANEL_EVENTS, type SeriesEventRow } from '@improvedbroccoli/protocol';
 import type { EventWithMarkets } from '../kalshi/types';
 import type { Priority } from '../kalshi/rate-limiter';
 import type { LadderClient } from './ladder-reads';

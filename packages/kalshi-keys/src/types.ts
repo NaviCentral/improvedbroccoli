@@ -9,7 +9,7 @@ export const MAX_SUBACCOUNT = 63;
 /** A numbered subaccount: a whole number from 1 to 63 (0 is the primary account, so it is not one). */
 export const isSubaccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_SUBACCOUNT;
 
-/** The two keys fluffyfiesta creates: a read key (scope `read`) and a trading key, the money key (`write::trade` and `write::transfer`, Kenning's decision 42). */
+/** The two keys improvedbroccoli creates: a read key (scope `read`) and a trading key, the money key (`write::trade` and `write::transfer`, Kenning's decision 42). */
 export type KeyKind = 'read' | 'trading';
 
 export type KeyType = 'ed25519' | 'rsa';
@@ -43,7 +43,7 @@ export interface KeysMetadata {
 }
 
 /**
- * What fluffyfiesta can do with the keys it holds. `unavailable` means keys may exist but cannot be read
+ * What improvedbroccoli can do with the keys it holds. `unavailable` means keys may exist but cannot be read
  * (`safeStorage` is not available, or a file can't be decrypted).
  */
 export type Capability = 'public' | 'read-only' | 'trading' | 'unavailable';
@@ -61,7 +61,7 @@ export interface ApiKeysResponse {
   keys: ApiKeyInfo[];
   /** Unix seconds when the account's location attestation expires; null if it never attested. A past value means lapsed. */
   attestationExpiresAt: number | null;
-  /** True when Kalshi sent the date in a form fluffyfiesta cannot read (as opposed to not sending one). */
+  /** True when Kalshi sent the date in a form improvedbroccoli cannot read (as opposed to not sending one). */
   attestationMalformed: boolean;
 }
 

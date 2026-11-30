@@ -1,5 +1,5 @@
 /** What the settings dialog does with the owner's typing: the bankroll and the Kelly fraction, and the grid's columns. No React. */
-import { SETTINGS_LIMITS } from '@fluffyfiesta/protocol';
+import { SETTINGS_LIMITS } from '@improvedbroccoli/protocol';
 
 const MONEY_UNITS_PER_DOLLAR = 1_000_000;
 

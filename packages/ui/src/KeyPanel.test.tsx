@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { Environment, KeyStatus, KeysApi } from '@fluffyfiesta/protocol';
+import type { Environment, KeyStatus, KeysApi } from '@improvedbroccoli/protocol';
 import { KeyPanel } from './KeyPanel';
 
 // A server render shows the first paint (effects don't run): what a status brings, with the form idle.

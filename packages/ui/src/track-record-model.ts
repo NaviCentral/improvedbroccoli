@@ -21,7 +21,7 @@
  *
  * The distribution is worked out by `buildDistribution` (the ladder's own), so a quantile here is the one the ladder draws.
  */
-import { DEFAULT_SETTINGS, type DistributionBin, type TrackOutcome, type TrackSnapshot, type TrackSnapshotMarket } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type DistributionBin, type TrackOutcome, type TrackSnapshot, type TrackSnapshotMarket } from '@improvedbroccoli/protocol';
 import { buildDistribution, type DistributionShape, type Quantile } from './distribution-model';
 import { DOLLAR, midOf } from './ladder-model';
 
@@ -289,7 +289,7 @@ export function locateOutcome(
   }
   if (!found) return null;
   // A bin that straddles one of the region's edges is neither inside it nor outside it, and skipping it would understate the mass (or
-  // misplace `below`) without a word. Bins cut at the markets' strikes, as fluffyfiesta's own snapshots are, always reach both edges, so a
+  // misplace `below`) without a word. Bins cut at the markets' strikes, as improvedbroccoli's own snapshots are, always reach both edges, so a
   // gap here means the distribution was cut somewhere else: the event is left out and counted as unlocated.
   if (from !== null && innerLo !== from) return null;
   if (to !== null && innerHi !== to) return null;

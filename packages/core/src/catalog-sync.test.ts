@@ -85,7 +85,7 @@ class FakeClient implements CatalogClient {
   }
 }
 
-const tmp = useTempDir('fluffyfiesta-sync-');
+const tmp = useTempDir('improvedbroccoli-sync-');
 let store: MarketDataStore;
 let client: FakeClient;
 let clock: number;
@@ -467,7 +467,7 @@ describe('stale markets', () => {
     client.marketsByStatus.paused = client.marketsByStatus.paused!.filter((m) => m.ticker !== ticker);
   }
 
-  it('brings a market that settled while fluffyfiesta was closed up to date, in the same run', async () => {
+  it('brings a market that settled while improvedbroccoli was closed up to date, in the same run', async () => {
     await fullThenDrop('KXT-P');
     client.liveMarkets.set('KXT-P', mk('KXT-P', 'finalized', { event_ticker: 'EV-B', result: 'no' }));
     const r = await makeSync().run({ kind: 'full' });

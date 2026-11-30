@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CoreState, KeysApi, KeysOutcome, KeyStatus, KillSwitchState, PauseStatus, ProductionOrdersState, TradingLockState } from '@fluffyfiesta/protocol';
+import type { CoreState, KeysApi, KeysOutcome, KeyStatus, KillSwitchState, PauseStatus, ProductionOrdersState, TradingLockState } from '@improvedbroccoli/protocol';
 import { readBridge } from '../../ui/src/bridge';
 import { usableKillSwitch } from '../../ui/src/kill-switch-model';
 import { usablePause } from '../../ui/src/pause-model';
@@ -110,7 +110,7 @@ function install(config: Partial<ShimConfig> = {}, readyState = 'loading', bindi
     ...NO_OPT_IN,
     ...config,
   });
-  return { win, log, received, handovers, ids, loadListeners, pageGot, fake: () => win.__fluffyfiestaFake as ShimControl };
+  return { win, log, received, handovers, ids, loadListeners, pageGot, fake: () => win.__improvedbroccoliFake as ShimControl };
 }
 
 const tick = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -132,7 +132,7 @@ describe('the page shim', () => {
     expect(bridge).not.toBeNull();
     expect(bridge?.core.environment).toBe('production');
     expect(bridge?.core.synthetic).toBe(true);
-    expect(Object.keys(h.win.fluffyfiesta as object).sort()).toEqual(['core', 'quit']);
+    expect(Object.keys(h.win.improvedbroccoli as object).sort()).toEqual(['core', 'quit']);
     await expect(bridge?.core.state()).resolves.toBe('ready');
     expect(Object.keys(h.fake()).sort()).toEqual([
       'calls',
@@ -175,7 +175,7 @@ describe('the page shim', () => {
     ];
     for (const [name, config] of configs) {
       const h = install(config);
-      expect(Object.keys(h.win.fluffyfiesta as object).sort()).toEqual(['core', name, 'quit'].sort());
+      expect(Object.keys(h.win.improvedbroccoli as object).sort()).toEqual(['core', name, 'quit'].sort());
       expect(readBridge(h.win)).not.toBeNull();
     }
     // Each configured API passes the page's own guard (readBridge checks only core).
@@ -185,7 +185,7 @@ describe('the page shim', () => {
       tradingLock: { locked: false, saving: false },
       pause: 'none',
       productionOrders: { on: true, saving: false },
-    }).win.fluffyfiesta as Record<string, unknown>;
+    }).win.improvedbroccoli as Record<string, unknown>;
     expect(usableKillSwitch(bridge.killSwitch)).toBe(bridge.killSwitch);
     expect(usableTradingLock(bridge.tradingLock)).toBe(bridge.tradingLock);
     expect(usablePause(bridge.pause)).toBe(bridge.pause);
@@ -204,14 +204,14 @@ describe('the page shim', () => {
       productionOrders: { on: true, saving: false },
       capsLift: { liftedUntil: null },
     });
-    expect(Object.keys(all.win.fluffyfiesta as object).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'productionOrders', 'quit', 'tradingLock']);
+    expect(Object.keys(all.win.improvedbroccoli as object).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'productionOrders', 'quit', 'tradingLock']);
   });
 
   it('keys: status() and onChange follow setKeys, the shape is the protocol KeysApi, onProgress is never called', async () => {
     const h = install({ keys: KEYS });
-    const keys = (h.win.fluffyfiesta as { keys: Record<string, unknown> }).keys;
+    const keys = (h.win.improvedbroccoli as { keys: Record<string, unknown> }).keys;
     expect(Object.keys(keys).sort()).toEqual(['bootstrap', 'onChange', 'onProgress', 'openAttestationPage', 'remove', 'status']);
-    const api = (h.win.fluffyfiesta as { keys: import('@fluffyfiesta/protocol').KeysApi }).keys;
+    const api = (h.win.improvedbroccoli as { keys: import('@improvedbroccoli/protocol').KeysApi }).keys;
     await expect(api.status()).resolves.toEqual(KEYS);
     const seen: string[] = [];
     const other: string[] = [];
@@ -233,7 +233,7 @@ describe('the page shim', () => {
   it('keys: the actions resolve the configured outcome, or a refusal, and record their names only', async () => {
     const outcome: KeysOutcome = { ok: true, status: KEYS, oldKeysLeft: 1 };
     const h = install({ keys: KEYS, keysOutcome: outcome });
-    const api = (h.win.fluffyfiesta as { keys: import('@fluffyfiesta/protocol').KeysApi }).keys;
+    const api = (h.win.improvedbroccoli as { keys: import('@improvedbroccoli/protocol').KeysApi }).keys;
     await expect(api.bootstrap('KEYIDSECRET')).resolves.toEqual(outcome);
     await expect(api.remove()).resolves.toEqual(outcome);
     await expect(api.openAttestationPage()).resolves.toBeUndefined();
@@ -241,14 +241,14 @@ describe('the page shim', () => {
     expect(JSON.stringify(h.fake().calls())).not.toContain('KEYIDSECRET');
 
     const bare = install({ keys: KEYS });
-    const bareApi = (bare.win.fluffyfiesta as { keys: import('@fluffyfiesta/protocol').KeysApi }).keys;
+    const bareApi = (bare.win.improvedbroccoli as { keys: import('@improvedbroccoli/protocol').KeysApi }).keys;
     await expect(bareApi.bootstrap('x')).resolves.toEqual({ ok: false, message: 'not in the fake core' });
     await expect(bareApi.remove()).resolves.toEqual({ ok: false, message: 'not in the fake core' });
   });
 
   it('killSwitch: state() and onState follow setKillSwitch; press() and rearm() resolve their configured answers, change no state, and are recorded', async () => {
     const h = install({ killSwitch: KILL, killSwitchPress: false, rearmOutcome: 'orders-rest' });
-    const api = (h.win.fluffyfiesta as { killSwitch: import('@fluffyfiesta/protocol').KillSwitchApi }).killSwitch;
+    const api = (h.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
     expect(Object.keys(api).sort()).toEqual(['onState', 'press', 'rearm', 'state']);
     await expect(api.state()).resolves.toEqual(KILL);
     const seen: boolean[] = [];
@@ -264,17 +264,17 @@ describe('the page shim', () => {
     expect(h.fake().calls()).toEqual(['killSwitch.press', 'killSwitch.rearm']);
 
     const d = install({ killSwitch: KILL });
-    const dApi = (d.win.fluffyfiesta as { killSwitch: import('@fluffyfiesta/protocol').KillSwitchApi }).killSwitch;
+    const dApi = (d.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
     await expect(dApi.press()).resolves.toBe(true);
     await expect(dApi.rearm()).resolves.toBeNull();
   });
 
   it('tradingLock, pause and productionOrders: state() and onState follow their setters', async () => {
     const h = install({ tradingLock: { locked: false, saving: false }, pause: 'none', productionOrders: { on: false, saving: false } });
-    const bridge = h.win.fluffyfiesta as {
-      tradingLock: import('@fluffyfiesta/protocol').TradingLockApi;
-      pause: import('@fluffyfiesta/protocol').PauseApi;
-      productionOrders: import('@fluffyfiesta/protocol').ProductionOrdersApi;
+    const bridge = h.win.improvedbroccoli as {
+      tradingLock: import('@improvedbroccoli/protocol').TradingLockApi;
+      pause: import('@improvedbroccoli/protocol').PauseApi;
+      productionOrders: import('@improvedbroccoli/protocol').ProductionOrdersApi;
     };
     const lock: TradingLockState[] = [];
     const pause: PauseStatus[] = [];
@@ -307,12 +307,12 @@ describe('the page shim', () => {
 
   it("'unknown': the API is there and state()/status() answer null until a setter sets a state; a setter's null goes back, and calls no listener", async () => {
     const h = install({ keys: 'unknown', killSwitch: 'unknown', tradingLock: 'unknown', pause: 'unknown', productionOrders: 'unknown' });
-    const bridge = h.win.fluffyfiesta as {
+    const bridge = h.win.improvedbroccoli as {
       keys: KeysApi;
-      killSwitch: import('@fluffyfiesta/protocol').KillSwitchApi;
-      tradingLock: import('@fluffyfiesta/protocol').TradingLockApi;
-      pause: import('@fluffyfiesta/protocol').PauseApi;
-      productionOrders: import('@fluffyfiesta/protocol').ProductionOrdersApi;
+      killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi;
+      tradingLock: import('@improvedbroccoli/protocol').TradingLockApi;
+      pause: import('@improvedbroccoli/protocol').PauseApi;
+      productionOrders: import('@improvedbroccoli/protocol').ProductionOrdersApi;
     };
     expect(readBridge(h.win)).not.toBeNull();
     expect(usableKillSwitch(bridge.killSwitch)).toBe(bridge.killSwitch);
@@ -353,7 +353,7 @@ describe('the page shim', () => {
   it('keys: an ok outcome sets the status and tells onChange before it resolves; a refusal changes nothing', async () => {
     const next: KeyStatus = { ...KEYS, capability: 'read-only' };
     const h = install({ keys: KEYS, keysOutcome: { ok: true, status: next } });
-    const api = (h.win.fluffyfiesta as { keys: KeysApi }).keys;
+    const api = (h.win.improvedbroccoli as { keys: KeysApi }).keys;
     const heard: string[] = [];
     api.onChange((s) => heard.push(s.capability));
     const pending = api.bootstrap('x');
@@ -365,7 +365,7 @@ describe('the page shim', () => {
     expect(heard).toEqual(['read-only', 'read-only']);
 
     const refused = install({ keys: KEYS, keysOutcome: { ok: false, message: 'no' } });
-    const refusedApi = (refused.win.fluffyfiesta as { keys: KeysApi }).keys;
+    const refusedApi = (refused.win.improvedbroccoli as { keys: KeysApi }).keys;
     const refusedHeard: unknown[] = [];
     refusedApi.onChange((s) => refusedHeard.push(s));
     await refusedApi.bootstrap('x');
@@ -376,7 +376,7 @@ describe('the page shim', () => {
   it('killSwitch: rearmState and pressState are set (listeners hear them) before the answer resolves', async () => {
     const latched = { ...KILL, latched: true };
     const h = install({ killSwitch: latched, rearmState: KILL, rearmOutcome: 'rearmed', pressState: latched, killSwitchPress: true });
-    const api = (h.win.fluffyfiesta as { killSwitch: import('@fluffyfiesta/protocol').KillSwitchApi }).killSwitch;
+    const api = (h.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
     const heard: boolean[] = [];
     api.onState((s) => heard.push(s.latched));
     const rearm = api.rearm();
@@ -392,7 +392,7 @@ describe('the page shim', () => {
 
   it('quit is always there: onPending registers and is never called, flushed and request return nothing and are recorded', () => {
     const h = install();
-    const quit = (h.win.fluffyfiesta as { quit: import('@fluffyfiesta/protocol').QuitApi }).quit;
+    const quit = (h.win.improvedbroccoli as { quit: import('@improvedbroccoli/protocol').QuitApi }).quit;
     expect(Object.keys(quit).sort()).toEqual(['flushed', 'onPending', 'request']);
     let called = 0;
     const off = quit.onPending(() => called++);
@@ -406,7 +406,7 @@ describe('the page shim', () => {
 
   it('the hubs: a listener registered twice is called twice, one that throws stops no other and not the setter, and copies go out', async () => {
     const h = install({ tradingLock: { locked: false, saving: false } });
-    const api = (h.win.fluffyfiesta as { tradingLock: import('@fluffyfiesta/protocol').TradingLockApi }).tradingLock;
+    const api = (h.win.improvedbroccoli as { tradingLock: import('@improvedbroccoli/protocol').TradingLockApi }).tradingLock;
     let twice = 0;
     const count = (): void => {
       twice++;
@@ -476,7 +476,7 @@ describe('the page shim', () => {
     expect(h.ids).toEqual([id]);
     expect(h.handovers).toHaveLength(1);
     const event = h.handovers[0] as PortMessageEvent;
-    expect(event.data).toBe('fluffyfiesta-data-port');
+    expect(event.data).toBe('improvedbroccoli-data-port');
     expect(event.source).toBe(h.win);
     expect(event.ports).toHaveLength(1);
     expect(openPorts).toHaveLength(1);
@@ -665,11 +665,11 @@ describe('installFakePreload as Playwright serializes it', () => {
     const h = install();
     // Rebuilt from the text alone, as the browser gets it: any name from outside the body would throw here.
     const rebuilt = new Function(`return (${source})`)() as (c: ShimConfig) => void;
-    delete h.win.fluffyfiesta;
+    delete h.win.improvedbroccoli;
     rebuilt({ environment: 'production', synthetic: false, coreState: 'ready', connect: false, ...NO_OPT_IN });
     expect(readBridge(h.win)).not.toBeNull();
     // The opt-in APIs, too, are made from the rebuilt source alone.
-    delete h.win.fluffyfiesta;
+    delete h.win.improvedbroccoli;
     const next: KeyStatus = { ...KEYS, capability: 'read-only' };
     const latched = { ...KILL, latched: true };
     rebuilt({
@@ -689,14 +689,14 @@ describe('installFakePreload as Playwright serializes it', () => {
       pause: 'none',
       productionOrders: { on: false, saving: false },
     });
-    const bridge = h.win.fluffyfiesta as {
-      core: import('@fluffyfiesta/protocol').CoreApi;
+    const bridge = h.win.improvedbroccoli as {
+      core: import('@improvedbroccoli/protocol').CoreApi;
       keys: KeysApi;
-      killSwitch: import('@fluffyfiesta/protocol').KillSwitchApi;
-      quit: import('@fluffyfiesta/protocol').QuitApi;
+      killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi;
+      quit: import('@improvedbroccoli/protocol').QuitApi;
     };
     expect(Object.keys(bridge).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'productionOrders', 'quit', 'tradingLock']);
-    const fake = h.win.__fluffyfiestaFake as ShimControl;
+    const fake = h.win.__improvedbroccoliFake as ShimControl;
     const keysHeard: string[] = [];
     bridge.keys.onChange((s) => keysHeard.push(s.capability));
     await bridge.keys.bootstrap('x');
@@ -729,9 +729,9 @@ describe('installFakePreload as Playwright serializes it', () => {
       'quit.request',
     ]);
     // An unconfigured setter throws on the rebuilt shim as well.
-    delete h.win.fluffyfiesta;
+    delete h.win.improvedbroccoli;
     rebuilt({ environment: 'production', synthetic: false, coreState: 'ready', connect: false, ...NO_OPT_IN });
-    expect(() => (h.win.__fluffyfiestaFake as ShimControl).setKeys(KEYS)).toThrow(/setKeys/);
-    expect((h.win.__fluffyfiestaFake as ShimControl).calls()).toEqual([]);
+    expect(() => (h.win.__improvedbroccoliFake as ShimControl).setKeys(KEYS)).toThrow(/setKeys/);
+    expect((h.win.__improvedbroccoliFake as ShimControl).calls()).toEqual([]);
   });
 });

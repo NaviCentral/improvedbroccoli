@@ -1,4 +1,4 @@
-import type { KeyStatus } from '@fluffyfiesta/protocol';
+import type { KeyStatus } from '@improvedbroccoli/protocol';
 
 /** Equal by content, for the plain values a status holds (strings, numbers, booleans, null and nested plain objects). */
 function sameValue(a: unknown, b: unknown): boolean {

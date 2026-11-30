@@ -14,7 +14,7 @@ import { startStorageWorker } from './worker-start';
 import { useTempDir } from '../test-support/temp-dir';
 
 const stores: MarketDataStore[] = [];
-const tmp = useTempDir('fluffyfiesta-start-', { realpath: true });
+const tmp = useTempDir('improvedbroccoli-start-', { realpath: true });
 afterEach(async () => {
   for (const s of stores.splice(0)) s.close();
 });

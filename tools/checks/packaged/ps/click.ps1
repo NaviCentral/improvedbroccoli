@@ -1,6 +1,6 @@
 param([int]$X, [int]$Y, [string]$AllowPids = '', [string]$Button = 'left', [switch]$MoveOnly)
 # A real mouse click at a screen point (physical pixels), made only if the top-level window under the point belongs to one of the
-# allowed processes (fluffyfiesta's, or for the tray icon explorer's), so a wrong position can never click another program. The window is
+# allowed processes (improvedbroccoli's, or for the tray icon explorer's), so a wrong position can never click another program. The window is
 # checked again after the pointer moves, at the pointer's actual position (read back with GetCursorPos, which must be within 1 px of
 # the requested point), just before the press. Then the move to the point, the press and the release go to Windows as
 # one SendInput call, which no other input can come between: the press can't land anywhere else, even if the mouse is nudged while the

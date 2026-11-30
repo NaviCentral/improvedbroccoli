@@ -14,7 +14,7 @@ function soundsOn(): boolean {
   return (appSettings.getSnapshot().settings as { alertSounds?: boolean }).alertSounds !== false;
 }
 
-const win = window as unknown as { fluffyfiesta?: unknown };
+const win = window as unknown as { improvedbroccoli?: unknown };
 
 const clock = (ms: number): string => {
   const d = new Date(ms);

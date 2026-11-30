@@ -27,8 +27,8 @@ export interface QuitBoxOptions {
   noLink: boolean;
 }
 
-export const QUIT_BOX_TITLE = 'fluffyfiesta';
-export const QUIT_BOX_MESSAGE = 'fluffyfiesta is creating your keys.';
+export const QUIT_BOX_TITLE = 'improvedbroccoli';
+export const QUIT_BOX_MESSAGE = 'improvedbroccoli is creating your keys.';
 export const QUIT_BOX_DETAIL = "Quitting now may leave unused keys on your Kalshi account, which you would delete on Kalshi's API keys page. Quit anyway?";
 export const QUIT_BOX_KEEP_WAITING = 'Keep waiting';
 export const QUIT_BOX_QUIT_ANYWAY = 'Quit anyway';

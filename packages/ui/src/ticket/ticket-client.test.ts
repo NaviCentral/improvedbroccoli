@@ -1,4 +1,4 @@
-import type { TicketIntent } from '@fluffyfiesta/protocol';
+import type { TicketIntent } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { Timers } from '../data-port';
 import { RequestClient, type SendPort } from '../request-client';

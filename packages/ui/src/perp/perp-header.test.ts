@@ -1,4 +1,4 @@
-import type { PerpView } from '@fluffyfiesta/protocol';
+import type { PerpView } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { leverageText, percentOf, perpHeader, perpMarketNote } from './perp-header';
 import { perpPriceSpec } from './perp-price';

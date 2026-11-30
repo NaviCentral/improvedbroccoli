@@ -2,7 +2,7 @@
  * The words of a series panel's rows (Kenning's decision 63): when an event opens or closes, and how many markets it has. Times are shown in the
  * chosen zone (the computer's own by default): today as the time alone, another day with a short day and date.
  */
-import type { SeriesEventRow } from '@fluffyfiesta/protocol';
+import type { SeriesEventRow } from '@improvedbroccoli/protocol';
 import { dateIn, parts, zoneOf, type TimeZoneSetting } from '../time-format';
 
 /** "23:00" when the instant falls on the same day as `now`, else "Fri 27 Nov 10:00" (Unix seconds). */

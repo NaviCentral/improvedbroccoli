@@ -7,7 +7,7 @@
  *   production setting, a tripped group, the start-up check for a group tripped while closed not yet settled ('start-up-check', decision 28
  *   point 6; after the trip, so the wait never hides a trip already seen), no money key or not the primary account. Anything that isn't a plain "not stopped" (a throw,
  *   "not told yet") counts as stopped; a throw anywhere is 'latched'. The journal's own block is the mover's.
- * - **`assess` never moves cash.** It says 'skip' (funding doesn't apply: no money key, not account 0, a shard fluffyfiesta doesn't fund,
+ * - **`assess` never moves cash.** It says 'skip' (funding doesn't apply: no money key, not account 0, a shard improvedbroccoli doesn't fund,
  *   not started, or the shard's cash can't be read: the order then goes on with no move and Kalshi's own cash check stands, the
  *   owner's decision of 2026-11-23), 'enough' or 'short'. It no longer answers 'refused' (the type keeps it for the gateway). Never
  *   rejects.
@@ -16,7 +16,7 @@
  * - Logs are fixed phrases (prefix `funding: `): never an amount, an ID or a key. Once `stop()` was called, funding's own lines stop (a cash read cut
  *   off by the shutdown must not say the cash can't be read).
  */
-import type { FundingStatus } from '@fluffyfiesta/protocol';
+import type { FundingStatus } from '@improvedbroccoli/protocol';
 import type { ExchangeStatus } from '../kalshi/client';
 import { DAY_MAX_MICRO, floorOf, FUNDED_SHARDS, isFundedShard, type FundingLimits } from './limits';
 import type { FundingStore } from './funding-store';
@@ -31,7 +31,7 @@ import { createFloor } from './floor';
 export interface GatewayFunding {
   /**
    * Inside the gateway's turn, after check 13, for a non-close, non-resend order. 'skip': funding doesn't apply (no money key, not the
-   * primary account 0, a shard fluffyfiesta doesn't fund, or funding not started): the order goes on exactly as before funding existed.
+   * primary account 0, a shard improvedbroccoli doesn't fund, or funding not started): the order goes on exactly as before funding existed.
    * 'enough': the shard's available cash (shard-cash's view, cached or read) covers `needMicro`. 'short': it doesn't. A cash view that
    * can't be read is also 'skip' (funding logs it once per change; Kalshi's own cash check stands). Never rejects.
    */
@@ -52,7 +52,7 @@ export interface FundingDeps {
   /** Each as the core was last told by main; anything but a plain false (true, not told yet, a throw) counts as set. */
   latched(): boolean;
   locked(): boolean;
-  /** The start-up check for a group tripped while fluffyfiesta was closed (Kenning's decision 62) has settled; anything but exactly true (not
+  /** The start-up check for a group tripped while improvedbroccoli was closed (Kenning's decision 62) has settled; anything but exactly true (not
    *  settled, a throw) is not settled, and no cash moves until it is (decision 27 point 1). */
   startUpSettled(): boolean;
   /** The order-group keeper's own trip; anything but a plain false counts as tripped. */

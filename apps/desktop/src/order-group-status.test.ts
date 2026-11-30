@@ -19,9 +19,9 @@ const live = { shards: [{ exchangeIndex: 0, state: 'live' }, { exchangeIndex: 2,
 const tripped = { shards: [{ exchangeIndex: 0, state: 'tripped' }, { exchangeIndex: 2, state: 'tripped' }, { exchangeIndex: 3, state: 'tripped' }] };
 
 describe('the preload (Kenning\'s decision 62)', () => {
-  it('exposes window.fluffyfiesta.orderGroups on the state and broadcast channels', () => {
+  it('exposes window.improvedbroccoli.orderGroups on the state and broadcast channels', () => {
     const preload = readFileSync(new URL('./preload.ts', import.meta.url), 'utf8');
-    expect(preload).toMatch(/const bridge: FluffyfiestaBridge = \{[^}]*\borderGroups\b[^}]*\};/);
+    expect(preload).toMatch(/const bridge: ImprovedbroccoliBridge = \{[^}]*\borderGroups\b[^}]*\};/);
     expect(preload).toContain(`'${ORDER_GROUP_STATE_CHANNEL}'`);
     expect(preload).toContain(`'${ORDER_GROUP_BROADCAST_CHANNEL}'`);
   });
@@ -29,8 +29,8 @@ describe('the preload (Kenning\'s decision 62)', () => {
 
 describe('the order group status holder', () => {
   it('has the fixed channel names', () => {
-    expect(ORDER_GROUP_STATE_CHANNEL).toBe('fluffyfiesta:order-groups:state');
-    expect(ORDER_GROUP_BROADCAST_CHANNEL).toBe('fluffyfiesta:order-groups-state');
+    expect(ORDER_GROUP_STATE_CHANNEL).toBe('improvedbroccoli:order-groups:state');
+    expect(ORDER_GROUP_BROADCAST_CHANNEL).toBe('improvedbroccoli:order-groups-state');
   });
 
   it('starts with no status', () => {

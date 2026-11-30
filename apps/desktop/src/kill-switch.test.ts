@@ -2226,11 +2226,11 @@ describe('with the real latch holder over an in-memory store', () => {
 
 describe('rearm: only once nothing rests (step 8b-ii)', () => {
   type Check = (groups: string[], signal: AbortSignal) => Promise<'none' | 'rests' | 'unchecked'>;
-  const CHECKING = "re-arm: checking that none of fluffyfiesta's orders rests";
-  const NONE_REST = "re-arm: none of fluffyfiesta's orders rests";
-  const ORDERS_REST = 're-arm refused: an order fluffyfiesta placed still rests on Kalshi; still latched';
-  const UNCHECKED = "re-arm refused: the check that none of fluffyfiesta's orders rests could not be made; still latched";
-  const NOT_AVAILABLE = "re-arm refused: the check that none of fluffyfiesta's orders rests is not available; still latched";
+  const CHECKING = "re-arm: checking that none of improvedbroccoli's orders rests";
+  const NONE_REST = "re-arm: none of improvedbroccoli's orders rests";
+  const ORDERS_REST = 're-arm refused: an order improvedbroccoli placed still rests on Kalshi; still latched';
+  const UNCHECKED = "re-arm refused: the check that none of improvedbroccoli's orders rests could not be made; still latched";
+  const NOT_AVAILABLE = "re-arm refused: the check that none of improvedbroccoli's orders rests is not available; still latched";
 
   /** A check the test answers by hand, one per call. */
   function deferredCheck() {

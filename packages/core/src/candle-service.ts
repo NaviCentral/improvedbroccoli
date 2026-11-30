@@ -29,7 +29,7 @@ import { KalshiHttpError, type KalshiEnvironment } from './kalshi/client';
 import type { Priority } from './kalshi/rate-limiter';
 import { Priority as P } from './kalshi/rate-limiter';
 import type { Candle, Candles, HistoricalCutoff, KalshiEvent, Market, Series } from './kalshi/types';
-import { PERIODS as CHART_PERIODS, type NativePeriod, type Period as ChartPeriod } from '@fluffyfiesta/protocol';
+import { PERIODS as CHART_PERIODS, type NativePeriod, type Period as ChartPeriod } from '@improvedbroccoli/protocol';
 import { barEnd, barOpen, isDerived, sourcePeriod } from './live/period';
 import { derive } from './storage/derive';
 import { isSettled, type MarketContext } from './storage/catalog-store';
@@ -242,7 +242,7 @@ export class CandleService {
           const q = { startTs: win.lo, endTs: win.hi, periodMinutes };
           const bars = await this.fetch(getSeries, ticker, q, historical, priority);
           const covered = { lo: win.lo, hi: Math.min(win.hi, coverHi) };
-          // A bar the response held but fluffyfiesta couldn't read was skipped: keep the rest, but don't claim the window
+          // A bar the response held but improvedbroccoli couldn't read was skipped: keep the rest, but don't claim the window
           // as fetched, so a later load asks again instead of showing a gap for ever.
           const record = !bars.incomplete && covered.lo <= covered.hi;
           await this.deps.store.putCandles(ticker, periodMinutes, bars, record ? covered : undefined);
@@ -265,7 +265,7 @@ export class CandleService {
     const end = barEnd(open, periodMinutes);
     const series = await this.seriesTicker(ctx, priority);
     if (isDerived(periodMinutes)) {
-      // A bar fluffyfiesta builds: the source bars of its bucket, the one still forming included, in one request.
+      // A bar improvedbroccoli builds: the source bars of its bucket, the one still forming included, in one request.
       const source = sourcePeriod(periodMinutes);
       const bars = await this.deps.client.candles(series, ticker, { startTs: open + 1, endTs: end, periodMinutes: source }, priority);
       const inside = bars.filter((c) => c.openTs >= open && c.openTs < end);

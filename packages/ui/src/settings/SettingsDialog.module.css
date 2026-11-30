@@ -11,7 +11,7 @@
 }
 
 .name {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   padding-top: 6px;
 }
 
@@ -22,13 +22,13 @@
 }
 
 .note {
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .problem {
-  color: var(--fluffyfiesta-warning);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-warning);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .input {

@@ -1,4 +1,4 @@
-import type { FluffyfiestaBridge } from '@fluffyfiesta/protocol';
+import type { ImprovedbroccoliBridge } from '@improvedbroccoli/protocol';
 
 /** What the page asks of an alert (docs/screen.md, rule 8): 'interrupt' plays the system sound and flashes the taskbar; 'quiet' does nothing. */
 export type AlertKind = 'interrupt' | 'quiet';
@@ -10,15 +10,15 @@ export interface PageZoom {
 }
 
 /** The bridge the preload exposes: protocol's, plus the alert call and the zoom (absent in an older preload). */
-export type PageBridge = FluffyfiestaBridge & { alert?: (kind: AlertKind) => void; zoom?: PageZoom };
+export type PageBridge = ImprovedbroccoliBridge & { alert?: (kind: AlertKind) => void; zoom?: PageZoom };
 
 /**
  * The preload's bridge, or null when there is none or it can't be trusted. The preload fails closed when it can't tell the
  * environment, and then exposes nothing; a bridge whose environment is not exactly production is treated the same, so the
  * page never shows a marker it can't vouch for.
  */
-export function readBridge(win: { fluffyfiesta?: unknown }): PageBridge | null {
-  const b = win.fluffyfiesta as Partial<PageBridge> | undefined | null;
+export function readBridge(win: { improvedbroccoli?: unknown }): PageBridge | null {
+  const b = win.improvedbroccoli as Partial<PageBridge> | undefined | null;
   if (!b || typeof b !== 'object') return null;
   const core = b.core;
   if (!core || typeof core !== 'object') return null;
@@ -28,7 +28,7 @@ export function readBridge(win: { fluffyfiesta?: unknown }): PageBridge | null {
 }
 
 /** Asks main for an alert; with no bridge, or a preload without the call, nothing happens (never a throw). */
-export function sendAlert(win: { fluffyfiesta?: unknown }, kind: AlertKind): void {
+export function sendAlert(win: { improvedbroccoli?: unknown }, kind: AlertKind): void {
   try {
     const bridge = readBridge(win);
     if (typeof bridge?.alert === 'function') bridge.alert(kind);
@@ -38,7 +38,7 @@ export function sendAlert(win: { fluffyfiesta?: unknown }, kind: AlertKind): voi
 }
 
 /** The window's zoom, or null when the bridge has none (an older preload) or it can't be used. */
-export function readZoom(win: { fluffyfiesta?: unknown }): PageZoom | null {
+export function readZoom(win: { improvedbroccoli?: unknown }): PageZoom | null {
   const z = readBridge(win)?.zoom;
   return z && typeof z.get === 'function' && typeof z.set === 'function' ? z : null;
 }

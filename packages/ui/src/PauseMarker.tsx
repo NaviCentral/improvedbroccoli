@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { PauseStatus } from '@fluffyfiesta/protocol';
+import type { PauseStatus } from '@improvedbroccoli/protocol';
 import { followPause, pauseMarker, usablePause, type PauseMarkerText, type PauseTone } from './pause-model';
 import { chipStyle } from './status-chip';
 import { onWindowFocus } from './window-focus';

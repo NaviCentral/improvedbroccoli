@@ -2,7 +2,7 @@
  * The core's two ports as test stand-ins (test support, not shipped): `FakeControl` (main's end of the control channel) and `FakePort`
  * (the page's end of the data channel). Copied from core-control.test.ts, which keeps its own.
  */
-import type { CoreToMain, CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToMain, CoreToUi } from '@improvedbroccoli/protocol';
 import type { ControlPort, DataPort } from '../../core-control';
 import { until } from '../wait';
 

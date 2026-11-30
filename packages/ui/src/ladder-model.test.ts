@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_EVENT_HISTORY_SLOTS, MAX_NEXT_EVENTS, type EventDistribution, type EventGridMarket, type NextEvent, type NextEventMarket, type SideValues } from '@fluffyfiesta/protocol';
+import { MAX_EVENT_HISTORY_SLOTS, MAX_NEXT_EVENTS, type EventDistribution, type EventGridMarket, type NextEvent, type NextEventMarket, type SideValues } from '@improvedbroccoli/protocol';
 import { reasonPhrase } from './event-grid-model';
 import {
   afterTsOf,

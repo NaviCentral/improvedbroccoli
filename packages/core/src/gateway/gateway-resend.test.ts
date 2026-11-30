@@ -82,7 +82,7 @@ function committedFrom(input: OrderCommitInput): CommittedOrder {
 /** An order the store holds, from before this run (or another account's order), unknown unless said otherwise. */
 const stored = (over: Partial<CommittedOrder> = {}): CommittedOrder => ({
   orderKey: 'old-1',
-  source: 'fluffyfiesta',
+  source: 'improvedbroccoli',
   subaccount: 0,
   ticker: 'KXTEST-1',
   eventTicker: 'KXTEST',
@@ -696,7 +696,7 @@ describe('an order that is not on Kalshi, within 60 s: the resend', () => {
   it('counts once in the open orders: the stored order is left out of those in flight', async () => {
     const h = await placeUnknown();
     const { s } = h;
-    // two other open orders of fluffyfiesta's (in another event): with the resend, the cap of 3 is met, not passed
+    // two other open orders of improvedbroccoli's (in another event): with the resend, the cap of 3 is met, not passed
     for (const i of [1, 2]) s.orders.set(`other-${i}`, stored({ orderKey: `other-${i}`, state: 'accepted', orderId: `ORD-X${i}`, eventTicker: 'OTHER', ticker: 'KXOTHER-1', committedAtMs: NOW - 5_000 }));
     await fireNext(h, NOW + 3_000);
     expect(s.creates).toHaveLength(2);

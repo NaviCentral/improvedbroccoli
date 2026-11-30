@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, stripTab, test, toolbarField } from './fixtures';
 
 // The market picker's behaviours in the toolbar's field (packages/ui/src/market-search.ts and shell/Toolbar.tsx), against the fake core (KaDesk's decision 62). The fake core's

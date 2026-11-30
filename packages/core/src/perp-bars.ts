@@ -8,7 +8,7 @@
  * is then whole or null: null unless all four of its fields came out there, so `price` is null when nothing traded in any part. A bucket with
  * no candle at all is absent, as a quiet period's candle is.
  */
-import { barEnd, barOpen, type ChartInterval, type PerpBar, type PerpBarOhlc } from '@fluffyfiesta/protocol';
+import { barEnd, barOpen, type ChartInterval, type PerpBar, type PerpBarOhlc } from '@improvedbroccoli/protocol';
 import type { PerpCandle, PerpOhlc, PerpPeriod } from './kalshi/margin-parse';
 
 /** The candles a timeframe is built from: 1-minute ones below an hour, hourly ones for 4 hours; Kalshi's own for 1, 60 and 1440. */

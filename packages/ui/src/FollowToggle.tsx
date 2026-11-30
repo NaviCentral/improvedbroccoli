@@ -1,5 +1,5 @@
 /**
- * The follow toggle: whether a series is followed, and a button to follow or unfollow it. Following makes fluffyfiesta take a
+ * The follow toggle: whether a series is followed, and a button to follow or unfollow it. Following makes improvedbroccoli take a
  * snapshot of each of the series' events at its horizons before the close (the track record); unfollowing stops new snapshots
  * and keeps those taken. It sits in the Ladder's header and the Track record panel's, and both read the one shared list, so a change
  * in one shows in the other. The core refuses a follow beyond its limit; its reason is shown beside the button, for the series it
@@ -58,7 +58,7 @@ export function FollowToggle({ seriesTicker, testId = 'follow-toggle', showNotic
   };
 
   const shownRefusal = refusal && refusal.series === seriesTicker ? refusal.reason : '';
-  const loadFailure = `Couldn’t read the followed series: ${snapshot.error || 'the request failed'}. fluffyfiesta is trying again.`;
+  const loadFailure = `Couldn’t read the followed series: ${snapshot.error || 'the request failed'}. improvedbroccoli is trying again.`;
   const title = !seriesTicker
     ? 'The series is known once the event has been read'
     : snapshot.state === 'loading'
@@ -66,8 +66,8 @@ export function FollowToggle({ seriesTicker, testId = 'follow-toggle', showNotic
       : !ready
         ? loadFailure
         : on
-          ? `Following ${seriesTicker}: fluffyfiesta takes a snapshot of each of its events before it closes. Click to stop; the snapshots taken are kept.`
-          : `Follow ${seriesTicker}: fluffyfiesta will take a snapshot of each of its events before it closes, to build its track record.`;
+          ? `Following ${seriesTicker}: improvedbroccoli takes a snapshot of each of its events before it closes. Click to stop; the snapshots taken are kept.`
+          : `Follow ${seriesTicker}: improvedbroccoli will take a snapshot of each of its events before it closes, to build its track record.`;
 
   return (
     <span className={s.root}>

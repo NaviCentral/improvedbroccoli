@@ -1,4 +1,4 @@
-import type { CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToUi } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, expect } from 'vitest';
 import { CandleService } from './candle-service';
 import { CatalogSync } from './catalog-sync';
@@ -69,7 +69,7 @@ export async function reply(id: number): Promise<CoreToUi> {
 
 /** Opens a store in a temp folder, loads the synthetic catalog and starts empty lists of what was sent, dropped and failed, before each test; closes and removes it after. Call it once at the top of each data channel test file. */
 export function useChannelFixture(): void {
-  const tmp = useTempDir('fluffyfiesta-chan-'); // registered first, so its removal runs after the store is closed below
+  const tmp = useTempDir('improvedbroccoli-chan-'); // registered first, so its removal runs after the store is closed below
   beforeEach(async () => {
     dir = tmp.dir;
     store = await MarketDataStore.open(dir, 'production');

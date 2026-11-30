@@ -14,7 +14,7 @@
  * in by the owner from Kalshi's 1099-INT and kept as a ledger record of kind `interest` (key the year); `entered_ms` is in its raw so that
  * typing an earlier amount again is still a new version (the store skips a version whose raw equals one already kept).
  */
-import type { RecordsYear, RecordsYearBox } from '@fluffyfiesta/protocol';
+import type { RecordsYear, RecordsYearBox } from '@improvedbroccoli/protocol';
 import type { PrivateFill } from '../live/private-messages';
 import { countText as exactCountText, easternDate, form8949Rows, lotSettlements, yearSummary } from './form-8949';
 import { dollars, type ExportRecord } from './ledger-export';

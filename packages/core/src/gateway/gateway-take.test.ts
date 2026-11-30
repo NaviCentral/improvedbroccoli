@@ -257,7 +257,7 @@ describe('a take: what it sends', () => {
       orderGroupId: 'GRP1',
     });
     expect(h.s.creates[0]!.mayStillSend).toBe(true);
-    expect(h.s.commits[0]).toMatchObject({ orderKey: 'key-1', bookSide: 'bid', yesPrice: 5100, count: 100, immediateClose: false, source: 'fluffyfiesta', subaccount: 0 });
+    expect(h.s.commits[0]).toMatchObject({ orderKey: 'key-1', bookSide: 'bid', yesPrice: 5100, count: 100, immediateClose: false, source: 'improvedbroccoli', subaccount: 0 });
     expect(h.s.logs).toEqual([LINE_PLACED]);
     expect(h.s.trippedCalls).toBe(0);
   });

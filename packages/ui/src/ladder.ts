@@ -5,7 +5,7 @@
  * (the best) first. Each row carries its size, the running total from the best price outwards, and a width for its bar, relative
  * to the largest size shown.
  */
-import type { BookLevel, LiveBook } from '@fluffyfiesta/protocol';
+import type { BookLevel, LiveBook } from '@improvedbroccoli/protocol';
 
 export interface LadderRow {
   /** $0.0001 units. */

@@ -1,7 +1,7 @@
 /**
  * The window lifecycle (docs/desktop.md, "Windows and pages"), as pure decisions so they are tested without Electron.
  *
- * Closing the main window quits fluffyfiesta, and the pop-outs close with it, whether or not any are open: the main window is
+ * Closing the main window quits improvedbroccoli, and the pop-outs close with it, whether or not any are open: the main window is
  * never just hidden. A session end (log off, restart, shutdown) and a quit already under way are never held up by any
  * of this.
  *
@@ -18,7 +18,7 @@ export function mainWindowClose(s: { sessionEnding: boolean; quitting: boolean }
 
 /**
  * Chromium's debugging switches let any local process run code in the window. A packaged build, which will hold keys,
- * refuses to start with them unless FLUFFYFIESTA_ALLOW_DEBUG=1 is set (docs/desktop.md, "Windows and pages"). Development runs are unaffected.
+ * refuses to start with them unless IMPROVEDBROCCOLI_ALLOW_DEBUG=1 is set (docs/desktop.md, "Windows and pages"). Development runs are unaffected.
  *
  * Chromium's Windows command-line parser accepts `--name`, `-name` and `/name`, and lowercases the name, so every one of
  * those spellings must be caught (the first version matched only the lower-case `--` form: tested, and it let the others
@@ -57,7 +57,7 @@ export function debugPolicy(a: {
   /** Chromium's own parse of the command line (`app.commandLine.hasSwitch`). */
   hasSwitch?: (name: string) => boolean;
 }): 'allow' | 'refuse' {
-  if (!a.isPackaged || a.env.FLUFFYFIESTA_ALLOW_DEBUG === '1') return 'allow';
+  if (!a.isPackaged || a.env.IMPROVEDBROCCOLI_ALLOW_DEBUG === '1') return 'allow';
   const extra = (a.env.ELECTRON_EXTRA_LAUNCH_ARGS ?? '').split(/\s+/).filter(Boolean);
   const names = [...a.argv, ...extra].map(switchName).filter(Boolean);
   const found =
@@ -68,7 +68,7 @@ export function debugPolicy(a: {
 
 /**
  * Chromium switches that weaken the connection to Kalshi or send it somewhere else. A packaged build refuses to start with any of them
- * and nothing lifts the refusal, FLUFFYFIESTA_ALLOW_DEBUG included: no debugging need justifies weakening TLS. The list was written from
+ * and nothing lifts the refusal, IMPROVEDBROCCOLI_ALLOW_DEBUG included: no debugging need justifies weakening TLS. The list was written from
  * memory and is a denylist, not checked against Chromium's source; add a switch here when one is found, never to make a start succeed.
  * Before a switch is added, check that Electron does not put it on its own command line (Chromium's parse would then refuse every start).
  */
@@ -94,7 +94,7 @@ export const TLS_SWITCH_NAMES = [
   // Siblings of the sandbox and the isolation between sites and files: each lets a compromised page reach more than its own.
   'disable-gpu-sandbox', 'allow-no-sandbox-job', 'disable-site-isolation-trials', 'disable-site-isolation-for-policy',
   'allow-running-insecure-content', 'test-type',
-  // Switch Chromium's features, field trials or script engine flags by name, which can turn protections off; a packaged fluffyfiesta has no
+  // Switch Chromium's features, field trials or script engine flags by name, which can turn protections off; a packaged improvedbroccoli has no
   // use for them (the owner's choice, 2026-11-17). Electron 45.2.3 puts none of them on its own command line (a probe, 2026-11-17).
   'disable-features', 'enable-features', 'js-flags', 'force-fieldtrials',
   // Not `allow-file-access-from-files`: Electron 45.2.3 puts it on its own command line at every start (a probe, 2026-11-17), so
@@ -130,13 +130,13 @@ export function tlsPolicy(a: {
   return found ? 'refuse' : 'allow';
 }
 
-/** What the start-up gate shows when a debugging switch stopped fluffyfiesta. It never names the value. */
+/** What the start-up gate shows when a debugging switch stopped improvedbroccoli. It never names the value. */
 export const REFUSED_DEBUG_TEXT =
-  'fluffyfiesta did not start because a debugging switch was set. A debugging switch lets other programs on this computer run code inside fluffyfiesta. Start fluffyfiesta without it.';
+  'improvedbroccoli did not start because a debugging switch was set. A debugging switch lets other programs on this computer run code inside improvedbroccoli. Start improvedbroccoli without it.';
 
-/** What the start-up gate shows when a setting that weakens the connection to Kalshi stopped fluffyfiesta. It never names the value. */
+/** What the start-up gate shows when a setting that weakens the connection to Kalshi stopped improvedbroccoli. It never names the value. */
 export const REFUSED_TLS_TEXT =
-  'fluffyfiesta did not start because a setting that weakens the connection to Kalshi was set. Start fluffyfiesta without it.';
+  'improvedbroccoli did not start because a setting that weakens the connection to Kalshi was set. Start improvedbroccoli without it.';
 
 /**
  * The start-up gate's decision: a debugging switch stops a packaged build first, then a setting that weakens the connection to Kalshi,

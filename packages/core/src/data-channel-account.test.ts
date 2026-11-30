@@ -1,4 +1,4 @@
-import { type AccountView } from '@fluffyfiesta/protocol';
+import { type AccountView } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { AccountViewService } from './account/account-view';
 import { DataChannel, MAX_ACCOUNT_SUBSCRIPTIONS } from './data-channel';

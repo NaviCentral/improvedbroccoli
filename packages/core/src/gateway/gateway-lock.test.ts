@@ -151,9 +151,9 @@ function setup(overrides: Overrides = {}) {
 
 type Setup = ReturnType<typeof setup>;
 
-/** A fluffyfiesta order the store holds, accepted by Kalshi: `cancel('K1')` sends a cancel for it. */
+/** A improvedbroccoli order the store holds, accepted by Kalshi: `cancel('K1')` sends a cancel for it. */
 const holdOrder = (s: Setup['s']): void => {
-  s.orders.set('K1', { orderKey: 'K1', source: 'fluffyfiesta', ticker: 'KXTEST-1', state: 'accepted', orderId: 'ORD-K1' } as unknown as CommittedOrder);
+  s.orders.set('K1', { orderKey: 'K1', source: 'improvedbroccoli', ticker: 'KXTEST-1', state: 'accepted', orderId: 'ORD-K1' } as unknown as CommittedOrder);
 };
 
 /** Places `n` orders, each answered with an invalid_order refusal, at the clock times 1000, 2000, ...: 5 of them turn the error alarm on. */

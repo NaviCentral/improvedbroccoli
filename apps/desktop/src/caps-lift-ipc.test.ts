@@ -1,4 +1,4 @@
-import type { CapsLiftState } from '@fluffyfiesta/protocol';
+import type { CapsLiftState } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { CapsLiftHolder } from './caps-lift-holder';
 import { CAPS_LIFT_BROADCAST_CHANNEL, CAPS_LIFT_LIFT_CHANNEL, CAPS_LIFT_RESTORE_CHANNEL, CAPS_LIFT_STATE_CHANNEL, registerCapsLiftHandlers } from './caps-lift-ipc';
@@ -37,10 +37,10 @@ function setup(o: { holder?: () => CapsLiftHolder | undefined; log?: (l: string)
 
 describe('the caps lift IPC', () => {
   it('has the fixed channel names', () => {
-    expect(CAPS_LIFT_STATE_CHANNEL).toBe('fluffyfiesta:caps-lift:state');
-    expect(CAPS_LIFT_BROADCAST_CHANNEL).toBe('fluffyfiesta:caps-lift-state');
-    expect(CAPS_LIFT_LIFT_CHANNEL).toBe('fluffyfiesta:caps-lift:lift');
-    expect(CAPS_LIFT_RESTORE_CHANNEL).toBe('fluffyfiesta:caps-lift:restore');
+    expect(CAPS_LIFT_STATE_CHANNEL).toBe('improvedbroccoli:caps-lift:state');
+    expect(CAPS_LIFT_BROADCAST_CHANNEL).toBe('improvedbroccoli:caps-lift-state');
+    expect(CAPS_LIFT_LIFT_CHANNEL).toBe('improvedbroccoli:caps-lift:lift');
+    expect(CAPS_LIFT_RESTORE_CHANNEL).toBe('improvedbroccoli:caps-lift:restore');
   });
 
   it('registers the state, lift and restore handlers, and no other', () => {

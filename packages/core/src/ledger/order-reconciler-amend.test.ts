@@ -25,7 +25,7 @@ const TEN_MIN = 600_000;
 const CHECKED_0_0 = "ledger: today's orders on Kalshi are checked (0 added from elsewhere, 0 still to add)";
 const AMENDED = 'ledger: an order changed on Kalshi is counted at its new maximum';
 const AMEND_UNPRICED = 'ledger: an order changed on Kalshi could not be priced (its fee is unknown); no new order goes until it is';
-const AMEND_UNRECORDABLE = "ledger: an order changed on Kalshi could not be recorded (fluffyfiesta can't take its price or count); no new order goes until it is";
+const AMEND_UNRECORDABLE = "ledger: an order changed on Kalshi could not be recorded (improvedbroccoli can't take its price or count); no new order goes until it is";
 const AMEND_FAILED = 'ledger: an order update could not be compared with the store yet; trying again';
 
 function dec(text: string): ExactDecimal {
@@ -73,7 +73,7 @@ function kalshiOrder(over: Partial<KalshiOrder> = {}): KalshiOrder {
 function held(over: Partial<CommittedOrder> = {}): CommittedOrder {
   const order: CommittedOrder = {
     orderKey: UUID1,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: TICKER,
     eventTicker: 'EVT-1',
@@ -1947,7 +1947,7 @@ describe("an order is counted at least at what its fills have cost (step 7b-iv)"
     return update({ fillCount: 50, remainingCount: 50, ...over });
   }
 
-  it("counts 50 filled at 60 cents (a price fluffyfiesta never saw) and 50 left at 40 cents at 500,000, not 400,000", async () => {
+  it("counts 50 filled at 60 cents (a price improvedbroccoli never saw) and 50 left at 40 cents at 500,000, not 400,000", async () => {
     store(held());
     const r = await checked();
     await feed(r, halfFilled({ takerFillCost: 300_000 }));

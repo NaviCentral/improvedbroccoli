@@ -9,7 +9,7 @@
  * the pricing at all: its levels are left out and its best bid and ask are null, so a gate further on that forgot the live flag
  * still couldn't price from levels that are old or wrong.
  */
-import type { CoreToUi, LiveBook, LiveMarketStatus, LiveQuote } from '@fluffyfiesta/protocol';
+import type { CoreToUi, LiveBook, LiveMarketStatus, LiveQuote } from '@improvedbroccoli/protocol';
 import type { Market } from '../kalshi/types';
 import type { Level } from '../live/order-book';
 import type { MarketQuote } from '../pricing/fair';

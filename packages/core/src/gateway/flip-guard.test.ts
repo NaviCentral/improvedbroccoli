@@ -22,7 +22,7 @@ import {
 const L = {
   stuck: 'never-flip: a market could not be read or settled; it is checked again at the next fill',
   notReady: 'never-flip: the order reconciler is not ready; checking anyway',
-  cancelled: (n: number) => `never-flip: ${n} of fluffyfiesta's orders cancelled after a fill, so no position can flip`,
+  cancelled: (n: number) => `never-flip: ${n} of improvedbroccoli's orders cancelled after a fill, so no position can flip`,
   elsewhere: "never-flip: an order placed elsewhere keeps a position's closing orders past it; cancel it on Kalshi's site",
   giveUp: "never-flip: Kalshi's portfolio did not catch up with a fill; the market is checked again at the next fill",
 };
@@ -83,7 +83,7 @@ const okPage = (orders: KalshiOrder[] = [], cursor = '', skipped = 0): OrdersRea
 
 const co = (over: Partial<CommittedOrder> = {}): CommittedOrder => ({
   orderKey: 'secret-key-a',
-  source: 'fluffyfiesta',
+  source: 'improvedbroccoli',
   subaccount: 0,
   ticker: T1,
   eventTicker: EV,
@@ -178,7 +178,7 @@ function makeHarness() {
     clearTimer: clk.clearTimer,
   };
   const guard = createFlipGuard(opts);
-  /** An order of fluffyfiesta's, in the store and on Kalshi's list. */
+  /** An order of improvedbroccoli's, in the store and on Kalshi's list. */
   const addOwn = (key: string, o: { at?: number; rem?: number; side?: 'bid' | 'ask'; ticker?: string; storeCount?: number } = {}) => {
     const ticker = o.ticker ?? T1;
     state.store.push(co({ orderKey: key, ticker, bookSide: o.side ?? 'ask', committedAtMs: o.at ?? 1000, count: o.storeCount ?? 100, largestCount: o.storeCount ?? 100, orderId: `oid-${key}` }));
@@ -207,7 +207,7 @@ describe('the constants', () => {
 });
 
 describe('afterFill: which markets', () => {
-  it('reads nothing when the store holds no open order of fluffyfiesta in the market', async () => {
+  it('reads nothing when the store holds no open order of improvedbroccoli in the market', async () => {
     const h = makeHarness();
     await h.fill();
     expect(h.portfolio.positions).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe('afterFill: which markets', () => {
     expect(h.lines).toEqual([]);
   });
 
-  it('reads the market\'s event from the order, when the store holds an open order of fluffyfiesta in it', async () => {
+  it('reads the market\'s event from the order, when the store holds an open order of improvedbroccoli in it', async () => {
     const h = makeHarness();
     h.state.store.push(co({ eventTicker: 'KXOTHER-EV-FROM-ORDER' }));
     await h.fill();
@@ -443,7 +443,7 @@ describe('recheckAll', () => {
     expect(h.lines).toEqual([L.giveUp]);
   });
 
-  it('checks every market where fluffyfiesta has an open order, each once and in turn', async () => {
+  it('checks every market where improvedbroccoli has an open order, each once and in turn', async () => {
     const h = makeHarness();
     h.state.store.push(
       co({ orderKey: 'k-a1', ticker: T1, eventTicker: 'EV-A' }),
@@ -884,7 +884,7 @@ describe('a market\'s check: the reads', () => {
 });
 
 describe('a market\'s check: the far-side total', () => {
-  it('counts Kalshi\'s resting far-side orders, fluffyfiesta\'s and not, at their remaining count, and fits at exactly the position\'s size', async () => {
+  it('counts Kalshi\'s resting far-side orders, improvedbroccoli\'s and not, at their remaining count, and fits at exactly the position\'s size', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 200;
     h.addOwn('secret-key-a', { rem: 100 });
@@ -947,7 +947,7 @@ describe('a market\'s check: the far-side total', () => {
     expect(h.cancel).toHaveBeenCalledWith('secret-key-c');
   });
 
-  it('counts fluffyfiesta\'s orders in flight at their largest count, and they push the total over', async () => {
+  it('counts improvedbroccoli\'s orders in flight at their largest count, and they push the total over', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 200;
     h.addOwn('secret-key-a', { rem: 100 });
@@ -955,7 +955,7 @@ describe('a market\'s check: the far-side total', () => {
     // Sent, and neither list shows it yet: count 100 at commit, 150 after an amendment.
     h.state.store.push(co({ orderKey: 'secret-key-fl', count: 100, largestCount: 150, committedAtMs: 9000, state: 'unknown' }));
     await h.fill();
-    // 250 listed + 150 in flight = 400 > 200: the listed order of fluffyfiesta's is cancelled (300 still); the in-flight one is not listed.
+    // 250 listed + 150 in flight = 400 > 200: the listed order of improvedbroccoli's is cancelled (300 still); the in-flight one is not listed.
     expect(h.cancel.mock.calls.map((c) => c[0])).toEqual(['secret-key-a']);
     // 150 in flight still keeps it over after the cancel (250 > 200): checked again, and the line for others is not said.
     expect(h.lines).toEqual([L.cancelled(1)]);
@@ -1062,7 +1062,7 @@ describe('a market\'s check: the far-side total', () => {
   });
 });
 
-describe('a market\'s check: over, fluffyfiesta\'s own orders cancelled', () => {
+describe('a market\'s check: over, improvedbroccoli\'s own orders cancelled', () => {
   it('does not cancel when the total fits', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 300;
@@ -1073,7 +1073,7 @@ describe('a market\'s check: over, fluffyfiesta\'s own orders cancelled', () => 
     expect(h.lines).toEqual([]);
   });
 
-  it('cancels the newest of fluffyfiesta\'s far-side orders first, by the store\'s time, and stops once it fits', async () => {
+  it('cancels the newest of improvedbroccoli\'s far-side orders first, by the store\'s time, and stops once it fits', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     // Kalshi's list order and creation times point the other way from the store's committed times.
@@ -1117,7 +1117,7 @@ describe('a market\'s check: over, fluffyfiesta\'s own orders cancelled', () => 
     h.addOwn('secret-key-a', { at: 1000, rem: 100 });
     h.addOther('oid-other-1', { rem: 100 });
     h.addOther('oid-other-2', { rem: 100, clientOrderId: 'someone-elses-uuid' });
-    // An order Kalshi lists with a client ID that is a key of an order added from elsewhere is not fluffyfiesta's.
+    // An order Kalshi lists with a client ID that is a key of an order added from elsewhere is not improvedbroccoli's.
     h.state.store.push(co({ orderKey: 'kalshi:oid-third', source: 'kalshi' }));
     h.addOther('oid-third', { rem: 100, clientOrderId: 'kalshi:oid-third' });
     await h.fill();
@@ -1126,7 +1126,7 @@ describe('a market\'s check: over, fluffyfiesta\'s own orders cancelled', () => 
     expect(h.orders.cancel).not.toHaveBeenCalled();
   });
 
-  it('cancels all of fluffyfiesta\'s when that is not enough, and says so for the rest', async () => {
+  it('cancels all of improvedbroccoli\'s when that is not enough, and says so for the rest', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-a', { rem: 100 });
@@ -1138,7 +1138,7 @@ describe('a market\'s check: over, fluffyfiesta\'s own orders cancelled', () => 
     expect(h.lines).toContain(L.elsewhere);
   });
 
-  it('does not cancel a near-side order of fluffyfiesta\'s', async () => {
+  it('does not cancel a near-side order of improvedbroccoli\'s', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-near', { side: 'bid', rem: 900, at: 9000 });
@@ -1235,11 +1235,11 @@ describe('a cancel not confirmed', () => {
   });
 });
 
-describe('still over with nothing of fluffyfiesta\'s left to cancel', () => {
+describe('still over with nothing of improvedbroccoli\'s left to cancel', () => {
   const setup = () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
-    h.addOwn('secret-key-near', { side: 'bid', rem: 100 }); // fluffyfiesta has an order in the market, on the near side
+    h.addOwn('secret-key-near', { side: 'bid', rem: 100 }); // improvedbroccoli has an order in the market, on the near side
     h.addOther('oid-other', { rem: 200 });
     return h;
   };
@@ -1279,7 +1279,7 @@ describe('still over with nothing of fluffyfiesta\'s left to cancel', () => {
     expect(h.lines).toEqual([L.elsewhere, L.elsewhere]);
   });
 
-  it('is said when a cancel of fluffyfiesta\'s order was not enough', async () => {
+  it('is said when a cancel of improvedbroccoli\'s order was not enough', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-a', { rem: 100 });
@@ -1290,8 +1290,8 @@ describe('still over with nothing of fluffyfiesta\'s left to cancel', () => {
   });
 });
 
-describe('an excess made only by fluffyfiesta\'s orders in flight', () => {
-  /** Position 100; one listed far-side order of fluffyfiesta's (100), and one in flight (50): only the in-flight order makes it 150. */
+describe('an excess made only by improvedbroccoli\'s orders in flight', () => {
+  /** Position 100; one listed far-side order of improvedbroccoli's (100), and one in flight (50): only the in-flight order makes it 150. */
   const setup = () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
@@ -1349,7 +1349,7 @@ describe('an excess made only by fluffyfiesta\'s orders in flight', () => {
     expect(h.portfolio.positions).toHaveBeenCalledTimes(2);
   });
 
-  it('does not say "placed elsewhere" while an order of fluffyfiesta\'s is in flight, and says it once that order is gone', async () => {
+  it('does not say "placed elsewhere" while an order of improvedbroccoli\'s is in flight, and says it once that order is gone', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOther('oid-other', { rem: 200 });
@@ -1575,7 +1575,7 @@ describe('the lines', () => {
     h.addOwn('secret-key-a', { rem: 100, at: 1000 });
     h.addOwn('secret-key-b', { rem: 100, at: 2000 });
     h.addOther('oid-secret-other', { rem: 300 });
-    await h.fill(); // cancels both of fluffyfiesta's, still over: both lines
+    await h.fill(); // cancels both of improvedbroccoli's, still over: both lines
     h.state.ts = LAST_FILL;
     h.addOwn('secret-key-c', { rem: 100, side: 'bid' });
     await h.fill();

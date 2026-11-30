@@ -3,8 +3,8 @@
 // side, the market opened selected and a click moving the selection, the owner's position and "P&L if it wins", and what the tab leaves
 // out of the ladder (its probability-history chart, which the candle chart replaces, and its next events). Synthetic tickers only; no
 // sleeps (waiting assertions and `desk.flush()`).
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
 

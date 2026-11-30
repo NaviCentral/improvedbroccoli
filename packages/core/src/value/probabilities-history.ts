@@ -22,7 +22,7 @@
  */
 import { mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
-import type { FairMethod } from '@fluffyfiesta/protocol';
+import type { FairMethod } from '@improvedbroccoli/protocol';
 
 export const HISTORY_FILE = 'probabilities-history.jsonl';
 export const HISTORY_RETRY_MS = 60_000;

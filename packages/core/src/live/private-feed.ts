@@ -31,8 +31,8 @@
  * Nothing but counts and fixed phrases leaves this module: no message text, no order, fill or group ID, no price.
  */
 import './ws-env';
-import type { KalshiEnvironment, Signer } from '@fluffyfiesta/kalshi-sign';
-import { addressVerdict, authHeaders, FEED_SCHEMES } from '@fluffyfiesta/kalshi-sign';
+import type { KalshiEnvironment, Signer } from '@improvedbroccoli/kalshi-sign';
+import { addressVerdict, authHeaders, FEED_SCHEMES } from '@improvedbroccoli/kalshi-sign';
 import WebSocket from 'ws';
 import type { RawEvent, RawFrame } from './feed';
 import { parsePrivateMessage, type PrivateFill, type PrivateGroupUpdate, type PrivateMessage, type PrivateOrderUpdate } from './private-messages';
@@ -446,7 +446,7 @@ export class PrivateFeed {
       return this.waitSlowly('refused');
     }
     if (handshakeStatus === 401 || handshakeStatus === 403) {
-      this.setState('auth-failed', "Kalshi did not accept the read key (if the key is right, check the PC's clock); fluffyfiesta tries again in a few minutes");
+      this.setState('auth-failed', "Kalshi did not accept the read key (if the key is right, check the PC's clock); improvedbroccoli tries again in a few minutes");
       return this.waitSlowly('auth-failed');
     }
     this.counters.reconnects += 1;

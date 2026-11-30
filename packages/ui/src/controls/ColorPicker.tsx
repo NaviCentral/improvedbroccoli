@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's colour control: a small swatch that opens a palette, an opacity slider and a hex field, as TradingView's colour
+ * improvedbroccoli's colour control: a small swatch that opens a palette, an opacity slider and a hex field, as TradingView's colour
  * picker does. It is built on Ark UI's Popover with plain buttons and a range input, not on Ark UI's ColorPicker: that one holds its own
  * colour model (a colour object, formats, an area and sliders in hue, saturation and brightness) and a palette of fixed colours would
  * have to be driven through it, against its grain, for no gain.
@@ -44,7 +44,7 @@ export interface ColorPickerProps {
 
 const COLUMNS = 10;
 
-/** fluffyfiesta's palette: greys from white to black, then hues from light to dark in rows of ten. Plain hex, fluffyfiesta's own values. */
+/** improvedbroccoli's palette: greys from white to black, then hues from light to dark in rows of ten. Plain hex, improvedbroccoli's own values. */
 export const PALETTE: readonly string[] = [
   '#ffffff', '#dbdbdb', '#b2b5be', '#9598a1', '#787b86', '#5d606b', '#434651', '#2a2e39', '#131722', '#000000',
   '#fac6c6', '#ffdec2', '#fff5c2', '#d3eed4', '#c6faf0', '#c2f8ff', '#c3d5fd', '#d4c8f9', '#efcbf6', '#f9c8d8',

@@ -2,11 +2,11 @@
  * The theme in code: the up-and-down colour option carried to every window, and the colour tokens for what draws on a canvas
  * (the charts and the depth chart), which CSS can't reach.
  *
- * The option is the `upDownColors` setting. It is written on each window's root element as `data-fluffyfiesta-updown`, which tokens.css turns
- * into `--fluffyfiesta-up` and `--fluffyfiesta-down` (and the charts' `--fluffyfiesta-bid` and `--fluffyfiesta-ask`): on the main window from the start, and on any other window given to `themeWindow`. While the settings
+ * The option is the `upDownColors` setting. It is written on each window's root element as `data-improvedbroccoli-updown`, which tokens.css turns
+ * into `--improvedbroccoli-up` and `--improvedbroccoli-down` (and the charts' `--improvedbroccoli-bid` and `--improvedbroccoli-ask`): on the main window from the start, and on any other window given to `themeWindow`. While the settings
  * are loading, or can't be read, the page shows TradingView's colours (the default).
  */
-import type { AppSettings } from '@fluffyfiesta/protocol';
+import type { AppSettings } from '@improvedbroccoli/protocol';
 import { useSyncExternalStore } from 'react';
 
 /** What the theme needs of the page's settings store: the option, a way to follow it, and a way to have it loaded (the store itself is
@@ -31,7 +31,7 @@ const listeners = new Set<() => void>();
 
 function mark(win: Window): void {
   try {
-    win.document.documentElement.dataset.fluffyfiestaUpdown = upDown;
+    win.document.documentElement.dataset.improvedbroccoliUpdown = upDown;
   } catch {
     windows.delete(win); // the window has closed
   }
@@ -93,21 +93,21 @@ export function canvasColors(): CanvasColors {
     const token = (name: string): string => style.getPropertyValue(name).trim();
     const color = (name: string): string => asCanvasColor(token(name));
     colors = {
-      bg: color('--fluffyfiesta-bg'),
-      text: color('--fluffyfiesta-text'),
-      textStrong: color('--fluffyfiesta-text-strong'),
-      textSecondary: color('--fluffyfiesta-text-secondary'),
-      textMuted: color('--fluffyfiesta-text-muted'),
-      border: color('--fluffyfiesta-border'),
-      grid: color('--fluffyfiesta-chart-grid'),
-      up: color('--fluffyfiesta-up'),
-      down: color('--fluffyfiesta-down'),
-      upText: color('--fluffyfiesta-up-text'),
-      downText: color('--fluffyfiesta-down-text'),
-      bid: color('--fluffyfiesta-bid'),
-      ask: color('--fluffyfiesta-ask'),
-      accent: color('--fluffyfiesta-accent'),
-      font: token('--fluffyfiesta-font'),
+      bg: color('--improvedbroccoli-bg'),
+      text: color('--improvedbroccoli-text'),
+      textStrong: color('--improvedbroccoli-text-strong'),
+      textSecondary: color('--improvedbroccoli-text-secondary'),
+      textMuted: color('--improvedbroccoli-text-muted'),
+      border: color('--improvedbroccoli-border'),
+      grid: color('--improvedbroccoli-chart-grid'),
+      up: color('--improvedbroccoli-up'),
+      down: color('--improvedbroccoli-down'),
+      upText: color('--improvedbroccoli-up-text'),
+      downText: color('--improvedbroccoli-down-text'),
+      bid: color('--improvedbroccoli-bid'),
+      ask: color('--improvedbroccoli-ask'),
+      accent: color('--improvedbroccoli-accent'),
+      font: token('--improvedbroccoli-font'),
     };
   }
   return colors;

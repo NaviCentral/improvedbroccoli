@@ -20,72 +20,72 @@ describe('debugPolicy', () => {
   const env = {} as Record<string, string | undefined>;
   it('refuses a packaged build started with a debugging switch', () => {
     for (const arg of ['--remote-debugging-port=9333', '--remote-debugging-port', '--remote-debugging-pipe', '--inspect', '--inspect=9229', '--inspect-brk=9229', '--remote-allow-origins=*']) {
-      expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', arg], env })).toBe('refuse');
+      expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', arg], env })).toBe('refuse');
     }
   });
 
   it('allows it with the explicit override, and always in development', () => {
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', '--remote-debugging-port=9333'], env: { FLUFFYFIESTA_ALLOW_DEBUG: '1' } })).toBe('allow');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', '--remote-debugging-port=9333'], env: { IMPROVEDBROCCOLI_ALLOW_DEBUG: '1' } })).toBe('allow');
     expect(debugPolicy({ isPackaged: false, argv: ['electron', '--remote-debugging-port=9333'], env })).toBe('allow');
   });
 
   it('refuses every spelling Chromium accepts on Windows: single dash, slash, any case (found by trying them)', () => {
     for (const arg of ['-remote-debugging-port=9333', '/remote-debugging-port=9333', '--Remote-Debugging-Port=9333', '-REMOTE-DEBUGGING-PIPE', '/Inspect=9229', '--INSPECT-BRK', '-inspect', '--debug=5858', '/debug-brk']) {
-      expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', arg], env }), arg).toBe('refuse');
+      expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', arg], env }), arg).toBe('refuse');
     }
   });
 
   it('refuses siblings of the listed switches by prefix, since Chromium has more than the list names', () => {
     for (const arg of ['--remote-debugging-io-pipes=3,4', '-remote-debugging-something', '/inspect-wait', '--inspect-publish-uid=http', '--debugger-agent=transport=dt_socket', '--debug-port=5858', '--inspector-theme']) {
-      expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', arg], env }), arg).toBe('refuse');
+      expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', arg], env }), arg).toBe('refuse');
     }
   });
 
   it('refuses a switch handed over through ELECTRON_EXTRA_LAUNCH_ARGS, which never appears in argv', () => {
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--remote-debugging-port=9333' } })).toBe('refuse');
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--disable-gpu   /Remote-Debugging-Pipe' } })).toBe('refuse');
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--disable-gpu' } })).toBe('allow');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--remote-debugging-port=9333' } })).toBe('refuse');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--disable-gpu   /Remote-Debugging-Pipe' } })).toBe('refuse');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--disable-gpu' } })).toBe('allow');
   });
 
   it('reads ELECTRON_EXTRA_LAUNCH_ARGS split by a tab or a newline as well as a space', () => {
     for (const sep of ['\t', '\n', '\r\n', ' \t ']) {
-      expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: `--disable-gpu${sep}--inspect=9229` } }), JSON.stringify(sep)).toBe('refuse');
+      expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: `--disable-gpu${sep}--inspect=9229` } }), JSON.stringify(sep)).toBe('refuse');
     }
   });
 
   it('reads a quoted token, with a double or a single quote', () => {
     for (const arg of ['"--inspect=9229"', "'--inspect'", '"/remote-debugging-port=9"', '"-debug"']) {
-      expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', arg], env }), arg).toBe('refuse');
-      expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: `--disable-gpu ${arg}` } }), arg).toBe('refuse');
+      expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', arg], env }), arg).toBe('refuse');
+      expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env: { ELECTRON_EXTRA_LAUNCH_ARGS: `--disable-gpu ${arg}` } }), arg).toBe('refuse');
     }
   });
 
   it('reads a name written in capitals, with a slash, and with spaces around it, from argv', () => {
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', '  --INSPECT  '], env })).toBe('refuse');
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', '/INSPECT'], env })).toBe('refuse');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', '  --INSPECT  '], env })).toBe('refuse');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', '/INSPECT'], env })).toBe('refuse');
   });
 
   it("also asks Chromium's own parse of the command line", () => {
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env, hasSwitch: (n) => n === 'remote-debugging-port' })).toBe('refuse');
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env, hasSwitch: () => false })).toBe('allow');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env, hasSwitch: (n) => n === 'remote-debugging-port' })).toBe('refuse');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env, hasSwitch: () => false })).toBe('allow');
   });
 
   it('does not treat other values of the override as consent', () => {
     for (const v of ['0', 'true', '', 'yes']) {
-      expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', '--remote-debugging-port=1'], env: { FLUFFYFIESTA_ALLOW_DEBUG: v } })).toBe('refuse');
+      expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', '--remote-debugging-port=1'], env: { IMPROVEDBROCCOLI_ALLOW_DEBUG: v } })).toBe('refuse');
     }
   });
 
   it('allows an ordinary start, and is not fooled by similar words', () => {
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe'], env })).toBe('allow');
-    expect(debugPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', '--lang=en-US', '--disable-gpu', 'C:\\inspect-notes.txt', '/some/debug/file.txt', '-remote.txt'], env })).toBe('allow');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe'], env })).toBe('allow');
+    expect(debugPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', '--lang=en-US', '--disable-gpu', 'C:\\inspect-notes.txt', '/some/debug/file.txt', '-remote.txt'], env })).toBe('allow');
   });
 });
 
 describe('tlsPolicy', () => {
   const env = {} as Record<string, string | undefined>;
   const packaged = (argv: string[], e: Record<string, string | undefined> = env, hasSwitch?: (n: string) => boolean) =>
-    tlsPolicy({ isPackaged: true, argv: ['fluffyfiesta.exe', ...argv], env: e, hasSwitch });
+    tlsPolicy({ isPackaged: true, argv: ['improvedbroccoli.exe', ...argv], env: e, hasSwitch });
 
   it('lists the switches that weaken the connection to Kalshi', () => {
     for (const name of [
@@ -148,7 +148,7 @@ describe('tlsPolicy', () => {
     for (const name of ['disable-features', 'enable-features', 'js-flags', 'force-fieldtrials']) {
       expect(TLS_SWITCH_NAMES, name).toContain(name);
       expect(packaged([`--${name}=X`]), name).toBe('refuse');
-      expect(packaged([], { ...env, FLUFFYFIESTA_ALLOW_DEBUG: '1' }, (n) => n === name), name).toBe('refuse');
+      expect(packaged([], { ...env, IMPROVEDBROCCOLI_ALLOW_DEBUG: '1' }, (n) => n === name), name).toBe('refuse');
     }
   });
 
@@ -173,8 +173,8 @@ describe('tlsPolicy', () => {
     expect(packaged([], { SSLKEYLOGFILE: undefined })).toBe('allow');
   });
 
-  it('is not lifted by FLUFFYFIESTA_ALLOW_DEBUG: no debugging need justifies weakening TLS', () => {
-    const e = { FLUFFYFIESTA_ALLOW_DEBUG: '1' };
+  it('is not lifted by IMPROVEDBROCCOLI_ALLOW_DEBUG: no debugging need justifies weakening TLS', () => {
+    const e = { IMPROVEDBROCCOLI_ALLOW_DEBUG: '1' };
     expect(packaged(['--ignore-certificate-errors'], e)).toBe('refuse');
     expect(packaged(['--proxy-server=http://p'], e)).toBe('refuse');
     expect(packaged([], { ...e, SSLKEYLOGFILE: 'x' })).toBe('refuse');
@@ -190,7 +190,7 @@ describe('tlsPolicy', () => {
     expect(packaged([])).toBe('allow');
     expect(packaged(['--disable-gpu', '--lang=en-US'])).toBe('allow');
     expect(packaged(['--lang=proxy-server', '--user-data-dir=C:\\no-sandbox\\host-rules', 'C:\\proxy-server.txt', '--other=--no-sandbox'])).toBe('allow');
-    expect(packaged([], { PATH: 'C:\\bin', FLUFFYFIESTA_SYNTHETIC: '1' })).toBe('allow');
+    expect(packaged([], { PATH: 'C:\\bin', IMPROVEDBROCCOLI_SYNTHETIC: '1' })).toBe('allow');
     // only a whole listed name is refused, not the start of one
     expect(packaged(['--proxy', '--ignore', '--ssl', '--no', '--host'])).toBe('allow');
   });
@@ -199,7 +199,7 @@ describe('tlsPolicy', () => {
 describe('startDecision', () => {
   const env = {} as Record<string, string | undefined>;
   const decide = (isPackaged: boolean, argv: string[], e: Record<string, string | undefined> = env, hasSwitch?: (n: string) => boolean) =>
-    startDecision({ isPackaged, argv: ['fluffyfiesta.exe', ...argv], env: e, hasSwitch });
+    startDecision({ isPackaged, argv: ['improvedbroccoli.exe', ...argv], env: e, hasSwitch });
 
   it('allows a clean packaged start', () => {
     expect(decide(true, [])).toBe('allow');
@@ -224,8 +224,8 @@ describe('startDecision', () => {
     expect(decide(true, ['--inspect'], { SSLKEYLOGFILE: 'x' })).toBe('debug');
   });
 
-  it('lets FLUFFYFIESTA_ALLOW_DEBUG lift only the debugging refusal', () => {
-    const e = { FLUFFYFIESTA_ALLOW_DEBUG: '1' };
+  it('lets IMPROVEDBROCCOLI_ALLOW_DEBUG lift only the debugging refusal', () => {
+    const e = { IMPROVEDBROCCOLI_ALLOW_DEBUG: '1' };
     expect(decide(true, ['--inspect'], e)).toBe('allow');
     expect(decide(true, ['--inspect', '--no-sandbox'], e)).toBe('tls');
   });
@@ -234,7 +234,7 @@ describe('startDecision', () => {
     expect(decide(false, ['--inspect', '--no-sandbox'], { SSLKEYLOGFILE: 'x' }, () => true)).toBe('allow');
   });
 
-  it('has fixed refusal texts that say what stopped fluffyfiesta and what to do, and name no value', () => {
+  it('has fixed refusal texts that say what stopped improvedbroccoli and what to do, and name no value', () => {
     expect(REFUSED_DEBUG_TEXT).toMatch(/debugging switch/);
     expect(REFUSED_DEBUG_TEXT).toMatch(/without it/);
     expect(REFUSED_TLS_TEXT).toMatch(/weakens the connection to Kalshi/);

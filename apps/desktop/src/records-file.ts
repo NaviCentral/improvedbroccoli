@@ -5,9 +5,9 @@
  */
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { MAX_RECORDS_FILE_BYTES, type RecordsFileOutcome } from '@fluffyfiesta/protocol';
+import { MAX_RECORDS_FILE_BYTES, type RecordsFileOutcome } from '@improvedbroccoli/protocol';
 
-export const RECORDS_FILE_OPEN_CHANNEL = 'fluffyfiesta:records-file:open';
+export const RECORDS_FILE_OPEN_CHANNEL = 'improvedbroccoli:records-file:open';
 
 export interface RecordsFileDeps {
   /** Windows' Open dialog for a .csv file; null on cancel. */
@@ -59,7 +59,7 @@ export interface RecordsFileHandlerDeps<E> {
   recordsFile: RecordsFile;
 }
 
-/** Registers the handler behind `window.fluffyfiesta.recordsFile`; it answers only the main window's page (null otherwise). */
+/** Registers the handler behind `window.improvedbroccoli.recordsFile`; it answers only the main window's page (null otherwise). */
 export function registerRecordsFileHandlers<E>({ handle, isTrusted, recordsFile }: RecordsFileHandlerDeps<E>): void {
   handle(RECORDS_FILE_OPEN_CHANNEL, (e) => (isTrusted(e) ? recordsFile.open() : null));
 }

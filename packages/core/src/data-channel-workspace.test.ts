@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { CoreToUi, OwnerFill, Workspace } from '@fluffyfiesta/protocol';
+import type { CoreToUi, OwnerFill, Workspace } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel } from './data-channel';
 import { dir, sent, dropped, failures, services, reply, idle, useChannelFixture } from './data-channel-test-support';

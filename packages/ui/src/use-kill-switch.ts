@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KillSwitchApi, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { KillSwitchApi, KillSwitchState } from '@improvedbroccoli/protocol';
 import { followKillSwitch, type KillSwitchFollower } from './follow-kill-switch';
 import { onWindowFocus } from './window-focus';
 

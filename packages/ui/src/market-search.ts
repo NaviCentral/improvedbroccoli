@@ -11,7 +11,7 @@
  *
  * No logging: the page has none, and what the owner types stays in the page's state.
  */
-import { MAX_SEARCH_LENGTH, type CoreToUi, type PerpHit, type SearchHit, type SeriesRef } from '@fluffyfiesta/protocol';
+import { MAX_SEARCH_LENGTH, type CoreToUi, type PerpHit, type SearchHit, type SeriesRef } from '@improvedbroccoli/protocol';
 import type { Timers } from './data-port';
 import { RequestFailed, type RequestClient } from './request-client';
 

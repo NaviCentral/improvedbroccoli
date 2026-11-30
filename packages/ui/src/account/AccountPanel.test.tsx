@@ -1,7 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { AccountView } from '@fluffyfiesta/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import type { AccountClient } from './account-client';
 import type { AccountStateEvent } from '../request-client';
 import { NO_CANCELS, type CancelNote, type CancelsSnapshot } from './account-cancels';
@@ -33,7 +33,7 @@ const FULL: AccountView = {
     { ticker: T1, position: 300, marketExposure: 1_234_500 },
     { ticker: T2, position: -150, marketExposure: null },
   ],
-  ended: [{ ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 100, how: 'canceled-by-fluffyfiesta', endedAtMs: at(9, 30) }],
+  ended: [{ ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 100, how: 'canceled-by-improvedbroccoli', endedAtMs: at(9, 30) }],
   readAtMs: at(10, 15),
   balance: { cashMicro: 120_500_000, portfolioMicro: 15_250_000, readAtMs: at(10, 15) },
   funding: null,
@@ -90,13 +90,13 @@ describe('the account panel renders each section', () => {
   it('has the heading and the four sections', () => {
     expect(out).toContain('aria-label="Account: orders and positions"');
     expect(out).toContain('>Account: orders and positions<');
-    expect(out).toContain('>fluffyfiesta’s orders<');
+    expect(out).toContain('>improvedbroccoli’s orders<');
     expect(out).toContain('>Orders placed elsewhere (cancel them on Kalshi’s site)<');
     expect(out).toContain('>Positions<');
     expect(out).toContain('>Ended today<');
   });
 
-  it('shows fluffyfiesta’s orders with the market, the order, the state and Cancel', () => {
+  it('shows improvedbroccoli’s orders with the market, the order, the state and Cancel', () => {
     expect(out).toContain(`>${T1}<`);
     expect(plain(out)).toContain('>Buy YES 45¢ × 2<');
     expect(plain(out)).toContain('>Sell NO 60¢ × 1<');
@@ -107,7 +107,7 @@ describe('the account panel renders each section', () => {
   it('shows the elsewhere orders read-only, with "N more"', () => {
     expect(plain(out)).toContain('>Buy YES 10¢ × 5<');
     expect(out).toContain('>3 more<');
-    expect(out.match(/>Cancel</g)).toHaveLength(2); // only fluffyfiesta's two
+    expect(out.match(/>Cancel</g)).toHaveLength(2); // only improvedbroccoli's two
   });
 
   it('shows positions with the cost basis and an Open for each', () => {
@@ -122,7 +122,7 @@ describe('the account panel renders each section', () => {
 
   it('shows the ended order with its local time and how it ended', () => {
     expect(out).toContain('>09:30<');
-    expect(out).toContain('>Cancelled by fluffyfiesta<');
+    expect(out).toContain('>Cancelled by improvedbroccoli<');
   });
 
   it('shows the read time', () => {
@@ -181,7 +181,7 @@ describe('the account panel renders each section', () => {
     expect(dismisses.map((b) => b.label)).toEqual([`Dismiss: ${T2}: ${NOT_CONFIRMED}`]);
   });
 
-  it('keeps a failure’s note under fluffyfiesta’s orders after its row is gone, with Dismiss', () => {
+  it('keeps a failure’s note under improvedbroccoli’s orders after its row is gone, with Dismiss', () => {
     const onDismiss = vi.fn();
     const gone = { orderKey: 'k9', market: 'KXGONE-26NOV21-B1', text: 'KXGONE-26NOV21-B1: the cancel was not sent: Cancel is off.', failed: true };
     const model = accountModel({ ...FULL, orders: [] });
@@ -198,7 +198,7 @@ describe('the account panel renders each section', () => {
 describe('the figures and the positions table (the Account tab)', () => {
   it('leads with cash and portfolio value, and says how old the read is', () => {
     const out = html({ now: at(10, 15) + 12_000 });
-    expect(out.indexOf('data-testid="balance"')).toBeLessThan(out.indexOf('fluffyfiesta’s orders'));
+    expect(out.indexOf('data-testid="balance"')).toBeLessThan(out.indexOf('improvedbroccoli’s orders'));
     expect(out).toContain('>$120.50<');
     expect(out).toContain('>$15.25<');
     expect(out).toContain('>read 12 s ago<');
@@ -259,7 +259,7 @@ describe('the funding line', () => {
     const out = withFunding(KEPT);
     expect(out).toContain('data-testid="funding"');
     expect(out).toContain('Funding on: shard 0 $120.50 · moved today $25.00 of $100.00');
-    expect(out.indexOf('Funding on')).toBeLessThan(out.indexOf('fluffyfiesta’s orders'));
+    expect(out.indexOf('Funding on')).toBeLessThan(out.indexOf('improvedbroccoli’s orders'));
     expect(html({ available: false, model: accountModel({ ...FULL, funding: KEPT }) })).toContain('opacity:0.45');
   });
 });

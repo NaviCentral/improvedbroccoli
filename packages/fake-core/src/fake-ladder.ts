@@ -25,7 +25,7 @@
  * slots pass 5,000 and marks the answer `incomplete`; here every slot is answered), each list read's cap of 4 events is not played,
  * and every answer is at once, so a cancel never meets one in flight.
  */
-import type { CoreToUi, EventHistoryMarket, EventHistoryPeriod, EventHistoryPoint, NextEvent, NextEventMarket, UiToCore } from '@fluffyfiesta/protocol';
+import type { CoreToUi, EventHistoryMarket, EventHistoryPeriod, EventHistoryPoint, NextEvent, NextEventMarket, UiToCore } from '@improvedbroccoli/protocol';
 
 /** A far-off close (Unix seconds), as event-view.ts's: a built event is open and not about to close. */
 const CLOSE_TS = 4_000_000_000;

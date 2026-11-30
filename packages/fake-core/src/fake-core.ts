@@ -4,7 +4,7 @@
  * shipped, synthetic data only. Message shapes follow the real channel's exactly: what the window sends is checked by `parseUiMessage`
  * first (a refused message is answered `invalid request` when it has an id), and the replies carry the same fields as the real ones.
  */
-import { DEFAULT_SETTINGS, parseSettings, parseUiMessage, type AppSettings, type CoreToUi, type FeedState, type Form8949File, type LiveBook, type LiveMarketStatus, type LedgerExportRow, type LiveQuote, type RecordsBackfillState, type RecordsCheckOutcome, type RecordsYear, type MarketInfo, type SearchHit, type SeriesEventRow, type UiToCore, type WorkspaceEventRef } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, parseSettings, parseUiMessage, type AppSettings, type CoreToUi, type FeedState, type Form8949File, type LiveBook, type LiveMarketStatus, type LedgerExportRow, type LiveQuote, type RecordsBackfillState, type RecordsCheckOutcome, type RecordsYear, type MarketInfo, type SearchHit, type SeriesEventRow, type UiToCore, type WorkspaceEventRef } from '@improvedbroccoli/protocol';
 import type { FakeMarketState } from './fake-checks';
 import { FakeEvents, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';
 import { FakeLadder } from './fake-ladder';

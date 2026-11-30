@@ -4,9 +4,9 @@
 // first read, and the outcomes not read or partly read. Synthetic tickers only; no sleeps (waiting assertions and
 // `desk.flush()`). The figures are SVG: their data attributes and the section's words are asserted, not the drawing.
 import type { Page } from '@playwright/test';
-import type { TrackOutcome, TrackSnapshot, UiToCore } from '@fluffyfiesta/protocol';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView, TRACK_RECORD_UNAVAILABLE, TRACK_SETTLE_MARGIN_SEC, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot } from '@fluffyfiesta/fake-core';
+import type { TrackOutcome, TrackSnapshot, UiToCore } from '@improvedbroccoli/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView, TRACK_RECORD_UNAVAILABLE, TRACK_SETTLE_MARGIN_SEC, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot } from '@improvedbroccoli/fake-core';
 import { accountTab, expect, stripTab, test } from './fixtures';
 
 const SERIES = 'KXFAKETR';
@@ -28,13 +28,13 @@ const DAY = 86_400;
 // The panel's words (TrackRecordPanel.tsx): curly apostrophes.
 const NO_EVENT = 'Search for a market above to see its series’ track record.';
 const NO_SNAPSHOTS = 'No snapshots yet: follow this series to start its record';
-const NO_SNAPSHOTS_FOLLOWED = 'No snapshots yet: fluffyfiesta takes its first snapshot at the series’ next horizon';
+const NO_SNAPSHOTS_FOLLOWED = 'No snapshots yet: improvedbroccoli takes its first snapshot at the series’ next horizon';
 /** The page's wait before it asks again after a refusal (EVENT_RETRY_MS in packages/ui/src/use-event-live.ts). */
 const EVENT_RETRY_MS = 5000;
 const OUTCOMES_FAILED = 'No settled events can be shown: Kalshi’s outcomes couldn’t be read. Try Refresh.';
 const OUTCOMES_PARTIAL = 'Some of Kalshi’s settled outcomes couldn’t be read, so older outcomes may be missing from the figures. Try Refresh.';
 const readFailed = (error: string) => `Couldn’t read the track record: ${error}. Try Refresh.`;
-const readFailedRetrying = (error: string) => `Couldn’t read the track record: ${error}. fluffyfiesta is trying again.`;
+const readFailedRetrying = (error: string) => `Couldn’t read the track record: ${error}. improvedbroccoli is trying again.`;
 const refreshFailed = (error: string) => `Couldn’t refresh the record (${error}); what is shown is from the last read.`;
 
 // ---- the tests' synthetic record ---------------------------------------------------------------------------------------------
@@ -71,7 +71,7 @@ function outcome(eventTicker: string, settledValue: number, yes: Bracket): Track
 
 /**
  * The record: E1 settled at 55 (inside the band at both horizons), E2 at 75 (outside), E3 at 45 (inside at an hour; not observed a day
- * before, as fluffyfiesta was closed), and E4 closed ten minutes ago: its outcome is set, but the core asks Kalshi only once an hour has passed
+ * before, as improvedbroccoli was closed), and E4 closed ten minutes ago: its outcome is set, but the core asks Kalshi only once an hour has passed
  * since the close (the fake core's clock is the test process's `Date.now`), so it is observed and not settled yet.
  *
  * At an hour: 3 settled of 4. Brier (the mean over the five markets of (p - o) squared; the squares of P_HOUR add up to 0.295, so an
@@ -248,10 +248,10 @@ test('a ready record shows the settled events at the smallest horizon with its f
   await expect(select).toContainText('1 day');
   await expect(state(page)).toHaveAttribute('data-state', 'ready');
   await expect(state(page)).toHaveText('2 events settled at 1 day');
-  // E3 was not observed a day before (fluffyfiesta was closed), so it is counted and has no row.
+  // E3 was not observed a day before (improvedbroccoli was closed), so it is counted and has no row.
   await expect(page.getByTestId('track-record-counts')).toHaveAttribute('data-total', '3');
   await expect(page.getByTestId('track-record-counts')).toHaveAttribute('data-settled', '2');
-  await expect(page.getByTestId('track-record-counts')).toContainText('1 while fluffyfiesta was closed');
+  await expect(page.getByTestId('track-record-counts')).toContainText('1 while improvedbroccoli was closed');
   await expect(page.getByTestId('track-record-range-row')).toHaveCount(2);
   await expect(rangeRow(page, E1)).toHaveAttribute('data-inside', 'true');
   await expect(rangeRow(page, E2)).toHaveAttribute('data-inside', 'false');

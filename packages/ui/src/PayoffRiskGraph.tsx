@@ -3,7 +3,7 @@
  * along the line, filled from the zero line, with the maximum profit and loss and "close now" as labelled lines and a mark at each
  * breakeven. The geometry is `payoffGraph` (pure, tested on its own); this only measures the width and draws the SVG.
  */
-import type { PayoffFigures } from '@fluffyfiesta/protocol';
+import type { PayoffFigures } from '@improvedbroccoli/protocol';
 import { useMemo, useRef } from 'react';
 import type { PayoffDisplay } from './payoff-model';
 import { payoffGraph } from './payoff-graph';

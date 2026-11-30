@@ -1,10 +1,10 @@
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import type { Workspace, WorkspaceEventTab, WorkspaceTab } from '@fluffyfiesta/protocol';
+import type { Workspace, WorkspaceEventTab, WorkspaceTab } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { useTempDir } from './test-support/temp-dir';
 import { WorkspaceError, WorkspaceStore } from './workspace-store';
 
-const tmp = useTempDir('fluffyfiesta-ws-');
+const tmp = useTempDir('improvedbroccoli-ws-');
 const open = (now?: () => number) => new WorkspaceStore({ dir: tmp.dir, readRetryMs: 1, ...(now ? { now } : {}) });
 const { file } = tmp;
 const tab = (n: number | string, over: Partial<WorkspaceEventTab> = {}): WorkspaceTab => ({ eventTicker: `KXE-${n}`, selectedMarket: null, view: 'yes', interval: 60, ...over });

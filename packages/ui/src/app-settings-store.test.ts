@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type AppSettings } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type AppSettings } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { createAppSettingsStore, type SettingsApi } from './app-settings-store';
 import { tick } from './test-support/wait';

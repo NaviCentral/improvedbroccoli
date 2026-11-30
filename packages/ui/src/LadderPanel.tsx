@@ -8,7 +8,7 @@
  * when the panel opens or its event changes, and again every 5 minutes. An answer for an event no longer in view is dropped
  * (`heldFor`). The logic is in `ladder-model.ts`.
  */
-import { MAX_NEXT_EVENTS, type EventGridMarket, type EventLiveView, type NextEvent } from '@fluffyfiesta/protocol';
+import { MAX_NEXT_EVENTS, type EventGridMarket, type EventLiveView, type NextEvent } from '@improvedbroccoli/protocol';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import table from './controls/table.module.css';
 import text from './controls/text.module.css';
@@ -73,8 +73,8 @@ const OWNER_HEADS = [
 const COLUMN_IDS: readonly LadderColumnId[] = LADDER_COLUMNS.map((c) => c.id);
 const INFO_BY_ID = new Map<LadderColumnId, LadderColumnInfo>(LADDER_COLUMNS.map((c) => [c.id, c]));
 
-/** The core's words for a refused event read, then that fluffyfiesta asks again (`useEventLive` asks again every 5 seconds). */
-const refusalLine = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'} fluffyfiesta is trying again.`;
+/** The core's words for a refused event read, then that improvedbroccoli asks again (`useEventLive` asks again every 5 seconds). */
+const refusalLine = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'} improvedbroccoli is trying again.`;
 
 /**
  * The last answers of the two reads, outside the panel: the panel's state holds an answer but not its read time, which `readDue`
@@ -275,7 +275,7 @@ function NextEvents(props: { events: NextEvent[] | undefined; skipped: number; e
       <div className={`${text.heading} ${s.nextHeading}`}>Next events</div>
       {error && (
         <div data-testid="ladder-next-note" data-state="error" className={`${s.note} ${text.warning}`} title={error}>
-          Couldn&apos;t read the next events; fluffyfiesta tries again at the next refresh.
+          Couldn&apos;t read the next events; improvedbroccoli tries again at the next refresh.
         </div>
       )}
       {events === undefined && !error && (
@@ -420,7 +420,7 @@ export function LadderPanel({
         lookup.current = undefined;
         setPickerKey((k) => k + 1);
         if (!market.eventTicker) {
-          setPickNote('fluffyfiesta has no event for this market.');
+          setPickNote('improvedbroccoli has no event for this market.');
           return;
         }
         setPickNote('');
@@ -484,7 +484,7 @@ export function LadderPanel({
           <div data-testid="ladder-state" data-state={line.kind} className={`${s.note} ${line.kind === 'error' || line.kind === 'failed' || line.kind === 'not-found' ? text.warning : text.secondary}`}>
             {line.kind === 'pick' && 'Search for a market above to open its event.'}
             {line.kind === 'reading' && 'Reading the event…'}
-            {line.kind === 'failed' && "Couldn't read the event from Kalshi; fluffyfiesta is trying again."}
+            {line.kind === 'failed' && "Couldn't read the event from Kalshi; improvedbroccoli is trying again."}
             {line.kind === 'not-found' && 'Event not found: Kalshi has no such event.'}
             {line.kind === 'error' && refusalLine(line.message)}
           </div>
@@ -558,7 +558,7 @@ export function LadderPanel({
               </div>
               {historyStale && (
                 <div data-testid="ladder-history-stale" className={`${s.chartNote} ${text.warning}`} title={history.error}>
-                  Couldn&apos;t refresh the history; the chart shows the last read, and fluffyfiesta tries again at the next refresh.
+                  Couldn&apos;t refresh the history; the chart shows the last read, and improvedbroccoli tries again at the next refresh.
                 </div>
               )}
               {history.value?.incomplete && (

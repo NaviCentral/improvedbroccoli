@@ -1,5 +1,5 @@
 /**
- * Kalshi's private WebSocket messages (the account's own fills, order updates and order-group updates), read into fluffyfiesta's own
+ * Kalshi's private WebSocket messages (the account's own fills, order updates and order-group updates), read into improvedbroccoli's own
  * shapes. The shapes were checked against docs.kalshi.com on 2026-11-17.
  *
  * Everything from the socket is untrusted, as in messages.ts: a message that is not valid JSON, lacks a required field, or has a

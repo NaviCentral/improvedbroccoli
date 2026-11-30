@@ -11,7 +11,7 @@ import {
   type SendPort,
   type TicketStateEvent,
 } from './request-client';
-import type { PayoffLeg, PayoffPresetSpec } from '@fluffyfiesta/protocol';
+import type { PayoffLeg, PayoffPresetSpec } from '@improvedbroccoli/protocol';
 
 class FakePort implements SendPort {
   sent: { type: string; id: number; [k: string]: unknown }[] = [];

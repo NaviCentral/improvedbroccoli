@@ -37,15 +37,15 @@ import {
   type KeyKind,
   type KeyStore,
   type KeysMetadata,
-} from '@fluffyfiesta/kalshi-keys';
-import { loadSigner, type Signer } from '@fluffyfiesta/kalshi-sign';
+} from '@improvedbroccoli/kalshi-keys';
+import { loadSigner, type Signer } from '@improvedbroccoli/kalshi-sign';
 import {
   type AttestationReport,
   type Environment,
   type KeysOutcome,
   type KeyStatus,
   type MainToCore,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 
 /**
  * An order group's ID as main will put it in a route: 1 to 200 letters, digits, hyphens or underscores (Kalshi's IDs are UUID-like). This also
@@ -107,11 +107,11 @@ export interface KeyServiceDeps {
   mayMakeTradingKey: () => boolean;
   /** Waits between verification attempts in a setup. Injectable for tests. */
   sleep?: (ms: number) => Promise<void>;
-  /** After the keys could not be READ (a lock held at start-up, say), fluffyfiesta reads them again after this long. Default 10 s. */
+  /** After the keys could not be READ (a lock held at start-up, say), improvedbroccoli reads them again after this long. Default 10 s. */
   retryAfterMs?: number;
 }
 
-/** How many times fluffyfiesta reads the keys again by itself after a read trouble. */
+/** How many times improvedbroccoli reads the keys again by itself after a read trouble. */
 const READ_RETRIES = 3;
 
 const STEP_PHRASES: Record<BootstrapStep, string> = {
@@ -125,7 +125,7 @@ const STEP_PHRASES: Record<BootstrapStep, string> = {
 };
 
 const BUSY = 'a key change is already running';
-const CLOSING = 'fluffyfiesta is closing';
+const CLOSING = 'improvedbroccoli is closing';
 const NOT_READABLE = 'the saved keys could not be read';
 const TRADING_NOT_READABLE = 'the trading key could not be read';
 /** Shown when the loaded trading key is not the one its saved details list (the key goes for cancels only). */
@@ -188,7 +188,7 @@ export class KeyService {
   }
 
   /**
-   * A quit has begun: from now on `bootstrap` answers "fluffyfiesta is closing" without asking for a file or calling Kalshi, and a
+   * A quit has begun: from now on `bootstrap` answers "improvedbroccoli is closing" without asking for a file or calling Kalshi, and a
    * setup that has not yet started creating keys stops before it does (it is re-checked at that moment). A setup already
    * creating keys is not interrupted (the quit gate asks the owner about it); a removal is not affected.
    */
@@ -268,7 +268,7 @@ export class KeyService {
     return {
       environment: this.d.environment,
       // A trading key that doesn't match its saved details goes to the core for cancels only (the owner's decision, Kenning's D44): the marker says
-      // READ-ONLY then too, so what it shows is what fluffyfiesta does.
+      // READ-ONLY then too, so what it shows is what improvedbroccoli does.
       capability: this.tradingProblem === TRADING_MISMATCH && this.unavailable === null && capabilityOf(this.metadata, false) === 'trading' ? 'read-only' : capabilityOf(this.metadata, this.unavailable !== null),
       readFingerprint: this.metadata.read?.fingerprint ?? null,
       tradingFingerprint: this.metadata.trading?.fingerprint ?? null,
@@ -662,13 +662,13 @@ export class KeyService {
     return 'done';
   }
 
-  /** The IDs of the keys fluffyfiesta stored last time, so a replace can offer to delete them. Reads the IDs file, never a private key. */
+  /** The IDs of the keys improvedbroccoli stored last time, so a replace can offer to delete them. Reads the IDs file, never a private key. */
   private async previousKeyIds(): Promise<string[]> {
     try {
       const ids = await this.d.store.loadKeyIds();
       return [ids.read, ids.trading].filter((id): id is string => typeof id === 'string');
     } catch {
-      return []; // unreadable: the setup still finds fluffyfiesta-named keys on Kalshi by name
+      return []; // unreadable: the setup still finds improvedbroccoli-named keys on Kalshi by name
     }
   }
 }

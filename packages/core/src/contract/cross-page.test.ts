@@ -1,5 +1,5 @@
-import { FakeCore } from '@fluffyfiesta/fake-core/core';
-import type { CoreToUi, OwnerFill, Workspace } from '@fluffyfiesta/protocol';
+import { FakeCore } from '@improvedbroccoli/fake-core/core';
+import type { CoreToUi, OwnerFill, Workspace } from '@improvedbroccoli/protocol';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DataChannel, MAX_TICKET_SUBSCRIPTIONS, type DataChannelOptions } from '../data-channel';

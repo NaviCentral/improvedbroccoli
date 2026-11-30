@@ -1,14 +1,14 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--fluffyfiesta-z-dialog);
-  background: var(--fluffyfiesta-backdrop);
+  z-index: var(--improvedbroccoli-z-dialog);
+  background: var(--improvedbroccoli-backdrop);
 }
 
 .positioner {
   position: fixed;
   inset: 0;
-  z-index: var(--fluffyfiesta-z-dialog);
+  z-index: var(--improvedbroccoli-z-dialog);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -23,12 +23,12 @@
   max-height: 100%;
   overflow: auto;
   padding: 20px 24px;
-  border: 1px solid var(--fluffyfiesta-border);
-  border-radius: var(--fluffyfiesta-radius-dialog);
-  background: var(--fluffyfiesta-bg-popup);
-  box-shadow: var(--fluffyfiesta-shadow-popup);
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size);
+  border: 1px solid var(--improvedbroccoli-border);
+  border-radius: var(--improvedbroccoli-radius-dialog);
+  background: var(--improvedbroccoli-bg-popup);
+  box-shadow: var(--improvedbroccoli-shadow-popup);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size);
   outline: none;
 }
 
@@ -47,8 +47,8 @@
 
 .title {
   margin: 0 0 16px;
-  color: var(--fluffyfiesta-text-strong);
-  font-size: var(--fluffyfiesta-text-size-title);
+  color: var(--improvedbroccoli-text-strong);
+  font-size: var(--improvedbroccoli-text-size-title);
   font-weight: 600;
 }
 
@@ -64,7 +64,7 @@
 .label {
   display: block;
   margin-bottom: 6px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .field {
@@ -74,8 +74,8 @@
 .problem {
   min-height: 18px;
   margin-top: 6px;
-  color: var(--fluffyfiesta-warning);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-warning);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .message {

@@ -1,7 +1,7 @@
 /**
  * The owner's own probabilities, turned into one probability per outcome of a payoff preview.
  *
- * The owner types a value per market, in tenths of a percent (0 to 1000). fluffyfiesta never rescales them. On a bracket event each
+ * The owner types a value per market, in tenths of a percent (0 to 1000). improvedbroccoli never rescales them. On a bracket event each
  * outcome is one market, so its probability is that market's value / 1000, and their sum is reported for the screen to flag when
  * it isn't 1000. On a threshold event (a ladder) the markets' YES ranges are nested, and the value typed on each is the
  * probability of its whole range, so an outcome's probability is the difference between the smallest range holding it and the

@@ -77,7 +77,7 @@ export interface LedgerServiceStats {
 const START_REASONS: ReadonlySet<string> = new Set([
   'the ledger was given no file or environment',
   'the ledger file belongs to the other environment',
-  'the ledger file is newer than this fluffyfiesta',
+  'the ledger file is newer than this improvedbroccoli',
   'the ledger file could not be opened',
   'the ledger worker stopped',
   'the ledger did not start in time',

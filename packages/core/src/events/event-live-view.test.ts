@@ -1,4 +1,4 @@
-import type { EventLiveView, LiveQuote } from '@fluffyfiesta/protocol';
+import type { EventLiveView, LiveQuote } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { Priority } from '../kalshi/rate-limiter';
 import { REFRESH_MS } from './event-live';

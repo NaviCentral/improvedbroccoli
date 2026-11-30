@@ -1,7 +1,7 @@
 /**
- * Turns Kalshi's JSON into fluffyfiesta's integer types (types.ts).
+ * Turns Kalshi's JSON into improvedbroccoli's integer types (types.ts).
  *
- * Parsing is strict about the fields fluffyfiesta can't work without (tickers, bar
+ * Parsing is strict about the fields improvedbroccoli can't work without (tickers, bar
  * times) and tolerant about the rest, so a new optional field from Kalshi can't
  * break the catalog. Prices and quantities never touch a float (money.ts).
  */
@@ -697,7 +697,7 @@ export function holdsAny(positions: Positions): boolean {
 
 // ---- Fees and incentives ---------------------------------------------------------
 
-/** A series' fee change (verified, docs.kalshi.com, 2026-11-11). One fluffyfiesta can't read in full is skipped and reported, never half-stored. */
+/** A series' fee change (verified, docs.kalshi.com, 2026-11-11). One improvedbroccoli can't read in full is skipped and reported, never half-stored. */
 export function parseSeriesFeeChange(raw: unknown): SeriesFeeChange {
   if (!isObject(raw)) throw new TypeError('series fee change: not an object');
   const id = reqStr(raw, 'id', 'series fee change');

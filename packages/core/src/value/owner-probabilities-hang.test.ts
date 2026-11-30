@@ -27,7 +27,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, open, default: { ...actual, open } };
 });
 
-const tmp = useTempDir('fluffyfiesta-owner-hang-');
+const tmp = useTempDir('improvedbroccoli-owner-hang-');
 beforeEach(() => {
   gate.hold = null;
 });

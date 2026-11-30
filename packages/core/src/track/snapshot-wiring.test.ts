@@ -1,4 +1,4 @@
-import type { FollowedSeries, TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { FollowedSeries, TrackSnapshot } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { E1, EVENT, eventRaw, fakeClient, RESOLUTIONS, SERIES } from '../events/fixtures';
 import { KalshiHttpError } from '../kalshi/client';
@@ -1220,7 +1220,7 @@ describe('starting the tracking', () => {
 describe("the test switch on the core's command line", () => {
   it('is the text main passes, and only that', () => {
     // The desktop app's test of main's side must hold the same text.
-    expect(SNAPSHOT_HORIZONS_SWITCH).toBe('--fluffyfiesta-snapshot-horizons=');
+    expect(SNAPSHOT_HORIZONS_SWITCH).toBe('--improvedbroccoli-snapshot-horizons=');
   });
 
   it('gives the horizons, largest first, in synthetic mode', () => {

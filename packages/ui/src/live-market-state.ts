@@ -4,7 +4,7 @@
  * old; the watch asks the catalog again on the next port). The hook holds this in React state.
  * Prices are $0.0001 units as the protocol gives them; the only work done on them here is turning them into text.
  */
-import type { LiveBook, LiveMarketStatus, LiveQuote } from '@fluffyfiesta/protocol';
+import type { LiveBook, LiveMarketStatus, LiveQuote } from '@improvedbroccoli/protocol';
 import { NO_CATALOG, type CatalogOutcome } from './market-reply';
 import type { LiveEvent } from './request-client';
 

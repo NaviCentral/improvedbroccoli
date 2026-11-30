@@ -20,7 +20,7 @@ function atOn(date: string): number {
 }
 const T0 = atOn('2026-11-18');
 
-const tmp = useTempDir('fluffyfiesta-order-events-');
+const tmp = useTempDir('improvedbroccoli-order-events-');
 const opened: LedgerStore[] = [];
 
 function open(): LedgerStore {
@@ -49,7 +49,7 @@ const KEY3 = '00000000-0000-4000-8000-000000000003';
 function order(over: Partial<OrderCommitInput> = {}): OrderCommitInput {
   return {
     orderKey: KEY,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: 'KXTEST-1',
     eventTicker: 'KXTEST',
@@ -92,7 +92,7 @@ describe('commitOrder', () => {
     store.commitOrder(order({ subaccount: 7, bookSide: 'ask', immediateClose: true, yesPrice: 1234, count: 250 }));
     expect(store.getOrder(KEY)).toEqual({
       orderKey: KEY,
-      source: 'fluffyfiesta',
+      source: 'improvedbroccoli',
       subaccount: 7,
       ticker: 'KXTEST-1',
       eventTicker: 'KXTEST',
@@ -139,7 +139,7 @@ describe('commitOrder', () => {
     expect(() => store.commitOrder(order({ source: 'kalshi' }))).toThrow(new Error(TAKEN));
     expect(rawRows()).toBe(1);
     expect(store.getOrder(KEY)?.committedAtMs).toBe(T0);
-    expect(store.getOrder(KEY)?.source).toBe('fluffyfiesta');
+    expect(store.getOrder(KEY)?.source).toBe('improvedbroccoli');
   });
 
   it('a kalshi-sourced order repeats with its own source', () => {
@@ -175,7 +175,7 @@ describe('commit validation', () => {
     ['key: kalshi: with a control character', { orderKey: 'kalshi:ab\ncd', source: 'kalshi' }],
     ['key: kalshi: with a leading character', { orderKey: 'xkalshi:abc', source: 'kalshi' }],
     ['key: not a UUID and not kalshi:', { orderKey: 'order-1', source: 'kalshi' }],
-    ['source: a fluffyfiesta order with a kalshi: key', { orderKey: 'kalshi:abc', source: 'fluffyfiesta' }],
+    ['source: a improvedbroccoli order with a kalshi: key', { orderKey: 'kalshi:abc', source: 'improvedbroccoli' }],
     ['source: unknown', { source: 'other' }],
     ['source: missing', { source: undefined }],
     ['subaccount: -1', { subaccount: -1 }],
@@ -649,7 +649,7 @@ describe('an order\'s state', () => {
     const store = open();
     const keys = [KEY3, KEY, KEY2, 'kalshi:z-last', 'kalshi:a-first', '99999999-9999-4999-8999-999999999999'];
     keys.forEach((k, i) =>
-      store.commitOrder(order({ orderKey: k, source: k.startsWith('kalshi:') ? 'kalshi' : 'fluffyfiesta', atMs: T0 - i })),
+      store.commitOrder(order({ orderKey: k, source: k.startsWith('kalshi:') ? 'kalshi' : 'improvedbroccoli', atMs: T0 - i })),
     );
     store.addOrderStep(step('unknown', { orderKey: KEY }));
     store.addOrderStep(step('accepted', { orderKey: KEY2, orderId: 'K-2' }));
@@ -730,7 +730,7 @@ describe('endedOrdersSince (step 14)', () => {
     ]);
     expect(got[1]!.order).toEqual(store.getOrder(KEY));
     expect(got.map((e) => e.cancelAsked)).toEqual([false, false]);
-    expect(got[1]!.order).toMatchObject({ ticker: 'KXAAA-1', orderId: 'K-1', source: 'fluffyfiesta', subaccount: 0 });
+    expect(got[1]!.order).toMatchObject({ ticker: 'KXAAA-1', orderId: 'K-1', source: 'improvedbroccoli', subaccount: 0 });
   });
 
   it('leaves out refused orders, orders still open (committed, unknown, accepted, cancel asked) and any open order', () => {
@@ -3015,7 +3015,7 @@ describe('the rows are append-only', () => {
     store.commitOrder(order());
     const insert = (environment: string): string =>
       `INSERT INTO order_events (order_key, environment, kind, at_ms, source, subaccount, ticker, event_ticker, book_side, yes_price, count, immediate_close, max_cost, max_fee, local_date)
-       VALUES ('${KEY2}', '${environment}', 'committed', 1, 'fluffyfiesta', 0, 'T', 'E', 'bid', 1, 1, 0, 1, 1, '2026-11-18')`;
+       VALUES ('${KEY2}', '${environment}', 'committed', 1, 'improvedbroccoli', 0, 'T', 'E', 'bid', 1, 1, 0, 1, 1, '2026-11-18')`;
     withRaw((db) => {
       expect(() => db.exec(insert('staging'))).toThrow();
       expect((db.prepare('SELECT COUNT(*) AS n FROM order_events').get() as { n: number }).n).toBe(1);
@@ -3032,7 +3032,7 @@ describe('the rows are append-only', () => {
       expect(() =>
         db.exec(
           `INSERT INTO order_events (order_key, environment, kind, at_ms, source, subaccount, ticker, event_ticker, book_side, yes_price, count, immediate_close, max_cost, max_fee, local_date)
-           VALUES ('${KEY}', 'production', 'committed', 1, 'fluffyfiesta', 0, 'T', 'E', 'bid', 1, 1, 0, 1, 1, '2026-11-18')`,
+           VALUES ('${KEY}', 'production', 'committed', 1, 'improvedbroccoli', 0, 'T', 'E', 'bid', 1, 1, 0, 1, 1, '2026-11-18')`,
         ),
       ).toThrow();
     });

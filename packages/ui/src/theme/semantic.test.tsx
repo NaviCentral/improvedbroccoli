@@ -24,7 +24,7 @@ describe("the owner's colour scheme (2026-11-25)", () => {
     expect(statusTone('paused')).toBe('warn');
     expect(statusTone('closed, awaiting settlement')).toBe('ended');
     expect(statusTone('settled')).toBe('ended');
-    expect(statusTone('Cancelled by fluffyfiesta')).toBe('ended');
+    expect(statusTone('Cancelled by improvedbroccoli')).toBe('ended');
     expect(statusTone('refused')).toBe('error');
     expect(statusTone('Fair')).toBeNull();
   });

@@ -2,7 +2,7 @@
 import type { Capability, KeysMetadata } from './types';
 
 /**
- * The scopes fluffyfiesta's trading key (the money key, Kenning's decision 42 point 1) may hold: `write::trade` to place orders, `write::transfer` to move cash
+ * The scopes improvedbroccoli's trading key (the money key, Kenning's decision 42 point 1) may hold: `write::trade` to place orders, `write::transfer` to move cash
  * between the owner's own exchange shards, and `read`. Any other scope (the broad `write`, or one Kalshi adds later) fails this check closed: the
  * marker shows READ-ONLY, and the desktop's key service hands such a key to the core for cancels only (`cancelsOnly`: the gateway refuses every new order, and there is no funding).
  * (The kill switch's order-group trigger and re-arm still load the stored key themselves: main's trigger cancels what rests in the groups main holds.)
@@ -10,7 +10,7 @@ import type { Capability, KeysMetadata } from './types';
 export const TRADING_KEY_SCOPES: readonly string[] = ['write::trade', 'write::transfer', 'read'];
 
 /**
- * Whether a trading key's scopes let fluffyfiesta trade with it: it has `write::trade`, and nothing outside TRADING_KEY_SCOPES. A trade-only key
+ * Whether a trading key's scopes let improvedbroccoli trade with it: it has `write::trade`, and nothing outside TRADING_KEY_SCOPES. A trade-only key
  * (made before the money-key rotation) passes: orders keep working, with funding off (`canMove` is false for it).
  */
 export function canTrade(scopes: readonly string[]): boolean {
@@ -30,7 +30,7 @@ export function capabilityOf(meta: KeysMetadata, unavailable = false): Capabilit
   // A trading key without a read key is not allowed: reads (including the order gateway's lookups) need the read key.
   if (!meta.read || !meta.read.scopes.includes('read')) return 'public';
   const t = meta.trading;
-  // fluffyfiesta's trading key holds `write::trade` (and may hold `write::transfer`): one that can do more shows READ-ONLY, and the key service hands it to the core for cancels only.
+  // improvedbroccoli's trading key holds `write::trade` (and may hold `write::transfer`): one that can do more shows READ-ONLY, and the key service hands it to the core for cancels only.
   if (!t || !canTrade(t.scopes)) return 'read-only';
   return 'trading';
 }

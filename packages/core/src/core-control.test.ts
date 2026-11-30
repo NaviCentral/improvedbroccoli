@@ -1,8 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { KALSHI_BASE_URLS } from '@fluffyfiesta/kalshi-sign';
-import { CAPS_LIFT_MS, DEFAULT_SETTINGS, type CoreToMain, type CoreToUi } from '@fluffyfiesta/protocol';
+import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
+import { CAPS_LIFT_MS, DEFAULT_SETTINGS, type CoreToMain, type CoreToUi } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogWiring } from './catalog-wiring';
 import { FEED_GAP_FLOOR_MS, FILL_TIME_TRUST_MS, startCore, type ControlPort, type CoreDeps, type DataPort, type LedgerServiceLike } from './core-control';
@@ -886,7 +886,7 @@ function makeFakeCatalog(): FakeCatalog {
   return f;
 }
 
-const tmp = useTempDir('fluffyfiesta-core-');
+const tmp = useTempDir('improvedbroccoli-core-');
 let fakeLive: FakeLive;
 let fakeCatalog: FakeCatalog;
 let fakeOrders: FakeOrders;
@@ -1044,7 +1044,7 @@ describe('the core starting', () => {
 describe('init and the owner\'s files', () => {
   it.each([
     ['an unknown environment', { environment: 'staging' }],
-    ['the demo environment, which fluffyfiesta does not run', { environment: 'demo' }],
+    ['the demo environment, which improvedbroccoli does not run', { environment: 'demo' }],
     ['no environment', { environment: undefined }],
     ['an empty data folder', { dataDir: '' }],
     ['a data folder that is not text', { dataDir: 7 }],
@@ -3868,7 +3868,7 @@ describe('the order side', () => {
     });
   });
 
-  // The re-arm's check that none of fluffyfiesta's orders rests (step 8b-ii, KaDesk's decision 33): main's `rest-check`, answered with `rest-check-result` and the same ID.
+  // The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33): main's `rest-check`, answered with `rest-check-result` and the same ID.
   describe('the re-arm check (step 8b-ii)', () => {
     type CheckOptions = Parameters<NonNullable<CoreDeps['checkNothingRests']>>[0];
     const NOT_RUNNING = "re-arm check: could not be made (the core is not running its work)";
@@ -4021,13 +4021,13 @@ describe('the order side', () => {
 
     it("sends the check's lines to main as diagnostics, as they are", () => {
       impl = async (o) => {
-        o.log("re-arm check: none of fluffyfiesta's orders rests on Kalshi");
+        o.log("re-arm check: none of improvedbroccoli's orders rests on Kalshi");
         return 'none';
       };
       begin();
       init();
       ask(1);
-      expect(control.posted).toContainEqual({ type: 'diagnostic', detail: "re-arm check: none of fluffyfiesta's orders rests on Kalshi" });
+      expect(control.posted).toContainEqual({ type: 'diagnostic', detail: "re-arm check: none of improvedbroccoli's orders rests on Kalshi" });
     });
 
     it('answers `unchecked` when the check rejects', async () => {
@@ -9611,8 +9611,8 @@ describe('the order gateway (step 9a)', () => {
     it('sends its lines to main as diagnostics', () => {
       begin();
       init();
-      fakeFlip.builds[0]!.log("never-flip: 1 of fluffyfiesta's orders cancelled after a fill, so no position can flip");
-      expect(control.posted).toContainEqual({ type: 'diagnostic', detail: "never-flip: 1 of fluffyfiesta's orders cancelled after a fill, so no position can flip" });
+      fakeFlip.builds[0]!.log("never-flip: 1 of improvedbroccoli's orders cancelled after a fill, so no position can flip");
+      expect(control.posted).toContainEqual({ type: 'diagnostic', detail: "never-flip: 1 of improvedbroccoli's orders cancelled after a fill, so no position can flip" });
     });
 
     it('builds none in a simulated run', async () => {
@@ -11090,7 +11090,7 @@ describe('the order gateway (step 9a)', () => {
 });
 
 // The kill switch's sweep (step 9d-ii, KaDesk's decision 45 points 5 and 6): built once in a real run beside the gateway, started when the latch turns set (and
-// at its build when fluffyfiesta is latched), and stopped in the shutdown's synchronous step after the quit's wait. The sweep is a stand-in here:
+// at its build when improvedbroccoli is latched), and stopped in the shutdown's synchronous step after the quit's wait. The sweep is a stand-in here:
 // `kill-switch/` has its own tests.
 describe("the kill switch's sweep (step 9d-ii)", () => {
   const KEY = { keyId: 'a1b2c3d4-0000-4000-8000-readkeyid-000S', pem: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
@@ -11217,8 +11217,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
     it("sends the sweep's lines to main as they are", () => {
       begin();
       init();
-      fakeSweep.builds[0]!.log("kill switch: sweep: nothing of fluffyfiesta's rests");
-      expect(diagnostics()).toContain("kill switch: sweep: nothing of fluffyfiesta's rests");
+      fakeSweep.builds[0]!.log("kill switch: sweep: nothing of improvedbroccoli's rests");
+      expect(diagnostics()).toContain("kill switch: sweep: nothing of improvedbroccoli's rests");
     });
 
     it("gives it a batch size of the write queue's capacity over a cancel's cost, read at each call, and at least 1", () => {
@@ -11422,7 +11422,7 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
   });
 
   describe('starting it', () => {
-    it('starts it at the build when fluffyfiesta starts latched, once', () => {
+    it('starts it at the build when improvedbroccoli starts latched, once', () => {
       begin();
       init({ latched: true });
       expect(sweepOf().starts).toBe(1);
@@ -11430,7 +11430,7 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       expect(sweepOf().starts).toBe(1);
     });
 
-    it('does not start it at the build when fluffyfiesta starts not latched', () => {
+    it('does not start it at the build when improvedbroccoli starts not latched', () => {
       begin();
       init({ latched: false });
       expect(fakeSweep.builds).toHaveLength(1);

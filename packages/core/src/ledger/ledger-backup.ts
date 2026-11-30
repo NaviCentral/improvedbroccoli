@@ -2,7 +2,7 @@
  * The ledger's daily backup schedule (step 6c; docs/ledger.md; KaDesk's decision 21 point 4): a check a while after start and then every hour,
  * each asking the ledger's worker for the daily backup. The store makes one only when no daily backup was made in the 24 hours before
  * (it decides from the backups' names; ledger-store.ts), and keeps the newest 3 (and any older one holding a row the ledger lacks). So a
- * backup is made about once a day while fluffyfiesta runs,
+ * backup is made about once a day while improvedbroccoli runs,
  * and soon after a start when the last one is more than a day old.
  *
  * A check while the ledger isn't ready does nothing and says nothing (the ledger's own lines say why); the next hour tries again. A

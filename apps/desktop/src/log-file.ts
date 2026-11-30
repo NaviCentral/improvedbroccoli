@@ -1,8 +1,8 @@
 /**
  * Main's log file (docs/desktop.md, "The log file"): every line main prints to its terminal is also appended to a daily file the owner
- * follows with CMTrace.exe, `%LOCALAPPDATA%\fluffyfiesta\logs\fluffyfiesta-YYYY-MM-DD.log` (the local day), in CMTrace's line format
+ * follows with CMTrace.exe, `%LOCALAPPDATA%\improvedbroccoli\logs\improvedbroccoli-YYYY-MM-DD.log` (the local day), in CMTrace's line format
  * (`<![LOG[message]LOG]!><time="HH:mm:ss.fff+300" date="MM-dd-yyyy" component="main" context="" type="1" thread="<pid>" file="">`, CRLF
- * line endings). Nothing is written in a simulated run (FLUFFYFIESTA_SYNTHETIC) or when there is no LOCALAPPDATA, the same discipline as main's
+ * line endings). Nothing is written in a simulated run (IMPROVEDBROCCOLI_SYNTHETIC) or when there is no LOCALAPPDATA, the same discipline as main's
  * raw recorder (main-raw-recorder.ts). It holds the lines main prints and nothing else: event lines, never account data.
  *
  * Which lines reach the terminal: main's own `[main] ...` lines and the `[core] ...` diagnostics main prints for the core's messages (the
@@ -14,7 +14,7 @@
  * at a time, the queue is bounded, and a write that fails, or a line that finds the queue full, is dropped and counted; the next write that
  * works begins with one `log file: <n> lines dropped` entry. At most one line about a failure goes to the terminal per run. A day change
  * opens the next day's file. Retention runs only through the same one-at-a-time pump as the appends. Files older than `keepDays` (30) are deleted at start and at each day change, by the date in the exact name
- * `fluffyfiesta-YYYY-MM-DD.log` only; nothing else in the folder is touched.
+ * `improvedbroccoli-YYYY-MM-DD.log` only; nothing else in the folder is touched.
  */
 import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -89,19 +89,19 @@ export function formatEntry(o: { message: string; component: LogComponent; at: D
   return `<![LOG[${safeMessage(o.message)}]LOG]!><time="${time}" date="${date}" component="${o.component}" context="" type="${severityOf(o.message)}" thread="${o.pid}" file="">`;
 }
 
-const FILE_NAME_RE = /^fluffyfiesta-(\d{4})-(\d{2})-(\d{2})\.log$/;
+const FILE_NAME_RE = /^improvedbroccoli-(\d{4})-(\d{2})-(\d{2})\.log$/;
 const DAY_MS = 86_400_000;
 
-/** The folder: `%LOCALAPPDATA%\fluffyfiesta\logs`, or undefined when LOCALAPPDATA is missing or empty (then no file is written). */
-export function fluffyfiestaLogDir(env: Record<string, string | undefined>): string | undefined {
+/** The folder: `%LOCALAPPDATA%\improvedbroccoli\logs`, or undefined when LOCALAPPDATA is missing or empty (then no file is written). */
+export function improvedbroccoliLogDir(env: Record<string, string | undefined>): string | undefined {
   const base = env.LOCALAPPDATA;
-  return typeof base === 'string' && base !== '' ? path.join(base, 'fluffyfiesta', 'logs') : undefined;
+  return typeof base === 'string' && base !== '' ? path.join(base, 'improvedbroccoli', 'logs') : undefined;
 }
 
 export interface LogFileOptions {
   /** The folder of the daily files; undefined when there is none: nothing is written. */
   dir: string | undefined;
-  /** A simulated run (FLUFFYFIESTA_SYNTHETIC): nothing is written. */
+  /** A simulated run (IMPROVEDBROCCOLI_SYNTHETIC): nothing is written. */
   synthetic: boolean;
   /** Milliseconds since the epoch. Default `Date.now`. */
   now?: () => number;
@@ -262,7 +262,7 @@ export function createLogFile(o: LogFileOptions): LogFile {
         await fsApi.mkdir(dir, { recursive: true });
         folderMade = true;
       }
-      await fsApi.appendFile(path.join(dir, `fluffyfiesta-${first.day}.log`), text);
+      await fsApi.appendFile(path.join(dir, `improvedbroccoli-${first.day}.log`), text);
       if (!written && owed > 0) {
         // the lines that came before the drop are still queued (another day's): the notice waits for them
         dropped += owed;

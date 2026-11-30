@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Environment, KeyStatus } from '@fluffyfiesta/protocol';
+import type { Environment, KeyStatus } from '@improvedbroccoli/protocol';
 import {
   attestationText,
   cleanKeyId,
@@ -96,10 +96,10 @@ describe('outcomeText', () => {
   });
   it('mentions old keys left, singular and plural', () => {
     expect(outcomeText({ ok: true, status: STATUS, oldKeysLeft: 1 })).toBe(
-      "Keys set up. 1 old fluffyfiesta key is still on Kalshi: delete it on Kalshi's API keys page.",
+      "Keys set up. 1 old improvedbroccoli key is still on Kalshi: delete it on Kalshi's API keys page.",
     );
     expect(outcomeText({ ok: true, status: STATUS, oldKeysLeft: 2 })).toBe(
-      "Keys set up. 2 old fluffyfiesta keys are still on Kalshi: delete them on Kalshi's API keys page.",
+      "Keys set up. 2 old improvedbroccoli keys are still on Kalshi: delete them on Kalshi's API keys page.",
     );
   });
   it('gives the failure message, or says main did not accept', () => {
@@ -125,7 +125,7 @@ describe('setupSuccessText', () => {
     expect(outcomeText({ ok: true, status: readOnly }, setupSuccessText)).toBe('Read key set up.');
     expect(outcomeText({ ok: true, status: STATUS }, setupSuccessText)).toBe('Keys set up.');
     expect(outcomeText({ ok: true, status: readOnly, oldKeysLeft: 1 }, setupSuccessText)).toBe(
-      "Read key set up. 1 old fluffyfiesta key is still on Kalshi: delete it on Kalshi's API keys page.",
+      "Read key set up. 1 old improvedbroccoli key is still on Kalshi: delete it on Kalshi's API keys page.",
     );
     expect(outcomeResult({ ok: true, status: readOnly }, setupSuccessText)).toEqual({ text: 'Read key set up.', failed: false });
     expect(outcomeResult({ ok: false, message: 'No.' }, setupSuccessText)).toEqual({ text: 'No.', failed: true });
@@ -137,7 +137,7 @@ describe('outcomeResult', () => {
     expect(outcomeResult({ ok: true, status: STATUS })).toEqual({ text: 'Keys set up.', failed: false });
   });
   it('marks a refusal and a missing answer as failed', () => {
-    expect(outcomeResult({ ok: false, message: 'fluffyfiesta is closing' })).toEqual({ text: 'fluffyfiesta is closing', failed: true });
+    expect(outcomeResult({ ok: false, message: 'improvedbroccoli is closing' })).toEqual({ text: 'improvedbroccoli is closing', failed: true });
     expect(outcomeResult(null)).toEqual({ text: 'Main did not accept the request.', failed: true });
     expect(outcomeResult(undefined).failed).toBe(true);
   });
@@ -149,10 +149,10 @@ describe('setupIntroText', () => {
   const OTHER = 'demo' as unknown as Environment;
   const START_OTHER = "Make a full-access key on Kalshi's API keys page for this environment, then type its ID here; you'll pick its private-key file next. ";
   const START_PROD = "Make a full-access key on Kalshi's API keys page for your production account, then type its ID here; you'll pick its private-key file next. ";
-  const BOTH = 'fluffyfiesta makes its own read and trading keys from it; delete the full-access key on Kalshi afterwards.';
+  const BOTH = 'improvedbroccoli makes its own read and trading keys from it; delete the full-access key on Kalshi afterwards.';
   const READ_ONLY_TEXT =
-    "fluffyfiesta makes only its read key from it (for reading your account), because main's rule says no trading key. Delete the full-access key on Kalshi afterwards.";
-  const NEUTRAL = 'fluffyfiesta makes its own keys from it; delete the full-access key on Kalshi afterwards.';
+    "improvedbroccoli makes only its read key from it (for reading your account), because main's rule says no trading key. Delete the full-access key on Kalshi afterwards.";
+  const NEUTRAL = 'improvedbroccoli makes its own keys from it; delete the full-access key on Kalshi afterwards.';
 
   it('says both keys are made when main makes the trading key', () => {
     expect(setupIntroText(MAKES, 'production')).toBe(START_PROD + BOTH);
@@ -177,17 +177,17 @@ describe('setupIntroText', () => {
   it('says there is no file to pick in synthetic mode when main makes the trading key', () => {
     const t = setupIntroText({ synthetic: true, syntheticKeyId: 'throwaway-1', makesTradingKey: true }, 'production');
     expect(t).toBe(
-      'This is the simulated Kalshi, so there is no private-key file to pick: fluffyfiesta uses its throwaway key. Type the throwaway key ID throwaway-1.',
+      'This is the simulated Kalshi, so there is no private-key file to pick: improvedbroccoli uses its throwaway key. Type the throwaway key ID throwaway-1.',
     );
     expect(t).not.toContain('full-access');
     expect(setupIntroText({ synthetic: true, syntheticKeyId: null, makesTradingKey: true }, 'production')).toBe(
-      'This is the simulated Kalshi, so there is no private-key file to pick: fluffyfiesta uses its throwaway key.',
+      'This is the simulated Kalshi, so there is no private-key file to pick: improvedbroccoli uses its throwaway key.',
     );
   });
   it('says it makes only a read key in synthetic mode when main does not make the trading key', () => {
     const t = setupIntroText({ synthetic: true, syntheticKeyId: 'throwaway-1', makesTradingKey: false }, 'production');
     expect(t).toBe(
-      'This is the simulated Kalshi, so there is no private-key file to pick: fluffyfiesta uses its throwaway key to make only a read key. Type the throwaway key ID throwaway-1.',
+      'This is the simulated Kalshi, so there is no private-key file to pick: improvedbroccoli uses its throwaway key to make only a read key. Type the throwaway key ID throwaway-1.',
     );
     expect(t).not.toContain('full-access');
     expect(setupIntroText({ synthetic: true, syntheticKeyId: null, makesTradingKey: false }, 'production')).not.toContain('Type the throwaway');

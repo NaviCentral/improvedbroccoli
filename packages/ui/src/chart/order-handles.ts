@@ -13,7 +13,7 @@
  *   refused (overlapping boxes, or armed near a line it can't move: the position, an order placed elsewhere, a line merging several orders, or
  *   any line while the account view is stale). The cursor follows the pointer's moves; the press is always judged against the lines as they are.
  * - **A line of the owner's own orders has a cancel ✕** (it cancels them all, armed or not); **the position has a Close box only while
- *   One-click is armed** (the chart's Close works only then); **a line of orders placed elsewhere has none** (fluffyfiesta holds no key
+ *   One-click is armed** (the chart's Close works only then); **a line of orders placed elsewhere has none** (improvedbroccoli holds no key
  *   for them: they are cancelled on Kalshi's site). Each box is `HANDLE_SIZE_PX` square, centred on its line's y, its left side 2 px in
  *   from the pane's left edge (the library draws each price line's label at the right edge, over anything there).
  * - **A press inside two or more boxes acts on none** (`overlap`, whatever their kinds), and the chart notes it. The boxes of two lines

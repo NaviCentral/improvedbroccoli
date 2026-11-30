@@ -1,4 +1,4 @@
-import type { EventLiveView, FeedState } from '@fluffyfiesta/protocol';
+import type { EventLiveView, FeedState } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, vi } from 'vitest';
 import type { ReadDeps } from '../pricing/reads';
 import type { FairMethod } from '../pricing/fair';

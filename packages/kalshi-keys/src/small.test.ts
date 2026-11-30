@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { authHeaders, loadSigner, type KalshiEnvironment, type Signer } from '@fluffyfiesta/kalshi-sign';
+import { authHeaders, loadSigner, type KalshiEnvironment, type Signer } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import { attestationLevel, canMove, canTrade, capabilityLabel, capabilityOf, shouldNotify } from './capability';
 import { fingerprintOf, isPlausibleKeyId, parseApiKeys, parseGenerated } from './parse';
@@ -171,7 +171,7 @@ describe('signedCall', () => {
     };
     const err = await signedCall({ environment: 'production' as const, baseUrl: BASE, fetch }, { signer, keyId: 'k', method: 'POST', path: '/api_keys/generate', body: {} }).catch((e: unknown) => e as KeyApiError);
     expect(seenRedirect).toBe('error');
-    expect((err as KeyApiError).phrase).toBe('Kalshi answered with a redirect, which fluffyfiesta does not follow');
+    expect((err as KeyApiError).phrase).toBe('Kalshi answered with a redirect, which improvedbroccoli does not follow');
     expect((err as KeyApiError).message).not.toContain('evil.example');
     // A "successful" 3xx that somehow arrives as ok is refused too.
     const odd: FetchLike = async () => ({ status: 302, ok: true, text: async () => '{}' });

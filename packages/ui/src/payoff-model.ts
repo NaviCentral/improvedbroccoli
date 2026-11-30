@@ -7,7 +7,7 @@
  * Units, as everywhere in the protocol: prices in $0.0001 units, sizes in 0.01-contract units, money in $0.000001 units. The owner's
  * text is converted digit by digit, never by a floating-point product, so "41.5" cents is exactly 4150 price units.
  */
-import { MAX_PAYOFF_LEGS, MAX_PAYOFF_PRICE, MAX_PAYOFF_QUANTITY, type PayoffLeg, type PayoffRangeEnd, type PayoffView, type ValueFigure } from '@fluffyfiesta/protocol';
+import { MAX_PAYOFF_LEGS, MAX_PAYOFF_PRICE, MAX_PAYOFF_QUANTITY, type PayoffLeg, type PayoffRangeEnd, type PayoffView, type ValueFigure } from '@improvedbroccoli/protocol';
 import { MINUS } from './theme/numbers';
 import { NONE, reasonPhrase } from './value-model';
 

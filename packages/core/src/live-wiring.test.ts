@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { DEFAULT_SETTINGS, type AppSettings, type CoreToMain } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type AppSettings, type CoreToMain } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KalshiFeedSide } from './kalshi-wiring';
 import type { RestLine } from './kalshi/rest-recorder';
@@ -260,7 +260,7 @@ vi.mock('./live/recorder', async (orig) => {
   return { ...actual, Recorder: SpyRecorder };
 });
 
-const tmp = useTempDir('fluffyfiesta-live-wiring-');
+const tmp = useTempDir('improvedbroccoli-live-wiring-');
 
 function makeKey(keyId: string): { keyId: string; pem: string } {
   const { privateKey } = generateKeyPairSync('ed25519');

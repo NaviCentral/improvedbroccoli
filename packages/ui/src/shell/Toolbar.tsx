@@ -5,7 +5,7 @@
  */
 import { IconSettings } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
-import type { AccountView, SeriesRef } from '@fluffyfiesta/protocol';
+import type { AccountView, SeriesRef } from '@improvedbroccoli/protocol';
 import { AlertsButton } from '../alerts/AlertsButton';
 import { Button } from '../controls/Button';
 import { FavoritesButton, type FavoritesButtonProps } from '../favorites/FavoritesButton';

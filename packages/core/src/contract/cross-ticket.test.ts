@@ -11,8 +11,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { FakeCore } from '@fluffyfiesta/fake-core/core';
-import type { CoreToUi, TicketOrder, TicketState, UiToCore } from '@fluffyfiesta/protocol';
+import { FakeCore } from '@improvedbroccoli/fake-core/core';
+import type { CoreToUi, TicketOrder, TicketState, UiToCore } from '@improvedbroccoli/protocol';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startReplayCore, type ReplayCore } from '../test-support/replay/replay-harness';
 import { loadSequence, type Line } from '../test-support/replay/sequence-format';
@@ -174,7 +174,7 @@ async function runReal(name: string, options: RealOptions = {}): Promise<{ said:
     lines = lines.flatMap((l): Line[] => (l.k === 'act' && l.do === 'place' ? asTake(l) : [settles(l)]));
   }
   if (options.previews === true) lines = withPreviews(lines, intent);
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'fluffyfiesta-cross-ticket-'));
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'improvedbroccoli-cross-ticket-'));
   let started: ReplayCore | undefined;
   try {
     const core = await startReplayCore({ dir, lines });

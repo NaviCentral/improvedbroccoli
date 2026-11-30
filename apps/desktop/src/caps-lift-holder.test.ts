@@ -1,4 +1,4 @@
-import { CAPS_LIFT_MS, type CapsLiftState } from '@fluffyfiesta/protocol';
+import { CAPS_LIFT_MS, type CapsLiftState } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { createCapsLiftHolder } from './caps-lift-holder';
 

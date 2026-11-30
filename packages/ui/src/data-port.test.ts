@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedInfo } from './feed-marker';
-import type { CoreState } from '@fluffyfiesta/protocol';
+import type { CoreState } from '@improvedbroccoli/protocol';
 import {
   DATA_PORT_MESSAGE,
   REPLY_TIMEOUT_MS,

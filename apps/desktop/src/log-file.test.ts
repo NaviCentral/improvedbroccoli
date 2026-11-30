@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { SEVERITY_WORDS, biasOf, createLogFile, fluffyfiestaLogDir, safeMessage, severityOf, teeConsole, type LogFile, type LogFs } from './log-file';
+import { SEVERITY_WORDS, biasOf, createLogFile, improvedbroccoliLogDir, safeMessage, severityOf, teeConsole, type LogFile, type LogFs } from './log-file';
 
 const DIR = path.join('C:', 'logs');
 const T0 = new Date(2026, 10, 23, 9, 5, 7, 42).getTime(); // local time
@@ -58,7 +58,7 @@ describe('the format', () => {
     log.write('no prefix at all');
     log.write('   ');
     await log.flush();
-    expect(files.get(path.join(DIR, 'fluffyfiesta-2026-11-23.log'))).toBe(entry('core ready') + entry('live feed live: connected', { component: 'core' }) + entry('no prefix at all'));
+    expect(files.get(path.join(DIR, 'improvedbroccoli-2026-11-23.log'))).toBe(entry('core ready') + entry('live feed live: connected', { component: 'core' }) + entry('no prefix at all'));
   });
 
   it('writes the bias as a sign and the minutes: +300 for US Eastern standard time, a minus for a zone east of UTC', async () => {
@@ -105,9 +105,9 @@ describe('where it writes', () => {
   });
 
   it('puts the folder under LOCALAPPDATA, and none without it', () => {
-    expect(fluffyfiestaLogDir({ LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' })).toBe(path.join('C:\\Users\\x\\AppData\\Local', 'fluffyfiesta', 'logs'));
-    expect(fluffyfiestaLogDir({})).toBeUndefined();
-    expect(fluffyfiestaLogDir({ LOCALAPPDATA: '' })).toBeUndefined();
+    expect(improvedbroccoliLogDir({ LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' })).toBe(path.join('C:\\Users\\x\\AppData\\Local', 'improvedbroccoli', 'logs'));
+    expect(improvedbroccoliLogDir({})).toBeUndefined();
+    expect(improvedbroccoliLogDir({ LOCALAPPDATA: '' })).toBeUndefined();
   });
 
   it('opens the next local day\u2019s file at a day change, and looks for old files again', async () => {
@@ -118,8 +118,8 @@ describe('where it writes', () => {
     t = new Date(2026, 10, 24, 0, 0, 1, 5).getTime();
     log.write('[main] after midnight');
     await log.flush();
-    expect(files.get(path.join(DIR, 'fluffyfiesta-2026-11-23.log'))).toBe(entry('before midnight'));
-    expect(files.get(path.join(DIR, 'fluffyfiesta-2026-11-24.log'))).toBe(entry('after midnight', { time: '00:00:01.005+300', date: '11-24-2026' }));
+    expect(files.get(path.join(DIR, 'improvedbroccoli-2026-11-23.log'))).toBe(entry('before midnight'));
+    expect(files.get(path.join(DIR, 'improvedbroccoli-2026-11-24.log'))).toBe(entry('after midnight', { time: '00:00:01.005+300', date: '11-24-2026' }));
     expect(state.readdirs).toBe(2);
   });
 });
@@ -127,25 +127,25 @@ describe('where it writes', () => {
 describe('retention', () => {
   it('deletes only exact-pattern files dated more than 30 days back, leaving everything else alone', async () => {
     const names = [
-      'fluffyfiesta-2026-10-23.log', // 31 days old: goes
-      'fluffyfiesta-2020-01-01.log', // goes
-      'fluffyfiesta-2026-10-24.log', // 30 days old: stays
-      'fluffyfiesta-2026-11-23.log', // today
-      'fluffyfiesta-2026-11-30.log', // a later date
-      'fluffyfiesta-2026-13-40.log', // not a date
-      'fluffyfiesta-2020-01-01.log.bak',
-      'xfluffyfiesta-2020-01-01.log',
-      'fluffyfiesta-2020-01-01.LOG',
+      'improvedbroccoli-2026-10-23.log', // 31 days old: goes
+      'improvedbroccoli-2020-01-01.log', // goes
+      'improvedbroccoli-2026-10-24.log', // 30 days old: stays
+      'improvedbroccoli-2026-11-23.log', // today
+      'improvedbroccoli-2026-11-30.log', // a later date
+      'improvedbroccoli-2026-13-40.log', // not a date
+      'improvedbroccoli-2020-01-01.log.bak',
+      'ximprovedbroccoli-2020-01-01.log',
+      'improvedbroccoli-2020-01-01.LOG',
       'notes.txt',
     ];
     const { fs, state } = fakeFs(names);
     make(fs, { keepDays: 30 });
     await tick();
-    expect(state.removed.sort()).toEqual(['fluffyfiesta-2020-01-01.log', 'fluffyfiesta-2026-10-23.log']);
+    expect(state.removed.sort()).toEqual(['improvedbroccoli-2020-01-01.log', 'improvedbroccoli-2026-10-23.log']);
   });
 
   it('runs through the same pump as the appends: before the first append, never while one is pending', async () => {
-    const { fs, state } = fakeFs(['fluffyfiesta-2020-01-01.log']);
+    const { fs, state } = fakeFs(['improvedbroccoli-2020-01-01.log']);
     let t = T0;
     let release: () => void = () => undefined;
     state.gate = new Promise<void>((r) => (release = r));
@@ -292,14 +292,14 @@ describe('the console calls that reach it', () => {
 
 describe('the real file system (a temporary folder)', () => {
   it('makes the folder and appends CRLF lines to the day\u2019s file', async () => {
-    const root = mkdtempSync(path.join(os.tmpdir(), 'fluffyfiesta-log-'));
+    const root = mkdtempSync(path.join(os.tmpdir(), 'improvedbroccoli-log-'));
     try {
-      const dir = path.join(root, 'fluffyfiesta', 'logs');
+      const dir = path.join(root, 'improvedbroccoli', 'logs');
       const log = createLogFile({ dir, synthetic: false, now: () => T0, pid: 4242, timezoneOffset: () => 300 });
       log.write('[main] one');
       log.write('[core] two');
       await log.flush();
-      expect(readFileSync(path.join(dir, 'fluffyfiesta-2026-11-23.log'), 'utf8')).toBe(entry('one') + entry('two', { component: 'core' }));
+      expect(readFileSync(path.join(dir, 'improvedbroccoli-2026-11-23.log'), 'utf8')).toBe(entry('one') + entry('two', { component: 'core' }));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -20,7 +20,7 @@
 {"t":1795112500100,"k":"rest","method":"GET","path":"/trade-api/v2/exchange/user_data_timestamp","status":200,"ms":100,"m":"{\"as_of_time\":\"2026-11-19T18:21:40.100Z\"}"}
 {"t":1795112500100,"k":"note","text":"The market read (also the gateway's, twice, and the fee's raw market read): the same answer each time."}
 {"t":1795112500105,"k":"rest","method":"GET","path":"/trade-api/v2/markets/KXTEST-26DEC31-T50","status":200,"ms":5,"m":"{\"market\":{\"ticker\":\"KXTEST-26DEC31-T50\",\"event_ticker\":\"KXTEST-26DEC31\",\"exchange_index\":0,\"market_type\":\"binary\",\"status\":\"active\",\"title\":\"Synthetic market\",\"price_level_structure\":\"linear_cent\",\"price_ranges\":[{\"start\":\"0.0000\",\"end\":\"1.0000\",\"step\":\"0.0100\"}],\"yes_bid_dollars\":\"0.4500\",\"yes_ask_dollars\":\"0.4800\",\"no_bid_dollars\":\"0.5200\",\"no_ask_dollars\":\"0.5500\",\"last_price_dollars\":\"0.4600\"}}","repeat":true}
-{"t":1795112500110,"k":"note","text":"Close read 2/3: Kalshi's resting orders in the market (none) and, from the store, fluffyfiesta's open orders (none)."}
+{"t":1795112500110,"k":"note","text":"Close read 2/3: Kalshi's resting orders in the market (none) and, from the store, improvedbroccoli's open orders (none)."}
 {"t":1795112500110,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/orders","status":200,"ms":10,"m":"{\"orders\":[],\"cursor\":\"\"}"}
 {"t":1795112500120,"k":"note","text":"Close read 4: the event's positions (+1.00 YES)."}
 {"t":1795112500120,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/positions","status":200,"ms":20,"m":"{\"market_positions\":[{\"ticker\":\"KXTEST-26DEC31-T50\",\"position_fp\":\"1.00\",\"total_traded_dollars\":\"0.440000\",\"market_exposure_dollars\":\"0.440000\",\"realized_pnl_dollars\":\"0.000000\",\"fees_paid_dollars\":\"0.010000\"}],\"event_positions\":[],\"cursor\":\"\"}"}
@@ -55,7 +55,7 @@
 {"t":1795112530000,"k":"ping","s":"private","c":1}
 {"t":1795112533000,"k":"note","text":"Asserts: the Close's answer (placed, filled 1.00 contracts in 0.01 units, nothing left, no put-back); the close order executed in the ledger; the fill held, from the feed, once with its facts; exactly one create and never a cancel or a second send; the core's lines."}
 {"t":1795112533000,"k":"expect","what":"result","of":"close1","match":{"kind":"placed","filled":100,"left":0,"fractionLeft":false,"putBack":0}}
-{"t":1795112533000,"k":"expect","what":"order","key":"a0a0a0a0-0000-4000-8000-00000000000a","state":"executed","match":{"source":"fluffyfiesta","ticker":"KXTEST-26DEC31-T50","bookSide":"ask","count":100,"immediateClose":true,"orderId":"ord-0003-close"}}
+{"t":1795112533000,"k":"expect","what":"order","key":"a0a0a0a0-0000-4000-8000-00000000000a","state":"executed","match":{"source":"improvedbroccoli","ticker":"KXTEST-26DEC31-T50","bookSide":"ask","count":100,"immediateClose":true,"orderId":"ord-0003-close"}}
 {"t":1795112533000,"k":"expect","what":"fill","tradeId":"trade-0003-a","source":"feed","match":{"tradeId":"trade-0003-a","orderId":"ord-0003-close","count":100,"yesPrice":4500,"bookSide":"ask"}}
 {"t":1795112533000,"k":"expect","what":"requested","method":"POST","path":"/trade-api/v2/portfolio/events/orders","count":1}
 {"t":1795112533000,"k":"expect","what":"requested","method":"POST","path":"/trade-api/v2/portfolio/events/orders","count":1,"match":{"ticker":"KXTEST-26DEC31-T50","side":"ask","client_order_id":"a0a0a0a0-0000-4000-8000-00000000000a","time_in_force":"immediate_or_cancel","reduce_only":true}}

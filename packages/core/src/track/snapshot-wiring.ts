@@ -9,7 +9,7 @@
  * **What is logged:** counts and fixed phrases only (the data boundary in CLAUDE.md). A ticker, a URL or an error's text never reaches
  * the log, because the log goes to the main process's console.
  */
-import type { FollowedSeries, TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { FollowedSeries, TrackSnapshot } from '@improvedbroccoli/protocol';
 import type { EventLive } from '../events/event-live';
 import { Priority } from '../kalshi/rate-limiter';
 import type { EventWithMarkets } from '../kalshi/types';
@@ -108,10 +108,10 @@ function keyOfText(text: string): SnapshotKey {
 }
 
 /**
- * The command-line switch main gives the core's process for the test switch FLUFFYFIESTA_SNAPSHOT_HORIZONS (the desktop app's main must
+ * The command-line switch main gives the core's process for the test switch IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS (the desktop app's main must
  * hold the same text: the core imports nothing from the desktop app, so the two are kept equal by a test on each side).
  */
-export const SNAPSHOT_HORIZONS_SWITCH = '--fluffyfiesta-snapshot-horizons=';
+export const SNAPSHOT_HORIZONS_SWITCH = '--improvedbroccoli-snapshot-horizons=';
 
 /**
  * The test switch's horizons from the core process's command line, in synthetic mode only: the real horizons are minutes
@@ -415,7 +415,7 @@ const retryDelay = (failures: number): number => Math.min(30_000, 1000 * 2 ** fa
  * What runs once the storage is ready: the followed series are read, the file and the table are
  * reconciled once, and then the snapshot service starts. Each step waits, with growing pauses, until it works.
  *
- * **Why the reconciliation comes before the service:** the service writes a "not observed" row for a horizon that passed while fluffyfiesta
+ * **Why the reconciliation comes before the service:** the service writes a "not observed" row for a horizon that passed while improvedbroccoli
  * was closed. If the file holds the real snapshot of that horizon and the table doesn't yet, the gap row would take the table's key
  * first, and the real snapshot could never be added to it.
  */

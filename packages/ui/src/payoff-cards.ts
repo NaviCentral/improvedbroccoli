@@ -4,7 +4,7 @@
  * card still waits for the push that carries its new settings. The core builds the cards; this only words and moves their
  * settings. No React here, so it is tested in Node; `PayoffCards.tsx` draws it.
  */
-import { PAYOFF_PRESET_KINDS, type PayoffPresetKind, type PayoffPresets, type PayoffPresetSpec } from '@fluffyfiesta/protocol';
+import { PAYOFF_PRESET_KINDS, type PayoffPresetKind, type PayoffPresets, type PayoffPresetSpec } from '@improvedbroccoli/protocol';
 import type { CardSettings } from './payoff-drafts';
 import { rangeShortText } from './payoff-model';
 

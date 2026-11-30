@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SeriesEventRow, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@fluffyfiesta/protocol';
+import type { SeriesEventRow, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 import { heldByEvent } from './held-by-event';
 import { heldWords, sortFavoriteSeries, sortFavorites, sortSeriesRows, toggleShown, type Held } from './sort-lists';
 

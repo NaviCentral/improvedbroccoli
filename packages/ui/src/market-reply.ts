@@ -3,7 +3,7 @@
  * (`{ type: 'market' }`, answered from the catalog or, when the catalog lacks the market, from Kalshi) becomes a small outcome the
  * ticker box keeps. Nothing here logs; a failed request says nothing to the owner (the status stays a dash).
  */
-import type { CoreToUi, LiveMarketStatus } from '@fluffyfiesta/protocol';
+import type { CoreToUi, LiveMarketStatus } from '@improvedbroccoli/protocol';
 import { RequestFailed } from './request-client';
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LiveBook } from '@fluffyfiesta/protocol';
+import type { LiveBook } from '@improvedbroccoli/protocol';
 import { bookView, bookWords, isSoft, type BookView } from './book-state';
 
 const book = (over: Partial<LiveBook> = {}): LiveBook => ({

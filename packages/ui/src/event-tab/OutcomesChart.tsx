@@ -9,7 +9,7 @@
  * what it drew. An answer for a key no longer in view is dropped (`heldFor`, `landed`). The reads are the ladder panel's (`usePolled`); a
  * core restart reads again once the new core's first ready view arrives (`RestartRead`), since the chart keeps its key through it.
  */
-import type { ChartInterval, EventLiveView } from '@fluffyfiesta/protocol';
+import type { ChartInterval, EventLiveView } from '@improvedbroccoli/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import text from '../controls/text.module.css';
 import { getEventHistory, onCoreReset, type EventHistoryReply } from '../data';
@@ -68,7 +68,7 @@ export function OutcomesChart({ source, interval, active }: OutcomesChartProps) 
       </div>
       {notes.stale && (
         <div data-testid="outcomes-history-stale" className={`${s.chartNote} ${text.warning}`} title={history.error}>
-          Couldn&apos;t refresh the history; the chart shows the last read, and fluffyfiesta tries again at the next refresh.
+          Couldn&apos;t refresh the history; the chart shows the last read, and improvedbroccoli tries again at the next refresh.
         </div>
       )}
       {notes.incomplete && (

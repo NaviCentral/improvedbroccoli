@@ -5,8 +5,8 @@
  * the three "remove" buttons take away the right ones; both lists are saved in the workspace. Synthetic tickers only; no sleeps.
  */
 import type { Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import { expect, openEvent, stripTab, tabPart, test, toolbarField } from './fixtures';
 
 const EV_A = 'KXFAVA-26NOV22';

@@ -4,7 +4,7 @@
  * The page's own words and roles: each band is `role="status"` with the label the page gives it (App.tsx). Synthetic values only.
  */
 import type { Page } from '@playwright/test';
-import type { Environment, FeedState, KeyStatus } from '@fluffyfiesta/protocol';
+import type { Environment, FeedState, KeyStatus } from '@improvedbroccoli/protocol';
 import { expect, test } from './fixtures';
 
 /** A KeyStatus as the protocol types it, with made-up values; each test overrides what it is about. */
@@ -45,7 +45,7 @@ test.describe('the environment', () => {
   test('production, the only environment: no environment marker, and the live feed first in the status line', async ({ page, desk }) => {
     await load(page, desk);
     await expect(page.getByRole('status', { name: /^Environment:/ })).toHaveCount(0);
-    await expect(page.locator('[data-fluffyfiesta-status] > [role="status"]').first()).toHaveAttribute('aria-label', /^Live feed: /);
+    await expect(page.locator('[data-improvedbroccoli-status] > [role="status"]').first()).toHaveAttribute('aria-label', /^Live feed: /);
   });
 });
 

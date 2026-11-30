@@ -2,7 +2,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import { LiveFeed, type FeedOptions, type FeedState } from './feed';
 import { KEY_ID, lv, make, pair, server, signer, sleep, until, url, useFeedServer } from './feed-test-support';

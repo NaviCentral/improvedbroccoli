@@ -6,7 +6,7 @@
  * `stop()`), and the lines. Every dependency is a fake, and the timers are scripted.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { TicketIntent, TicketState } from '@fluffyfiesta/protocol';
+import type { TicketIntent, TicketState } from '@improvedbroccoli/protocol';
 import type { KalshiOrder } from '../kalshi/orders';
 import { CLOSE_READBACK_TRIES } from '../gateway/one-action-close';
 import { DAILY_CAP, FEED_SILENCE_LIMIT_MS, LIFTED_PER_ORDER_CAP, PER_ORDER_CAP, type CancelResult, type GatewayBook, type PlaceResult } from '../gateway/gateway';
@@ -54,7 +54,7 @@ const feeOf = (): Promise<MarketFee | undefined> => Promise.resolve({ eventTicke
 
 const orderOf = (over: Partial<CommittedOrder> = {}): CommittedOrder => ({
   orderKey: KEY,
-  source: 'fluffyfiesta',
+  source: 'improvedbroccoli',
   subaccount: 0,
   ticker: T,
   eventTicker: EV,
@@ -765,7 +765,7 @@ describe('subscribe', () => {
     return { states, push: (s) => void states.push(s) };
   };
 
-  it('pushes the state at once: the signed position, fluffyfiesta\'s own open orders in YES terms, and what is offered', async () => {
+  it('pushes the state at once: the signed position, improvedbroccoli\'s own open orders in YES terms, and what is offered', async () => {
     const s = setup({
       positions: (ev) => {
         expect(ev).toBe(EV);
@@ -843,7 +843,7 @@ describe('subscribe', () => {
     expect(states).toEqual([{ position: null, orders: [], others: 0, elsewhere: [], offered: 0 }]);
   });
 
-  it('counts the store\'s open orders in the market that fluffyfiesta did not place as `others`, and keeps ended ones out', async () => {
+  it('counts the store\'s open orders in the market that improvedbroccoli did not place as `others`, and keeps ended ones out', async () => {
     const s = setup({
       ledger: {
         dayCost: () => Promise.resolve(0),
@@ -866,7 +866,7 @@ describe('subscribe', () => {
     expect(states[0]?.orders.map((x) => x.orderKey)).toEqual(['mine']);
   });
 
-  it('lists the orders placed elsewhere in YES terms, with no key on a row, and not the ones that are fluffyfiesta\'s, ended, in another market or in another account', async () => {
+  it('lists the orders placed elsewhere in YES terms, with no key on a row, and not the ones that are improvedbroccoli\'s, ended, in another market or in another account', async () => {
     const s = setup({
       ledger: {
         dayCost: () => Promise.resolve(0),
@@ -894,7 +894,7 @@ describe('subscribe', () => {
       expect(Object.keys(row).sort()).toEqual(['action', 'count', 'price', 'side', 'state']);
       expect('orderKey' in row).toBe(false);
     }
-    // fluffyfiesta's own order still has its key, and every push carries the same list.
+    // improvedbroccoli's own order still has its key, and every push carries the same list.
     expect(states[0]?.orders.map((x) => x.orderKey)).toEqual(['mine']);
     expect(states[states.length - 1]?.elsewhere).toEqual(states[0]?.elsewhere);
   });

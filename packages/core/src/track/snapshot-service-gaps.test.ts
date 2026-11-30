@@ -90,7 +90,7 @@ describe('not observed at start', () => {
     await h.svc.start();
     expect(h.saved).toEqual([]);
     // The listing keeps failing; the next try is the regular tick at T0 + 900. E1's horizon (3000 s before a close at T0 + 2000,
-    // so T0 - 1000) passed before fluffyfiesta started.
+    // so T0 - 1000) passed before improvedbroccoli started.
     h.state.listings[SER] = [listed('E1', T0 + 2000)];
     await advance(900);
     expect(h.saved.map((s) => [s.horizonSec, s.notObservedReason])).toEqual([[3000, 'closed']]);
@@ -99,7 +99,7 @@ describe('not observed at start', () => {
     h.svc.stop();
   });
 
-  it('records a horizon that passed while fluffyfiesta was running as read-failed, not closed, when the first listing came late', async () => {
+  it('records a horizon that passed while improvedbroccoli was running as read-failed, not closed, when the first listing came late', async () => {
     const h = harness({ followed: [{ seriesTicker: SER, followedAt: T0 - 1000 }], horizonsOverride: [100] });
     h.state.listings[SER] = new Error('down');
     await h.svc.start();

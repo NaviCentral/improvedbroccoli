@@ -12,7 +12,7 @@
  * the click and the mount neither drops a fill nor keeps one alive.
  * Units: a side's price in $0.0001 (1 to 9999). Nothing here logs.
  */
-import { TICKET_MAX_PRICE } from '@fluffyfiesta/protocol';
+import { TICKET_MAX_PRICE } from '@improvedbroccoli/protocol';
 import { checkTicker } from '../ticker';
 import { centsText } from './ticket-model';
 

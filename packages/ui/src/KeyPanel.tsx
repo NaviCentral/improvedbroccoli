@@ -1,10 +1,10 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import type { Environment, KeyStatus, KeysApi } from '@fluffyfiesta/protocol';
+import type { Environment, KeyStatus, KeysApi } from '@improvedbroccoli/protocol';
 import { attestationText, cleanKeyId, keysHeldText, setupIntroText, setupSuccessText, type KeyResult, type SuccessText } from './key-panel-text';
 import { runKeyAction } from './run-key-action';
 import { resultStillApplies } from './status-same';
 
-const label: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--fluffyfiesta-text-heading)' };
+const label: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--improvedbroccoli-text-heading)' };
 const button: CSSProperties = { padding: '6px 12px', fontSize: 14 };
 
 /** A result line and the status that was current when it came: a change of that status's content after that (from `onChange`) hides it. */
@@ -30,7 +30,7 @@ export function KeyPanel({
   latest: () => KeyStatus | null;
   onStatus: (s: KeyStatus) => void;
   onRecheck: () => void;
-  /** The run's environment (`window.fluffyfiesta.core.environment`): production words the set-up differently (KaDesk's decision 20). */
+  /** The run's environment (`window.improvedbroccoli.core.environment`): production words the set-up differently (KaDesk's decision 20). */
   environment: Environment;
 }) {
   const [typed, setTyped] = useState('');
@@ -105,7 +105,7 @@ export function KeyPanel({
           </button>
         </div>
       )}
-      {status?.problem != null ? <div style={{ fontSize: 14, color: 'var(--fluffyfiesta-danger-text)' }}>{status.problem}</div> : null}
+      {status?.problem != null ? <div style={{ fontSize: 14, color: 'var(--improvedbroccoli-danger-text)' }}>{status.problem}</div> : null}
       <div style={{ fontSize: 14 }}>
         Location verification: {attestation}
         <div>
@@ -143,7 +143,7 @@ export function KeyPanel({
         </button>
       </div>
       {shownResult ? (
-        <div role={shownResult.failed ? 'alert' : 'status'} style={{ fontSize: 14, color: shownResult.failed ? 'var(--fluffyfiesta-danger-text)' : undefined }}>
+        <div role={shownResult.failed ? 'alert' : 'status'} style={{ fontSize: 14, color: shownResult.failed ? 'var(--improvedbroccoli-danger-text)' : undefined }}>
           {shownResult.text}
         </div>
       ) : null}

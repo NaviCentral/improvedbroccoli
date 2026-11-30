@@ -14,7 +14,7 @@ const chip = (pressed: boolean, yes: boolean): CSSProperties => ({
   border: 'none',
   cursor: 'pointer',
   // A side in its colour, in a lighter tint when pressed so it keeps 4.5:1 on the slate (review, 2026-11-25).
-  color: `var(--fluffyfiesta-${yes ? 'yes' : 'no'}-text${pressed ? '-pressed' : ''})`,
+  color: `var(--improvedbroccoli-${yes ? 'yes' : 'no'}-text${pressed ? '-pressed' : ''})`,
   background: pressed ? '#3a4a63' : 'transparent',
 });
 

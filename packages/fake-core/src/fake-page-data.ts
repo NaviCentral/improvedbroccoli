@@ -11,7 +11,7 @@
  *   [fromTs, toTs); with none set, synthetic bars for every slot of the range, deterministic from the ticker and the slot (so two requests with different
  *   `fromTs` give the same bar for the same slot; every sixth slot quiet: no trade, only `previous`, as a quiet bar from Kalshi). A range of more than 50,000 bars is refused in the real words.
  */
-import { MAX_OWNER_FILLS, type Bar, type CoreToUi, type OwnerFill, type Period, type UiToCore, type Workspace } from '@fluffyfiesta/protocol';
+import { MAX_OWNER_FILLS, type Bar, type CoreToUi, type OwnerFill, type Period, type UiToCore, type Workspace } from '@improvedbroccoli/protocol';
 
 /** data-channel.ts `MAX_BARS_PER_REQUEST_FROM_UI`. */
 const MAX_BARS = 50_000;

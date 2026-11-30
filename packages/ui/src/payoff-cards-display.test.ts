@@ -1,4 +1,4 @@
-import { MAX_PAYOFF_LEGS, type PayoffBuild, type PayoffBuildFigures, type PayoffLeg, type PayoffNarrowStep, type PayoffPresetCard, type PayoffPresetKind, type PayoffPresets, type ValueFigure } from '@fluffyfiesta/protocol';
+import { MAX_PAYOFF_LEGS, type PayoffBuild, type PayoffBuildFigures, type PayoffLeg, type PayoffNarrowStep, type PayoffPresetCard, type PayoffPresetKind, type PayoffPresets, type ValueFigure } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { cardReasonText, cardsDisplay, presetReasonText, type CardDisplay } from './payoff-cards-display';
 import { phrase } from './payoff-model';

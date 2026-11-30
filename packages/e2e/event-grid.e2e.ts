@@ -3,8 +3,8 @@
 // Outcomes section shows the grid with the market picked selected, a refused subscription and its retry, a live change, the owner's
 // probability ("Mine"), the owner's position and "P&L if it wins", and an event of one market in its one-row table. Synthetic tickers
 // only; no sleeps (waiting assertions and `desk.flush()`).
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
 
@@ -86,7 +86,7 @@ test('a refused subscription says the event could not be read and is asked again
   desk.core.refuseEvents = 'live data is not available';
   await open(page, desk);
 
-  await expect(tabPart(page, EVENT, 'outcomes').getByTestId('outcomes-note')).toHaveText("This event couldn't be read; fluffyfiesta asks again.");
+  await expect(tabPart(page, EVENT, 'outcomes').getByTestId('outcomes-note')).toHaveText("This event couldn't be read; improvedbroccoli asks again.");
   await expect(row(page, M_A)).toHaveCount(0);
   await desk.flush();
   // A refusal holds nothing in the fake core.

@@ -1,5 +1,5 @@
 /**
- * The item model of fluffyfiesta's menus, and the plain logic on it, kept apart from the component so that Node tests
+ * The item model of improvedbroccoli's menus, and the plain logic on it, kept apart from the component so that Node tests
  * can reach it. `Menu` and `ContextMenu` (Menu.tsx) draw it.
  */
 import type { ReactNode } from 'react';
@@ -60,7 +60,7 @@ export function flattenItems(items: readonly MenuItem[]): MenuItem[] {
 
 /**
  * What choosing a leaf runs. The whole chain of menus (the button's or right-click list and every submenu open under it) closes first,
- * unless the item keeps it open, and then the item's own action runs. fluffyfiesta closes the chain itself, from the root, rather than leaving
+ * unless the item keeps it open, and then the item's own action runs. improvedbroccoli closes the chain itself, from the root, rather than leaving
  * it to Ark UI: Zag.js climbs from a submenu to "the root" through the parent each machine was given when it mounted, and a choice by
  * Enter two levels down (and a choice in a group) did not reach it in the packaged checks.
  */
@@ -73,7 +73,7 @@ export function chooseLeaf(item: { onSelect: () => void; keepOpen?: boolean }, c
 
 /**
  * Whether a key press is an Escape that closes the submenu holding the focus (WAI-ARIA's menu pattern: the menu that has the focus
- * closes, and its parent stays). Ark UI closes the whole chain from a submenu on Escape, so fluffyfiesta takes this key itself.
+ * closes, and its parent stays). Ark UI closes the whole chain from a submenu on Escape, so improvedbroccoli takes this key itself.
  */
 export function isSubmenuEscape(event: { key: string; defaultPrevented: boolean; isComposing: boolean }, focusInSubmenu: boolean): boolean {
   return event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && focusInSubmenu;

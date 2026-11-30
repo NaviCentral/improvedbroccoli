@@ -48,7 +48,7 @@ outcomes are read from Kalshi each time and never stored.
 - **A read** may start from its horizon to 10 s after it, never at or after the close; a failed read is tried again every 2 s within
   that window, then saved as not observed (`read-failed`). At most 4 reads run at once, the others waiting in order. A horizon already
   more than 10 s past when its timer fires is saved as not observed (`closed`) without a read.
-- **`closed` means fluffyfiesta wasn't watching:** a horizon before the service started gets it, and so does one whose timer fires over
+- **`closed` means improvedbroccoli wasn't watching:** a horizon before the service started gets it, and so does one whose timer fires over
   10 s late with no read made (the PC slept); one that passed while it ran and was read and failed is `read-failed`. Missed horizons are recorded only for followed series, and only for horizons after the follow began.
 - **Nothing is lost to a failing dependency:** a series or event whose check throws still counts as wanted, a store check that fails
   counts as not stored, and a not-observed row that fails to save is kept and tried again at the next pass (a stop clears it).
@@ -81,7 +81,7 @@ outcomes are read from Kalshi each time and never stored.
 
 - **`startSnapshotTracking`** takes the pricing client (with `eventsWithMarkets`), the resolutions, the store's snapshot methods
   (`snapshotKeys`, `snapshotRows`, `insertSnapshots`), a `SnapshotFile`, the followed series store, the live events
-  (`openEvents`, `onOpenEventsChange`) and the test override (`horizonOverrideFromArgv`: `--fluffyfiesta-snapshot-horizons=`, honoured only
+  (`openEvents`, `onOpenEventsChange`) and the test override (`horizonOverrideFromArgv`: `--improvedbroccoli-snapshot-horizons=`, honoured only
   against the simulated Kalshi; main's side of that switch is below). It retries each of its steps itself,
   reconciles the file and the store once, then starts the service. It returns `stop` and `flush`: at shutdown `stop()`, then
   `await flush()`, then wait for the file's queue.
@@ -122,8 +122,8 @@ outcomes are read from Kalshi each time and never stored.
   Kalshi can't give a snapshot back, but a stuck file (a virus scanner, a full disk) costs its last lines, not the storage's clean stop
   (the next start's reconcile rebuilds each copy from the other). A stop or flush that throws is one fixed line (`snapshots: the tracking could
   not be stopped cleanly`, `snapshots: the file could not be flushed`); each runs once.
-- **Main's side of the test switch** (`apps/desktop/src/snapshot-horizons-switch.ts`, used in `main.ts`): `FLUFFYFIESTA_SNAPSHOT_HORIZONS`
-  becomes `--fluffyfiesta-snapshot-horizons=<value>` in the core's fork arguments, only against the simulated Kalshi and only when the value is
+- **Main's side of the test switch** (`apps/desktop/src/snapshot-horizons-switch.ts`, used in `main.ts`): `IMPROVEDBROCCOLI_SNAPSHOT_HORIZONS`
+  becomes `--improvedbroccoli-snapshot-horizons=<value>` in the core's fork arguments, only against the simulated Kalshi and only when the value is
   digits, commas and spaces, 1 to 100 characters; any other value is dropped whole. So a variable left in the environment can't change
   what a real run records, and the core still checks the list itself (`parseHorizonOverride`). The core holds the same switch text and
   imports nothing from the desktop app; main's test reads the core's file and pins the two equal, and reads `main.ts` to pin that the
@@ -145,7 +145,7 @@ outcomes are read from Kalshi each time and never stored.
   "the track record is not available" (the core's track record isn't ready yet, as right after a restart) is asked again by itself after
   5 s; any other refusal waits for Refresh.
 - **What it says instead of figures** (one line, `data-state`): no event yet, reading the event, the event refused (the core's words and
-  "fluffyfiesta is trying again."), the event not found, reading the record, the read refused ("Try Refresh", or "fluffyfiesta is trying again."
+  "improvedbroccoli is trying again."), the event not found, reading the record, the read refused ("Try Refresh", or "improvedbroccoli is trying again."
   for the not-ready refusal above), no snapshots yet (with a follow
   toggle), none readable, no settled events at this horizon, and outcomes Kalshi couldn't be read. Notes under it: a refresh that failed
   (the last read stays shown), more snapshots than one read holds (`truncated`: the figures cover the newest) and outcomes partly read.
@@ -168,5 +168,5 @@ outcomes are read from Kalshi each time and never stored.
 - **After a failed outcomes read nothing is called settled:** the events are "with no outcome read" (`failed`) or "not settled yet or
   not read" (`partial`), never "not settled yet" alone. The no-settled headline says when no snapshot was observed at the horizon
   (there is nothing to settle), and after an outcomes read that failed or stopped short it never says "not settled yet" alone either.
-- **A followed series with no snapshots** says fluffyfiesta takes its first snapshot at the series' next horizon.
+- **A followed series with no snapshots** says improvedbroccoli takes its first snapshot at the series' next horizon.
 - **A horizon is shown in the largest unit that holds it exactly:** 86400 s is "1 day", 5400 s "90 min".

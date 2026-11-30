@@ -2186,7 +2186,7 @@ describe('the exchange index of each group (Kenning\'s decision 39)', () => {
   });
 
   describe('the real store joined to the real holder', () => {
-    const DIR = 'C:/fake/fluffyfiesta';
+    const DIR = 'C:/fake/improvedbroccoli';
     const FILE = `${DIR}/${latchFileName('production', true)}`;
     const memoryIo = (files: Record<string, string>): LatchFileIo => {
       const miss = () => Object.assign(new Error('missing'), { code: 'ENOENT' });

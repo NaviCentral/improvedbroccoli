@@ -1,18 +1,18 @@
 /**
- * The IPC handlers behind `window.fluffyfiesta.killSwitch` (docs/stopping.md, "The kill switch and the latch"), with Electron's parts passed in,
+ * The IPC handlers behind `window.improvedbroccoli.killSwitch` (docs/stopping.md, "The kill switch and the latch"), with Electron's parts passed in,
  * so they are tested in Node (`main.ts` wires the real ones). Every handler checks its sender first. An untrusted sender, a kill switch
  * that isn't built yet, or an unexpected throw answers the fixed "not accepted" value (`null`, or `false` for a press), and a throw logs one
  * fixed phrase, never the error's text. Arguments from the page are ignored: the page can only ask for a press (always from the button)
  * or a re-arm, which main confirms in a native box of its own. A press answers whether the kill switch is latched afterwards.
  */
-import type { KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
+import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
 import type { KillSwitch } from './kill-switch';
 
-export const KILL_SWITCH_STATE_CHANNEL = 'fluffyfiesta:kill-switch:state';
-export const KILL_SWITCH_PRESS_CHANNEL = 'fluffyfiesta:kill-switch:press';
-export const KILL_SWITCH_REARM_CHANNEL = 'fluffyfiesta:kill-switch:rearm';
+export const KILL_SWITCH_STATE_CHANNEL = 'improvedbroccoli:kill-switch:state';
+export const KILL_SWITCH_PRESS_CHANNEL = 'improvedbroccoli:kill-switch:press';
+export const KILL_SWITCH_REARM_CHANNEL = 'improvedbroccoli:kill-switch:rearm';
 /** Main sends the state to the main window on this channel at every change. */
-export const KILL_SWITCH_BROADCAST_CHANNEL = 'fluffyfiesta:kill-switch-state';
+export const KILL_SWITCH_BROADCAST_CHANNEL = 'improvedbroccoli:kill-switch-state';
 
 export interface KillSwitchHandlerDeps<E> {
   /** `ipcMain.handle`. */
@@ -27,7 +27,7 @@ export interface KillSwitchHandlerDeps<E> {
   log?: (line: string) => void;
 }
 
-/** Registers the three handlers behind `window.fluffyfiesta.killSwitch`. */
+/** Registers the three handlers behind `window.improvedbroccoli.killSwitch`. */
 export function registerKillSwitchHandlers<E>({ handle, isTrusted, killSwitch, extraState, log }: KillSwitchHandlerDeps<E>): void {
   /** Registers a handler; an untrusted sender or a kill switch not built answers `fallback`, and so does a throw (only the channel is logged). */
   /** One fixed line for a channel; a logger that throws must not change the answer. */

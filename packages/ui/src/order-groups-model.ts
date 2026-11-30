@@ -1,4 +1,4 @@
-import type { OrderGroupShardState, OrderGroupStatus, OrderGroupStatusApi } from '@fluffyfiesta/protocol';
+import type { OrderGroupShardState, OrderGroupStatus, OrderGroupStatusApi } from '@improvedbroccoli/protocol';
 import { followMain, type FocusSubscription, type MainFollower } from './follow-main';
 
 /** The chip's look: green for a live group, red for a tripped one, amber while it is checked, grey for none (display only: main holds the status). */
@@ -13,7 +13,7 @@ export interface OrderGroupChip {
   title: string;
 }
 
-/** The shards fluffyfiesta keeps an order group on, in the order the chips show them (Kenning's decisions 6, 18 and 39). */
+/** The shards improvedbroccoli keeps an order group on, in the order the chips show them (Kenning's decisions 6, 18 and 39). */
 export const ORDER_GROUP_SHARDS = [0, 2, 3] as const;
 
 const TONE: Record<OrderGroupShardState, OrderGroupTone> = { live: 'ok', tripped: 'bad', checking: 'wait', none: 'off' };

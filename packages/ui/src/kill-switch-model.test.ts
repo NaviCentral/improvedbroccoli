@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
+import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
 import { hotkeyNote, latchBand, pressText, rearmNote, rearmText, stateKey, usableKillSwitch } from './kill-switch-model';
 
 const st = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ latched: false, saving: false, triggerPending: false, rearming: false, ...over });
@@ -130,8 +130,8 @@ describe('rearmText', () => {
     ['not-saved', "The re-arm couldn't be saved: still latched."],
     ['not-asked', "The confirmation couldn't be shown: still latched."],
     ['reset-failed', "An order group couldn't be reset on Kalshi: still latched. Try again."],
-    ['orders-rest', 'An order fluffyfiesta placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.'],
-    ['rest-unchecked', "fluffyfiesta couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again."],
+    ['orders-rest', 'An order improvedbroccoli placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.'],
+    ['rest-unchecked', "improvedbroccoli couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again."],
     [null, "Main didn't accept the request."],
   ];
   it.each(cases)('says the fixed phrase for %s', (outcome, text) => {

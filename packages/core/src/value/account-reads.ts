@@ -38,7 +38,7 @@
  * **Logs** are fixed phrases with counts: never an event, a value or the error's text. A failing balance read is logged once,
  * when it becomes `failed`, not at each retry while it keeps failing; a failing positions read is logged each time.
  */
-import type { AccountReadState } from '@fluffyfiesta/protocol';
+import type { AccountReadState } from '@improvedbroccoli/protocol';
 import { holdsAny } from '../kalshi/parse';
 import type { ReadAuth } from '../kalshi/client';
 import { Priority } from '../kalshi/rate-limiter';

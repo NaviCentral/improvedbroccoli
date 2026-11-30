@@ -17,8 +17,8 @@ const DROPPED = 'ledger: an order update could not be recorded';
 const RETRY = 'ledger: order updates could not be recorded yet; trying again';
 const PILING = 'ledger: order updates are piling up; the newest are dropped';
 const UNREADABLE = 'an order could not be read';
-const MISSING = "ledger: an order update came for an order keyed like fluffyfiesta's that the store does not hold; it is looked up";
-const UNKNOWN_STATUS = 'ledger: an order update had a status fluffyfiesta does not know; nothing was recorded';
+const MISSING = "ledger: an order update came for an order keyed like improvedbroccoli's that the store does not hold; it is looked up";
+const UNKNOWN_STATUS = 'ledger: an order update had a status improvedbroccoli does not know; nothing was recorded';
 const UNREADABLE_UPDATE = 'ledger: an order update could not be read';
 const PERMANENT_MESSAGES = [
   'an order could not be read',
@@ -713,7 +713,7 @@ describe('writing in order', () => {
     expect(t.pending()).toBe(0);
   });
 
-  it('says nothing for not-committed on a key fluffyfiesta did not make (kalshi:, an upper-case UUID, any other)', async () => {
+  it('says nothing for not-committed on a key improvedbroccoli did not make (kalshi:, an upper-case UUID, any other)', async () => {
     ledger.answers = ['not-committed', 'not-committed', 'not-committed'];
     const t = make();
     t.record([
@@ -726,7 +726,7 @@ describe('writing in order', () => {
     expect(lines).toEqual([]);
   });
 
-  it('says its line for not-committed on a lower-case UUID key (it cannot happen: fluffyfiesta commits before it sends), and goes on', async () => {
+  it('says its line for not-committed on a lower-case UUID key (it cannot happen: improvedbroccoli commits before it sends), and goes on', async () => {
     ledger.answers = ['not-committed', 'added'];
     const t = make();
     t.record([step(1, { orderKey: CLIENT_UUID }), step(2)]);
@@ -2010,7 +2010,7 @@ describe('onDropped', () => {
     it.each([
       ['a step that names an order ID', {}],
       ['a step that names none', { orderId: undefined }],
-      ['a step keyed like fluffyfiesta', { orderKey: CLIENT_UUID }],
+      ['a step keyed like improvedbroccoli', { orderKey: CLIENT_UUID }],
     ] as const)('for not-committed, %s', async (_name, over) => {
       ledger.answers = ['not-committed'];
       const { t, onDropped } = withEvents({ onNotCommitted: vi.fn() });

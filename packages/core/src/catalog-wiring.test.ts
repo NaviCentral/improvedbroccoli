@@ -1,4 +1,4 @@
-import type { CoreToUi, SyncStatus } from '@fluffyfiesta/protocol';
+import type { CoreToUi, SyncStatus } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CandleService } from './candle-service';
 import {

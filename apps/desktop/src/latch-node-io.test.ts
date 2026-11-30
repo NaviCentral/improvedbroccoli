@@ -220,7 +220,7 @@ describe('the latch file operations: the rest', () => {
 
 describe('the latch file operations on the real disk', () => {
   it('writes, reads back, renames and removes files', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'fluffyfiesta-latch-io-'));
+    const dir = await mkdtemp(join(tmpdir(), 'improvedbroccoli-latch-io-'));
     try {
       const io = createNodeLatchFileIo();
       const a = join(dir, 'a.tmp');

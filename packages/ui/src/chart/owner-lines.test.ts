@@ -1,4 +1,4 @@
-import type { AccountOrder, AccountOtherOrder } from '@fluffyfiesta/protocol';
+import type { AccountOrder, AccountOtherOrder } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { ownerLines, type OwnerOrders } from './owner-lines';
 

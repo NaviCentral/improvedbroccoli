@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import { bookWatched, gap, lv, make, server, signer, sleep, until, useFeedServer } from './feed-test-support';
 

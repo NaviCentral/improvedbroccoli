@@ -1,6 +1,6 @@
 /**
  * The kill switch's sweep (GUARDED: the kill switch and the order gateway's neighbour; step 9d-ii, KaDesk's decision 45 points 5 and 6; docs/stopping.md,
- * "The kill switch and the latch", point 4 and "A rule for step 9"). While the latch is set the core cancels every resting order of fluffyfiesta's,
+ * "The kill switch and the latch", point 4 and "A rule for step 9"). While the latch is set the core cancels every resting order of improvedbroccoli's,
  * in rounds, until Kalshi's own list, caught up with the sweep's start, shows none of them.
  *
  * - **It runs while the latch is set.** `start()` begins it (its start time `startedAt` is `now()`) and runs a round at once; a start while one
@@ -8,7 +8,7 @@
  *   arms nothing), or at `stop()`. `halt()` is the latch cleared as the core hears it: it clears the armed timer, says the re-arm line once and
  *   lets a round under way finish without arming another; unlike `stop()` it doesn't end the sweep for good, and the next `start()` begins a
  *   fresh one (a new start time, the batch size from `batchSize()` again). `nudge()` runs the armed round now (the quit's retry).
- * - **A round** reads the store's open orders of fluffyfiesta's (source `fluffyfiesta`), then Kalshi's resting list (`SWEEP_PAGES` pages of 1000; the re-arm's
+ * - **A round** reads the store's open orders of improvedbroccoli's (source `improvedbroccoli`), then Kalshi's resting list (`SWEEP_PAGES` pages of 1000; the re-arm's
  *   check reads every subaccount). KaDesk's decision 57 point 1: the sweep is limited to the trading account, which `account()` gives at each round. An
  *   account of 1 to 63 is named as `subaccount` in the list read; account 0 (the primary, or a run whose main named none while a restricted
  *   key is held) and anything else, as when no account is set, read every subaccount, as before 12b, so the group and ID matching sees every
@@ -16,11 +16,11 @@
  *   (below) are only the rows whose `subaccount` is that account, so a stale row of another account can't keep the sweep from finishing (a batch
  *   entry names no subaccount: Kalshi refuses the whole batch when one names another). The targets are the listed orders whose client order ID is one of the store's keys or whose
  *   order ID is one of the store's; one whose `orderGroupId` is one of the order groups main holds (`groupIds()`; a throw counts as none); one
- *   whose client order ID is a lower-case UUID that the store holds as fluffyfiesta's (read with `ledger.getOrder`, ended rows included, so an order
- *   the store wrongly ended is still found; a read that fails makes the round not done); and the store's orders of fluffyfiesta's in the trading
+ *   whose client order ID is a lower-case UUID that the store holds as improvedbroccoli's (read with `ledger.getOrder`, ended rows included, so an order
+ *   the store wrongly ended is still found; a read that fails makes the round not done); and the store's orders of improvedbroccoli's in the trading
  *   account (any account when none is set) in state `accepted` or `cancel-asked` with an order ID that the list doesn't show (Kalshi's reads lag
- *   its writes). An order Kalshi lists that isn't fluffyfiesta's is never a target (KaDesk's decision 15 point 6). So the sweep and the re-arm's check
- *   (rest-check.ts) agree on what is fluffyfiesta's. A row `committed` or `unknown` in any account still holds `done` back: the order lookup settles it
+ *   its writes). An order Kalshi lists that isn't improvedbroccoli's is never a target (KaDesk's decision 15 point 6). So the sweep and the re-arm's check
+ *   (rest-check.ts) agree on what is improvedbroccoli's. A row `committed` or `unknown` in any account still holds `done` back: the order lookup settles it
  *   in its own account and a later round cancels it.
  * - **The cancels** go in batches of `batchSize()` entries, each with its market, at the `kill` priority; the latch is checked before every
  *   batch. A `canceled` entry writes the cancel's step; a `not-found` one is checked with `getOrder` (canceled or executed writes that step and
@@ -31,12 +31,12 @@
  *   refusal (a pause, a rate limit, a missing key), or a batch unknown or thrown, stays whole for the next round. The order client gives up after 3 attempts, so the rounds
  *   are the loop.
  * - **Done** only when the list was complete; Kalshi's `user_data_timestamp` (read before the list) is at or after the start plus the clock
- *   offset plus `SWEEP_CAUGHT_UP_MARGIN_MS` (an offset not measured, or a read that fails, isn't caught up); the list shows none of fluffyfiesta's
- *   orders; every target of the round was cancelled or proved gone; and the store holds none of fluffyfiesta's in state `committed` or `unknown`
+ *   offset plus `SWEEP_CAUGHT_UP_MARGIN_MS` (an offset not measured, or a read that fails, isn't caught up); the list shows none of improvedbroccoli's
+ *   orders; every target of the round was cancelled or proved gone; and the store holds none of improvedbroccoli's in state `committed` or `unknown`
  *   (one may still land: the lookup settles it and a later round cancels it). Otherwise the next round is armed: 1 s, doubling to 30 s.
  * - **The quit** (KaDesk's decision 45 point 6) calls `nudge()`, then waits on `current()` for up to `QUIT_WAIT_MS` before the gateway and the write queue stop.
- * - **Lines** are fixed phrases with counts only, never a key, an ID, a ticker or Kalshi's text. The lines are: `nothing of fluffyfiesta's rests` (done),
- *   `the latch was cleared, so the sweep stopped`, `the next round could not be armed, so the sweep stopped`, the round line (`N of fluffyfiesta's orders
+ * - **Lines** are fixed phrases with counts only, never a key, an ID, a ticker or Kalshi's text. The lines are: `nothing of improvedbroccoli's rests` (done),
+ *   `the latch was cleared, so the sweep stopped`, `the next round could not be armed, so the sweep stopped`, the round line (`N of improvedbroccoli's orders
  *   cancelled, M still to cancel or check[ (K not found on Kalshi)]; again in S s`, with K the count of targets both the cancel and Get Order
  *   found absent) and, for a round with no targets that isn't done only because Kalshi's portfolio hadn't caught up or the resting list wasn't
  *   read whole (none of the store's orders unsettled), the waiting line (`nothing left to cancel; waiting for Kalshi's lists to catch up; again in
@@ -58,7 +58,7 @@ export const QUIT_WAIT_MS = 2_000;
 
 const PAGE_LIMIT = 1000;
 const PREFIX = 'kill switch: sweep: ';
-const DONE = `${PREFIX}nothing of fluffyfiesta's rests`;
+const DONE = `${PREFIX}nothing of improvedbroccoli's rests`;
 const REARMED = `${PREFIX}the latch was cleared, so the sweep stopped`;
 const NOT_ARMED = `${PREFIX}the next round could not be armed, so the sweep stopped`;
 
@@ -93,7 +93,7 @@ export interface SweepOptions {
 }
 
 export interface Sweep {
-  /** The latch was set (or fluffyfiesta started latched): sweep now, unless a sweep is under way. Never throws. */
+  /** The latch was set (or improvedbroccoli started latched): sweep now, unless a sweep is under way. Never throws. */
   start(): void;
   /** Whether a sweep is under way (a round running or the next one armed). */
   sweeping(): boolean;
@@ -212,7 +212,7 @@ export function createSweep(o: SweepOptions): Sweep {
     /** Stopped for good, or halted (and maybe started again) meanwhile: nothing more is done. */
     const cut = (): boolean => stopped || epoch !== myEpoch;
 
-    // fluffyfiesta's own orders from the store.
+    // improvedbroccoli's own orders from the store.
     let open: CommittedOrder[];
     try {
       open = await o.ledger.openOrders();
@@ -221,7 +221,7 @@ export function createSweep(o: SweepOptions): Sweep {
     }
     if (cut()) return { kind: 'cut' };
     if (!Array.isArray(open)) return { kind: 'failed' };
-    const mine = open.filter((held) => held.source === 'fluffyfiesta');
+    const mine = open.filter((held) => held.source === 'improvedbroccoli');
     const byKey = new Map<string, CommittedOrder>();
     const byId = new Map<string, CommittedOrder>();
     for (const held of mine) {
@@ -268,8 +268,8 @@ export function createSweep(o: SweepOptions): Sweep {
     // Kalshi's resting list, every page.
     let complete = true;
     const listed = new Map<string, { order: KalshiOrder; key?: string }>();
-    /** Whether the store holds a client order ID as fluffyfiesta's (ended rows included), once each. */
-    const keptAsFluffyfiestas = new Map<string, boolean>();
+    /** Whether the store holds a client order ID as improvedbroccoli's (ended rows included), once each. */
+    const keptAsImprovedbroccolis = new Map<string, boolean>();
     const seen = new Set<string>();
     let cursor: string | undefined;
     for (let page = 0; ; page++) {
@@ -302,18 +302,18 @@ export function createSweep(o: SweepOptions): Sweep {
         } else if (typeof order.orderGroupId === 'string' && groups.has(order.orderGroupId)) {
           listed.set(order.orderId, { order });
         } else if (typeof order.clientOrderId === 'string' && LOWER_UUID.test(order.clientOrderId)) {
-          // Not matched yet: the store may hold the key as fluffyfiesta's though it ended the row (or the open read missed it).
-          let kept = keptAsFluffyfiestas.get(order.clientOrderId);
+          // Not matched yet: the store may hold the key as improvedbroccoli's though it ended the row (or the open read missed it).
+          let kept = keptAsImprovedbroccolis.get(order.clientOrderId);
           if (kept === undefined) {
             try {
               const row = await o.ledger.getOrder(order.clientOrderId);
-              kept = row !== undefined && row !== null && row.source === 'fluffyfiesta';
+              kept = row !== undefined && row !== null && row.source === 'improvedbroccoli';
             } catch {
               kept = false;
               complete = false; // a read that failed proves nothing: the round is not done
             }
             if (cut()) return { kind: 'cut' };
-            keptAsFluffyfiestas.set(order.clientOrderId, kept);
+            keptAsImprovedbroccolis.set(order.clientOrderId, kept);
           }
           // The row is ended, so no step is written for it: the cancel is what counts.
           if (kept) listed.set(order.orderId, { order });
@@ -478,7 +478,7 @@ export function createSweep(o: SweepOptions): Sweep {
           log(`${PREFIX}nothing left to cancel; waiting for Kalshi's lists to catch up; again in ${ms / 1000} s`);
         } else {
           const notFound = absent > 0 ? ` (${absent} not found on Kalshi)` : '';
-          log(`${PREFIX}${cancelled} of fluffyfiesta's orders cancelled, ${pending} still to cancel or check${notFound}; again in ${ms / 1000} s`);
+          log(`${PREFIX}${cancelled} of improvedbroccoli's orders cancelled, ${pending} still to cancel or check${notFound}; again in ${ms / 1000} s`);
         }
       }
       if (stopped) return;

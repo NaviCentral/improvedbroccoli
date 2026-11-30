@@ -1,4 +1,4 @@
-import type { PerpBar, PerpBarOhlc } from '@fluffyfiesta/protocol';
+import type { PerpBar, PerpBarOhlc } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { askedHistory, startHistory } from '../chart/chart-history';
 import { quoteLine } from '../chart/quote-lines';

@@ -52,7 +52,7 @@
  *  6. the netting setting (step 9c-i): the trading account's entries, read alongside the status (a read that fails counts as on), judged for
  *     the market's shard (its entries and those with no shard; none counts as on). While it is on, no order goes in an event the account
  *     holds no position in yet (`netting-new-event`), judged after the reads of 10 and their freshness;
- *  7. the clock (step 9c-i, KaDesk's decision 40 point 2): fluffyfiesta's offset from Kalshi's clock, measured from Kalshi's answers (kalshi/clock-offset.ts):
+ *  7. the clock (step 9c-i, KaDesk's decision 40 point 2): improvedbroccoli's offset from Kalshi's clock, measured from Kalshi's answers (kalshi/clock-offset.ts):
  *     not measured yet (`clock-unknown`) or more than 5 s (`clock-off`) refuses. Kalshi's portfolio more than 30 s behind Kalshi's clock
  *     refuses too (`portfolio-stale`, KaDesk's decision 38 point 2), judged after the reads (10);
  *  8. the live-feed guard (step 9c-ii completes it, KaDesk's decision 41 point 1): the private feed is live (`private-feed-down`) and has heard from
@@ -68,7 +68,7 @@
  *        when the far side's orders and it together pass the position), and none of those three caps (KaDesk's decision 12 point 2):
  *        Kalshi's `user_data_timestamp` first, then the event's positions, the account's resting orders and then the event's (in that
  *        order, so an order the account's list shows counts toward the position caps too), all for the trading account, signed with the
- *        read key, and the store's open orders (fluffyfiesta's own in that account). fluffyfiesta's own orders the store holds open that
+ *        read key, and the store's open orders (improvedbroccoli's own in that account). improvedbroccoli's own orders the store holds open that
  *        neither of Kalshi's lists shows are in flight, and count at their largest size. A read that fails, times out or can't be used
  *        refuses the order (`positions-unreadable`, `orders-unreadable`). So does a portfolio Kalshi hasn't brought up to date with the
  *        latest fill the private feed delivered (`positions-behind`: `user_data_timestamp` must be at least 1 s past that fill, since a
@@ -118,7 +118,7 @@
  * the day's orders and the latest fill are looked at again, since the reads took time.
  *
  * **A commit that fails** may still have landed (the store's call timed out while its worker wrote). The order is then looked up once by its key
- * (5 s): one the store holds is ended `refused`, code `not-sent` (fluffyfiesta never sent it, so KaDesk's decision 27 allows it); one the lookup can't settle is
+ * (5 s): one the store holds is ended `refused`, code `not-sent` (improvedbroccoli never sent it, so KaDesk's decision 27 allows it); one the lookup can't settle is
  * left to the order lookup (order-lookup.ts, step 9d-i), which ends it `not-sent` once the store can be read. Either way nothing is sent, the
  * key is kept as abandoned, and the intent is refused `store-failed`.
  *
@@ -132,7 +132,7 @@
  *
  * **The lookup and the resend** (step 9d-i, KaDesk's decision 45 points 2 to 4). Each time an order's outcome turns unknown (a `send` that returns
  * `unknown`, a throw after a commit, a failed commit the store can't be read about) the order lookup (order-lookup.ts) is asked to look it up on
- * Kalshi, and `lookUpOpen` has it take up every open order of fluffyfiesta's at start. Its verdicts come back through three handlers: found on
+ * Kalshi, and `lookUpOpen` has it take up every open order of improvedbroccoli's at start. Its verdicts come back through three handlers: found on
  * Kalshi (its steps are written; a resting one is also kept for `cancel`), committed by this run and never sent (ended `refused`, `not-sent`),
  * and not on Kalshi. An order not on Kalshi is resent once when its send began this run, its outcome is `unknown` and it is within
  * `RESEND_WITHIN_MS` of its commit, by the same checks as a new order (one body, `checkAndCommit`) with four differences: the stored order is
@@ -150,15 +150,15 @@
  * refused a create for with `order_already_exists` is never ended as not found: an open order holds its ID, so the handler throws and the lookup
  * looks again once Kalshi has caught up.
  *
- * **Cancel** (`cancel`): one of fluffyfiesta's own orders, by its key, once Kalshi has given it an order ID. It is never refused by the checks above
+ * **Cancel** (`cancel`): one of improvedbroccoli's own orders, by its key, once Kalshi has given it an order ID. It is never refused by the checks above
  * (cancels always go through), only once the gateway has stopped. The order ID and the market come from the store, or, when the store has no
  * order ID for it yet (its `accepted` step still on its way) or can't be read, from what this run's sends were answered; an order the store holds
  * as ended is not cancelled. `cancel-asked` is written first, then `canceled` only when Kalshi confirms (order-steps.ts).
  *
- * **A move** (`amend`; decision 26 point 2, decision 29 point 1; plan step 5): one of fluffyfiesta's own resting orders moved by Kalshi's amend, to a new
+ * **A move** (`amend`; decision 26 point 2, decision 29 point 1; plan step 5): one of improvedbroccoli's own resting orders moved by Kalshi's amend, to a new
  * price or a smaller count, never more, keeping its key and order ID. Its intent carries the new YES price and no side (decision 30; one with a
  * `side` is malformed). Its check 0 is the order itself, from the store, in the turn: one of
- * fluffyfiesta's (`placed-elsewhere`: an order placed on Kalshi's site can't be moved), accepted and resting, not an immediate close or a take
+ * improvedbroccoli's (`placed-elsewhere`: an order placed on Kalshi's site can't be moved), accepted and resting, not an immediate close or a take
  * (`not-resting`), with an order ID (`not-accepted`) and no move of it in flight or unknown (`amend-pending`). Then it runs the checks of a new
  * resting order (`checkAndCommit`'s move), in the order's own account, with the market's order group saved and untripped, the caps lifted or not as for
  * any order, and a Close's put-back judged closing-only again in the run that placed it. Its differences: at 9 the order is read fresh from Kalshi
@@ -180,7 +180,7 @@
  * Lines are fixed phrases: a check's reason, an outcome, Kalshi's error code; never a ticker, a price, an ID or a key. Never throws.
  */
 import { randomUUID } from 'node:crypto';
-import type { Environment } from '@fluffyfiesta/protocol';
+import type { Environment } from '@improvedbroccoli/protocol';
 import type { GatewayFunding } from '../funding/funding';
 import type { ExchangeStatus } from '../kalshi/client';
 import type { AmendOutcome, AmendRequest, CreateOutcome, CutoffRead, OrderAmender, OrderClient, OrderRead, OrdersRead, CancelOutcome, KalshiOrder } from '../kalshi/orders';
@@ -202,7 +202,7 @@ import { ordersAllowedIn } from './production';
 
 /**
  * An exchange index Kalshi's answers may name: a whole number from 0 to 1000. A group takes only orders on markets of its own exchange index (an order
- * naming a group of another index is refused `order_group_not_found`), so fluffyfiesta keeps one group per index (Kenning's decision 39) and a resting order
+ * naming a group of another index is refused `order_group_not_found`), so improvedbroccoli keeps one group per index (Kenning's decision 39) and a resting order
  * carries the group of its market's index.
  */
 const validExchangeIndex = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 1000;
@@ -318,7 +318,7 @@ export type GatewayRefusal =
   | 'not-resting';
 
 /**
- * A move of one of fluffyfiesta's own resting orders by Kalshi's amend (decision 26 point 2, decision 29 point 1; plan step 5): a new price, or a
+ * A move of one of improvedbroccoli's own resting orders by Kalshi's amend (decision 26 point 2, decision 29 point 1; plan step 5): a new price, or a
  * smaller count, never more. The order's market and book side are the stored order's, never the intent's.
  */
 export interface AmendIntent {
@@ -366,7 +366,7 @@ export type CancelResult =
   | { kind: 'canceled' }
   /** Kalshi did not confirm it (not found, refused, unknown): nothing ended; the order is looked up (reconciliation). */
   | { kind: 'not-confirmed' }
-  /** The cancel was not sent: no such order of fluffyfiesta's, no Kalshi order ID yet, an order already ended, or the store could not be read. */
+  /** The cancel was not sent: no such order of improvedbroccoli's, no Kalshi order ID yet, an order already ended, or the store could not be read. */
   | { kind: 'not-sent'; reason: 'no-such-order' | 'not-accepted' | 'ended' | 'store-failed' | 'stopped' };
 
 /** What the gateway uses of the ledger service. */
@@ -376,7 +376,7 @@ export interface GatewayLedger {
   dayCost(localDate: string, subaccount: number): Promise<number>;
   latestLocalDate(): Promise<string | undefined>;
   getOrder(orderKey: string): Promise<CommittedOrder | undefined>;
-  /** The orders not yet done, fluffyfiesta's and those added from elsewhere (order-events.ts `openOrders`). */
+  /** The orders not yet done, improvedbroccoli's and those added from elsewhere (order-events.ts `openOrders`). */
   openOrders(): Promise<CommittedOrder[]>;
   /**
    * A move's amended row (decision 29 point 1), written straight to the store and awaited before the amend is sent, so the next order's day's cost
@@ -429,7 +429,7 @@ export interface GatewayOptions {
   productionOrdersOn?: () => boolean;
   /**
    * Whether the core's trading key may place orders (`keys.ordersAllowed()`): false when main handed the key for cancels only (its saved access isn't what
-   * fluffyfiesta set up). Read fresh at each order, and again in the last look before the commit. Absent: no check. Given, anything but exactly `true`, or a throw,
+   * improvedbroccoli set up). Read fresh at each order, and again in the last look before the commit. Absent: no check. Given, anything but exactly `true`, or a throw,
    * refuses every new order (an immediate close included) as `cancels-only`, with nothing committed. A cancel never asks it.
    */
   ordersAllowed?: () => boolean;
@@ -483,7 +483,7 @@ export interface GatewayOptions {
   exchangeStatus: () => Promise<ExchangeStatus>;
   /** The trading account's netting entries (`exchangeIndex` null when Kalshi gives none), read fresh with the read key; rejects when it can't be read. */
   netting: (subaccount: number) => Promise<{ exchangeIndex: number | null; enabled: boolean }[]>;
-  /** fluffyfiesta's offset from Kalshi's clock (kalshi/clock-offset.ts): each undefined before it is measured. */
+  /** improvedbroccoli's offset from Kalshi's clock (kalshi/clock-offset.ts): each undefined before it is measured. */
   clock: { offsetMs(): number | undefined; kalshiNow(): number | undefined };
   /**
    * How far Kalshi's portfolio must have been brought up to date, Unix milliseconds: the time of the latest fill (or order update with a fill) the
@@ -523,7 +523,7 @@ export interface Gateway {
   cancel(orderKey: string): Promise<CancelResult>;
   /** A move of a resting order by Kalshi's amend (decision 29 point 1; the head comment's "A move"). Never rejects. */
   amend(intent: unknown): Promise<AmendResult>;
-  /** Takes up every open order of fluffyfiesta's the store holds and looks them up (the order lookup's scan). Never throws or rejects. */
+  /** Takes up every open order of improvedbroccoli's the store holds and looks them up (the order lookup's scan). Never throws or rejects. */
   lookUpOpen(): Promise<void>;
   /** Asks for one order's lookup now-ish (2 s on). Never throws. */
   lookUp(orderKey: string): void;
@@ -765,7 +765,7 @@ export function createGateway(o: GatewayOptions): Gateway {
       () => undefined,
     );
 
-  /** fluffyfiesta's offset from Kalshi's clock, and Kalshi's time now: undefined when not measured, not a finite number, or the read throws. */
+  /** improvedbroccoli's offset from Kalshi's clock, and Kalshi's time now: undefined when not measured, not a finite number, or the read throws. */
   const clockOffset = (): number | undefined => {
     try {
       const v = o.clock.offsetMs();
@@ -1065,7 +1065,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     const eventHeld = positionsRead.markets.length > 0 || (Array.isArray(positionsRead.events) && positionsRead.events.length > 0);
     if (nettingOn && !eventHeld) return { refused: 'netting-new-event' };
 
-    // fluffyfiesta's own open orders that neither of Kalshi's lists shows are in flight (sent and not listed yet, or ended and not heard yet). A
+    // improvedbroccoli's own open orders that neither of Kalshi's lists shows are in flight (sent and not listed yet, or ended and not heard yet). A
     // resend and a move leave their own stored order out (`exclude`): the order's count goes in as the new order's, so it counts once.
     const listedIds = new Set<string>();
     const listedKeys = new Set<string>();
@@ -1075,7 +1075,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     }
     const inFlight = open.filter(
       (c) =>
-        c.source === 'fluffyfiesta' &&
+        c.source === 'improvedbroccoli' &&
         c.subaccount === account &&
         c.orderKey !== exclude &&
         !listedKeys.has(c.orderKey) &&
@@ -1083,7 +1083,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     );
     const eventOrders: CountedOrder[] = [
       ...eventList.map((k) => ({ ticker: k.ticker, bookSide: k.bookSide, count: k.remainingCount })),
-      // fluffyfiesta's own in-flight immediate closes are marked (KaDesk's decision 46 point 2): Kalshi never lists an immediate-or-cancel order (it never
+      // improvedbroccoli's own in-flight immediate closes are marked (KaDesk's decision 46 point 2): Kalshi never lists an immediate-or-cancel order (it never
       // rests), so a close sent a moment ago shows only here, and `judgeClose` lets a close pass beside other closes (all `reduce_only`) but
       // counts them against a resting far-side order. Kalshi's listed orders are resting ones, so they are never marked.
       ...inFlight
@@ -1197,7 +1197,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     if (status.exchangeActive !== true) return { refused: 'exchange-paused' };
     if (status.tradingActive !== true) return { refused: 'trading-paused' };
     // 6. The netting setting: read alongside the status, judged for the market's shard and the event once the reads of 10 are trusted.
-    // 7. The clock: fluffyfiesta's offset from Kalshi's clock, measured from Kalshi's answers.
+    // 7. The clock: improvedbroccoli's offset from Kalshi's clock, measured from Kalshi's answers.
     const offset = clockOffset();
     if (offset === undefined) return { refused: 'clock-unknown' };
     if (Math.abs(offset) > CLOCK_LIMIT_MS) return { refused: 'clock-off' };
@@ -1537,7 +1537,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     try {
       committed = await o.ledger.commitOrder({
         orderKey,
-        source: 'fluffyfiesta',
+        source: 'improvedbroccoli',
         subaccount: account,
         ticker,
         eventTicker,
@@ -1842,7 +1842,7 @@ export function createGateway(o: GatewayOptions): Gateway {
       storeRead = false;
     }
     if (storeRead && held !== undefined) {
-      if (held.source !== 'fluffyfiesta') return notSent('no-such-order');
+      if (held.source !== 'improvedbroccoli') return notSent('no-such-order');
       if (typeof held.ticker === 'string') known.ticker = held.ticker;
       if (held.state === 'refused' || held.state === 'canceled' || held.state === 'executed') return notSent('ended');
     }
@@ -1872,7 +1872,7 @@ export function createGateway(o: GatewayOptions): Gateway {
   };
 
   /**
-   * A move's check 0, in the turn (decision 29 point 1): the order itself, from the store. It must be one of fluffyfiesta's own (`placed-elsewhere`
+   * A move's check 0, in the turn (decision 29 point 1): the order itself, from the store. It must be one of improvedbroccoli's own (`placed-elsewhere`
    * otherwise), resting and accepted, not an immediate close or a take (`not-resting`), with a Kalshi order ID (`not-accepted`), and with no move
    * of it in flight or unknown (`amend-pending`). Then the checks of a new resting order, as `checkAndCommit`'s move.
    */
@@ -1885,7 +1885,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     }
     if (held === TIMED_OUT) return { refused: 'store-failed' };
     if (typeof held !== 'object' || held === null || held.orderKey !== intent.orderKey) return { refused: 'no-such-order' };
-    if (held.source !== 'fluffyfiesta') return { refused: 'placed-elsewhere' };
+    if (held.source !== 'improvedbroccoli') return { refused: 'placed-elsewhere' };
     if (typeof held.ticker === 'string') known.ticker = held.ticker;
     if (held.immediateClose !== false || takeKeys.has(held.orderKey) || held.state !== 'accepted') return { refused: 'not-resting' };
     if (held.bookSide !== 'bid' && held.bookSide !== 'ask') return { refused: 'store-failed' };
@@ -2165,7 +2165,7 @@ export function createGateway(o: GatewayOptions): Gateway {
       const result = await cancel(key, known).catch((): CancelResult => ({ kind: 'not-confirmed' }));
       audit(() => ({
         kind: 'cancel',
-        // Only fluffyfiesta's own form of key (a lower-case UUID): the ledger refuses a row with any other, and a `kalshi:<orderId>` key is an ID the log must not hold.
+        // Only improvedbroccoli's own form of key (a lower-case UUID): the ledger refuses a row with any other, and a `kalshi:<orderId>` key is an ID the log must not hold.
         ...(typeof key === 'string' && LOWER_UUID.test(key) ? { orderKey: key } : {}),
         ...(known.ticker === undefined ? {} : { ticker: known.ticker }),
         outcome: result.kind === 'not-sent' ? 'refused' : result.kind,

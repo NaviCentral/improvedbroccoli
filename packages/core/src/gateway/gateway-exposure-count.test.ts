@@ -54,13 +54,13 @@ function rest(orderId: string, ticker: string, bookSide: 'bid' | 'ask', remainin
 }
 
 let heldCounter = 0;
-/** An order the store holds open (accepted), fluffyfiesta's, in the primary account, by default. */
+/** An order the store holds open (accepted), improvedbroccoli's, in the primary account, by default. */
 function held(extra: Partial<CommittedOrder> = {}): CommittedOrder {
   heldCounter += 1;
   const ticker = extra.ticker ?? 'KXTEST-1';
   return {
     orderKey: `held-${String(heldCounter)}`,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker,
     eventTicker: eventOf(ticker),
@@ -309,8 +309,8 @@ describe('the gateway: a resting order counts its remaining count', () => {
   });
 });
 
-describe('the gateway: fluffyfiesta\'s orders in flight, from the store', () => {
-  it('counts a fluffyfiesta order the store holds open that neither of Kalshi\'s lists shows, at its largest count (market-cap)', async () => {
+describe('the gateway: improvedbroccoli\'s orders in flight, from the store', () => {
+  it('counts a improvedbroccoli order the store holds open that neither of Kalshi\'s lists shows, at its largest count (market-cap)', async () => {
     const w = newWorld({ positions: { 'KXTEST-1': 100 }, store: [held({ count: 100, largestCount: 200 })] });
     await expectRefusedAtExposure(setup(w), BID, 'market-cap');
   });

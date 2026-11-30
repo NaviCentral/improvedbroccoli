@@ -1,4 +1,4 @@
-import { CAPS_LIFT_MS, type CapsLiftState } from '@fluffyfiesta/protocol';
+import { CAPS_LIFT_MS, type CapsLiftState } from '@improvedbroccoli/protocol';
 
 /**
  * Main's one lift of the caps, in memory only (KaDesk's decision 59 points 5 to 7; docs/stopping.md): what the core, the page and the tray are told comes from here.
@@ -7,7 +7,7 @@ import { CAPS_LIFT_MS, type CapsLiftState } from '@fluffyfiesta/protocol';
  *    state looks at the clock too, and main reads it when the machine wakes, so a sleeping machine or a timer that fired early or late changes nothing),
  *  - at the kill switch's latch (`onLatched()`, which main calls for every latch, a press or a trip),
  *  - at the owner's restore, a click on the CAPS LIFTED chip in the status line (`restore('owner')`), and
- *  - when fluffyfiesta quits (main restores ('quit') as the shutdown begins, so the core is told before it is shut down; nothing is saved; the core's own check of the
+ *  - when improvedbroccoli quits (main restores ('quit') as the shutdown begins, so the core is told before it is shut down; nothing is saved; the core's own check of the
  *    time and main's exit end it too).
  * A lift is refused while latched or once the holder is stopped (at exit; from the quit's start, main's own `quitBegun()` check refuses one). Restoring is the safe direction: it applies at once in memory and never waits on a listener.
  *

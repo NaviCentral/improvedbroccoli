@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoreState, FeedState } from '@fluffyfiesta/protocol';
+import type { CoreState, FeedState } from '@improvedbroccoli/protocol';
 import { feedMarker, isFeedState } from './feed-marker';
 
 const detail = 'whatever the core said';

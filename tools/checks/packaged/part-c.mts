@@ -1,11 +1,11 @@
 // The packaged set, part C: the rehearsal of turning production orders on (KaDesk's decisions 50 and 51; the start, decision 15 cut 6). It runs only against a separate
 // packaged build (built from a worktree). It never runs the main repo's own build: that build is part A's.
 // It always runs in the simulated Kalshi and a throwaway profile under the temporary folder (port 9423). Nothing can reach Kalshi: a simulated
-// run refuses every order and never contacts Kalshi. Usage (through run.mts, which needs --exe <the rehearsal build's fluffyfiesta.exe>):
+// run refuses every order and never contacts Kalshi. Usage (through run.mts, which needs --exe <the rehearsal build's improvedbroccoli.exe>):
 // node tools/checks/packaged/run.mts c --exe <path>
 //
 // It needs a quiet machine: it moves the real mouse. Every click is guarded by the PowerShell helpers (the window under the pointer must
-// belong to fluffyfiesta). Sections: 1 preconditions, 2 start in simulated production, 3 the chip says off and offers the turn-on, 4 a turn-on
+// belong to improvedbroccoli). Sections: 1 preconditions, 2 start in simulated production, 3 the chip says off and offers the turn-on, 4 a turn-on
 // answered Cancel, 5 a turn-on answered yes, 6 the saved setting is honoured across restarts (decision 15, cut 6: a saved on starts on, a turn-off
 // from the chip saves off, and a saved off starts off; a fresh profile, with no file, starts off in section 2), 7 turn on, then turn off from the chip,
 // 8 quit. A step that fails does not stop the later ones where that is safe.
@@ -19,7 +19,7 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { assertNothingRunning, connectPage, fluffyfiestaProcs, killAll, launch, makeCheck, partBudgetMs, paths, ps, realClick, run, sleep, until, waitFor } from './lib.mts';
+import { assertNothingRunning, connectPage, improvedbroccoliProcs, killAll, launch, makeCheck, partBudgetMs, paths, ps, realClick, run, sleep, until, waitFor } from './lib.mts';
 import type { App, Page } from './lib.mts';
 
 const PORT = 9423;
@@ -39,7 +39,7 @@ const c = makeCheck('part c');
 let profile = '';
 let app: App | undefined;
 let page: Page | undefined;
-/** True once this part has started a fluffyfiesta.exe of its own: only then may its cleanup end fluffyfiesta processes (never the owner's). */
+/** True once this part has started a improvedbroccoli.exe of its own: only then may its cleanup end improvedbroccoli processes (never the owner's). */
 let mayKill = false;
 /** Set when the chip is not offering the turn-on or the preconditions failed: nothing more is tried. */
 let halted = false;
@@ -110,7 +110,7 @@ const CHIP_OFF = byLabelStart(CHIP_OFF_LABEL);
 const CHIP_ON = byLabelStart(CHIP_ON_LABEL);
 
 /**
- * Starts the part's own fluffyfiesta. The part's own check that nothing runs comes first and ends nothing: if a fluffyfiesta (the owner's, say) runs,
+ * Starts the part's own improvedbroccoli. The part's own check that nothing runs comes first and ends nothing: if a improvedbroccoli (the owner's, say) runs,
  * `mayKill` stays false and the cleanup leaves it alone. Once that check passed, `mayKill` is set just before `launch`, so a Ctrl+C during
  * the launch still ends what it started (launch refuses at once when anything runs, and ends what it spawned if the start fails).
  */
@@ -164,9 +164,9 @@ const realNorm = (x: string): string => {
 };
 
 async function preconditionsSection(): Promise<void> {
-  const exe = process.env.FLUFFYFIESTA_EXE;
+  const exe = process.env.IMPROVEDBROCCOLI_EXE;
   if (!exe) {
-    c.check('FLUFFYFIESTA_EXE names the rehearsal build', false, 'it is not set: run this part through run.mts with --exe <the rehearsal build\'s fluffyfiesta.exe>');
+    c.check('IMPROVEDBROCCOLI_EXE names the rehearsal build', false, 'it is not set: run this part through run.mts with --exe <the rehearsal build\'s improvedbroccoli.exe>');
     halted = true;
     return;
   }
@@ -181,36 +181,36 @@ async function preconditionsSection(): Promise<void> {
   } catch {
     // missing
   }
-  if (!isFile || basename(exe).toLowerCase() !== 'fluffyfiesta.exe') {
-    c.check('the rehearsal build is a file named fluffyfiesta.exe', false, exe);
+  if (!isFile || basename(exe).toLowerCase() !== 'improvedbroccoli.exe') {
+    c.check('the rehearsal build is a file named improvedbroccoli.exe', false, exe);
     halted = true;
     return;
   }
-  const own = resolve(paths.ROOT, 'apps/desktop/out/fluffyfiesta-win32-x64/fluffyfiesta.exe');
+  const own = resolve(paths.ROOT, 'apps/desktop/out/improvedbroccoli-win32-x64/improvedbroccoli.exe');
   if (realNorm(exe) === realNorm(own)) {
     c.check('the build is not the main repo\'s own build', false, 'this part runs only against a rehearsal build, built in a worktree: never the main repo\'s build, which is run in the owner\'s profile');
     halted = true;
     return;
   }
-  c.check('FLUFFYFIESTA_EXE is a rehearsal build, not the main repo\'s own', true, exe);
+  c.check('IMPROVEDBROCCOLI_EXE is a rehearsal build, not the main repo\'s own', true, exe);
   try {
     await assertNothingRunning();
   } catch (e) {
-    c.check('no fluffyfiesta is running before the part starts', false, `${msg(e)}; close it and run again (nothing was touched)`);
+    c.check('no improvedbroccoli is running before the part starts', false, `${msg(e)}; close it and run again (nothing was touched)`);
     halted = true;
     return;
   }
-  c.check('no fluffyfiesta is running before the part starts', true);
+  c.check('no improvedbroccoli is running before the part starts', true);
 }
 
 // ---- 2. Start in simulated production ---------------------------------------------------------------------------------------------
 async function startSection(): Promise<void> {
-  profile = mkdtempSync(join(tmpdir(), 'fluffyfiesta-packaged-c-'));
-  // launchOwn() refuses (and ends nothing) when a fluffyfiesta runs, and sets mayKill just before launch(), so a Ctrl+C during the first launch
+  profile = mkdtempSync(join(tmpdir(), 'improvedbroccoli-packaged-c-'));
+  // launchOwn() refuses (and ends nothing) when a improvedbroccoli runs, and sets mayKill just before launch(), so a Ctrl+C during the first launch
   // still ends what it started.
   const a = await launchOwn();
   app = a;
-  c.check('fluffyfiesta.exe started and main says "core ready"', true);
+  c.check('improvedbroccoli.exe started and main says "core ready"', true);
   await startChecks(a, 'none');
 }
 
@@ -241,10 +241,10 @@ async function startChecks(a: App, saved: SavedAtStart): Promise<void> {
   page?.close();
   const p = await connectPage(PORT, 30000);
   page = p;
-  c.check('the page (fluffyfiesta://app/) is there', true);
+  c.check('the page (improvedbroccoli://app/) is there', true);
   // capability-label.ts: "SIMULATED KALSHI".
   // The status line (App.tsx, Kenning's decision 50): no environment marker (production is the only one), the live feed's chip first.
-  await ok('the page shows the status line, the live feed first, and no environment marker', () => waitFor(p, `document.querySelector('[data-fluffyfiesta-status] > [role="status"]')?.getAttribute('aria-label')?.startsWith('Live feed: ') === true && !document.querySelector('[aria-label^="Environment:"]')`, 15000, 'the status line'));
+  await ok('the page shows the status line, the live feed first, and no environment marker', () => waitFor(p, `document.querySelector('[data-improvedbroccoli-status] > [role="status"]')?.getAttribute('aria-label')?.startsWith('Live feed: ') === true && !document.querySelector('[aria-label^="Environment:"]')`, 15000, 'the status line'));
   await ok('the page shows the SIMULATED KALSHI band', () => waitFor(p, `${byLabel('SIMULATED KALSHI')}?.textContent === 'SIMULATED KALSHI'`, 15000, 'the SIMULATED KALSHI band'));
   if (on) {
     await ok('the page shows the production orders marker ON (PRODUCTION ORDERS ON (SIMULATED))', () => waitMarker(p, MARKER_ON, 15000, 'the production orders marker ON (SIMULATED)'));
@@ -310,12 +310,12 @@ async function verifyOn(a: App, p: Page, from: number, label: string): Promise<v
 }
 
 // ---- 6. The saved setting is honoured across restarts (decision 15, cut 6) --------------------------------------------------------
-/** Posts a close to the window of the process and waits (up to `ms`) until no fluffyfiesta.exe of this build is left. */
+/** Posts a close to the window of the process and waits (up to `ms`) until no improvedbroccoli.exe of this build is left. */
 async function closeAndWait(pid: number, label: string, ms: number): Promise<boolean> {
   const r = await ps<{ result: string }>('winmsg.ps1', { ProcId: pid, Action: 'close' });
-  if (!c.check(`${label}: a close message was posted to fluffyfiesta's window`, r.result === 'posted', `result: ${r.result}`)) return false;
-  // Closing the main window quits fluffyfiesta (docs/desktop.md "Windows and pages").
-  return ok(`${label}: no fluffyfiesta.exe is left within ${ms / 1000} s of closing the window`, () => until(async () => (await fluffyfiestaProcs()).length === 0, ms, 'every fluffyfiesta.exe to end', 250));
+  if (!c.check(`${label}: a close message was posted to improvedbroccoli's window`, r.result === 'posted', `result: ${r.result}`)) return false;
+  // Closing the main window quits improvedbroccoli (docs/desktop.md "Windows and pages").
+  return ok(`${label}: no improvedbroccoli.exe is left within ${ms / 1000} s of closing the window`, () => until(async () => (await improvedbroccoliProcs()).length === 0, ms, 'every improvedbroccoli.exe to end', 250));
 }
 
 /** Closes the running app and starts it again in the same profile, where the saved setting is. The new app, or undefined when a step failed. */
@@ -326,7 +326,7 @@ async function restartInProfile(label: string): Promise<App | undefined> {
   if (!a || !(await closeAndWait(a.pid, label, 20000))) return undefined;
   const b = await launchOwn(); // the same profile: the saved setting is there
   app = b;
-  c.check(`${label}: fluffyfiesta.exe started again in the same profile and main says "core ready"`, true);
+  c.check(`${label}: improvedbroccoli.exe started again in the same profile and main says "core ready"`, true);
   return b;
 }
 
@@ -384,8 +384,8 @@ async function onOffSection(): Promise<void> {
 // ---- 8. Quit ----------------------------------------------------------------------------------------------------------------------
 async function quitSection(): Promise<void> {
   const a = app;
-  if (!a || (await fluffyfiestaProcs()).length === 0) {
-    c.note('skipped: no fluffyfiesta.exe is running');
+  if (!a || (await improvedbroccoliProcs()).length === 0) {
+    c.note('skipped: no improvedbroccoli.exe is running');
     return;
   }
   page?.close();
@@ -420,12 +420,12 @@ async function doCleanup(): Promise<void> {
   } catch {
     // already closed
   }
-  // Only a fluffyfiesta this part started is ended: when the precondition failed, the owner's fluffyfiesta (or a development run) is left alone.
+  // Only a improvedbroccoli this part started is ended: when the precondition failed, the owner's improvedbroccoli (or a development run) is left alone.
   if (mayKill) {
     try {
       await killAll();
     } catch (e) {
-      c.check('cleanup: no fluffyfiesta.exe is left running', false, msg(e));
+      c.check('cleanup: no improvedbroccoli.exe is left running', false, msg(e));
     }
   }
   if (profile) {
@@ -444,7 +444,7 @@ async function doCleanup(): Promise<void> {
 }
 
 /**
- * Ctrl+C or Ctrl+Break (the runner passes them on): the sections still to come are skipped, the cleanup runs (fluffyfiesta ended, the profile folder
+ * Ctrl+C or Ctrl+Break (the runner passes them on): the sections still to come are skipped, the cleanup runs (improvedbroccoli ended, the profile folder
  * removed), and the part ends. If the run's own end hasn't come 4 s after the cleanup, this ends it.
  */
 let interrupted = false;

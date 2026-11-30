@@ -10,18 +10,18 @@
  * elsewhere, the positions and today's ended orders. `accountStakes` says what that slice holds at stake (a resting order, an order whose
  * outcome is unknown), for the tab's rule against replacing a tab with something at stake.
  */
-import { TICKET_MAX_PRICE } from '@fluffyfiesta/protocol';
-import type { AccountView } from '@fluffyfiesta/protocol';
+import { TICKET_MAX_PRICE } from '@improvedbroccoli/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import { centsText, clockText, contractsText, dollarsDown, dollarsUp } from '../ticket/ticket-model';
 
 export const NOT_READABLE = 'can’t be read right now';
 
-export const ORDERS_TITLE = 'fluffyfiesta’s orders';
+export const ORDERS_TITLE = 'improvedbroccoli’s orders';
 export const ELSEWHERE_TITLE = 'Orders placed elsewhere (cancel them on Kalshi’s site)';
 export const POSITIONS_TITLE = 'Positions';
 export const ENDED_TITLE = 'Ended today';
 
-const ORDERS_NONE = 'No open orders from fluffyfiesta.';
+const ORDERS_NONE = 'No open orders from improvedbroccoli.';
 const ELSEWHERE_NONE = 'None placed elsewhere.';
 const POSITIONS_NONE = 'No positions.';
 const ENDED_NONE = 'None ended today.';
@@ -67,7 +67,7 @@ export interface EndedRow {
   time: string;
   market: string;
   order: string;
-  /** "Filled", "Cancelled by fluffyfiesta" or "Cancelled". */
+  /** "Filled", "Cancelled by improvedbroccoli" or "Cancelled". */
   how: string;
 }
 
@@ -199,7 +199,7 @@ function positionsSection(list: unknown, keep: Keep): Section<PositionRow> {
   return { title: POSITIONS_TITLE, rows, note: rows.length === 0 ? POSITIONS_NONE : null };
 }
 
-const HOW: Readonly<Record<string, string>> = { filled: 'Filled', 'canceled-by-fluffyfiesta': 'Cancelled by fluffyfiesta', canceled: 'Cancelled' };
+const HOW: Readonly<Record<string, string>> = { filled: 'Filled', 'canceled-by-improvedbroccoli': 'Cancelled by improvedbroccoli', canceled: 'Cancelled' };
 
 function endedSection(list: unknown, keep: Keep): Section<EndedRow> {
   if (!Array.isArray(list)) return { title: ENDED_TITLE, rows: [], note: NOT_READABLE };
@@ -240,7 +240,7 @@ function happening(x: Record<string, unknown>): string[] {
 function fundingLine(f: unknown): string | null {
   const x = rec(f);
   if (x === null) return null;
-  if (x.state === 'off') return 'Funding off: fluffyfiesta’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)';
+  if (x.state === 'off') return 'Funding off: improvedbroccoli’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)';
   if (x.state === 'waiting') return 'Funding: waiting to start';
   if (x.state === 'stopped') {
     // The start-up check's wait is its own line, not a trip: the group chip shows none meanwhile (decision 28 point 6).
@@ -310,8 +310,8 @@ export const UNKNOWN_ORDER_STAKE = 'an order whose outcome is unknown';
 export const ELSEWHERE_ORDERS_STAKE = 'orders placed elsewhere';
 
 /**
- * What the event's markets hold at stake in this view: `orders` is "a resting order" when fluffyfiesta has an open order there (or one placed
- * elsewhere rests there; "orders placed elsewhere" when more were placed elsewhere than the core listed, so some might), `unknown` "an order whose outcome is unknown" when one of fluffyfiesta's orders is in the `unknown` state. A part is
+ * What the event's markets hold at stake in this view: `orders` is "a resting order" when improvedbroccoli has an open order there (or one placed
+ * elsewhere rests there; "orders placed elsewhere" when more were placed elsewhere than the core listed, so some might), `unknown` "an order whose outcome is unknown" when one of improvedbroccoli's orders is in the `unknown` state. A part is
  * `null` when there is none, and `undefined` when it can't be told (no view yet, or the list can't be read), so a stake already
  * reported is kept, never dropped on a failed read.
  */

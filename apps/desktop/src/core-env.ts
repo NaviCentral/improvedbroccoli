@@ -59,6 +59,6 @@ export function coreEnvironment(env: Record<string, string | undefined>): Record
 export function coreForkOptions(
   isPackaged: boolean,
   env: Record<string, string | undefined>,
-): { serviceName: 'fluffyfiesta core'; env?: Record<string, string> } {
-  return isPackaged ? { serviceName: 'fluffyfiesta core', env: coreEnvironment(env) } : { serviceName: 'fluffyfiesta core' };
+): { serviceName: 'improvedbroccoli core'; env?: Record<string, string> } {
+  return isPackaged ? { serviceName: 'improvedbroccoli core', env: coreEnvironment(env) } : { serviceName: 'improvedbroccoli core' };
 }

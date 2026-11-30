@@ -11,7 +11,7 @@ import { makeLedgerService } from './ledger-in-thread';
 import { testKeys } from './keys';
 import { loadSequence, type Line, type Stream } from './sequence-format';
 
-const tmp = useTempDir('fluffyfiesta-replay-support-');
+const tmp = useTempDir('improvedbroccoli-replay-support-');
 
 function sequence(rows: string[]): string {
   const file = tmp.file('seq.jsonl');

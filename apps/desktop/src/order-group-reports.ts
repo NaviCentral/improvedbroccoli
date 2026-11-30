@@ -14,7 +14,7 @@ import { isExchangeIndex } from './latch';
  *
  * `order-group-tripped`: a group Kalshi reports as triggered means orders are being cancelled: main latches as a press of the kill switch does
  * (`press('trip')`), and the core repeats the report while it stays unlatched. The report may carry `why` (Kenning's decision 62): exactly 'while-closed' (the
- * start-up check found fills, while fluffyfiesta was closed, that may have tripped a group) presses with that reason; anything else is a live trip.
+ * start-up check found fills, while improvedbroccoli was closed, that may have tripped a group) presses with that reason; anything else is a live trip.
  *
  * The messages come from another process: an ID that is not of the form a group ID has is refused. Every log line is a fixed phrase, with no ID in it.
  * `onCoreMessage` never throws, and a throwing logger, send, press or holder harms nothing.
@@ -116,7 +116,7 @@ export function createOrderGroupReports(o: OrderGroupReportsOptions): OrderGroup
 
   function onTrip(why: unknown): void {
     const whileClosed = why === 'while-closed';
-    log(whileClosed ? 'an order group may have tripped while fluffyfiesta was closed; latching (Kenning\'s decision 62)' : 'an order group tripped; latching (KaDesk\'s decision 32)');
+    log(whileClosed ? 'an order group may have tripped while improvedbroccoli was closed; latching (Kenning\'s decision 62)' : 'an order group tripped; latching (KaDesk\'s decision 32)');
     try {
       // A live trip is pressed exactly as before, with no second argument.
       if (whileClosed) o.press('trip', 'while-closed');

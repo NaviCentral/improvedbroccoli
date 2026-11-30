@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PauseStatus } from '@fluffyfiesta/protocol';
+import type { PauseStatus } from '@improvedbroccoli/protocol';
 import type { ExchangeStatus } from './kalshi/client';
 import { createPauseWatch, FAILS_TO_UNKNOWN, PAUSE_READ_EVERY_MS, type PauseWatch } from './pause-watch';
 

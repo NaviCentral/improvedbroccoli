@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { CapsLiftState } from '@fluffyfiesta/protocol';
+import type { CapsLiftState } from '@improvedbroccoli/protocol';
 import { CapsLiftedBand, CapsLiftedMarker, LIFT_DETAIL, capsLiftedMarker, followCapsLift, usableCapsLift } from './CapsLiftedMarker';
 
 // The tests run in Node with no DOM, so the marker's effects are driven by a small hook rig: while a rig is mounted, `useState` and

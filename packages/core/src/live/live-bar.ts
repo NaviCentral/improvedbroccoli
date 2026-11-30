@@ -12,7 +12,7 @@
  *
  * Pure: no clock, no I/O. Prices are $0.0001 units, volume is in 0.01 contracts, times are Unix seconds, as in `Bar`.
  */
-import type { Bar, Period, PriceOhlc } from '@fluffyfiesta/protocol';
+import type { Bar, Period, PriceOhlc } from '@improvedbroccoli/protocol';
 import { askOf, bidOf } from '../kalshi/quote-sides';
 import { barOpen } from './period';
 

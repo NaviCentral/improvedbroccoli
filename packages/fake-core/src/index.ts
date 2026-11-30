@@ -1,6 +1,6 @@
 // The fake core's public surface (KaDesk's decision 62): a stand-in for the core and the preload, for the window's Playwright tests.
 // Not shipped: no source of packages/core, packages/ui or apps/desktop imports it; packages/core's cross-check tests import its Node side
-// (`@fluffyfiesta/fake-core/core`, core-side.ts), as a devDependency.
+// (`@improvedbroccoli/fake-core/core`, core-side.ts), as a devDependency.
 export { FakeCore } from './fake-core';
 export type { FakeCoreOptions, FakeMarketSpec } from './fake-core';
 export { FakeEvents, EVENTS_UNAVAILABLE, MAX_FOLLOWED_SERIES, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';

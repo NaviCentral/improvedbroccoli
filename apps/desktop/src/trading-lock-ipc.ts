@@ -1,19 +1,19 @@
 /**
- * The IPC handlers behind `window.fluffyfiesta.tradingLock` (docs/stopping.md, "The trading lock"; Kenning's decision 55), with Electron's parts passed
+ * The IPC handlers behind `window.improvedbroccoli.tradingLock` (docs/stopping.md, "The trading lock"; Kenning's decision 55), with Electron's parts passed
  * in, so they are tested in Node (`main.ts` wires the real ones). The page reads the state and, after its own confirmation, asks to lock
  * or unlock; main acts on the request (the tray works too). Each handler checks its sender first; an untrusted sender, a holder that isn't
  * built yet, or an unexpected throw answers the safe value (`null` for the state, `false` for lock and unlock: nothing changed), and a
  * throw logs one fixed phrase, never the error's text. Locking is the safe direction and is never refused; unlocking is refused while
  * the app is quitting, and an unlock the holder does not complete is reported to `onUnlockRefused`. Arguments from the page are ignored.
  */
-import type { TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockState } from '@improvedbroccoli/protocol';
 import type { TradingLockHolder } from './trading-lock-holder';
 
-export const TRADING_LOCK_STATE_CHANNEL = 'fluffyfiesta:trading-lock:state';
-export const TRADING_LOCK_LOCK_CHANNEL = 'fluffyfiesta:trading-lock:lock';
-export const TRADING_LOCK_UNLOCK_CHANNEL = 'fluffyfiesta:trading-lock:unlock';
+export const TRADING_LOCK_STATE_CHANNEL = 'improvedbroccoli:trading-lock:state';
+export const TRADING_LOCK_LOCK_CHANNEL = 'improvedbroccoli:trading-lock:lock';
+export const TRADING_LOCK_UNLOCK_CHANNEL = 'improvedbroccoli:trading-lock:unlock';
 /** Main sends the state to the main window on this channel at every change. */
-export const TRADING_LOCK_BROADCAST_CHANNEL = 'fluffyfiesta:trading-lock-state';
+export const TRADING_LOCK_BROADCAST_CHANNEL = 'improvedbroccoli:trading-lock-state';
 
 export interface TradingLockHandlerDeps<E> {
   /** `ipcMain.handle`. */
@@ -30,7 +30,7 @@ export interface TradingLockHandlerDeps<E> {
   onUnlockRefused?: () => void;
 }
 
-/** Registers the handlers behind `window.fluffyfiesta.tradingLock`: the state, lock and unlock. */
+/** Registers the handlers behind `window.improvedbroccoli.tradingLock`: the state, lock and unlock. */
 export function registerTradingLockHandlers<E>({ handle, isTrusted, holder, log, quitting, onUnlockRefused }: TradingLockHandlerDeps<E>): void {
   const logFixed = (channel: string): void => {
     try {

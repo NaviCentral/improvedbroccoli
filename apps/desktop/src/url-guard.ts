@@ -5,7 +5,7 @@
 import path from 'node:path';
 
 export interface Origins {
-  /** The custom scheme the packaged UI is served from (`fluffyfiesta`). */
+  /** The custom scheme the packaged UI is served from (`improvedbroccoli`). */
   scheme: string;
   /** Its host (`app`). */
   host: string;
@@ -15,7 +15,7 @@ export interface Origins {
 
 /**
  * Whether `url` is a page of the app itself: EXACTLY the app's origin (scheme, host and no port, user or password),
- * or exactly the dev server's origin. A look-alike such as `fluffyfiesta://appX` or `fluffyfiesta://app@evil` is not.
+ * or exactly the dev server's origin. A look-alike such as `improvedbroccoli://appX` or `improvedbroccoli://app@evil` is not.
  */
 export function isAppUrl(url: string, o: Origins): boolean {
   let u: URL;

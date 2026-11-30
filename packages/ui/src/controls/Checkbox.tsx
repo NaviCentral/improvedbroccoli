@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's check box: Ark UI's, styled as TradingView's. The label is part of it, so a click on the words ticks it too.
+ * improvedbroccoli's check box: Ark UI's, styled as TradingView's. The label is part of it, so a click on the words ticks it too.
  * `data-testid` names the whole control.
  */
 import { Checkbox as Ark } from '@ark-ui/react';

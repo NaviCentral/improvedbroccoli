@@ -3,7 +3,7 @@
  * land in the database, the spans show where recording stopped, a crash leaves spans that the next start closes.
  */
 import { generateKeyPairSync } from 'node:crypto';
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MarketDataStore } from '../storage/store';
 import { asyncApi } from '../storage/testing';
@@ -20,7 +20,7 @@ const until = (cond: () => boolean | Promise<boolean>, what: string, ms = 5000) 
 const pair = generateKeyPairSync('ed25519');
 const lv = (price: number, qty: number): [number, number] => [price, qty];
 
-const tmp = useTempDir('fluffyfiesta-recint-');
+const tmp = useTempDir('improvedbroccoli-recint-');
 let store: MarketDataStore;
 let server: SyntheticKalshiWs;
 let feed: LiveFeed;

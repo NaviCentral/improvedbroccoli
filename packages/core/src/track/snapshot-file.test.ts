@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { TrackSnapshot } from '@improvedbroccoli/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MarketDataStore } from '../storage/store';
 import { asyncApi } from '../storage/testing';
@@ -10,7 +10,7 @@ import { keyText, snapshotKey, toRow, type SnapshotKey, type SnapshotRow } from 
 import { useTempDir } from '../test-support/temp-dir';
 
 let store: MarketDataStore | undefined;
-const tmp = useTempDir('fluffyfiesta-snapfile-');
+const tmp = useTempDir('improvedbroccoli-snapfile-');
 afterEach(async () => {
   try {
     store?.close();

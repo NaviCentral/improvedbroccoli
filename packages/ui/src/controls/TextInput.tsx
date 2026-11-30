@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's text box: TradingView's pill input. Everything an `<input>` takes passes through; `compact` is the smaller height for
+ * improvedbroccoli's text box: TradingView's pill input. Everything an `<input>` takes passes through; `compact` is the smaller height for
  * dense strips, and `aria-invalid` shows a red edge.
  */
 import { forwardRef, type InputHTMLAttributes } from 'react';

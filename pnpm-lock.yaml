@@ -181,19 +181,19 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@fluffyfiesta/core':
+      '@improvedbroccoli/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@fluffyfiesta/kalshi-keys':
+      '@improvedbroccoli/kalshi-keys':
         specifier: workspace:*
         version: link:../../packages/kalshi-keys
-      '@fluffyfiesta/kalshi-sign':
+      '@improvedbroccoli/kalshi-sign':
         specifier: workspace:*
         version: link:../../packages/kalshi-sign
-      '@fluffyfiesta/protocol':
+      '@improvedbroccoli/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@fluffyfiesta/ui':
+      '@improvedbroccoli/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       write-excel-file:
@@ -224,20 +224,20 @@ importers:
 
   packages/core:
     dependencies:
-      '@fluffyfiesta/kalshi-keys':
+      '@improvedbroccoli/kalshi-keys':
         specifier: workspace:*
         version: link:../kalshi-keys
-      '@fluffyfiesta/kalshi-sign':
+      '@improvedbroccoli/kalshi-sign':
         specifier: workspace:*
         version: link:../kalshi-sign
-      '@fluffyfiesta/protocol':
+      '@improvedbroccoli/protocol':
         specifier: workspace:*
         version: link:../protocol
       ws:
         specifier: 8.23.0
         version: 8.23.0
     devDependencies:
-      '@fluffyfiesta/fake-core':
+      '@improvedbroccoli/fake-core':
         specifier: workspace:*
         version: link:../fake-core
       '@types/node':
@@ -249,10 +249,10 @@ importers:
 
   packages/e2e:
     dependencies:
-      '@fluffyfiesta/fake-core':
+      '@improvedbroccoli/fake-core':
         specifier: workspace:*
         version: link:../fake-core
-      '@fluffyfiesta/protocol':
+      '@improvedbroccoli/protocol':
         specifier: workspace:*
         version: link:../protocol
     devDependencies:
@@ -262,13 +262,13 @@ importers:
 
   packages/fake-core:
     dependencies:
-      '@fluffyfiesta/protocol':
+      '@improvedbroccoli/protocol':
         specifier: workspace:*
         version: link:../protocol
 
   packages/kalshi-keys:
     dependencies:
-      '@fluffyfiesta/kalshi-sign':
+      '@improvedbroccoli/kalshi-sign':
         specifier: workspace:*
         version: link:../kalshi-sign
     devDependencies:
@@ -289,7 +289,7 @@ importers:
       '@ark-ui/react':
         specifier: 5.40.0
         version: 5.40.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@fluffyfiesta/protocol':
+      '@improvedbroccoli/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@tabler/icons-react':

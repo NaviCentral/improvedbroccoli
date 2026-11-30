@@ -13,7 +13,7 @@
  * The draft also holds the preset cards' settings, which belong to the event as the legs do: under another event they read as the
  * defaults, and they go with the legs.
  */
-import type { PayoffPresetKind } from '@fluffyfiesta/protocol';
+import type { PayoffPresetKind } from '@improvedbroccoli/protocol';
 import { useSyncExternalStore } from 'react';
 import { addLeg, type DraftLeg } from './payoff-model';
 

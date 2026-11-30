@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { DEFAULT_SETTINGS, type AppSettings, type CoreToUi } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type AppSettings, type CoreToUi } from '@improvedbroccoli/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SettingsStore } from './settings-store';
 import { FollowedSeriesStore, MAX_FOLLOWED_SERIES } from './track/followed-series-store';
@@ -12,7 +12,7 @@ import {
 } from './data-channel';
 import { dir, store, sent, dropped, failures, services, setServices, withStore, gate, channel, idle, reply, useChannelFixture } from './data-channel-test-support';
 
-// The data channel's requests that read and write fluffyfiesta's stores: the catalog browser, watchlists, settings, followed series and the owner's probabilities.
+// The data channel's requests that read and write improvedbroccoli's stores: the catalog browser, watchlists, settings, followed series and the owner's probabilities.
 
 useChannelFixture();
 

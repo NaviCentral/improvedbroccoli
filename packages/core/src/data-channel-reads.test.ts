@@ -1,4 +1,4 @@
-import { type AccountReadState, type NextEvent, type TrackOutcome, type TrackSnapshot } from '@fluffyfiesta/protocol';
+import { type AccountReadState, type NextEvent, type TrackOutcome, type TrackSnapshot } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { KalshiHttpError } from './kalshi/client';
 import type { AccountReads } from './value/account-reads';

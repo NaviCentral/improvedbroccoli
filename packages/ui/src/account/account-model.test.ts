@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountView } from '@fluffyfiesta/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import {
   ELSEWHERE_TITLE,
   ENDED_TITLE,
@@ -84,14 +84,14 @@ describe('null lists read "can\'t be read right now", empty lists say none', () 
 
   it('gives each empty list its short none line', () => {
     const m = accountModel(view());
-    expect(m.orders.note).toBe('No open orders from fluffyfiesta.');
+    expect(m.orders.note).toBe('No open orders from improvedbroccoli.');
     expect(m.elsewhere.note).toBe('None placed elsewhere.');
     expect(m.positions.note).toBe('No positions.');
     expect(m.ended.note).toBe('None ended today.');
   });
 });
 
-describe('fluffyfiesta’s orders', () => {
+describe('improvedbroccoli’s orders', () => {
   it('shows the market, "Buy YES 45¢ × 2", the state and the key', () => {
     const m = accountModel(view({ orders: [{ orderKey: 'k1', ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 200, state: 'resting' }] }));
     expect(m.orders.note).toBeNull();
@@ -144,7 +144,7 @@ describe('fluffyfiesta’s orders', () => {
     ] as unknown as AccountView['orders'];
     const m = accountModel(view({ orders: bad }));
     expect(m.orders.rows).toEqual([]);
-    expect(m.orders.note).toBe('No open orders from fluffyfiesta.');
+    expect(m.orders.note).toBe('No open orders from improvedbroccoli.');
   });
 });
 
@@ -275,7 +275,7 @@ describe('ended today', () => {
       view({
         ended: [
           ended(),
-          ended({ how: 'canceled-by-fluffyfiesta', endedAtMs: at(9, 30), ticker: T2, side: 'no', action: 'sell' }),
+          ended({ how: 'canceled-by-improvedbroccoli', endedAtMs: at(9, 30), ticker: T2, side: 'no', action: 'sell' }),
           ended({ how: 'canceled', endedAtMs: at(0, 1) }),
         ],
       }),
@@ -283,7 +283,7 @@ describe('ended today', () => {
     expect(m.ended.note).toBeNull();
     expect(m.ended.rows).toEqual([
       { time: '14:07', market: T1, order: 'Buy YES 45¢ × 2', how: 'Filled' },
-      { time: '09:30', market: T2, order: 'Sell NO 45¢ × 2', how: 'Cancelled by fluffyfiesta' },
+      { time: '09:30', market: T2, order: 'Sell NO 45¢ × 2', how: 'Cancelled by improvedbroccoli' },
       { time: '00:01', market: T1, order: 'Buy YES 45¢ × 2', how: 'Cancelled' },
     ]);
   });
@@ -327,7 +327,7 @@ describe('the funding line', () => {
   });
 
   it('says funding is off, or waiting', () => {
-    expect(line(status({ state: 'off' }))).toBe('Funding off: fluffyfiesta’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)');
+    expect(line(status({ state: 'off' }))).toBe('Funding off: improvedbroccoli’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)');
     expect(line(status({ state: 'waiting' }))).toBe('Funding: waiting to start');
   });
 
@@ -399,7 +399,7 @@ describe('the account model cut to an event (This event)', () => {
 
   it('says none for an event with nothing, and reads an empty market list as nothing', () => {
     const m = accountModel(full, ['KXNONE-26NOV21-X']);
-    expect(m.orders.note).toBe('No open orders from fluffyfiesta.');
+    expect(m.orders.note).toBe('No open orders from improvedbroccoli.');
     expect(m.positions.note).toBe('No positions.');
     expect(accountModel(full, []).ended.rows).toEqual([]);
   });

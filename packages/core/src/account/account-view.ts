@@ -1,22 +1,22 @@
 /**
  * The account view (GUARDED: step 14, the account-wide orders and positions panel; docs/order-entry.md). One read loop shared by every
  * subscriber, over the trading account only (`account()`, read once at each read):
- * - **orders:** the store's open orders that are fluffyfiesta's own in the account (`source === 'fluffyfiesta'`, not ended), in any market, in the order the
+ * - **orders:** the store's open orders that are improvedbroccoli's own in the account (`source === 'improvedbroccoli'`, not ended), in any market, in the order the
  *   store gives them (oldest commit first), at most `ACCOUNT_ORDERS_MAX`; the ticket's units and YES terms, each with its ticker. The price and count
  *   are where Kalshi's resting list of the same read shows the order resting (its YES price and `remainingCount`: a move by amend, a part fill),
  *   found by order ID or else a client order ID equal to the order key, resting and in its market; when it isn't listed, the list can't be read, or
  *   the entry's price isn't a whole 1 to 9999 or its count a positive safe integer, the committed price and count. Side, action, key and state are the store's.
  * - **elsewhere:** Kalshi's own resting orders of the account (the store holds only today's, so Kalshi's list is the source; one whose
- *   `subaccount` is given and isn't the account is dropped) minus every order the store knows as fluffyfiesta's, open or ended (by order ID, or by a
+ *   `subaccount` is given and isn't the account is dropped) minus every order the store knows as improvedbroccoli's, open or ended (by order ID, or by a
  *   client order ID equal to an order key); newest created first, the first `ACCOUNT_ELSEWHERE_MAX`; `elsewhereCount` counts them all; read-only
  *   (no key); `count` is what remains to fill. Kalshi's list is read first and the store's orders after it, so an order committed in between is
- *   in the store's read. When the store's open orders can't be read nothing can be excluded, so the list is null rather than showing fluffyfiesta's
+ *   in the store's read. When the store's open orders can't be read nothing can be excluded, so the list is null rather than showing improvedbroccoli's
  *   own orders as foreign; the same when the store's ended orders can't be read (a just-cancelled order Kalshi's list still shows would read as
  *   placed elsewhere).
  * - **positions:** every non-zero position, by ticker, at most `ACCOUNT_POSITIONS_MAX`.
- * - **ended:** fluffyfiesta's orders of the account that ended since the PC's local midnight (the store's `endedOrdersSince`, asked for its maximum,
+ * - **ended:** improvedbroccoli's orders of the account that ended since the PC's local midnight (the store's `endedOrdersSince`, asked for its maximum,
  *   `ACCOUNT_ENDED_READ`, and filtered here), newest end first, at most `ACCOUNT_ENDED_MAX`: executed is `filled`; canceled after a
- *   `cancel-asked` step is `canceled-by-fluffyfiesta`; canceled without one is `canceled` (Kalshi, the kill switch's sweep or Kalshi's site). A refused
+ *   `cancel-asked` step is `canceled-by-improvedbroccoli`; canceled without one is `canceled` (Kalshi, the kill switch's sweep or Kalshi's site). A refused
  *   order is never listed.
  *
  * - **day:** the day's committed cost of the account (the ledger's `dayCost`) and the gateway's daily cap (`DAILY_CAP`), in micro-dollars, read as the
@@ -45,8 +45,8 @@
  * shaping threw) or `not a list` (it answered something that isn't an array). Elsewhere's reason is the first failed part's of its three reads
  * (resting orders, then orders, then ended orders), else its own shaping's. A change of reason within a streak isn't said again.
  */
-import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@fluffyfiesta/protocol';
-import type { AccountEndedOrder, AccountOrder, AccountOtherOrder, AccountPosition, AccountView, FundingStatus } from '@fluffyfiesta/protocol';
+import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
+import type { AccountEndedOrder, AccountOrder, AccountOtherOrder, AccountPosition, AccountView, FundingStatus } from '@improvedbroccoli/protocol';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
 import { DAILY_CAP } from '../gateway/gateway';
@@ -297,7 +297,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     Number.isInteger(k.yesPrice) && k.yesPrice >= 1 && k.yesPrice <= 9_999 && Number.isSafeInteger(k.remainingCount) && k.remainingCount > 0;
 
   /**
-   * One of fluffyfiesta's own open orders. Its price and count are where Kalshi lists it resting (the YES price and what rests, after a move by amend
+   * One of improvedbroccoli's own open orders. Its price and count are where Kalshi lists it resting (the YES price and what rests, after a move by amend
    * or a part fill) when its entry is found and usable; else the committed ones. The side, action, key and state are the store's.
    */
   const toAccountOrder = (c: CommittedOrder, listed: KalshiOrder | undefined): AccountOrder => {
@@ -332,7 +332,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
       action: c.bookSide === 'bid' ? 'buy' : 'sell',
       price: c.yesPrice,
       count: c.count,
-      how: c.state === 'executed' ? 'filled' : e.cancelAsked ? 'canceled-by-fluffyfiesta' : 'canceled',
+      how: c.state === 'executed' ? 'filled' : e.cancelAsked ? 'canceled-by-improvedbroccoli' : 'canceled',
       endedAtMs: c.stateAtMs,
     };
   };
@@ -436,21 +436,21 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
         ? null
         : shape(() =>
             stored
-              .filter((c) => c.subaccount === account && c.source === 'fluffyfiesta' && !ENDED.has(c.state))
+              .filter((c) => c.subaccount === account && c.source === 'improvedbroccoli' && !ENDED.has(c.state))
               .slice(0, ACCOUNT_ORDERS_MAX)
               .map((c) => toAccountOrder(c, listedOf(c))),
           );
 
     let elsewhere: AccountOtherOrder[] | null = null;
     let elsewhereCount: number | null = null;
-    // Without the store's open orders or its ended ones nothing can be excluded: a just-cancelled fluffyfiesta order that Kalshi's list still shows
+    // Without the store's open orders or its ended ones nothing can be excluded: a just-cancelled improvedbroccoli order that Kalshi's list still shows
     // would read as placed elsewhere.
     if (stored !== undefined && ended !== undefined && resting !== undefined) {
       const found = shape(() => {
         const ids = new Set<string>();
         const keys = new Set<string>();
         for (const c of [...stored, ...ended.map((e) => e.order)]) {
-          if (c.source !== 'fluffyfiesta') continue;
+          if (c.source !== 'improvedbroccoli') continue;
           if (typeof c.orderId === 'string' && c.orderId !== '') ids.add(c.orderId);
           keys.add(c.orderKey);
         }
@@ -490,7 +490,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
         : shape(() => {
             const list: AccountEndedOrder[] = [];
             for (const e of ended) {
-              if (e.order.subaccount !== account || e.order.source !== 'fluffyfiesta') continue;
+              if (e.order.subaccount !== account || e.order.source !== 'improvedbroccoli') continue;
               const row = toEndedOrder(e);
               if (row !== undefined) list.push(row);
               if (list.length >= ACCOUNT_ENDED_MAX) break;

@@ -1,6 +1,6 @@
 """Shared by the mutation scripts: when a change counts as noticed, how an entry is run safely, and how a run ends.
 
-Safety: before a file is changed, its original bytes are saved outside the repo (%LOCALAPPDATA%\\fluffyfiesta-mutation\\<hash of the repo's real path>\\),
+Safety: before a file is changed, its original bytes are saved outside the repo (%LOCALAPPDATA%\\improvedbroccoli-mutation\\<hash of the repo's real path>\\),
 with a manifest. Importing this module changes nothing (the read-only modes --check, --list and --groups, and tools/mutation/check.py, load scripts freely). A run that is about
 to change a file first takes the lock and puts back any file an interrupted run left changed (and says so), whichever script is starting (`_begin_writing`,
 called by `run_entries` before its unchanged run and again by `changed`). If it cannot
@@ -24,9 +24,9 @@ import sys
 import time
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-_BASE = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), '.fluffyfiesta-mutation-data')
+_BASE = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), '.improvedbroccoli-mutation-data')
 # the real path (a junction or a symlink gives the same store), in a normalized case
-STORE = os.path.join(_BASE, 'fluffyfiesta-mutation', hashlib.sha1(os.path.normcase(os.path.realpath(ROOT)).encode('utf-8')).hexdigest()[:12])
+STORE = os.path.join(_BASE, 'improvedbroccoli-mutation', hashlib.sha1(os.path.normcase(os.path.realpath(ROOT)).encode('utf-8')).hexdigest()[:12])
 MANIFEST = os.path.join(STORE, 'manifest.json')
 LOCK = os.path.join(STORE, 'run.lock')
 LF, CRLF = chr(10), chr(13) + chr(10)
@@ -427,7 +427,7 @@ def _start(cmd):
     pipes = dict(stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT)
     if os.name != 'nt':
         p = subprocess.Popen(cmd, shell=True, start_new_session=True, **pipes)
-        p.fluffyfiesta_job = False
+        p.improvedbroccoli_job = False
         return p
     job = _job()
     if job:
@@ -438,7 +438,7 @@ def _start(cmd):
                 raise OSError('AssignProcessToJobObject failed')
             if nt.NtResumeProcess(int(p._handle)) != 0:
                 raise OSError('NtResumeProcess failed')
-            p.fluffyfiesta_job = True
+            p.improvedbroccoli_job = True
             return p
         except BaseException as e:
             try:
@@ -455,7 +455,7 @@ def _start(cmd):
                 raise  # Ctrl+C
             print(f'(no job object for the tests: {e}; the fallback stops the shell and what hangs under it)', file=sys.stderr, flush=True)
     p = subprocess.Popen(cmd, shell=True, **pipes)
-    p.fluffyfiesta_job = False
+    p.improvedbroccoli_job = False
     return p
 
 
@@ -467,7 +467,7 @@ def _kill_tree(p):
         if os.name != 'nt':
             os.killpg(p.pid, signal.SIGKILL)
             how = 'the process group of the shell was killed'
-        elif getattr(p, 'fluffyfiesta_job', False):
+        elif getattr(p, 'improvedbroccoli_job', False):
             k, _ = _K32
             if k.TerminateJobObject(_JOB, 1):
                 how = 'the job object was terminated: every process the tests started was stopped'
@@ -503,7 +503,7 @@ def _run(cmd, timeout):
 
 def _test_flags():
     """The flags every run of the tests gets: CI's per-test limit (15 s, not Vitest's local 5 s), and, when the run says how many runners run at once
-    (`--runners N` or FLUFFYFIESTA_MUT_RUNNERS, `_runners`), its share of Vitest's default workers (a worker for every processor but one, divided by N, at
+    (`--runners N` or IMPROVEDBROCCOLI_MUT_RUNNERS, `_runners`), its share of Vitest's default workers (a worker for every processor but one, divided by N, at
     least 1). Without the share, six runners each started the default, about 90 workers on 16 processors: file and git tests went past 5 s and tests
     with real timers missed their margins (2026-11-19). That failed the whole-suite pass (`_suite_not_green`), and under a change it would read as a
     catch. With it (2 workers each), six whole suites at once all passed. The share follows the runner count, not the shard: a lone rerun of one shard
@@ -516,13 +516,13 @@ def _test_flags():
 
 
 def _runners():
-    """FLUFFYFIESTA_MUT_RUNNERS=N (a whole number of 1 or more), or the --runners N flag (main puts it there): how many runners run at once, for `_test_flags`.
+    """IMPROVEDBROCCOLI_MUT_RUNNERS=N (a whole number of 1 or more), or the --runners N flag (main puts it there): how many runners run at once, for `_test_flags`.
     Unset or empty: none given (Vitest's default workers). Anything else exits with 2."""
-    raw = os.environ.get('FLUFFYFIESTA_MUT_RUNNERS', '').strip()
+    raw = os.environ.get('IMPROVEDBROCCOLI_MUT_RUNNERS', '').strip()
     if not raw:
         return None
     if not re.fullmatch(r'\d+', raw) or int(raw) < 1:
-        print(f'ERROR: FLUFFYFIESTA_MUT_RUNNERS must be a whole number of 1 or more, not {raw!r}.')
+        print(f'ERROR: IMPROVEDBROCCOLI_MUT_RUNNERS must be a whole number of 1 or more, not {raw!r}.')
         sys.exit(2)
     return int(raw)
 
@@ -688,9 +688,9 @@ def _parse_shard(raw, what):
 
 
 def _shard():
-    """FLUFFYFIESTA_MUT_SHARD=k/n (1 <= k <= n), or the --shard k/n flag (main puts it in FLUFFYFIESTA_MUT_SHARD): run only every n-th chosen entry, starting at the k-th, so one
+    """IMPROVEDBROCCOLI_MUT_SHARD=k/n (1 <= k <= n), or the --shard k/n flag (main puts it in IMPROVEDBROCCOLI_MUT_SHARD): run only every n-th chosen entry, starting at the k-th, so one
     script can be split across parallel worktrees. Unset or empty: every entry. Anything else exits with 2."""
-    return _parse_shard(os.environ.get('FLUFFYFIESTA_MUT_SHARD', ''), 'FLUFFYFIESTA_MUT_SHARD')
+    return _parse_shard(os.environ.get('IMPROVEDBROCCOLI_MUT_SHARD', ''), 'IMPROVEDBROCCOLI_MUT_SHARD')
 
 
 # ---- results (for --json) and recorded seconds (for --plan)
@@ -745,7 +745,7 @@ def _first_failing_test(result):
 
 
 def _timings_path():
-    return os.environ.get('FLUFFYFIESTA_MUT_TIMINGS') or os.path.join(_BASE, 'fluffyfiesta-mutation', 'timings.json')
+    return os.environ.get('IMPROVEDBROCCOLI_MUT_TIMINGS') or os.path.join(_BASE, 'improvedbroccoli-mutation', 'timings.json')
 
 
 def _timing_key(name):
@@ -818,7 +818,7 @@ def _write_json(path, started, state, complete=False, exit_code=None):
         totals[r['status']] = totals.get(r['status'], 0) + 1
     doc = {'script': os.path.basename(sys.argv[0]) if sys.argv else '', 'state': state, 'started': started,
            'finished': time.strftime('%Y-%m-%d %H:%M:%S') if state != 'running' else None,
-           'shard': os.environ.get('FLUFFYFIESTA_MUT_SHARD', '').strip() or None, 'totals': totals, 'entries': _RESULTS,
+           'shard': os.environ.get('IMPROVEDBROCCOLI_MUT_SHARD', '').strip() or None, 'totals': totals, 'entries': _RESULTS,
            'complete': bool(complete), 'exit': exit_code, 'planned': _PLANNED}
     try:
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -830,7 +830,7 @@ def _write_json(path, started, state, complete=False, exit_code=None):
 
 
 def run_entries(entries, only=None, second_pass=True):
-    """Runs the entries (name, path, old, new, tests) whose name contains `only`, and of those only the shard FLUFFYFIESTA_MUT_SHARD names (`_shard`). `new` may be a
+    """Runs the entries (name, path, old, new, tests) whose name contains `only`, and of those only the shard IMPROVEDBROCCOLI_MUT_SHARD names (`_shard`). `new` may be a
     function of the text; an entry with no tests is not run. Each change runs its tests with vitest's --bail 1, and once more without it when that run names
     no failed test (`_vitest_bailing`). Returns an `Outcome`. With `second_pass`, a missed change is run once more against the whole unit suite. A filter or a
     shard that matches nothing exits with 2."""
@@ -1220,7 +1220,7 @@ def _parser():
     import argparse
     ap = argparse.ArgumentParser(
         description='Runs a mutation script: each entry changes one passage of a source file, and the tests must fail. The filters combine (an entry must pass every one '
-                    'given): the name filter, --files, --changed, --names-file. The shard (--shard or FLUFFYFIESTA_MUT_SHARD) is taken from what they leave, in the script\'s order: filter first, then shard.')
+                    'given): the name filter, --files, --changed, --names-file. The shard (--shard or IMPROVEDBROCCOLI_MUT_SHARD) is taken from what they leave, in the script\'s order: filter first, then shard.')
     ap.add_argument('filter', nargs='?', default=None, help='run only the entries whose name contains this text (put it before --changed, which would take it as its base)')
     ap.add_argument('--check', action='store_true', help='read-only: check every entry (passage found once, a real change, tests named and present) and exit')
     ap.add_argument('--list', action='store_true', help='read-only: print the entry names and exit')
@@ -1231,13 +1231,13 @@ def _parser():
                     help='only the entries whose source file or one of whose test files differs from BASE (default HEAD) in the working tree, untracked files included')
     ap.add_argument('--names-file', metavar='FILE', default=None, help='only the entries whose names are listed in FILE, one per line')
     ap.add_argument('--shard', metavar='K/N', default=None,
-                    help='like FLUFFYFIESTA_MUT_SHARD (this wins): run only every N-th chosen entry from the K-th. With --list, --groups and --check it applies too; the environment variable does not')
+                    help='like IMPROVEDBROCCOLI_MUT_SHARD (this wins): run only every N-th chosen entry from the K-th. With --list, --groups and --check it applies too; the environment variable does not')
     ap.add_argument('--runners', type=int, metavar='N', default=None,
-                    help='when running: how many runners run at once (like FLUFFYFIESTA_MUT_RUNNERS; this wins), so each gives Vitest only its share of the workers')
+                    help='when running: how many runners run at once (like IMPROVEDBROCCOLI_MUT_RUNNERS; this wins), so each gives Vitest only its share of the workers')
     ap.add_argument('--no-second-pass', action='store_true', help='when running: do not re-run the missed changes against the whole unit suite (that run turns a miss into CAUGHT-ELSEWHERE when another test file fails)')
     ap.add_argument('--plan', type=int, metavar='N', default=None, help='read-only: print a plan of shards for N parallel runners (one command per line), balanced by recorded seconds if there are any, else by entry count')
     ap.add_argument('--max-seconds', type=float, metavar='S', default=None, help='with --plan: say whether the longest runner is estimated under S seconds (exit 1 if not, naming a larger N that is)')
-    ap.add_argument('--json', metavar='OUT', default=None, help='when running: write the results (name, file, status, seconds, first failing test, totals) to OUT; every run also appends its seconds to the timings file (FLUFFYFIESTA_MUT_TIMINGS, default %%LOCALAPPDATA%%\\fluffyfiesta-mutation\\timings.json)')
+    ap.add_argument('--json', metavar='OUT', default=None, help='when running: write the results (name, file, status, seconds, first failing test, totals) to OUT; every run also appends its seconds to the timings file (IMPROVEDBROCCOLI_MUT_TIMINGS, default %%LOCALAPPDATA%%\\improvedbroccoli-mutation\\timings.json)')
     return ap
 
 
@@ -1275,12 +1275,12 @@ def main(entries, argv=None, groups=None):
         sys.exit(2)
     shard = _parse_shard(args.shard, '--shard')
     if shard:
-        os.environ['FLUFFYFIESTA_MUT_SHARD'] = args.shard.strip()  # the runner reads it from there
+        os.environ['IMPROVEDBROCCOLI_MUT_SHARD'] = args.shard.strip()  # the runner reads it from there
     if args.runners is not None:
         if args.runners < 1:
             print('ERROR: --runners takes a whole number of 1 or more.')
             sys.exit(2)
-        os.environ['FLUFFYFIESTA_MUT_RUNNERS'] = str(args.runners)  # `_test_flags` reads it from there
+        os.environ['IMPROVEDBROCCOLI_MUT_RUNNERS'] = str(args.runners)  # `_test_flags` reads it from there
     names = _read_names_file(args.names_file) if args.names_file else None
     if names is not None:
         _warn_unmatched_names(entries, names)

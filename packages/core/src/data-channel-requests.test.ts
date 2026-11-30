@@ -1,4 +1,4 @@
-import { type CoreToUi } from '@fluffyfiesta/protocol';
+import { type CoreToUi } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { CandleService } from './candle-service';
 import { KalshiHttpError } from './kalshi/client';

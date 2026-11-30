@@ -31,8 +31,8 @@ import { isFollowed } from './followed-store';
 import { useFollowed } from './followed';
 import s from './TrackRecordPanel.module.css';
 
-/** The core's words for a refused event read, then that fluffyfiesta asks again (`useEventLive` asks again every 5 seconds). */
-const refusalLine = (message: string): string => `${sentence(message)} fluffyfiesta is trying again.`;
+/** The core's words for a refused event read, then that improvedbroccoli asks again (`useEventLive` asks again every 5 seconds). */
+const refusalLine = (message: string): string => `${sentence(message)} improvedbroccoli is trying again.`;
 
 /**
  * The record of `series`, read when it comes into view and again on `refresh()`; a read for a series no longer in view is dropped.
@@ -128,7 +128,7 @@ function Counts({ view, total, events, skipped, outcomesRead }: { view: TrackRec
       <ul className={s.countList}>
         <li>
           {c.total} at this horizon: {c.observed} observed, {missed} not observed
-          {missed > 0 && ` (${c.notObserved.closed} while fluffyfiesta was closed, ${c.notObserved.readFailed} read failed${c.notObserved.unknown > 0 ? `, ${c.notObserved.unknown} unknown` : ''})`}.
+          {missed > 0 && ` (${c.notObserved.closed} while improvedbroccoli was closed, ${c.notObserved.readFailed} read failed${c.notObserved.unknown > 0 ? `, ${c.notObserved.unknown} unknown` : ''})`}.
         </li>
         <li>
           Of the observed, {c.settled} {c.settled === 1 ? 'is' : 'are'} of a settled event and {c.observedUnsettled} {unsettledText(outcomesRead)}; {c.withDistribution} of the settled had a distribution.
@@ -196,7 +196,7 @@ export function TrackRecordPanel() {
         lookup.current = undefined;
         setPickerKey((k) => k + 1);
         if (!market.eventTicker) {
-          setPickNote('fluffyfiesta has no event for this market.');
+          setPickNote('improvedbroccoli has no event for this market.');
           return;
         }
         setPickNote('');
@@ -273,7 +273,7 @@ export function TrackRecordPanel() {
       </div>
       <div className={s.scroll}>
         <div data-testid="track-record-state" data-state={state} className={state === 'ready' ? s.stateReady : s.state}>
-          {state === 'event-failed' && <span className={text.warning}>{eventError ? refusalLine(eventError) : 'Couldn’t read the event from Kalshi; fluffyfiesta is trying again.'}</span>}
+          {state === 'event-failed' && <span className={text.warning}>{eventError ? refusalLine(eventError) : 'Couldn’t read the event from Kalshi; improvedbroccoli is trying again.'}</span>}
           {state === 'read-failed' && (
             <span className={text.warning} title={record.error}>
               {readFailedLine(record.error)}
@@ -282,7 +282,7 @@ export function TrackRecordPanel() {
           {state === 'no-snapshots' && (
             <span className={s.empty}>
               {isFollowed(followedList, series)
-                ? 'No snapshots yet: fluffyfiesta takes its first snapshot at the series’ next horizon '
+                ? 'No snapshots yet: improvedbroccoli takes its first snapshot at the series’ next horizon '
                 : 'No snapshots yet: follow this series to start its record '}
               <FollowToggle seriesTicker={series} testId="follow-toggle-empty" showNotice={false} />
             </span>
@@ -299,7 +299,7 @@ export function TrackRecordPanel() {
         )}
         {record.value?.truncated && (
           <div data-testid="track-record-note-truncated" className={`${s.note} ${text.warning}`}>
-            The series has more snapshots than fluffyfiesta reads at once, so the oldest are left out and the figures cover only the newest {record.value.snapshots.length}.
+            The series has more snapshots than improvedbroccoli reads at once, so the oldest are left out and the figures cover only the newest {record.value.snapshots.length}.
           </div>
         )}
         {record.value?.outcomesRead === 'partial' && (

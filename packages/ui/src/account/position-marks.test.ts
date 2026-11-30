@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountView } from '@fluffyfiesta/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import { ifWinsText, ifWinsTotal, positionMarks, positionTotals } from './position-marks';
 import { loadNames, keptNames, marketName, nameTickers, shownQuotes, usableQuote, MAX_NAMES, NAME_RETRY_MS } from './account-extras';
 import { NO_LIVE } from '../live-market-state';

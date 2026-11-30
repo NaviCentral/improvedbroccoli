@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { KeyStatus, KeysApi } from '@fluffyfiesta/protocol';
+import type { KeyStatus, KeysApi } from '@improvedbroccoli/protocol';
 import { followKeyStatus } from './follow-key-status';
 
 function status(fingerprint: string): KeyStatus {

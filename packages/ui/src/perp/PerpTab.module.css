@@ -12,9 +12,9 @@
   padding: 4px;
   box-sizing: border-box;
   overflow: clip;
-  background: var(--fluffyfiesta-bg-gap);
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  background: var(--improvedbroccoli-bg-gap);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
   grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
@@ -30,14 +30,14 @@
   gap: 2px 16px;
   min-width: 0;
   padding: 6px 10px;
-  background: var(--fluffyfiesta-bg);
+  background: var(--improvedbroccoli-bg);
   white-space: nowrap;
   overflow: hidden;
 }
 
 .title {
-  color: var(--fluffyfiesta-text-strong);
-  font-size: var(--fluffyfiesta-text-size);
+  color: var(--improvedbroccoli-text-strong);
+  font-size: var(--improvedbroccoli-text-size);
   font-weight: bold;
 }
 
@@ -45,15 +45,15 @@
 .label,
 .perContract,
 .note {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .fact {
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
 }
 
 .value {
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
 }
 
 .note {
@@ -68,7 +68,7 @@
   min-height: 0;
   overflow: hidden;
   box-sizing: border-box;
-  background: var(--fluffyfiesta-bg);
+  background: var(--improvedbroccoli-bg);
 }
 
 .chartArea {
@@ -90,9 +90,9 @@
   flex: none;
   margin: 0;
   padding: 4px 8px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
-  color: var(--fluffyfiesta-text-heading);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+  color: var(--improvedbroccoli-text-heading);
+  font-size: var(--improvedbroccoli-text-size-heading);
   font-weight: normal;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -112,9 +112,9 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: var(--fluffyfiesta-bg);
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  background: var(--improvedbroccoli-bg);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 /* What the chart fills; it is measured to size the chart (a hidden tab measures 0 and the chart waits). */
@@ -138,7 +138,7 @@
   top: 8px;
   left: 10px;
   z-index: 4;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   pointer-events: none;
 }
 
@@ -148,7 +148,7 @@
   top: 8px;
   right: 80px; /* left of the price axis (72 px at least) */
   z-index: 3;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   pointer-events: none;
 }
 
@@ -167,11 +167,11 @@
 }
 
 .depthBid {
-  background: color-mix(in srgb, var(--fluffyfiesta-up-text) 18%, transparent);
+  background: color-mix(in srgb, var(--improvedbroccoli-up-text) 18%, transparent);
 }
 
 .depthAsk {
-  background: color-mix(in srgb, var(--fluffyfiesta-down-text) 18%, transparent);
+  background: color-mix(in srgb, var(--improvedbroccoli-down-text) 18%, transparent);
 }
 
 .depthText {
@@ -179,8 +179,8 @@
 }
 
 .spread {
-  border-top: 1px solid var(--fluffyfiesta-border);
-  border-bottom: 1px solid var(--fluffyfiesta-border);
-  color: var(--fluffyfiesta-text-secondary);
+  border-top: 1px solid var(--improvedbroccoli-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+  color: var(--improvedbroccoli-text-secondary);
   text-align: center;
 }

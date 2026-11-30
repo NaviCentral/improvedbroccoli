@@ -4,7 +4,7 @@
  *
  * "Unreadable is never absent" cuts both ways here. A field Kalshi left out, or sent null, is readable: it is
  * known to be absent. A field the parser kept as text (a strike that isn't a plain decimal, a `custom_strike` that isn't an
- * object, a `strike_type` that isn't a word) is not: clearing a mark on it would let a value fluffyfiesta can't read pass as read.
+ * object, a `strike_type` that isn't a word) is not: clearing a mark on it would let a value improvedbroccoli can't read pass as read.
  */
 import { parseExactDecimal } from '../kalshi/decimal';
 import type { EventMarket } from '../kalshi/types';

@@ -1,8 +1,8 @@
 /**
- * An event's status from fluffyfiesta's local catalog (Kenning's decision 58): the search history and the favorites ask the catalog, never Kalshi. The
+ * An event's status from improvedbroccoli's local catalog (Kenning's decision 58): the search history and the favorites ask the catalog, never Kalshi. The
  * catalog is refreshed from Kalshi every 15 minutes, so a status is as fresh as its last sync.
  */
-import type { FavoriteStatus } from '@fluffyfiesta/protocol';
+import type { FavoriteStatus } from '@improvedbroccoli/protocol';
 import type { SearchClient } from '../market-search';
 
 /** The catalog's search returns at most this many markets; an event's markets are found by its ticker. */

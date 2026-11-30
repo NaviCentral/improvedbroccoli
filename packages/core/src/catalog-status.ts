@@ -2,7 +2,7 @@
  * What the status bar says about the catalog sync. A small state machine fed by the sync's own hooks (it begins, reports
  * progress, finishes or fails); it holds counts and times only, nothing from Kalshi.
  */
-import type { SyncStatus } from '@fluffyfiesta/protocol';
+import type { SyncStatus } from '@improvedbroccoli/protocol';
 import type { SyncKind } from './catalog-sync';
 
 export class CatalogStatus {
@@ -14,7 +14,7 @@ export class CatalogStatus {
     return { ...this.status };
   }
 
-  /** How many markets the catalog held when fluffyfiesta started (from an earlier run), so the bar has a number before the first sync ends. */
+  /** How many markets the catalog held when improvedbroccoli started (from an earlier run), so the bar has a number before the first sync ends. */
   setMarkets(markets: number): void {
     this.status = { ...this.status, markets };
   }

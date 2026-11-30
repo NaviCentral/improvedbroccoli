@@ -5,7 +5,7 @@
  * positions (the alerts watch the shared account view), the feed is `core.setFeed`. Synthetic tickers only; no sleeps.
  */
 import type { Page } from '@playwright/test';
-import { eventView, type FakeDesk } from '@fluffyfiesta/fake-core';
+import { eventView, type FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, stripTab, tabPart, test } from './fixtures';
 
 const EVENT_A = 'KXALERTA-26NOV23';

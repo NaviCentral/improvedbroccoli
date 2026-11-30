@@ -6,7 +6,7 @@ KaDesk's decision 26 point 2 and docs/market-data.md ("Fees", "For the order cap
   yes price, not another side, not another operator; the range check called; the safe-integer check, its bound exactly `Number.MAX_SAFE_INTEGER`, throwing a RangeError), and `check`
   (a price a safe integer strictly between 0 and 10 000, a count a safe integer above 0: each part dropped, each bound off by one in both directions, each message a RangeError);
 - worst: `worstFeePrice` (the paid limit, or 50 cents above it: min not max, the cap dropped or at another value, the side ignored or flipped, the ask's $1-less price used);
-- priced: `priced` (a fee pair is priced only with a type fluffyfiesta prices and a readable, non-negative multiplier: the type test dropped or inverted, the multiplier's null or negative
+- priced: `priced` (a fee pair is priced only with a type improvedbroccoli prices and a readable, non-negative multiplier: the type test dropped or inverted, the multiplier's null or negative
   check dropped, inverted or off by one, a zero taken or refused, the scale kept);
 - since: `valuesSince` (the latest time at or before the start, ties at that time all counted, an earlier time not counted, a change at the start counted as at or before it and one a
   second after it as after, the row always counted, every change after the start counted, the `readAt` rule: with no change at or before the start the answer is undefined only when a

@@ -3121,7 +3121,7 @@ describe('the group keeper: one slot per exchange index (Kenning\'s decision 39)
   });
 });
 
-describe('the group keeper: a trip while fluffyfiesta was closed, and the status (Kenning\'s decision 62)', () => {
+describe('the group keeper: a trip while improvedbroccoli was closed, and the status (Kenning\'s decision 62)', () => {
   it('a live trip tells main "live", from the feed and from a refusal', () => {
     const feed = setup({ held: ['HELDGRP1'] });
     feed.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
@@ -3137,7 +3137,7 @@ describe('the group keeper: a trip while fluffyfiesta was closed, and the status
     s.keeper.tripWhileClosed();
     expect(s.keeper.isTripped()).toBe(true);
     expect(s.keeper.orderGroupId()).toBeUndefined();
-    expect(s.lines).toContain('order group: the group may have tripped while fluffyfiesta was closed; main is told to latch');
+    expect(s.lines).toContain('order group: the group may have tripped while improvedbroccoli was closed; main is told to latch');
     expect(s.tripWhys).toEqual(['while-closed']);
     s.fire(s.pending()[0]);
     expect(s.tripWhys).toEqual(['while-closed', 'while-closed']);
@@ -3157,7 +3157,7 @@ describe('the group keeper: a trip while fluffyfiesta was closed, and the status
     tripped.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     tripped.keeper.tripWhileClosed();
     expect(tripped.tripWhys).toEqual(['live']);
-    expect(tripped.lines.some((l) => l.includes('while fluffyfiesta was closed'))).toBe(false);
+    expect(tripped.lines.some((l) => l.includes('while improvedbroccoli was closed'))).toBe(false);
 
     const stopped = setup({ held: ['HELDGRP1'] });
     stopped.keeper.stop();

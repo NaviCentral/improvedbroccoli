@@ -1,11 +1,11 @@
 {
-  "name": "@fluffyfiesta/e2e",
+  "name": "@improvedbroccoli/e2e",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
-    "@fluffyfiesta/fake-core": "workspace:*",
-    "@fluffyfiesta/protocol": "workspace:*"
+    "@improvedbroccoli/fake-core": "workspace:*",
+    "@improvedbroccoli/protocol": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0"

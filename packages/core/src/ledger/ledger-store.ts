@@ -45,7 +45,7 @@
  *  - `order_events` (version 3; step 7a, order-events.ts) keeps the committed orders: each order committed before it's sent, and each
  *    later step a row of its own, append-only like the rest (KaDesk's decision 24 points 2 and 3). Version 4 (step 7b-iii, KaDesk's decision 28) adds no
  *    table: its `amended` rows carry an order's new maximum, which a build before it would leave out of the day's cost, so such a build
- *    refuses the file ('the ledger file is newer than this fluffyfiesta'). Opening a version 1, 2 or 3 file updates it to version 4 in one
+ *    refuses the file ('the ledger file is newer than this improvedbroccoli'). Opening a version 1, 2 or 3 file updates it to version 4 in one
  *    transaction, after a checked backup, as above (one backup for the whole update).
  *  - `audit_log` (version 5; step 9c-iii, KaDesk's decisions 40 point 5 and 43 point 6) keeps one row per order action and per stop the owner sets
  *    or clears (an intent, a cancel, a lock, an unlock, a latch, a re-arm), append-only like the rest: update, delete and an insert over
@@ -54,7 +54,7 @@
  *    only (never a price, a count, Kalshi's text or an ID other than the order's key); a ticker only on an intent or a cancel. Opening a
  *    version 1, 2, 3 or 4 file updates it to version 5 in one transaction, after a checked backup, as above; the checked backups and
  *    the daily backup's keep check count and hold its rows too.
- *  - Integers stay integers (fluffyfiesta's units, money.ts); every value is a bound parameter.
+ *  - Integers stay integers (improvedbroccoli's units, money.ts); every value is a bound parameter.
  *
  * Nothing here logs. Errors carry fixed phrases only: never an ID, ticker, price, count, path or message text.
  */
@@ -838,7 +838,7 @@ export class LedgerStore implements LedgerApi {
 
   /**
    * Opens the ledger file (making its folder, and the schema if the file is new). Refuses a file of any environment but production and a file
-   * from a newer fluffyfiesta; the database is closed before either throws.
+   * from a newer improvedbroccoli; the database is closed before either throws.
    */
   static open(file: string, environment: LedgerEnvironment): LedgerStore {
     if (environment !== 'production') throw new Error('the ledger environment is not known');
@@ -854,7 +854,7 @@ export class LedgerStore implements LedgerApi {
         };
         const version = Number(read('schema_version'));
         if (!Number.isSafeInteger(version) || version < 1) throw new Error(UNREADABLE);
-        if (version > SCHEMA_VERSION) throw new Error('the ledger file is newer than this fluffyfiesta');
+        if (version > SCHEMA_VERSION) throw new Error('the ledger file is newer than this improvedbroccoli');
         const recorded = read('environment');
         // an older file may say 'demo' (the SQL check still admits it): it is refused, as is anything else that isn't production
         if (recorded !== 'demo' && recorded !== 'production') throw new Error(UNREADABLE);

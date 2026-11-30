@@ -164,7 +164,7 @@ describe('the chain from the reads to the fee and the proof', () => {
   });
 
   it('puts the hub\'s live strikes over the row, and leaves the row\'s where the hub has none', async () => {
-    // C's floor moves to 73.5 while fluffyfiesta was watching: the proof must see it, not the row's 73.
+    // C's floor moves to 73.5 while improvedbroccoli was watching: the proof must see it, not the row's 73.
     const live = { ...noInfo(), strikes: { strikeType: null, floorStrike: '73.5', capStrike: null, customStrike: null } };
     const r = await run({}, { [`${EVENT}-C`]: live });
     const market = (k: string) => r.proofInput.eventRead?.value.markets.find((x) => x.ticker === `${EVENT}-${k}`);

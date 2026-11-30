@@ -1,7 +1,7 @@
 /**
  * Which steps of a committed order the order client's answers, Kalshi's order reads and the private feed's order updates write (step
  * 7b; KaDesk's decision 26 point 4, under KaDesk's decision 25: an ending can't be undone, so an ending step is written only when it is sure):
- *  - `refused` only when the answer proves nothing was placed (KaDesk's decision 27, which narrows KaDesk's decision 26 point 4): fluffyfiesta refused it before
+ *  - `refused` only when the answer proves nothing was placed (KaDesk's decision 27, which narrows KaDesk's decision 26 point 4): improvedbroccoli refused it before
  *    sending anything (the order client's local refusals, status 0); Kalshi answered 400, 401, 403, 404 or 429; or Kalshi answered 409
  *    saying trading or the exchange is paused. Any other 409 (`order_already_exists`, an unlisted code, a body that couldn't be read: an
  *    open order holds the ID, perhaps the one just sent) and `insufficient_shard_balance` (which may have been done) write `unknown`;
@@ -14,7 +14,7 @@
  *    and for an order read or a feed update the order's count (the larger of its initial count and fills plus remaining) less its fills.
  *    A figure that is not a whole number from 0 to the store's largest count is left out, and with no count nothing is given back.
  * Pure functions: the caller writes what they return, in order. An order is keyed by its `client_order_id` when that is a lower-case UUID
- * (fluffyfiesta's own make them so), else by `kalshi:<Kalshi's order ID>` (KaDesk's decision 24 point 3).
+ * (improvedbroccoli's own make them so), else by `kalshi:<Kalshi's order ID>` (KaDesk's decision 24 point 3).
  */
 import type { BatchCancelResult, CancelOutcome, CreateOutcome, KalshiOrder } from '../kalshi/orders';
 import type { PrivateOrderUpdate } from '../live/private-messages';
@@ -36,7 +36,7 @@ function unfilled(o: { initialCount: number; fillCount: number; remainingCount: 
   return Math.max(o.initialCount, o.fillCount + o.remainingCount) - o.fillCount;
 }
 
-/** The statuses of a refusal that prove nothing was placed (KaDesk's decision 27): fluffyfiesta's own (0) and Kalshi's refusals before the exchange. */
+/** The statuses of a refusal that prove nothing was placed (KaDesk's decision 27): improvedbroccoli's own (0) and Kalshi's refusals before the exchange. */
 const NOTHING_PLACED_STATUSES: ReadonlySet<number> = new Set([0, 400, 401, 403, 404, 429]);
 /** A 409 proves nothing was placed only when it says trading or the exchange is paused. */
 const NOTHING_PLACED_409_CODES: ReadonlySet<string> = new Set(['trading_is_paused', 'exchange_is_paused']);

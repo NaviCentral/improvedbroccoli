@@ -3,7 +3,7 @@
  * (`ladderReads` in core-control.ts, built on `createLadderReads`). The live module, the REST client and the catalog are stand-ins; the
  * data channel and the ladder's reads are the real ones. Synthetic data only.
  */
-import type { CoreToMain, CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToMain, CoreToUi } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCore, type ControlPort, type CoreDeps, type DataPort } from './core-control';
 import { fakeHub } from './events/fixtures';
@@ -16,7 +16,7 @@ import type { LiveWiring } from './live-wiring';
 import { useTempDir } from './test-support/temp-dir';
 import { settle, until } from './test-support/wait';
 
-const tmp = useTempDir('fluffyfiesta-core-ladder-');
+const tmp = useTempDir('improvedbroccoli-core-ladder-');
 
 const SERIES = 'KXSYNHIGH';
 const T0 = 1_800_000_000; // a Unix second on the hour

@@ -2,7 +2,7 @@
  * What a panel may say about an order book, in one place so the ladder, the depth chart and the heading agree. A book that
  * has not loaded is never called empty, and one that cannot be trusted is never shown as sound.
  */
-import type { LiveBook } from '@fluffyfiesta/protocol';
+import type { LiveBook } from '@improvedbroccoli/protocol';
 
 export type BookView =
   /** No book yet, or one that has been created but not filled (not synced, no levels): say "waiting", not "empty". */

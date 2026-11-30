@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToUi } from '@improvedbroccoli/protocol';
 import { emptyEventView, eventMarket, eventView } from './event-view';
 import { FakeCore } from './fake-core';
 import { EVENTS_UNAVAILABLE, MAX_FOLLOWED_SERIES, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';

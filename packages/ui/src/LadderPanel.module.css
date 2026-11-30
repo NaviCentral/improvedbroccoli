@@ -10,8 +10,8 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .scroll {
@@ -46,7 +46,7 @@
   align-items: baseline;
   gap: 4px 16px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .titleLine {
@@ -59,7 +59,7 @@
 
 .title {
   overflow: hidden;
-  font-size: var(--fluffyfiesta-text-size);
+  font-size: var(--improvedbroccoli-text-size);
   text-overflow: ellipsis;
 }
 
@@ -115,7 +115,7 @@
 }
 
 .row {
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
   cursor: pointer;
 }
 
@@ -125,14 +125,14 @@
   user-select: none; /* a Shift+click would extend a text selection */
 }
 
-/* The cell's own cue, stronger than the row's hover (--fluffyfiesta-bg-hover) and opaque, so it reads on a selected row's accent tint too. */
+/* The cell's own cue, stronger than the row's hover (--improvedbroccoli-bg-hover) and opaque, so it reads on a selected row's accent tint too. */
 .adds:hover {
-  background: var(--fluffyfiesta-bg-pressed);
+  background: var(--improvedbroccoli-bg-pressed);
   text-decoration: underline;
 }
 
 .outcome {
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -152,7 +152,7 @@
 
 .nextHeading {
   padding: 6px 8px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .nextColumns {
@@ -169,8 +169,8 @@
   flex-direction: column;
   gap: 2px;
   padding: 6px 8px;
-  border: 1px solid var(--fluffyfiesta-border);
-  border-radius: var(--fluffyfiesta-radius);
+  border: 1px solid var(--improvedbroccoli-border);
+  border-radius: var(--improvedbroccoli-radius);
   background: none;
   color: inherit;
   font: inherit;
@@ -179,11 +179,11 @@
 }
 
 .nextColumn:hover {
-  background: var(--fluffyfiesta-bg-hover);
+  background: var(--improvedbroccoli-bg-hover);
 }
 
 .nextColumn:focus-visible {
-  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
   outline-offset: 1px;
 }
 

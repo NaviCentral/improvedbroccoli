@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { KALSHI_BASE_URLS } from '@fluffyfiesta/kalshi-sign';
+import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
 import {
   createOrderClient,
   GROUP_COST,

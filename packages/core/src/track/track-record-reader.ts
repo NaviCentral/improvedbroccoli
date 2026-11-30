@@ -4,7 +4,7 @@
  * held back for the outcomes: when the outcomes read fails, the snapshots still go out and `outcomesRead` says `failed`, so the panel
  * shows its distributions and says the settled values are missing, rather than showing nothing.
  */
-import { MAX_TRACK_SNAPSHOTS, type TrackOutcome, type TrackSnapshot } from '@fluffyfiesta/protocol';
+import { MAX_TRACK_SNAPSHOTS, type TrackOutcome, type TrackSnapshot } from '@improvedbroccoli/protocol';
 import { Priority } from '../kalshi/rate-limiter';
 import { readOutcomes, type OutcomesClient, type WantedEvent } from './outcomes';
 import { parseTrackSnapshot } from './snapshot-format';
@@ -24,7 +24,7 @@ export interface TrackRecord {
 /**
  * How long after its close an event waits before the reader asks Kalshi for its outcome. Kalshi settles markets some time after they
  * close, and not all at once, so a shorter wait could find an event with only some of its markets settled and report that as its
- * outcome, or find none and treat a good event as one that hasn't settled. An hour is generous for the series fluffyfiesta follows and costs
+ * outcome, or find none and treat a good event as one that hasn't settled. An hour is generous for the series improvedbroccoli follows and costs
  * only a short delay before a fresh event's outcome shows.
  */
 export const SETTLE_MARGIN_SEC = 3600;

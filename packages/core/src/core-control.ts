@@ -39,13 +39,13 @@
  * Once it is built and the ledger is ready too (whichever comes last, once a run, never after the shutdown began), the core asks it to look up the orders a past run
  * may have left open or unknown (`lookUpOpen`; step 9d-i, KaDesk's decision 45); the ledger's `ledger: ready` line is what the core waits for. A failure to start that is one fixed line.
  * The kill switch's sweep (`kill-switch/sweep.ts`; step 9d-ii, KaDesk's decision 45 points 5 and 6) is built once in a real run, when the order client, its writer, the ledger,
- * the order tracker and the REST client all exist: it is started whenever the latch turns set, and once at once, when it is built, if fluffyfiesta is latched then, and it is stopped
+ * the order tracker and the REST client all exist: it is started whenever the latch turns set, and once at once, when it is built, if improvedbroccoli is latched then, and it is stopped
  * in the shutdown's synchronous step. The owner's quit waits for it: a `shutdown` with `reason: 'user'` that begins with the latch set and a sweep under way nudges the sweep
  * (an armed retry runs now) and waits for its round, at most `QUIT_WAIT_MS`, before that synchronous step stops the gateway and the order writer, and says so if
  * the sweep is still going. A session end, a message with no reason and the parent-gone path don't wait (their graces are too short), and a second `shutdown` with
  * `reason: 'session-end'` ends the wait at once. The latch clearing halts the sweep (`halt()`); its `groupIds` are the order groups main holds (`init`'s, those the
  * keepers reported, and every slot's saved group).
- * The re-arm's check that none of fluffyfiesta's orders rests (`kill-switch/rest-check.ts`; step 8b-ii, KaDesk's decision 33) answers main's `rest-check` with `rest-check-result`,
+ * The re-arm's check that none of improvedbroccoli's orders rests (`kill-switch/rest-check.ts`; step 8b-ii, KaDesk's decision 33) answers main's `rest-check` with `rest-check-result`,
  * from the order client's list of resting orders and the ledger's open orders; without a good `init`, or once a shutdown has begun, it answers `unchecked` at once.
  * The hourly account-records reader (settlements, deposits, withdrawals and credits into the trade ledger; step 6b) is built once, when the ledger and the REST client
  * both exist (whether or not the market-data storage started), signing with the read key the account keys hold; it stops in the shutdown's synchronous step, ahead of the ledger's stop.
@@ -83,8 +83,8 @@
  * through the REST client, looked up at each call (before it exists the outcomes read fails, and the snapshots still go out). Its line about unreadable rows names
  * no series here.
  */
-import { CAPS_LIFT_MS } from '@fluffyfiesta/protocol';
-import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore, RestCheckOutcome } from '@fluffyfiesta/protocol';
+import { CAPS_LIFT_MS } from '@improvedbroccoli/protocol';
+import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore, RestCheckOutcome } from '@improvedbroccoli/protocol';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -900,7 +900,7 @@ export function startCore(deps: CoreDeps): void {
   // `init`'s `groupIndexes` (each held ID's exchange index), as received: the keepers judge it (Kenning's decision 39).
   let runGroupIndexes: unknown;
   // The groups the keepers have reported to main in this run, oldest first (the newest `REPORTED_GROUPS_MAX`): with `runGroups` and every slot's saved
-  // group, the order groups main holds, which the sweep counts as fluffyfiesta's (step 9d-ii fixes, C4).
+  // group, the order groups main holds, which the sweep counts as improvedbroccoli's (step 9d-ii fixes, C4).
   let reportedGroups: string[] = [];
   // What `init` decided.
   let runEnvironment: Environment | undefined;
@@ -911,7 +911,7 @@ export function startCore(deps: CoreDeps): void {
   // What the private feed has delivered per Kalshi order ID this run, in 0.01-contract units (the newest `FEED_FILLS_KEPT` orders): the sum of its fills (each
   // trade ID once) and the largest fill count its order updates showed. The take's end waits for it (`feedFillsFor`). Filled by `listenForFillTimes`, after the floor is raised.
   const feedFilled = new Map<string, { fills: number; trades: Set<string>; ordered: number }>();
-  // fluffyfiesta's offset from Kalshi's clock, measured from the `Date` header of both REST clients' answers in a real run (step 9c-i).
+  // improvedbroccoli's offset from Kalshi's clock, measured from the `Date` header of both REST clients' answers in a real run (step 9c-i).
   const kalshiClock = new ClockOffset();
   // Main signs its own requests (the kill switch's triggers and resets, the key setup) with Kalshi's time too: it is told the offset when it is
   // first measured and whenever it moves by a quarter of a second (step 9c-i, KaDesk's decision 40 point 2).
@@ -1233,7 +1233,7 @@ export function startCore(deps: CoreDeps): void {
     if (target === undefined || client === undefined) return;
     fillCatchUpBuilt = true;
     // The start-up check (Kenning's decision 62): the fills the ledger held before this run's first round, read now, and the run's start, so the
-    // first round's fills that arrived while fluffyfiesta was closed are told apart from those it already had or heard live.
+    // first round's fills that arrived while improvedbroccoli was closed are told apart from those it already had or heard live.
     let runStartMs = Date.now();
     try {
       runStartMs = kalshiClock.kalshiNow() ?? runStartMs;
@@ -1712,7 +1712,7 @@ export function startCore(deps: CoreDeps): void {
         account: () => keys.account(),
         latched: () => latch.isLatched(),
         locked: () => tradingLocked !== false,
-        // The start-up check (Kenning's decision 62) not yet settled: a group may have tripped while fluffyfiesta was closed (decision 27 point 1).
+        // The start-up check (Kenning's decision 62) not yet settled: a group may have tripped while improvedbroccoli was closed (decision 27 point 1).
         // Undone, the check never settles and no cash moves this run; funding names the wait 'start-up-check' (decision 28 point 6).
         startUpSettled: () => startUpCheck?.settled() === true,
         // The keeper's own trip, as the gateway's look at the groups; funding reads anything but a plain false as tripped.
@@ -1922,7 +1922,7 @@ export function startCore(deps: CoreDeps): void {
   /**
    * Builds the kill switch's sweep once (step 9d-ii, KaDesk's decision 45 point 5; kill-switch/sweep.ts), in a real run only, once the order client, its writer, the
    * ledger, the order tracker, the REST client and the latch state all exist (called wherever one of them may come last). The sweep starts whenever the latch
-   * turns set, and now if fluffyfiesta is latched already. A failure is one fixed line to main and the core goes on without one. Never throws.
+   * turns set, and now if improvedbroccoli is latched already. A failure is one fixed line to main and the core goes on without one. Never throws.
    */
   function startSweep(): void {
     if (sweep !== undefined || sweepStopped || shuttingDown || runSynthetic) return;
@@ -2296,7 +2296,7 @@ export function startCore(deps: CoreDeps): void {
    *   time), since the order channel can be heard before the fill's;
    * - Kalshi's time is taken only within `FILL_TIME_TRUST_MS` of the PC's clock; a time further off (a bad value) counts as the PC's now;
    * - a stream start, a missed message or a change of the feed's state may hide a fill Kalshi never replays, so each raises it to the PC's now
-   *   plus the 5 s that fluffyfiesta's clock may be off Kalshi's (`FEED_GAP_FLOOR_MS`, the clock check's tolerance, docs/order-entry.md).
+   *   plus the 5 s that improvedbroccoli's clock may be off Kalshi's (`FEED_GAP_FLOOR_MS`, the clock check's tolerance, docs/order-entry.md).
    * If the listener can't be registered, the gateway is told it can't know (its `lastFillMs` throws), and refuses orders. Never throws.
    */
   function listenForFillTimes(module: LiveWiring): void {
@@ -2508,7 +2508,7 @@ export function startCore(deps: CoreDeps): void {
       // Its own read bucket, not the catalog's: Kalshi's Basic tier allows 200 read tokens a second, the catalog's client takes 100 of them and the
       // order reads 50, so the two together stay within it, and the order client doesn't depend on whether the catalog's REST client exists.
       const readLimiter = new TokenBucket({ tokensPerSecond: ORDER_READ_TOKENS_PER_SECOND });
-      // The order path's send: a real run's answers measure fluffyfiesta's offset from Kalshi's clock too, and go to the private raw recorder (step 10b). The shard funding's
+      // The order path's send: a real run's answers measure improvedbroccoli's offset from Kalshi's clock too, and go to the private raw recorder (step 10b). The shard funding's
       // transfer client sends through the same one (and reads at the same bucket), in a real run only.
       const orderFetch: OrderFetch = synthetic
         ? transport.fetch
@@ -2521,7 +2521,7 @@ export function startCore(deps: CoreDeps): void {
         environment,
         synthetic,
         baseUrl: transport.baseUrl,
-        // A real run's answers measure fluffyfiesta's offset from Kalshi's clock too, and its requests are signed with Kalshi's time (step 9c-i).
+        // A real run's answers measure improvedbroccoli's offset from Kalshi's clock too, and its requests are signed with Kalshi's time (step 9c-i).
         // Outermost in a real run: each exchange (the order client sends only order-path calls) goes to the private raw recorder (step 10b,
         // KaDesk's decision 48 point 6; never a header). A simulated run records nothing (as the REST client's). The live module is looked up at each line,
         // as it may be built after this client; before it exists a line is dropped.
@@ -2619,7 +2619,7 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * The re-arm's check that none of fluffyfiesta's orders rests (step 8b-ii, KaDesk's decision 33; `kill-switch/rest-check.ts`): main asks it after the owner's
+   * The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33; `kill-switch/rest-check.ts`): main asks it after the owner's
    * confirmation, and the core answers `rest-check-result` with the request's `id`. Without a good `init`, or once a shutdown has begun, the answer is
    * `unchecked` at once. A request whose `id` isn't a safe integer is dropped: main's wait ends it. Each request runs its own check. Never throws.
    */

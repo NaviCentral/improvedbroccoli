@@ -6,7 +6,7 @@
  * There is ONE path to a restart: the child's exit. A hung core is killed, and its exit then restarts it, so two cores
  * never run at once and a killed core is not restarted twice.
  */
-import type { CoreToMain, MainToCore } from '@fluffyfiesta/protocol';
+import type { CoreToMain, MainToCore } from '@improvedbroccoli/protocol';
 import type { RestartPolicy } from './restart-policy';
 
 /** The part of Electron's UtilityProcess the supervisor uses. */

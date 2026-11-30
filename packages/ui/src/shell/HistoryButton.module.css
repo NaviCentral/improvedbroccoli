@@ -15,15 +15,15 @@
   max-height: 60vh;
   overflow-y: auto;
   padding: 6px 0;
-  border: 1px solid var(--fluffyfiesta-border);
-  background: var(--fluffyfiesta-bg);
-  color: var(--fluffyfiesta-text);
-  box-shadow: var(--fluffyfiesta-shadow-popup);
+  border: 1px solid var(--improvedbroccoli-border);
+  background: var(--improvedbroccoli-bg);
+  color: var(--improvedbroccoli-text);
+  box-shadow: var(--improvedbroccoli-shadow-popup);
 }
 
 .empty {
   padding: 8px 12px;
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 .list {
@@ -60,13 +60,13 @@
 }
 
 .open:hover {
-  background: var(--fluffyfiesta-bg-hover);
-  color: var(--fluffyfiesta-text-strong);
+  background: var(--improvedbroccoli-bg-hover);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .title {
   grid-area: title;
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -77,15 +77,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fluffyfiesta-text-muted);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-muted);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .status {
   grid-area: status;
   align-self: center;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
   white-space: nowrap;
 }
 
@@ -99,6 +99,6 @@
   justify-content: flex-end;
   margin: 4px 0 -6px;
   padding: 4px 8px 6px;
-  border-top: 1px solid var(--fluffyfiesta-border);
-  background: var(--fluffyfiesta-bg);
+  border-top: 1px solid var(--improvedbroccoli-border);
+  background: var(--improvedbroccoli-bg);
 }

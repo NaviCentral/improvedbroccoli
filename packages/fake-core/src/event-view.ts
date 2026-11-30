@@ -20,7 +20,7 @@
  * `emptyEventView` is the view the real core pushes before any read has answered (`reading`), after a failed read (`failed`) and for an
  * event Kalshi no longer has (`not-found`).
  */
-import type { BasisValues, EventGridMarket, EventLiveView, SideValues } from '@fluffyfiesta/protocol';
+import type { BasisValues, EventGridMarket, EventLiveView, SideValues } from '@improvedbroccoli/protocol';
 
 /** One market of the view, from a short spec; every field of the protocol's `EventGridMarket` may be set, and the rest take plain defaults. */
 export interface EventMarketSpec extends Partial<EventGridMarket> {

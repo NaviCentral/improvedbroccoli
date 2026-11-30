@@ -1,47 +1,47 @@
 /* Text roles, for words that aren't part of a control, and short notices. Colours come only from the tokens. */
 .secondary {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 /* For disabled text only: the muted grey is under 4.5:1 on every surface, so anything the owner reads takes `secondary`. */
 .muted {
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 .strong {
-  color: var(--fluffyfiesta-text-strong);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 /* A section heading: TradingView's small grey capitals. */
 .heading {
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 .small {
-  font-size: var(--fluffyfiesta-text-size-small);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .up {
-  color: var(--fluffyfiesta-up-text);
+  color: var(--improvedbroccoli-up-text);
 }
 
 .down {
-  color: var(--fluffyfiesta-down-text);
+  color: var(--improvedbroccoli-down-text);
 }
 
 .success {
-  color: var(--fluffyfiesta-success-text);
+  color: var(--improvedbroccoli-success-text);
 }
 
 .warning {
-  color: var(--fluffyfiesta-warning);
+  color: var(--improvedbroccoli-warning);
 }
 
 .danger {
-  color: var(--fluffyfiesta-danger-text);
+  color: var(--improvedbroccoli-danger-text);
 }
 
 .nowrap {
@@ -53,19 +53,19 @@
 .noticeWarning,
 .noticeDanger {
   padding: 8px 12px;
-  border-radius: var(--fluffyfiesta-radius);
-  color: var(--fluffyfiesta-text);
+  border-radius: var(--improvedbroccoli-radius);
+  color: var(--improvedbroccoli-text);
   line-height: 1.45;
 }
 
 .notice {
-  background: var(--fluffyfiesta-info-bg);
+  background: var(--improvedbroccoli-info-bg);
 }
 
 .noticeWarning {
-  background: var(--fluffyfiesta-warning-bg);
+  background: var(--improvedbroccoli-warning-bg);
 }
 
 .noticeDanger {
-  background: var(--fluffyfiesta-danger-bg);
+  background: var(--improvedbroccoli-danger-bg);
 }

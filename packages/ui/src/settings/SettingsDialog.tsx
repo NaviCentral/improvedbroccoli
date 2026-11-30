@@ -3,7 +3,7 @@
  * made, through the page's settings store (the core owns the file). Keys are in the Account tab's key panel, and the caps' 24-hour lift
  * is made from the tray: this dialog shows where, and the lift's state.
  */
-import { SETTINGS_LIMITS, type AppSettings, type CapsLiftState } from '@fluffyfiesta/protocol';
+import { SETTINGS_LIMITS, type AppSettings, type CapsLiftState } from '@improvedbroccoli/protocol';
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { appSettings, useAppSettings } from '../app-settings';
 import { readBridge } from '../bridge';
@@ -80,7 +80,7 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
       }
     >
       <div className={s.form}>
-        {waiting && <div className={s.note}>{state === 'failed' ? `The settings could not be read (${error}); fluffyfiesta is trying again.` : 'Reading the settings…'}</div>}
+        {waiting && <div className={s.note}>{state === 'failed' ? `The settings could not be read (${error}); improvedbroccoli is trying again.` : 'Reading the settings…'}</div>}
         <Field name="Value against">
           <Select<ValueBasis> ariaLabel="Value against" testId="settings-value-against" value={settings.valueAgainst} options={VALUE_BASIS_OPTIONS} disabled={waiting} onChange={(valueAgainst) => void save({ valueAgainst })} />
           <span className={s.note}>Which probabilities the value columns are worked against: the fair ones, or your own (Mine).</span>
@@ -183,7 +183,7 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
 function useCapsLift(): CapsLiftState | null {
   const [state, setState] = useState<CapsLiftState | null>(null);
   useEffect(() => {
-    const api = usableCapsLift(readBridge(window as unknown as { fluffyfiesta?: unknown })?.capsLift);
+    const api = usableCapsLift(readBridge(window as unknown as { improvedbroccoli?: unknown })?.capsLift);
     if (!api) return undefined;
     const f = followCapsLift(api, setState, onWindowFocus);
     return () => f.stop();

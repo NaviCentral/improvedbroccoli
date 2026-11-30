@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { OrderGroupStatus } from '@fluffyfiesta/protocol';
+import type { OrderGroupStatus } from '@improvedbroccoli/protocol';
 import { followOrderGroups, orderGroupChips, usableOrderGroups, type OrderGroupChip, type OrderGroupTone } from './order-groups-model';
 import { chipStyle } from './status-chip';
 import { onWindowFocus } from './window-focus';

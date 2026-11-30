@@ -1,4 +1,4 @@
-/** Reading what Kalshi's key endpoints send. Tolerant of fields fluffyfiesta doesn't use, strict about the ones it relies on. */
+/** Reading what Kalshi's key endpoints send. Tolerant of fields improvedbroccoli doesn't use, strict about the ones it relies on. */
 import type { ApiKeyInfo, ApiKeysResponse, KeyType } from './types';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

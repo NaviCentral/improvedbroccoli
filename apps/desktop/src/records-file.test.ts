@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_RECORDS_FILE_BYTES } from '@fluffyfiesta/protocol';
+import { MAX_RECORDS_FILE_BYTES } from '@improvedbroccoli/protocol';
 import { createRecordsFile, registerRecordsFileHandlers, RECORDS_FILE_OPEN_CHANNEL } from './records-file';
 
 // Synthetic only.

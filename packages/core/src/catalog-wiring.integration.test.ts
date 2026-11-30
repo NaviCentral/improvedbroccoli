@@ -13,7 +13,7 @@ import { useTempDir } from './test-support/temp-dir';
 // machine: the client's `fetch` is the simulated Kalshi's own.
 
 const TICKER = 'KXSYNBUSY-TODAY-T50';
-const tmp = useTempDir('fluffyfiesta-catalog-wiring-');
+const tmp = useTempDir('improvedbroccoli-catalog-wiring-');
 
 let wiring: CatalogWiring | undefined;
 let store: MarketDataStore | undefined;

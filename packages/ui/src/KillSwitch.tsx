@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import type { KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
+import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
 import { hotkeyNote, latchBand, pressText, rearmNote, stateKey, usableKillSwitch, type LatchTone } from './kill-switch-model';
 import { CHIP_BUTTON, FAR_RIGHT, chipStyle } from './status-chip';
 import { disarmOneClick } from './ticket/one-click';
@@ -97,7 +97,7 @@ export function KillSwitch({ api: candidate }: { api: unknown }) {
           ) : null}
         </div>
       ) : null}
-      <div data-fluffyfiesta-kill-switch="" style={FAR_RIGHT}>
+      <div data-improvedbroccoli-kill-switch="" style={FAR_RIGHT}>
         <span aria-live="polite" style={{ fontSize: 12 }}>
           {rearmShown}
         </span>

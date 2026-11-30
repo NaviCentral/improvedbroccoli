@@ -8,7 +8,7 @@
  * It holds no account data beyond what it needs to see a change (tickers, counts and prices in a history line, in memory only).
  */
 import { useSyncExternalStore } from 'react';
-import type { AccountView, KillSwitchApi, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { AccountView, KillSwitchApi, KillSwitchState } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
 import { followKillSwitch } from '../follow-kill-switch';
 import type { AccountStateEvent } from '../request-client';

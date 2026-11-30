@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { type Environment, type ProductionOrdersApi, type ProductionOrdersState } from '@fluffyfiesta/protocol';
+import { type Environment, type ProductionOrdersApi, type ProductionOrdersState } from '@improvedbroccoli/protocol';
 import { followMain, type FocusSubscription, type MainFollower } from './follow-main';
 import { ConfirmDialog } from './controls/Dialog';
 import { CHIP_NOTE, chipButtonStyle, chipLabel, settled, useChipNote } from './status-chip';
@@ -112,7 +112,7 @@ export function ProductionOrdersMarker({
     if (!api) return;
     if (marker.tone === 'on') {
       void settled(() => api.turnOff()).then((a) => {
-        if (a === 'not-saved') setNote('Production orders are off, but the setting is not saved yet: fluffyfiesta keeps trying.', 'false');
+        if (a === 'not-saved') setNote('Production orders are off, but the setting is not saved yet: improvedbroccoli keeps trying.', 'false');
         else if (a !== 'off') setNote("Production orders could not be turned off: main didn't take the request.");
       });
     } else setAsking(true);
@@ -135,8 +135,8 @@ export function ProductionOrdersMarker({
           title={synthetic ? 'Turn SIMULATED production orders on?' : 'Turn production orders on?'}
           message={
             synthetic
-              ? "This is a SIMULATED run: no real order goes to Kalshi's production. fluffyfiesta will place orders only on the simulated Kalshi. You can turn them off again from the status line."
-              : "fluffyfiesta will then place real orders on your PRODUCTION account (Kalshi's production, real money), within the caps. Turn them on only when you mean fluffyfiesta to trade for real. You can turn them off again from the status line."
+              ? "This is a SIMULATED run: no real order goes to Kalshi's production. improvedbroccoli will place orders only on the simulated Kalshi. You can turn them off again from the status line."
+              : "improvedbroccoli will then place real orders on your PRODUCTION account (Kalshi's production, real money), within the caps. Turn them on only when you mean improvedbroccoli to trade for real. You can turn them off again from the status line."
           }
           confirmLabel="Turn production orders on"
           danger

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MainToCore } from '@fluffyfiesta/protocol';
+import type { MainToCore } from '@improvedbroccoli/protocol';
 import { forkCore } from './core-fork';
 import type { ChildLike } from './core-supervisor';
 

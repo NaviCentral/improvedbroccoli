@@ -13,7 +13,7 @@ export interface TempRepo {
 }
 
 export function tempRepo(): TempRepo {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'fluffyfiesta-check-'));
+  const root = mkdtempSync(path.join(os.tmpdir(), 'improvedbroccoli-check-'));
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   git('config', 'user.name', 'test');

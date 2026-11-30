@@ -12,7 +12,7 @@
  * makes it taller. Colours and the font are the theme's, from `canvasColors` (a canvas can't read the tokens), applied again when the
  * owner changes the up and down colours; the series' own colours are a spread of hues, since markets are categories, not directions.
  */
-import type { EventHistoryMarket, EventHistoryPeriod } from '@fluffyfiesta/protocol';
+import type { EventHistoryMarket, EventHistoryPeriod } from '@improvedbroccoli/protocol';
 import { AreaSeries, ColorType, createChart, LineSeries, type IChartApi, type ISeriesApi, type SeriesType, type Time, type UTCTimestamp } from 'lightweight-charts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fitBasis, MAX_REFITS, refitAfterFrame } from './chart-fit';
@@ -38,7 +38,7 @@ export interface ProbabilityChartProps {
 /**
  * A price on the scale and under the crosshair: a percentage with at most two decimals and no trailing zeros (50%, 12.5%). The crosshair
  * can go below 0 in the scale's bottom margin; a negative takes the minus sign, and a value that rounds to zero has none. This stands in
- * for the chart shell's function of the same name, which fluffyfiesta doesn't copy.
+ * for the chart shell's function of the same name, which improvedbroccoli doesn't copy.
  */
 function formatScalePercent(v: number): string {
   const rounded = +v.toFixed(2); // -0 for a small negative, which `< 0` leaves unsigned

@@ -2,7 +2,7 @@
 // event tab's "This event" section, as a script against the fake core (KaDesk's decision 62). One test per behaviour; each sets up its own market.
 // The page's own words and roles; no sleeps (waiting assertions and `desk.flush()`).
 import type { Locator, Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { accountTab, expect, stripTab, tabPart, test } from './fixtures';
 import { addSingleMarketEvent, openSingleMarket, ticketOf, typePrice } from './trade-setup';
 
@@ -12,7 +12,7 @@ const EVENT = 'KXFAKE-26NOV22';
 const OTHER = 'KXFAKEO-26NOV22-T60';
 const OTHER_EVENT = 'KXFAKEO-26NOV22';
 
-const ORDERS = 'fluffyfiesta’s orders';
+const ORDERS = 'improvedbroccoli’s orders';
 const ELSEWHERE = 'Orders placed elsewhere (cancel them on Kalshi’s site)';
 const BUY_42 = 'Buy YES 42¢ × 1';
 
@@ -54,7 +54,7 @@ const group = (scope: Locator, title: string) => scope.getByRole('group', { name
 const positionRows = (scope: Locator): Locator => scope.getByRole('table', { name: 'Positions', exact: true }).locator('tbody tr');
 const byTicker = (scope: Locator, ticker: string): Locator => scope.locator(`[title="${ticker}"]`);
 
-test('a 1-contract YES buy at 42 cents placed through the ticket shows under fluffyfiesta’s orders on the Account tab with Cancel', async ({ page, desk }) => {
+test('a 1-contract YES buy at 42 cents placed through the ticket shows under improvedbroccoli’s orders on the Account tab with Cancel', async ({ page, desk }) => {
   await placeThenShowAccount(page, desk, TICKER);
 
   const row = list(account(page), ORDERS).getByRole('listitem');
@@ -66,7 +66,7 @@ test('a 1-contract YES buy at 42 cents placed through the ticket shows under flu
   expect(desk.core.trading.openOrders).toHaveLength(1);
 });
 
-test('an order added elsewhere shows under "Orders placed elsewhere" with no button, and not under fluffyfiesta’s orders', async ({ page, desk }) => {
+test('an order added elsewhere shows under "Orders placed elsewhere" with no button, and not under improvedbroccoli’s orders', async ({ page, desk }) => {
   desk.core.addMarket({ ticker: TICKER });
   await load(page, desk);
 
@@ -79,8 +79,8 @@ test('an order added elsewhere shows under "Orders placed elsewhere" with no but
   await expect(elsewhere).toContainText('Buy YES 40¢ × 1');
   await expect(elsewhere.getByRole('button')).toHaveCount(0);
 
-  // Not among fluffyfiesta's orders: that group says it has none, and no Cancel is offered anywhere in the panel.
-  await expect(group(account(page), ORDERS)).toContainText('No open orders from fluffyfiesta.');
+  // Not among improvedbroccoli's orders: that group says it has none, and no Cancel is offered anywhere in the panel.
+  await expect(group(account(page), ORDERS)).toContainText('No open orders from improvedbroccoli.');
   await expect(group(account(page), ORDERS).getByText(TICKER)).toHaveCount(0);
   await expect(account(page).getByRole('button', { name: /^Cancel/ })).toHaveCount(0);
 
@@ -106,7 +106,7 @@ test.describe('the success note', () => {
   });
 });
 
-test('after Cancel the order is gone from fluffyfiesta’s orders and Ended today shows "Cancelled by fluffyfiesta"', async ({ page, desk }) => {
+test('after Cancel the order is gone from improvedbroccoli’s orders and Ended today shows "Cancelled by improvedbroccoli"', async ({ page, desk }) => {
   await placeThenShowAccount(page, desk, TICKER);
 
   const row = list(account(page), ORDERS).getByRole('listitem');
@@ -115,12 +115,12 @@ test('after Cancel the order is gone from fluffyfiesta’s orders and Ended toda
   await desk.flush();
   expect(desk.core.received.filter((m) => m.type === 'ticket-cancel')).toHaveLength(1);
 
-  await expect(group(account(page), ORDERS)).toContainText('No open orders from fluffyfiesta.');
+  await expect(group(account(page), ORDERS)).toContainText('No open orders from improvedbroccoli.');
   const ended = list(account(page), 'Ended today').getByRole('listitem');
   await expect(ended).toHaveCount(1);
   await expect(ended).toContainText(TICKER);
   await expect(ended).toContainText(BUY_42);
-  await expect(ended).toContainText('Cancelled by fluffyfiesta');
+  await expect(ended).toContainText('Cancelled by improvedbroccoli');
   await expect(ended).toContainText(/\d\d:\d\d/);
 });
 
@@ -133,7 +133,7 @@ test('a fill shows Filled under Ended today and a position with Open', async ({ 
   expect(desk.core.trading.fill(first!.orderKey)).toBe(true);
   await desk.flush();
 
-  await expect(group(account(page), ORDERS)).toContainText('No open orders from fluffyfiesta.');
+  await expect(group(account(page), ORDERS)).toContainText('No open orders from improvedbroccoli.');
   const ended = list(account(page), 'Ended today').getByRole('listitem');
   await expect(ended).toHaveCount(1);
   await expect(ended).toContainText(TICKER);
@@ -184,7 +184,7 @@ test('a list that can’t be read says so, and the other lists are still shown',
   await expect(group(account(page), 'Positions')).toContainText('can’t be read right now');
   await expect(positionRows(account(page))).toHaveCount(0);
   // The others are still there.
-  await expect(group(account(page), ORDERS)).toContainText('No open orders from fluffyfiesta.');
+  await expect(group(account(page), ORDERS)).toContainText('No open orders from improvedbroccoli.');
   await expect(list(account(page), ELSEWHERE).getByRole('listitem')).toHaveCount(1);
   await expect(group(account(page), 'Ended today')).toContainText('None ended today.');
 
@@ -239,7 +239,7 @@ test('a cancel that was not sent keeps its note until Dismiss, and Cancel is ena
   desk.core.trading.nextCancel = { kind: 'not-sent', reason: 'no-such-order' };
   await cancel.click();
 
-  const note = `${TICKER}: The cancel was not sent: fluffyfiesta has no such order.`;
+  const note = `${TICKER}: The cancel was not sent: improvedbroccoli has no such order.`;
   const noteLine = account(page).getByText(note, { exact: true });
   await expect(noteLine).toBeVisible();
   const dismiss = account(page).getByRole('button', { name: `Dismiss: ${note}` });
@@ -286,7 +286,7 @@ test('"This event" in a tab lists that event\'s orders and positions only, and C
   await mine.getByRole('button', { name: `Cancel: ${TICKER} ${BUY_42}` }).click();
   await desk.flush();
   expect(desk.core.received.filter((m) => m.type === 'ticket-cancel')).toHaveLength(1);
-  await expect(group(thisEvent, ORDERS)).toContainText('No open orders from fluffyfiesta.');
+  await expect(group(thisEvent, ORDERS)).toContainText('No open orders from improvedbroccoli.');
 
   // The Account tab has the other event's position and order too.
   await stripTab(page, 'Account').click();

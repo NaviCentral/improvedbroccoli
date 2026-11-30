@@ -1,4 +1,4 @@
-import { MAX_PROBABILITY_VALUES, type EventGridMarket } from '@fluffyfiesta/protocol';
+import { MAX_PROBABILITY_VALUES, type EventGridMarket } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   activityTotals,
@@ -318,7 +318,7 @@ describe('the method menu and the notes', () => {
     const failed = ownerNotes({ state: 'failed', method: 'power' });
     expect(failed).toHaveLength(1);
     expect(failed[0]!.kind).toBe('failed');
-    expect(failed[0]!.text).toContain("couldn't be read; fluffyfiesta is trying again");
+    expect(failed[0]!.text).toContain("couldn't be read; improvedbroccoli is trying again");
     expect(failed[0]!.text).toContain('The method shown is the default');
     const restored = ownerNotes({ state: 'ready', method: 'power', notice: 'restored-from-backup' });
     expect(restored).toHaveLength(1);
@@ -446,11 +446,11 @@ describe('what the Mine cells are doing', () => {
 });
 
 describe('whether leaving a cell saves it', () => {
-  it('saves when the owner moved the focus inside fluffyfiesta, whether or not it went to another element', () => {
+  it('saves when the owner moved the focus inside improvedbroccoli, whether or not it went to another element', () => {
     expect(blurSaves({ connected: true, windowFocused: true, disabled: false })).toBe(true);
   });
 
-  it('keeps the draft when the owner left fluffyfiesta, the row went away, or the box was switched off', () => {
+  it('keeps the draft when the owner left improvedbroccoli, the row went away, or the box was switched off', () => {
     expect(blurSaves({ connected: true, windowFocused: false, disabled: false })).toBe(false);
     expect(blurSaves({ connected: false, windowFocused: true, disabled: false })).toBe(false);
     expect(blurSaves({ connected: true, windowFocused: true, disabled: true })).toBe(false);

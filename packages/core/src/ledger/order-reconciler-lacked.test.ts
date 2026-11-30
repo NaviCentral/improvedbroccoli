@@ -32,7 +32,7 @@ const CHECKED_1_0 = checkedLine(1, 0);
 const CHECKED_2_0 = checkedLine(2, 0);
 const CHECK_FAILED = "ledger: today's orders on Kalshi could not be checked yet; trying again";
 const UNPRICED = 'ledger: an order placed elsewhere could not be priced (its fee is unknown); no new order goes until it is';
-const UNRECORDABLE = "ledger: an order placed elsewhere could not be recorded (fluffyfiesta can't take its price or count); no new order goes until it is";
+const UNRECORDABLE = "ledger: an order placed elsewhere could not be recorded (improvedbroccoli can't take its price or count); no new order goes until it is";
 const UNREAD = 'ledger: an order placed elsewhere could not be read from Kalshi yet; trying again';
 const NOT_ADDED = 'ledger: an order placed elsewhere could not be added yet; trying again';
 const ADDED = 'ledger: an order placed elsewhere is added to the day';
@@ -80,7 +80,7 @@ function orderWithoutTime(over: Partial<KalshiOrder> = {}): KalshiOrder {
 function committed(over: Partial<CommittedOrder> = {}): CommittedOrder {
   const c: Omit<CommittedOrder, 'countedCost' | 'countedFee' | 'largestPaid' | 'largestCount'> = {
     orderKey: UUID1,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: TICKER,
     eventTicker: 'EVT-1',
@@ -418,7 +418,7 @@ describe('how one order is settled: adding an order the store lacks', () => {
   });
 
   it.each([
-    ['fills plus remaining exceed the initial count (an order amended before fluffyfiesta saw it)', 60, 80, 140],
+    ['fills plus remaining exceed the initial count (an order amended before improvedbroccoli saw it)', 60, 80, 140],
     ['fills plus remaining are below the initial count', 60, 20, 100],
   ])('commits it at the larger of its initial count and its filled plus remaining count, with its cost and fee at that count (%s)', async (_n, fillCount, remainingCount, count) => {
     const o = order({ initialCount: 100, fillCount, remainingCount });
@@ -1684,7 +1684,7 @@ describe('stopping, shared limits and the injected clock', () => {
 });
 
 const AMEND_UNPRICED = 'ledger: an order changed on Kalshi could not be priced (its fee is unknown); no new order goes until it is';
-const AMEND_UNRECORDABLE = "ledger: an order changed on Kalshi could not be recorded (fluffyfiesta can't take its price or count); no new order goes until it is";
+const AMEND_UNRECORDABLE = "ledger: an order changed on Kalshi could not be recorded (improvedbroccoli can't take its price or count); no new order goes until it is";
 const AMEND_FAILED = 'ledger: an order update could not be compared with the store yet; trying again';
 
 describe('an order changed on Kalshi: settling a repeat, the round, the lines and stopping (KaDesk\'s decision 28)', () => {

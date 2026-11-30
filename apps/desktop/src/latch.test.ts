@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createLatchStore, isLatchState, latchFileName, OP_TIMEOUT_MS, parseLatch, RETRY_MS, TRIES, type LatchFileIo, type LatchKnown, type LatchState } from './latch';
 
-const DIR = 'C:/fake/fluffyfiesta';
+const DIR = 'C:/fake/improvedbroccoli';
 const FILE = `${DIR}/latch-production.json`;
 const TMP = `${FILE}.tmp`;
 const MARKER = `${FILE}.latched`;

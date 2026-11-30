@@ -1,147 +1,147 @@
 /*
  * The design tokens: the colours, type and sizes of the whole page, defined once. Components use them through CSS Modules
- * (`var(--fluffyfiesta-…)`), and what draws on a canvas reads them through `canvasColors()` (theme/theme.ts). The values are TradingView's dark
+ * (`var(--improvedbroccoli-…)`), and what draws on a canvas reads them through `canvasColors()` (theme/theme.ts). The values are TradingView's dark
  * look as measured on the owner's page; the few that were not measured there say so.
  *
- * The up and down colours follow the setting through `data-fluffyfiesta-updown` on each window's root element (theme.ts).
+ * The up and down colours follow the setting through `data-improvedbroccoli-updown` on each window's root element (theme.ts).
  */
 :root {
   /* Type: TradingView's font everywhere. Trebuchet MS's digits are all one width, so numbers
      line up in columns without tabular figures; `pnum` and `onum` would swap in narrower digits, so base.css keeps them off. */
-  --fluffyfiesta-font: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
-  --fluffyfiesta-text-size: 14px;
-  --fluffyfiesta-text-size-medium: 13px; /* dense rows that still need to read easily */
-  --fluffyfiesta-text-size-small: 12px; /* tables, the order book, the strips at the top and bottom */
-  --fluffyfiesta-text-size-heading: 11px; /* section headings, in capitals */
-  --fluffyfiesta-text-size-title: 18px; /* a dialog's title (not measured) */
+  --improvedbroccoli-font: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
+  --improvedbroccoli-text-size: 14px;
+  --improvedbroccoli-text-size-medium: 13px; /* dense rows that still need to read easily */
+  --improvedbroccoli-text-size-small: 12px; /* tables, the order book, the strips at the top and bottom */
+  --improvedbroccoli-text-size-heading: 11px; /* section headings, in capitals */
+  --improvedbroccoli-text-size-title: 18px; /* a dialog's title (not measured) */
 
   /* TradingView's grey scale. #dbdbdb, between #f9f9f9 and #b8b8b8, was not measured. */
-  --fluffyfiesta-grey-50: #f9f9f9;
-  --fluffyfiesta-grey-100: #dbdbdb;
-  --fluffyfiesta-grey-200: #b8b8b8;
-  --fluffyfiesta-grey-300: #8c8c8c;
-  --fluffyfiesta-grey-400: #707070;
-  --fluffyfiesta-grey-500: #464646;
-  --fluffyfiesta-grey-600: #303030;
-  --fluffyfiesta-grey-700: #222222;
-  --fluffyfiesta-grey-800: #131313;
-  --fluffyfiesta-grey-900: #000000;
+  --improvedbroccoli-grey-50: #f9f9f9;
+  --improvedbroccoli-grey-100: #dbdbdb;
+  --improvedbroccoli-grey-200: #b8b8b8;
+  --improvedbroccoli-grey-300: #8c8c8c;
+  --improvedbroccoli-grey-400: #707070;
+  --improvedbroccoli-grey-500: #464646;
+  --improvedbroccoli-grey-600: #303030;
+  --improvedbroccoli-grey-700: #222222;
+  --improvedbroccoli-grey-800: #131313;
+  --improvedbroccoli-grey-900: #000000;
 
   /* Surfaces */
-  --fluffyfiesta-bg: var(--fluffyfiesta-grey-900); /* sections, toolbars and strips */
-  --fluffyfiesta-bg-gap: var(--fluffyfiesta-grey-700); /* the 4 px gaps between areas, and the page behind them */
-  --fluffyfiesta-bg-popup: var(--fluffyfiesta-grey-700); /* menus, lists and dialogs */
-  --fluffyfiesta-bg-popup-hover: var(--fluffyfiesta-grey-600); /* the item under the pointer or the keyboard in a popup */
-  --fluffyfiesta-bg-control: var(--fluffyfiesta-grey-600); /* pill inputs, selects and the Cancel button */
-  --fluffyfiesta-bg-hover: var(--fluffyfiesta-grey-700); /* a flat button or a row under the pointer */
-  --fluffyfiesta-bg-pressed: var(--fluffyfiesta-grey-600); /* a button that is on, such as the chosen timeframe, or whose menu is open */
-  --fluffyfiesta-bg-selected: color-mix(in srgb, var(--fluffyfiesta-accent) 22%, transparent); /* a selected row */
-  --fluffyfiesta-backdrop: rgba(0, 0, 0, 0.6); /* behind a dialog */
-  --fluffyfiesta-shadow-popup: 0 6px 20px rgba(0, 0, 0, 0.55);
+  --improvedbroccoli-bg: var(--improvedbroccoli-grey-900); /* sections, toolbars and strips */
+  --improvedbroccoli-bg-gap: var(--improvedbroccoli-grey-700); /* the 4 px gaps between areas, and the page behind them */
+  --improvedbroccoli-bg-popup: var(--improvedbroccoli-grey-700); /* menus, lists and dialogs */
+  --improvedbroccoli-bg-popup-hover: var(--improvedbroccoli-grey-600); /* the item under the pointer or the keyboard in a popup */
+  --improvedbroccoli-bg-control: var(--improvedbroccoli-grey-600); /* pill inputs, selects and the Cancel button */
+  --improvedbroccoli-bg-hover: var(--improvedbroccoli-grey-700); /* a flat button or a row under the pointer */
+  --improvedbroccoli-bg-pressed: var(--improvedbroccoli-grey-600); /* a button that is on, such as the chosen timeframe, or whose menu is open */
+  --improvedbroccoli-bg-selected: color-mix(in srgb, var(--improvedbroccoli-accent) 22%, transparent); /* a selected row */
+  --improvedbroccoli-backdrop: rgba(0, 0, 0, 0.6); /* behind a dialog */
+  --improvedbroccoli-shadow-popup: 0 6px 20px rgba(0, 0, 0, 0.55);
 
   /* Text. What the owner reads is at least 4.5:1 against what it sits on. */
-  --fluffyfiesta-text: var(--fluffyfiesta-grey-200);
+  --improvedbroccoli-text: var(--improvedbroccoli-grey-200);
   /* Headings, notes, counts, shortcuts and placeholders: 6.2:1 on the sections' black and 4.7:1 on the popups' grey, but only 3.9:1 on
      the controls' lighter grey (a text box, a lit menu item, a pressed chip). */
-  --fluffyfiesta-text-secondary: var(--fluffyfiesta-grey-300);
+  --improvedbroccoli-text-secondary: var(--improvedbroccoli-grey-300);
   /* Disabled controls only: 4.2:1 on black and 3.2:1 on the popups' grey, too faint for anything the owner has to read. */
-  --fluffyfiesta-text-muted: var(--fluffyfiesta-grey-400);
-  --fluffyfiesta-text-strong: var(--fluffyfiesta-grey-50); /* titles, and the control under the pointer */
+  --improvedbroccoli-text-muted: var(--improvedbroccoli-grey-400);
+  --improvedbroccoli-text-strong: var(--improvedbroccoli-grey-50); /* titles, and the control under the pointer */
   /* The owner's colour scheme (2026-11-25): figures, prices and names brighter than their labels; headings a step brighter than before. */
-  --fluffyfiesta-text-value: var(--fluffyfiesta-grey-100); /* 14.6:1 on black */
-  --fluffyfiesta-text-heading: var(--fluffyfiesta-grey-200); /* 10.7:1 on black */
+  --improvedbroccoli-text-value: var(--improvedbroccoli-grey-100); /* 14.6:1 on black */
+  --improvedbroccoli-text-heading: var(--improvedbroccoli-grey-200); /* 10.7:1 on black */
   /* YES and NO as sides: a blue and a purple, apart from gain and loss (the blue-orange palette gives YES an indigo, below). */
-  --fluffyfiesta-yes-text: #4aa3ff; /* 8.0:1 on black */
-  --fluffyfiesta-no-text: #b48cff; /* 8.0:1 on black */
+  --improvedbroccoli-yes-text: #4aa3ff; /* 8.0:1 on black */
+  --improvedbroccoli-no-text: #b48cff; /* 8.0:1 on black */
   /* On a pressed side chip's slate (#3a4a63), lighter tints keep 4.5:1 (review, 2026-11-25). */
-  --fluffyfiesta-yes-text-pressed: #8fc4ff; /* 4.9:1 on #3a4a63 */
-  --fluffyfiesta-no-text-pressed: #cbb2ff; /* 4.9:1 on #3a4a63 */
+  --improvedbroccoli-yes-text-pressed: #8fc4ff; /* 4.9:1 on #3a4a63 */
+  --improvedbroccoli-no-text-pressed: #cbb2ff; /* 4.9:1 on #3a4a63 */
   /* Status words: open green; paused, closing and waiting amber; closed and settled the secondary grey; errors red. */
-  --fluffyfiesta-status-open: var(--fluffyfiesta-success-text);
-  --fluffyfiesta-status-warn: var(--fluffyfiesta-warning);
-  --fluffyfiesta-status-ended: var(--fluffyfiesta-text-secondary);
-  --fluffyfiesta-status-error: var(--fluffyfiesta-danger-text);
-  --fluffyfiesta-text-on-color: #ffffff; /* on the accent (4.9:1) and the grey badge */
+  --improvedbroccoli-status-open: var(--improvedbroccoli-success-text);
+  --improvedbroccoli-status-warn: var(--improvedbroccoli-warning);
+  --improvedbroccoli-status-ended: var(--improvedbroccoli-text-secondary);
+  --improvedbroccoli-status-error: var(--improvedbroccoli-danger-text);
+  --improvedbroccoli-text-on-color: #ffffff; /* on the accent (4.9:1) and the grey badge */
   /* On the light and bright fills, where white would fall under 4.5:1: MAIN, the amber, green and red badges, and the Delete
      button (white is 3.6:1 on the green and 3.9:1 on the red). */
-  --fluffyfiesta-text-on-light: var(--fluffyfiesta-grey-900);
+  --improvedbroccoli-text-on-light: var(--improvedbroccoli-grey-900);
 
   /* Lines */
-  --fluffyfiesta-border: var(--fluffyfiesta-grey-600);
-  --fluffyfiesta-border-strong: var(--fluffyfiesta-grey-500);
+  --improvedbroccoli-border: var(--improvedbroccoli-grey-600);
+  --improvedbroccoli-border-strong: var(--improvedbroccoli-grey-500);
   /* The edge of a box-like control (the check box): 3:1 against what it sits on, which the other borders need not meet. */
-  --fluffyfiesta-border-control: var(--fluffyfiesta-grey-400);
-  --fluffyfiesta-border-control-hover: var(--fluffyfiesta-grey-200);
+  --improvedbroccoli-border-control: var(--improvedbroccoli-grey-400);
+  --improvedbroccoli-border-control-hover: var(--improvedbroccoli-grey-200);
 
   /* The accent is TradingView's blue; its darker shade under the pointer was not measured. */
-  --fluffyfiesta-accent: #2962ff;
-  --fluffyfiesta-accent-hover: #1e53e5;
+  --improvedbroccoli-accent: #2962ff;
+  --improvedbroccoli-accent-hover: #1e53e5;
   /* The focus ring is the lighter link blue, not the accent: the accent's 2.7:1 on a pressed chip or an open menu's button is under 3:1. */
-  --fluffyfiesta-focus-ring: var(--fluffyfiesta-text-link);
+  --improvedbroccoli-focus-ring: var(--improvedbroccoli-text-link);
   /* A link in text: a lighter blue than the accent, which on the popups' grey is too dark to read as text (not measured). */
-  --fluffyfiesta-text-link: #5b9cf6;
+  --improvedbroccoli-text-link: #5b9cf6;
 
-  /* States, which are not directions: the words always say which (LIVE, FEED REFUSED). The amber is fluffyfiesta's own. Its hue (about 39°) is
+  /* States, which are not directions: the words always say which (LIVE, FEED REFUSED). The amber is improvedbroccoli's own. Its hue (about 39°) is
      close to that of the blue-and-orange option's orange (#e69f00, about 41°), and to someone with red-green colour blindness the two
      look alike; the owner kept it, because the words beside a warning always say what it is. */
-  --fluffyfiesta-success: #089981;
-  --fluffyfiesta-warning: #d9a441;
-  --fluffyfiesta-danger: #f23645;
-  --fluffyfiesta-neutral: var(--fluffyfiesta-grey-500);
-  --fluffyfiesta-success-bg: color-mix(in srgb, var(--fluffyfiesta-success) 16%, transparent);
-  --fluffyfiesta-warning-bg: color-mix(in srgb, var(--fluffyfiesta-warning) 16%, transparent);
-  --fluffyfiesta-danger-bg: color-mix(in srgb, var(--fluffyfiesta-danger) 16%, transparent);
-  --fluffyfiesta-info-bg: color-mix(in srgb, var(--fluffyfiesta-accent) 16%, transparent);
+  --improvedbroccoli-success: #089981;
+  --improvedbroccoli-warning: #d9a441;
+  --improvedbroccoli-danger: #f23645;
+  --improvedbroccoli-neutral: var(--improvedbroccoli-grey-500);
+  --improvedbroccoli-success-bg: color-mix(in srgb, var(--improvedbroccoli-success) 16%, transparent);
+  --improvedbroccoli-warning-bg: color-mix(in srgb, var(--improvedbroccoli-warning) 16%, transparent);
+  --improvedbroccoli-danger-bg: color-mix(in srgb, var(--improvedbroccoli-danger) 16%, transparent);
+  --improvedbroccoli-info-bg: color-mix(in srgb, var(--improvedbroccoli-accent) 16%, transparent);
 
   /* Up and down: TradingView's, unless the owner chose blue and orange. Direction is also always shown by sign or
      position, never by colour alone. The tints are for depth bars behind numbers. */
-  --fluffyfiesta-up: #089981;
-  --fluffyfiesta-down: #f23645;
+  --improvedbroccoli-up: #089981;
+  --improvedbroccoli-down: #f23645;
   /* The same, for text only: a little lighter than the fills, so the words stay at 4.5:1 on a hovered row or a dialog.
-     The charts and fills keep `--fluffyfiesta-up` and `--fluffyfiesta-down`. The success and danger ones follow TradingView's green and red always,
+     The charts and fills keep `--improvedbroccoli-up` and `--improvedbroccoli-down`. The success and danger ones follow TradingView's green and red always,
      since they are states, not directions. */
-  --fluffyfiesta-up-text: #09a088;
-  --fluffyfiesta-down-text: #f5545f;
-  --fluffyfiesta-success-text: #09a088;
-  --fluffyfiesta-danger-text: #f5545f;
-  --fluffyfiesta-up-bg: color-mix(in srgb, var(--fluffyfiesta-up) 22%, transparent);
-  --fluffyfiesta-down-bg: color-mix(in srgb, var(--fluffyfiesta-down) 22%, transparent);
+  --improvedbroccoli-up-text: #09a088;
+  --improvedbroccoli-down-text: #f5545f;
+  --improvedbroccoli-success-text: #09a088;
+  --improvedbroccoli-danger-text: #f5545f;
+  --improvedbroccoli-up-bg: color-mix(in srgb, var(--improvedbroccoli-up) 22%, transparent);
+  --improvedbroccoli-down-bg: color-mix(in srgb, var(--improvedbroccoli-down) 22%, transparent);
 
   /* The charts' bid and ask lines (the owner, 2026-11-27): colours the candles never use, so the lines read over them. With green and
      red, a blue bid (7.5:1 on black) and an amber ask (11.7:1); the blue-and-orange option has its own pair, below. Each also reads as
      text on a pressed chip (4.7:1 and 7.4:1 on #303030), where the Bid/Ask chip names them. */
-  --fluffyfiesta-bid: #5c9aff;
-  --fluffyfiesta-ask: #ffb300;
+  --improvedbroccoli-bid: #5c9aff;
+  --improvedbroccoli-ask: #ffb300;
 
   /* Charts: TradingView's grid is faint on black (its exact shade was not measured). */
-  --fluffyfiesta-chart-grid: var(--fluffyfiesta-grey-800);
+  --improvedbroccoli-chart-grid: var(--improvedbroccoli-grey-800);
 
   /* Which window is which: the main window's light bar and badge, and the orange ones of a window opened beside it. */
-  --fluffyfiesta-main-mark: #e6e8eb;
-  --fluffyfiesta-popout-mark: #ff7a45;
+  --improvedbroccoli-main-mark: #e6e8eb;
+  --improvedbroccoli-popout-mark: #ff7a45;
 
   /* Sizes */
-  --fluffyfiesta-gap: 4px;
-  --fluffyfiesta-radius: 4px;
-  --fluffyfiesta-radius-dialog: 6px;
-  --fluffyfiesta-radius-pill: 14px;
-  --fluffyfiesta-control-height: 28px;
-  --fluffyfiesta-control-height-small: 24px;
-  --fluffyfiesta-z-dialog: 2000; /* a dialog and its backdrop: above the page's own layers */
-  --fluffyfiesta-z-popup: 2100; /* menus, lists and tooltips: above dialogs too, since a select or a menu in a dialog opens over it */
+  --improvedbroccoli-gap: 4px;
+  --improvedbroccoli-radius: 4px;
+  --improvedbroccoli-radius-dialog: 6px;
+  --improvedbroccoli-radius-pill: 14px;
+  --improvedbroccoli-control-height: 28px;
+  --improvedbroccoli-control-height-small: 24px;
+  --improvedbroccoli-z-dialog: 2000; /* a dialog and its backdrop: above the page's own layers */
+  --improvedbroccoli-z-popup: 2100; /* menus, lists and tooltips: above dialogs too, since a select or a menu in a dialog opens over it */
 }
 
 /* The blue-and-orange option: Okabe and Ito's sky blue and orange, which stay apart with every common kind of colour blindness. */
-:root[data-fluffyfiesta-updown='blue-orange'] {
-  --fluffyfiesta-up: #56b4e9;
-  --fluffyfiesta-down: #e69f00;
-  --fluffyfiesta-up-text: #56b4e9; /* both already pass as text */
-  --fluffyfiesta-down-text: #e69f00;
+:root[data-improvedbroccoli-updown='blue-orange'] {
+  --improvedbroccoli-up: #56b4e9;
+  --improvedbroccoli-down: #e69f00;
+  --improvedbroccoli-up-text: #56b4e9; /* both already pass as text */
+  --improvedbroccoli-down-text: #e69f00;
   /* YES's blue would match up's sky blue here: an indigo instead (7.2:1 on black; its pressed tint 4.9:1 on #3a4a63). */
-  --fluffyfiesta-yes-text: #8f8cff;
-  --fluffyfiesta-yes-text-pressed: #b8b6ff;
+  --improvedbroccoli-yes-text: #8f8cff;
+  --improvedbroccoli-yes-text-pressed: #b8b6ff;
   /* The bid and ask lines apart from sky blue and orange: Okabe and Ito's reddish purple, lightened (8.3:1 on black, 5.2:1 on a pressed
      chip), and their yellow (15.9:1 and 10.0:1), which is near the orange in hue but far lighter. */
-  --fluffyfiesta-bid: #d98ab8;
-  --fluffyfiesta-ask: #f0e442;
+  --improvedbroccoli-bid: #d98ab8;
+  --improvedbroccoli-ask: #f0e442;
 }

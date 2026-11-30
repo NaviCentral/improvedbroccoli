@@ -1,4 +1,4 @@
-import { environmentOfHost, isLoopbackHost } from '@fluffyfiesta/kalshi-sign';
+import { environmentOfHost, isLoopbackHost } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import { KALSHI_BASE_URLS, KalshiHttpError, KalshiPublicClient, REQUEST_COST, type KalshiClientOptions } from './client';
 import {

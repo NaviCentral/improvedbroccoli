@@ -11,7 +11,7 @@ import { READER_METHODS, WRITER_METHODS } from './rpc';
 import { asyncApi } from './testing';
 import { useTempDir } from '../test-support/temp-dir';
 
-const tmp = useTempDir('fluffyfiesta-snap-');
+const tmp = useTempDir('improvedbroccoli-snap-');
 let store: MarketDataStore | undefined;
 beforeEach(async () => {
   store = await MarketDataStore.open(tmp.dir, 'production');

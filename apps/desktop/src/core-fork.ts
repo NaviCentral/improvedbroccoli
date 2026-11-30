@@ -3,7 +3,7 @@
  * the spawn throws, the new child is killed before the error goes on, because the supervisor never received it and would start a
  * second core beside it.
  */
-import type { MainToCore } from '@fluffyfiesta/protocol';
+import type { MainToCore } from '@improvedbroccoli/protocol';
 import type { ChildLike } from './core-supervisor';
 
 export interface CoreForkDeps<C extends ChildLike> {

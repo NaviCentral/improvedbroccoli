@@ -9,7 +9,7 @@
  * The builds of a target and their floors depend only on the line, so they are kept across ticks; a ladder build's own line is
  * worked once per update, however many cards and narrowing steps price it.
  */
-import { MAX_PAYOFF_LEGS, type PayoffBuild, type PayoffBuildFigures, type PayoffLeg, type PayoffNarrowStep, type PayoffOdds, type PayoffPresetCard, type PayoffPresets, type PayoffPresetSpec, type ValueFigure } from '@fluffyfiesta/protocol';
+import { MAX_PAYOFF_LEGS, type PayoffBuild, type PayoffBuildFigures, type PayoffLeg, type PayoffNarrowStep, type PayoffOdds, type PayoffPresetCard, type PayoffPresets, type PayoffPresetSpec, type ValueFigure } from '@improvedbroccoli/protocol';
 import { CENT_GRID } from '../pricing/fees';
 import { legsCost } from '../pricing/legs';
 import { marketOutcomeProbabilities } from '../pricing/outcome-probabilities';

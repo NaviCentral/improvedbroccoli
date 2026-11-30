@@ -124,7 +124,7 @@ vi.mock('node:sqlite', async (importOriginal) => {
   return { ...actual, DatabaseSync };
 });
 
-const tmp = useTempDir('fluffyfiesta-ledger-faults-');
+const tmp = useTempDir('improvedbroccoli-ledger-faults-');
 const opened: LedgerStore[] = [];
 
 const DAY = 86_400_000;
@@ -174,11 +174,11 @@ function rec(over: Partial<LedgerRecordInput> = {}): LedgerRecordInput {
 /** The order's time: on its date, 2026-11-18 (a commit's date must be within a day of its time's UTC date). */
 const ORDER_AT = Date.UTC(2026, 10, 18, 12, 0, 3);
 
-/** A committed order (a lower-case UUID key, as fluffyfiesta makes them). */
+/** A committed order (a lower-case UUID key, as improvedbroccoli makes them). */
 function order(over: Partial<OrderCommitInput> = {}): OrderCommitInput {
   return {
     orderKey: '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13',
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: 'KXTEST-1',
     eventTicker: 'KXTEST',

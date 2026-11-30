@@ -1,4 +1,4 @@
-import type { ExpectedValueView, KellyView, LiveBook, SideValues, ValueFigure } from '@fluffyfiesta/protocol';
+import type { ExpectedValueView, KellyView, LiveBook, SideValues, ValueFigure } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { fairProbabilities, type FairMethod } from '../pricing/fair';
 import type { LiveFeeUpdate } from '../pricing/fees';

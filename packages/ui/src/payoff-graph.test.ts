@@ -1,4 +1,4 @@
-import type { PayoffFigures, PayoffOutcome } from '@fluffyfiesta/protocol';
+import type { PayoffFigures, PayoffOutcome } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { payoffGraph } from './payoff-graph';
 import { rangeShortText } from './payoff-model';

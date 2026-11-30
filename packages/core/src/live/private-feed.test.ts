@@ -1,7 +1,7 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
-import { KALSHI_FEED_URLS, loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { KALSHI_FEED_URLS, loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EventEmitter } from 'node:events';
 import type WebSocket from 'ws';

@@ -41,31 +41,31 @@
   /* A card is a box that is clicked, so its edge is the box-like controls' edge token: 4.2:1 on black and 3.2:1 on its hover fill (the
      plain border was 1.6:1). The open card swaps it for the accent below (4.3:1 on black, 3.2:1 on the hover fill, which the
      open card shows under the pointer instead of its selected fill). */
-  border: 1px solid var(--fluffyfiesta-border-control);
-  border-radius: var(--fluffyfiesta-radius);
+  border: 1px solid var(--improvedbroccoli-border-control);
+  border-radius: var(--improvedbroccoli-radius);
   cursor: pointer;
 }
 
 .card:hover {
-  background: var(--fluffyfiesta-bg-hover);
+  background: var(--improvedbroccoli-bg-hover);
 }
 
 .card:focus-visible {
-  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
   outline-offset: 1px;
 }
 
 .cardOpen {
-  border-color: var(--fluffyfiesta-accent);
-  background: var(--fluffyfiesta-bg-selected);
+  border-color: var(--improvedbroccoli-accent);
+  background: var(--improvedbroccoli-bg-selected);
 }
 
 .outlook {
   min-height: 2.6em;
   line-height: 1.3;
   overflow-wrap: anywhere;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -94,12 +94,12 @@
 
 .barIn {
   height: 100%;
-  background: var(--fluffyfiesta-accent);
+  background: var(--improvedbroccoli-accent);
 }
 
 .barOut {
   height: 40%;
-  background: var(--fluffyfiesta-text-secondary);
+  background: var(--improvedbroccoli-text-secondary);
   opacity: 0.45;
 }
 
@@ -107,7 +107,7 @@
   min-height: 2.6em;
   line-height: 1.3;
   overflow-wrap: anywhere;
-  color: var(--fluffyfiesta-text-strong);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .withheld {
@@ -121,7 +121,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .summaryItem {
@@ -191,10 +191,10 @@ td.reasonCell {
 .cheapest {
   margin-left: 6px;
   padding: 1px 6px;
-  border-radius: var(--fluffyfiesta-radius);
-  background: var(--fluffyfiesta-info-bg);
-  color: var(--fluffyfiesta-text-strong);
-  font-size: var(--fluffyfiesta-text-size-small);
+  border-radius: var(--improvedbroccoli-radius);
+  background: var(--improvedbroccoli-info-bg);
+  color: var(--improvedbroccoli-text-strong);
+  font-size: var(--improvedbroccoli-text-size-small);
   white-space: nowrap;
 }
 

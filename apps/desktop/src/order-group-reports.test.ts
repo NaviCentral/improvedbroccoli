@@ -292,7 +292,7 @@ describe('order-group-tripped', () => {
     t.reports.onCoreMessage({ type: 'order-group-tripped', why: 'while-closed' });
     expect(t.press).toHaveBeenCalledTimes(1);
     expect(t.press).toHaveBeenCalledWith('trip', 'while-closed');
-    expect(t.logs).toEqual(['an order group may have tripped while fluffyfiesta was closed; latching (Kenning\'s decision 62)']);
+    expect(t.logs).toEqual(['an order group may have tripped while improvedbroccoli was closed; latching (Kenning\'s decision 62)']);
     expect(t.holder.addGroup).not.toHaveBeenCalled();
     expect(t.send).not.toHaveBeenCalled();
   });

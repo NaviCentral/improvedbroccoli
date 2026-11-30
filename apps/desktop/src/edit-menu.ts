@@ -1,8 +1,8 @@
 /**
- * The right-click menu of fluffyfiesta's window (the owner's request, 2026-11-24). In a text box: Cut, Copy, Paste and Select all, each enabled only
+ * The right-click menu of improvedbroccoli's window (the owner's request, 2026-11-24). In a text box: Cut, Copy, Paste and Select all, each enabled only
  * as Chromium says it can act there (the field's edit flags). On text selected elsewhere: Copy alone. Anywhere else: no menu. The items are
  * Electron's own edit roles, which act on the page's focused field through the window's edit commands: no clipboard API and no permission
- * (the window refuses every permission), and no text passes through fluffyfiesta's code. main.ts shows them on the window's `context-menu` event.
+ * (the window refuses every permission), and no text passes through improvedbroccoli's code. main.ts shows them on the window's `context-menu` event.
  */
 
 /** What the menu needs of Electron's `ContextMenuParams`. */

@@ -39,7 +39,7 @@
 {"t":1795112499500,"k":"expect","what":"said","text":"gateway: an order was placed","count":1}
 {"t":1795112499500,"k":"expect","what":"said","text":"private feed: an order update (resting)","count":1}
 {"t":1795112499500,"k":"expect","what":"fill","tradeId":"trade-kd-0001","state":"absent"}
-{"t":1795112500000,"k":"note","text":"40 s: Kalshi closes the private socket (abnormal close). While it is down, at 41 s, the order fills on Kalshi: no frame reaches fluffyfiesta. The feed opens a new connection (the private feed's second) after its first backoff, about 1 s; the player answers its subscribes."}
+{"t":1795112500000,"k":"note","text":"40 s: Kalshi closes the private socket (abnormal close). While it is down, at 41 s, the order fills on Kalshi: no frame reaches improvedbroccoli. The feed opens a new connection (the private feed's second) after its first backoff, about 1 s; the player answers its subscribes."}
 {"t":1795112500000,"k":"close","s":"private","c":1,"code":1006}
 {"t":1795112501000,"k":"note","text":"the private feed's commands, per connection (the ids are ignored): the three account channels, one subscribe each, in this order. The second connection asks for all three again: Kalshi remembers nothing of the first (it replays nothing and keeps no sid), so the feed must subscribe afresh."}
 {"t":1795112460000,"k":"out","s":"private","c":1,"m":"{\"id\":1,\"cmd\":\"subscribe\",\"params\":{\"channels\":[\"fill\"]}}"}

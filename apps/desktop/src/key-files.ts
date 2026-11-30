@@ -32,7 +32,7 @@
  */
 import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { FilesInconsistentError, type KeyFiles } from '@fluffyfiesta/kalshi-keys';
+import { FilesInconsistentError, type KeyFiles } from '@improvedbroccoli/kalshi-keys';
 
 /** The operations tests replace, to make one fail at a chosen moment. */
 export interface KeyFileOps {

@@ -3,7 +3,7 @@
  * Synthetic data only. See order-replay.test.ts and replay-harness.ts.
  *  - 03 immediate-close-filled-before-answer: a held position closed with the Close; the close's fill and `user_orders` frames arrive before the
  *    create's answer; the fill is held once and the position is not flipped.
- *  - 07 one-action-close-put-back: a fluffyfiesta closing order rests on the far side; the Close cancels it, its close fills nothing, the put-back is
+ *  - 07 one-action-close-put-back: a improvedbroccoli closing order rests on the far side; the Close cancels it, its close fills nothing, the put-back is
  *    offered and `act put-back` places it again through the gateway.
  */
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { useTempDir } from '../temp-dir';
 import { startReplayCore, type ReplayCore } from './replay-harness';
 import { loadSequence } from './sequence-format';
 
-const tmp = useTempDir('fluffyfiesta-order-replay-0307-');
+const tmp = useTempDir('improvedbroccoli-order-replay-0307-');
 const sequence = (name: string) => loadSequence(path.join(__dirname, 'sequences', name));
 
 let core: ReplayCore | undefined;
@@ -64,7 +64,7 @@ describe('order replay 03 and 07 (the one-action Close)', () => {
     expect(c.player.failures).toEqual([]);
     c.player.assertClean();
     expect(c.player.requests.filter((r) => !r.matched)).toEqual([]);
-    // Three creates (the resting order, the close, the put-back) and one cancel (fluffyfiesta's own order, by its order ID); no bid is ever sent.
+    // Three creates (the resting order, the close, the put-back) and one cancel (improvedbroccoli's own order, by its order ID); no bid is ever sent.
     const made = calls(c);
     expect(made.filter((x) => x === CREATE)).toHaveLength(3);
     expect(made.filter((x) => x.startsWith('DELETE '))).toEqual(['DELETE /trade-api/v2/portfolio/events/orders/ord-0007-rest']);

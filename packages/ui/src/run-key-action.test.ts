@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { KeyStatus, KeysApi, KeysOutcome } from '@fluffyfiesta/protocol';
+import type { KeyStatus, KeysApi, KeysOutcome } from '@improvedbroccoli/protocol';
 import { runKeyAction, type KeyActionHooks } from './run-key-action';
 
 const STATUS: KeyStatus = {
@@ -46,9 +46,9 @@ describe('runKeyAction', () => {
 
   it('shows a refusal as a failure and does not touch the status', async () => {
     const { log, hooks } = recorder();
-    const keys = fakeKeys({ remove: () => Promise.resolve({ ok: false, message: 'fluffyfiesta is closing' }) });
+    const keys = fakeKeys({ remove: () => Promise.resolve({ ok: false, message: 'improvedbroccoli is closing' }) });
     await runKeyAction(() => keys.remove(), 'Keys removed.', hooks);
-    expect(log).toEqual(['begin', 'result:FAILED:fluffyfiesta is closing', 'end']);
+    expect(log).toEqual(['begin', 'result:FAILED:improvedbroccoli is closing', 'end']);
   });
 
   it('settles when the action throws synchronously (a missing bridge function)', async () => {
@@ -96,6 +96,6 @@ describe('runKeyAction', () => {
   it('passes the removal wording and the old keys left through', async () => {
     const { log, hooks } = recorder();
     await runKeyAction(() => Promise.resolve({ ok: true, status: STATUS, oldKeysLeft: 1 }), 'Keys set up.', hooks);
-    expect(log[3]).toBe("result:ok:Keys set up. 1 old fluffyfiesta key is still on Kalshi: delete it on Kalshi's API keys page.");
+    expect(log[3]).toBe("result:ok:Keys set up. 1 old improvedbroccoli key is still on Kalshi: delete it on Kalshi's API keys page.");
   });
 });

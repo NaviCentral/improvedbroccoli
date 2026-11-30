@@ -2,7 +2,7 @@
  * Which environments take orders (docs/order-entry.md).
  *
  * The owner's saved setting is the switch that turns production orders on (Kenning's decision 38): off by default; a saved on is read back
- * at start (decision 15, cut 6); anything unclear is still a no. fluffyfiesta places orders only in production (Kenning's decision 24).
+ * at start (decision 15, cut 6); anything unclear is still a no. improvedbroccoli places orders only in production (Kenning's decision 24).
  */
 
 /**

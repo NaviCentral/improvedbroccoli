@@ -16,7 +16,7 @@
  * In a tab (the `tab` prop) the section is the page's Strategy: no search box, the tab's event, and the draft of that tab alone (one
  * tab's legs are never another's). It tells the tab registry whether the tab holds payoff legs (a stake that stops the tab being replaced).
  */
-import type { PayoffLeg, PayoffPresetKind } from '@fluffyfiesta/protocol';
+import type { PayoffLeg, PayoffPresetKind } from '@improvedbroccoli/protocol';
 import { IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Icon, Select, TextInput, type SelectOption } from './controls';
@@ -40,8 +40,8 @@ import { reportStake } from './shell/tab-registry';
 import { usePayoff } from './use-payoff';
 import s from './PayoffPanel.module.css';
 
-/** The core's words for a refusal, and that fluffyfiesta asks again by itself (`use-payoff.ts`, every 5 s), as the grid and the ladder say it. */
-const refusalLine = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'} fluffyfiesta is trying again.`;
+/** The core's words for a refusal, and that improvedbroccoli asks again by itself (`use-payoff.ts`, every 5 s), as the grid and the ladder say it. */
+const refusalLine = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'} improvedbroccoli is trying again.`;
 
 type SizeEdits = Record<string, { text: string; problem: string | null }>;
 const NO_EDITS: SizeEdits = {};
@@ -156,7 +156,7 @@ export function PayoffPanel({ tab }: { tab?: PayoffTab } = {}) {
         lookup.current = undefined;
         setPickerKey((k) => k + 1);
         if (!market.eventTicker) {
-          setPickNote('fluffyfiesta has no event for this market.');
+          setPickNote('improvedbroccoli has no event for this market.');
           return;
         }
         setPickNote('');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountEndedOrder, AccountView } from '@fluffyfiesta/protocol';
+import type { AccountEndedOrder, AccountView } from '@improvedbroccoli/protocol';
 import { CLOSING_WITHIN_MS, HISTORY_MAX, NO_BASELINE, closingSoon, diffAccount, feedStale, interrupts, marksFrom, pushHistory, tripText, tripped, type Alert, type AlertKind } from './alerts-model';
 
 const view = (over: Partial<AccountView>): AccountView => ({
@@ -25,7 +25,7 @@ describe('what raises', () => {
   });
 
   it('the trip alert says fills while closed only for a trippedWhy of while-closed', () => {
-    expect(tripText({ latched: true, tripped: true, trippedWhy: 'while-closed' } as never)).toBe('Fills while fluffyfiesta was closed may have tripped an order group: the kill switch is latched');
+    expect(tripText({ latched: true, tripped: true, trippedWhy: 'while-closed' } as never)).toBe('Fills while improvedbroccoli was closed may have tripped an order group: the kill switch is latched');
     expect(tripText({ latched: true, tripped: true } as never)).toBe('An order group tripped: the kill switch is latched');
     expect(tripText(null)).toBe('An order group tripped: the kill switch is latched');
   });

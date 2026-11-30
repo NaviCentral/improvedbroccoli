@@ -2,13 +2,13 @@
  * What main puts on the window's command line for the preload (see `additionalArguments` in main.ts), and how the preload reads it.
  * Kept apart from preload.ts so it can be tested: it imports nothing from Electron.
  */
-import type { Environment } from '@fluffyfiesta/protocol'; // type only: nothing of protocol is bundled into the preload
+import type { Environment } from '@improvedbroccoli/protocol'; // type only: nothing of protocol is bundled into the preload
 
 /** Main puts the run's environment on the window's command line with this prefix. */
-export const ENVIRONMENT_SWITCH = '--fluffyfiesta-environment=';
+export const ENVIRONMENT_SWITCH = '--improvedbroccoli-environment=';
 
 /** Main adds this to the window's command line when the run is synthetic (the simulated Kalshi), and nothing otherwise. */
-export const SYNTHETIC_SWITCH = '--fluffyfiesta-synthetic=1';
+export const SYNTHETIC_SWITCH = '--improvedbroccoli-synthetic=1';
 
 /** The environment named by the first environment switch: exactly `production`, and undefined for anything else (a window started with any other name gets no bridge). */
 export function readEnvironment(argv: readonly string[]): Environment | undefined {

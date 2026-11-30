@@ -4,7 +4,7 @@
  * last said and changes it only through the core's answers. It takes the calls as `api`, so it is tested without the data
  * channel, and `followed.ts` wires it to the real one.
  */
-import type { FollowedSeries } from '@fluffyfiesta/protocol';
+import type { FollowedSeries } from '@improvedbroccoli/protocol';
 
 interface Reply {
   series: FollowedSeries[];

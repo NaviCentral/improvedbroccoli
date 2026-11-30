@@ -4,7 +4,7 @@
  * Where Kalshi's terms are unverified, fees are counted pessimistically: that can only make the owner miss an edge, never chase
  * a false one. Only taker fees are counted, since expected value is for buying now.
  *
- * The formula is 0.07 × M × C × P × (1 − P) (inferred: only its one-contract worked example is verified). In fluffyfiesta's units, with
+ * The formula is 0.07 × M × C × P × (1 − P) (inferred: only its one-contract worked example is verified). In improvedbroccoli's units, with
  * c in 0.01 contracts, p in $0.0001 and M = m / 10^s:
  *
  *   exact fee in money units = m × 7 × c × p × (10000 − p) / 10^(s + 6)
@@ -39,7 +39,7 @@ export const CENT_GRID = 10_000;
 export const CHANGE_MARGIN = 60;
 
 /**
- * The fee types the taker formula covers. fluffyfiesta assumes they differ only in maker fees, which aren't counted yet: Kalshi's docs
+ * The fee types the taker formula covers. improvedbroccoli assumes they differ only in maker fees, which aren't counted yet: Kalshi's docs
  * describe only `quadratic` and `flat` (unverified for the other two; docs/market-data.md, "Fees").
  */
 export const TAKER_FEE_TYPES = ['quadratic', 'quadratic_with_maker_fees', 'quadratic_with_combo_maker_fees'] as const;
@@ -163,7 +163,7 @@ export function purchaseCost(asks: readonly Level[], quantity: number, multiplie
 
 // ---- Which fee applies -------------------------------------------------------------------------------------------------
 
-/** A fee-change list as read: the entries fluffyfiesta could read, and how many it skipped as unreadable. */
+/** A fee-change list as read: the entries improvedbroccoli could read, and how many it skipped as unreadable. */
 export interface FeeChangeList<T> {
   changes: readonly T[];
   skipped: number;

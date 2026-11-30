@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KeyStatus, KeysApi } from '@fluffyfiesta/protocol';
+import type { KeyStatus, KeysApi } from '@improvedbroccoli/protocol';
 import { followKeyStatus, type KeyStatusFollower } from './follow-key-status';
 
 /**

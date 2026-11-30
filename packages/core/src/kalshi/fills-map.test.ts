@@ -356,7 +356,7 @@ describe('the same fill from the feed and from REST', () => {
 });
 
 describe('the ledger store accepts a parsed REST fill', () => {
-  const tmp = useTempDir('fluffyfiesta-fills-map-');
+  const tmp = useTempDir('improvedbroccoli-fills-map-');
   const opened: LedgerStore[] = [];
   afterEach(() => {
     while (opened.length > 0) opened.pop()?.close();

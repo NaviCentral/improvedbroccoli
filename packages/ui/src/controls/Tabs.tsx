@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's vertical tabs: the names in a column at the left and the chosen tab's content at the right, as in
+ * improvedbroccoli's vertical tabs: the names in a column at the left and the chosen tab's content at the right, as in
  * TradingView's settings dialog. Ark UI's tabs, vertical: Tab moves into the column and out of it, Up and Down move between the names
  * (Zag.js, as `orientation="vertical"` asks), Home and End jump to the first and last. Each name's `data-testid` is its item's `testId`.
  * The content scrolls on its own, inside a box of a fixed height, so a dialog doesn't change height from one tab to the next

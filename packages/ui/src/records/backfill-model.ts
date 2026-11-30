@@ -1,5 +1,5 @@
 /** The records backfill's words (the records phase's step 2): the Records section's status line, from the core's state. Counts only. */
-import type { RecordsBackfillState } from '@fluffyfiesta/protocol';
+import type { RecordsBackfillState } from '@improvedbroccoli/protocol';
 
 export const IDLE_LINE = 'Reads every fill Kalshi has, and the results of markets you traded, into the ledger. Only reads from Kalshi.';
 

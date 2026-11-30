@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { authHeaders, loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { authHeaders, loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import { createTransferClient, type MoveRequest } from '../funding/transfer-client';
 import type { TradingKey } from '../trading-keys';

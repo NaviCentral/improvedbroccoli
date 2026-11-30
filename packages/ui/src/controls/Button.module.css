@@ -5,58 +5,58 @@
   gap: 6px;
   flex-shrink: 0;
   box-sizing: border-box;
-  height: var(--fluffyfiesta-control-height);
+  height: var(--improvedbroccoli-control-height);
   margin: 0;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--fluffyfiesta-radius);
+  border-radius: var(--improvedbroccoli-radius);
   background: transparent;
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
   font: inherit;
-  font-size: var(--fluffyfiesta-text-size);
+  font-size: var(--improvedbroccoli-text-size);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--fluffyfiesta-bg-hover);
-  color: var(--fluffyfiesta-text-strong);
+  background: var(--improvedbroccoli-bg-hover);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 /* Pressed: held down, switched on, or its menu open. */
 .button:active:not(:disabled),
 .button[data-pressed],
 .button[aria-expanded='true'] {
-  background: var(--fluffyfiesta-bg-pressed);
-  color: var(--fluffyfiesta-text-strong);
+  background: var(--improvedbroccoli-bg-pressed);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .button:disabled {
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
   cursor: default;
 }
 
 .small {
-  height: var(--fluffyfiesta-control-height-small);
+  height: var(--improvedbroccoli-control-height-small);
   padding: 0 8px;
-  font-size: var(--fluffyfiesta-text-size-small);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .icon {
-  width: var(--fluffyfiesta-control-height);
+  width: var(--improvedbroccoli-control-height);
   padding: 0;
 }
 
 .icon.small {
-  width: var(--fluffyfiesta-control-height-small);
+  width: var(--improvedbroccoli-control-height-small);
 }
 
 .chip {
-  height: var(--fluffyfiesta-control-height-small);
+  height: var(--improvedbroccoli-control-height-small);
   padding: 0 8px;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .primary,
@@ -67,42 +67,42 @@
 }
 
 .primary {
-  background: var(--fluffyfiesta-accent);
-  color: var(--fluffyfiesta-text-on-color);
+  background: var(--improvedbroccoli-accent);
+  color: var(--improvedbroccoli-text-on-color);
 }
 
 .primary:hover:not(:disabled),
 .primary:active:not(:disabled) {
-  background: var(--fluffyfiesta-accent-hover);
-  color: var(--fluffyfiesta-text-on-color);
+  background: var(--improvedbroccoli-accent-hover);
+  color: var(--improvedbroccoli-text-on-color);
 }
 
 /* Dark text on the red: 5.4:1, where white is only 3.9:1. Under the pointer the red lightens rather than darkens, since the dark text
    would fall to 4.1:1 on a darker red; it is 6.3:1 on the lighter one. */
 .danger {
-  background: var(--fluffyfiesta-danger);
-  color: var(--fluffyfiesta-text-on-light);
+  background: var(--improvedbroccoli-danger);
+  color: var(--improvedbroccoli-text-on-light);
 }
 
 .danger:hover:not(:disabled),
 .danger:active:not(:disabled) {
-  background: color-mix(in srgb, var(--fluffyfiesta-danger) 85%, white);
-  color: var(--fluffyfiesta-text-on-light);
+  background: color-mix(in srgb, var(--improvedbroccoli-danger) 85%, white);
+  color: var(--improvedbroccoli-text-on-light);
 }
 
 .primary:disabled,
 .danger:disabled {
-  background: var(--fluffyfiesta-bg-control);
-  color: var(--fluffyfiesta-text-muted);
+  background: var(--improvedbroccoli-bg-control);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 .secondary {
-  background: var(--fluffyfiesta-bg-control);
+  background: var(--improvedbroccoli-bg-control);
 }
 
 .secondary:hover:not(:disabled),
 .secondary:active:not(:disabled) {
-  background: var(--fluffyfiesta-border-strong);
+  background: var(--improvedbroccoli-border-strong);
 }
 
 /* A filled button's keyboard ring (base.css) is the link blue and is drawn outside the button, past a gap: inside, it

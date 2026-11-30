@@ -4,7 +4,7 @@
  * (`market-rows`): nothing here reads Kalshi.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { MAX_ROW_TICKERS, type AccountPosition, type AccountView } from '@fluffyfiesta/protocol';
+import { MAX_ROW_TICKERS, type AccountPosition, type AccountView } from '@improvedbroccoli/protocol';
 import { liveClient } from '../channel';
 import { sharedAccountClient } from '../shell/shared-account';
 import type { Held } from './sort-lists';

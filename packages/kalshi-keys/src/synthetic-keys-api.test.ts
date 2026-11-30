@@ -1,4 +1,4 @@
-import { loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import { KeyApiError, signedCall } from './signed-request';
 import { SyntheticKeysApi, type SyntheticKeysOptions } from './synthetic-keys-api';

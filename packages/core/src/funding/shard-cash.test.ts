@@ -240,7 +240,7 @@ describe('what makes every shard unreadable', () => {
   });
 });
 
-describe('fluffyfiesta\'s in-flight orders', () => {
+describe('improvedbroccoli\'s in-flight orders', () => {
   it('count on every shard at countedCost + countedFee when Kalshi\'s list lacks them', async () => {
     const { cash } = setup({ open: [inflight({ countedCost: 500_000, countedFee: 30_000 })] });
     expect(await cash.available(2)).toMatchObject({ kind: 'ok', holdsMicro: 530_000 });

@@ -1,4 +1,4 @@
-import type { Environment, KeyStatus, KeysOutcome } from '@fluffyfiesta/protocol';
+import type { Environment, KeyStatus, KeysOutcome } from '@improvedbroccoli/protocol';
 
 /** "Read key …ab12 · Trading key …cd34", or "No keys on this computer". Only the 4-character fingerprints are ever shown. */
 export function keysHeldText(status: Pick<KeyStatus, 'readFingerprint' | 'tradingFingerprint'>): string {
@@ -66,7 +66,7 @@ export function outcomeText(outcome: KeysOutcome | null | undefined, successText
   const successText = typeof successTextOrFn === 'function' ? successTextOrFn(outcome.status) : successTextOrFn;
   const left = outcome.oldKeysLeft ?? 0;
   if (left > 0) {
-    const n = left === 1 ? '1 old fluffyfiesta key is' : `${left} old fluffyfiesta keys are`;
+    const n = left === 1 ? '1 old improvedbroccoli key is' : `${left} old improvedbroccoli keys are`;
     return `${successText} ${n} still on Kalshi: delete ${left === 1 ? 'it' : 'them'} on Kalshi's API keys page.`;
   }
   return successText;
@@ -78,9 +78,9 @@ export function outcomeResult(outcome: KeysOutcome | null | undefined, successTe
 }
 
 /**
- * The set-up's intro. In synthetic mode there is no file to pick: the throwaway key is used. What it says fluffyfiesta makes comes from main's own
+ * The set-up's intro. In synthetic mode there is no file to pick: the throwaway key is used. What it says improvedbroccoli makes comes from main's own
  * rule (`status.makesTradingKey`, KaDesk's decision 20), never from the environment: read and trading keys when true, only the read key when false,
- * and neither named while the status is unknown (null). `environment` (`window.fluffyfiesta.core.environment`; anything but production is worded neutrally)
+ * and neither named while the status is unknown (null). `environment` (`window.improvedbroccoli.core.environment`; anything but production is worded neutrally)
  * only words the account the full-access key is for.
  */
 export function setupIntroText(
@@ -89,15 +89,15 @@ export function setupIntroText(
 ): string {
   if (status?.synthetic) {
     const id = status.syntheticKeyId ? ` Type the throwaway key ID ${status.syntheticKeyId}.` : '';
-    const what = status.makesTradingKey ? 'fluffyfiesta uses its throwaway key' : 'fluffyfiesta uses its throwaway key to make only a read key';
+    const what = status.makesTradingKey ? 'improvedbroccoli uses its throwaway key' : 'improvedbroccoli uses its throwaway key to make only a read key';
     return `This is the simulated Kalshi, so there is no private-key file to pick: ${what}.${id}`;
   }
   const account = environment === 'production' ? 'your production account' : 'this environment';
   const start = `Make a full-access key on Kalshi's API keys page for ${account}, then type its ID here; you'll pick its private-key file next. `;
-  if (!status) return `${start}fluffyfiesta makes its own keys from it; delete the full-access key on Kalshi afterwards.`;
-  if (status.makesTradingKey) return `${start}fluffyfiesta makes its own read and trading keys from it; delete the full-access key on Kalshi afterwards.`;
+  if (!status) return `${start}improvedbroccoli makes its own keys from it; delete the full-access key on Kalshi afterwards.`;
+  if (status.makesTradingKey) return `${start}improvedbroccoli makes its own read and trading keys from it; delete the full-access key on Kalshi afterwards.`;
   return (
-    `${start}fluffyfiesta makes only its read key from it (for reading your account), because main's rule says no trading key. ` +
+    `${start}improvedbroccoli makes only its read key from it (for reading your account), because main's rule says no trading key. ` +
     'Delete the full-access key on Kalshi afterwards.'
   );
 }

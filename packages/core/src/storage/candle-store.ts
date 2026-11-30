@@ -6,7 +6,7 @@
  * end-stamp domain, inclusive on both sides (see ranges.ts).
  */
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { Period } from '@fluffyfiesta/protocol';
+import type { Period } from '@improvedbroccoli/protocol';
 import type { Candle } from '../kalshi/types';
 import { barEnd, barOpen, sourcePeriod } from '../live/period';
 import { derive } from './derive';

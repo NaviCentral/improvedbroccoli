@@ -7,7 +7,7 @@
  * reads while it is in view; hidden, it stays mounted and reads nothing, and its interval is kept with the tab.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MAX_WORKSPACE_TABS, type SeriesEventRow, type SeriesRef } from '@fluffyfiesta/protocol';
+import { MAX_WORKSPACE_TABS, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
 import { dropPayoffDraft } from '../payoff-drafts';
 import { AccountTab, type AccountTabProps } from '../account-tab/AccountTab';
 import { forgetAlertTab, reportFavoriteStatus, setActiveTab } from '../alerts/alerts-store';

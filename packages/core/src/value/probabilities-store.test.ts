@@ -1,11 +1,11 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MAX_OWNER_PROBABILITY } from '@fluffyfiesta/protocol';
+import { MAX_OWNER_PROBABILITY } from '@improvedbroccoli/protocol';
 import { useTempDir } from '../test-support/temp-dir';
 import { MAX_PROBABILITIES_BYTES, PROBABILITIES_FILE, ProbabilitiesError, ProbabilitiesStore } from './probabilities-store';
 
-const tmp = useTempDir('fluffyfiesta-prob-');
+const tmp = useTempDir('improvedbroccoli-prob-');
 
 const file = (name = PROBABILITIES_FILE) => path.join(tmp.dir, name);
 const open = (o: { renameFile?: (from: string, to: string) => Promise<void> } = {}) => new ProbabilitiesStore({ dir: tmp.dir, readRetryMs: 1, ...o });

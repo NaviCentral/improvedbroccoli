@@ -27,7 +27,7 @@ describe('scan', () => {
   });
 
   it('passes clean text', () => {
-    expect(scan('a.ts', "import x from '@fluffyfiesta/core';\n")).toEqual([]);
+    expect(scan('a.ts', "import x from '@improvedbroccoli/core';\n")).toEqual([]);
   });
 
   it('finds the second older project too, as a package, a path, a variable or a word', () => {

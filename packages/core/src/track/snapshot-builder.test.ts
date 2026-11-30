@@ -1,4 +1,4 @@
-import type { TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { TrackSnapshot } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { NOW } from '../pricing/pricing-test-support';
 import { buildEventView, DEFAULT_VALUE_SETTINGS, NO_KEY_ACCOUNT } from '../events/event-rows';

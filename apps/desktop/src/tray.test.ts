@@ -1,4 +1,4 @@
-import { type KillSwitchState } from '@fluffyfiesta/protocol';
+import { type KillSwitchState } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { HotkeyStatus } from './hotkey';
 import { TRAY_ICON_DATA_URL } from './tray-icon';
@@ -146,7 +146,7 @@ describe('latchText', () => {
   it('the tooltip and the status line carry it', () => {
     const { ks, tray, menu } = make();
     ks.update(st({ tripped: true, trippedWhy: 'while-closed' }), 'registered');
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED · TRIPPED WHILE CLOSED');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED · TRIPPED WHILE CLOSED');
     expect(menu()[1]?.label).toBe('LATCHED · TRIPPED WHILE CLOSED');
   });
 
@@ -167,7 +167,7 @@ describe('creation', () => {
   it('builds the tray at once, with the unknown latch, a tooltip and a menu', () => {
     const { tray, makeTray, labels } = make();
     expect(makeTray).toHaveBeenCalledTimes(1);
-    expect(tray.tooltips).toEqual(['fluffyfiesta · PRODUCTION · LATCH STATUS UNKNOWN']);
+    expect(tray.tooltips).toEqual(['improvedbroccoli · PRODUCTION · LATCH STATUS UNKNOWN']);
     expect(tray.menus).toHaveLength(1);
     expect(labels()[1]).toBe('LATCH STATUS UNKNOWN');
   });
@@ -187,46 +187,46 @@ describe('creation', () => {
     const tray = fakeTray({ throwOn: 'on' });
     const { lines, timers } = make({ tray });
     expect(lines).toEqual(["the tray's click handler could not be added"]);
-    expect(tray.tooltips).toEqual(['fluffyfiesta · PRODUCTION · LATCH STATUS UNKNOWN']);
+    expect(tray.tooltips).toEqual(['improvedbroccoli · PRODUCTION · LATCH STATUS UNKNOWN']);
     expect(tray.menus).toHaveLength(1);
     expect(timers.pending.size).toBe(0);
   });
 
   it('the first look is the initial state and hotkey status when given', () => {
     const { tray, labels } = make({ initial: { state: st({ triggerPending: true }), hotkey: 'unavailable' } });
-    expect(tray.tooltips).toEqual(['fluffyfiesta · PRODUCTION · LATCHED · TRIGGER PENDING · HOTKEY UNAVAILABLE']);
+    expect(tray.tooltips).toEqual(['improvedbroccoli · PRODUCTION · LATCHED · TRIGGER PENDING · HOTKEY UNAVAILABLE']);
     expect(labels()[1]).toBe('LATCHED · TRIGGER PENDING');
     expect(labels()[2]).toBe('Hotkey Ctrl+Alt+Shift+K unavailable: another program holds it');
   });
 
   it('an initial state of null is the unknown latch, and a given state is a copy main cannot change later', () => {
     const { tray } = make({ initial: { state: null, hotkey: 'registered' } });
-    expect(tray.tooltips).toEqual(['fluffyfiesta · PRODUCTION · LATCH STATUS UNKNOWN']);
+    expect(tray.tooltips).toEqual(['improvedbroccoli · PRODUCTION · LATCH STATUS UNKNOWN']);
     const state = st();
     const t2 = make({ initial: { state, hotkey: 'registered' }, tray: fakeTray({ throwOn: 'setContextMenu' }) });
     state.latched = false; // main goes on changing its object; the tray's retry must show what was given
     t2.tray.failing.clear();
     t2.timers.fire();
-    expect(t2.tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED');
+    expect(t2.tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED');
   });
 });
 
 describe('the tooltip', () => {
   it.each([
-    [false, st(), 'registered', 'fluffyfiesta · PRODUCTION · LATCHED'],
-    [true, st(), 'registered', 'fluffyfiesta · SIMULATED PRODUCTION · LATCHED'],
-    [false, st({ latched: false }), 'registered', 'fluffyfiesta · PRODUCTION · not latched'],
-    [false, st({ triggerPending: true }), 'registered', 'fluffyfiesta · PRODUCTION · LATCHED · TRIGGER PENDING'],
-    [false, st({ saving: true }), 'registered', 'fluffyfiesta · PRODUCTION · LATCHED · SAVING'],
-    [false, st({ triggerPending: true, saving: true }), 'registered', 'fluffyfiesta · PRODUCTION · LATCHED · TRIGGER PENDING · SAVING'],
-    [false, st({ tripped: true }), 'registered', 'fluffyfiesta · PRODUCTION · LATCHED · TRIPPED'],
-    [false, st({ tripped: false }), 'registered', 'fluffyfiesta · PRODUCTION · LATCHED'],
-    [false, st({ latched: false, tripped: true }), 'registered', 'fluffyfiesta · PRODUCTION · not latched'],
-    [false, st({ tripped: true, triggerPending: true, saving: true }), 'registered', 'fluffyfiesta · PRODUCTION · LATCHED · TRIPPED · TRIGGER PENDING · SAVING'],
-    [false, null, 'registered', 'fluffyfiesta · PRODUCTION · LATCH STATUS UNKNOWN'],
-    [false, st(), 'unavailable', 'fluffyfiesta · PRODUCTION · LATCHED · HOTKEY UNAVAILABLE'],
-    [true, st({ triggerPending: true, saving: true }), 'unavailable', 'fluffyfiesta · SIMULATED PRODUCTION · LATCHED · TRIGGER PENDING · SAVING · HOTKEY UNAVAILABLE'],
-    [false, st({ latched: false }), 'unavailable', 'fluffyfiesta · PRODUCTION · not latched · HOTKEY UNAVAILABLE'],
+    [false, st(), 'registered', 'improvedbroccoli · PRODUCTION · LATCHED'],
+    [true, st(), 'registered', 'improvedbroccoli · SIMULATED PRODUCTION · LATCHED'],
+    [false, st({ latched: false }), 'registered', 'improvedbroccoli · PRODUCTION · not latched'],
+    [false, st({ triggerPending: true }), 'registered', 'improvedbroccoli · PRODUCTION · LATCHED · TRIGGER PENDING'],
+    [false, st({ saving: true }), 'registered', 'improvedbroccoli · PRODUCTION · LATCHED · SAVING'],
+    [false, st({ triggerPending: true, saving: true }), 'registered', 'improvedbroccoli · PRODUCTION · LATCHED · TRIGGER PENDING · SAVING'],
+    [false, st({ tripped: true }), 'registered', 'improvedbroccoli · PRODUCTION · LATCHED · TRIPPED'],
+    [false, st({ tripped: false }), 'registered', 'improvedbroccoli · PRODUCTION · LATCHED'],
+    [false, st({ latched: false, tripped: true }), 'registered', 'improvedbroccoli · PRODUCTION · not latched'],
+    [false, st({ tripped: true, triggerPending: true, saving: true }), 'registered', 'improvedbroccoli · PRODUCTION · LATCHED · TRIPPED · TRIGGER PENDING · SAVING'],
+    [false, null, 'registered', 'improvedbroccoli · PRODUCTION · LATCH STATUS UNKNOWN'],
+    [false, st(), 'unavailable', 'improvedbroccoli · PRODUCTION · LATCHED · HOTKEY UNAVAILABLE'],
+    [true, st({ triggerPending: true, saving: true }), 'unavailable', 'improvedbroccoli · SIMULATED PRODUCTION · LATCHED · TRIGGER PENDING · SAVING · HOTKEY UNAVAILABLE'],
+    [false, st({ latched: false }), 'unavailable', 'improvedbroccoli · PRODUCTION · not latched · HOTKEY UNAVAILABLE'],
   ] as const)('simulated %s, %j, hotkey %s', (synthetic, state, hotkey, expected) => {
     const { ks, tray } = make({ synthetic });
     ks.update(state === null ? null : { ...state }, hotkey as HotkeyStatus);
@@ -237,7 +237,7 @@ describe('the tooltip', () => {
     // The longest a simulated production run says (every note at once).
     const { ks, tray } = make({ synthetic: true });
     ks.update(st({ tripped: true, triggerPending: true, saving: true }), 'unavailable');
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · SIMULATED PRODUCTION · LATCHED · TRIPPED · TRIGGER PENDING · SAVING · HOTKEY UNAVAILABLE');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · SIMULATED PRODUCTION · LATCHED · TRIPPED · TRIGGER PENDING · SAVING · HOTKEY UNAVAILABLE');
     expect(tray.tooltips.at(-1)?.length).toBeLessThan(127);
   });
 
@@ -258,8 +258,8 @@ describe('the menu', () => {
     expect(m[1]).toEqual({ label: 'LATCHED', enabled: false });
     expect(m[2]).toEqual({ label: 'Hotkey: Ctrl+Alt+Shift+K', enabled: false });
     expect(m[3]).toEqual({ type: 'separator' });
-    expect(m[4]?.label).toBe('Show fluffyfiesta');
-    expect(m[5]?.label).toBe('Quit fluffyfiesta');
+    expect(m[4]?.label).toBe('Show improvedbroccoli');
+    expect(m[5]?.label).toBe('Quit improvedbroccoli');
   });
 
   it('the latch now, show and quit items are enabled and the status and hotkey lines are disabled', () => {
@@ -321,8 +321,8 @@ describe('the menu', () => {
       'LATCHED',
       'Hotkey: Ctrl+Alt+Shift+K',
       undefined,
-      'Show fluffyfiesta',
-      'Quit fluffyfiesta',
+      'Show improvedbroccoli',
+      'Quit improvedbroccoli',
     ]);
     expect(tray.menus).toEqual([built, built]);
     expect(tray.menus.at(-1)).toBe(built);
@@ -511,8 +511,8 @@ describe('update', () => {
     fail = true;
     tray.order.length = 0;
     ks.update(st(), 'registered');
-    expect(tray.tooltips).not.toContain('fluffyfiesta · PRODUCTION · LATCHED');
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · LATCH STATUS UNKNOWN');
+    expect(tray.tooltips).not.toContain('improvedbroccoli · PRODUCTION · LATCHED');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · LATCH STATUS UNKNOWN');
     expect(tray.menus).toHaveLength(1);
     expect(tray.order).toEqual(['buildMenu', 'setToolTip']); // the fallback tooltip alone
   });
@@ -533,7 +533,7 @@ describe('a failed update is retried', () => {
     expect(tray.menus).toHaveLength(1); // still the first look's
     tray.failing.clear();
     timers.fire();
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED');
     expect(labels()[1]).toBe('LATCHED');
     expect(timers.pending.size).toBe(0);
   });
@@ -550,7 +550,7 @@ describe('a failed update is retried', () => {
     expect(lines).toEqual(['the tray could not be updated']); // logged once, not every 5 s
     tray.failing.clear();
     timers.fire();
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED');
     expect(lines).toEqual(['the tray could not be updated', 'the tray is updated again']);
   });
 
@@ -576,7 +576,7 @@ describe('a failed update is retried', () => {
     expect(timers.clearTimer).toHaveBeenCalledTimes(1);
     tray.failing.clear();
     timers.fire();
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED · TRIGGER PENDING');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED · TRIGGER PENDING');
   });
 
   it('a state main goes on changing after a failed update is not what the retry shows: the update was copied', () => {
@@ -586,7 +586,7 @@ describe('a failed update is retried', () => {
     state.latched = false;
     tray.failing.clear();
     timers.fire();
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED');
   });
 
   it('with no timers passed in it uses the real ones, for the build retry and for cancelling an update retry', () => {
@@ -634,7 +634,7 @@ describe('a failed update is retried', () => {
     ks.update(st({ triggerPending: true }), 'registered');
     expect(timers.pending.size).toBe(0);
     expect(timers.clearTimer).toHaveBeenCalledTimes(1);
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED · TRIGGER PENDING');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED · TRIGGER PENDING');
   });
 
   it('destroy cancels it, and a callback that runs anyway does nothing', () => {
@@ -652,7 +652,7 @@ describe('a failed update is retried', () => {
   it('a failure also puts the unknown-latch tooltip on the tray, so a stale one is not confident', () => {
     const { ks, tray } = failing();
     ks.update(st(), 'registered');
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · LATCH STATUS UNKNOWN');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · LATCH STATUS UNKNOWN');
   });
 
   it('a fallback tooltip that throws too changes nothing: no throw, and the retry is still scheduled', () => {
@@ -668,7 +668,7 @@ describe('a failed update is retried', () => {
     ks.update(st(), 'registered'); // fails; the tray now says the latch is unknown (the fallback)
     tray.failing.clear();
     ks.update(null, 'registered'); // the same text as the first look: the tray must still be written
-    expect(tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCH STATUS UNKNOWN');
+    expect(tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCH STATUS UNKNOWN');
     expect(tray.menus).toHaveLength(2); // the first look and this one
     expect(timers.pending.size).toBe(0);
   });
@@ -693,7 +693,7 @@ describe('a failed update is retried', () => {
     m.tray.failing.clear();
     expect(() => m.ks.update(st({ saving: true }), 'registered')).not.toThrow();
     expect(m.lines).toContain('the tray could not cancel a retry');
-    expect(m.tray.tooltips.at(-1)).toBe('fluffyfiesta · PRODUCTION · LATCHED · SAVING');
+    expect(m.tray.tooltips.at(-1)).toBe('improvedbroccoli · PRODUCTION · LATCHED · SAVING');
   });
 });
 
@@ -718,7 +718,7 @@ describe('a tray that fails to build is retried', () => {
     expect(tray.tooltips).toHaveLength(0);
     timers.fire();
     expect(makeTray).toHaveBeenCalledTimes(2);
-    expect(tray.tooltips).toEqual(['fluffyfiesta · PRODUCTION · LATCHED · TRIGGER PENDING · HOTKEY UNAVAILABLE']);
+    expect(tray.tooltips).toEqual(['improvedbroccoli · PRODUCTION · LATCHED · TRIGGER PENDING · HOTKEY UNAVAILABLE']);
     expect(timers.pending.size).toBe(0);
     tray.clicks[0]?.();
     expect(showWindow).toHaveBeenCalledTimes(1);
@@ -760,7 +760,7 @@ describe('a tray that fails to build is retried', () => {
       },
     });
     timers.fire();
-    expect(tray.tooltips).toEqual(['fluffyfiesta · PRODUCTION · not latched']);
+    expect(tray.tooltips).toEqual(['improvedbroccoli · PRODUCTION · not latched']);
   });
 
   it('an update with no tray yet is harmless and builds nothing', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { OrderGroupStatus, OrderGroupStatusApi } from '@fluffyfiesta/protocol';
+import type { OrderGroupStatus, OrderGroupStatusApi } from '@improvedbroccoli/protocol';
 import { followOrderGroups, orderGroupChips, usableOrderGroups } from './order-groups-model';
 
 const status = (...states: [number, OrderGroupStatus['shards'][number]['state']][]): OrderGroupStatus => ({

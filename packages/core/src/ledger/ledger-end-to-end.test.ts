@@ -14,7 +14,7 @@ import { LedgerStore } from './ledger-store';
 import type { LedgerFillInput, LedgerRecordInput, LedgerRequest, LedgerWorkerLike } from './types';
 import { startLedgerWorker } from './worker-start';
 
-const tmp = useTempDir('fluffyfiesta-ledger-e2e-');
+const tmp = useTempDir('improvedbroccoli-ledger-e2e-');
 
 /** The client's end of the channel as the worker handle the client expects: 'exit' when the port closes, terminate closes it. */
 class PortWorker extends EventEmitter implements LedgerWorkerLike {

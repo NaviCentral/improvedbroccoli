@@ -2,7 +2,7 @@
  * The kill switch's tray icon and menu (docs/stopping.md, "The kill switch and the latch", "What sets it off"), with Electron's parts passed in so it is
  * tested in Node (`main.ts` wires the real `Tray` and `Menu`). Money-path code, guarded.
  *
- * The menu's first item latches now (it only asks main to press; main latches). There is no re-arm here: the re-arm needs fluffyfiesta's window in focus and its
+ * The menu's first item latches now (it only asks main to press; main latches). There is no re-arm here: the re-arm needs improvedbroccoli's window in focus and its
  * native confirmation. The tooltip and the menu show PRODUCTION (the only environment), whether the run is simulated, the latch and the hotkey's status. Every action is
  * wrapped: a throw is logged as a fixed phrase (never the error's text) and never escapes into Electron.
  *
@@ -12,7 +12,7 @@
  * A tray that fails is not left stale: an update that fails is retried every 5 s (the latest wanted state, one timer at most) and the tooltip says the latch
  * is unknown meanwhile; a tray that cannot be built is tried again every 60 s. The timers are passed in, so the tests drive them.
  */
-import { type KillSwitchState } from '@fluffyfiesta/protocol';
+import { type KillSwitchState } from '@improvedbroccoli/protocol';
 import { KILL_SWITCH_HOTKEY_LABEL, type HotkeyStatus } from './hotkey';
 
 export interface TrayLike {
@@ -99,19 +99,19 @@ export function createKillSwitchTray(o: {
   const hotkeyDown = `Hotkey ${KILL_SWITCH_HOTKEY_LABEL} unavailable: another program holds it`;
 
   const tooltipOf = (state: KillSwitchState | null, hotkey: HotkeyStatus): string =>
-    `fluffyfiesta · ${envName} · ${latchText(state)}` + (hotkey === 'unavailable' ? ' · HOTKEY UNAVAILABLE' : '');
+    `improvedbroccoli · ${envName} · ${latchText(state)}` + (hotkey === 'unavailable' ? ' · HOTKEY UNAVAILABLE' : '');
 
   const templateOf = (state: KillSwitchState | null, hotkey: HotkeyStatus): TrayMenuItem[] => [
     { label: 'Kill switch: latch now', click: () => run(o.press, "the tray's kill switch press failed") },
     { label: latchText(state), enabled: false },
     { label: hotkey === 'unavailable' ? hotkeyDown : `Hotkey: ${KILL_SWITCH_HOTKEY_LABEL}`, enabled: false },
     { type: 'separator' },
-    { label: 'Show fluffyfiesta', click: () => run(o.showWindow, "the tray's show window failed") },
-    { label: 'Quit fluffyfiesta', click: () => run(o.quit, "the tray's quit failed") },
+    { label: 'Show improvedbroccoli', click: () => run(o.showWindow, "the tray's show window failed") },
+    { label: 'Quit improvedbroccoli', click: () => run(o.quit, "the tray's quit failed") },
   ];
 
   /** The tooltip when an update failed and the tray may show a stale latch. */
-  const STALE_TOOLTIP = 'fluffyfiesta · LATCH STATUS UNKNOWN';
+  const STALE_TOOLTIP = 'improvedbroccoli · LATCH STATUS UNKNOWN';
   const UPDATE_RETRY_MS = 5_000;
   const BUILD_RETRY_MS = 60_000;
 

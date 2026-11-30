@@ -1,4 +1,4 @@
-import type { KillSwitchApi, KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
+import type { KillSwitchApi, KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
 
 /** The latch band's look: red for a latch, amber while the page can't tell (display only: main holds the latch). */
 export type LatchTone = 'latched' | 'unknown';
@@ -71,9 +71,9 @@ export function rearmText(outcome: RearmOutcome | null): string {
     case 'reset-failed':
       return "An order group couldn't be reset on Kalshi: still latched. Try again.";
     case 'orders-rest':
-      return 'An order fluffyfiesta placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.';
+      return 'An order improvedbroccoli placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.';
     case 'rest-unchecked':
-      return "fluffyfiesta couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again.";
+      return "improvedbroccoli couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again.";
     default:
       return NOT_ACCEPTED;
   }

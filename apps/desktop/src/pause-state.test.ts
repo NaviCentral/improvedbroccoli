@@ -16,8 +16,8 @@ const SECRET = 'C:\\Users\\someone\\secret-path';
 
 describe('the pause state holder', () => {
   it('has the fixed channel names', () => {
-    expect(PAUSE_STATE_CHANNEL).toBe('fluffyfiesta:pause:state');
-    expect(PAUSE_BROADCAST_CHANNEL).toBe('fluffyfiesta:pause-state');
+    expect(PAUSE_STATE_CHANNEL).toBe('improvedbroccoli:pause:state');
+    expect(PAUSE_BROADCAST_CHANNEL).toBe('improvedbroccoli:pause-state');
   });
 
   it('starts as unknown', () => {

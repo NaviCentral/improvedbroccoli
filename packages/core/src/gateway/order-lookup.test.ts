@@ -569,7 +569,7 @@ describe('lookUpOnKalshi: the verdict', () => {
 
 const committedOrder = (key: string, over: Partial<CommittedOrder> = {}): CommittedOrder => ({
   orderKey: key,
-  source: 'fluffyfiesta',
+  source: 'improvedbroccoli',
   subaccount: 0,
   ticker: TICKER,
   eventTicker: 'KXTEST',
@@ -699,7 +699,7 @@ describe('createOrderLookup: which orders and the timers', () => {
     expect(x.armed()[0]!.ms).toBe(LOOKUP_AFTER_UNKNOWN_MS);
   });
 
-  it('scanOpen takes only candidates: fluffyfiesta, no order ID, state unknown or committed', async () => {
+  it('scanOpen takes only candidates: improvedbroccoli, no order ID, state unknown or committed', async () => {
     const x = driver([
       committedOrder('unknown-ok', { state: 'unknown' }),
       committedOrder('committed-ok', { state: 'committed' }),

@@ -1,6 +1,6 @@
 # The screen
 
-fluffyfiesta's screen is one page per event. This doc holds its rules. It was built in Kenning's page phase (to 2026-12-06): one tab per event
+improvedbroccoli's screen is one page per event. This doc holds its rules. It was built in Kenning's page phase (to 2026-12-06): one tab per event
 holding KaDesk's sections (the event grid or the ladder, the order book, the ticket, the payoff cards and risk graph, the account panel and
 the market picker) and a new candle chart, laid out by the page itself: nothing on it can be moved, docked or added. What was built, and
 where it differs from the rules below, is under As built.
@@ -13,7 +13,7 @@ Kenning's plan and its decision log.
 
 ## The fit
 
-fluffyfiesta runs on the primary workstation, the PC the owner trades from, on a screen of at least 1920×1080 at 100% scaling. The owner's two
+improvedbroccoli runs on the primary workstation, the PC the owner trades from, on a screen of at least 1920×1080 at 100% scaling. The owner's two
 screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 
 - **The page is laid out for a 1920×1000 inner area,** and scales to the window (Kenning's decision 53): at fit, the default, the zoom factor is
@@ -220,7 +220,7 @@ what the page does.
   its market's ticker, its event's ticker or its title. The label shows its contracts (each side's when it holds YES in one market and NO in
   another, as "YES 2 · NO 2") and its P&L marked at the price it could close at now (Kenning's decision 46: a YES held at the YES bid, a NO at the NO
   bid, less its cost). The P&L is "—" with no bid, or while the account, the feed or the event isn't live. A gain rounds down and a loss up.
-- **The toolbar's summary** counts fluffyfiesta's open orders and those placed elsewhere, and the day's cost (rounded up) against its cap.
+- **The toolbar's summary** counts improvedbroccoli's open orders and those placed elsewhere, and the day's cost (rounded up) against its cap.
 - **Colour** (the owner's scheme, 2026-11-25; `theme/semantic.tsx` and the tokens): a gain or a loss in the up/down colours (green
   and red, or the colour-blind pair) wherever a P&L or a money result is shown; YES as a side in blue and NO in purple; status words by
   meaning (open green; paused, waiting and settling amber; closed, settled and cancelled grey; errors red); figures, prices and names
@@ -231,7 +231,7 @@ what the page does.
   mode); ✕ forgets one and "Clear history" all. It is kept in the workspace file.
 - **Favorites** (Kenning's decision 58): the star after the title in an event tab's header stars or unstars the event (50 at most). The star button
   beside the alerts lists them, newest first, each with its status from the local catalog ("looking…" before the first look): open,
-  paused, closed, settled, or not in the catalog. The statuses are looked at when fluffyfiesta starts, when one is starred and each minute
+  paused, closed, settled, or not in the catalog. The statuses are looked at when improvedbroccoli starts, when one is starred and each minute
   (the catalog itself is synced every 15 minutes). A change from a status already seen is a quiet alert ("… is now closed (was open)")
   and a dot on the star button until the list is opened. A row opens its event as the history's does; ✕, the tick boxes with "Remove
   selected", "Remove all closed" (closed or settled) and "Remove all settled" take them off. They are kept in the workspace file.
@@ -287,7 +287,7 @@ what the page does.
 - **The refinement (Kenning's decision 53, 2026-11-24):**
   - **Right-click in a text box** shows Cut, Copy, Paste and Select all, each enabled only when it can act there; on text selected
     elsewhere, Copy alone; nowhere else a menu. They are Electron's own edit roles (`apps/desktop/src/edit-menu.ts`), so no clipboard
-    permission is asked for and no text passes through fluffyfiesta's code.
+    permission is asked for and no text passes through improvedbroccoli's code.
   - **A section can be zoomed** (Kenning's decision 56): the ⤢ button at the right of its heading, or a double-click on the heading, lifts the same
     section (not a copy: everything in it keeps working and keeps its state) to the middle of its tab, 5% from each edge, over a dimmed
     backdrop that covers the tab only, so the toolbar, the tab strip and the status line (the kill switch) stay clear. The ✕ button, the
@@ -352,13 +352,13 @@ Kenning's decisions 3 and 4.
     mirrors them (NO's bid is 100% less YES's ask). Rules in `chart/bar-grid.ts` and `chart/quote-lines.ts`;
   - **the owner's resting orders and position** (orders from the chart, 2026-11-27; orders are placed, moved and cancelled from the chart
     since step 6, below), as price lines for the selected market, from the account view the event tab already holds. Each resting
-    order is a solid line at its price in the view's terms, 2 px thick for fluffyfiesta's own (so it is easy to find and grab; the owner's
+    order is a solid line at its price in the view's terms, 2 px thick for improvedbroccoli's own (so it is easy to find and grab; the owner's
     note on the gate's run, 2026-11-29) and 1 px for one placed elsewhere, as the candles are (a YES buy is a bid and a YES sell an ask; a NO buy
     at p is a YES ask at 100% less p, a NO sell a YES bid there; the NO view mirrors them), in the bid or the ask line's colour
-    (`--fluffyfiesta-bid`, `--fluffyfiesta-ask`), labelled beside the line with its side and count ("Bid 1", "Ask 2.5") and on the price
-    axis with its price. Orders of one side at one price are one line with their counts summed, fluffyfiesta's apart from those placed
-    elsewhere. An order placed elsewhere (the owner's, but fluffyfiesta can't move or cancel it) is dotted and labelled "· elsewhere"
-    ("Ask 2 · elsewhere"). The position is a dashed line in the secondary text's grey (`--fluffyfiesta-text-secondary`) at its average
+    (`--improvedbroccoli-bid`, `--improvedbroccoli-ask`), labelled beside the line with its side and count ("Bid 1", "Ask 2.5") and on the price
+    axis with its price. Orders of one side at one price are one line with their counts summed, improvedbroccoli's apart from those placed
+    elsewhere. An order placed elsewhere (the owner's, but improvedbroccoli can't move or cancel it) is dotted and labelled "· elsewhere"
+    ("Ask 2 · elsewhere"). The position is a dashed line in the secondary text's grey (`--improvedbroccoli-text-secondary`) at its average
     price (its cost over its size), labelled in its own side's terms ("Position 2 NO @ 30¢"), so a NO position on the YES view (at 70%)
     still reads as bought at 30¢. Nothing is drawn for what has no readable price: a flat position or one with no known cost, or a price
     or an average not strictly between 0 and 100%. The lines are always shown (not under the Bid/Ask chip), outside the axis's fit, and
@@ -444,7 +444,7 @@ The chart phase (2026-11-27), read-only: a Kalshi perpetual on a chart, its head
 
 ## The chart's lessons
 
-KVoo built a chart panel on the same library and learned six things. fluffyfiesta's chart is written new, so these are rules for writing it,
+KVoo built a chart panel on the same library and learned six things. improvedbroccoli's chart is written new, so these are rules for writing it,
 not code to carry. Each is cited to KVoo's record.
 
 1. **Times strictly ascend, as whole seconds, and ticks in the same second merge.**
@@ -458,7 +458,7 @@ not code to carry. Each is cited to KVoo's record.
    - A slot with no bar becomes a whitespace point (a time with no value). Without it the library packs bars side by side, and a
      market that trades once an hour looks the same as one that trades every minute.
    - Candles are drawn only for bars that had trades. A bar with no trade is not drawn as a flat candle.
-   - KVoo also drew a line by carrying the last price forward (using a bar's `previous` price when it had no trade). fluffyfiesta's chart
+   - KVoo also drew a line by carrying the last price forward (using a bar's `previous` price when it had no trade). improvedbroccoli's chart
      has candles only, so this applies to the line only if one is ever added.
    - A daily point's time is 00:00 UTC of the bar's New York date, not an instant, so daily points sit exactly 24 hours apart (Kalshi
      stamps daily bars 23 or 25 hours apart across a clock change) and the axis, which reads times as UTC, shows the New York date.
@@ -468,12 +468,12 @@ not code to carry. Each is cited to KVoo's record.
      empty side, not a price (KVoo's D75 point 1).
    - In the bars, an empty side is none (KVoo's D157 points 1 and 11): it is never drawn as a candle at 0 or 100%, and it never feeds
      the NO view's mirror, which would turn a placeholder into a real-looking price.
-   - fluffyfiesta's reads of Kalshi follow the same rule for any bar, live or REST. The implied-value candles (see The candle chart) come
+   - improvedbroccoli's reads of Kalshi follow the same rule for any bar, live or REST. The implied-value candles (see The candle chart) come
      only once rules for these placeholders are tested.
 4. **Day-boundary lines sit at New York midnight, a calendar day apart across daylight-saving changes.**
    - KVoo's day breaks were faint vertical lines at the first bar of each Eastern day, drawn only below the 1d interval (KVoo's
      D143 point 6 and D146).
-   - fluffyfiesta's rule: a break sits at the first point at or after each New York midnight, so on a clock-change day the lines are 23 or
+   - improvedbroccoli's rule: a break sits at the first point at or after each New York midnight, so on a clock-change day the lines are 23 or
      25 hours apart in real time and exactly one calendar day apart, with no extra break at the skipped or repeated hour. Tested
      against both 2026 clock changes (`bar-grid.test.ts`).
 5. **The first view fits once the REST reply lands, and fits again if the applied range is off by more than a bar** (KVoo's D61 point 7).
@@ -487,13 +487,13 @@ not code to carry. Each is cited to KVoo's record.
 
 Two more notes from KVoo's findings apply to the chart's container:
 
-- **The chart skips zero-size resizes** (KVoo's M0 findings, answer 1). A hidden tab's chart has no size. fluffyfiesta keeps hidden tabs
+- **The chart skips zero-size resizes** (KVoo's M0 findings, answer 1). A hidden tab's chart has no size. improvedbroccoli keeps hidden tabs
   mounted (rule 5), so the chart sits in a zero-size box and must resize on re-show without a rebuild.
 
 ## Testing the window
 
 *From KaDesk's D62 (2026-11-21): the window's code is tested in Playwright, headless, in CI, against a fake core that speaks the same
-messages as the real one. The names below are fluffyfiesta's.*
+messages as the real one. The names below are improvedbroccoli's.*
 
 ### What runs where
 
@@ -501,7 +501,7 @@ messages as the real one. The names below are fluffyfiesta's.*
   fixed port, started by Playwright's `webServer`). Nothing in the window's code changes for the tests.
 - **A shim stands in for the preload** (`packages/fake-core/src/page-shim.ts`). Playwright adds it as an init script, so it runs before
   the page's own script.
-  - It gives the page `window.fluffyfiesta` (the core's environment and state, and the caps' lift only when a test sets one).
+  - It gives the page `window.improvedbroccoli` (the core's environment and state, and the caps' lift only when a test sets one).
   - It hands the page a message port the way the preload does.
   - The page's other APIs (the keys, the kill switch, the trading lock, the pause, production orders) are absent unless a test
     configures them (`deskOptions`: each with its state, and the keys' and the kill switch's answers).
@@ -563,7 +563,7 @@ messages as the real one. The names below are fluffyfiesta's.*
 - **A test scripts the fake core directly:**
   - markets and quotes;
   - positions, and orders placed elsewhere;
-  - a fill, or an order ended outside fluffyfiesta;
+  - a fill, or an order ended outside improvedbroccoli;
   - the next place's or cancel's answer, a preview, a list that can't be read;
   - a silent core, a new port (the core restarted), and the core's state;
   - an event's view (`core.events.set` and `clear`, with `eventView`, `emptyEventView` and `eventMarket` to build one), a refused event
@@ -618,14 +618,14 @@ side.
 - **Not compared yet:** a cancel Kalshi didn't confirm, a fill, the unreadable lists, a withheld payoff, and the second item of any
   list (two non-empty lists compare their first items; an empty list matches any). The Playwright scripts lean on the fake core for
   those.
-- **The cross-check in fluffyfiesta.** Rule 5's per-tab ticket is a guarded change (Kenning's decision 7). Any ticket message that changes shape for it
+- **The cross-check in improvedbroccoli.** Rule 5's per-tab ticket is a guarded change (Kenning's decision 7). Any ticket message that changes shape for it
   changes its cross-check case in the same change, since the ticket's messages are money path (Kenning's decision 21).
 
 ### The scripts
 
 The scripts are `*.e2e.ts` files in `packages/e2e`. They find each seed section by its `data-section` id (`section(page, id)` in
 `fixtures.ts`) and scope each of the five market searches to its section. KaDesk's panel-menu, link-group and saved-workspace
-scripts are not carried; fluffyfiesta's page replaces them with scripts for the tabs (the last entry below).
+scripts are not carried; improvedbroccoli's page replaces them with scripts for the tabs (the last entry below).
 
 - `smoke.e2e.ts`: the window connects and shows the band and the account panel.
 - `account-panel.e2e.ts`: the figures above the lists, an order placed through the ticket, one placed elsewhere, Cancel and its note,

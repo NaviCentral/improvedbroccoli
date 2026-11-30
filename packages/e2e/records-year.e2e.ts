@@ -1,6 +1,6 @@
 // The year's figures in the Account tab's Records section (the records phase's step 3): the fake core answers `records-year` and
 // `records-interest` from the entries a test sets. Synthetic figures only.
-import type { RecordsBackfillState, RecordsYear } from '@fluffyfiesta/protocol';
+import type { RecordsBackfillState, RecordsYear } from '@improvedbroccoli/protocol';
 import { accountTab, expect, test } from './fixtures';
 
 const year = (over: Partial<RecordsYear>): RecordsYear => ({

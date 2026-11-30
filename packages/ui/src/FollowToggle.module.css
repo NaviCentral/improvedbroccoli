@@ -8,7 +8,7 @@
 
 .refusal {
   overflow: hidden;
-  font-size: var(--fluffyfiesta-text-size-small);
+  font-size: var(--improvedbroccoli-text-size-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -16,5 +16,5 @@
 /* The damaged-file note must be read in full, so it wraps instead of being cut off. */
 .notice {
   max-width: 36em;
-  font-size: var(--fluffyfiesta-text-size-small);
+  font-size: var(--improvedbroccoli-text-size-small);
 }

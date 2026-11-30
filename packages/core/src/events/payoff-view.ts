@@ -20,7 +20,7 @@
  * `no-legs`: the cards need no legs, so they are built whatever the legs hold, even when the figures are withheld for them.
  * A fault while building the cards withholds only the cards, as `input-invalid`; the rest of the view is built as usual.
  */
-import type { PayoffFigures, PayoffLeg, PayoffOutcome, PayoffPresetSpec, PayoffPresets, PayoffView, ValueFigure } from '@fluffyfiesta/protocol';
+import type { PayoffFigures, PayoffLeg, PayoffOutcome, PayoffPresetSpec, PayoffPresets, PayoffView, ValueFigure } from '@improvedbroccoli/protocol';
 import { CENT_GRID } from '../pricing/fees';
 import { legsCost } from '../pricing/legs';
 import { marketOutcomeProbabilities } from '../pricing/outcome-probabilities';

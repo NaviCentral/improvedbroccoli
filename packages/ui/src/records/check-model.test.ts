@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RecordsCheck } from '@fluffyfiesta/protocol';
+import type { RecordsCheck } from '@improvedbroccoli/protocol';
 import { checkCreditsLine, fileLine, lotLine, subtraderLine } from './check-model';
 
 const base = { year: 2026, rows: 1200, otherYears: 0, through: '2026-10-31', afterFile: 0 } as RecordsCheck;
@@ -8,8 +8,8 @@ const id = '3f2a9c10-1111-4222-8333-444455556666';
 describe('the check against Kalshi file, in words', () => {
   it('the file line: rows, what is not compared, and no rows', () => {
     expect(fileLine('k.csv', base)).toBe('k.csv: 1,200 rows for 2026, through 2026-10-31.');
-    expect(fileLine('k.csv', { ...base, rows: 1, otherYears: 1, afterFile: 1 })).toBe("k.csv: 1 row for 2026, through 2026-10-31. 1 row of other years isn't compared. 1 of fluffyfiesta's lots closed after 2026-10-31 isn't compared.");
-    expect(fileLine('k.csv', { ...base, otherYears: 3, afterFile: 2 })).toContain("3 rows of other years aren't compared. 2 of fluffyfiesta's lots closed after 2026-10-31 aren't compared.");
+    expect(fileLine('k.csv', { ...base, rows: 1, otherYears: 1, afterFile: 1 })).toBe("k.csv: 1 row for 2026, through 2026-10-31. 1 row of other years isn't compared. 1 of improvedbroccoli's lots closed after 2026-10-31 isn't compared.");
+    expect(fileLine('k.csv', { ...base, otherYears: 3, afterFile: 2 })).toContain("3 rows of other years aren't compared. 2 of improvedbroccoli's lots closed after 2026-10-31 aren't compared.");
     expect(fileLine('k.csv', { ...base, rows: 0, through: null })).toBe('k.csv: no rows for 2026.');
   });
   it('the credits line: to the file end, and credits that could not be read', () => {

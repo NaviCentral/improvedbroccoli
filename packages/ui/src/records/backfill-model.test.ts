@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RecordsBackfillState } from '@fluffyfiesta/protocol';
+import type { RecordsBackfillState } from '@improvedbroccoli/protocol';
 import { backfillLine, cantCancelLine, cantStartLine, IDLE_LINE } from './backfill-model';
 
 const state = (over: Partial<RecordsBackfillState>): RecordsBackfillState => ({

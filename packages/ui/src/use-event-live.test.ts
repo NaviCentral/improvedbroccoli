@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventLiveView } from '@improvedbroccoli/protocol';
 import type { Timers } from './data-port';
 import type { EventLiveEvent, EventLiveListener, EventSpec } from './request-client';
 import { EVENT_RETRY_MS, holdWatch, REFUSED_WITHOUT_WORDS, watchEventLive, type EventLiveState, type HeldWatch } from './use-event-live';

@@ -169,7 +169,7 @@ const UNPRICED: Array<[string, FeePair]> = [
   ['flat type', { feeType: 'flat', multiplier: '0.01' }],
   ['unknown type', { feeType: 'mystery', multiplier: '0.01' }],
   ['empty type', { feeType: '', multiplier: '0.01' }],
-  ['a type that starts with a type fluffyfiesta prices', { feeType: 'quadratic_with_taker_fees', multiplier: '0.01' }],
+  ['a type that starts with a type improvedbroccoli prices', { feeType: 'quadratic_with_taker_fees', multiplier: '0.01' }],
   ['a type that is a priced one plus a suffix', { feeType: 'quadratic ', multiplier: '0.01' }],
   ['a priced type in another case', { feeType: 'Quadratic', multiplier: '0.01' }],
   ['unreadable multiplier abc', q('abc')],
@@ -221,7 +221,7 @@ describe('largestMultiplierSince', () => {
       expect(since({ eventRow: q('0.0') }, '0.0')).toEqual({ units: 0n, scale: 1 });
     });
 
-    it('prices every type fluffyfiesta prices', () => {
+    it('prices every type improvedbroccoli prices', () => {
       expect(since({ eventRow: { feeType: 'quadratic_with_maker_fees', multiplier: '0.5' } }, '0.07')).toEqual(dec('0.5'));
       expect(since({ eventRow: { feeType: 'quadratic_with_combo_maker_fees', multiplier: '0.5' } }, '0.07')).toEqual(dec('0.5'));
     });
@@ -489,7 +489,7 @@ describe('largestMultiplierSince', () => {
       expect(since({ eventRow: NONE, seriesRow: q('0.07') }, '0.070')).toEqual({ units: 70n, scale: 3 });
     });
 
-    it('prices the series by every type fluffyfiesta prices, and accepts a zero', () => {
+    it('prices the series by every type improvedbroccoli prices, and accepts a zero', () => {
       expect(since({ eventRow: NONE, seriesRow: { feeType: 'quadratic_with_maker_fees', multiplier: '0.9' } }, '0.07')).toEqual(dec('0.9'));
       expect(since({ eventRow: NONE, seriesRow: { feeType: 'quadratic_with_combo_maker_fees', multiplier: '0.9' } }, '0.07')).toEqual(dec('0.9'));
       expect(since({ eventRow: NONE, seriesRow: q('0') }, '0.07')).toEqual(dec('0.07'));

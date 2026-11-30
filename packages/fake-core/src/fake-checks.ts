@@ -7,7 +7,7 @@
 // - packages/core/src/ledger/order-cost.ts (`maxOrderCost`) and pricing/ticks.ts (`priceValidity`): the cost and the grid.
 // Left out, because the fake core has nothing to judge them by: the lock, the latch, the alarm, the pauses, the clock, the order group, the exchange
 // index, the fee read (`unpriced`), the identical-order rule, the exposure checks, the book's silence, the caps' lift and a native confirmation.
-import type { FeedState, LiveBook, LiveMarketStatus, LiveQuote, MarketInfo, TicketIntent, TicketPreview, TicketSlippage } from '@fluffyfiesta/protocol';
+import type { FeedState, LiveBook, LiveMarketStatus, LiveQuote, MarketInfo, TicketIntent, TicketPreview, TicketSlippage } from '@improvedbroccoli/protocol';
 
 /** One market as the fake core holds it now (fake-core.ts builds it). */
 export interface FakeMarketState {

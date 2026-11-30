@@ -36,7 +36,7 @@ describe('coreEnvironment', () => {
   }
 
   it('keeps every other variable, with its value and its spelling', () => {
-    const env = { PATH: 'C:\\bin', Temp: 'C:\\tmp', FLUFFYFIESTA_SYNTHETIC: '1', EMPTY: '', NODE_ENV: 'production' };
+    const env = { PATH: 'C:\\bin', Temp: 'C:\\tmp', IMPROVEDBROCCOLI_SYNTHETIC: '1', EMPTY: '', NODE_ENV: 'production' };
     expect(coreEnvironment(env)).toEqual(env);
   });
 
@@ -64,12 +64,12 @@ describe('coreEnvironment', () => {
 describe('coreForkOptions', () => {
   it('gives a packaged core the cleaned environment', () => {
     const o = coreForkOptions(true, { HTTPS_PROXY: 'http://p', KEEP: 'k' });
-    expect(o).toEqual({ serviceName: 'fluffyfiesta core', env: { HTTPS_PROXY: '', KEEP: 'k' } });
+    expect(o).toEqual({ serviceName: 'improvedbroccoli core', env: { HTTPS_PROXY: '', KEEP: 'k' } });
   });
 
   it('leaves env out in a development run, so the core keeps the parent environment', () => {
     const o = coreForkOptions(false, { HTTPS_PROXY: 'http://p', KEEP: 'k' });
-    expect(o).toEqual({ serviceName: 'fluffyfiesta core' });
+    expect(o).toEqual({ serviceName: 'improvedbroccoli core' });
     expect('env' in o).toBe(false);
   });
 });

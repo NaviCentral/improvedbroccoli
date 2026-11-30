@@ -1,4 +1,4 @@
-import type { DistributionBin } from '@fluffyfiesta/protocol';
+import type { DistributionBin } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { buildDistribution, DOT_COUNT, MIN_DOT_RADIUS, moveText, niceTicks, noShapeText, percentText, quantileText, shapeNotes, stackDots, totalText, valueText } from './distribution-model';
 

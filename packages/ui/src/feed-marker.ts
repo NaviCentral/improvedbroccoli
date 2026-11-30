@@ -1,4 +1,4 @@
-import type { CoreState, FeedState } from '@fluffyfiesta/protocol';
+import type { CoreState, FeedState } from '@improvedbroccoli/protocol';
 
 /**
  * The live feed marker among the status markers (docs/stopping.md, "The status markers"): LIVE, CONNECTING, RECONNECTING,

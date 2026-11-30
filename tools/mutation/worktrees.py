@@ -6,7 +6,7 @@
     python tools/mutation/worktrees.py remove w1 w2 ... | all    remove worktrees (refused if one is unsafe, see below)
     python tools/mutation/worktrees.py list                      show the worktrees, their commit and whether they are installed
 
-The worktrees live in %FLUFFYFIESTA_MUT_WT_DIR% (default %LOCALAPPDATA%\\fluffyfiesta-mutation-wt), outside the repo, and are never linked to the main
+The worktrees live in %IMPROVEDBROCCOLI_MUT_WT_DIR% (default %LOCALAPPDATA%\\improvedbroccoli-mutation-wt), outside the repo, and are never linked to the main
 repo's node_modules: each runs its own `corepack pnpm install --prefer-offline --frozen-lockfile --ignore-scripts`.
 
 "Current state" is HEAD, plus `git diff HEAD --binary` (staged and unstaged changes), plus the untracked files that are not ignored.
@@ -33,8 +33,8 @@ import time
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 _LOCAL = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), '.local', 'share')
-# absolute, so that a relative FLUFFYFIESTA_MUT_WT_DIR cannot put a worktree inside the repo (git resolves paths against the repo root, this script against its cwd)
-BASE = os.path.normpath(os.path.abspath(os.environ.get('FLUFFYFIESTA_MUT_WT_DIR') or os.path.join(_LOCAL, 'fluffyfiesta-mutation-wt')))
+# absolute, so that a relative IMPROVEDBROCCOLI_MUT_WT_DIR cannot put a worktree inside the repo (git resolves paths against the repo root, this script against its cwd)
+BASE = os.path.normpath(os.path.abspath(os.environ.get('IMPROVEDBROCCOLI_MUT_WT_DIR') or os.path.join(_LOCAL, 'improvedbroccoli-mutation-wt')))
 NAME_RE = re.compile(r'^w[1-9][0-9]*$')
 INSTALL = ['corepack', 'pnpm', 'install', '--prefer-offline', '--frozen-lockfile', '--ignore-scripts']
 REPARSE = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT

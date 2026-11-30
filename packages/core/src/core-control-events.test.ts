@@ -5,7 +5,7 @@
  * channel are the real ones. Synthetic data only.
  */
 import { generateKeyPairSync } from 'node:crypto';
-import { DEFAULT_SETTINGS, type CoreToMain, type CoreToUi, type EventLiveView } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type CoreToMain, type CoreToUi, type EventLiveView } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCore, type ControlPort, type CoreDeps, type DataPort } from './core-control';
 import { EVENT, fakeClient, fakeHub } from './events/fixtures';
@@ -65,7 +65,7 @@ vi.mock('./settings-store', async (importOriginal) => {
   return { ...real, SettingsStore: ProbedSettingsStore };
 });
 
-const tmp = useTempDir('fluffyfiesta-core-events-');
+const tmp = useTempDir('improvedbroccoli-core-events-');
 
 const READ = { keyId: 'a1b2c3d4-0000-4000-8000-readkeyid-0001', pem: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
 /** A second read key with another key ID, for a swap. */

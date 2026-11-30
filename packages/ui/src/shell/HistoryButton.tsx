@@ -1,5 +1,5 @@
 import { IconHistory, IconX } from '@tabler/icons-react';
-import type { FavoriteStatus, WorkspaceEventRef } from '@fluffyfiesta/protocol';
+import type { FavoriteStatus, WorkspaceEventRef } from '@improvedbroccoli/protocol';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Button } from '../controls/Button';
 import { StatusWord } from '../theme/semantic';

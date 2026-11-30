@@ -1,5 +1,5 @@
-import { FAKE_COIN_PERP, FakeCore } from '@fluffyfiesta/fake-core/core';
-import { MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, PERP_NOT_FOUND, type CoreToUi } from '@fluffyfiesta/protocol';
+import { FAKE_COIN_PERP, FakeCore } from '@improvedbroccoli/fake-core/core';
+import { MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, PERP_NOT_FOUND, type CoreToUi } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel } from '../data-channel';
 import { dropped, failures, idle, kalshi, NOW, reply, sent, services, T0, useChannelFixture } from '../data-channel-test-support';

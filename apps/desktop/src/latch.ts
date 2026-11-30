@@ -62,7 +62,7 @@
  * goes straight to the marker. The count drops when the operation settles, either way; reads (`load`) and `latchSync()` go on.
  * Logs, where a caller writes them, are fixed phrases only.
  */
-import type { Environment } from '@fluffyfiesta/protocol';
+import type { Environment } from '@improvedbroccoli/protocol';
 
 /** The file operations this needs; main passes node:fs/promises, tests a fake. */
 export interface LatchFileIo {

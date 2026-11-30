@@ -1,4 +1,4 @@
-import type { TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { TrackSnapshot } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
   RELIST_MS,

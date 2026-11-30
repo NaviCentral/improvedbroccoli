@@ -1,6 +1,6 @@
 /**
- * fluffyfiesta's select: Ark UI's, styled as TradingView's dropdowns, in place of the native `<select>`. Its list opens in the window
- * it is in, looks like fluffyfiesta's menus, and closes when that window loses the focus.
+ * improvedbroccoli's select: Ark UI's, styled as TradingView's dropdowns, in place of the native `<select>`. Its list opens in the window
+ * it is in, looks like improvedbroccoli's menus, and closes when that window loses the focus.
  *
  * As the packaged checks expect: `testId` names the button and `${testId}-list` the list, and each option carries its value as
  * `data-value`, so a check can open the select and click the option it wants.

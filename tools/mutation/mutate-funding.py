@@ -1,4 +1,4 @@
-"""Mutation checks for the shard funding (Kenning's decision 42), a guarded path (the money fluffyfiesta moves between its own exchange shards): each entry changes one thing, and the named tests must then fail.
+"""Mutation checks for the shard funding (Kenning's decision 42), a guarded path (the money improvedbroccoli moves between its own exchange shards): each entry changes one thing, and the named tests must then fail.
 
 Covers packages/core/src/funding/ (limits.ts, transfer-client.ts, shard-cash.ts, mover.ts, funding.ts) and the gateway's cancels-only look in
 packages/core/src/gateway/gateway.ts (tests: gateway-cancels-only.test.ts), and the funding's `startUpSettled` as packages/core/src/core-control.ts wires it (test:
@@ -8,7 +8,7 @@ What the 12 entries aim at, one per rule whose failure would cost the most:
 - the limits: the $100 day, checked before any move; the transfer client's own ceiling on one move in centicents; and the client's refusal of a transfer ID already sent;
 - the stops: the latch stops every move; and so does a start-up check (Kenning's decision 62) not yet settled, which the core tells the funding as `startUpSettled`
   and funding names 'start-up-check' (decision 27 point 1, decision 28 point 6: the floor could top up shards 2 and 3 before the check had looked for a group
-  tripped while fluffyfiesta was closed), both in the core's wiring and in funding's own look (settled only when exactly true); and a trip the check tells
+  tripped while improvedbroccoli was closed), both in the core's wiring and in funding's own look (settled only when exactly true); and a trip the check tells
   that no slot took (an index with no slot, or a slot that threw) is told to main by the core, so main latches;
 - the cash view: the cash still leaving a shard (`pendingOut`) is subtracted from what it can give;
 - the mover: the client's in-queue `mayStillSend` ask (right before the request is signed), the journal written before the request (not after), and the order path

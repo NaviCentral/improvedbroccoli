@@ -1,5 +1,5 @@
-import { FakeCore, TRACK_RECORD_UNAVAILABLE, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot } from '@fluffyfiesta/fake-core/core';
-import { MAX_TRACK_SNAPSHOTS, type CoreToUi, type TrackOutcome, type TrackSnapshot } from '@fluffyfiesta/protocol';
+import { FakeCore, TRACK_RECORD_UNAVAILABLE, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot } from '@improvedbroccoli/fake-core/core';
+import { MAX_TRACK_SNAPSHOTS, type CoreToUi, type TrackOutcome, type TrackSnapshot } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel } from '../data-channel';
 import { dropped, failures, idle, NOW, reply, sent, services, store, useChannelFixture } from '../data-channel-test-support';

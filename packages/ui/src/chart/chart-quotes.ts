@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export const QUOTES_KEY = 'fluffyfiesta.chart.quotes';
+export const QUOTES_KEY = 'improvedbroccoli.chart.quotes';
 
 let current: boolean | undefined;
 const listeners = new Set<() => void>();

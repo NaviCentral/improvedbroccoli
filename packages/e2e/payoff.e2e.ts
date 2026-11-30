@@ -5,9 +5,9 @@
 // sent, with round synthetic figures. Synthetic tickers only; no sleeps (waiting assertions, `desk.flush()`, and Playwright's clock
 // for the 5 s retry).
 import type { Page } from '@playwright/test';
-import type { PayoffLeg, PayoffPresetSpec, PayoffView, UiToCore } from '@fluffyfiesta/protocol';
-import type { FakeDesk, PayoffFields } from '@fluffyfiesta/fake-core';
-import { payoffFigures, payoffPresets, payoffView } from '@fluffyfiesta/fake-core';
+import type { PayoffLeg, PayoffPresetSpec, PayoffView, UiToCore } from '@improvedbroccoli/protocol';
+import type { FakeDesk, PayoffFields } from '@improvedbroccoli/fake-core';
+import { payoffFigures, payoffPresets, payoffView } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
 
 const EVENT = 'KXFAKEPAY-26NOV22';
@@ -238,7 +238,7 @@ test('a refused subscription shows the core\'s words, and once the core can answ
   desk.core.refusePayoff = UNAVAILABLE;
   await openTab(page, desk);
 
-  await expect(strategy(page).getByTestId('payoff-error')).toContainText(`${UNAVAILABLE}. fluffyfiesta is trying again.`);
+  await expect(strategy(page).getByTestId('payoff-error')).toContainText(`${UNAVAILABLE}. improvedbroccoli is trying again.`);
   await expect(strategy(page).getByTestId('payoff-retry')).toBeVisible();
   await expect(strategy(page).getByTestId('payoff-state')).toHaveCount(0);
   await expect(strategy(page).getByTestId('payoff-add-row')).toHaveCount(0);

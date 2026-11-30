@@ -3,7 +3,7 @@
  * hands the looks to the caller, which applies them to the latest workspace; each new open event of a series already looked at is passed
  * on for its quiet alert. One round at a time; the next starts `everyMs` after a round ends. Modelled on the favorites' watch.
  */
-import type { WorkspaceEventRef, WorkspaceFavoriteSeries } from '@fluffyfiesta/protocol';
+import type { WorkspaceEventRef, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 import type { Timers } from '../data-port';
 import type { SearchClient } from '../market-search';
 import type { SeriesNewEvent } from '../workspace/workspace-model';

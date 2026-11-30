@@ -6,7 +6,7 @@
  * a throw logs one fixed phrase, never the error's text. The page sends no data: only the kind.
  */
 
-export const ALERT_CHANNEL = 'fluffyfiesta:alert';
+export const ALERT_CHANNEL = 'improvedbroccoli:alert';
 
 /** The least time between two sounds. */
 export const ALERT_SOUND_GAP_MS = 1000;
@@ -73,7 +73,7 @@ export interface AlertHandlerDeps<E> {
   log?: (line: string) => void;
 }
 
-/** Registers the one listener behind `window.fluffyfiesta.alert`. */
+/** Registers the one listener behind `window.improvedbroccoli.alert`. */
 export function registerAlertHandler<E>({ on, isTrusted, alerter, log }: AlertHandlerDeps<E>): void {
   on(ALERT_CHANNEL, (e, kind) => {
     try {

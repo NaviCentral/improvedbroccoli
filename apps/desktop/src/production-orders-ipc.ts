@@ -1,18 +1,18 @@
 /**
- * The IPC handlers behind `window.fluffyfiesta.productionOrders` (KaDesk's decision 51 point 3; Kenning's decision 55), with Electron's parts passed in, so they are tested
+ * The IPC handlers behind `window.improvedbroccoli.productionOrders` (KaDesk's decision 51 point 3; Kenning's decision 55), with Electron's parts passed in, so they are tested
  * in Node (`main.ts` wires the real ones). The page reads the state and, after its own confirmation, asks to turn production orders on or off; main acts
  * on the request (the tray works too). Each handler checks its sender first; an untrusted sender, a holder that isn't built yet, or an unexpected throw
  * answers the fixed "not accepted" value (`null`), and a throw logs one fixed phrase, never the error's text. Turning on is refused ('not-allowed')
  * while the app is quitting; turning off is the safe direction and is never refused. Arguments from the page are ignored.
  */
-import type { ProductionOrdersState } from '@fluffyfiesta/protocol';
+import type { ProductionOrdersState } from '@improvedbroccoli/protocol';
 import type { ProductionOrdersHolder } from './production-orders-holder';
 
-export const PRODUCTION_ORDERS_STATE_CHANNEL = 'fluffyfiesta:production-orders:state';
-export const PRODUCTION_ORDERS_TURN_ON_CHANNEL = 'fluffyfiesta:production-orders:turn-on';
-export const PRODUCTION_ORDERS_TURN_OFF_CHANNEL = 'fluffyfiesta:production-orders:turn-off';
+export const PRODUCTION_ORDERS_STATE_CHANNEL = 'improvedbroccoli:production-orders:state';
+export const PRODUCTION_ORDERS_TURN_ON_CHANNEL = 'improvedbroccoli:production-orders:turn-on';
+export const PRODUCTION_ORDERS_TURN_OFF_CHANNEL = 'improvedbroccoli:production-orders:turn-off';
 /** Main sends the state to the main window on this channel at every change. */
-export const PRODUCTION_ORDERS_BROADCAST_CHANNEL = 'fluffyfiesta:production-orders-state';
+export const PRODUCTION_ORDERS_BROADCAST_CHANNEL = 'improvedbroccoli:production-orders-state';
 
 export interface ProductionOrdersHandlerDeps<E> {
   /** `ipcMain.handle`. */
@@ -27,7 +27,7 @@ export interface ProductionOrdersHandlerDeps<E> {
   quitting: () => boolean;
 }
 
-/** Registers the handlers behind `window.fluffyfiesta.productionOrders`: the state, turn on and turn off. */
+/** Registers the handlers behind `window.improvedbroccoli.productionOrders`: the state, turn on and turn off. */
 export function registerProductionOrdersHandlers<E>({ handle, isTrusted, holder, log, quitting }: ProductionOrdersHandlerDeps<E>): void {
   const logFixed = (channel: string): void => {
     try {

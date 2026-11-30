@@ -7,21 +7,21 @@
  * made, verified and stored, and a trading key stored before is dropped: the setup replaces what was stored. The setup does not
  * know the environment; the caller decides, and there is no default. Below, "both keys" means the keys this run makes. The order
  * matters:
- *   1. check that secure storage works and that the full-access key can create keys, and note which fluffyfiesta keys already exist;
+ *   1. check that secure storage works and that the full-access key can create keys, and note which improvedbroccoli keys already exist;
  *   2. generate both keys (held only in memory);
  *   3. VERIFY them: ask Kalshi, signed with the NEW read key, for the key list, and check both appear with the
  *      access asked for (the read key `read` alone; the trading key both its scopes, and `read` is accepted on it), so the read key is known to work before anything is stored;
  *   4. store them, together (the old keys, if any, stay in place until this succeeds);
- *   5. after the owner confirms, delete the OLD fluffyfiesta keys on Kalshi: the ones fluffyfiesta stored last time, and any other key named
- *      "fluffyfiesta read" or "fluffyfiesta trading" (left by a setup that was interrupted or whose answer was lost).
- * If anything fails after a key was generated, the keys generated so far are deleted again (best effort), as is any fluffyfiesta-named
+ *   5. after the owner confirms, delete the OLD improvedbroccoli keys on Kalshi: the ones improvedbroccoli stored last time, and any other key named
+ *      "improvedbroccoli read" or "improvedbroccoli trading" (left by a setup that was interrupted or whose answer was lost).
+ * If anything fails after a key was generated, the keys generated so far are deleted again (best effort), as is any improvedbroccoli-named
  * key that appeared during this run (a generate whose answer was lost), so a failed setup does not leave unused keys on the
  * account. The one exception: if the key files could not be saved AND could not be restored, nothing on Kalshi is touched,
  * since the files on disk may refer to either set.
  *
  * No secret is ever put in an error, a progress step or a return value.
  */
-import { loadSigner, type Signer } from '@fluffyfiesta/kalshi-sign';
+import { loadSigner, type Signer } from '@improvedbroccoli/kalshi-sign';
 import { canTrade } from './capability';
 import { KeyStoreError, type KeyStore } from './key-store';
 import { fingerprintOf, isPlausibleKeyId, parseApiKeys, parseGenerated, type GeneratedKey } from './parse';
@@ -57,7 +57,7 @@ export interface BootstrapDeps {
   now?: () => number;
   progress?: (step: BootstrapStep) => void;
   /**
-   * Asked once the new keys are verified and stored, if there are old fluffyfiesta keys on Kalshi. Return true to delete them (a
+   * Asked once the new keys are verified and stored, if there are old improvedbroccoli keys on Kalshi. Return true to delete them (a
    * native confirmation in the app).
    */
   confirmDeleteOld?: (count: number) => Promise<boolean>;
@@ -76,7 +76,7 @@ export interface BootstrapInput {
   keyId: string;
   /** Its private key (PEM), read from the file the owner picked. Not kept. */
   pem: string;
-  /** IDs of the keys fluffyfiesta stored last time, to delete after confirmation (rotation). */
+  /** IDs of the keys improvedbroccoli stored last time, to delete after confirmation (rotation). */
   previousKeyIds?: readonly string[];
   /**
    * Whether to make the trading key (the money key) too (true), or the read key alone (false: the read key alone, when main's rule says no;
@@ -91,16 +91,16 @@ export interface BootstrapResult {
   trading: KeyMeta | null;
   deletedOld: number;
   failedToDeleteOld: number;
-  /** Old fluffyfiesta keys still on Kalshi after this (declined, or a deletion failed): the owner deletes them on Kalshi's site. */
+  /** Old improvedbroccoli keys still on Kalshi after this (declined, or a deletion failed): the owner deletes them on Kalshi's site. */
   oldKeysLeft: number;
 }
 
 const SCOPES: Record<KeyKind, string[]> = { read: ['read'], trading: ['write::trade', 'write::transfer'] };
-const NAMES: Record<KeyKind, string> = { read: 'fluffyfiesta read', trading: 'fluffyfiesta trading' };
+const NAMES: Record<KeyKind, string> = { read: 'improvedbroccoli read', trading: 'improvedbroccoli trading' };
 /**
  * The keys the stray sweep may offer for deletion: the two plain names only.
  */
-const isFluffyfiestaKey = (k: ApiKeyInfo): boolean => k.name === NAMES.read || k.name === NAMES.trading;
+const isImprovedbroccoliKey = (k: ApiKeyInfo): boolean => k.name === NAMES.read || k.name === NAMES.trading;
 
 /** Kalshi may take a moment to list a new key: the verification is tried up to three times, a second apart. */
 const VERIFY_RETRY_MS = 1000;
@@ -137,7 +137,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
   // Before anything is created on Kalshi: keys that cannot be stored must not be made.
   const ready = await store.preflight();
   if (ready === 'no-encryption') fail(NO_STORAGE);
-  if (ready === 'files') fail('the saved key files could not be checked just now (another program may be holding them): try again, or restart fluffyfiesta');
+  if (ready === 'files') fail('the saved key files could not be checked just now (another program may be holding them): try again, or restart improvedbroccoli');
 
   const asFull = (method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown) =>
     signedCall(http, { signer: full, keyId: input.keyId, method, path, body });
@@ -156,11 +156,11 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
       }
     };
     for (const g of generated) await drop(g.keyId);
-    // A generate whose answer was lost (a timeout) may still have made a key: any fluffyfiesta-named key that is new is ours.
+    // A generate whose answer was lost (a timeout) may still have made a key: any improvedbroccoli-named key that is new is ours.
     if (!knownBefore) return clean;
     try {
       const listed = parseApiKeys(await asFull('GET', '/api_keys'));
-      for (const k of listed.keys) if (isFluffyfiestaKey(k) && !knownBefore.has(k.apiKeyId)) await drop(k.apiKeyId);
+      for (const k of listed.keys) if (isImprovedbroccoliKey(k) && !knownBefore.has(k.apiKeyId)) await drop(k.apiKeyId);
     } catch {
       clean = false; // could not look: a key may have been made without us hearing of it
     }
@@ -169,7 +169,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
 
   let noRollback = false; // set once the keys are stored, or when the files may refer to either set
   try {
-    // 1. Can this key create keys? Which fluffyfiesta keys exist already?
+    // 1. Can this key create keys? Which improvedbroccoli keys exist already?
     go('checking');
     const mine = parseApiKeys(await asFull('GET', '/api_keys'));
     knownBefore = new Set(mine.keys.map((k) => k.apiKeyId));
@@ -177,7 +177,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     if (self && (!self.scopes.includes('write') || !self.scopes.includes('read'))) {
       fail('that key cannot create keys: it needs the full read and write access');
     }
-    const strays = mine.keys.filter((k) => isFluffyfiestaKey(k) && k.apiKeyId !== input.keyId).map((k) => k.apiKeyId);
+    const strays = mine.keys.filter((k) => isImprovedbroccoliKey(k) && k.apiKeyId !== input.keyId).map((k) => k.apiKeyId);
 
     // 2. Generate the keys (the trading key only if asked for).
     go('creating-read-key');
@@ -229,7 +229,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
       if (err instanceof KeyStoreError && err.kind === 'inconsistent') {
         // The files on disk may refer to either set of keys: leave everything on Kalshi alone and say so.
         noRollback = true;
-        fail('the new keys could not be saved, and the state of the saved key files could not be confirmed: restart fluffyfiesta, check the keys it shows, and delete any unused fluffyfiesta keys on Kalshi');
+        fail('the new keys could not be saved, and the state of the saved key files could not be confirmed: restart improvedbroccoli, check the keys it shows, and delete any unused improvedbroccoli keys on Kalshi');
       }
       // Files that could not be written (a lock held by another program, a full disk) are said plainly; secure storage gone is said
       // as such (toError); anything else is the unexpected phrase (toError). The new keys on Kalshi are deleted again, as for any
@@ -245,7 +245,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
       /* the setup is done and stored: a failed hand-over must not stop it, and nothing about it is logged */
     }
 
-    // 5. Rotation: remove the old fluffyfiesta keys, if the owner agrees. Nothing here can undo the setup: it is done and stored.
+    // 5. Rotation: remove the old improvedbroccoli keys, if the owner agrees. Nothing here can undo the setup: it is done and stored.
     const newIds = new Set([readKey.keyId, ...(tradingKey ? [tradingKey.keyId] : []), input.keyId]);
     const old = [...new Set([...(input.previousKeyIds ?? []), ...strays])].filter((id) => !newIds.has(id));
     let deletedOld = 0;
@@ -276,7 +276,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     // Nothing has been created before the first generate, so a failure while checking needs no clean-up.
     const clean = noRollback || step === 'checking' ? true : await rollback();
     const error = toError(err);
-    throw clean ? error : new BootstrapError(`${error.phrase}; unused fluffyfiesta keys may remain on Kalshi: check its API keys page`, error.step);
+    throw clean ? error : new BootstrapError(`${error.phrase}; unused improvedbroccoli keys may remain on Kalshi: check its API keys page`, error.step);
   }
 }
 

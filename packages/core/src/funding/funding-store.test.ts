@@ -5,7 +5,7 @@ import { useTempDir } from '../test-support/temp-dir';
 import { FundingStore, FundingStoreError, type NewMoveEntry } from './funding-store';
 import { JOURNAL_KEEP_MS } from './limits';
 
-const tmp = useTempDir('fluffyfiesta-funding-');
+const tmp = useTempDir('improvedbroccoli-funding-');
 const { file } = tmp;
 
 const DAY = 24 * 60 * 60 * 1000;

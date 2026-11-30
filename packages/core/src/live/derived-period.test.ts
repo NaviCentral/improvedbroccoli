@@ -1,4 +1,4 @@
-import { DERIVED_PERIODS, PERIODS, type Period } from '@fluffyfiesta/protocol';
+import { DERIVED_PERIODS, PERIODS, type Period } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { LiveBar } from './live-bar';
 import { barEnd, barOpen, derivedBucket, easternMidnightAtOrBefore, isDerived, nextEasternMidnight, sourcePeriod } from './period';

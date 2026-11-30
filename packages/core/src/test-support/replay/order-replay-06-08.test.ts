@@ -1,6 +1,6 @@
 /**
  * Replay sequences 06 and 08 (step 10c-ii, KaDesk's decision 48 point 7): the real core against a scripted fake Kalshi, one sequence each. Synthetic data
- * only. 06: the kill switch's sweep cancels fluffyfiesta's resting order and never names an outside one. 08: an order placed elsewhere shows up on the
+ * only. 06: the kill switch's sweep cancels improvedbroccoli's resting order and never names an outside one. 08: an order placed elsewhere shows up on the
  * private feed, Kalshi's read of it answers 404 first, and it is added once as placed elsewhere.
  */
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { useTempDir } from '../temp-dir';
 import { startReplayCore, type ReplayCore } from './replay-harness';
 import { loadSequence } from './sequence-format';
 
-const tmp = useTempDir('fluffyfiesta-order-replay-06-08-');
+const tmp = useTempDir('improvedbroccoli-order-replay-06-08-');
 const sequence = (name: string) => loadSequence(path.join(__dirname, 'sequences', name));
 
 let core: ReplayCore | undefined;
@@ -74,7 +74,7 @@ async function endClean(c: ReplayCore): Promise<void> {
 }
 
 describe('replay sequence 06: the kill switch sweep leaves an outside order alone', () => {
-  it("cancels fluffyfiesta's resting order in one batch and never names the outside order", async () => {
+  it("cancels improvedbroccoli's resting order in one batch and never names the outside order", async () => {
     const c = await play('06-kill-switch-sweep-leaves-outside-order.jsonl');
     // The requests in order: the start-up's, the ticket's market and positions reads, the place's reads and its create, the sweep's two rounds (the
     // clock, the resting list, one batched cancel; then the clock and the list again, which ends it), and the minute's.
@@ -121,7 +121,7 @@ describe('replay sequence 06: the kill switch sweep leaves an outside order alon
 });
 
 describe('replay sequence 08: an order placed elsewhere, Kalshi finds it on the second read', () => {
-  it("reads it again after the 404, adds it once as placed elsewhere and never as fluffyfiesta's", async () => {
+  it("reads it again after the 404, adds it once as placed elsewhere and never as improvedbroccoli's", async () => {
     const c = await play('08-order-placed-elsewhere-404-first.jsonl');
     // The start-up's, then the order's read twice (404, then found) and, once it is found, what pricing it takes. Nothing is sent: no create, no cancel.
     const order = `GET ${BASE}/portfolio/orders/d1d1d1d1-0000-4000-8000-0000000000c1`;

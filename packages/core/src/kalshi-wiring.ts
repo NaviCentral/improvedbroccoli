@@ -4,13 +4,13 @@
  *
  * The core gives the feed `feedUrl` (read at every connection attempt) and registers the read key's public half with `registerKey`
  * when a key arrives, so the simulated Kalshi can check the signature the way Kalshi does. The addresses themselves are in
- * `@fluffyfiesta/kalshi-sign`'s `hosts.ts` (docs/market-data.md), and the feed checks every address it is given by `addressVerdict`.
+ * `@improvedbroccoli/kalshi-sign`'s `hosts.ts` (docs/market-data.md), and the feed checks every address it is given by `addressVerdict`.
  *
  * If the simulated feed cannot start, `createKalshiFeedSide` rejects with a fixed message and the caller gives the feed no key: the
  * feed's address is never replaced by a real one. Logs are fixed phrases: never an address with its port, a key ID or a key.
  */
 import { createPublicKey, type KeyObject } from 'node:crypto';
-import { KALSHI_FEED_URLS, type KalshiEnvironment } from '@fluffyfiesta/kalshi-sign';
+import { KALSHI_FEED_URLS, type KalshiEnvironment } from '@improvedbroccoli/kalshi-sign';
 import { SyntheticKalshi } from './kalshi/synthetic';
 import { SyntheticKalshiWs } from './live/synthetic-ws';
 

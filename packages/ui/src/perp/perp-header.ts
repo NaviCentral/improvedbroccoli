@@ -13,7 +13,7 @@
  *
  * The bid and the ask are the book's (`perp-book-model.ts`), not the header's.
  */
-import type { PerpFundingView, PerpView } from '@fluffyfiesta/protocol';
+import type { PerpFundingView, PerpView } from '@improvedbroccoli/protocol';
 import type { PerpMarketReply } from '../data';
 import { span } from '../event-tab/event-header';
 import { statusLabel } from '../market-search';

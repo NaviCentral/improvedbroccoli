@@ -37,12 +37,12 @@ export function easternMidnightAtOrBefore(ts: number): number {
 /**
  * The open time of the bar of this period that contains `ts`.
  *
- * A daily bar is stamped by Kalshi with the Eastern midnight that ENDS it, and fluffyfiesta derives its open as that end minus 24
+ * A daily bar is stamped by Kalshi with the Eastern midnight that ENDS it, and improvedbroccoli derives its open as that end minus 24
  * hours, which is an hour off the true midnight on the two clock-change days. Live bars use the same rule, so a bar
  * built from trades and the same bar from REST have the same open time on every day of the year: its end is the first
  * Eastern midnight strictly after `ts`.
  *
- * The timeframes fluffyfiesta builds itself are laid out from Eastern midnight, like the daily bar: see `derivedBucket`.
+ * The timeframes improvedbroccoli builds itself are laid out from Eastern midnight, like the daily bar: see `derivedBucket`.
  */
 export function barOpen(ts: number, periodMinutes: Period): number {
   if (periodMinutes === 1440) return nextEasternMidnight(ts) - 86_400;
@@ -56,14 +56,14 @@ export function nextEasternMidnight(ts: number): number {
   return easternMidnightAtOrBefore(easternMidnightAtOrBefore(ts) + 36 * 3600);
 }
 
-/** When the bar that opens at `open` ends. A daily bar is 24 hours long in fluffyfiesta's terms (see `barOpen`). */
+/** When the bar that opens at `open` ends. A daily bar is 24 hours long in improvedbroccoli's terms (see `barOpen`). */
 export function barEnd(open: number, periodMinutes: Period): number {
   if (isDerived(periodMinutes) && periodMinutes >= 120) return derivedBucket(open, periodMinutes).end;
   return open + periodMinutes * 60;
 }
 
 const DERIVED = new Set<number>(DERIVED_PERIODS);
-/** Whether fluffyfiesta builds this timeframe itself from native bars. */
+/** Whether improvedbroccoli builds this timeframe itself from native bars. */
 export function isDerived(periodMinutes: number): periodMinutes is DerivedPeriod {
   return DERIVED.has(periodMinutes);
 }

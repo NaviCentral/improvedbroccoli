@@ -1,6 +1,6 @@
 /**
  * Opt-in test of the candle service against Kalshi's real public API (read-only).
- * Skipped unless FLUFFYFIESTA_LIVE=1. It asserts shapes and request counts and prints counts only.
+ * Skipped unless IMPROVEDBROCCOLI_LIVE=1. It asserts shapes and request counts and prints counts only.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import type { Market } from './kalshi/types';
 import { MarketDataStore } from './storage/store';
 import { asyncApi } from './storage/testing';
 
-const live = process.env.FLUFFYFIESTA_LIVE === '1';
+const live = process.env.IMPROVEDBROCCOLI_LIVE === '1';
 
 describe.skipIf(!live)('candle service against the live public API', () => {
   let dir: string;
@@ -23,7 +23,7 @@ describe.skipIf(!live)('candle service against the live public API', () => {
   let service: CandleService;
 
   beforeAll(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), 'fluffyfiesta-live-'));
+    dir = await mkdtemp(path.join(tmpdir(), 'improvedbroccoli-live-'));
     store = await MarketDataStore.open(dir, 'production');
     urls = [];
     client = new KalshiPublicClient({

@@ -3,15 +3,15 @@
  * "As built (the check against Kalshi's file, the records phase's step 4)"; docs/ledger.md, "Reconciliation against Kalshi's statement"). Pure code: nothing is read from disk or the network, nothing throws out
  * of `checkKalshiFile`, and nothing is ever logged (the rows, lots and figures are account data; they go to the page only).
  *
- * Each of Kalshi's rows (one closed lot, already matched first in, first out by Kalshi) is paired with one of fluffyfiesta's lots of the same
+ * Each of Kalshi's rows (one closed lot, already matched first in, first out by Kalshi) is paired with one of improvedbroccoli's lots of the same
  * market, side and count, in three passes: the same open and close second; the same open second; the same close second. A pair differs
- * when a price, a fee or a P&L differs by more than $0.00001, or a time differs. fluffyfiesta's lots that closed after the last day the file
+ * when a price, a fee or a P&L differs by more than $0.00001, or a time differs. improvedbroccoli's lots that closed after the last day the file
  * covers (the end of the month of its latest close: Kalshi's statement is updated on the first of each month) are counted, not compared.
  *
- * Units: Kalshi's are $0.00000001 (BigInt). fluffyfiesta's prices are $0.0001 (x 10,000), its fees $0.000001 (x 100), and its P&L is count
+ * Units: Kalshi's are $0.00000001 (BigInt). improvedbroccoli's prices are $0.0001 (x 10,000), its fees $0.000001 (x 100), and its P&L is count
  * (0.01 contract) x price difference ($0.0001) = $0.000001, x 100. Dates are US Eastern, as Kalshi's file and the rest of the report's are.
  */
-import type { RecordsCheck, RecordsCheckLot, RecordsCheckOutcome } from '@fluffyfiesta/protocol';
+import type { RecordsCheck, RecordsCheckLot, RecordsCheckOutcome } from '@improvedbroccoli/protocol';
 import type { PrivateFill } from '../live/private-messages';
 import { countText, easternDate, lotSettlements } from './form-8949';
 import { dollars, type ExportRecord } from './ledger-export';
@@ -51,8 +51,8 @@ function endOfMonth(date: string): string {
   return `${date.slice(0, 7)}-${String(last).padStart(2, '0')}`;
 }
 
-/** One of fluffyfiesta's closed lots with its money in $0.00000001, as Kalshi's file has it. */
-interface FluffyfiestaLot {
+/** One of improvedbroccoli's closed lots with its money in $0.00000001, as Kalshi's file has it. */
+interface ImprovedbroccoliLot {
   lot: ClosedLot;
   entry: bigint;
   exit: bigint;
@@ -62,7 +62,7 @@ interface FluffyfiestaLot {
   pnlWithFees: bigint;
 }
 
-function fluffyfiestaLot(lot: ClosedLot): FluffyfiestaLot {
+function improvedbroccoliLot(lot: ClosedLot): ImprovedbroccoliLot {
   const openFee = BigInt(lot.openFee) * 100n;
   const closeFee = BigInt(lot.closeFee) * 100n;
   const pnlWithoutFees = BigInt(lot.count) * (BigInt(lot.exitPrice) - BigInt(lot.entryPrice)) * 100n;
@@ -71,7 +71,7 @@ function fluffyfiestaLot(lot: ClosedLot): FluffyfiestaLot {
 
 const key = (ticker: string, side: string, count: number): string => JSON.stringify([ticker, side, count]);
 
-const byFluffyfiesta = (a: FluffyfiestaLot, b: FluffyfiestaLot): number =>
+const byImprovedbroccoli = (a: ImprovedbroccoliLot, b: ImprovedbroccoliLot): number =>
   a.lot.closedMs - b.lot.closedMs ||
   a.lot.openedMs - b.lot.openedMs ||
   a.lot.subaccount - b.lot.subaccount ||
@@ -80,10 +80,10 @@ const byFluffyfiesta = (a: FluffyfiestaLot, b: FluffyfiestaLot): number =>
 const byKalshi = (a: KalshiLotRow, b: KalshiLotRow): number => a.closedMs - b.closedMs || a.openedMs - b.openedMs || a.line - b.line;
 
 /** What differs between a row and a lot paired with it, in the owner's words; '' when nothing does. */
-function whatDiffers(r: KalshiLotRow, k: FluffyfiestaLot, pass: 1 | 2 | 3): string {
+function whatDiffers(r: KalshiLotRow, k: ImprovedbroccoliLot, pass: 1 | 2 | 3): string {
   const parts: string[] = [];
-  const figure = (name: string, kalshi: bigint, fluffyfiesta: bigint): void => {
-    if (abs(kalshi - fluffyfiesta) > PRICE_AND_FEE_TOLERANCE) parts.push(`${name}: Kalshi ${money(kalshi)}, fluffyfiesta ${money(fluffyfiesta)}`);
+  const figure = (name: string, kalshi: bigint, improvedbroccoli: bigint): void => {
+    if (abs(kalshi - improvedbroccoli) > PRICE_AND_FEE_TOLERANCE) parts.push(`${name}: Kalshi ${money(kalshi)}, improvedbroccoli ${money(improvedbroccoli)}`);
   };
   figure('entry price', r.entry, k.entry);
   figure('exit price', r.exit, k.exit);
@@ -91,8 +91,8 @@ function whatDiffers(r: KalshiLotRow, k: FluffyfiestaLot, pass: 1 | 2 | 3): stri
   figure('close fee', r.closeFee, k.closeFee);
   figure('P&L before fees', r.pnlWithoutFees, k.pnlWithoutFees);
   figure('P&L with fees', r.pnlWithFees, k.pnlWithFees);
-  if (pass === 2) parts.push(`closed: Kalshi ${easternTime(r.closedMs)}, fluffyfiesta ${easternTime(k.lot.closedMs)}`);
-  if (pass === 3) parts.push(`opened: Kalshi ${easternTime(r.openedMs)}, fluffyfiesta ${easternTime(k.lot.openedMs)}`);
+  if (pass === 2) parts.push(`closed: Kalshi ${easternTime(r.closedMs)}, improvedbroccoli ${easternTime(k.lot.closedMs)}`);
+  if (pass === 3) parts.push(`opened: Kalshi ${easternTime(r.openedMs)}, improvedbroccoli ${easternTime(k.lot.openedMs)}`);
   return parts.join('; ');
 }
 
@@ -120,31 +120,31 @@ export function matchKalshiRows(
     through = latest === null ? null : endOfMonth(latest);
   }
 
-  // fluffyfiesta's lots of the year, those to `through` compared and the rest counted.
+  // improvedbroccoli's lots of the year, those to `through` compared and the rest counted.
   const { settlements } = lotSettlements(records);
   const ofYear = buildLots(fills, settlements).closed.filter((l) => inYear(l.closedMs));
-  const compared: FluffyfiestaLot[] = [];
+  const compared: ImprovedbroccoliLot[] = [];
   let afterFile = 0;
   for (const l of ofYear) {
     const date = easternDate(l.closedMs);
     if (through === null || date === null || date > through) afterFile += 1;
-    else compared.push(fluffyfiestaLot(l));
+    else compared.push(improvedbroccoliLot(l));
   }
-  compared.sort(byFluffyfiesta);
+  compared.sort(byImprovedbroccoli);
 
   // Three passes, each of Kalshi's rows taking, among the unused lots of its key that meet the pass, the first whose figures all agree,
   // else the first that meets it (rows and lots at equal times may come in different orders).
-  const lotsByKey = new Map<string, FluffyfiestaLot[]>();
+  const lotsByKey = new Map<string, ImprovedbroccoliLot[]>();
   for (const k of compared) {
     const id = key(k.lot.ticker, k.lot.side, k.lot.count);
     const list = lotsByKey.get(id);
     if (list) list.push(k);
     else lotsByKey.set(id, [k]);
   }
-  const used = new Set<FluffyfiestaLot>();
-  const agrees = (r: KalshiLotRow, k: FluffyfiestaLot): boolean => whatDiffers(r, k, 1) === '';
-  const pairs = new Map<KalshiLotRow, { lot: FluffyfiestaLot; pass: 1 | 2 | 3 }>();
-  const passes: [1 | 2 | 3, (r: KalshiLotRow, k: FluffyfiestaLot) => boolean][] = [
+  const used = new Set<ImprovedbroccoliLot>();
+  const agrees = (r: KalshiLotRow, k: ImprovedbroccoliLot): boolean => whatDiffers(r, k, 1) === '';
+  const pairs = new Map<KalshiLotRow, { lot: ImprovedbroccoliLot; pass: 1 | 2 | 3 }>();
+  const passes: [1 | 2 | 3, (r: KalshiLotRow, k: ImprovedbroccoliLot) => boolean][] = [
     [1, (r, k) => second(r.openedMs) === second(k.lot.openedMs) && second(r.closedMs) === second(k.lot.closedMs)],
     [2, (r, k) => second(r.openedMs) === second(k.lot.openedMs)],
     [3, (r, k) => second(r.closedMs) === second(k.lot.closedMs)],
@@ -156,7 +156,7 @@ export function matchKalshiRows(
       if (!list) continue;
       let at = -1;
       for (let i = 0; i < list.length; i++) {
-        const k = list[i] as FluffyfiestaLot;
+        const k = list[i] as ImprovedbroccoliLot;
         if (!meets(r, k)) continue;
         if (at < 0) at = i;
         if (agrees(r, k)) {
@@ -165,7 +165,7 @@ export function matchKalshiRows(
         }
       }
       if (at >= 0) {
-        const found = list.splice(at, 1)[0] as FluffyfiestaLot; // a used lot leaves its key's list
+        const found = list.splice(at, 1)[0] as ImprovedbroccoliLot; // a used lot leaves its key's list
         used.add(found);
         pairs.set(r, { lot: found, pass });
       }
@@ -187,10 +187,10 @@ export function matchKalshiRows(
     if (what === '') matched += 1;
     else different.push({ status: 'different', ...base, opened: easternTime(pair.lot.lot.openedMs), closed: easternTime(pair.lot.lot.closedMs), what });
   }
-  const onlyFluffyfiesta: RecordsCheckLot[] = compared
+  const onlyImprovedbroccoli: RecordsCheckLot[] = compared
     .filter((k) => !used.has(k))
     .map((k) => ({
-      status: 'only-fluffyfiesta' as const,
+      status: 'only-improvedbroccoli' as const,
       market: k.lot.ticker,
       side: k.lot.side,
       count: countText(k.lot.count),
@@ -198,18 +198,18 @@ export function matchKalshiRows(
       closed: easternTime(k.lot.closedMs),
       what: '',
     }));
-  const lotLines = [...different, ...onlyKalshi, ...onlyFluffyfiesta];
+  const lotLines = [...different, ...onlyKalshi, ...onlyImprovedbroccoli];
 
   // Totals.
   const kalshiWithFees = sum(rows.map((r) => r.pnlWithFees));
   const kalshiWithoutFees = sum(rows.map((r) => r.pnlWithoutFees));
   const kalshiFees = sum(rows.map((r) => r.openFee + r.closeFee));
-  const fluffyfiestaWithFees = sum(compared.map((k) => k.pnlWithFees));
-  const fluffyfiestaWithoutFees = sum(compared.map((k) => k.pnlWithoutFees));
-  const fluffyfiestaFees = sum(compared.map((k) => k.openFee + k.closeFee));
+  const improvedbroccoliWithFees = sum(compared.map((k) => k.pnlWithFees));
+  const improvedbroccoliWithoutFees = sum(compared.map((k) => k.pnlWithoutFees));
+  const improvedbroccoliFees = sum(compared.map((k) => k.openFee + k.closeFee));
   const totalsAgree =
     !(rows.length === 0 && afterFile > 0) &&
-    abs(kalshiWithFees - fluffyfiestaWithFees) <= TOTALS_TOLERANCE && abs(kalshiWithoutFees - fluffyfiestaWithoutFees) <= TOTALS_TOLERANCE && abs(kalshiFees - fluffyfiestaFees) <= TOTALS_TOLERANCE;
+    abs(kalshiWithFees - improvedbroccoliWithFees) <= TOTALS_TOLERANCE && abs(kalshiWithoutFees - improvedbroccoliWithoutFees) <= TOTALS_TOLERANCE && abs(kalshiFees - improvedbroccoliFees) <= TOTALS_TOLERANCE;
 
   // Credits, to the file's last day (none when the file has no row in the year).
   const creditSum = through === null ? null : yearCredits(records, year, through);
@@ -235,9 +235,9 @@ export function matchKalshiRows(
     matched,
     different: different.length,
     onlyKalshi: onlyKalshi.length,
-    onlyFluffyfiesta: onlyFluffyfiesta.length,
+    onlyImprovedbroccoli: onlyImprovedbroccoli.length,
     kalshi: { withFees: money(kalshiWithFees), withoutFees: money(kalshiWithoutFees), fees: money(kalshiFees) },
-    fluffyfiesta: { withFees: money(fluffyfiestaWithFees), withoutFees: money(fluffyfiestaWithoutFees), fees: money(fluffyfiestaFees) },
+    improvedbroccoli: { withFees: money(improvedbroccoliWithFees), withoutFees: money(improvedbroccoliWithoutFees), fees: money(improvedbroccoliFees) },
     totalsAgree,
     credits: money(credits),
     kalshiWithCredits: money(kalshiWithFees + credits),

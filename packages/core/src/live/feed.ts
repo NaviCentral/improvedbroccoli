@@ -18,9 +18,9 @@
  * No callback can bring the core down: each event and timer runs inside a guard that counts the failure and carries on.
  */
 import './ws-env';
-import type { KalshiEnvironment, Signer } from '@fluffyfiesta/kalshi-sign';
-import { addressVerdict, authHeaders, FEED_SCHEMES } from '@fluffyfiesta/kalshi-sign';
-import type { FeedState } from '@fluffyfiesta/protocol';
+import type { KalshiEnvironment, Signer } from '@improvedbroccoli/kalshi-sign';
+import { addressVerdict, authHeaders, FEED_SCHEMES } from '@improvedbroccoli/kalshi-sign';
+import type { FeedState } from '@improvedbroccoli/protocol';
 import WebSocket from 'ws';
 import { GRACE_MS } from './constants';
 import { parseServerMessage, type FeedData, type ServerMessage } from './messages';
@@ -40,7 +40,7 @@ const MAX_REPEATS = 5;
 
 /**
  * Whether the feed may connect to this address, by the rule the REST client uses too (`addressVerdict` in
- * `@fluffyfiesta/kalshi-sign`): `wss:` only on Kalshi's production domain; `ws:` only on a loopback host (a test's fake); never with a
+ * `@improvedbroccoli/kalshi-sign`): `wss:` only on Kalshi's production domain; `ws:` only on a loopback host (a test's fake); never with a
  * user name, password, query or fragment. An address on Kalshi's demo domain, on a host that is not Kalshi's (a
  * mistyped or look-alike one would get the signed headers), a `ws:` address anywhere else, another scheme or something that is not
  * an address is refused. Says nothing about the address when it refuses.
@@ -861,7 +861,7 @@ export class LiveFeed {
     if (session.opened) this.signalMissedTrades();
     if (this.stopped || !this.signer) return;
     if (handshakeStatus === 401 || handshakeStatus === 403) {
-      this.setState('auth-failed', "Kalshi did not accept the read key (if the key is right, check the PC's clock); fluffyfiesta tries again in a few minutes");
+      this.setState('auth-failed', "Kalshi did not accept the read key (if the key is right, check the PC's clock); improvedbroccoli tries again in a few minutes");
       // A slow retry, not a quick one: a wrong key would be refused again (one handshake every ten minutes is nothing), but a refusal
       // from a clock that was off, or a hiccup, then mends itself. A new key (setKey) or a wake (resume) starts afresh at once.
       clearTimeout(this.authRetryTimer);
@@ -1086,7 +1086,7 @@ export class LiveFeed {
         this.counters.bad += 1;
         return;
       case 'ignored': {
-        // A type fluffyfiesta drops still takes its number: Kalshi's docs give `event_lifecycle` the lifecycle subscription's sid and seq
+        // A type improvedbroccoli drops still takes its number: Kalshi's docs give `event_lifecycle` the lifecycle subscription's sid and seq
         // ("Market & Event Lifecycle"; their examples number it with the channel's other messages). Skipped, each new event on the
         // exchange looked like a missed lifecycle message and voided every event view's proof until a read (seen 2026-11-24, the
         // event tab's distribution and Strategy panels blanking while the feed stayed live). Only the lifecycle channel is

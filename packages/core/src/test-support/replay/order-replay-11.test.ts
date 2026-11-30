@@ -9,7 +9,7 @@ import { useTempDir } from '../temp-dir';
 import { startReplayCore, type ReplayCore } from './replay-harness';
 import { loadSequence } from './sequence-format';
 
-const tmp = useTempDir('fluffyfiesta-order-replay-11-');
+const tmp = useTempDir('improvedbroccoli-order-replay-11-');
 const sequence = (name: string) => loadSequence(path.join(__dirname, 'sequences', name));
 
 let core: ReplayCore | undefined;

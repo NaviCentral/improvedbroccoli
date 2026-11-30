@@ -6,9 +6,9 @@
 // next to an event tab. The chart is a canvas, so
 // what is asserted of it is what its canvases hold (pixels in a colour: the greys of the grid and the text are not) and the reads the
 // fake core saw (`desk.core.perps.count`). Synthetic tickers and numbers only; no sleeps (waiting assertions and polls).
-import type { PerpBar } from '@fluffyfiesta/protocol';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView, FAKE_COIN_PERP, FAKE_FX_PERP } from '@fluffyfiesta/fake-core';
+import type { PerpBar } from '@improvedbroccoli/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView, FAKE_COIN_PERP, FAKE_FX_PERP } from '@improvedbroccoli/fake-core';
 import type { Locator, Page } from '@playwright/test';
 import { eventTab, expect, openEvent, test } from './fixtures';
 

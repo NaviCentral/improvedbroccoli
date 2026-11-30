@@ -16,7 +16,7 @@ import {
   type EventHistoryPoint,
   type NextEvent,
   type NextEventMarket,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 import { askOf, bidOf } from '../kalshi/quote-sides';
 import type { Priority } from '../kalshi/rate-limiter';
 import type { EventWithMarkets } from '../kalshi/types';

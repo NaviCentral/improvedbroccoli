@@ -49,7 +49,7 @@
 {"t":1795112500900,"k":"note","text":"the private feed's user_orders frame, resting (after the create's answer, as usual)"}
 {"t":1795112500900,"k":"in","s":"private","c":1,"m":"{\"type\":\"user_order\",\"sid\":{{sid:user_orders}},\"msg\":{\"order_id\":\"b1b1b1b1-0000-4000-8000-000000000001\",\"client_order_id\":\"a0a0a0a0-0000-4000-8000-00000000000a\",\"ticker\":\"KXTEST-26NOV20-T50\",\"status\":\"resting\",\"outcome_side\":\"yes\",\"book_side\":\"bid\",\"yes_price_dollars\":\"0.4000\",\"fill_count_fp\":\"0.00\",\"remaining_count_fp\":\"1.00\",\"initial_count_fp\":\"1.00\",\"order_group_id\":\"c0c0c0c0-0000-4000-8000-0000000000c1\",\"created_ts_ms\":1795112500650,\"last_updated_ts_ms\":1795112500650,\"subaccount_number\":0}}"}
 {"t":1795112506000,"k":"expect","what":"result","of":"p1","match":{"kind":"placed"}}
-{"t":1795112506000,"k":"expect","what":"order","key":"{{key:p1}}","state":"accepted","match":{"source":"fluffyfiesta","ticker":"KXTEST-26NOV20-T50","bookSide":"bid","yesPrice":4000,"count":100,"orderId":"b1b1b1b1-0000-4000-8000-000000000001"}}
+{"t":1795112506000,"k":"expect","what":"order","key":"{{key:p1}}","state":"accepted","match":{"source":"improvedbroccoli","ticker":"KXTEST-26NOV20-T50","bookSide":"bid","yesPrice":4000,"count":100,"orderId":"b1b1b1b1-0000-4000-8000-000000000001"}}
 {"t":1795112506000,"k":"expect","what":"requested","method":"POST","path":"/trade-api/v2/portfolio/events/orders","count":1}
 {"t":1795112510000,"k":"note","text":"50 s on: the owner cancels the order by its key (a ticket cancel). The gateway reads the store's order, writes `cancel-asked`, and sends one DELETE with the Kalshi order ID and the market"}
 {"t":1795112510000,"k":"act","do":"cancel","as":"c1","orderKey":"a0a0a0a0-0000-4000-8000-00000000000a"}
@@ -58,7 +58,7 @@
 {"t":1795112510300,"k":"note","text":"the private feed's user_orders frame, canceled (after the cancel's answer): its step repeats the one the answer wrote"}
 {"t":1795112510300,"k":"in","s":"private","c":1,"m":"{\"type\":\"user_order\",\"sid\":{{sid:user_orders}},\"msg\":{\"order_id\":\"b1b1b1b1-0000-4000-8000-000000000001\",\"client_order_id\":\"a0a0a0a0-0000-4000-8000-00000000000a\",\"ticker\":\"KXTEST-26NOV20-T50\",\"status\":\"canceled\",\"outcome_side\":\"yes\",\"book_side\":\"bid\",\"yes_price_dollars\":\"0.4000\",\"fill_count_fp\":\"0.00\",\"remaining_count_fp\":\"0.00\",\"initial_count_fp\":\"1.00\",\"order_group_id\":\"c0c0c0c0-0000-4000-8000-0000000000c1\",\"created_ts_ms\":1795112500650,\"last_updated_ts_ms\":1795112510250,\"subaccount_number\":0}}"}
 {"t":1795112512000,"k":"expect","what":"result","of":"c1","match":{"kind":"canceled"}}
-{"t":1795112512000,"k":"expect","what":"order","key":"{{key:p1}}","state":"canceled","match":{"source":"fluffyfiesta","orderId":"b1b1b1b1-0000-4000-8000-000000000001"}}
+{"t":1795112512000,"k":"expect","what":"order","key":"{{key:p1}}","state":"canceled","match":{"source":"improvedbroccoli","orderId":"b1b1b1b1-0000-4000-8000-000000000001"}}
 {"t":1795112512000,"k":"expect","what":"requested","method":"DELETE","path":"/trade-api/v2/portfolio/events/orders/b1b1b1b1-0000-4000-8000-000000000001","count":1}
 {"t":1795112512000,"k":"expect","what":"requested","method":"POST","path":"/trade-api/v2/portfolio/events/orders","count":1}
 {"t":1795112512000,"k":"expect","what":"not-requested","method":"DELETE","path":"/trade-api/v2/portfolio/events/orders/batched"}

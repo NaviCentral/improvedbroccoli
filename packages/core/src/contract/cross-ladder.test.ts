@@ -1,5 +1,5 @@
-import { FakeCore, historyMarket, nextEvent } from '@fluffyfiesta/fake-core/core';
-import { ladderMid, type CoreToUi } from '@fluffyfiesta/protocol';
+import { FakeCore, historyMarket, nextEvent } from '@improvedbroccoli/fake-core/core';
+import { ladderMid, type CoreToUi } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel, type DataChannelOptions } from '../data-channel';
 import { dropped, failures, idle, NOW, reply, sent, services, useChannelFixture } from '../data-channel-test-support';

@@ -2,8 +2,8 @@
 // (the fake `recordsFile` bridge), the file's text goes to the core (`records-check`), and the answer shows under the year's figures. Scripts against the
 // fake core and the shim's fake bridge; every name, figure and ID is synthetic. The page's own words and test ids; no sleeps.
 import type { Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import type { RecordsCheck, RecordsCheckOutcome, RecordsFileOutcome, RecordsYear } from '@fluffyfiesta/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import type { RecordsCheck, RecordsCheckOutcome, RecordsFileOutcome, RecordsYear } from '@improvedbroccoli/protocol';
 import { accountTab, expect, test } from './fixtures';
 
 const NAME = 'transactions-2026.csv';
@@ -25,9 +25,9 @@ const years = (): RecordsYear[] => [year(), year({ year: 2025, lots: 1 })];
 const check = (over: Partial<RecordsCheck> = {}): RecordsCheck => ({
   year: 2026,
   rows: 12, otherYears: 2, through: '2026-10-31', afterFile: 1,
-  matched: 9, different: 1, onlyKalshi: 1, onlyFluffyfiesta: 1,
+  matched: 9, different: 1, onlyKalshi: 1, onlyImprovedbroccoli: 1,
   kalshi: { withFees: '1234.567', withoutFees: '1300.00', fees: '65.433' },
-  fluffyfiesta: { withFees: '1229.50', withoutFees: '1300.00', fees: '70.50' },
+  improvedbroccoli: { withFees: '1229.50', withoutFees: '1300.00', fees: '70.50' },
   totalsAgree: false,
   credits: '5.00', kalshiWithCredits: '1239.567', creditsUnreadable: 0,
   subtraders: [{ id: '0a1b2c3d-1111-4222-8333-444455556666', rows: 12, subaccounts: [0] }],
@@ -35,9 +35,9 @@ const check = (over: Partial<RecordsCheck> = {}): RecordsCheck => ({
   lots: {
     count: 4,
     lines: [
-      { status: 'different', market: 'KXFAKE-26OCT10-T50', side: 'yes', count: '3', opened: '2026-10-10 09:30:00', closed: '2026-10-11 11:00:05', what: 'close fee: Kalshi 0.0012, fluffyfiesta 0.0011' },
+      { status: 'different', market: 'KXFAKE-26OCT10-T50', side: 'yes', count: '3', opened: '2026-10-10 09:30:00', closed: '2026-10-11 11:00:05', what: 'close fee: Kalshi 0.0012, improvedbroccoli 0.0011' },
       { status: 'only-kalshi', market: 'KXFAKE-26SEP01-B10', side: 'no', count: '2.5', opened: '2026-09-01 10:00:00', closed: '2026-09-02 15:45:00', what: '' },
-      { status: 'only-fluffyfiesta', market: 'KXFAKE-26AUG15-T20', side: 'yes', count: '1', opened: '2026-08-15 08:00:00', closed: '2026-08-16 12:00:00', what: '' },
+      { status: 'only-improvedbroccoli', market: 'KXFAKE-26AUG15-T20', side: 'yes', count: '1', opened: '2026-08-15 08:00:00', closed: '2026-08-16 12:00:00', what: '' },
     ],
   },
   ...over,
@@ -100,9 +100,9 @@ test.describe('a full result', () => {
     expect(desk.core.recordsCheckCalls).toEqual([{ year: 2026, length: CSV.length }]);
 
     await expect(r.getByTestId('records-check-file')).toHaveText(
-      `${NAME}: 12 rows for 2026, through 2026-10-31. 2 rows of other years aren't compared. 1 of fluffyfiesta's lots closed after 2026-10-31 isn't compared.`,
+      `${NAME}: 12 rows for 2026, through 2026-10-31. 2 rows of other years aren't compared. 1 of improvedbroccoli's lots closed after 2026-10-31 isn't compared.`,
     );
-    await expect(r.getByTestId('records-check-counts')).toHaveText("Matched 9 · different 1 · only Kalshi's 1 · only fluffyfiesta's 1");
+    await expect(r.getByTestId('records-check-counts')).toHaveText("Matched 9 · different 1 · only Kalshi's 1 · only improvedbroccoli's 1");
 
     // Cents on the page, the exact figure on hover (a figure with more than cents).
     await expect(r.getByTestId('records-check-kalshi-withFees')).toHaveText('1,234.57');
@@ -110,9 +110,9 @@ test.describe('a full result', () => {
     await expect(r.getByTestId('records-check-kalshi-withoutFees')).toHaveText('1,300.00');
     await expect(r.getByTestId('records-check-kalshi-fees')).toHaveText('65.43');
     await expect(r.getByTestId('records-check-kalshi-fees')).toHaveAttribute('title', '65.433');
-    await expect(r.getByTestId('records-check-fluffyfiesta-withFees')).toHaveText('1,229.50');
-    await expect(r.getByTestId('records-check-fluffyfiesta-withoutFees')).toHaveText('1,300.00');
-    await expect(r.getByTestId('records-check-fluffyfiesta-fees')).toHaveText('70.50');
+    await expect(r.getByTestId('records-check-improvedbroccoli-withFees')).toHaveText('1,229.50');
+    await expect(r.getByTestId('records-check-improvedbroccoli-withoutFees')).toHaveText('1,300.00');
+    await expect(r.getByTestId('records-check-improvedbroccoli-fees')).toHaveText('70.50');
     await expect(r.getByTestId('records-check-verdict')).toHaveText('The totals differ by more than $0.01.');
     await expect(r.getByTestId('records-check-credits')).toHaveText(
       "With 2026's credits to 2026-10-31 ($5.00), Kalshi's Tax Info page should show $1,239.57 with fees. 1 credit record couldn't be read, so this may be short.",
@@ -130,9 +130,9 @@ test.describe('a full result', () => {
     await expect(lots.locator('summary')).toHaveText('4 lots need a look');
     await lots.locator('summary').click();
     await expect(r.getByTestId('records-check-lot')).toHaveText([
-      'Different · KXFAKE-26OCT10-T50 YES 3 · opened 2026-10-10 09:30:00 · closed 2026-10-11 11:00:05: close fee: Kalshi 0.0012, fluffyfiesta 0.0011',
+      'Different · KXFAKE-26OCT10-T50 YES 3 · opened 2026-10-10 09:30:00 · closed 2026-10-11 11:00:05: close fee: Kalshi 0.0012, improvedbroccoli 0.0011',
       "Only Kalshi's · KXFAKE-26SEP01-B10 NO 2.5 · opened 2026-09-01 10:00:00 · closed 2026-09-02 15:45:00",
-      "Only fluffyfiesta's · KXFAKE-26AUG15-T20 YES 1 · opened 2026-08-15 08:00:00 · closed 2026-08-16 12:00:00",
+      "Only improvedbroccoli's · KXFAKE-26AUG15-T20 YES 1 · opened 2026-08-15 08:00:00 · closed 2026-08-16 12:00:00",
     ]);
     await expect(r.getByTestId('records-check-lots-more')).toHaveText('and 1 more');
     await expect(r.getByTestId('records-check-lots-none')).toHaveCount(0);
@@ -155,7 +155,7 @@ test.describe('a full result', () => {
   });
 
   test('every lot matched and the totals agreeing say so, with no lots list', async ({ page, desk }) => {
-    desk.core.recordsCheckOutcome = ok(check({ totalsAgree: true, matched: 11, different: 0, onlyKalshi: 0, onlyFluffyfiesta: 0, lots: { count: 0, lines: [] } }));
+    desk.core.recordsCheckOutcome = ok(check({ totalsAgree: true, matched: 11, different: 0, onlyKalshi: 0, onlyImprovedbroccoli: 0, lots: { count: 0, lines: [] } }));
     await run(page, desk);
     await expect(result(page).getByTestId('records-check-lots-none')).toHaveText('Every lot matched.');
     await expect(result(page).getByTestId('records-check-lots')).toHaveCount(0);
@@ -164,7 +164,7 @@ test.describe('a full result', () => {
 
   test('a file with no rows in the year says nothing was compared and shows no counts, verdict or lots', async ({ page, desk }) => {
     desk.core.recordsCheckOutcome = ok(check({
-      rows: 0, otherYears: 0, through: null, afterFile: 0, matched: 0, different: 0, onlyKalshi: 0, onlyFluffyfiesta: 0, subtraders: [], lots: { count: 0, lines: [] },
+      rows: 0, otherYears: 0, through: null, afterFile: 0, matched: 0, different: 0, onlyKalshi: 0, onlyImprovedbroccoli: 0, subtraders: [], lots: { count: 0, lines: [] },
       unreadable: { count: 2, lines: ["Line 2: the close time isn't a date.",'Line 3: the type is "transfer", not trade.'] },
     }));
     await run(page, desk);

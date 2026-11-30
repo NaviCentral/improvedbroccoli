@@ -8,14 +8,14 @@
 }
 
 .label {
-  min-height: var(--fluffyfiesta-control-height);
+  min-height: var(--improvedbroccoli-control-height);
   display: flex;
   align-items: center;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .formats {
-  min-height: var(--fluffyfiesta-control-height);
+  min-height: var(--improvedbroccoli-control-height);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -41,27 +41,27 @@
 
 .files {
   min-height: 18px;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
   overflow-wrap: anywhere;
 }
 
 .count {
   margin-top: 12px;
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
   overflow-wrap: anywhere;
 }
 
 .problem {
   min-height: 18px;
   margin-top: 6px;
-  color: var(--fluffyfiesta-warning);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-warning);
+  font-size: var(--improvedbroccoli-text-size-small);
   overflow-wrap: anywhere;
 }
 
 .result {
   margin: 0 0 12px;
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
   overflow-wrap: anywhere;
 }

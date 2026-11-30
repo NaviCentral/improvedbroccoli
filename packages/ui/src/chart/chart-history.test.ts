@@ -1,4 +1,4 @@
-import type { Bar, ChartInterval } from '@fluffyfiesta/protocol';
+import type { Bar, ChartInterval } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { MAX_POINTS } from './bar-grid';
 import { answeredHistory, armHistory, askedHistory, failedHistory, mergeBars, olderWindow, ownersMove, prependedCount, reloadWindow, startHistory, WHEEL_ARM_MS, type HistoryView } from './chart-history';

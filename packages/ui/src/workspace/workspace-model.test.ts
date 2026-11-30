@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FavoriteStatus, Workspace } from '@fluffyfiesta/protocol';
+import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
 import { byIndex, close, enterLabel, initialWorkspace, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleSeriesFollow, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 

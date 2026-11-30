@@ -6,7 +6,7 @@ const START = 1_800_000_000_000;
 let n = 0;
 /** A fill of `contracts` at `atMs` on `shard`, of order `order`. */
 const fill = (contracts: number, atMs: number, over: Partial<PrivateFill> = {}): PrivateFill =>
-  ({ tradeId: `t${++n}`, orderId: 'o-fluffyfiesta', ticker: 'KXE-1-A', isTaker: true, outcomeSide: 'yes', yesPrice: 9400, count: contracts * 100, fee: 0, tsMs: atMs, ...over }) as PrivateFill;
+  ({ tradeId: `t${++n}`, orderId: 'o-improvedbroccoli', ticker: 'KXE-1-A', isTaker: true, outcomeSide: 'yes', yesPrice: 9400, count: contracts * 100, fee: 0, tsMs: atMs, ...over }) as PrivateFill;
 
 function run(fills: PrivateFill[], over: Partial<ClosedTripDeps> = {}) {
   const tripped: number[] = [];
@@ -16,7 +16,7 @@ function run(fills: PrivateFill[], over: Partial<ClosedTripDeps> = {}) {
     held: async () => new Set<string>(),
     runStartMs: START,
     indexes: [0, 2, 3],
-    ownGrouped: async (orderId) => (orderId === 'o-fluffyfiesta' ? true : orderId === 'o-close' || orderId === 'o-site' ? false : null),
+    ownGrouped: async (orderId) => (orderId === 'o-improvedbroccoli' ? true : orderId === 'o-close' || orderId === 'o-site' ? false : null),
     tripWhileClosed: (shard) => void tripped.push(shard),
     clean: () => void (cleaned += 1),
     log: (line) => void lines.push(line),
@@ -39,7 +39,7 @@ describe('the busiest 15 seconds per shard', () => {
 });
 
 describe('the start-up check (Kenning\'s decision 62)', () => {
-  it("latches the shard where fluffyfiesta's own grouped fills reached 3 contracts within 15 s while it was closed (the 10 at 94c of 2026-11-25)", async () => {
+  it("latches the shard where improvedbroccoli's own grouped fills reached 3 contracts within 15 s while it was closed (the 10 at 94c of 2026-11-25)", async () => {
     const r = await run([fill(10, START - 60_000)]);
     expect(r).toMatchObject({ shards: [0], tripped: [0], cleaned: 0 });
   });
@@ -47,7 +47,7 @@ describe('the start-up check (Kenning\'s decision 62)', () => {
   it('counts fills only from a shard\'s own orders and adds them up within 15 s; 2 contracts, or 2 and 2 seconds apart by more than 15 s, are clean', async () => {
     expect((await run([fill(2, START - 60_000)])).shards).toEqual([]);
     expect((await run([fill(3, START - 60_000)])).shards).toEqual([0]); // exactly the held limit
-    expect((await run([fill(5, START - 60_000, { exchangeIndex: 1 })])).shards).toEqual([]); // no group of fluffyfiesta's on shard 1
+    expect((await run([fill(5, START - 60_000, { exchangeIndex: 1 })])).shards).toEqual([]); // no group of improvedbroccoli's on shard 1
     expect((await run([fill(2, START - 60_000), fill(2, START - 40_000)])).shards).toEqual([]);
     expect((await run([fill(2, START - 60_000), fill(1, START - 50_000, { exchangeIndex: 3 }), fill(1, START - 50_000)])).shards).toEqual([0]);
     const clean = await run([fill(2, START - 60_000)]);
@@ -82,7 +82,7 @@ describe('the start-up check (Kenning\'s decision 62)', () => {
         lookups.push(orderId);
         return 'k';
       },
-      getOrder: async () => ({ source: 'fluffyfiesta', immediateClose: false }),
+      getOrder: async () => ({ source: 'improvedbroccoli', immediateClose: false }),
     };
     const check = createStartUpCheck({ ledger, runStartMs: START, indexes: [0, 2, 3], tripWhileClosed: (s) => void tripped.push(s), clean: () => undefined, log: () => undefined });
     ready = true; // built before the ledger was up; the snapshot comes at the first ready round
@@ -90,7 +90,7 @@ describe('the start-up check (Kenning\'s decision 62)', () => {
     check.onFirstRound([held, fill(2, START - 60_000), fill(2, START - 55_000)]);
     await new Promise((r) => setTimeout(r, 0));
     expect(tripped).toEqual([0]);
-    expect(lookups).toEqual(['o-fluffyfiesta']);
+    expect(lookups).toEqual(['o-improvedbroccoli']);
   });
 
   // Settled is what lets the shard funding move cash (the owner, 2026-11-27): until then, and for the run when the check is undone, a tripped group.
@@ -98,7 +98,7 @@ describe('the start-up check (Kenning\'s decision 62)', () => {
     const tick = (): Promise<unknown> => new Promise((r) => setTimeout(r, 0));
     const make = (over: Partial<StartUpCheckDeps> = {}, fillsSince: () => Promise<unknown> = async () => []) =>
       createStartUpCheck({
-        ledger: { fillsSince: fillsSince as StartUpLedger['fillsSince'], orderKeyFor: async () => 'k', getOrder: async () => ({ source: 'fluffyfiesta', immediateClose: false }) },
+        ledger: { fillsSince: fillsSince as StartUpLedger['fillsSince'], orderKeyFor: async () => 'k', getOrder: async () => ({ source: 'improvedbroccoli', immediateClose: false }) },
         runStartMs: START,
         indexes: [0, 2, 3],
         tripWhileClosed: () => undefined,

@@ -22,8 +22,8 @@
  * The known differences, each named in `PLACEHOLDERS` with its reason: the builders fill those fields with their own simple build,
  * where the real core works out each target's builds on the fixture's five outcomes. Each is checked to be needed (a stale entry fails).
  */
-import { EVENTS_UNAVAILABLE, emptyPayoffView, FakeCore, payoffFigures, payoffPresets, payoffView, type PayoffSpec } from '@fluffyfiesta/fake-core/core';
-import { PAYOFF_PRESET_KINDS, type CoreToUi, type PayoffLeg, type PayoffPresetKind, type PayoffPresets, type PayoffPresetSpec, type PayoffView, type UiToCore } from '@fluffyfiesta/protocol';
+import { EVENTS_UNAVAILABLE, emptyPayoffView, FakeCore, payoffFigures, payoffPresets, payoffView, type PayoffSpec } from '@improvedbroccoli/fake-core/core';
+import { PAYOFF_PRESET_KINDS, type CoreToUi, type PayoffLeg, type PayoffPresetKind, type PayoffPresets, type PayoffPresetSpec, type PayoffView, type UiToCore } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel } from '../data-channel';
 import { advance, harness, NOW, tick, TICKERS, useFakeClock } from '../events/event-live-test-support';

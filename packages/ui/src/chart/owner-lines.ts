@@ -2,7 +2,7 @@
  * The owner's resting orders and position on the event chart (docs/plan.md, "Orders from the chart (events), in detail", step 6; display
  * only). Pure, so it is tested in Node; `CandleChart.tsx` draws each line it returns as a price line on the candle series.
  *
- * The input is the account view the event tab already holds (`AccountView`: fluffyfiesta's open orders, the orders placed elsewhere and
+ * The input is the account view the event tab already holds (`AccountView`: improvedbroccoli's open orders, the orders placed elsewhere and
  * the positions, each list null when it can't be read). Units are the account panel's: a price is $0.0001 (1 to 9999), a count and a
  * position 0.01 contracts (a position positive for YES), a cost $0.000001. The lines:
  *
@@ -19,7 +19,7 @@
  *
  * The lines come top to bottom (highest price first), the position before an order at the same price.
  */
-import type { AccountOrder, AccountOtherOrder, AccountPosition } from '@fluffyfiesta/protocol';
+import type { AccountOrder, AccountOtherOrder, AccountPosition } from '@improvedbroccoli/protocol';
 import { centsText, contractsText } from '../ticket/ticket-model';
 import { formatScalePercent } from './candle-model';
 
@@ -37,15 +37,15 @@ export interface OwnerLine {
   price: number;
   /** The bid's or the ask's colour, or the position's neutral one. */
   tone: 'bid' | 'ask' | 'position';
-  /** Placed elsewhere (no key in fluffyfiesta: read-only). */
+  /** Placed elsewhere (no key in improvedbroccoli: read-only). */
   elsewhere: boolean;
   /** The label beside the line: "Bid 1", "Ask 2 · elsewhere", "Position 1 YES @ 40¢". */
   title: string;
   /** The label with its price, for the chart's accessible list: "Bid 1 at 25%". */
   text: string;
   /**
-   * The keys of fluffyfiesta's own orders the line stands for (step 6: a drag moves the one order of a line, its cross cancels them all); none for a line
-   * of orders placed elsewhere (fluffyfiesta holds no key for them) and none for the position.
+   * The keys of improvedbroccoli's own orders the line stands for (step 6: a drag moves the one order of a line, its cross cancels them all); none for a line
+   * of orders placed elsewhere (improvedbroccoli holds no key for them) and none for the position.
    */
   orderKeys: string[];
 }
@@ -95,7 +95,7 @@ export function ownerLines(ticker: string | null, view: 'yes' | 'no', owner: Own
       const place = orderPlace(o, view);
       if (place === null) continue;
       const key = `${place.tone}|${elsewhere ? 'elsewhere' : 'own'}|${place.units}`;
-      // Only an own order has a key fluffyfiesta can act on; one placed elsewhere carries none.
+      // Only an own order has a key improvedbroccoli can act on; one placed elsewhere carries none.
       const own = !elsewhere && typeof (o as { orderKey?: unknown }).orderKey === 'string' ? [(o as AccountOrder).orderKey] : [];
       const held = sums.get(key);
       if (held) {

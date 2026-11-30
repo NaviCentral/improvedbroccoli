@@ -9,7 +9,7 @@
  * It also holds the TRADING ACCOUNT, the one account the core trades in (KaDesk's decisions 54 point 2, 56 point 2, 57, 59 point 1): `account()`. It is the
  * message's `subaccount` when that is an integer from 1 to 63 (the subaccount the trading key is restricted to, from the key's metadata).
  * When the message names none (absent or null) it is 0, the primary account: a key's metadata names a subaccount
- * only for a restricted key, and fluffyfiesta makes none (its subaccount steps were left behind at the import; KaDesk's decision 59). A consumer treats undefined as "no account": it refuses to place, and a
+ * only for a restricted key, and improvedbroccoli makes none (its subaccount steps were left behind at the import; KaDesk's decision 59). A consumer treats undefined as "no account": it refuses to place, and a
  * stop still works without one. A subaccount that is anything else (a string, 0, 64, 1.5, NaN, ...)
  * is a fault in main: it gives undefined and logs a fixed phrase, and BOTH keys are kept (the trading key still follows its own rules below).
  * An undefined account already refuses every order and every order group, so dropping the trading key too would add no safety, and it would
@@ -24,13 +24,13 @@
  * the signing probe are `loadReadKey`'s (`read-signer.ts`), so both keys are held to the same rules.
  *
  * THE MONEY KEY (Kenning's decision 42 point 1). The trading key is the money key when main says so: the message's `canMove` is exactly `true`, which main
- * computes from the key's own stored scopes (`write::trade` and `write::transfer`; `canMove` in `@fluffyfiesta/kalshi-keys`). `moneyKey()` gives the
+ * computes from the key's own stored scopes (`write::trade` and `write::transfer`; `canMove` in `@improvedbroccoli/kalshi-keys`). `moneyKey()` gives the
  * trading key to the code that moves cash only when ALL of these hold: a trading key is held, `canMove` was exactly `true` in the same message, and
  * the account is the primary one (0), not a subaccount. Anything else (false, absent, `"true"`, 1, a message that can't be read, a key that was
  * dropped, a subaccount, no message yet) is no money key, and funding is off. `trading()` is unchanged: a trade-only key still signs orders.
  * `canMove` is replaced with the keys in each `set`, so it can never describe an older key.
  *
- * CANCELS ONLY (the owner's decision, 2026-11-23). Main sends a trading key whose stored access isn't what fluffyfiesta set up (scopes beyond the trading
+ * CANCELS ONLY (the owner's decision, 2026-11-23). Main sends a trading key whose stored access isn't what improvedbroccoli set up (scopes beyond the trading
  * list, or a fingerprint that doesn't match) with `cancelsOnly: true`: the core keeps it for cancels, the sweep, the never-flip guard and the order
  * groups, and places no new order with it. `ordersAllowed()` is true only when a trading key is held and the message's `cancelsOnly` was absent
  * (`undefined`) or exactly `false`: anything else (true, "true", 1, null, an object) is cancels only (fail closed). It is replaced with the keys in each `set`, and
@@ -39,7 +39,7 @@
  * A production trading key is held (Kenning's decision 38). Whether production orders go is the owner's setting, which the gateway
  * checks; this holder doesn't.
  */
-import type { Environment } from '@fluffyfiesta/protocol';
+import type { Environment } from '@improvedbroccoli/protocol';
 import { loadReadKey, type ReadKey } from './read-signer';
 
 /** A key as the order client signs with it: the same shape as the read key's (`ReadKey`). */

@@ -5,7 +5,7 @@
  * are tried. Errors the UI may be told about are `SettingsError`s, whose messages are fixed phrases.
  */
 import { readdir } from 'node:fs/promises';
-import { DEFAULT_SETTINGS, parseSettings, type AppSettings } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, parseSettings, type AppSettings } from '@improvedbroccoli/protocol';
 import { JsonFileStore, type StoreNotice } from './json-file-store';
 
 const FILE_VERSION = 1;

@@ -10,10 +10,10 @@
   box-sizing: border-box;
   min-height: 36px;
   padding: 2px 8px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
-  background: var(--fluffyfiesta-bg);
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+  background: var(--improvedbroccoli-bg);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size);
 }
 
 .spacer {
@@ -22,11 +22,11 @@
 
 .summary {
   white-space: nowrap;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .note {
-  color: var(--fluffyfiesta-warning);
+  color: var(--improvedbroccoli-warning);
   white-space: nowrap;
 }
 
@@ -35,17 +35,17 @@
 .field { box-sizing: border-box; width: 360px; padding: 4px 8px; font-size: 14px; }
 .enterLabel { font-size: 13px; opacity: 0.85; white-space: nowrap; }
 .popup { position: absolute; top: 100%; left: 0; z-index: 30; width: 560px; }
-.popupOn { background: var(--fluffyfiesta-bg-popup, #222); border: 1px solid var(--fluffyfiesta-border, #444); }
+.popupOn { background: var(--improvedbroccoli-bg-popup, #222); border: 1px solid var(--improvedbroccoli-border, #444); }
 .count { padding: 2px 8px; font-size: 13px; opacity: 0.85; }
 .count:empty { display: none; }
-.countWarn { color: var(--fluffyfiesta-warning); }
+.countWarn { color: var(--improvedbroccoli-warning); }
 .list { list-style: none; margin: 0; padding: 0; max-height: 440px; overflow-y: auto; }
 .stale { opacity: 0.5; }
 .eventRow, .marketRow { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
-.eventRow { padding: 6px 8px 2px; border-top: 1px solid var(--fluffyfiesta-border, #444); }
+.eventRow { padding: 6px 8px 2px; border-top: 1px solid var(--improvedbroccoli-border, #444); }
 .eventRow:first-child { border-top: none; }
 .marketRow { padding: 1px 8px 1px 22px; font-size: 13px; }
-.hot { background: var(--fluffyfiesta-bg-highlight, #2a3a55); }
+.hot { background: var(--improvedbroccoli-bg-highlight, #2a3a55); }
 .eventName { font-size: 14px; font-weight: 700; }
 .marketLabel { flex: 1 1 auto; }
 .faint { font-size: 12px; opacity: 0.6; }

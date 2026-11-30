@@ -1,4 +1,4 @@
-import type { EventHistoryMarket } from '@fluffyfiesta/protocol';
+import type { EventHistoryMarket } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { applyPush, buildProbabilityChart, liveColumn, seriesColors, slotEnd, type LiveMid, type ProbabilityChartKind } from './probability-history-model';
 

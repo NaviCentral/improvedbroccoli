@@ -1,4 +1,4 @@
-import type { TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockState } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { TradingLockHolder } from './trading-lock-holder';
 import { registerTradingLockHandlers, TRADING_LOCK_BROADCAST_CHANNEL, TRADING_LOCK_LOCK_CHANNEL, TRADING_LOCK_STATE_CHANNEL, TRADING_LOCK_UNLOCK_CHANNEL } from './trading-lock-ipc';
@@ -39,10 +39,10 @@ function setup(o: { holder?: () => TradingLockHolder | undefined; log?: (l: stri
 
 describe('the trading lock IPC', () => {
   it('has the fixed channel names', () => {
-    expect(TRADING_LOCK_STATE_CHANNEL).toBe('fluffyfiesta:trading-lock:state');
-    expect(TRADING_LOCK_BROADCAST_CHANNEL).toBe('fluffyfiesta:trading-lock-state');
-    expect(TRADING_LOCK_LOCK_CHANNEL).toBe('fluffyfiesta:trading-lock:lock');
-    expect(TRADING_LOCK_UNLOCK_CHANNEL).toBe('fluffyfiesta:trading-lock:unlock');
+    expect(TRADING_LOCK_STATE_CHANNEL).toBe('improvedbroccoli:trading-lock:state');
+    expect(TRADING_LOCK_BROADCAST_CHANNEL).toBe('improvedbroccoli:trading-lock-state');
+    expect(TRADING_LOCK_LOCK_CHANNEL).toBe('improvedbroccoli:trading-lock:lock');
+    expect(TRADING_LOCK_UNLOCK_CHANNEL).toBe('improvedbroccoli:trading-lock:unlock');
   });
 
   it('registers the state, lock and unlock handlers, and no other', () => {

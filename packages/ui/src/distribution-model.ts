@@ -7,7 +7,7 @@
  *  - an open tail (no lower or no upper bound) has no shape at all, so a quantile that falls in one is put at the tail's edge and
  *    flagged, and the view labels it ("below 70") instead of pretending to know where in the tail the value is.
  */
-import type { DistributionBin } from '@fluffyfiesta/protocol';
+import type { DistributionBin } from '@improvedbroccoli/protocol';
 
 /** How many dots the quantile dot plot has. */
 export const DOT_COUNT = 50;

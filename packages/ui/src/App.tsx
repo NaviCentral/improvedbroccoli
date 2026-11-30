@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import type { CoreState, OrderGroupStatus, ProductionOrdersState, TradingLockState } from '@fluffyfiesta/protocol';
+import type { CoreState, OrderGroupStatus, ProductionOrdersState, TradingLockState } from '@improvedbroccoli/protocol';
 import { readBridge, readZoom } from './bridge';
 import { channelSnapshot, feedSnapshot, subscribeChannel } from './channel';
 import { feedMarker, type FeedInfo, type FeedTone } from './feed-marker';
@@ -66,7 +66,7 @@ const page: CSSProperties = {
   overflow: 'clip',
 };
 
-const ZOOM_KEY = 'fluffyfiesta.zoom';
+const ZOOM_KEY = 'improvedbroccoli.zoom';
 
 /**
  * The window's zoom (docs/screen.md): in fit mode the factor makes the 1920x1000 layout fill the window, and follows every resize; Ctrl+= and
@@ -75,7 +75,7 @@ const ZOOM_KEY = 'fluffyfiesta.zoom';
  */
 function useZoom(): void {
   useEffect(() => {
-    const zoom = readZoom(window as unknown as { fluffyfiesta?: unknown });
+    const zoom = readZoom(window as unknown as { improvedbroccoli?: unknown });
     if (!zoom) return;
     let choice: ZoomChoice;
     try {
@@ -161,11 +161,11 @@ const QUIT_FLUSH_MS = 1000;
 
 export function App() {
   // Read once: the preload fixes the bridge (and so the environment) for the window's life.
-  const [bridge] = useState(() => readBridge(window as unknown as { fluffyfiesta?: unknown }));
+  const [bridge] = useState(() => readBridge(window as unknown as { improvedbroccoli?: unknown }));
   if (!bridge) {
     return (
       <div style={{ padding: 24 }}>
-        <p style={{ fontSize: 18 }}>fluffyfiesta couldn't start its window properly.</p>
+        <p style={{ fontSize: 18 }}>improvedbroccoli couldn't start its window properly.</p>
       </div>
     );
   }
@@ -238,8 +238,8 @@ function Window({ bridge }: { bridge: Bridge }) {
     <div style={page}>
       {/* The status line, one thin row drawn at the bottom (Kenning's decision 50), first in the page's order: the live feed at the far left, the other markers after it, and the
           KILL SWITCH button at the far right (KillSwitch places it). The lock, production orders and caps chips are buttons that set them (Kenning's decision 55). What the keys can do and whether live data is coming are never out
-          of sight. fluffyfiesta talks only to production, so no environment marker shows; a simulated run says so. */}
-      <footer data-fluffyfiesta-status="" style={STATUS_LINE}>
+          of sight. improvedbroccoli talks only to production, so no environment marker shows; a simulated run says so. */}
+      <footer data-improvedbroccoli-status="" style={STATUS_LINE}>
         <FeedBand feed={feed} coreState={coreState} />
         <KillSwitch api={bridge.killSwitch} />
         <TradingLockMarker api={bridge.tradingLock} synthetic={core.synthetic} />

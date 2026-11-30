@@ -57,7 +57,7 @@ const failedPage = (): OrdersRead => ({ kind: 'failed', code: 'http-500' }) as u
 const held = (o: { key: string; id?: string; ticker?: string; state?: string; source?: string; subaccount?: number }): CommittedOrder =>
   ({
     orderKey: o.key,
-    source: o.source ?? 'fluffyfiesta',
+    source: o.source ?? 'improvedbroccoli',
     orderId: o.id,
     ticker: o.ticker ?? 'T',
     state: o.state ?? 'accepted',
@@ -105,11 +105,11 @@ interface SetupOptions {
   throwLatched?: boolean;
 }
 
-const DONE = "kill switch: sweep: nothing of fluffyfiesta's rests";
+const DONE = "kill switch: sweep: nothing of improvedbroccoli's rests";
 const ROUND = (n: number, m: number, s: number, k = 0): string =>
-  `kill switch: sweep: ${n} of fluffyfiesta's orders cancelled, ${m} still to cancel or check${k > 0 ? ` (${k} not found on Kalshi)` : ''}; again in ${s} s`;
+  `kill switch: sweep: ${n} of improvedbroccoli's orders cancelled, ${m} still to cancel or check${k > 0 ? ` (${k} not found on Kalshi)` : ''}; again in ${s} s`;
 const WAITING = (s: number): string => `kill switch: sweep: nothing left to cancel; waiting for Kalshi's lists to catch up; again in ${s} s`;
-const ROUND_LINE =/^kill switch: sweep: \d+ of fluffyfiesta's orders cancelled, \d+ still to cancel or check( \(\d+ not found on Kalshi\))?; again in \d+ s$/;
+const ROUND_LINE =/^kill switch: sweep: \d+ of improvedbroccoli's orders cancelled, \d+ still to cancel or check( \(\d+ not found on Kalshi\))?; again in \d+ s$/;
 const REARMED = 'kill switch: sweep: the latch was cleared, so the sweep stopped';
 const UUID_A = '11111111-1111-4111-8111-111111111111';
 const UUID_B = '22222222-2222-4222-8222-222222222222';
@@ -354,7 +354,7 @@ describe('start, sweeping and current', () => {
 });
 
 describe('the targets', () => {
-  it("are fluffyfiesta's resting orders by client order ID and by order ID, and its accepted and cancel-asked ones the list does not show, each once", async () => {
+  it("are improvedbroccoli's resting orders by client order ID and by order ID, and its accepted and cancel-asked ones the list does not show, each once", async () => {
     const s = setup({
       open: [
         held({ key: 'kA', id: 'OA', ticker: 'TA' }), // listed by client order ID
@@ -363,8 +363,8 @@ describe('the targets', () => {
         held({ key: 'kD', id: 'OD', ticker: 'TD', state: 'cancel-asked' }), // not listed
         held({ key: 'kE', id: 'OE', ticker: 'TE', state: 'unknown' }), // not a target
         held({ key: 'kF', state: 'committed' }), // not a target
-        held({ key: 'kalshi:OG', id: 'OG', ticker: 'TG', source: 'kalshi' }), // not fluffyfiesta's, unlisted
-        held({ key: 'kalshi:OH', id: 'OH', ticker: 'TH', source: 'kalshi' }), // not fluffyfiesta's, listed
+        held({ key: 'kalshi:OG', id: 'OG', ticker: 'TG', source: 'kalshi' }), // not improvedbroccoli's, unlisted
+        held({ key: 'kalshi:OH', id: 'OH', ticker: 'TH', source: 'kalshi' }), // not improvedbroccoli's, listed
       ],
       pages: [page([ord('OA', 'kA', 'TA'), ord('OB', 'zzz', 'TB'), ord('OX', 'foreign', 'TX'), ord('OH', 'kalshi:OH', 'TH')])],
     });
@@ -377,7 +377,7 @@ describe('the targets', () => {
     expect(s.batchCalls[0]?.entries.find((e) => e.orderId === 'OD')).toEqual({ orderId: 'OD', marketTicker: 'TD' });
   });
 
-  it('an order that is not fluffyfiesta is never a target, and does not hold the sweep back', async () => {
+  it('an order that is not improvedbroccoli is never a target, and does not hold the sweep back', async () => {
     const s = setup({ open: [], pages: [page([ord('OX', 'foreign', 'TX'), ord('OY', 'other', 'TY')])] });
     await s.run();
     expect(s.batchCancel).not.toHaveBeenCalled();
@@ -386,7 +386,7 @@ describe('the targets', () => {
     expect(s.sweep.sweeping()).toBe(false);
   });
 
-  it('a store order of fluffyfiesta matched twice (by key and by order ID) and listed twice is one entry', async () => {
+  it('a store order of improvedbroccoli matched twice (by key and by order ID) and listed twice is one entry', async () => {
     const s = setup({
       open: [held({ key: 'kA', id: 'OA', ticker: 'TA' })],
       pages: [page([ord('OA', 'kA', 'TA'), ord('OA', 'kA', 'TA')], 'c1'), page([ord('OA', 'kA', 'TA')])],
@@ -790,7 +790,7 @@ describe('done only when every condition holds', () => {
     expect(s.lines.at(-1)).toBe(DONE);
   });
 
-  it("the list showing one of fluffyfiesta's orders is not done, though it was cancelled; the next round's empty list is", async () => {
+  it("the list showing one of improvedbroccoli's orders is not done, though it was cancelled; the next round's empty list is", async () => {
     const s = setup({ open: [held({ key: 'kA', id: 'OA', ticker: 'TA' })], pages: [page([ord('OA', 'kA', 'TA')]), page([])] });
     await s.run();
     expect(s.steps).toHaveLength(1);
@@ -809,7 +809,7 @@ describe('done only when every condition holds', () => {
     expect(s.lines).toEqual([ROUND(1, 1, 1)]);
   });
 
-  it.each([['committed'], ['unknown']])("a %s order of fluffyfiesta's in the store is not done, though nothing else is left", async (state) => {
+  it.each([['committed'], ['unknown']])("a %s order of improvedbroccoli's in the store is not done, though nothing else is left", async (state) => {
     const s = setup({ open: [held({ key: 'kC', state })] });
     await s.run();
     expect(s.batchCancel).not.toHaveBeenCalled();
@@ -820,7 +820,7 @@ describe('done only when every condition holds', () => {
     expect(s.lines.at(-1)).toBe(DONE);
   });
 
-  it("a committed or unknown order that is not fluffyfiesta's does not hold the sweep back", async () => {
+  it("a committed or unknown order that is not improvedbroccoli's does not hold the sweep back", async () => {
     const s = setup({
       open: [held({ key: 'kalshi:O1', id: 'O1', state: 'unknown', source: 'kalshi' }), held({ key: 'kalshi:O2', state: 'committed', source: 'kalshi' })],
     });
@@ -828,7 +828,7 @@ describe('done only when every condition holds', () => {
     expect(s.lines).toEqual([DONE]);
   });
 
-  it('a store that shows nothing of fluffyfiesta left, after a cancel, is done in the later round', async () => {
+  it('a store that shows nothing of improvedbroccoli left, after a cancel, is done in the later round', async () => {
     const s = setup({ open: [unlisted('A')], ts: CAUGHT_UP_TS - 1 });
     await s.run();
     expect(s.steps).toHaveLength(1);
@@ -1061,7 +1061,7 @@ describe('nudge (W2)', () => {
   });
 });
 
-describe("the targets also include an order the store ties to fluffyfiesta another way (W4)", () => {
+describe("the targets also include an order the store ties to improvedbroccoli another way (W4)", () => {
   it("a resting order of an order group main holds is a target, though the store holds nothing: no step, and the sweep isn't done until the list shows none", async () => {
     const s = setup({
       groups: ['grp1'],
@@ -1083,7 +1083,7 @@ describe("the targets also include an order the store ties to fluffyfiesta anoth
     expect(s.lines).toEqual([DONE]);
   });
 
-  it("an order whose client order ID the store holds as fluffyfiesta's, an ended row included, is a target (read once, however often it is listed)", async () => {
+  it("an order whose client order ID the store holds as improvedbroccoli's, an ended row included, is a target (read once, however often it is listed)", async () => {
     const s = setup({
       rows: { [UUID_A]: held({ key: UUID_A, state: 'canceled' }) },
       pages: [page([ord('OU', UUID_A, 'TU'), ord('OU', UUID_A, 'TU')], 'c1'), page([ord('OU', UUID_A, 'TU')])],
@@ -1098,7 +1098,7 @@ describe("the targets also include an order the store ties to fluffyfiesta anoth
     expect(s.lines.at(-1)).toBe(DONE);
   });
 
-  it("a key the store doesn't hold, or holds as not fluffyfiesta's, is not fluffyfiesta's", async () => {
+  it("a key the store doesn't hold, or holds as not improvedbroccoli's, is not improvedbroccoli's", async () => {
     const s = setup({
       rows: { [UUID_B]: held({ key: UUID_B, source: 'kalshi' }) },
       pages: [page([ord('OU', UUID_A, 'TU'), ord('OV', UUID_B, 'TV')])],
@@ -1117,7 +1117,7 @@ describe("the targets also include an order the store ties to fluffyfiesta anoth
       rows: { [upper]: held({ key: upper }) },
       pages: [
         page([
-          ord('OU', upper, 'TU'), // upper case: not fluffyfiesta's form
+          ord('OU', upper, 'TU'), // upper case: not improvedbroccoli's form
           ord('OW', 'not-a-uuid', 'TW'),
           ord('OV', UUID_B, 'TV'), // matched by key
           ord('OG', '33333333-3333-4333-8333-333333333333', 'TG', 'resting', 'g'), // matched by group
@@ -1309,7 +1309,7 @@ describe('the round line (W7)', () => {
       reads: { OA: { kind: 'not-found' } as OrderRead, OB: { kind: 'not-found' } as OrderRead, OC: readOf(ord('OC', 'kC', 'TC', 'resting')) },
     });
     await s.run();
-    expect(s.lines).toEqual(["kill switch: sweep: 0 of fluffyfiesta's orders cancelled, 3 still to cancel or check (2 not found on Kalshi); again in 1 s"]);
+    expect(s.lines).toEqual(["kill switch: sweep: 0 of improvedbroccoli's orders cancelled, 3 still to cancel or check (2 not found on Kalshi); again in 1 s"]);
     expect(s.lines[0]).toMatch(ROUND_LINE);
   });
 
@@ -1353,7 +1353,7 @@ describe('the round line (W7)', () => {
     expect(s.lines).toEqual([WAITING(1), ROUND(0, 1, 2), WAITING(4)]);
   });
 
-  it("a round with no targets but an unsettled order of fluffyfiesta's keeps the round line: the store is what it waits for", async () => {
+  it("a round with no targets but an unsettled order of improvedbroccoli's keeps the round line: the store is what it waits for", async () => {
     const s = setup({ open: [held({ key: 'kC', state: 'committed' })], ts: CAUGHT_UP_TS - 1 });
     await s.run();
     expect(s.lines).toEqual([ROUND(0, 0, 1)]);
@@ -1515,7 +1515,7 @@ describe('the targets: what each source alone must still find (mutation survivor
     expect(s.steps).toEqual([{ orderKey: 'kB', kind: 'canceled', atMs: START_MS, count: 100, orderId: 'OB' }]);
   });
 
-  it("a store order of fluffyfiesta's that the list shows by order ID (client order ID another) keeps the sweep from done, though it was cancelled", async () => {
+  it("a store order of improvedbroccoli's that the list shows by order ID (client order ID another) keeps the sweep from done, though it was cancelled", async () => {
     const s = setup({ open: [held({ key: 'kB', id: 'OB', ticker: 'TB' })], pages: [page([ord('OB', 'zzz', 'TB')]), page([])] });
     await s.run();
     expect(s.entryIds()).toEqual(['OB']);
@@ -1543,7 +1543,7 @@ describe('the targets: what each source alone must still find (mutation survivor
     expect(s.entryIds()).toEqual(['OA']);
   });
 
-  it('a listed order that is not resting is not looked at, whatever ties it to fluffyfiesta (a group main holds)', async () => {
+  it('a listed order that is not resting is not looked at, whatever ties it to improvedbroccoli (a group main holds)', async () => {
     const s = setup({
       groups: ['g'],
       pages: [page([ord('OG', 'zzz', 'TG', 'canceled', 'g'), ord('OH', 'yyy', 'TH', 'executed', 'g')])],
@@ -1553,7 +1553,7 @@ describe('the targets: what each source alone must still find (mutation survivor
     expect(s.lines).toEqual([DONE]);
   });
 
-  it("a listed order that is not resting is not looked at, though the store holds its key as fluffyfiesta's", async () => {
+  it("a listed order that is not resting is not looked at, though the store holds its key as improvedbroccoli's", async () => {
     const s = setup({
       open: [held({ key: 'kA', id: 'OK', ticker: 'TA', state: 'unknown' })],
       pages: [page([ord('OK', 'kA', 'TA', 'executed')])],

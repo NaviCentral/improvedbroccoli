@@ -10,7 +10,7 @@ import { compareExact, parseExactDecimal, type ExactDecimal } from '../kalshi/de
 /** The strike fields the bounds are read from: the row with the hub's merged live strikes on top. */
 export interface StrikeFields {
   strikeType: string | null;
-  /** Exact decimal text; text that doesn't parse is a bound fluffyfiesta couldn't read. */
+  /** Exact decimal text; text that doesn't parse is a bound improvedbroccoli couldn't read. */
   floorStrike: string | null;
   capStrike: string | null;
   /**

@@ -19,7 +19,7 @@
  * worded is in `value-model.ts`.
  */
 import { Popover, Portal } from '@ark-ui/react';
-import type { EventGridMarket, EventLiveView, FairMethod, OwnerProbability } from '@fluffyfiesta/protocol';
+import type { EventGridMarket, EventLiveView, FairMethod, OwnerProbability } from '@improvedbroccoli/protocol';
 import { useTable, type SortingState } from '@tanstack/react-table';
 import { IconArrowDown, IconArrowUp, IconInfoCircle } from '@tabler/icons-react';
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react';
@@ -137,10 +137,10 @@ const reasonOf = (err: unknown): string => (err instanceof Error ? err.message :
 const isUnconfirmed = (err: unknown): boolean => err instanceof RequestFailed && (err.reason === 'timeout' || err.reason === 'reset');
 
 /** What the panel says when it can't tell whether a save reached the core. */
-const NOT_CONFIRMED = "Not confirmed: fluffyfiesta didn't hear back; the cell shows what fluffyfiesta holds.";
+const NOT_CONFIRMED = "Not confirmed: improvedbroccoli didn't hear back; the cell shows what improvedbroccoli holds.";
 
-/** The core's words for a refused event read, then that fluffyfiesta asks again (`useEventLive` asks again every 5 seconds). */
-const refusalLine = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'} fluffyfiesta is trying again.`;
+/** The core's words for a refused event read, then that improvedbroccoli asks again (`useEventLive` asks again every 5 seconds). */
+const refusalLine = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'} improvedbroccoli is trying again.`;
 
 const INFO_BY_ID = new Map<string, GridColumnInfo>(GRID_COLUMN_INFO.map((c) => [c.id, c]));
 
@@ -215,7 +215,7 @@ interface MineCellProps {
 
 /**
  * One "Mine" cell: a text box showing the value as a percentage with one decimal. Enter saves it, and so does moving the focus
- * anywhere else in fluffyfiesta; Escape puts back the pushed value and keeps the focus in the box. A text that isn't a usable value is refused
+ * anywhere else in improvedbroccoli; Escape puts back the pushed value and keeps the focus in the box. A text that isn't a usable value is refused
  * where it stands (a red edge, and the reason on the line under the rows) with nothing sent. The box follows the pushed value except
  * while it is being edited or a save is out.
  *
@@ -789,7 +789,7 @@ export function EventGridPanel({
         lookup.current = undefined;
         setPickerKey((k) => k + 1); // empty again, ready for the next
         if (!market.eventTicker) {
-          setPickNote('fluffyfiesta has no event for this market.');
+          setPickNote('improvedbroccoli has no event for this market.');
           return;
         }
         setPickNote('');
@@ -1017,7 +1017,7 @@ export function EventGridPanel({
         } catch (err) {
           if (!isCancelled(err)) {
             const done = groups.length > 1 ? ` (${i} of ${groups.length} requests confirmed saved)` : '';
-            if (isUnconfirmed(err)) raise('', `Scale not confirmed${done}: fluffyfiesta didn't hear back; the cells show what fluffyfiesta holds.`, values);
+            if (isUnconfirmed(err)) raise('', `Scale not confirmed${done}: improvedbroccoli didn't hear back; the cells show what improvedbroccoli holds.`, values);
             else raise('', `Not scaled${done}: ${reasonOf(err)}`);
           }
           return;
@@ -1140,7 +1140,7 @@ export function EventGridPanel({
           <div data-testid="event-state" data-state={line.kind} className={`${s.note} ${line.kind === 'error' || line.kind === 'failed' || line.kind === 'not-found' ? text.warning : text.secondary}`}>
             {line.kind === 'pick' && 'Search for a market above to open its event.'}
             {line.kind === 'reading' && 'Reading the event…'}
-            {line.kind === 'failed' && "Couldn't read the event from Kalshi; fluffyfiesta is trying again."}
+            {line.kind === 'failed' && "Couldn't read the event from Kalshi; improvedbroccoli is trying again."}
             {line.kind === 'not-found' && 'Event not found: Kalshi has no such event.'}
             {line.kind === 'error' && refusalLine(line.message)}
           </div>
@@ -1211,7 +1211,7 @@ export function EventGridPanel({
                 <span className={`${table.cell} ${s.outcome}`}>If none of these</span>
                 <span
                   className={`${table.cell} ${s.noneNote} ${text.secondary}`}
-                  title="fluffyfiesta can't prove that this event's markets cover every outcome, so the result may be none of them."
+                  title="improvedbroccoli can't prove that this event's markets cover every outcome, so the result may be none of them."
                 >
                   {none.text}
                 </span>
@@ -1229,7 +1229,7 @@ export function EventGridPanel({
                 {sumLine.text}
               </span>
               {sumLine.flag && (
-                <Badge data-testid="event-mine-off" tone="warning" title="Your probabilities for this event's markets should add up to exactly 100%. fluffyfiesta uses them as typed.">
+                <Badge data-testid="event-mine-off" tone="warning" title="Your probabilities for this event's markets should add up to exactly 100%. improvedbroccoli uses them as typed.">
                   {sumLine.flag}
                 </Badge>
               )}

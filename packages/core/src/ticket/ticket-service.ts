@@ -1,7 +1,7 @@
 /**
  * The ticket service (GUARDED: the order ticket and its summary; step ticket-i, KaDesk's decision 47; docs/order-entry.md, "What the ticket and its
  * summary show"). It answers the window's ticket requests in the core: the summary's figures (`preview`), the order (`place`, through the
- * gateway), the cancel, the one-action Close and its put-back, and the market's position and fluffyfiesta's resting orders (`subscribe`). The
+ * gateway), the cancel, the one-action Close and its put-back, and the market's position and improvedbroccoli's resting orders (`subscribe`). The
  * window only shows what it returns: every money figure is worked out here, with the gateway's own arithmetic.
  *
  * - **preview:** a fresh read of the market (it must be the market asked for); one that isn't `active` is unavailable, and so is
@@ -32,7 +32,7 @@
  *   `{ orderKey, price, count }`, the price the YES price (decision 30); a gateway without one refuses it (`amend-off`), and a throw or an answer it
  *   doesn't know is `unknown`, never `amended`.
  *   **close:** the one-action Close, sent by the owner's one press of Close (decision 15, cut 1: no second press). **putBack:** the put-back of the closing orders the last Close cancelled.
- * - **subscribe:** the market's position (the market's event from a market read, cached), fluffyfiesta's own open orders in it, how many
+ * - **subscribe:** the market's position (the market's event from a market read, cached), improvedbroccoli's own open orders in it, how many
  *   other open orders the store holds in it (`others`) with the newest 20 of them listed (the store's order, oldest of those first), read-only and with no key (`elsewhere`), and how
  *   many closing orders are kept to put back: pushed at once (the orders as
  *   soon as the store answers, with the last known position or null, and again when the position arrives and differs), again 300 ms
@@ -43,7 +43,7 @@
  *
  * None of them throws or rejects: a failure is a fixed reason. Lines are fixed phrases: never a ticker, a price, an ID or a key.
  */
-import { TICKET_ELSEWHERE_MAX } from '@fluffyfiesta/protocol';
+import { TICKET_ELSEWHERE_MAX } from '@improvedbroccoli/protocol';
 import type {
   TicketAmendResult,
   TicketCancelResult,
@@ -56,7 +56,7 @@ import type {
   TicketPutBackResult,
   TicketState,
   TicketTakeResult,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 import { DAILY_CAP, FEED_SILENCE_LIMIT_MS, LIFTED_PER_ORDER_CAP, PER_ORDER_CAP, type AmendResult, type Gateway, type GatewayBook, type PlaceResult } from '../gateway/gateway';
 import { CLOSE_READBACK_TRIES, type OneActionClose, type OneActionCloseResult, type PutBackResult } from '../gateway/one-action-close';
 import { wouldCross } from '../gateway/price-band';
@@ -132,7 +132,7 @@ export interface TicketService {
   /** The take order (Kenning's decision 46), sent by the owner's one press of Take (decision 15, cut 1) at its slippage limit (decisions 26 point 3 and 28). */
   take(intent: TicketIntent): Promise<TicketTakeResult>;
   cancel(orderKey: string): Promise<TicketCancelResult>;
-  /** Moves one of fluffyfiesta's own resting orders to its new YES `price` and the `count` that should rest after it (decisions 26 point 2, 29 point 1 and 30). */
+  /** Moves one of improvedbroccoli's own resting orders to its new YES `price` and the `count` that should rest after it (decisions 26 point 2, 29 point 1 and 30). */
   amend(orderKey: string, price: number, count: number): Promise<TicketAmendResult>;
   /** The one-action Close, sent by the owner's one press of Close (decision 15, cut 1). */
   close(ticker: string): Promise<TicketCloseResult>;
@@ -804,7 +804,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
   });
 
   /**
-   * The store's open orders in the market, the trading account's (none when no account is set): fluffyfiesta's own, in YES terms, how many others there are (placed
+   * The store's open orders in the market, the trading account's (none when no account is set): improvedbroccoli's own, in YES terms, how many others there are (placed
    * elsewhere: they count toward the caps and can block the Close), and the newest few of those (the store lists oldest first), listed without keys. Undefined when the
    * store can't be read.
    */
@@ -814,9 +814,9 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
       if (all === TIMED_OUT || !Array.isArray(all)) return undefined;
       const account = accountNow();
       const here = all.filter((c) => account !== undefined && c.subaccount === account && c.ticker === ticker && !ENDED.has(c.state));
-      const elsewhere = here.filter((c) => c.source !== 'fluffyfiesta');
+      const elsewhere = here.filter((c) => c.source !== 'improvedbroccoli');
       return {
-        orders: here.filter((c) => c.source === 'fluffyfiesta').map(toTicketOrder),
+        orders: here.filter((c) => c.source === 'improvedbroccoli').map(toTicketOrder),
         others: elsewhere.length,
         elsewhere: elsewhere.slice(-TICKET_ELSEWHERE_MAX).map(toOtherOrder),
       };

@@ -2,18 +2,18 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isAllowedNavigation, isAllowedPopout, isAppUrl, isExternalLink, isTrustedMainEvent, isTrustedSender, resolveAppFile, type MainWindowLike, type Origins, type SenderEvent } from './url-guard';
 
-const packaged: Origins = { scheme: 'fluffyfiesta', host: 'app' };
-const dev: Origins = { scheme: 'fluffyfiesta', host: 'app', devServerUrl: 'http://localhost:5173' };
+const packaged: Origins = { scheme: 'improvedbroccoli', host: 'app' };
+const dev: Origins = { scheme: 'improvedbroccoli', host: 'app', devServerUrl: 'http://localhost:5173' };
 
 describe('isAppUrl', () => {
   it('accepts the app origin exactly', () => {
-    expect(isAppUrl('fluffyfiesta://app/index.html', packaged)).toBe(true);
-    expect(isAppUrl('fluffyfiesta://app/', packaged)).toBe(true);
-    expect(isAppUrl('fluffyfiesta://app', packaged)).toBe(true);
+    expect(isAppUrl('improvedbroccoli://app/index.html', packaged)).toBe(true);
+    expect(isAppUrl('improvedbroccoli://app/', packaged)).toBe(true);
+    expect(isAppUrl('improvedbroccoli://app', packaged)).toBe(true);
   });
 
   it('refuses look-alikes: another host, a longer host, a port, user info, another scheme', () => {
-    for (const url of ['fluffyfiesta://appX/index.html', 'fluffyfiesta://app.evil.com/', 'fluffyfiesta://evil/app', 'fluffyfiesta://app@evil.com/', 'fluffyfiesta://user:pw@app/', 'fluffyfiesta://app:8080/', 'http://app/', 'https://app/', 'file:///C:/app/index.html', 'javascript:alert(1)', 'data:text/html,hi', 'about:blank', 'not a url', '']) {
+    for (const url of ['improvedbroccoli://appX/index.html', 'improvedbroccoli://app.evil.com/', 'improvedbroccoli://evil/app', 'improvedbroccoli://app@evil.com/', 'improvedbroccoli://user:pw@app/', 'improvedbroccoli://app:8080/', 'http://app/', 'https://app/', 'file:///C:/app/index.html', 'javascript:alert(1)', 'data:text/html,hi', 'about:blank', 'not a url', '']) {
       expect(isAppUrl(url, packaged), url).toBe(false);
     }
   });
@@ -33,35 +33,35 @@ describe('isAppUrl', () => {
 
 describe('isAllowedPopout', () => {
   it('allows only the pop-out page of the app itself', () => {
-    expect(isAllowedPopout('fluffyfiesta://app/popout.html', packaged)).toBe(true);
+    expect(isAllowedPopout('improvedbroccoli://app/popout.html', packaged)).toBe(true);
     expect(isAllowedPopout('http://localhost:5173/popout.html', dev)).toBe(true);
-    for (const url of ['fluffyfiesta://app/index.html', 'fluffyfiesta://app/popout.html/x', 'fluffyfiesta://app/other/popout.html', 'fluffyfiesta://evil/popout.html', 'https://evil.com/popout.html', 'fluffyfiesta://appX/popout.html', 'about:blank']) {
+    for (const url of ['improvedbroccoli://app/index.html', 'improvedbroccoli://app/popout.html/x', 'improvedbroccoli://app/other/popout.html', 'improvedbroccoli://evil/popout.html', 'https://evil.com/popout.html', 'improvedbroccoli://appX/popout.html', 'about:blank']) {
       expect(isAllowedPopout(url, packaged), url).toBe(false);
     }
   });
 
   it('allows a query string or fragment on the pop-out page', () => {
-    expect(isAllowedPopout('fluffyfiesta://app/popout.html?x=1#y', packaged)).toBe(true);
+    expect(isAllowedPopout('improvedbroccoli://app/popout.html?x=1#y', packaged)).toBe(true);
   });
 });
 
 describe('isAllowedNavigation', () => {
   it('lets the main window go only to its own page, and a pop-out only to its own', () => {
-    expect(isAllowedNavigation('fluffyfiesta://app/index.html', 'main', packaged)).toBe(true);
-    expect(isAllowedNavigation('fluffyfiesta://app/', 'main', packaged)).toBe(true);
-    expect(isAllowedNavigation('fluffyfiesta://app/popout.html', 'popout', packaged)).toBe(true);
+    expect(isAllowedNavigation('improvedbroccoli://app/index.html', 'main', packaged)).toBe(true);
+    expect(isAllowedNavigation('improvedbroccoli://app/', 'main', packaged)).toBe(true);
+    expect(isAllowedNavigation('improvedbroccoli://app/popout.html', 'popout', packaged)).toBe(true);
     expect(isAllowedNavigation('http://localhost:5173/?t=123', 'main', dev)).toBe(true); // a hot reload
   });
 
   it('refuses a pop-out turning into a main window, the main window turning into a pop-out, and other pages', () => {
-    expect(isAllowedNavigation('fluffyfiesta://app/index.html', 'popout', packaged)).toBe(false);
-    expect(isAllowedNavigation('fluffyfiesta://app/popout.html', 'main', packaged)).toBe(false);
-    expect(isAllowedNavigation('fluffyfiesta://app/assets/x.js', 'main', packaged)).toBe(false);
-    expect(isAllowedNavigation('fluffyfiesta://app/index.html/../popout.html', 'main', packaged)).toBe(false);
+    expect(isAllowedNavigation('improvedbroccoli://app/index.html', 'popout', packaged)).toBe(false);
+    expect(isAllowedNavigation('improvedbroccoli://app/popout.html', 'main', packaged)).toBe(false);
+    expect(isAllowedNavigation('improvedbroccoli://app/assets/x.js', 'main', packaged)).toBe(false);
+    expect(isAllowedNavigation('improvedbroccoli://app/index.html/../popout.html', 'main', packaged)).toBe(false);
   });
 
   it('refuses everything that is not the app, for either kind', () => {
-    for (const url of ['https://evil.com/', 'fluffyfiesta://appX/index.html', 'data:text/html,hi', 'javascript:1', 'file:///C:/x.html', 'about:blank', '']) {
+    for (const url of ['https://evil.com/', 'improvedbroccoli://appX/index.html', 'data:text/html,hi', 'javascript:1', 'file:///C:/x.html', 'about:blank', '']) {
       expect(isAllowedNavigation(url, 'main', packaged), url).toBe(false);
       expect(isAllowedNavigation(url, 'popout', packaged), url).toBe(false);
     }
@@ -71,7 +71,7 @@ describe('isAllowedNavigation', () => {
 describe('isExternalLink', () => {
   it('lets only https links out to the system browser', () => {
     expect(isExternalLink('https://www.tradingview.com/')).toBe(true);
-    for (const url of ['http://example.com/', 'file:///C:/Windows/System32/calc.exe', 'javascript:alert(1)', 'ms-msdt:/id', 'fluffyfiesta://app/', 'nonsense', '']) {
+    for (const url of ['http://example.com/', 'file:///C:/Windows/System32/calc.exe', 'javascript:alert(1)', 'ms-msdt:/id', 'improvedbroccoli://app/', 'nonsense', '']) {
       expect(isExternalLink(url), url).toBe(false);
     }
   });
@@ -129,11 +129,11 @@ describe('resolveAppFile', () => {
 describe('isTrustedSender', () => {
   const frame = (url: string, isMainFrame = true) => ({ url, isMainFrame });
   it('trusts only the main frame of the main window, at the app origin', () => {
-    expect(isTrustedSender(frame('fluffyfiesta://app/index.html'), true, packaged)).toBe(true);
-    expect(isTrustedSender(frame('fluffyfiesta://app/popout.html'), false, packaged)).toBe(false); // a pop-out window
-    expect(isTrustedSender(frame('fluffyfiesta://app/index.html', false), true, packaged)).toBe(false); // a sub-frame
+    expect(isTrustedSender(frame('improvedbroccoli://app/index.html'), true, packaged)).toBe(true);
+    expect(isTrustedSender(frame('improvedbroccoli://app/popout.html'), false, packaged)).toBe(false); // a pop-out window
+    expect(isTrustedSender(frame('improvedbroccoli://app/index.html', false), true, packaged)).toBe(false); // a sub-frame
     expect(isTrustedSender(frame('https://evil.com/'), true, packaged)).toBe(false); // navigated away
-    expect(isTrustedSender(frame('fluffyfiesta://appX/'), true, packaged)).toBe(false);
+    expect(isTrustedSender(frame('improvedbroccoli://appX/'), true, packaged)).toBe(false);
   });
 });
 
@@ -150,9 +150,9 @@ describe('isTrustedMainEvent', () => {
     };
     return w;
   };
-  const mainFrame = (url = 'fluffyfiesta://app/index.html'): SenderEvent => ({ sender: mainContents, senderFrame: { url, parent: null } });
-  const subFrame: SenderEvent = { sender: mainContents, senderFrame: { url: 'fluffyfiesta://app/index.html', parent: {} } };
-  const popout: SenderEvent = { sender: { id: 'popout' }, senderFrame: { url: 'fluffyfiesta://app/popout.html', parent: null } };
+  const mainFrame = (url = 'improvedbroccoli://app/index.html'): SenderEvent => ({ sender: mainContents, senderFrame: { url, parent: null } });
+  const subFrame: SenderEvent = { sender: mainContents, senderFrame: { url: 'improvedbroccoli://app/index.html', parent: {} } };
+  const popout: SenderEvent = { sender: { id: 'popout' }, senderFrame: { url: 'improvedbroccoli://app/popout.html', parent: null } };
   const foreign: SenderEvent = mainFrame('https://evil.example/');
   const noFrame: SenderEvent = { sender: mainContents, senderFrame: null };
 
@@ -162,7 +162,7 @@ describe('isTrustedMainEvent', () => {
 
   it('decides the main frame by having no parent, not by comparing wrapper objects', () => {
     // A different wrapper object for the same main frame is still the main frame; a frame with a parent never is.
-    expect(isTrustedMainEvent({ sender: mainContents, senderFrame: { url: 'fluffyfiesta://app/', parent: null } }, makeMain(), packaged)).toBe(true);
+    expect(isTrustedMainEvent({ sender: mainContents, senderFrame: { url: 'improvedbroccoli://app/', parent: null } }, makeMain(), packaged)).toBe(true);
     expect(isTrustedMainEvent(subFrame, makeMain(), packaged)).toBe(false);
   });
 

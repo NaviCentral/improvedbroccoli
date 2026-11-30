@@ -20,7 +20,7 @@ import { describeMigration, migrationReport } from './rpc';
 import { MARKETDATA_MIGRATIONS, MarketDataStore } from './store';
 import { asyncApi } from './testing';
 
-const tmp = useTempDir('fluffyfiesta-v6-');
+const tmp = useTempDir('improvedbroccoli-v6-');
 const open: { close(): void }[] = [];
 afterEach(async () => {
   while (open.length) {

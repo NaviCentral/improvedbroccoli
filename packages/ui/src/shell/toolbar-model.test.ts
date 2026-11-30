@@ -8,7 +8,7 @@ describe('the toolbar summary', () => {
     expect(summaryWords(0, { costMicro: 0, capMicro: 25_500_000 })).toEqual({ orders: 'orders 0', day: 'day $0.00 of $25.50' });
   });
 
-  it('counts fluffyfiesta’s open orders and those placed elsewhere, and nothing when the orders aren’t read', () => {
+  it('counts improvedbroccoli’s open orders and those placed elsewhere, and nothing when the orders aren’t read', () => {
     expect(openOrders([{}, {}], 3)).toBe(5);
     expect(openOrders([], 0)).toBe(0);
     expect(openOrders([{}], undefined)).toBe(1);

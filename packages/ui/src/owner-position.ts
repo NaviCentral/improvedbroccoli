@@ -5,7 +5,7 @@
  * Units: a position in 0.01 contracts (positive YES, negative NO), its cost basis in $0.000001 (without fees; null when absent). A
  * contract pays a dollar, so a YES position of `n` units pays `n * 10000` if the market wins, and a NO position pays nothing then.
  */
-import type { AccountPosition, EventLiveView } from '@fluffyfiesta/protocol';
+import type { AccountPosition, EventLiveView } from '@improvedbroccoli/protocol';
 import { moneyText, NONE } from './event-grid-model';
 import { contractsText } from './ticket/ticket-model';
 

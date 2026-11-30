@@ -1,4 +1,4 @@
-import type { Bar, FeedState } from '@fluffyfiesta/protocol';
+import type { Bar, FeedState } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { NOW, OPEN, harness, lifecycle, ticker, trade, type Live, useFakeClock } from './hub-test-support';
 

@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 
 export type ScaleMode = 'fit' | 'full';
 
-const KEY = 'fluffyfiesta.chart.scale';
+const KEY = 'improvedbroccoli.chart.scale';
 
 let current: ScaleMode | undefined;
 const listeners = new Set<() => void>();

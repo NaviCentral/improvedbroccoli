@@ -4,7 +4,7 @@
  * calls as `api` (so it is tested without the data channel), only the latest load counts, and a failed load is asked again (soon at
  * first, then every 10 seconds).
  */
-import { DEFAULT_SETTINGS, type AppSettings } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type AppSettings } from '@improvedbroccoli/protocol';
 
 interface Reply {
   settings: AppSettings;

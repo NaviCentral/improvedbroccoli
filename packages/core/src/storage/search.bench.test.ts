@@ -1,5 +1,5 @@
 /**
- * Opt-in benchmark (FLUFFYFIESTA_BENCH=1): how fast the minimal catalog search is over a
+ * Opt-in benchmark (IMPROVEDBROCCOLI_BENCH=1): how fast the minimal catalog search is over a
  * catalog as large as Kalshi's (about 211,000 markets). SYNTHETIC data only.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -10,11 +10,11 @@ import { syntheticEvent, syntheticMarket } from '../kalshi/fixtures';
 import { parseEvent, parseMarket } from '../kalshi/parse';
 import { MarketDataStore } from './store';
 
-const bench = process.env.FLUFFYFIESTA_BENCH === '1';
+const bench = process.env.IMPROVEDBROCCOLI_BENCH === '1';
 
 describe.skipIf(!bench)('catalog search at Kalshi scale', () => {
   it('searches 211,000 synthetic markets', { timeout: 300_000 }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'fluffyfiesta-bench-'));
+    const dir = await mkdtemp(path.join(tmpdir(), 'improvedbroccoli-bench-'));
     const store = await MarketDataStore.open(dir, 'production');
     try {
       const subjects = ['Bitcoin', 'Ethereum', 'Fed rate', 'Election', 'Points scored', 'Temperature', 'Rainfall', 'Box office'];

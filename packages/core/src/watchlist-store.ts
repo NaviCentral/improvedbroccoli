@@ -5,7 +5,7 @@
  *
  * Errors the UI may be told about are `WatchlistError`s, whose messages are fixed phrases.
  */
-import { isTicker, MAX_NAME_LENGTH, type Watchlist, type WatchlistItem } from '@fluffyfiesta/protocol';
+import { isTicker, MAX_NAME_LENGTH, type Watchlist, type WatchlistItem } from '@improvedbroccoli/protocol';
 import { JsonFileStore, type StoreNotice } from './json-file-store';
 
 export const MAX_WATCHLISTS = 20;

@@ -1,6 +1,6 @@
 param(
   [string]$Action = '',
-  [string]$Match = 'fluffyfiesta',
+  [string]$Match = 'improvedbroccoli',
   [int]$ProcId = 0,
   [string]$Item = '',
   [int]$WaitMs = 3000
@@ -8,8 +8,8 @@ param(
 # The tray, through UI Automation. It only looks, except that -Action icon opens Windows 11's hidden-icons overflow when the icon is not
 # on the visible taskbar, and -Action close-overflow closes it again (both by invoking the taskbar's "Show Hidden Icons" button).
 # Nothing here clicks or types: the caller clicks with click.ps1, whose guard checks the window under the point.
-#   -Action icon -Match "fluffyfiesta"
-#       Finds fluffyfiesta's tray icon (a SystemTray.NormalButton whose name contains Match) on the visible taskbar, else in the overflow,
+#   -Action icon -Match "improvedbroccoli"
+#       Finds improvedbroccoli's tray icon (a SystemTray.NormalButton whose name contains Match) on the visible taskbar, else in the overflow,
 #       opening the overflow if it is closed. Prints {"found":true,"name":"..","x":n,"y":n,"pid":n,"overflow":bool} (the centre in
 #       physical pixels; pid is the process that owns the window at that point, which is explorer) or {"found":false}. The icon is
 #       reported only once it holds still: 300 ms after the first find it is found again and its centre must be the same within 2 px

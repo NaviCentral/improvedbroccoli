@@ -11,14 +11,14 @@
  */
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FakeCore } from '@fluffyfiesta/fake-core/core';
-import type { AccountEndedOrder, AccountView, CoreToUi, TicketIntent, UiToCore } from '@fluffyfiesta/protocol';
+import { FakeCore } from '@improvedbroccoli/fake-core/core';
+import type { AccountEndedOrder, AccountView, CoreToUi, TicketIntent, UiToCore } from '@improvedbroccoli/protocol';
 import { useTempDir } from '../test-support/temp-dir';
 import { startReplayCore, type ReplayCore } from '../test-support/replay/replay-harness';
 import { loadSequence } from '../test-support/replay/sequence-format';
 import { shapeDifference } from './shape';
 
-const tmp = useTempDir('fluffyfiesta-cross-account-');
+const tmp = useTempDir('improvedbroccoli-cross-account-');
 
 const TICKER = 'KXTEST-26NOV20-T50';
 /** The place of sequence 10: a resting YES bid of 1 contract (100 units) at $0.40 (4000). */
@@ -125,7 +125,7 @@ const lastOf = (v: AccountView[]): AccountView => {
   if (last === undefined) throw new Error('a core pushed no account-state');
   return last;
 };
-/** The last push with the placed order in fluffyfiesta's list (after the place, before the cancel). */
+/** The last push with the placed order in improvedbroccoli's list (after the place, before the cancel). */
 const lastWithOrder = (messages: CoreToUi[]): CoreToUi | undefined =>
   accountStates(messages)
     .filter((m) => m.type === 'account-state' && m.state.orders?.length === 1)
@@ -233,7 +233,7 @@ describe('the account view, real core against the fake core', () => {
     expect(r.real.at(-1)?.balance).toMatchObject({ cashMicro: 123_450_000, portfolioMicro: 200_000_000 });
   });
 
-  it('pair: the last account-state lists the cancelled order as ended, canceled by fluffyfiesta, the same way', async () => {
+  it('pair: the last account-state lists the cancelled order as ended, canceled by improvedbroccoli, the same way', async () => {
     const r = await getRun();
     const real = lastOf(r.real);
     const fake = lastOf(r.fake);
@@ -248,7 +248,7 @@ describe('the account view, real core against the fake core', () => {
     // The ended order by value; endedAtMs only as a number in Unix ms (the cores' clocks differ).
     const { endedAtMs: realAt, ...realEnded } = real.ended![0] as AccountEndedOrder;
     const { endedAtMs: fakeAt, ...fakeEnded } = fake.ended![0] as AccountEndedOrder;
-    expect(realEnded).toEqual({ ticker: TICKER, side: 'yes', action: 'buy', price: 4000, count: 100, how: 'canceled-by-fluffyfiesta' });
+    expect(realEnded).toEqual({ ticker: TICKER, side: 'yes', action: 'buy', price: 4000, count: 100, how: 'canceled-by-improvedbroccoli' });
     expect(fakeEnded).toEqual(realEnded);
     for (const at of [realAt, fakeAt]) {
       expect(typeof at).toBe('number');

@@ -1,4 +1,4 @@
-# fluffyfiesta
+# improvedbroccoli
 
 A private, single-user Kalshi workstation for Windows 11 x64, built with Electron, TypeScript and React. It is Kenning's engine
 with a chart-first screen: a chart for each instrument, technical analysis on it, and orders placed and closed from the chart,

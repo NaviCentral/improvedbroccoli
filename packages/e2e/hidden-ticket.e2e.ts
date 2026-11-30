@@ -1,4 +1,4 @@
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { expect, openEvent, stripTab, test } from './fixtures';
 import { addSingleMarketEvent, ticketOf } from './trade-setup';
 

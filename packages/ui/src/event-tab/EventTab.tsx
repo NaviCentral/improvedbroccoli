@@ -17,7 +17,7 @@
  * only when the preview is clean; a drag moves, a cross cancels, the Close closes. A refusal is a short note on the chart.
  */
 import { IconStar, IconStarFilled } from '@tabler/icons-react';
-import type { AccountPosition, AccountView, ChartInterval, EventGridMarket, EventLiveView } from '@fluffyfiesta/protocol';
+import type { AccountPosition, AccountView, ChartInterval, EventGridMarket, EventLiveView } from '@improvedbroccoli/protocol';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { liveClient, feedSnapshot, subscribeChannel, ticketClient } from '../channel';
 import { Button } from '../controls/Button';
@@ -305,7 +305,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
       );
     return (
       <div className={s.note} data-testid="outcomes-note">
-        {state === 'failed' ? "This event couldn't be read; fluffyfiesta asks again." : 'reading…'}
+        {state === 'failed' ? "This event couldn't be read; improvedbroccoli asks again." : 'reading…'}
       </div>
     );
   };

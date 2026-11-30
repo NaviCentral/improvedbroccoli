@@ -10,7 +10,7 @@ import { useTempDir } from '../test-support/temp-dir';
 
 const open: { close(): void }[] = [];
 
-const tmp = useTempDir('fluffyfiesta-test-');
+const tmp = useTempDir('improvedbroccoli-test-');
 afterEach(async () => {
   while (open.length) {
     try {

@@ -6,7 +6,7 @@
  * decision of 2026-11-23): a background wait the page's answer does not wait for, up to `TAKE_FEED_FILL_WAIT_MS`. The real tracker queues a step and writes it asynchronously, behind the order's accepted step; here the stand-in
  * writes each step to the store as it is recorded, so the row's end is seen once the take answers. Synthetic data only.
  */
-import type { TicketIntent } from '@fluffyfiesta/protocol';
+import type { TicketIntent } from '@improvedbroccoli/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOneActionClose } from '../gateway/one-action-close';
 import type { PlaceResult } from '../gateway/gateway';
@@ -27,7 +27,7 @@ const DATE = '2027-01-15';
 const TAKE: TicketIntent = { ticker: T, side: 'yes', action: 'sell', price: 4900, count: 200 };
 const PLACED: PlaceResult = { kind: 'placed', orderKey: KEY, orderId: OID };
 
-const tmp = useTempDir('fluffyfiesta-take-end-');
+const tmp = useTempDir('improvedbroccoli-take-end-');
 const opened: LedgerStore[] = [];
 afterEach(() => {
   for (const s of opened.splice(0)) s.close();
@@ -51,7 +51,7 @@ function storeWithTake(file = 'ledger.db'): LedgerStore {
   opened.push(store);
   store.commitOrder({
     orderKey: KEY,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: T,
     eventTicker: EV,

@@ -41,8 +41,8 @@ import type {
   TrackOutcome,
   TrackSnapshot,
   Workspace,
-} from '@fluffyfiesta/protocol';
-import { PERP_NOT_FOUND } from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
+import { PERP_NOT_FOUND } from '@improvedbroccoli/protocol';
 import type { ChannelStatus, Timers } from './data-port';
 import { REQUEST_TIMEOUT_MS, RequestFailed, type EventLiveListener, type EventSpec, type PayoffHandle, type PayoffLiveListener, type PayoffSpec, type RequestClient } from './request-client';
 

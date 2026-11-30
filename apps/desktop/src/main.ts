@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's main process: the first runnable app (docs/desktop.md). It starts nothing until the start-up gates pass, serves the page,
+ * improvedbroccoli's main process: the first runnable app (docs/desktop.md). It starts nothing until the start-up gates pass, serves the page,
  * opens the main window, keeps the core (a utility process) alive, hands the core the owner's read key (the key service, built when the
  * app is ready, in electron-keys.ts), and ends everything cleanly: a quit during a key setup asks first. The kill switch is built after the latch
  * loads and answers the page's button and re-arm (kill-switch-ipc.ts); the tray, hotkeys, menus, pop-outs, window bounds and start switches come later.
@@ -26,7 +26,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import type { CoreToMain, Environment, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { CoreToMain, Environment, KillSwitchState } from '@improvedbroccoli/protocol';
 import { coreForkOptions } from './core-env';
 import { CoreStateTracker } from './core-state';
 import { forkCore } from './core-fork';
@@ -35,7 +35,7 @@ import { startDesktopKeys } from './electron-keys';
 import { createLatchStore } from './latch';
 import { createRecordsFile, nodeRecordsFileFs, registerRecordsFileHandlers } from './records-file';
 import { createLedgerExport, nodeLedgerExportFs, registerLedgerExportHandlers, writeXlsxWithLibrary } from './ledger-export';
-import { createLogFile, fluffyfiestaLogDir, teeConsole } from './log-file';
+import { createLogFile, improvedbroccoliLogDir, teeConsole } from './log-file';
 import { createLatchHolder, type LatchHolder } from './latch-holder';
 import { registerKillSwitchHotkey, type HotkeyStatus, type KillSwitchHotkey } from './hotkey';
 import { createKillSwitch, type KillSwitch } from './kill-switch';
@@ -75,12 +75,12 @@ import { mainWindowClose, REFUSED_DEBUG_TEXT, REFUSED_TLS_TEXT, startDecision } 
 /** The Kalshi environment of this run: production always (Kenning's decision 24), even in development. It goes to the core in `init` and to the preload on the window's command line. */
 const environment: Environment = 'production';
 /**
- * fluffyfiesta's offset from Kalshi's clock, as the core last measured it (step 9c-i): main signs its own requests with the PC's clock plus it. Any
+ * improvedbroccoli's offset from Kalshi's clock, as the core last measured it (step 9c-i): main signs its own requests with the PC's clock plus it. Any
  * finite figure is taken (a PC clock hours off is when main needs it most); it stays when the core dies or restarts, until the next core tells one.
  */
 let kalshiOffsetMs = 0;
 
-const APP_SCHEME = 'fluffyfiesta';
+const APP_SCHEME = 'improvedbroccoli';
 const APP_HOST = 'app';
 const WINDOW_BACKGROUND = '#222222';
 /** The most a quit waits for the page to flush what it holds (docs/desktop.md, "Shutting down"). */
@@ -97,7 +97,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standa
 
 // The log file the owner follows with CMTrace (log-file.ts; docs/desktop.md, "The log file"): every line main prints to its terminal also goes to it. The terminal keeps its own copy of the
 // console (the core's own lines reach it as diagnostics, core-log.ts); nothing here waits on the file.
-const logFile = createLogFile({ dir: fluffyfiestaLogDir(process.env), synthetic: process.env.FLUFFYFIESTA_SYNTHETIC === '1', log: (line) => console.log(`[main] ${line}`) });
+const logFile = createLogFile({ dir: improvedbroccoliLogDir(process.env), synthetic: process.env.IMPROVEDBROCCOLI_SYNTHETIC === '1', log: (line) => console.log(`[main] ${line}`) });
 teeConsole(console, logFile);
 /** Ends the process after the log file's last lines have had at most 1 s to be written (a start that stops here has nothing else running). */
 function exitAfterLog(code: number): void {
@@ -110,20 +110,20 @@ function exitAfterLog(code: number): void {
 const start = startDecision({ isPackaged: app.isPackaged, argv: process.argv, env: process.env, hasSwitch: (n) => app.commandLine.hasSwitch(n) });
 if (start === 'debug') {
   console.log('[main] refusing to start: a debugging switch is set');
-  dialog.showErrorBox('fluffyfiesta', REFUSED_DEBUG_TEXT); // safe before `ready`
+  dialog.showErrorBox('improvedbroccoli', REFUSED_DEBUG_TEXT); // safe before `ready`
   exitAfterLog(1);
 } else if (start === 'tls') {
   console.log('[main] refusing to start: a setting that weakens the connection to Kalshi is set');
-  dialog.showErrorBox('fluffyfiesta', REFUSED_TLS_TEXT);
+  dialog.showErrorBox('improvedbroccoli', REFUSED_TLS_TEXT);
   exitAfterLog(1);
 } else if (!app.requestSingleInstanceLock()) {
   // Written synchronously: on Windows a terminal's output is written asynchronously, and `app.exit` ends the process at once, so a
   // console line could be lost and the start would end with no word (a run still shutting down holds the lock for a few seconds).
   try {
-    writeSync(1, '[main] another fluffyfiesta is running; quitting\n');
-    logFile.write('[main] another fluffyfiesta is running; quitting');
+    writeSync(1, '[main] another improvedbroccoli is running; quitting\n');
+    logFile.write('[main] another improvedbroccoli is running; quitting');
   } catch {
-    console.log('[main] another fluffyfiesta is running; quitting'); // no usable standard output (a packaged start): best effort
+    console.log('[main] another improvedbroccoli is running; quitting'); // no usable standard output (a packaged start): best effort
   }
   exitAfterLog(0);
 } else {
@@ -135,9 +135,9 @@ function run(): void {
   // notification. Unverified: Electron's typings only say this "changes the Application User Model ID"; the values follow Electron's
   // notification guide as recalled (the executable's path for a development run, a reverse-domain app ID once packaged), and the
   // packaged value must match the installer's shortcut once an installer is chosen.
-  app.setAppUserModelId(app.isPackaged ? 'com.fluffyfiesta.app' : process.execPath);
+  app.setAppUserModelId(app.isPackaged ? 'com.improvedbroccoli.app' : process.execPath);
 
-  const synthetic = process.env.FLUFFYFIESTA_SYNTHETIC === '1';
+  const synthetic = process.env.IMPROVEDBROCCOLI_SYNTHETIC === '1';
   const dataDir = path.join(app.getPath('userData'), synthetic ? 'data-synthetic' : 'data');
   let mainWindow: BrowserWindow | undefined;
   /**
@@ -164,7 +164,7 @@ function run(): void {
   let orderGroupReports: OrderGroupReports | undefined;
   /** The start-up reset of the order groups (order-group-start-reset.ts; Kenning's decision 62): built with the group calls, so undefined until then. */
   let orderGroupStartReset: OrderGroupStartReset | undefined;
-  /** The re-arm's check that none of fluffyfiesta's orders rests (kill-switch-rest-check.ts; step 8b-ii): built with the kill switch, so undefined until then. */
+  /** The re-arm's check that none of improvedbroccoli's orders rests (kill-switch-rest-check.ts; step 8b-ii): built with the kill switch, so undefined until then. */
   let restCheck: RestCheck | undefined;
   /** The global hotkey (hotkey.ts) and the tray (tray.ts): built right after the kill switch. The tray is kept here so it is not garbage-collected. */
   let hotkey: KillSwitchHotkey | undefined;
@@ -202,9 +202,9 @@ function run(): void {
 
   const coreState = new CoreStateTracker((state) => {
     console.log(`[main] core ${state}`);
-    liveWindow()?.webContents.send('fluffyfiesta:core-state', state);
+    liveWindow()?.webContents.send('improvedbroccoli:core-state', state);
   });
-  ipcMain.handle('fluffyfiesta:core-state-get', (event) => (trusted(event) ? coreState.state : undefined));
+  ipcMain.handle('improvedbroccoli:core-state-get', (event) => (trusted(event) ? coreState.state : undefined));
 
   // ---- The kill switch's requests from the page (docs/stopping.md, "The kill switch and the latch") ----------
   // Registered once; each handler checks its sender, and answers "not accepted" until the kill switch is built.
@@ -318,7 +318,7 @@ function run(): void {
     if (coordinator.started || !core || !win || !pageLoaded) return;
     const { port1, port2 } = new MessageChannelMain();
     core.postMessage({ type: 'attach-data-port' }, [port2]);
-    win.webContents.postMessage('fluffyfiesta:data-port', null, [port1]);
+    win.webContents.postMessage('improvedbroccoli:data-port', null, [port1]);
   }
 
   const supervisor = new CoreSupervisor({
@@ -407,12 +407,12 @@ function run(): void {
         orderGroupStatus.set(msg.status); // a malformed status is ignored by the holder, which keeps the last one
         break;
       case 'order-groups-clean':
-        // Kenning's decision 62: the core's start-up check found nothing tripped while fluffyfiesta was closed; main resets the groups it holds, unless it is latched.
+        // Kenning's decision 62: the core's start-up check found nothing tripped while improvedbroccoli was closed; main resets the groups it holds, unless it is latched.
         if (orderGroupStartReset) orderGroupStartReset.onClean();
         else console.log('[main] order group: the start-up reset is skipped: it came before it could be handled');
         break;
       case 'clock-offset':
-        // Step 9c-i: the core's measure of fluffyfiesta's offset from Kalshi's clock, for main's own signatures. A figure that isn't one is ignored.
+        // Step 9c-i: the core's measure of improvedbroccoli's offset from Kalshi's clock, for main's own signatures. A figure that isn't one is ignored.
         if (typeof msg.offsetMs === 'number' && Number.isFinite(msg.offsetMs)) kalshiOffsetMs = msg.offsetMs;
         break;
       case 'rest-check-result':
@@ -559,21 +559,21 @@ function run(): void {
       ask: () => {
         const win = liveWindow();
         if (!win) throw new Error('no window');
-        win.webContents.send('fluffyfiesta:quit-pending');
+        win.webContents.send('improvedbroccoli:quit-pending');
       },
       onAnswer: (answered) => {
         const handler = (event: IpcMainEvent) => {
           if (trusted(event)) answered();
         };
-        ipcMain.on('fluffyfiesta:quit-flushed', handler);
-        return () => void ipcMain.removeListener('fluffyfiesta:quit-flushed', handler);
+        ipcMain.on('improvedbroccoli:quit-flushed', handler);
+        return () => void ipcMain.removeListener('improvedbroccoli:quit-flushed', handler);
       },
       capMs: FLUSH_CAP_MS,
     }).then(() => beginShutdown('user'));
     return true;
   }
 
-  ipcMain.on('fluffyfiesta:quit-request', (event) => {
+  ipcMain.on('improvedbroccoli:quit-request', (event) => {
     if (trusted(event)) requestUserQuit();
   });
 
@@ -621,7 +621,7 @@ function run(): void {
   }
 
   /**
-   * Guards every page fluffyfiesta opens (the main window now, pop-outs later), not just the first: it may navigate only to its own pages
+   * Guards every page improvedbroccoli opens (the main window now, pop-outs later), not just the first: it may navigate only to its own pages
    * (a sub-frame included), a redirect is held to the same rule, and a new window is never opened, except that an https link goes to
    * the system browser. Registered before any window exists.
    */
@@ -645,7 +645,7 @@ function run(): void {
     const win = new BrowserWindow({
       width: 1280,
       height: 800,
-      title: 'fluffyfiesta',
+      title: 'improvedbroccoli',
       backgroundColor: WINDOW_BACKGROUND,
       show: false, // shown below, maximized, so the page gets the whole screen at once
       webPreferences: {
@@ -666,7 +666,7 @@ function run(): void {
     win.show();
     win.on('focus', () => alerter.onFocus()); // the taskbar flashing of an alert ends when the window is focused
 
-    // Closing the main window quits fluffyfiesta; a session end, or a quit already under way, is never held up.
+    // Closing the main window quits improvedbroccoli; a session end, or a quit already under way, is never held up.
     win.on('close', (event) => {
       if (mainWindowClose({ sessionEnding, quitting: coordinator.started || flushing }) === 'allow') return;
       event.preventDefault();
@@ -855,7 +855,7 @@ function run(): void {
       mainRawRecorder = undefined;
       console.log('[main] the raw recorder could not be built; the order-group calls are not recorded');
     }
-    // The re-arm's check that none of fluffyfiesta's orders rests (step 8b-ii, KaDesk's decision 33): main asks the core, which reads Kalshi. A core that isn't ready
+    // The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33): main asks the core, which reads Kalshi. A core that isn't ready
     // answers nothing, so the check is then not made and the re-arm is refused (KaDesk's decision 32 point 3).
     const rests = createRestCheck({
       send: (m) => supervisor.send(m),
@@ -887,9 +887,9 @@ function run(): void {
         try {
           const { response } = await dialog.showMessageBox(win, {
             type: 'warning',
-            title: 'fluffyfiesta',
+            title: 'improvedbroccoli',
             message: `Re-arm trading in ${synthetic ? 'SIMULATED ' : ''}PRODUCTION?`,
-            detail: 'The kill switch has latched fluffyfiesta: no new order goes until you re-arm. Re-arm only after you have looked at the account and at every order that rests.',
+            detail: 'The kill switch has latched improvedbroccoli: no new order goes until you re-arm. Re-arm only after you have looked at the account and at every order that rests.',
             buttons: ['Cancel', 'Re-arm trading'],
             defaultId: 0,
             cancelId: 0,

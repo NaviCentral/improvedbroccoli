@@ -17,9 +17,9 @@
   padding: 4px;
   box-sizing: border-box;
   overflow: clip;
-  background: var(--fluffyfiesta-bg-gap);
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  background: var(--improvedbroccoli-bg-gap);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 2.2fr) minmax(0, 2.8fr) minmax(0, 2.6fr);
   grid-template-areas:
@@ -37,19 +37,19 @@
   gap: 2px 16px;
   min-width: 0;
   padding: 6px 10px;
-  background: var(--fluffyfiesta-bg);
+  background: var(--improvedbroccoli-bg);
   white-space: nowrap;
   overflow: hidden;
 }
 
 .title {
-  color: var(--fluffyfiesta-text-strong);
-  font-size: var(--fluffyfiesta-text-size);
+  color: var(--improvedbroccoli-text-strong);
+  font-size: var(--improvedbroccoli-text-size);
   font-weight: bold;
 }
 
 .fact {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 /* The favorite star (Kenning's decision 58): a compact icon button on the header's line, its height the text's so the header doesn't grow. */
@@ -59,29 +59,29 @@
   align-self: center;
   flex: none;
   box-sizing: border-box;
-  height: calc(var(--fluffyfiesta-text-size) * 1.2); /* the title's line height: the 16px icon fits and the header stays as tall */
+  height: calc(var(--improvedbroccoli-text-size) * 1.2); /* the title's line height: the 16px icon fits and the header stays as tall */
   min-width: 16px;
   margin: 0 0 0 -10px; /* closer to the title than the header's gap */
   padding: 0;
   border: 0;
   border-radius: 2px;
   background: transparent;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   cursor: pointer;
 }
 
 .star:hover {
-  color: var(--fluffyfiesta-text-strong);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .star:focus-visible {
-  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
   outline-offset: 2px;
 }
 
 .starred,
 .starred:hover {
-  color: var(--fluffyfiesta-warning);
+  color: var(--improvedbroccoli-warning);
 }
 
 /* A section: a small heading over a body. Never grows past its grid area (min-height and min-width 0). */
@@ -92,16 +92,16 @@
   min-height: 0;
   overflow: hidden;
   box-sizing: border-box;
-  background: var(--fluffyfiesta-bg);
+  background: var(--improvedbroccoli-bg);
 }
 
 .heading {
   flex: none;
   margin: 0;
   padding: 4px 32px 4px 8px; /* the right end is the zoom button's (section-zoom.tsx) */
-  border-bottom: 1px solid var(--fluffyfiesta-border);
-  color: var(--fluffyfiesta-text-heading);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+  color: var(--improvedbroccoli-text-heading);
+  font-size: var(--improvedbroccoli-text-size-heading);
   font-weight: normal;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -117,9 +117,9 @@
   gap: 10px;
   min-width: 0;
   padding: 4px 32px 4px 8px; /* as `.heading`: the right end is the zoom button's */
-  border-bottom: 1px solid var(--fluffyfiesta-border);
-  color: var(--fluffyfiesta-text-heading);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+  color: var(--improvedbroccoli-text-heading);
+  font-size: var(--improvedbroccoli-text-size-heading);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -214,7 +214,7 @@
 
 .note {
   padding: 8px 10px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .singleName {
@@ -223,5 +223,5 @@
 
 .singleStatus {
   margin-left: 8px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }

@@ -1,4 +1,4 @@
-import type { PayoffPresets, PayoffPresetSpec } from '@fluffyfiesta/protocol';
+import type { PayoffPresets, PayoffPresetSpec } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { CARD_OUTLOOK, cardUpdating, moveTarget, presetSpecs, targetWords, type CardMove } from './payoff-cards';
 import { DEFAULT_CARDS, type CardSettings } from './payoff-drafts';

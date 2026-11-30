@@ -1,6 +1,6 @@
 /**
  * The minimal ticket's panel (KaDesk's decision 47, docs/order-entry.md "What the ticket and its summary show"): the form, the summary the core
- * worked out, Send, the market's position and fluffyfiesta's orders in it with Cancel, the put-back offer, and Close.
+ * worked out, Send, the market's position and improvedbroccoli's orders in it with Cancel, the put-back offer, and Close.
  *
  * The window shows only what the core computed: every figure and every result text comes from `ticket-model`. The panel keeps no money
  * arithmetic of its own. A take and a Close are one action each (decision 15, cut 1): one press of Close calls the client's `close`, and one
@@ -22,7 +22,7 @@
  * polls each ticket subscription every 5 s and can't know a tab is hidden). The typed form stays, and the panel asks again when shown.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import type { AccountOrder, LiveBook, TicketAmendResult, TicketCancelResult, TicketIntent, TicketPlaceResult, TicketPreview, TicketState, TicketTakeResult } from '@fluffyfiesta/protocol';
+import type { AccountOrder, LiveBook, TicketAmendResult, TicketCancelResult, TicketIntent, TicketPlaceResult, TicketPreview, TicketState, TicketTakeResult } from '@improvedbroccoli/protocol';
 import type { Timers } from '../data-port';
 import { bookView } from '../book-state';
 import { realLevels } from '../order-book-model';
@@ -589,7 +589,7 @@ export class TicketController {
   }
 
   /**
-   * Cancels one of fluffyfiesta's orders: the ticket's Cancel and the chart's cross, armed or not. One cancel per order key at a time: a second while one is
+   * Cancels one of improvedbroccoli's orders: the ticket's Cancel and the chart's cross, armed or not. One cancel per order key at a time: a second while one is
    * in flight sends nothing (false). The market's cancel note says what the last one came to.
    */
   cancel(ticker: string, orderKey: string): boolean {
@@ -605,7 +605,7 @@ export class TicketController {
   }
 
   /**
-   * Moves one of fluffyfiesta's resting orders by Kalshi's amend (decisions 29 point 1 and 30): `price` the order's new YES price, `count` what should rest.
+   * Moves one of improvedbroccoli's resting orders by Kalshi's amend (decisions 29 point 1 and 30): `price` the order's new YES price, `count` what should rest.
    * One move per order key at a time, and none while that order's cancel is in flight: a second sends nothing (false). The market's move note says what
    * the last one came to; the core holds an order whose move is of unknown outcome from moving again.
    */
@@ -710,7 +710,7 @@ export class TicketController {
 // ---- The view ---------------------------------------------------------------------------------------------------------
 
 const small: CSSProperties = { fontSize: 12, opacity: 0.7 };
-const heading: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--fluffyfiesta-text-heading)' };
+const heading: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--improvedbroccoli-text-heading)' };
 const buttonStyle: CSSProperties = { padding: '4px 12px', fontSize: 14 };
 const chip = (pressed: boolean, side?: 'yes' | 'no'): CSSProperties => ({
   font: 'inherit',
@@ -722,9 +722,9 @@ const chip = (pressed: boolean, side?: 'yes' | 'no'): CSSProperties => ({
   // A side in its colour, in a lighter tint when pressed so it keeps 4.5:1 on the slate (review, 2026-11-25).
   color:
     side === 'yes'
-      ? `var(--fluffyfiesta-yes-text${pressed ? '-pressed' : ''})`
+      ? `var(--improvedbroccoli-yes-text${pressed ? '-pressed' : ''})`
       : side === 'no'
-        ? `var(--fluffyfiesta-no-text${pressed ? '-pressed' : ''})`
+        ? `var(--improvedbroccoli-no-text${pressed ? '-pressed' : ''})`
         : pressed
           ? '#ffffff'
           : '#b0b0b0',
@@ -772,7 +772,7 @@ function OrderText({ text }: { text: string }) {
 
 function Note({ text }: { text: string }): ReactNode {
   return text ? (
-    <div role="status" aria-live="polite" style={{ fontSize: 14, color: 'var(--fluffyfiesta-warning)' }}>
+    <div role="status" aria-live="polite" style={{ fontSize: 14, color: 'var(--improvedbroccoli-warning)' }}>
       {text}
     </div>
   ) : null;
@@ -869,7 +869,7 @@ export function TicketView(p: TicketViewProps) {
           </div>
         ))}
         {summary.warnings.map((w, i) => (
-          <div key={`w${i}`} role="alert" style={{ color: 'var(--fluffyfiesta-warning)' }}>
+          <div key={`w${i}`} role="alert" style={{ color: 'var(--improvedbroccoli-warning)' }}>
             {w}
           </div>
         ))}
@@ -898,7 +898,7 @@ export function TicketView(p: TicketViewProps) {
         </div>
       ) : (
         p.take.warnings.map((w, i) => (
-          <div key={`t${i}`} data-testid="take-warning" style={{ ...small, color: 'var(--fluffyfiesta-warning)', opacity: 1 }}>
+          <div key={`t${i}`} data-testid="take-warning" style={{ ...small, color: 'var(--improvedbroccoli-warning)', opacity: 1 }}>
             {w}
           </div>
         ))
@@ -911,7 +911,7 @@ export function TicketView(p: TicketViewProps) {
       <div role="group" aria-label="Market position and orders" data-testid="ticket-state" style={{ display: 'grid', gap: 4, opacity: greyed ? 0.45 : 1 }}>
         <div style={heading}>This market</div>
         {greyed ? (
-          <div role="status" style={{ fontSize: 14, color: 'var(--fluffyfiesta-warning)', opacity: 1 }}>
+          <div role="status" style={{ fontSize: 14, color: 'var(--improvedbroccoli-warning)', opacity: 1 }}>
             the market&apos;s state is not available
           </div>
         ) : null}
@@ -919,7 +919,7 @@ export function TicketView(p: TicketViewProps) {
         {!market.ordersKnown ? (
           <div style={small}>Orders: not known yet</div>
         ) : market.orders.length > 0 ? (
-          <ul aria-label="fluffyfiesta's orders in this market" style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 2 }}>
+          <ul aria-label="improvedbroccoli's orders in this market" style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 2 }}>
             {market.orders.map((o) => (
               <li key={o.key} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
                 <span>
@@ -932,7 +932,7 @@ export function TicketView(p: TicketViewProps) {
             ))}
           </ul>
         ) : (
-          <div style={small}>None of fluffyfiesta's orders rest in this market.</div>
+          <div style={small}>None of improvedbroccoli's orders rest in this market.</div>
         )}
         {market.elsewhere.length > 0 || market.elsewhereMore ? (
           <>
@@ -1090,7 +1090,7 @@ export function previewIntent(active: boolean, check: IntentCheck): TicketIntent
 }
 
 /**
- * The market as the ticket shows it: the state's view with fluffyfiesta's own orders where they rest (`ordersAsResting`: a moved order at the
+ * The market as the ticket shows it: the state's view with improvedbroccoli's own orders where they rest (`ordersAsResting`: a moved order at the
  * account view's price and count, its key unchanged, so Cancel still cancels that order). No state yet is the view of no state.
  */
 export function marketView(state: TicketState | undefined, accountOrders: readonly AccountOrder[] | null | undefined): StateView {

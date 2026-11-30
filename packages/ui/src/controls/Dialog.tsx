@@ -1,10 +1,10 @@
 /**
- * fluffyfiesta's dialogs: Ark UI's, styled as TradingView's: a dark box in the middle of the window, its title, the content, and the
+ * improvedbroccoli's dialogs: Ark UI's, styled as TradingView's: a dark box in the middle of the window, its title, the content, and the
  * buttons at the bottom right. A dialog opens in the window it was asked for from and keeps the focus inside while it is open. The prompt and the other dialogs close on Escape, their Cancel or Close button, or
  * a click outside them. A confirm closes only on Escape or one of its two buttons: it is an `alertdialog`, a question that wants an
  * answer, and Zag.js (under Ark UI) doesn't close one on a click outside. The focus goes back where it was.
  *
- * One dialog at a time, across all of fluffyfiesta's windows. Zag.js keeps its layer stack and its focus traps in module-level lists that
+ * One dialog at a time, across all of improvedbroccoli's windows. Zag.js keeps its layer stack and its focus traps in module-level lists that
  * assume one document, and every window's dialogs run in the main window's page. A modal dialog makes its window ignore clicks, closing
  * it gives them back only if no other modal dialog is open in any window, and Escape and a click outside reach only the dialog opened
  * last: two dialogs open in two windows would leave one window ignoring every click until a restart. So a dialog asked for while another
@@ -16,7 +16,7 @@
  * dialog and `${testId}-box` its box; the prompt's box and buttons keep their old test ids.
  */
 import { Dialog as Ark, Portal, useEnvironmentContext } from '@ark-ui/react';
-import type { FluffyfiestaBridge } from '@fluffyfiesta/protocol';
+import type { ImprovedbroccoliBridge } from '@improvedbroccoli/protocol';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import s from './Dialog.module.css';
@@ -63,7 +63,7 @@ export function DialogShell(props: DialogShellProps) {
     const holder = dialogGate.claim(id, win);
     if (holder) {
       // Main brings the open dialog's window to the front: the page can't, as Electron ignores `window.focus()` on another window.
-      (window as unknown as { fluffyfiesta?: FluffyfiestaBridge }).fluffyfiesta?.windows?.raise(holder === window ? '' : holder.name);
+      (window as unknown as { improvedbroccoli?: ImprovedbroccoliBridge }).improvedbroccoli?.windows?.raise(holder === window ? '' : holder.name);
       cancel.current();
       return;
     }

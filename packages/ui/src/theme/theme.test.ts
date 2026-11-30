@@ -51,16 +51,16 @@ describe('startTheme', () => {
     theme.subscribeTheme(heard);
 
     theme.startTheme(source as never);
-    expect(main.document.documentElement.dataset.fluffyfiestaUpdown).toBe('green-red');
+    expect(main.document.documentElement.dataset.improvedbroccoliUpdown).toBe('green-red');
     expect(source.ensureLoaded).toHaveBeenCalledTimes(1);
     expect(heard).not.toHaveBeenCalled(); // the setting is the default: nothing changed
 
     theme.themeWindow(second as never);
-    expect(second.document.documentElement.dataset.fluffyfiestaUpdown).toBe('green-red');
+    expect(second.document.documentElement.dataset.improvedbroccoliUpdown).toBe('green-red');
 
     source.change('blue-orange');
-    expect(main.document.documentElement.dataset.fluffyfiestaUpdown).toBe('blue-orange');
-    expect(second.document.documentElement.dataset.fluffyfiestaUpdown).toBe('blue-orange');
+    expect(main.document.documentElement.dataset.improvedbroccoliUpdown).toBe('blue-orange');
+    expect(second.document.documentElement.dataset.improvedbroccoliUpdown).toBe('blue-orange');
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
@@ -72,7 +72,7 @@ describe('startTheme', () => {
     const heard = vi.fn();
     theme.subscribeTheme(heard);
     theme.startTheme(fakeSource('blue-orange') as never);
-    expect(main.document.documentElement.dataset.fluffyfiestaUpdown).toBe('blue-orange');
+    expect(main.document.documentElement.dataset.improvedbroccoliUpdown).toBe('blue-orange');
     expect(heard).toHaveBeenCalledTimes(1);
   });
 });

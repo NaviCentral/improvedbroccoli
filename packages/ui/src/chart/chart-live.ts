@@ -6,7 +6,7 @@
  * new port by itself. `useLiveBars` holds it for a component and ends it when the market, the interval or `enabled` changes (a hidden
  * tab says false and so asks the core for no bars).
  */
-import type { Bar, ChartInterval } from '@fluffyfiesta/protocol';
+import type { Bar, ChartInterval } from '@improvedbroccoli/protocol';
 import { useEffect, useRef } from 'react';
 import type { LiveClient, LiveEvent, LiveSpec } from '../request-client';
 

@@ -17,7 +17,7 @@
  * numbers sets every point again. The attribution logo is off, as in the event chart (the window's style policy refuses its <style>; the
  * credit is in docs/import.md).
  */
-import type { ChartInterval, PerpBar } from '@fluffyfiesta/protocol';
+import type { ChartInterval, PerpBar } from '@improvedbroccoli/protocol';
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../controls';

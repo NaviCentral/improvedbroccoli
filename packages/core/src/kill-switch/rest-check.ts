@@ -5,23 +5,23 @@
  * - **What rests** is what Kalshi lists as resting now: `GET /portfolio/orders?status=resting`, every subaccount (left out, Kalshi lists them all),
  *   every page, read fresh at each check. Kalshi's docs say a resting order is always in that list (verified on docs.kalshi.com, 2026-11-18). Whether
  *   leaving out `exchange_index` covers every shard isn't stated (unverified, 2026-11-18). An order the list carries with another status doesn't rest.
- * - **fluffyfiesta's own** (KaDesk's decision 30 point 4): a listed order that carries one of the order groups main holds (the request's), or that is one of the
- *   store's open orders placed by fluffyfiesta (source `fluffyfiesta`), matched by its client order ID (the store's key) or its Kalshi order ID. Every order of
- *   fluffyfiesta's that can rest carries its group (an immediate close is immediate-or-cancel and never rests), so the group alone finds them; the store's
+ * - **improvedbroccoli's own** (KaDesk's decision 30 point 4): a listed order that carries one of the order groups main holds (the request's), or that is one of the
+ *   store's open orders placed by improvedbroccoli (source `improvedbroccoli`), matched by its client order ID (the store's key) or its Kalshi order ID. Every order of
+ *   improvedbroccoli's that can rest carries its group (an immediate close is immediate-or-cancel and never rests), so the group alone finds them; the store's
  *   orders are the second way. Orders placed elsewhere never count, and an order the store holds as open but Kalshi doesn't list as resting doesn't
  *   hold the re-arm back, an order whose outcome is unknown included (KaDesk's decision 33 point 1).
  * - **The check can't be made** (KaDesk's decision 32 point 3), and the answer is `unchecked`, when: the store isn't ready or its open orders can't be read;
- *   a page fails, holds an order that can't be read (it could be fluffyfiesta's), repeats a cursor, or the pages pass `maxPages`; the request's groups
+ *   a page fails, holds an order that can't be read (it could be improvedbroccoli's), repeats a cursor, or the pages pass `maxPages`; the request's groups
  *   aren't a list of group IDs; the order client or the store isn't there; or the check takes longer than `deadlineMs` (20 s; main waits 30 s).
- * - **A simulated run** answers `none` (KaDesk's decision 33 point 3): its order client sends nothing, so no order of fluffyfiesta's can rest there.
- * - **The first page that shows one of fluffyfiesta's orders resting ends the check** as `rests` (the count is of the pages read so far), so a later page
+ * - **A simulated run** answers `none` (KaDesk's decision 33 point 3): its order client sends nothing, so no order of improvedbroccoli's can rest there.
+ * - **The first page that shows one of improvedbroccoli's orders resting ends the check** as `rests` (the count is of the pages read so far), so a later page
  *   that fails can't turn a known `rests` into `unchecked`.
  *
  * The store is read before Kalshi's list, so an order the store held as open when the check began is matched against the list read after it.
- * An order placed outside fluffyfiesta (another app, another group) is outside it: the store never holds it and its group isn't main's. A read the deadline has given up on goes on inside the order client (its retries; it takes no signal), and
+ * An order placed outside improvedbroccoli (another app, another group) is outside it: the store never holds it and its group isn't main's. A read the deadline has given up on goes on inside the order client (its retries; it takes no signal), and
  * its answer is dropped: it only reads, and the order client bounds it. Lines are fixed phrases; the only number is a count. Never throws.
  */
-import type { RestCheckOutcome } from '@fluffyfiesta/protocol';
+import type { RestCheckOutcome } from '@improvedbroccoli/protocol';
 import type { KalshiOrder, OrderClient, OrdersRead } from '../kalshi/orders';
 import type { CommittedOrder } from '../ledger/types';
 
@@ -58,8 +58,8 @@ const GROUP_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const MAX_GROUPS = 100;
 
 const PREFIX = 're-arm check: ';
-const NONE = `${PREFIX}none of fluffyfiesta's orders rests on Kalshi`;
-const SIMULATED = `${PREFIX}a simulated run sends no order, so none of fluffyfiesta's orders rests`;
+const NONE = `${PREFIX}none of improvedbroccoli's orders rests on Kalshi`;
+const SIMULATED = `${PREFIX}a simulated run sends no order, so none of improvedbroccoli's orders rests`;
 const unchecked = (why: string): string => `${PREFIX}could not be made (${why})`;
 
 /** The groups of a request: a list of group IDs, else undefined (fail closed). */
@@ -137,7 +137,7 @@ async function run(o: RestCheckOptions, log: (line: string) => void, late: () =>
     if (orders === undefined) return fail('the order client is not available');
     if (ledger === undefined || ledger.isReady() !== true) return fail('the store is not ready');
 
-    // The store first: its open orders of fluffyfiesta's, by key and by Kalshi order ID.
+    // The store first: its open orders of improvedbroccoli's, by key and by Kalshi order ID.
     let open: CommittedOrder[];
     try {
       open = await ledger.openOrders();
@@ -148,20 +148,20 @@ async function run(o: RestCheckOptions, log: (line: string) => void, late: () =>
     const keys = new Set<string>();
     const ids = new Set<string>();
     for (const held of open) {
-      if (held.source !== 'fluffyfiesta') continue;
+      if (held.source !== 'improvedbroccoli') continue;
       keys.add(held.orderKey);
       if (held.orderId !== undefined) ids.add(held.orderId);
     }
 
     // Then Kalshi's resting orders, every page.
-    const isFluffyfiestas = (order: KalshiOrder): boolean =>
+    const isImprovedbroccolis = (order: KalshiOrder): boolean =>
       (order.orderGroupId !== undefined && groups.has(order.orderGroupId)) || keys.has(order.clientOrderId) || ids.has(order.orderId);
     const resting = new Set<string>();
     const seen = new Set<string>();
     let cursor: string | undefined;
     const maxPages = o.maxPages ?? REST_CHECK_MAX_PAGES;
     for (let page = 0; ; page++) {
-      if (page >= maxPages) return fail('Kalshi lists more resting orders than fluffyfiesta reads');
+      if (page >= maxPages) return fail('Kalshi lists more resting orders than improvedbroccoli reads');
       let read: OrdersRead;
       try {
         read = await orders.getOrders({ status: 'resting', cursor, limit: REST_CHECK_PAGE_LIMIT });
@@ -171,7 +171,7 @@ async function run(o: RestCheckOptions, log: (line: string) => void, late: () =>
       if (late()) return 'unchecked';
       if (read.kind !== 'ok') return fail("Kalshi's resting orders could not be read");
       if (read.skipped > 0) return fail('an order Kalshi lists could not be read');
-      for (const order of read.orders) if (order.status === 'resting' && isFluffyfiestas(order)) resting.add(order.orderId);
+      for (const order of read.orders) if (order.status === 'resting' && isImprovedbroccolis(order)) resting.add(order.orderId);
       if (resting.size > 0) break; // one is enough to refuse: a later page can't change that
       if (read.cursor === '') break;
       if (seen.has(read.cursor)) return fail("Kalshi's list repeated a page");
@@ -180,7 +180,7 @@ async function run(o: RestCheckOptions, log: (line: string) => void, late: () =>
     }
     if (late()) return 'unchecked';
     if (resting.size > 0) {
-      log(`${PREFIX}${resting.size} of fluffyfiesta's orders rest on Kalshi`);
+      log(`${PREFIX}${resting.size} of improvedbroccoli's orders rest on Kalshi`);
       return 'rests';
     }
     log(NONE);

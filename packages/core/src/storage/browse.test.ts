@@ -6,7 +6,7 @@ import { event, market, series } from '../kalshi/fixtures';
 import { browseStatement, MAX_BROWSE_LIMIT, type BrowseQuery } from './catalog-store';
 import { MarketDataStore } from './store';
 
-const tmp = useTempDir('fluffyfiesta-browse-');
+const tmp = useTempDir('improvedbroccoli-browse-');
 let store: MarketDataStore;
 beforeEach(async () => {
   store = await MarketDataStore.open(tmp.dir, 'production');

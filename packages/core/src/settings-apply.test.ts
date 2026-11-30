@@ -1,5 +1,5 @@
 /** How the saved settings reach the recorder: what it is given, and that it is asked for until the file can be read. */
-import { DEFAULT_SETTINGS, type AppSettings } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type AppSettings } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readUntilRead, recorderSettings, retryDelayMs, ValueSettingsHolder, valueSettings } from './settings-apply';
 import type { SettingsSnapshot } from './settings-store';

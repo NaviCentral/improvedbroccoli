@@ -5,7 +5,7 @@
  * kept nowhere; only the latest check's answer is shown, and it clears when the year shown changes.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { RecordsCheck as Check, RecordsCheckTotals, RecordsFileApi } from '@fluffyfiesta/protocol';
+import type { RecordsCheck as Check, RecordsCheckTotals, RecordsFileApi } from '@improvedbroccoli/protocol';
 import { readBridge } from '../bridge';
 import { liveClient } from '../channel';
 import { Button } from '../controls';
@@ -22,13 +22,13 @@ const count = (n: number): string => n.toLocaleString('en-US');
 
 /** The bridge's file-opening call, or null when this page has none. */
 function recordsFileApi(): RecordsFileApi | null {
-  const api = readBridge(window as unknown as { fluffyfiesta?: unknown })?.recordsFile as Partial<RecordsFileApi> | undefined;
+  const api = readBridge(window as unknown as { improvedbroccoli?: unknown })?.recordsFile as Partial<RecordsFileApi> | undefined;
   return api && typeof api.open === 'function' ? (api as RecordsFileApi) : null;
 }
 
 const COLUMNS = [
   ['kalshi', 'Kalshi'],
-  ['fluffyfiesta', 'fluffyfiesta'],
+  ['improvedbroccoli', 'improvedbroccoli'],
 ] as const;
 const TOTAL_ROWS = [
   ['withFees', 'With fees'],

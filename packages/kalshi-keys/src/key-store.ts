@@ -11,7 +11,7 @@
  * - Keys, their IDs and the metadata are written together, as one transaction (`KeyFiles.writeAll`): either every file is
  *   replaced or the old ones are put back. If even the putting-back fails, the error says so (`inconsistent`), so the
  *   caller does not go on to delete keys on Kalshi that the files may now refer to.
- * - The key IDs are kept in their own encrypted file (`ids.enc`), so that learning which keys fluffyfiesta made last time (to
+ * - The key IDs are kept in their own encrypted file (`ids.enc`), so that learning which keys improvedbroccoli made last time (to
  *   offer their deletion) never needs a private key decrypted.
  */
 import { isSubaccount, type KeyMeta, type KeysMetadata, type KeyKind, type StoredKey } from './types';

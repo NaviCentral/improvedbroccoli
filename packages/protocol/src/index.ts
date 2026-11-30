@@ -1,5 +1,5 @@
 /**
- * Message types for fluffyfiesta's two channels.
+ * Message types for improvedbroccoli's two channels.
  *
  * - Control channel: main <-> core, over the utility process's parentPort.
  * - Data channel:    UI   <-> core, over a MessageChannelMain port pair.
@@ -148,32 +148,32 @@ export interface KeyStatus {
 }
 
 /**
- * The result of a key change. On success, `oldKeysLeft` is the number of old fluffyfiesta keys still on Kalshi after a replace
+ * The result of a key change. On success, `oldKeysLeft` is the number of old improvedbroccoli keys still on Kalshi after a replace
  * (declined, or a deletion failed): the owner deletes them on Kalshi's site.
  */
 export type KeysOutcome = { ok: true; status: KeyStatus; oldKeysLeft?: number } | { ok: false; message: string };
 
-/** Exposed to the page as `window.fluffyfiesta.quit`: main asks the page to save what it keeps before a quit. */
+/** Exposed to the page as `window.improvedbroccoli.quit`: main asks the page to save what it keeps before a quit. */
 export interface QuitApi {
   /** Main is about to stop the core after a quit the owner started: save now, then call `flushed`. */
   onPending(listener: () => void): () => void;
   /** The page's state is saved (or could not be); main may go on. */
   flushed(): void;
-  /** Asks main to quit fluffyfiesta, as closing the main window does (the fluffyfiesta menu's "Quit fluffyfiesta"). Main believes only the main window's page. */
+  /** Asks main to quit improvedbroccoli, as closing the main window does (the improvedbroccoli menu's "Quit improvedbroccoli"). Main believes only the main window's page. */
   request(): void;
 }
 
-/** Exposed to the page as `window.fluffyfiesta.menu`: what main asks of the main window's page. fluffyfiesta has no application menu; main reads the
+/** Exposed to the page as `window.improvedbroccoli.menu`: what main asks of the main window's page. improvedbroccoli has no application menu; main reads the
  * shortcut itself, in every window (apps/desktop/src/app-menu.ts). */
 export interface MenuApi {
-  /** The owner pressed Ctrl+Shift+N, in any of fluffyfiesta's windows: open a pop-out. Returns the way to stop listening. */
+  /** The owner pressed Ctrl+Shift+N, in any of improvedbroccoli's windows: open a pop-out. Returns the way to stop listening. */
   onNewPopout(listener: () => void): () => void;
 }
 
-/** Exposed to the page as `window.fluffyfiesta.windows`: what the page asks main to do with fluffyfiesta's own windows. */
+/** Exposed to the page as `window.improvedbroccoli.windows`: what the page asks main to do with improvedbroccoli's own windows. */
 export interface WindowsApi {
   /**
-   * Brings one of fluffyfiesta's windows to the front: the main window for `''`, or else the pop-out with that window name (its
+   * Brings one of improvedbroccoli's windows to the front: the main window for `''`, or else the pop-out with that window name (its
    * page's `window.name`). The page can't do this itself: Electron ignores `window.focus()` on another window. Used
    * when a dialog is asked for while another is open in another window (one dialog at a time). Main believes only the main
    * window's page, and ignores a name it doesn't know.
@@ -182,23 +182,23 @@ export interface WindowsApi {
 }
 
 /**
- * Exposed to the page as `window.fluffyfiesta.start`: how this run of fluffyfiesta was started, as main was told. Main hands it to the preload as a
+ * Exposed to the page as `window.improvedbroccoli.start`: how this run of improvedbroccoli was started, as main was told. Main hands it to the preload as a
  * command-line switch of the window (`START_SWITCH_FIRST_START_CHART` in apps/desktop/src/start-switch.ts, kept out of this package so the preload bundles none of its code), read once when the page loads.
  */
 export interface StartApi {
   /**
    * The preset a first start opens in place of "Event": "chart" when the packaged checks set
-   * `FLUFFYFIESTA_FIRST_START_PRESET=chart` in synthetic mode (`FLUFFYFIESTA_SYNTHETIC=1`), so they keep their one-chart start; null otherwise.
+   * `IMPROVEDBROCCOLI_FIRST_START_PRESET=chart` in synthetic mode (`IMPROVEDBROCCOLI_SYNTHETIC=1`), so they keep their one-chart start; null otherwise.
    */
   firstStartPreset: 'chart' | null;
   /**
-   * True when the packaged controls check set `FLUFFYFIESTA_SYNTHETIC_MENU_CHECK=1` in synthetic mode (`FLUFFYFIESTA_SYNTHETIC=1`): the page once showed extra link-dot
+   * True when the packaged controls check set `IMPROVEDBROCCOLI_SYNTHETIC_MENU_CHECK=1` in synthetic mode (`IMPROVEDBROCCOLI_SYNTHETIC=1`): the page once showed extra link-dot
    * menu entries. Nothing in the page reads it since Kenning's decision 41 (the docking library and its link dots are gone); main's flag is kept. False otherwise.
    */
   menuCheck: boolean;
 }
 
-/** The Kalshi environment a run of fluffyfiesta works in (KaDesk's decision 16): production only (Kenning's decision 24). */
+/** The Kalshi environment a run of improvedbroccoli works in (KaDesk's decision 16): production only (Kenning's decision 24). */
 export type Environment = 'production';
 
 /**
@@ -208,7 +208,7 @@ export type Environment = 'production';
  */
 export type CoreState = 'starting' | 'ready' | 'restarting' | 'gave-up' | 'stopping';
 
-/** Exposed to the page as `window.fluffyfiesta.core`: which environment this run is in, and the core's state. */
+/** Exposed to the page as `window.improvedbroccoli.core`: which environment this run is in, and the core's state. */
 export interface CoreApi {
   /** Fixed for the window's life: main hands it to the preload when the window is made. */
   environment: Environment;
@@ -220,8 +220,8 @@ export interface CoreApi {
   onState(listener: (state: CoreState) => void): () => void;
 }
 
-/** Everything the preload exposes as `window.fluffyfiesta`. */
-export interface FluffyfiestaBridge {
+/** Everything the preload exposes as `window.improvedbroccoli`. */
+export interface ImprovedbroccoliBridge {
   core: CoreApi;
   /** Not exposed until the desktop app's key setup is built. */
   keys?: KeysApi;
@@ -316,16 +316,16 @@ export interface RecordsYear {
 
 /** A lot the check against Kalshi's file lists (the records phase's step 4): one that needs a look. Counts and money are exact decimal text. */
 export interface RecordsCheckLot {
-  /** `different`: matched, but a figure or a time differs by more than the tolerance; `only-kalshi` / `only-fluffyfiesta`: no match on the other side. */
-  status: 'different' | 'only-kalshi' | 'only-fluffyfiesta';
+  /** `different`: matched, but a figure or a time differs by more than the tolerance; `only-kalshi` / `only-improvedbroccoli`: no match on the other side. */
+  status: 'different' | 'only-kalshi' | 'only-improvedbroccoli';
   market: string;
   side: 'yes' | 'no';
   /** Contracts ("3", "2.5"). */
   count: string;
-  /** When the lot was opened and closed, US Eastern, "yyyy-mm-dd hh:mm:ss" (Kalshi's times for a lot only Kalshi has, else fluffyfiesta's). */
+  /** When the lot was opened and closed, US Eastern, "yyyy-mm-dd hh:mm:ss" (Kalshi's times for a lot only Kalshi has, else improvedbroccoli's). */
   opened: string;
   closed: string;
-  /** What differs, in the owner's words ("close fee: Kalshi 0.0012, fluffyfiesta 0.0011; closed: Kalshi 2026-03-10 11:00:05, fluffyfiesta 2026-03-10 11:00:00"); '' for a lot only one side has. */
+  /** What differs, in the owner's words ("close fee: Kalshi 0.0012, improvedbroccoli 0.0011; closed: Kalshi 2026-03-10 11:00:05, improvedbroccoli 2026-03-10 11:00:00"); '' for a lot only one side has. */
   what: string;
 }
 
@@ -338,7 +338,7 @@ export interface RecordsCheckTotals {
 
 /**
  * The check of a tax year's lots against Kalshi's yearly transactions CSV (Kenning's decision 65; docs/ledger.md, "As built (the check against Kalshi's file, the records phase's step 4)"). Each of
- * Kalshi's rows (one closed lot each) is matched to one of fluffyfiesta's lots by market, side, count and times; a matched pair whose fees, P&L or
+ * Kalshi's rows (one closed lot each) is matched to one of improvedbroccoli's lots by market, side, count and times; a matched pair whose fees, P&L or
  * prices differ by more than $0.00001, or whose times differ, is `different`. Money is exact dollar text (at least two decimals, further
  * trailing zeros trimmed). Account data: shown in the page only, never logged.
  */
@@ -349,20 +349,20 @@ export interface RecordsCheck {
   otherYears: number;
   /**
    * The last day the file covers, yyyy-mm-dd: the end of the month of its latest close in the year (Kalshi updates its statement on the
-   * first morning of each month); null with no row in the year. fluffyfiesta's lots of the year closed after it are counted in `afterFile`, not compared.
+   * first morning of each month); null with no row in the year. improvedbroccoli's lots of the year closed after it are counted in `afterFile`, not compared.
    */
   through: string | null;
   afterFile: number;
   matched: number;
   different: number;
   onlyKalshi: number;
-  onlyFluffyfiesta: number;
+  onlyImprovedbroccoli: number;
   /**
-   * The year's totals by Kalshi's rows and by fluffyfiesta's lots (those to `through`), and whether each pair is within $0.01 (Kenning's decision 65);
-   * never agreeing when the file has no row in the year while fluffyfiesta has lots in it.
+   * The year's totals by Kalshi's rows and by improvedbroccoli's lots (those to `through`), and whether each pair is within $0.01 (Kenning's decision 65);
+   * never agreeing when the file has no row in the year while improvedbroccoli has lots in it.
    */
   kalshi: RecordsCheckTotals;
-  fluffyfiesta: RecordsCheckTotals;
+  improvedbroccoli: RecordsCheckTotals;
   totalsAgree: boolean;
   /**
    * The year's applied credits to `through` (US Eastern), and Kalshi's rows' total with fees plus them: what Kalshi's Tax Info page should
@@ -375,7 +375,7 @@ export interface RecordsCheck {
   subtraders: { id: string; rows: number; subaccounts: number[] }[];
   /** Rows that couldn't be read, or of a type other than `trade` (not compared), each "Line 14: why.": `count` in all, `lines` the first 200. */
   unreadable: { count: number; lines: string[] };
-  /** The lots that need a look: `count` in all, `lines` the first 500 (different, then only Kalshi's, then only fluffyfiesta's; each by close time). */
+  /** The lots that need a look: `count` in all, `lines` the first 500 (different, then only Kalshi's, then only improvedbroccoli's; each by close time). */
   lots: { count: number; lines: RecordsCheckLot[] };
 }
 
@@ -470,7 +470,7 @@ export type LedgerExportOutcome =
   | { kind: 'exists'; files: string[] }
   | { kind: 'refused'; reason: string };
 
-/** Exposed to the main window's page as `window.fluffyfiesta.ledgerExport` (Kenning's decision 66). Main answers only the main window's page. */
+/** Exposed to the main window's page as `window.improvedbroccoli.ledgerExport` (Kenning's decision 66). Main answers only the main window's page. */
 export interface LedgerExportApi {
   /** The folder to start in: the last one exported to, else the owner's Documents folder; null when main refused. */
   defaults(): Promise<{ folder: string } | null>;
@@ -487,7 +487,7 @@ export type RecordsFileOutcome = { name: string; text: string } | { refused: str
 /** The largest file the check opens, in bytes (Kalshi's yearly file is far smaller). */
 export const MAX_RECORDS_FILE_BYTES = 20_000_000;
 
-/** Exposed as `window.fluffyfiesta.recordsFile` (the records phase's step 4). Main answers only the main window's page. */
+/** Exposed as `window.improvedbroccoli.recordsFile` (the records phase's step 4). Main answers only the main window's page. */
 export interface RecordsFileApi {
   /** Windows' Open dialog for a .csv file, read as UTF-8 text (`MAX_RECORDS_FILE_BYTES` at most); null when cancelled. Nothing from the file is logged. */
   open(): Promise<RecordsFileOutcome | null>;
@@ -498,14 +498,14 @@ export const CAPS_LIFT_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The caps' lift as main holds it (KaDesk's decision 59 points 5 to 7): in memory only, never saved, so every run starts with the caps on. It ends by itself
- * at `liftedUntil`, at the kill switch's latch, at the owner's click on the CAPS LIFTED chip and when fluffyfiesta quits.
+ * at `liftedUntil`, at the kill switch's latch, at the owner's click on the CAPS LIFTED chip and when improvedbroccoli quits.
  */
 export interface CapsLiftState {
   /** Unix ms the lift ends at; null: the caps hold. */
   liftedUntil: number | null;
 }
 
-/** Exposed to the main window's page as `window.fluffyfiesta.capsLift`: the status line's CAPS widget shows it, lifts and restores (Kenning's decision 55). */
+/** Exposed to the main window's page as `window.improvedbroccoli.capsLift`: the status line's CAPS widget shows it, lifts and restores (Kenning's decision 55). */
 export interface CapsLiftApi {
   /** The state now; null when main didn't accept the request (not the main window, or the holder isn't built yet). */
   state(): Promise<CapsLiftState | null>;
@@ -530,7 +530,7 @@ export interface ProductionOrdersState {
   saving: boolean;
 }
 
-/** Exposed to the main window's page as `window.fluffyfiesta.productionOrders`: the status line's widget shows it and turns it on and off (Kenning's decision 55). */
+/** Exposed to the main window's page as `window.improvedbroccoli.productionOrders`: the status line's widget shows it and turns it on and off (Kenning's decision 55). */
 export interface ProductionOrdersApi {
   /** The state now; null when main didn't accept the request (not the main window, or the setting isn't loaded yet). */
   state(): Promise<ProductionOrdersState | null>;
@@ -557,7 +557,7 @@ export interface KillSwitchState {
   /** The global hotkey (Ctrl+Alt+Shift+K): 'unavailable' while another program holds it (the tray and the button still work). Main adds it; absent before it is known. */
   hotkey?: 'registered' | 'unavailable';
   /**
-   * An order group tripped and latched fluffyfiesta (KaDesk's decision 32 point 2): set when the core reports a trip, cleared by the owner's re-arm. Kept in
+   * An order group tripped and latched improvedbroccoli (KaDesk's decision 32 point 2): set when the core reports a trip, cleared by the owner's re-arm. Kept in
    * memory only, so after a restart the band shows LATCHED alone. Absent means not tripped.
    */
   tripped?: boolean;
@@ -569,7 +569,7 @@ export interface KillSwitchState {
  * What became of a re-arm: `rearmed`; `not-latched` (nothing to re-arm); `trigger-pending` (refused until Kalshi confirms every trigger);
  * `cancelled` (the owner said no to the confirmation); `busy` (a re-arm is already open); `latched-again` (the kill switch was pressed
  * during it: still latched); `not-saved` (the re-arm couldn't be saved: still latched); `not-asked` (the confirmation couldn't be shown: still latched);
- * `reset-failed` (an order group couldn't be reset on Kalshi: still latched); `orders-rest` (an order of fluffyfiesta's still rests on Kalshi: still latched;
+ * `reset-failed` (an order group couldn't be reset on Kalshi: still latched); `orders-rest` (an order of improvedbroccoli's still rests on Kalshi: still latched;
  * step 8b-ii); `rest-unchecked` (the check that none rests couldn't be made: still latched; KaDesk's decision 32 point 3).
  */
 export type RearmOutcome =
@@ -586,7 +586,7 @@ export type RearmOutcome =
   | 'rest-unchecked';
 
 /**
- * The core's answer to main's re-arm check (step 8b-ii, KaDesk's decisions 30 point 4, 32 point 3 and 33): `none` (none of fluffyfiesta's orders rests on Kalshi),
+ * The core's answer to main's re-arm check (step 8b-ii, KaDesk's decisions 30 point 4, 32 point 3 and 33): `none` (none of improvedbroccoli's orders rests on Kalshi),
  * `rests` (one or more does), `unchecked` (the check couldn't be made).
  */
 export type RestCheckOutcome = 'none' | 'rests' | 'unchecked';
@@ -602,7 +602,7 @@ export interface TradingLockState {
   saving: boolean;
 }
 
-/** Exposed to the main window's page as `window.fluffyfiesta.tradingLock`: the status line's widget shows it, locks and unlocks (Kenning's decision 55). */
+/** Exposed to the main window's page as `window.improvedbroccoli.tradingLock`: the status line's widget shows it, locks and unlocks (Kenning's decision 55). */
 export interface TradingLockApi {
   /** The state now; null when main didn't accept the request (not the main window, or the lock isn't loaded yet). */
   state(): Promise<TradingLockState | null>;
@@ -633,7 +633,7 @@ export interface OrderGroupStatus {
   shards: { exchangeIndex: number; state: OrderGroupShardState }[];
 }
 
-/** Exposed to the main window's page as `window.fluffyfiesta.orderGroups`: the order-group marker reads it (Kenning's decision 62). */
+/** Exposed to the main window's page as `window.improvedbroccoli.orderGroups`: the order-group marker reads it (Kenning's decision 62). */
 export interface OrderGroupStatusApi {
   /** The status now; null when main didn't accept the request or no core has said. */
   state(): Promise<OrderGroupStatus | null>;
@@ -641,7 +641,7 @@ export interface OrderGroupStatusApi {
   onState(listener: (status: OrderGroupStatus | null) => void): () => void;
 }
 
-/** Exposed to the main window's page as `window.fluffyfiesta.pause`: the pause marker reads it. */
+/** Exposed to the main window's page as `window.improvedbroccoli.pause`: the pause marker reads it. */
 export interface PauseApi {
   /** The status now; null when main didn't accept the request. */
   state(): Promise<PauseStatus | null>;
@@ -649,7 +649,7 @@ export interface PauseApi {
   onState(listener: (status: PauseStatus) => void): () => void;
 }
 
-/** Exposed to the page as `window.fluffyfiesta.killSwitch`. Main believes only the main window's page. */
+/** Exposed to the page as `window.improvedbroccoli.killSwitch`. Main believes only the main window's page. */
 export interface KillSwitchApi {
   /** The state now; null when main didn't accept the request (not the main window, or the kill switch isn't built yet). */
   state(): Promise<KillSwitchState | null>;
@@ -661,7 +661,7 @@ export interface KillSwitchApi {
   rearm(): Promise<RearmOutcome | null>;
 }
 
-/** Exposed to the page as `window.fluffyfiesta.keys`. */
+/** Exposed to the page as `window.improvedbroccoli.keys`. */
 export interface KeysApi {
   /** Null if the request was not accepted (not from the main window). */
   status(): Promise<KeyStatus | null>;
@@ -713,8 +713,8 @@ export type MainToCore =
    * The keys, sent at every core start (and after a restart) and whenever they change: the read key, or `null` when there is none; and the trading key
    * (KaDesk's decision 21 point 1), or `null` (Kenning's decision 38). Each carries the key ID and PEM once; the core
    * turns them into signers held in memory and drops the text. `subaccount` (KaDesk's decision 56, from the key's
-   * metadata) is the subaccount the trading key is restricted to and fluffyfiesta trades in (1 to 63); null or absent means the primary account, which
-   * is all fluffyfiesta sets now (step 12b reads it).
+   * metadata) is the subaccount the trading key is restricted to and improvedbroccoli trades in (1 to 63); null or absent means the primary account, which
+   * is all improvedbroccoli sets now (step 12b reads it).
    * `canMove` (Kenning's decision 42 point 1; docs/desktop.md, "Keys") is true only when the trading key sent is the money key: main computed it from the
    * key's own stored scopes (`write::trade` and `write::transfer`, nothing outside the money-key list). The core treats anything but exactly `true` (false, absent,
    * another type, a message that can't be read) as false, so a trade-only key keeps placing orders with funding off, and a core that wasn't told
@@ -758,7 +758,7 @@ export type MainToCore =
   /** Main has saved the core's new order group in its latch file (step 8b-i, KaDesk's decision 30 point 2): from now on orders may carry it. */
   | { type: 'order-group-saved'; id: string }
   /**
-   * The re-arm's check that none of fluffyfiesta's orders rests (step 8b-ii, KaDesk's decision 33), sent after the owner's confirmation and before the resets.
+   * The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33), sent after the owner's confirmation and before the resets.
    * `groups` are the order groups main holds; the core answers `rest-check-result` with the same `id`, and answers `unchecked` to one it can't make.
    */
   | { type: 'rest-check'; id: number; groups: string[] }
@@ -788,12 +788,12 @@ export type CoreToMain =
   | { type: 'order-group'; id: string; exchangeIndex: number; replaces?: string[] }
   /**
    * The core's order group tripped (KaDesk's decision 31): main latches, as a press of the kill switch does (KaDesk's decision 32 point 2). The core repeats it while
-   * it stays unlatched. `why`: 'while-closed' when the start-up check found fills, while fluffyfiesta was closed, that may have tripped a group (Kenning's decision 62); absent
+   * it stays unlatched. `why`: 'while-closed' when the start-up check found fills, while improvedbroccoli was closed, that may have tripped a group (Kenning's decision 62); absent
    * for a trip seen live.
    */
   | { type: 'order-group-tripped'; why?: 'while-closed' }
   /**
-   * fluffyfiesta's offset from Kalshi's clock, in milliseconds (Kalshi's less the PC's), as the core measures it (step 9c-i, KaDesk's decision 40 point 2): sent when
+   * improvedbroccoli's offset from Kalshi's clock, in milliseconds (Kalshi's less the PC's), as the core measures it (step 9c-i, KaDesk's decision 40 point 2): sent when
    * first measured and whenever it moves by a quarter of a second. Main signs its own requests with the PC's clock plus it.
    */
   | { type: 'clock-offset'; offsetMs: number }
@@ -801,7 +801,7 @@ export type CoreToMain =
   | { type: 'pause-status'; status: PauseStatus }
   /** Each order group's state for the status line, at every change (Kenning's decision 62). */
   | { type: 'order-group-status'; status: OrderGroupStatus }
-  /** The start-up check found nothing that could have tripped a group while fluffyfiesta was closed, and none is tripped now: main resets
+  /** The start-up check found nothing that could have tripped a group while improvedbroccoli was closed, and none is tripped now: main resets
    *  the groups it holds unless it is latched (Kenning's decision 62). */
   | { type: 'order-groups-clean' }
   /** The answer to main's `rest-check` with the same `id` (step 8b-ii). Main reads anything but `none` or `rests` as `unchecked`. */
@@ -991,10 +991,10 @@ export type UiToCore =
    * Answered with `ticket-take-result`.
    */
   | { type: 'ticket-take'; id: number; intent: TicketIntent }
-  /** Cancels one of fluffyfiesta's own orders by its key (a lower-case UUID). Answered with `ticket-cancel-result`. */
+  /** Cancels one of improvedbroccoli's own orders by its key (a lower-case UUID). Answered with `ticket-cancel-result`. */
   | { type: 'ticket-cancel'; id: number; orderKey: string }
   /**
-   * Moves one of fluffyfiesta's own resting orders, by its key (a lower-case UUID), to a new price and/or a smaller count, by Kalshi's amend call
+   * Moves one of improvedbroccoli's own resting orders, by its key (a lower-case UUID), to a new price and/or a smaller count, by Kalshi's amend call
    * (decisions 26 point 2 and 29 point 1). Answered with `ticket-amend-result`.
    *
    * `price` is the order's new YES price, $0.0001 units, 1 to 9999, as `TicketOrder` shows every order (in YES terms), and a move carries no side
@@ -1012,7 +1012,7 @@ export type UiToCore =
   | { type: 'ticket-close'; id: number; ticker: string }
   /** Puts back the closing orders the one-action Close cancelled for this market. Answered with `ticket-put-back-result`. */
   | { type: 'ticket-put-back'; id: number; ticker: string }
-  /** The market's position and fluffyfiesta's open orders in it: the core pushes `ticket-state` messages with this id, now and at every change, until `ticket-unsubscribe`. */
+  /** The market's position and improvedbroccoli's open orders in it: the core pushes `ticket-state` messages with this id, now and at every change, until `ticket-unsubscribe`. */
   | { type: 'ticket-subscribe'; id: number; ticker: string }
   | { type: 'ticket-unsubscribe'; id: number }
   /** The account-wide orders and positions panel (step 14): the core pushes `account-state` messages with this id, now and at every change, until `account-unsubscribe`. */
@@ -1156,11 +1156,11 @@ export interface SyncStatus {
   phase: string | null;
   /** Markets in the catalog, as last counted. */
   markets: number;
-  /** When the last sync finished, Unix seconds; null if none has since fluffyfiesta started. */
+  /** When the last sync finished, Unix seconds; null if none has since improvedbroccoli started. */
   syncedAt: number | null;
 }
 
-/** What fluffyfiesta is recording. */
+/** What improvedbroccoli is recording. */
 export interface RecordingStatus {
   /** Markets whose trades or order book are being recorded right now (a panel is open, or the market is flagged). */
   recording: string[];
@@ -1763,7 +1763,7 @@ export interface PayoffView {
   presets: ValueFigure<PayoffPresets> | null;
 }
 
-/** A value figure, or why it is withheld: the pricing core's reason word, or fluffyfiesta's own (`no-probability`, `no-read-key` and so on). */
+/** A value figure, or why it is withheld: the pricing core's reason word, or improvedbroccoli's own (`no-probability`, `no-read-key` and so on). */
 export type ValueFigure<T> = { kind: 'value'; value: T } | { kind: 'withheld'; reason: string };
 
 /**
@@ -1989,12 +1989,12 @@ export type TicketPreview =
  */
 export type TicketSlippage = { kind: 'limit'; price: number } | { kind: 'nothing-to-fill' } | { kind: 'unreadable' };
 /**
- * One of fluffyfiesta's own open orders in the market. `count` is the count it was committed at: the store keeps no fills, so a partly filled order still shows its whole size.
+ * One of improvedbroccoli's own open orders in the market. `count` is the count it was committed at: the store keeps no fills, so a partly filled order still shows its whole size.
  * It is always in YES terms: `side` is `'yes'` and `price` the YES price (a bid is a buy, an ask a sell), which a move's `ticket-amend` relies on (decision 30).
  */
 export interface TicketOrder { orderKey: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
 /**
- * An open order in the market that fluffyfiesta didn't place (ticket-iii), in YES terms and at its committed count, as `TicketOrder`. It has no
+ * An open order in the market that improvedbroccoli didn't place (ticket-iii), in YES terms and at its committed count, as `TicketOrder`. It has no
  * key: the window shows it read-only, and it is cancelled on Kalshi's site.
  */
 export interface TicketOtherOrder { side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
@@ -2002,26 +2002,26 @@ export interface TicketOtherOrder { side: 'yes' | 'no'; action: 'buy' | 'sell'; 
 export const TICKET_ELSEWHERE_MAX = 20;
 
 /**
- * The account-wide orders and positions panel (step 14, the owner's choices of 2026-11-21: one list of fluffyfiesta's orders and the orders placed
+ * The account-wide orders and positions panel (step 14, the owner's choices of 2026-11-21: one list of improvedbroccoli's orders and the orders placed
  * elsewhere, every position, and today's ended orders; no Close in the panel). Everything is in the trading account only, and in the same
  * units and YES terms as the ticket's state.
  */
 /**
- * One of fluffyfiesta's own open orders, in any market: a `TicketOrder` with its market. Its `price` and `count` are where Kalshi lists the order
+ * One of improvedbroccoli's own open orders, in any market: a `TicketOrder` with its market. Its `price` and `count` are where Kalshi lists the order
  * resting (its YES price and what rests, after a move or a part fill) when Kalshi's resting list shows it, and else the committed ones.
  * It is always in YES terms.
  */
 export interface AccountOrder extends TicketOrder { ticker: string }
-/** An order resting on Kalshi that fluffyfiesta didn't place (from Kalshi's own list of resting orders), with its market; read-only, no key. */
+/** An order resting on Kalshi that improvedbroccoli didn't place (from Kalshi's own list of resting orders), with its market; read-only, no key. */
 export interface AccountOtherOrder extends TicketOtherOrder { ticker: string }
 /** One market's position: signed 0.01-contract units (positive YES, negative NO); its cost basis without fees, $0.000001 units, null when absent. */
 export interface AccountPosition { ticker: string; position: number; marketExposure: number | null }
 /**
- * One of fluffyfiesta's orders that ended today (the PC's local date of its end): `filled` (executed), `canceled-by-fluffyfiesta` (a cancel fluffyfiesta asked
+ * One of improvedbroccoli's orders that ended today (the PC's local date of its end): `filled` (executed), `canceled-by-improvedbroccoli` (a cancel improvedbroccoli asked
  * for and Kalshi confirmed) or `canceled` (ended by Kalshi, the kill switch's sweep, or Kalshi's site). A refused order never reached Kalshi
  * and isn't listed. `count` is the count it was committed at; `endedAtMs` is when the store saw it end (Unix ms).
  */
-export interface AccountEndedOrder { ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; how: 'filled' | 'canceled-by-fluffyfiesta' | 'canceled'; endedAtMs: number }
+export interface AccountEndedOrder { ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; how: 'filled' | 'canceled-by-improvedbroccoli' | 'canceled'; endedAtMs: number }
 /**
  * The panel's whole view. Each list is null when it can't be read (no key, a read that failed), never an empty list in its place.
  * `elsewhereCount` counts every resting order placed elsewhere; `elsewhere` lists the newest `ACCOUNT_ELSEWHERE_MAX` of them.
@@ -2029,7 +2029,7 @@ export interface AccountEndedOrder { ticker: string; side: 'yes' | 'no'; action:
 export interface AccountView {
   /** The trading account (0, the primary, to 63); null while the core has none. */
   account: number | null;
-  /** fluffyfiesta's open orders, oldest commit first, at most `ACCOUNT_ORDERS_MAX`. */
+  /** improvedbroccoli's open orders, oldest commit first, at most `ACCOUNT_ORDERS_MAX`. */
   orders: AccountOrder[] | null;
   elsewhere: AccountOtherOrder[] | null;
   elsewhereCount: number | null;
@@ -2094,7 +2094,7 @@ export interface TicketState {
   /** The market's signed position, 0.01-contract units (positive YES, negative NO); null when it can't be read. */
   position: number | null;
   orders: TicketOrder[];
-  /** How many of the store's open orders in this market fluffyfiesta didn't place: they count toward the caps and can block the Close. */
+  /** How many of the store's open orders in this market improvedbroccoli didn't place: they count toward the caps and can block the Close. */
   others: number;
   /** The newest `TICKET_ELSEWHERE_MAX` of those, in the store's order, oldest first (ticket-iii). */
   elsewhere: TicketOtherOrder[];
@@ -2151,7 +2151,7 @@ export type CoreToUi =
   /**
    * What changed for a live subscription since its last push; fields that did not change are absent. `finished` carries bars
    * that closed since the last push (so the last trades of a bar are never lost to the coalescing); `bar` is the one forming now.
-   * `recording` says whether fluffyfiesta is recording this market's trades and book.
+   * `recording` says whether improvedbroccoli is recording this market's trades and book.
    */
   | { type: 'live'; id: number; ticker: string; quote?: LiveQuote; marketStatus?: LiveMarketStatus | null; bar?: Bar | null; finished?: Bar[]; book?: LiveBook | null; recording?: boolean }
   /** The state of the live feed; sent when a channel attaches and at every change. No `id`. */

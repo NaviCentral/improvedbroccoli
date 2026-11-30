@@ -32,7 +32,7 @@
  * the payload's series or source; a test can force `truncated` (the real store sets it only when more than the cap were stored); and
  * every answer is at once, so a cancel never meets one in flight.
  */
-import { MAX_TRACK_SNAPSHOTS, type CoreToUi, type DistributionBin, type TrackOutcome, type TrackSnapshot, type TrackSnapshotMarket, type UiToCore } from '@fluffyfiesta/protocol';
+import { MAX_TRACK_SNAPSHOTS, type CoreToUi, type DistributionBin, type TrackOutcome, type TrackSnapshot, type TrackSnapshotMarket, type UiToCore } from '@improvedbroccoli/protocol';
 
 /** The real channel's words for a core with no track record service (data-channel.ts `runTrackRecord`). */
 export const TRACK_RECORD_UNAVAILABLE = 'the track record is not available';

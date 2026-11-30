@@ -19,14 +19,14 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  background: var(--fluffyfiesta-bg);
-  color: var(--fluffyfiesta-text);
+  background: var(--improvedbroccoli-bg);
+  color: var(--improvedbroccoli-text);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
-  outline: 1px solid var(--fluffyfiesta-border);
+  outline: 1px solid var(--improvedbroccoli-border);
 }
 
 .panel:focus-visible {
-  outline: 1px solid var(--fluffyfiesta-border);
+  outline: 1px solid var(--improvedbroccoli-border);
 }
 
 .header {
@@ -35,7 +35,7 @@
   gap: 12px;
   flex-shrink: 0;
   padding: 10px 12px 10px 16px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .name {
@@ -51,13 +51,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fluffyfiesta-text-size-title);
-  color: var(--fluffyfiesta-text-heading);
+  font-size: var(--improvedbroccoli-text-size-title);
+  color: var(--improvedbroccoli-text-heading);
 }
 
 .ticker {
-  font-size: var(--fluffyfiesta-text-size-small);
-  color: var(--fluffyfiesta-text-muted);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 .follow {
@@ -80,11 +80,11 @@
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .failed {
-  color: var(--fluffyfiesta-status-error);
+  color: var(--improvedbroccoli-status-error);
 }
 
 .list {
@@ -99,11 +99,11 @@
   align-items: center;
   gap: 16px;
   padding: 4px 12px 4px 16px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .row:hover {
-  background: var(--fluffyfiesta-bg-hover);
+  background: var(--improvedbroccoli-bg-hover);
 }
 
 .open {
@@ -125,11 +125,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
 }
 
 .open:hover .rowTitle {
-  color: var(--fluffyfiesta-text-strong);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .subTitle {
@@ -137,26 +137,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fluffyfiesta-text-size-small);
-  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .status,
 .when,
 .markets,
 .held {
-  font-size: var(--fluffyfiesta-text-size-medium);
+  font-size: var(--improvedbroccoli-text-size-medium);
   white-space: nowrap;
 }
 
 .when {
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
 }
 
 .markets {
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .held {
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
 }

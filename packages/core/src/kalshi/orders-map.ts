@@ -1,5 +1,5 @@
 /**
- * How fluffyfiesta's order intent becomes Kalshi's V2 order fields (docs/order-entry.md). Pure: no I/O, no clock.
+ * How improvedbroccoli's order intent becomes Kalshi's V2 order fields (docs/order-entry.md). Pure: no I/O, no clock.
  *
  * Kalshi's V2 order calls (`/portfolio/events/orders`) have a `side` of `bid` or `ask` on the YES book only: `bid` buys YES, `ask`
  * sells YES. There is no yes/no side and no action. So an intent on the NO side is the opposite order on the YES book at the
@@ -23,7 +23,7 @@ function isPriceUnits(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 1 && n <= ONE_DOLLAR - 1;
 }
 
-/** fluffyfiesta's intent (a side, an action, and that side's own price in $0.0001 units) as a V2 order on the YES book. */
+/** improvedbroccoli's intent (a side, an action, and that side's own price in $0.0001 units) as a V2 order on the YES book. */
 export function toBookOrder(o: { side: OrderSide; action: OrderAction; price: number }): { bookSide: BookSide; yesPrice: number } {
   if (!isPriceUnits(o.price)) throw new RangeError(`the price ${String(o.price)} is not an integer from 1 to 9999`);
   if (o.side !== 'yes' && o.side !== 'no') throw new RangeError(`the side ${String(o.side)} is not yes or no`);

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { useTempDir } from '../test-support/temp-dir';
 import { MarketDataStore } from './store';
 
-const tmp = useTempDir('fluffyfiesta-crash-');
+const tmp = useTempDir('improvedbroccoli-crash-');
 
 // The same pragmas the store sets when it opens the file (store.ts), then a loop of two-row transactions.
 const WRITER = `

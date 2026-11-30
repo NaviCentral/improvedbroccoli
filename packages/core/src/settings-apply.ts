@@ -5,7 +5,7 @@
  * been given the saved settings (`Recorder`'s `retentionUntilConfigured`), and these pieces make sure it is given them when they can
  * be read, and not given what the file lost.
  */
-import { DEFAULT_SETTINGS, type AppSettings } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type AppSettings } from '@improvedbroccoli/protocol';
 import type { RetentionPolicy } from './storage/recorder-store';
 import type { SettingsSnapshot } from './settings-store';
 
@@ -18,7 +18,7 @@ export interface RecorderSettings {
  * What the recorder is told for these settings, or undefined for none. Settings that the file lost (`started-empty`: it was damaged
  * and no backup could be read) are the defaults and not the owner's choice; settings restored from a backup (`restored-from-backup`)
  * are the version before the owner's last save, which may keep less than the last one did. Neither is applied: the clean-up, which
- * deletes recordings, keeps waiting until the owner saves settings (fluffyfiesta's settings dialog, when it's built, is to offer "Keep
+ * deletes recordings, keeps waiting until the owner saves settings (improvedbroccoli's settings dialog, when it's built, is to offer "Keep
  * these settings"; until then the clean-up stays held, which is the safe way round).
  */
 export function recorderSettings(settings: AppSettings, notice?: SettingsSnapshot['notice']): RecorderSettings | undefined {

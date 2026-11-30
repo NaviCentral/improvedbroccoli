@@ -9,8 +9,8 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 /* The event's title on one line, and its book % and arbitrage flag on the next. */
@@ -19,7 +19,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .titleLine,
@@ -40,7 +40,7 @@
 
 .title {
   overflow: hidden;
-  font-size: var(--fluffyfiesta-text-size);
+  font-size: var(--improvedbroccoli-text-size);
   text-overflow: ellipsis;
 }
 
@@ -119,12 +119,12 @@
 }
 
 .sort:focus-visible {
-  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
   outline-offset: 1px;
 }
 
 .row {
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
   cursor: pointer;
 }
 
@@ -135,8 +135,8 @@
 }
 
 .addsCell:hover {
-  /* Stronger than the row's own hover (--fluffyfiesta-bg-hover), and the price underlined, so the cell shows it takes a click. */
-  background: var(--fluffyfiesta-bg-pressed);
+  /* Stronger than the row's own hover (--improvedbroccoli-bg-hover), and the price underlined, so the cell shows it takes a click. */
+  background: var(--improvedbroccoli-bg-pressed);
   text-decoration: underline;
 }
 
@@ -148,7 +148,7 @@
 }
 
 .label {
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -193,7 +193,7 @@
   width: 100%;
   height: 22px;
   padding: 0 6px;
-  border-radius: var(--fluffyfiesta-radius);
+  border-radius: var(--improvedbroccoli-radius);
   background: transparent;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -201,7 +201,7 @@
 
 .mineCell .mineInput:hover:not(:disabled):not([aria-invalid='true']),
 .mineCell .mineInput:focus {
-  background: var(--fluffyfiesta-bg-control);
+  background: var(--improvedbroccoli-bg-control);
 }
 
 /* The shared box's ring is outside it (TextInput.module.css); here it is inside the box's own 1 px edge, so the edge still shows outside
@@ -227,19 +227,19 @@
 }
 
 .mineCell .mineInput[data-state='editing']:not(:focus):not(:disabled):not([data-flag]) {
-  border-color: var(--fluffyfiesta-text-secondary);
+  border-color: var(--improvedbroccoli-text-secondary);
 }
 
 /* A save that is out: the value is shown, softened, until the core has it. The main text colour (the box's normal text is the strong
    one, 12.5:1 on its fill) is still 6.7:1 on the focus and hover fill, where every save runs, and 8.0:1 or more on every other fill
    the box has (the hovered row; black is 10.6:1 and the selected row 9.0:1). The secondary grey was 3.9:1 there. */
 .mineInput[data-state='saving'] {
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
 }
 
 /* A value the ladder's order check marks. The row says it is marked (its title says why); the edge is the warning colour. */
 .mineCell .mineInput[data-flag] {
-  border-color: var(--fluffyfiesta-warning);
+  border-color: var(--improvedbroccoli-warning);
 }
 
 /* The shared hover edge, `.input:hover:not(:disabled):not([aria-invalid='true'])` (0,4,0), outranks the flag rule above (0,3,0), so under
@@ -250,11 +250,11 @@
    flag rule, so a flagged box with the focus already showed the warning edge. The dashes come from the editing rule above, which
    hover doesn't touch. The warning colour is 5.9:1 on the box's hover fill. */
 .mineCell .mineInput[data-flag]:hover:not(:disabled):not([aria-invalid='true']) {
-  border-color: var(--fluffyfiesta-warning);
+  border-color: var(--improvedbroccoli-warning);
 }
 
 .mineCell .mineInput[aria-invalid='true'] {
-  border-color: var(--fluffyfiesta-danger);
+  border-color: var(--improvedbroccoli-danger);
 }
 
 /* Under the rows: the sum and the scaling, the ladder's note, and what went wrong. It stays in view as the rows scroll. */
@@ -263,7 +263,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 6px 10px;
-  border-top: 1px solid var(--fluffyfiesta-border);
+  border-top: 1px solid var(--improvedbroccoli-border);
 }
 
 .sumLine {
@@ -278,7 +278,7 @@
 .sumLine .scale[data-waiting],
 .sumLine .scale[data-waiting]:hover {
   background: none;
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
   cursor: default;
 }
 
@@ -314,41 +314,41 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: var(--fluffyfiesta-radius);
+  border-radius: var(--improvedbroccoli-radius);
   background: none;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
   cursor: pointer;
 }
 
 .detailButton:hover,
 .detailButton[aria-expanded='true'] {
-  background: var(--fluffyfiesta-bg-control);
-  color: var(--fluffyfiesta-text-strong);
+  background: var(--improvedbroccoli-bg-control);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .detailButton:focus-visible {
-  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
   outline-offset: -2px;
 }
 
 /* The popover: both sides side by side. Its z-index is copied by Ark UI to the element that positions it, above the page's other layers. */
 .detail {
-  z-index: var(--fluffyfiesta-z-popup);
+  z-index: var(--improvedbroccoli-z-popup);
   box-sizing: border-box;
   max-width: min(560px, 96vw);
   padding: 10px 12px;
-  border: 1px solid var(--fluffyfiesta-border);
-  border-radius: var(--fluffyfiesta-radius);
-  background: var(--fluffyfiesta-bg-popup);
-  box-shadow: var(--fluffyfiesta-shadow-popup);
-  color: var(--fluffyfiesta-text);
-  font-size: var(--fluffyfiesta-text-size-small);
+  border: 1px solid var(--improvedbroccoli-border);
+  border-radius: var(--improvedbroccoli-radius);
+  background: var(--improvedbroccoli-bg-popup);
+  box-shadow: var(--improvedbroccoli-shadow-popup);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-small);
   outline: none;
 }
 
 .detailTitle {
   margin-bottom: 8px;
-  font-size: var(--fluffyfiesta-text-size);
+  font-size: var(--improvedbroccoli-text-size);
 }
 
 .detailSides {
@@ -367,7 +367,7 @@
 .detailSideHead {
   margin-bottom: 2px;
   padding-bottom: 3px;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .detailRow {

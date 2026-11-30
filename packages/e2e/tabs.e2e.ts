@@ -4,8 +4,8 @@
  * tab with something at stake, Ctrl+Shift+T, the tab keys and the workspace restored after a reload. Synthetic tickers only; no sleeps.
  */
 import type { Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, stripTab, tabPart, test, toolbarField } from './fixtures';
 
 const event = (n: number) => `KXTAB${String(n).padStart(2, '0')}-26NOV22`;

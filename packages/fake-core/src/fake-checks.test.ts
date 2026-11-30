@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LiveBook, TicketIntent, TicketPreview } from '@fluffyfiesta/protocol';
+import type { LiveBook, TicketIntent, TicketPreview } from '@improvedbroccoli/protocol';
 import { costOf, dayCapFor, PER_ORDER_CAP, placeRefusal, previewOf, slippageOf } from './fake-checks';
 import type { CheckContext, FakeMarketState } from './fake-checks';
 

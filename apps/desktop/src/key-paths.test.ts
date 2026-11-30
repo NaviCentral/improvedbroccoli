@@ -2,12 +2,12 @@ import { rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { KeyStore, type FetchLike, type KeyMeta, type StoredKey } from '@fluffyfiesta/kalshi-keys';
-import { FakeBox } from '@fluffyfiesta/kalshi-keys/testing';
+import { KeyStore, type FetchLike, type KeyMeta, type StoredKey } from '@improvedbroccoli/kalshi-keys';
+import { FakeBox } from '@improvedbroccoli/kalshi-keys/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createKeyFiles } from './key-files';
-import { addressVerdict, KALSHI_BASE_URLS, REST_SCHEMES } from '@fluffyfiesta/kalshi-sign';
-import type { Environment } from '@fluffyfiesta/protocol';
+import { addressVerdict, KALSHI_BASE_URLS, REST_SCHEMES } from '@improvedbroccoli/kalshi-sign';
+import type { Environment } from '@improvedbroccoli/protocol';
 import {
   checkSyntheticKeysFolder,
   confirmationText,
@@ -25,7 +25,7 @@ import {
   type KeyWiring,
 } from './key-paths';
 
-const USER = path.join('C:\\', 'Users', 'someone', 'AppData', 'Roaming', 'fluffyfiesta');
+const USER = path.join('C:\\', 'Users', 'someone', 'AppData', 'Roaming', 'improvedbroccoli');
 
 const inside = (child: string, parent: string): boolean => {
   const rel = path.relative(parent, child);
@@ -62,15 +62,15 @@ describe('mayMakeTradingKey (KaDesk\'s decision 20)', () => {
 describe('confirmationText', () => {
   it('names PRODUCTION when removing the keys here', () => {
     const prod = confirmationText({ kind: 'remove', environment: 'production' });
-    expect(prod.message).toBe("Remove fluffyfiesta's PRODUCTION keys from this computer?");
+    expect(prod.message).toBe("Remove improvedbroccoli's PRODUCTION keys from this computer?");
     expect(prod.buttons).toEqual(['Cancel', 'Remove']);
     expect(prod.detail).toContain('does not delete them on Kalshi');
   });
 
   it('names the environment and counts the old keys on Kalshi, singular for one', () => {
-    expect(confirmationText({ kind: 'delete-old', count: 1, environment: 'production' }).message).toBe('Delete the 1 old fluffyfiesta PRODUCTION key on Kalshi?');
-    expect(confirmationText({ kind: 'delete-old', count: 2, environment: 'production' }).message).toBe('Delete the 2 old fluffyfiesta PRODUCTION keys on Kalshi?');
-    expect(confirmationText({ kind: 'delete-old', count: 0, environment: 'production' }).message).toBe('Delete the 0 old fluffyfiesta PRODUCTION keys on Kalshi?');
+    expect(confirmationText({ kind: 'delete-old', count: 1, environment: 'production' }).message).toBe('Delete the 1 old improvedbroccoli PRODUCTION key on Kalshi?');
+    expect(confirmationText({ kind: 'delete-old', count: 2, environment: 'production' }).message).toBe('Delete the 2 old improvedbroccoli PRODUCTION keys on Kalshi?');
+    expect(confirmationText({ kind: 'delete-old', count: 0, environment: 'production' }).message).toBe('Delete the 0 old improvedbroccoli PRODUCTION keys on Kalshi?');
     const text = confirmationText({ kind: 'delete-old', count: 3, environment: 'production' });
     expect(text.buttons).toEqual(['Cancel', 'Delete old keys']);
     expect(text.detail).toContain('cannot be restored');
@@ -89,7 +89,7 @@ describe('confirmationText', () => {
 describe('the folders on real files', () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'fluffyfiesta-key-paths-'));
+    root = await mkdtemp(path.join(tmpdir(), 'improvedbroccoli-key-paths-'));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -158,7 +158,7 @@ describe('checkSyntheticKeysFolder', () => {
 describe('emptySyntheticKeys', () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'fluffyfiesta-empty-keys-'));
+    root = await mkdtemp(path.join(tmpdir(), 'improvedbroccoli-empty-keys-'));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -243,7 +243,7 @@ describe('emptySyntheticKeys', () => {
   it('re-checks against the userData it is given: a wiring built for another userData deletes nothing', () => {
     const asked: string[] = [];
     const lines: string[] = [];
-    const elsewhere = path.join('C:\\', 'elsewhere', 'fluffyfiesta');
+    const elsewhere = path.join('C:\\', 'elsewhere', 'improvedbroccoli');
     expect(emptySyntheticKeys(keyWiring(elsewhere, 'production', true), USER, (f) => void asked.push(f), (l) => lines.push(l))).toBe(false);
     expect(asked).toEqual([]);
     expect(lines).toHaveLength(1);
@@ -475,7 +475,7 @@ describe('guardedFetch', () => {
   });
 });
 
-describe('the slow fake (FLUFFYFIESTA_SYNTHETIC_KEYS_DELAY_MS)', () => {
+describe('the slow fake (IMPROVEDBROCCOLI_SYNTHETIC_KEYS_DELAY_MS)', () => {
   it('is zero outside synthetic mode, whatever the text', () => {
     expect(syntheticKeysDelayMs('3000', false)).toBe(0);
     expect(syntheticKeysDelayMs('1', false)).toBe(0);

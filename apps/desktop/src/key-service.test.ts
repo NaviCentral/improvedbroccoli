@@ -1,7 +1,7 @@
-import { KEYS_NOT_SAVED, KeyStore, KeyStoreError, SyntheticKeysApi } from '@fluffyfiesta/kalshi-keys';
-import { FakeBox, MemFiles, newFullAccessKey, NOW, NOW_MS } from '@fluffyfiesta/kalshi-keys/testing';
-import { authHeaders, KALSHI_BASE_URLS, loadSigner } from '@fluffyfiesta/kalshi-sign';
-import type { Environment, KeyStatus, MainToCore } from '@fluffyfiesta/protocol';
+import { KEYS_NOT_SAVED, KeyStore, KeyStoreError, SyntheticKeysApi } from '@improvedbroccoli/kalshi-keys';
+import { FakeBox, MemFiles, newFullAccessKey, NOW, NOW_MS } from '@improvedbroccoli/kalshi-keys/testing';
+import { authHeaders, KALSHI_BASE_URLS, loadSigner } from '@improvedbroccoli/kalshi-sign';
+import type { Environment, KeyStatus, MainToCore } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { keyHttp, keyWiring } from './key-paths';
 import { KeyInputError, KeyService, type KeyServiceDeps } from './key-service';
@@ -178,7 +178,7 @@ describe('a quit that has begun', () => {
     const t = setup();
     await t.start();
     t.service.beginClosing();
-    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'fluffyfiesta is closing' });
+    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'improvedbroccoli is closing' });
     expect(t.picks.count).toBe(0); // the file dialog was never asked for
     expect(t.api.calls).toEqual([]);
     expect(t.progress).toEqual([]);
@@ -200,14 +200,14 @@ describe('a quit that has begun', () => {
     expect(inProgressAtQuit).toBe(true);
     expect(t.service.status().capability).toBe('trading');
     expect(t.api.keyIds).toHaveLength(3); // the full-access key and the two new ones
-    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'fluffyfiesta is closing' }); // a second one is refused
+    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'improvedbroccoli is closing' }); // a second one is refused
   });
 
   it('stops a setup whose quit began while the file dialog was open, before it asks Kalshi anything', async () => {
     const t = setup();
     await t.start();
     t.onPick(async () => t.service.beginClosing());
-    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'fluffyfiesta is closing' });
+    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'improvedbroccoli is closing' });
     expect(t.api.calls).toEqual([]);
     expect(t.progress).toEqual([]);
     expect(t.files.files.size).toBe(0);
@@ -223,7 +223,7 @@ describe('a quit that has begun', () => {
     });
     expect(t.service.setupInProgress).toBe(false);
     const outcome = await t.service.bootstrap(t.full.keyId);
-    expect(outcome).toEqual({ ok: false, message: 'fluffyfiesta is closing' });
+    expect(outcome).toEqual({ ok: false, message: 'improvedbroccoli is closing' });
     expect(t.api.keyIds).toEqual([t.full.keyId]); // nothing was created on Kalshi
     expect(t.api.calls.some((c) => c.method === 'POST')).toBe(false);
     expect(t.api.calls.some((c) => c.method === 'DELETE')).toBe(false);
@@ -239,7 +239,7 @@ describe('a quit that has begun', () => {
     await t.start();
     const first = t.service.bootstrap(t.full.keyId); // now busy
     t.service.beginClosing();
-    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'fluffyfiesta is closing' });
+    expect(await t.service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: 'improvedbroccoli is closing' });
     await first;
   });
 
@@ -752,8 +752,8 @@ describe('notices and problems', () => {
 
   it('shows a problem phrase even when the check itself succeeded (a date that could not be read)', async () => {
     const t = await keyed();
-    t.service.onAttestation({ ok: true, expiresAt: null, checkedAt: NOW, problem: 'Kalshi sent a location-verification date fluffyfiesta could not read' });
-    expect(t.service.status().problem).toBe('Kalshi sent a location-verification date fluffyfiesta could not read');
+    t.service.onAttestation({ ok: true, expiresAt: null, checkedAt: NOW, problem: 'Kalshi sent a location-verification date improvedbroccoli could not read' });
+    expect(t.service.status().problem).toBe('Kalshi sent a location-verification date improvedbroccoli could not read');
   });
 });
 
@@ -1253,7 +1253,7 @@ describe('a setup whose key files cannot be saved', () => {
     });
     await service.init();
     t.files.failNextWrite = true;
-    expect(await service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: `${NOT_SAVED}; unused fluffyfiesta keys may remain on Kalshi: check its API keys page` });
+    expect(await service.bootstrap(t.full.keyId)).toEqual({ ok: false, message: `${NOT_SAVED}; unused improvedbroccoli keys may remain on Kalshi: check its API keys page` });
   });
 
   it('leaves the phrase for files that could not be restored as the setup gave it', async () => {
@@ -2297,7 +2297,7 @@ describe('the money key: canMove in the keys message (Kenning\'s decision 42 poi
       expect(lastKeys(t).read).not.toBeNull();
       expect(lastKeys(t)).not.toHaveProperty('canMove'); // never paired with the listed key's scopes
       expect(t.service.status().problem).toBe('the trading key does not match its saved details');
-      expect(t.service.status().capability).toBe('read-only'); // the marker says what fluffyfiesta does: no orders
+      expect(t.service.status().capability).toBe('read-only'); // the marker says what improvedbroccoli does: no orders
       expect(t.logs).toContain(MISMATCH_NOTE);
       // the retry: init() runs again (still mismatched) and hands it over again
       t.sent.length = 0;

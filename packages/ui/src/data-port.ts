@@ -1,6 +1,6 @@
 /**
  * The data channel's client end. The preload forwards the port main made (one end goes to the core) with
- * `window.postMessage('fluffyfiesta-data-port', '*', [port])`; this module picks it up. A new port can arrive at any time (the core
+ * `window.postMessage('improvedbroccoli-data-port', '*', [port])`; this module picks it up. A new port can arrive at any time (the core
  * restarted): the old one is closed and the exchange starts again on the new one.
  *
  * On each new port the page sends `settings-load` and waits for the reply with that id: `settings` means the channel works,
@@ -15,7 +15,7 @@
  *
  * Everything here takes its window, timers and port as arguments, so it runs in Node tests without a DOM.
  */
-import type { CoreState, UiToCore } from '@fluffyfiesta/protocol';
+import type { CoreState, UiToCore } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from './feed-marker';
 import type { PortClient } from './request-client';
 
@@ -26,7 +26,7 @@ export type ChannelStatus =
   | { kind: 'error'; message: string }
   | { kind: 'no-answer' };
 
-export const DATA_PORT_MESSAGE = 'fluffyfiesta-data-port';
+export const DATA_PORT_MESSAGE = 'improvedbroccoli-data-port';
 export const REPLY_TIMEOUT_MS = 5000;
 
 /** The part of a MessagePort this module uses. */

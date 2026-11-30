@@ -5,17 +5,17 @@
  *
  * Money arrives in $0.000001 units, prices in $0.0001 units and sizes in 0.01-contract units, as everywhere in the protocol.
  */
-import type { AccountReadState, BasisValues, EventAccount, ExpectedValueView, KellyView, SideValues, ValueFigure } from '@fluffyfiesta/protocol';
+import type { AccountReadState, BasisValues, EventAccount, ExpectedValueView, KellyView, SideValues, ValueFigure } from '@improvedbroccoli/protocol';
 import { priceText, sizeText } from './book-format';
 import { formatSigned, MINUS } from './theme/numbers';
 
-/** What fluffyfiesta writes for a number it doesn't have, as everywhere else. */
+/** What improvedbroccoli writes for a number it doesn't have, as everywhere else. */
 export const NONE = '–';
 
 // ---- Why a number is withheld ------------------------------------------------------------------------------------------------
 
 /**
- * The reason words of the pricing core (`WithheldReason`, `NotProvenReason`) and fluffyfiesta's own (`no-probability`, `no-read-key`) as plain
+ * The reason words of the pricing core (`WithheldReason`, `NotProvenReason`) and improvedbroccoli's own (`no-probability`, `no-read-key`) as plain
  * phrases. A word not in the table is shown as it is, so a reason added in the core is still said. It lives here, not in the grid's
  * model, because that model draws these cells and so depends on this file.
  */
@@ -52,10 +52,10 @@ export const REASON_PHRASES = {
   'stake-below-smallest-order': 'the stake is below the smallest order',
   'not-enough-size': 'the books are too thin for the reference size',
   'input-invalid': "a value given can't be used",
-  // fluffyfiesta's own words for the value layer.
+  // improvedbroccoli's own words for the value layer.
   'no-probability': 'there is no probability for this market on this basis',
   'owner-not-read': "your probabilities haven't been read yet",
-  'no-read-key': "the read key isn't set, so fluffyfiesta can't read your account",
+  'no-read-key': "the read key isn't set, so improvedbroccoli can't read your account",
   'settings-not-read': "your settings haven't been read yet",
   'positions-failed': "your positions couldn't be read",
 } as const satisfies Record<string, string>;
@@ -79,8 +79,8 @@ export const VALUE_BASIS_OPTIONS: readonly { value: ValueBasis; label: string }[
 
 const BASIS_WORDS: Record<ValueBasis, string> = { fair: 'the fair probabilities', mine: 'your own probabilities' };
 
-/** Says what the Kelly figure is, wherever one is shown: the raw sizing, before fluffyfiesta's own caps on an order. */
-export const KELLY_CAPS_NOTE = "before fluffyfiesta's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)";
+/** Says what the Kelly figure is, wherever one is shown: the raw sizing, before improvedbroccoli's own caps on an order. */
+export const KELLY_CAPS_NOTE = "before improvedbroccoli's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)";
 
 // ---- Numbers -----------------------------------------------------------------------------------------------------------------
 
@@ -430,7 +430,7 @@ export function bankrollPart(account: Pick<EventAccount, 'portfolio' | 'bankroll
       title: "Kalshi's portfolio value (cash plus positions). Kelly sizes against it, as no bankroll is typed in Settings.",
     };
   }
-  if (portfolio.state === 'no-key') return { text: 'Bankroll: needs the read key', tone: 'warning', title: "fluffyfiesta reads Kalshi's portfolio value with the read key. Without it, type a bankroll in Settings." };
+  if (portfolio.state === 'no-key') return { text: 'Bankroll: needs the read key', tone: 'warning', title: "improvedbroccoli reads Kalshi's portfolio value with the read key. Without it, type a bankroll in Settings." };
   if (portfolio.state === 'failed') return { text: "Bankroll: the portfolio value couldn't be read", tone: 'warning', title: 'The read failed, so Kelly shows no size. Refresh tries again; or type a bankroll in Settings.' };
   if (portfolio.state === 'reading') return { text: 'Bankroll: reading the portfolio value…', tone: 'secondary', title: "Kelly shows no size until the portfolio value is read, unless you type a bankroll in Settings." };
   return { text: 'No bankroll', tone: 'warning', title: 'No bankroll is typed in Settings and the portfolio value is not known, so Kelly shows no size.' };
@@ -440,7 +440,7 @@ export function bankrollPart(account: Pick<EventAccount, 'portfolio' | 'bankroll
 export function positionsPart(account: Pick<EventAccount, 'positions'>): AccountPart {
   const { positions } = account;
   const read = positions.readAt === null ? '' : `, read ${clockText(positions.readAt)}`;
-  if (positions.state === 'no-key') return { text: 'Needs the read key', tone: 'warning', title: 'fluffyfiesta reads your positions with the read key. Without them Kelly shows no size, even with a typed bankroll.' };
+  if (positions.state === 'no-key') return { text: 'Needs the read key', tone: 'warning', title: 'improvedbroccoli reads your positions with the read key. Without them Kelly shows no size, even with a typed bankroll.' };
   if (positions.state === 'failed') return { text: "Positions couldn't be read", tone: 'warning', title: 'Kelly shows no size until your positions in this event have been read. Refresh tries again.' };
   if (positions.state === 'reading') return { text: 'Reading positions…', tone: 'secondary', title: 'Kelly shows no size until your positions in this event have been read.' };
   if (positions.holdsAny === true) return { text: `Holds a position: no Kelly size${read}`, tone: 'warning', title: 'You hold a position in this event, so Kelly shows no size (it would size on top of it).' };

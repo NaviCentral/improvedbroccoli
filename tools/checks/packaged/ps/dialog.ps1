@@ -1,5 +1,5 @@
 param([int]$ProcId, [string]$TitleIncludes = '')
-# Finds fluffyfiesta's native message box: the top-most visible top-level window of class #32770 owned by the process (and, with
+# Finds improvedbroccoli's native message box: the top-most visible top-level window of class #32770 owned by the process (and, with
 # -TitleIncludes, whose title contains that text). Electron's dialog.showMessageBox on Windows makes a message box or a task dialog.
 # A message box's buttons are `Button` child windows; a task dialog hosts its buttons and texts in a DirectUIHWND, which only UI
 # Automation sees. Both are handled: the Button children first, and when there are none, the UI Automation Buttons.

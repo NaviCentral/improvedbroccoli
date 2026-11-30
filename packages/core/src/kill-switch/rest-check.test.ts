@@ -47,10 +47,10 @@ async function flush(): Promise<void> {
 }
 
 const P = 're-arm check: ';
-const NONE = `${P}none of fluffyfiesta's orders rests on Kalshi`;
-const SIMULATED = `${P}a simulated run sends no order, so none of fluffyfiesta's orders rests`;
+const NONE = `${P}none of improvedbroccoli's orders rests on Kalshi`;
+const SIMULATED = `${P}a simulated run sends no order, so none of improvedbroccoli's orders rests`;
 const U = (why: string): string => `${P}could not be made (${why})`;
-const RESTS = (n: number): string => `${P}${n} of fluffyfiesta's orders rest on Kalshi`;
+const RESTS = (n: number): string => `${P}${n} of improvedbroccoli's orders rest on Kalshi`;
 
 interface SetupOptions {
   synthetic?: boolean;
@@ -234,7 +234,7 @@ describe('checkNothingRests: unchecked, from Kalshi', () => {
     expect(s.lines).toEqual([U("Kalshi's resting orders could not be read")]);
   });
 
-  it('a first page that held one of fluffyfiesta ends the check as rests: the failing second page is never read', async () => {
+  it('a first page that held one of improvedbroccoli ends the check as rests: the failing second page is never read', async () => {
     const s = setup({ pages: [page([ord('O1', 'c1', 'resting', 'GRP1')], 'next'), failedPage()] });
     expect(await s.run()).toBe('rests');
     expect(s.lines).toEqual([RESTS(1)]);
@@ -253,7 +253,7 @@ describe('checkNothingRests: unchecked, from Kalshi', () => {
     expect(s.lines).toEqual([U('an order Kalshi lists could not be read')]);
   });
 
-  it('skipped orders win even when a fluffyfiesta order was found on the same page', async () => {
+  it('skipped orders win even when a improvedbroccoli order was found on the same page', async () => {
     const s = setup({ pages: [page([ord('O1', 'c1', 'resting', 'GRP1')], '', 2)] });
     expect(await s.run()).toBe('unchecked');
     expect(s.lines).toEqual([U('an order Kalshi lists could not be read')]);
@@ -276,7 +276,7 @@ describe('checkNothingRests: unchecked, from Kalshi', () => {
   it('more pages than maxPages: unchecked, and no read past maxPages', async () => {
     const s = setup({ maxPages: 2, pages: [page([], 'a'), page([], 'b'), page([], 'c')] });
     expect(await s.run()).toBe('unchecked');
-    expect(s.lines).toEqual([U('Kalshi lists more resting orders than fluffyfiesta reads')]);
+    expect(s.lines).toEqual([U('Kalshi lists more resting orders than improvedbroccoli reads')]);
     expect(s.getOrders).toHaveBeenCalledTimes(2);
   });
 
@@ -296,7 +296,7 @@ describe('checkNothingRests: unchecked, from Kalshi', () => {
 
     const over = setup({ pages: Array.from({ length: 21 }, (_, i) => page([], `c${i}`)) });
     expect(await over.run()).toBe('unchecked');
-    expect(over.lines).toEqual([U('Kalshi lists more resting orders than fluffyfiesta reads')]);
+    expect(over.lines).toEqual([U('Kalshi lists more resting orders than improvedbroccoli reads')]);
     expect(over.getOrders).toHaveBeenCalledTimes(20);
   });
 });
@@ -335,14 +335,14 @@ describe('checkNothingRests: matching', () => {
     expect(s.lines).toEqual([RESTS(1)]);
   });
 
-  it('rests: its client order ID is the key of an open order of fluffyfiesta in the store', async () => {
-    const s = setup({ open: [held('fluffyfiesta', 'KEY1')], pages: [page([ord('O9', 'KEY1')])] });
+  it('rests: its client order ID is the key of an open order of improvedbroccoli in the store', async () => {
+    const s = setup({ open: [held('improvedbroccoli', 'KEY1')], pages: [page([ord('O9', 'KEY1')])] });
     expect(await s.run()).toBe('rests');
     expect(s.lines).toEqual([RESTS(1)]);
   });
 
-  it("rests: its order ID is an open order of fluffyfiesta's Kalshi order ID", async () => {
-    const s = setup({ open: [held('fluffyfiesta', 'KEY1', 'KORD1')], pages: [page([ord('KORD1', 'unrelated')])] });
+  it("rests: its order ID is an open order of improvedbroccoli's Kalshi order ID", async () => {
+    const s = setup({ open: [held('improvedbroccoli', 'KEY1', 'KORD1')], pages: [page([ord('KORD1', 'unrelated')])] });
     expect(await s.run()).toBe('rests');
     expect(s.lines).toEqual([RESTS(1)]);
   });
@@ -358,7 +358,7 @@ describe('checkNothingRests: matching', () => {
 
   it('does not rest: nothing matches', async () => {
     const s = setup({
-      open: [held('fluffyfiesta', 'KEY1', 'KORD1')],
+      open: [held('improvedbroccoli', 'KEY1', 'KORD1')],
       pages: [page([ord('O1', 'c1'), ord('O2', 'c2', 'resting', 'NOTMINE'), ord('O3', 'c3', 'resting', undefined)])],
     });
     expect(await s.run()).toBe('none');
@@ -367,7 +367,7 @@ describe('checkNothingRests: matching', () => {
 
   it("does not rest: the listed order's status isn't resting, though it matches by group, key and ID", async () => {
     const s = setup({
-      open: [held('fluffyfiesta', 'KEY1', 'KORD1')],
+      open: [held('improvedbroccoli', 'KEY1', 'KORD1')],
       pages: [
         page([
           ord('O1', 'x', 'executed', 'GRP1'),
@@ -380,16 +380,16 @@ describe('checkNothingRests: matching', () => {
     expect(s.lines).toEqual([NONE]);
   });
 
-  it("an open order of fluffyfiesta's that Kalshi doesn't list gives none", async () => {
-    const s = setup({ open: [held('fluffyfiesta', 'KEY1', 'KORD1'), held('fluffyfiesta', 'KEY2')], pages: [page([])] });
+  it("an open order of improvedbroccoli's that Kalshi doesn't list gives none", async () => {
+    const s = setup({ open: [held('improvedbroccoli', 'KEY1', 'KORD1'), held('improvedbroccoli', 'KEY2')], pages: [page([])] });
     expect(await s.run()).toBe('none');
     expect(s.lines).toEqual([NONE]);
   });
 
-  it("a store order of fluffyfiesta's without a Kalshi order ID matches by key only", async () => {
-    const s = setup({ open: [held('fluffyfiesta', 'KEY1')], pages: [page([ord('undefined', 'nope')])] });
+  it("a store order of improvedbroccoli's without a Kalshi order ID matches by key only", async () => {
+    const s = setup({ open: [held('improvedbroccoli', 'KEY1')], pages: [page([ord('undefined', 'nope')])] });
     expect(await s.run()).toBe('none');
-    const m = setup({ open: [held('fluffyfiesta', 'KEY1')], pages: [page([ord('O1', 'KEY1')])] });
+    const m = setup({ open: [held('improvedbroccoli', 'KEY1')], pages: [page([ord('O1', 'KEY1')])] });
     expect(await m.run()).toBe('rests');
   });
 
@@ -412,12 +412,12 @@ describe('checkNothingRests: matching', () => {
   });
 
   it('the same order matching by group and by key counts once', async () => {
-    const s = setup({ open: [held('fluffyfiesta', 'KEY1', 'O1')], pages: [page([ord('O1', 'KEY1', 'resting', 'GRP1')])] });
+    const s = setup({ open: [held('improvedbroccoli', 'KEY1', 'O1')], pages: [page([ord('O1', 'KEY1', 'resting', 'GRP1')])] });
     expect(await s.run()).toBe('rests');
     expect(s.lines).toEqual([RESTS(1)]);
   });
 
-  it('finds an order of fluffyfiesta on a later page', async () => {
+  it('finds an order of improvedbroccoli on a later page', async () => {
     const s = setup({ pages: [page([ord('O1', 'c1')], 'p2'), page([ord('O2', 'c2', 'resting', 'GRP1')], '')] });
     expect(await s.run()).toBe('rests');
     expect(s.lines).toEqual([RESTS(1)]);

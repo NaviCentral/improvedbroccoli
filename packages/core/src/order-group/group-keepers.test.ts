@@ -3,7 +3,7 @@ import { createLatchState, latchView } from '../gateway/latch-state';
 import type { OrderClient } from '../kalshi/orders';
 import type { PrivateGroupUpdate } from '../live/private-messages';
 import type { createGroupKeeper, GroupKeeper, GroupKeeperOptions } from './group-keeper';
-import type { OrderGroupShardState } from '@fluffyfiesta/protocol';
+import type { OrderGroupShardState } from '@improvedbroccoli/protocol';
 import { createGroupKeepers, ORDER_GROUP_EXCHANGE_INDEXES, type GroupKeepersOptions } from './group-keepers';
 
 interface Fake {

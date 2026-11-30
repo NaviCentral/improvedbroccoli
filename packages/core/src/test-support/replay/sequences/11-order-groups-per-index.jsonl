@@ -69,8 +69,8 @@
 {"t":1795112520050,"k":"rest","method":"GET","path":"/trade-api/v2/exchange/status","status":200,"ms":50,"m":"{\"exchange_active\":true,\"trading_active\":true,\"exchange_index_statuses\":[{\"exchange_index\":0,\"exchange_active\":true,\"trading_active\":true},{\"exchange_index\":3,\"exchange_active\":true,\"trading_active\":true}]}","repeat":true}
 {"t":1795112533000,"k":"expect","what":"result","of":"p1","match":{"kind":"placed"}}
 {"t":1795112533000,"k":"expect","what":"result","of":"p2","match":{"kind":"placed"}}
-{"t":1795112533000,"k":"expect","what":"order","key":"{{key:p1}}","state":"accepted","match":{"source":"fluffyfiesta","subaccount":0,"ticker":"KXTEST3-26NOV20-T50","bookSide":"bid","yesPrice":4000,"count":100,"orderId":"b1b1b1b1-0000-4000-8000-000000000001"}}
-{"t":1795112533000,"k":"expect","what":"order","key":"{{key:p2}}","state":"accepted","match":{"source":"fluffyfiesta","subaccount":0,"ticker":"KXTEST-26NOV20-T50","bookSide":"bid","yesPrice":4000,"count":100,"orderId":"b1b1b1b1-0000-4000-8000-000000000002"}}
+{"t":1795112533000,"k":"expect","what":"order","key":"{{key:p1}}","state":"accepted","match":{"source":"improvedbroccoli","subaccount":0,"ticker":"KXTEST3-26NOV20-T50","bookSide":"bid","yesPrice":4000,"count":100,"orderId":"b1b1b1b1-0000-4000-8000-000000000001"}}
+{"t":1795112533000,"k":"expect","what":"order","key":"{{key:p2}}","state":"accepted","match":{"source":"improvedbroccoli","subaccount":0,"ticker":"KXTEST-26NOV20-T50","bookSide":"bid","yesPrice":4000,"count":100,"orderId":"b1b1b1b1-0000-4000-8000-000000000002"}}
 {"t":1795112533000,"k":"expect","what":"requested","method":"POST","path":"/trade-api/v2/portfolio/order_groups/create","count":2}
 {"t":1795112533000,"k":"expect","what":"requested","method":"POST","path":"/trade-api/v2/portfolio/order_groups/create","count":1,"match":{"contracts_limit":3,"subaccount":0,"exchange_index":0}}
 {"t":1795112533000,"k":"expect","what":"requested","method":"POST","path":"/trade-api/v2/portfolio/order_groups/create","count":1,"match":{"contracts_limit":3,"subaccount":0,"exchange_index":3}}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoreState } from '@fluffyfiesta/protocol';
+import type { CoreState } from '@improvedbroccoli/protocol';
 import { coreStateLabel } from './core-state-label';
 
 describe('coreStateLabel', () => {

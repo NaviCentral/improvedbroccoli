@@ -1,4 +1,4 @@
-import type { EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventLiveView } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { eventView, market } from '../test-support/event-view';
 import { classifyEvent, stickyClass } from './classify';

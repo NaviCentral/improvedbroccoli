@@ -1,6 +1,6 @@
 /**
  * An opt-in measurement (docs/desktop.md, "Core supervision"): a 100 ms tick whose count and longest gap are reported
- * every 10 seconds. If Windows throttles the core (efficiency mode, EcoQoS) while fluffyfiesta sits behind other windows, the
+ * every 10 seconds. If Windows throttles the core (efficiency mode, EcoQoS) while improvedbroccoli sits behind other windows, the
  * count falls or the gap grows. Counts and timings only: no data of any kind.
  */
 export interface HeartbeatOptions {

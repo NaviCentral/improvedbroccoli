@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's offset from Kalshi's clock (GUARDED: the clock offset; step 9c-i, KaDesk's decision 40 point 2; docs/order-entry.md, "Kalshi's errors and the
+ * improvedbroccoli's offset from Kalshi's clock (GUARDED: the clock offset; step 9c-i, KaDesk's decision 40 point 2; docs/order-entry.md, "Kalshi's errors and the
  * clock"). Measured from the `Date` header of Kalshi's REST answers, which every answer carries, in whole seconds (seen 2026-11-19):
  *  - each answer gives one sample: Kalshi's time, taken as the middle of the second the header names (+500 ms), less the PC's time at the middle
  *    of the request (when it was sent and when the answer came, averaged);

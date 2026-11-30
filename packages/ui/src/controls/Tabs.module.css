@@ -1,10 +1,10 @@
-/* Vertical tabs (Tabs.tsx). The names sit on the dialog's grey (--fluffyfiesta-bg-popup, #222222). Contrast, from the tokens (WCAG):
-   - a name at rest, --fluffyfiesta-text on #222222: 8.0:1;
-   - under the pointer, --fluffyfiesta-text-strong on --fluffyfiesta-bg-popup-hover (#303030): 12.5:1;
-   - the chosen one, --fluffyfiesta-text-strong on the accent's 22% tint over the grey (#243053): 12.3:1, and the bar at its left edge, in
-     --fluffyfiesta-text-link (#5b9cf6, the focus ring's colour too), is 5.7:1 against the grey and 4.6:1 against the tint, over the 3:1 a
+/* Vertical tabs (Tabs.tsx). The names sit on the dialog's grey (--improvedbroccoli-bg-popup, #222222). Contrast, from the tokens (WCAG):
+   - a name at rest, --improvedbroccoli-text on #222222: 8.0:1;
+   - under the pointer, --improvedbroccoli-text-strong on --improvedbroccoli-bg-popup-hover (#303030): 12.5:1;
+   - the chosen one, --improvedbroccoli-text-strong on the accent's 22% tint over the grey (#243053): 12.3:1, and the bar at its left edge, in
+     --improvedbroccoli-text-link (#5b9cf6, the focus ring's colour too), is 5.7:1 against the grey and 4.6:1 against the tint, over the 3:1 a
      graphic needs on both sides (the accent itself was 3.3:1 and 2.6:1, short on the tint);
-   - the keyboard ring, --fluffyfiesta-focus-ring, is 5.7:1 on the grey, 4.7:1 on the hover fill and 4.6:1 on the chosen one's. It is drawn
+   - the keyboard ring, --improvedbroccoli-focus-ring, is 5.7:1 on the grey, 4.7:1 on the hover fill and 4.6:1 on the chosen one's. It is drawn
      inside the name (base.css's offset), and the name's overflow isn't clipped, so the whole ring shows. */
 .root {
   display: flex;
@@ -24,34 +24,34 @@
   box-sizing: border-box;
   overflow-y: auto;
   padding-right: 12px;
-  border-right: 1px solid var(--fluffyfiesta-border);
+  border-right: 1px solid var(--improvedbroccoli-border);
 }
 
 .trigger {
   position: relative;
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--fluffyfiesta-control-height);
+  min-height: var(--improvedbroccoli-control-height);
   margin: 0;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--fluffyfiesta-radius);
+  border-radius: var(--improvedbroccoli-radius);
   background: transparent;
-  color: var(--fluffyfiesta-text);
+  color: var(--improvedbroccoli-text);
   font: inherit;
-  font-size: var(--fluffyfiesta-text-size);
+  font-size: var(--improvedbroccoli-text-size);
   text-align: left;
   cursor: pointer;
 }
 
 .trigger:hover {
-  background: var(--fluffyfiesta-bg-popup-hover);
-  color: var(--fluffyfiesta-text-strong);
+  background: var(--improvedbroccoli-bg-popup-hover);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .trigger[data-selected] {
-  background: var(--fluffyfiesta-bg-selected);
-  color: var(--fluffyfiesta-text-strong);
+  background: var(--improvedbroccoli-bg-selected);
+  color: var(--improvedbroccoli-text-strong);
   font-weight: 600;
 }
 
@@ -64,7 +64,7 @@
   left: 0;
   width: 3px;
   border-radius: 2px;
-  background: var(--fluffyfiesta-text-link);
+  background: var(--improvedbroccoli-text-link);
 }
 
 .panel {

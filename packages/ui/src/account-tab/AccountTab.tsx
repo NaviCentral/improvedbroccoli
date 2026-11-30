@@ -1,12 +1,12 @@
 /**
  * The pinned Account tab (docs/screen.md rule 6, Kenning's decision 46): every position and order (the account panel in full, on the shared
- * account client), the track record (as it was, Kenning's decision 46 point 3), and the status section as App showed it: the "fluffyfiesta" heading,
+ * account client), the track record (as it was, Kenning's decision 46 point 3), and the status section as App showed it: the "improvedbroccoli" heading,
  * the Core and Data channel rows, and the key panel, kept to a narrow column (Kenning's decision 53, item 9: the status line shows them too) so the
  * account gets the width. The packaged check finds those by their labels and the heading's text. The tab stays mounted while another is
  * shown, so it tells the panel when it is in view: names and live bids are asked for only then.
  */
 import { useRef, useSyncExternalStore } from 'react';
-import type { CoreState, Environment, KeyStatus, KeysApi } from '@fluffyfiesta/protocol';
+import type { CoreState, Environment, KeyStatus, KeysApi } from '@improvedbroccoli/protocol';
 import { useInView } from '../account/account-extras';
 import { AccountPanel } from '../account/AccountPanel';
 import { feedSnapshot, liveClient, subscribeChannel } from '../channel';
@@ -20,7 +20,7 @@ import { TrackRecordPanel } from '../TrackRecordPanel';
 import { RecordsSection } from './RecordsSection';
 import s from './AccountTab.module.css';
 
-const TONE_COLOR: Record<Tone, string> = { ok: 'var(--fluffyfiesta-success-text)', wait: 'var(--fluffyfiesta-warning)', bad: 'var(--fluffyfiesta-danger-text)' };
+const TONE_COLOR: Record<Tone, string> = { ok: 'var(--improvedbroccoli-success-text)', wait: 'var(--improvedbroccoli-warning)', bad: 'var(--improvedbroccoli-danger-text)' };
 
 export interface AccountTabProps {
   /** The account's Open: the shell opens (or shows) the market's event tab. */
@@ -50,7 +50,7 @@ export function AccountTab(props: AccountTabProps) {
         <div data-section="status" className={zoomClass(`${s.section} ${s.own} ${s.status}`, zoom.zoomed, 'Status')}>
           <ZoomButton name="Status" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
           <div className={s.scroll}>
-            <h1 style={{ margin: 0, fontSize: 18 }} onDoubleClick={() => zoom.toggle('Status')}>fluffyfiesta</h1>
+            <h1 style={{ margin: 0, fontSize: 18 }} onDoubleClick={() => zoom.toggle('Status')}>improvedbroccoli</h1>
             <div className={s.pair}>
               <Row label="Core" text={state.text} tone={state.tone} />
               <Row label="Data channel" text={chan.text} tone={chan.tone} />
@@ -77,7 +77,7 @@ export function AccountTab(props: AccountTabProps) {
 function Row({ label, text, tone }: { label: string; text: string; tone: Tone }) {
   return (
     <div>
-      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--fluffyfiesta-text-heading)' }}>{label}</div>
+      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--improvedbroccoli-text-heading)' }}>{label}</div>
       <div style={{ fontSize: 14, color: TONE_COLOR[tone] }}>{text}</div>
     </div>
   );

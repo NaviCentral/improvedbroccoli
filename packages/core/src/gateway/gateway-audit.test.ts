@@ -12,7 +12,7 @@ import { createGateway, type GatewayLedger, type GatewayOptions } from './gatewa
 
 const NOW = 1_700_000_000_000;
 const DATE = '2026-11-18';
-/** A key in fluffyfiesta's own form (a lower-case UUID), the only form a cancel row carries. */
+/** A key in improvedbroccoli's own form (a lower-case UUID), the only form a cancel row carries. */
 const K1 = '0a1b2c3d-0000-4000-8000-000000000001';
 const intentOf =(n: number) => ({ ticker: `KXTEST-${n}`, side: 'yes', action: 'buy', price: 100, count: 100 }) as const;
 
@@ -99,9 +99,9 @@ function setup(overrides: Overrides = {}) {
 
 type Setup = ReturnType<typeof setup>;
 
-/** A fluffyfiesta order the store holds, accepted by Kalshi: `cancel(K1)` sends a cancel for it. */
+/** A improvedbroccoli order the store holds, accepted by Kalshi: `cancel(K1)` sends a cancel for it. */
 const holdOrder = (s: Setup['s'], state = 'accepted'): void => {
-  s.orders.set(K1, { orderKey: K1, source: 'fluffyfiesta', ticker: 'KXTEST-1', state, orderId: 'ORD-K1' } as unknown as CommittedOrder);
+  s.orders.set(K1, { orderKey: K1, source: 'improvedbroccoli', ticker: 'KXTEST-1', state, orderId: 'ORD-K1' } as unknown as CommittedOrder);
 };
 
 describe('one row for each place', () => {
@@ -317,17 +317,17 @@ describe('one row for each cancel', () => {
 
   it('a cancel with a non-UUID key that the store holds and Kalshi confirms: no key in the row, `canceled` and the market', async () => {
     const x = setup();
-    x.s.orders.set('kalshi:abc', { orderKey: 'kalshi:abc', source: 'fluffyfiesta', ticker: 'KXTEST-1', state: 'accepted', orderId: 'ORD-X' } as unknown as CommittedOrder);
+    x.s.orders.set('kalshi:abc', { orderKey: 'kalshi:abc', source: 'improvedbroccoli', ticker: 'KXTEST-1', state: 'accepted', orderId: 'ORD-X' } as unknown as CommittedOrder);
     expect(await x.gateway.cancel('kalshi:abc')).toEqual({ kind: 'canceled' });
     expect(x.s.rows).toEqual([{ atMs: NOW, source: 'core', kind: 'cancel', ticker: 'KXTEST-1', outcome: 'canceled' }]);
   });
 
-  it('an order the store holds that is not fluffyfiesta\'s: `refused`, `no-such-order`', async () => {
+  it('an order the store holds that is not improvedbroccoli\'s: `refused`, `no-such-order`', async () => {
     const x = setup();
     const e1 = '0a1b2c3d-0000-4000-8000-0000000000e1';
     x.s.orders.set(e1, { orderKey: e1, source: 'external', ticker: 'KXTEST-1', state: 'accepted', orderId: 'ORD-E1' } as unknown as CommittedOrder);
     expect(await x.gateway.cancel(e1)).toEqual({ kind: 'not-sent', reason: 'no-such-order' });
-    // Not fluffyfiesta's order: the row does not learn its market either.
+    // Not improvedbroccoli's order: the row does not learn its market either.
     expect(x.s.rows).toEqual([{ atMs: NOW, source: 'core', kind: 'cancel', orderKey: e1, outcome: 'refused', code: 'no-such-order' }]);
     expect('ticker' in x.s.rows[0]!).toBe(false);
     expect(x.s.cancels).toEqual([]);
@@ -342,7 +342,7 @@ describe('one row for each cancel', () => {
 
   it('an order Kalshi has not accepted yet: `refused`, `not-accepted`, with the market', async () => {
     const x = setup();
-    x.s.orders.set(K1, { orderKey: K1, source: 'fluffyfiesta', ticker: 'KXTEST-1', state: 'committed' } as unknown as CommittedOrder);
+    x.s.orders.set(K1, { orderKey: K1, source: 'improvedbroccoli', ticker: 'KXTEST-1', state: 'committed' } as unknown as CommittedOrder);
     expect(await x.gateway.cancel(K1)).toEqual({ kind: 'not-sent', reason: 'not-accepted' });
     expect(x.s.rows).toEqual([{ atMs: NOW, source: 'core', kind: 'cancel', orderKey: K1, ticker: 'KXTEST-1', outcome: 'refused', code: 'not-accepted' }]);
   });

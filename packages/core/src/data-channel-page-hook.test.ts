@@ -1,4 +1,4 @@
-import { parseUiMessage, type CoreToUi, type UiToCore } from '@fluffyfiesta/protocol';
+import { parseUiMessage, type CoreToUi, type UiToCore } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel, PAGE_SUBSCRIPTION_TYPES, type DataChannelOptions } from './data-channel';
 

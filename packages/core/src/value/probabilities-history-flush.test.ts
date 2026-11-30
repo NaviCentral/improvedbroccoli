@@ -41,7 +41,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, open, default: { ...actual, open } };
 });
 
-const tmp = useTempDir('fluffyfiesta-histflush-');
+const tmp = useTempDir('improvedbroccoli-histflush-');
 beforeEach(async () => {
   calls.order.length = 0;
 });

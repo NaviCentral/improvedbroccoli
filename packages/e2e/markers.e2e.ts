@@ -6,7 +6,7 @@
  * The fake core's kill switch changes no state by itself: `desk.setKillSwitch` is what main's broadcast would be.
  */
 import type { Page } from '@playwright/test';
-import { type KillSwitchState, type RearmOutcome } from '@fluffyfiesta/protocol';
+import { type KillSwitchState, type RearmOutcome } from '@improvedbroccoli/protocol';
 import { expect, test } from './fixtures';
 
 const ARMED: KillSwitchState = { latched: false, saving: false, triggerPending: false, rearming: false };
@@ -250,10 +250,10 @@ const REARM_WORDS: ReadonlyArray<{ outcome: RearmOutcome | null; text: string | 
   { outcome: 'not-saved', text: "The re-arm couldn't be saved: still latched." },
   { outcome: 'not-asked', text: "The confirmation couldn't be shown: still latched." },
   { outcome: 'reset-failed', text: "An order group couldn't be reset on Kalshi: still latched. Try again." },
-  { outcome: 'orders-rest', text: 'An order fluffyfiesta placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.' },
+  { outcome: 'orders-rest', text: 'An order improvedbroccoli placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.' },
   {
     outcome: 'rest-unchecked',
-    text: "fluffyfiesta couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again.",
+    text: "improvedbroccoli couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again.",
   },
   // No answer from main: the words for a request main did not accept.
   { outcome: null, text: "Main didn't accept the request." },
@@ -390,10 +390,10 @@ test.describe('the trading lock', () => {
       await expect(confirmBox(page)).toHaveCount(0);
       expect(await desk.bridgeCalls()).toEqual(['tradingLock.lock']);
 
-      await page.evaluate(() => (window as unknown as { __fluffyfiestaFake: { failNext(name: string): void } }).__fluffyfiestaFake.failNext('tradingLock.unlock'));
+      await page.evaluate(() => (window as unknown as { __improvedbroccoliFake: { failNext(name: string): void } }).__improvedbroccoliFake.failNext('tradingLock.unlock'));
       await lockBand(page, 'LOCKED').click();
       await confirmYes(page).click();
-      await expect(page.getByText("Trading is still locked: the unlock couldn't be saved, or fluffyfiesta is quitting.")).toBeVisible();
+      await expect(page.getByText("Trading is still locked: the unlock couldn't be saved, or improvedbroccoli is quitting.")).toBeVisible();
       await lockBand(page, 'LOCKED').click();
       await confirmYes(page).click();
       await expect(lockBand(page, 'UNLOCKED')).toBeVisible();

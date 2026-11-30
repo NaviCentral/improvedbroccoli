@@ -1,7 +1,7 @@
 param([int]$ProcId)
 # Reads back the app user model ID of a running process from the shell's application resolver (undocumented COM, the same one the
-# taskbar uses): the ID of the process's main window and of the process itself. fluffyfiesta sets one explicitly, so both should be
-# com.fluffyfiesta.app with explicit true. Reads only.
+# taskbar uses): the ID of the process's main window and of the process itself. improvedbroccoli sets one explicitly, so both should be
+# com.improvedbroccoli.app with explicit true. Reads only.
 # Prints one JSON line: {"window":"<id or error>","process":"<id or error>","windowExplicit":bool,"processExplicit":bool}.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)

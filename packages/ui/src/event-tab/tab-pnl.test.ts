@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountPosition } from '@fluffyfiesta/protocol';
+import type { AccountPosition } from '@improvedbroccoli/protocol';
 import { pnlText, tabPnl, valuedMarkets } from './tab-pnl';
 
 const A = 'KXTEST-26NOV23-A';

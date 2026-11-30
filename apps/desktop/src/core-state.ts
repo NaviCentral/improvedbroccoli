@@ -2,7 +2,7 @@
  * The core's state as main sees it (docs/desktop.md, "Core supervision"): one place that says when it changed, so main sends the page
  * each change once. `stopping` is final: once a shutdown has begun, nothing else (a late `ready`, an exit) changes it.
  */
-import type { CoreState } from '@fluffyfiesta/protocol';
+import type { CoreState } from '@improvedbroccoli/protocol';
 
 export class CoreStateTracker {
   private current: CoreState = 'starting';

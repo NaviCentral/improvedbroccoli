@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
+import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { KillSwitch } from './kill-switch';
 import {
@@ -50,10 +50,10 @@ function setup(
 
 describe('the channels', () => {
   it('are named as the preload and main expect', () => {
-    expect(KILL_SWITCH_STATE_CHANNEL).toBe('fluffyfiesta:kill-switch:state');
-    expect(KILL_SWITCH_PRESS_CHANNEL).toBe('fluffyfiesta:kill-switch:press');
-    expect(KILL_SWITCH_REARM_CHANNEL).toBe('fluffyfiesta:kill-switch:rearm');
-    expect(KILL_SWITCH_BROADCAST_CHANNEL).toBe('fluffyfiesta:kill-switch-state');
+    expect(KILL_SWITCH_STATE_CHANNEL).toBe('improvedbroccoli:kill-switch:state');
+    expect(KILL_SWITCH_PRESS_CHANNEL).toBe('improvedbroccoli:kill-switch:press');
+    expect(KILL_SWITCH_REARM_CHANNEL).toBe('improvedbroccoli:kill-switch:rearm');
+    expect(KILL_SWITCH_BROADCAST_CHANNEL).toBe('improvedbroccoli:kill-switch-state');
   });
 
   it('exactly the three request channels are registered, once each', () => {
@@ -63,7 +63,7 @@ describe('the channels', () => {
   });
 });
 
-describe('fluffyfiesta:kill-switch:state', () => {
+describe('improvedbroccoli:kill-switch:state', () => {
   it('answers the state to a trusted sender', async () => {
     const { call, ks } = setup();
     expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual(STATE);
@@ -92,7 +92,7 @@ describe('fluffyfiesta:kill-switch:state', () => {
       }),
     });
     expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toBeNull();
-    expect(logs).toEqual(['fluffyfiesta:kill-switch:state failed unexpectedly']);
+    expect(logs).toEqual(['improvedbroccoli:kill-switch:state failed unexpectedly']);
     expect(logs.join('\n')).not.toContain(SECRET);
   });
 
@@ -141,7 +141,7 @@ describe('fluffyfiesta:kill-switch:state', () => {
       },
     });
     expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual(STATE);
-    expect(logs).toEqual(['fluffyfiesta:kill-switch:state failed unexpectedly']);
+    expect(logs).toEqual(['improvedbroccoli:kill-switch:state failed unexpectedly']);
     expect(logs.join('\n')).not.toContain(SECRET);
   });
 
@@ -169,7 +169,7 @@ describe('fluffyfiesta:kill-switch:state', () => {
   });
 });
 
-describe('fluffyfiesta:kill-switch:press', () => {
+describe('improvedbroccoli:kill-switch:press', () => {
   it("awaits press('button') and answers true (latched) to a trusted sender", async () => {
     let done = false;
     const { call, ks } = setup({
@@ -218,7 +218,7 @@ describe('fluffyfiesta:kill-switch:press', () => {
       }),
     });
     expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(false);
-    expect(logs).toEqual(['fluffyfiesta:kill-switch:press failed unexpectedly']);
+    expect(logs).toEqual(['improvedbroccoli:kill-switch:press failed unexpectedly']);
   });
 
   it('the page cannot choose the source', async () => {
@@ -243,7 +243,7 @@ describe('fluffyfiesta:kill-switch:press', () => {
   it('answers false on a rejection and logs one fixed phrase without the error text', async () => {
     const { call, logs } = setup({ ks: fakeKillSwitch({ press: () => Promise.reject(new Error(SECRET)) }) });
     expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(false);
-    expect(logs).toEqual(['fluffyfiesta:kill-switch:press failed unexpectedly']);
+    expect(logs).toEqual(['improvedbroccoli:kill-switch:press failed unexpectedly']);
     expect(logs.join('\n')).not.toContain(SECRET);
   });
 
@@ -260,7 +260,7 @@ describe('fluffyfiesta:kill-switch:press', () => {
   });
 });
 
-describe('fluffyfiesta:kill-switch:rearm', () => {
+describe('improvedbroccoli:kill-switch:rearm', () => {
   it.each(['rearmed', 'not-latched', 'trigger-pending', 'cancelled', 'busy', 'latched-again', 'not-saved', 'not-asked', 'reset-failed'] as const)('answers the outcome %s to a trusted sender', async (outcome) => {
     const { call, ks } = setup({ ks: fakeKillSwitch({ rearm: async () => outcome }) });
     expect(await call(KILL_SWITCH_REARM_CHANNEL, GOOD)).toBe(outcome);
@@ -283,7 +283,7 @@ describe('fluffyfiesta:kill-switch:rearm', () => {
   it('answers null on a rejection and logs one fixed phrase without the error text', async () => {
     const { call, logs } = setup({ ks: fakeKillSwitch({ rearm: () => Promise.reject(new Error(SECRET)) }) });
     expect(await call(KILL_SWITCH_REARM_CHANNEL, GOOD)).toBeNull();
-    expect(logs).toEqual(['fluffyfiesta:kill-switch:rearm failed unexpectedly']);
+    expect(logs).toEqual(['improvedbroccoli:kill-switch:rearm failed unexpectedly']);
     expect(logs.join('\n')).not.toContain(SECRET);
   });
 
@@ -415,7 +415,7 @@ describe('what main adds to the state', () => {
 
 describe("the preload's channel names", () => {
   const preload = sourceOf('preload.ts');
-  const killSwitchStrings = [...preload.matchAll(/'(fluffyfiesta:kill-switch[^']*)'/g)].map((m) => m[1]);
+  const killSwitchStrings = [...preload.matchAll(/'(improvedbroccoli:kill-switch[^']*)'/g)].map((m) => m[1]);
 
   it('its four kill-switch strings are exactly the four exported constants (the request and the broadcast differ by one character)', () => {
     expect([...killSwitchStrings].sort()).toEqual(
@@ -534,12 +534,12 @@ describe('main.ts wiring of the kill switch', () => {
   it('the re-arm confirmation is a native warning box on the live window that defaults to Cancel', () => {
     expect(confirm).toMatch(/dialog\.showMessageBox\(win, \{/);
     expect(confirm).toMatch(/type: 'warning',/);
-    expect(confirm).toMatch(/title: 'fluffyfiesta',/);
+    expect(confirm).toMatch(/title: 'improvedbroccoli',/);
     expect(confirm).toContain(
       "message: `Re-arm trading in ${synthetic ? 'SIMULATED ' : ''}PRODUCTION?`",
     );
     expect(confirm).toContain(
-      "detail: 'The kill switch has latched fluffyfiesta: no new order goes until you re-arm. Re-arm only after you have looked at the account and at every order that rests.',",
+      "detail: 'The kill switch has latched improvedbroccoli: no new order goes until you re-arm. Re-arm only after you have looked at the account and at every order that rests.',",
     );
     expect(confirm).toMatch(/buttons: \['Cancel', 'Re-arm trading'\],/);
     expect(confirm).toMatch(/defaultId: 0,/);

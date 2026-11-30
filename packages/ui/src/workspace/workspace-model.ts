@@ -22,7 +22,7 @@ import {
   type WorkspaceFavorite,
   type WorkspaceFavoriteSeries,
   type WorkspaceTab,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 
 export interface Tab {
   id: string;

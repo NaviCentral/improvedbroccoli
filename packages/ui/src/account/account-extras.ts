@@ -4,14 +4,14 @@
  *
  * Names come from the core's one-market request with `refresh: false`: answered from the catalog when it has the market fresh, but the
  * core reads the market from Kalshi when its catalog row is missing or stale (candle service, `market`), so a lookup may cost a Kalshi
- * read. At most `MAX_NAMES` are asked for (positions first, then fluffyfiesta's orders, then orders placed elsewhere; the rest show their
+ * read. At most `MAX_NAMES` are asked for (positions first, then improvedbroccoli's orders, then orders placed elsewhere; the rest show their
  * ticker), three at a time. A name is kept for the life of the window: the event's title shortened (`eventWords`) and the market's own
  * label, "High temp New York City, Nov 25 · 49° to 50°"; a lookup that failed is asked again after `NAME_RETRY_MS`. The bids
  * come from the live feed the ticker box uses, a quote-only subscription per held market while the tab is in view, at most
  * `MAX_LIVE_POSITIONS` (the core allows 100 live subscriptions in all); a position beyond them has no quote, so its value shows "—".
  */
 import { useEffect, useRef, useState } from 'react';
-import type { AccountView } from '@fluffyfiesta/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import { applyEvent, NO_LIVE, type LiveMarketState } from '../live-market-state';
 import type { LiveClient } from '../request-client';
 import { eventWords } from '../shell/toolbar-model';
@@ -51,7 +51,7 @@ const inFlight = new Set<string>();
 /** The names kept so far (the window's life). */
 export const keptNames: ReadonlyMap<string, string> = names;
 
-/** The tickers whose names are wanted: the view's positions, then fluffyfiesta's orders, then orders placed elsewhere; at most `MAX_NAMES`. */
+/** The tickers whose names are wanted: the view's positions, then improvedbroccoli's orders, then orders placed elsewhere; at most `MAX_NAMES`. */
 export function nameTickers(view: AccountView | undefined): string[] {
   const out = new Set<string>();
   const add = (list: unknown): void => {

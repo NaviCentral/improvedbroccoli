@@ -15,8 +15,8 @@
   right: 4px;
   width: 7px;
   height: 7px;
-  border-radius: var(--fluffyfiesta-radius-pill);
-  background: var(--fluffyfiesta-accent);
+  border-radius: var(--improvedbroccoli-radius-pill);
+  background: var(--improvedbroccoli-accent);
 }
 
 .panel {
@@ -34,15 +34,15 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding: 6px 0;
-  border: 1px solid var(--fluffyfiesta-border);
-  background: var(--fluffyfiesta-bg);
-  color: var(--fluffyfiesta-text);
-  box-shadow: var(--fluffyfiesta-shadow-popup);
+  border: 1px solid var(--improvedbroccoli-border);
+  background: var(--improvedbroccoli-bg);
+  color: var(--improvedbroccoli-text);
+  box-shadow: var(--improvedbroccoli-shadow-popup);
 }
 
 .empty {
   padding: 8px 12px;
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 /* Sticky at the panel's top, on the panel's own background; the panel's top padding is pulled in so nothing shows above it. */
@@ -52,18 +52,18 @@
   z-index: 1;
   margin-top: -6px;
   padding: 8px 12px 6px;
-  background: var(--fluffyfiesta-bg);
-  font-size: var(--fluffyfiesta-text-size-small);
-  color: var(--fluffyfiesta-text-secondary);
+  background: var(--improvedbroccoli-bg);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .heading {
   padding: 6px 12px 2px;
-  font-size: var(--fluffyfiesta-text-size-small);
+  font-size: var(--improvedbroccoli-text-size-small);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 .list {
@@ -81,7 +81,7 @@
 }
 
 .row:hover {
-  background: var(--fluffyfiesta-bg-hover);
+  background: var(--improvedbroccoli-bg-hover);
 }
 
 .tick {
@@ -104,25 +104,25 @@
 
 .title {
   max-width: 100%;
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ticker {
-  font-size: var(--fluffyfiesta-text-size-small);
-  color: var(--fluffyfiesta-text-muted);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 .status {
-  font-size: var(--fluffyfiesta-text-size-small);
-  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
   white-space: nowrap;
 }
 
 .dim {
-  color: var(--fluffyfiesta-text-muted);
+  color: var(--improvedbroccoli-text-muted);
   opacity: 0.8;
 }
 
@@ -136,8 +136,8 @@
   gap: 6px;
   margin: 4px 0 -6px;
   padding: 6px 12px 8px;
-  border-top: 1px solid var(--fluffyfiesta-border);
-  background: var(--fluffyfiesta-bg);
+  border-top: 1px solid var(--improvedbroccoli-border);
+  background: var(--improvedbroccoli-bg);
 }
 
 /* The sort choice and the Show choice under the count, on the panel's background. */
@@ -159,14 +159,14 @@
 
 .showLabel {
   margin-right: 2px;
-  font-size: var(--fluffyfiesta-text-size-small);
-  color: var(--fluffyfiesta-text-muted);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-muted);
 }
 
 /* An event row's closing time, held contracts and status, after the title, right-aligned. */
 .fact {
-  font-size: var(--fluffyfiesta-text-size-small);
-  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
   white-space: nowrap;
 }
 
@@ -192,7 +192,7 @@
 }
 
 .eventRow:hover {
-  background: var(--fluffyfiesta-bg-hover);
+  background: var(--improvedbroccoli-bg-hover);
 }
 
 .eventTick {

@@ -1,5 +1,5 @@
 /**
- * The account view (step 14): each list's rules and caps (fluffyfiesta's orders, the orders placed elsewhere with fluffyfiesta's own excluded by order ID and
+ * The account view (step 14): each list's rules and caps (improvedbroccoli's orders, the orders placed elsewhere with improvedbroccoli's own excluded by order ID and
  * by client order ID, the non-zero positions, today's ended orders and their labels), the PC's local midnight, a part failing alone, no account,
  * the day's cost and cap (read as the gateway reads them), a push at every completed read, the read order (Kalshi's resting list before the store's orders), the 1000 asked of the store, the coalesced
  * refresh, one read at a time with a minimum gap, a pending part not asked again, a malformed element nulling one list, many subscribers sharing
@@ -8,9 +8,9 @@
  * The steady clock advances 10 s at each reading unless a test freezes it (`tickStep` 0), so the gap between reads only matters where tested.
  */
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@fluffyfiesta/protocol';
+import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
 import { DAILY_CAP } from '../gateway/gateway';
-import type { AccountView, FundingStatus } from '@fluffyfiesta/protocol';
+import type { AccountView, FundingStatus } from '@improvedbroccoli/protocol';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
 import type { CommittedOrder, EndedOrder } from '../ledger/types';
@@ -32,7 +32,7 @@ const SECRET_ID = 'ord-secret-id-1';
 
 const committed = (extra: Partial<CommittedOrder> = {}): CommittedOrder => ({
   orderKey: 'key-1',
-  source: 'fluffyfiesta',
+  source: 'improvedbroccoli',
   subaccount: 0,
   ticker: SECRET,
   eventTicker: 'KXSECRET-EV',
@@ -303,8 +303,8 @@ describe('the balance', () => {
   });
 });
 
-describe('fluffyfiesta orders', () => {
-  it('lists the account\'s fluffyfiesta orders that are open, in YES terms, in the store\'s order', async () => {
+describe('improvedbroccoli orders', () => {
+  it('lists the account\'s improvedbroccoli orders that are open, in YES terms, in the store\'s order', async () => {
     const s = setup();
     s.state.open = [
       committed({ orderKey: 'a', ticker: 'M1', bookSide: 'bid', yesPrice: 4_000, count: 100, state: 'accepted' }),
@@ -346,7 +346,7 @@ describe('fluffyfiesta orders', () => {
   });
 });
 
-describe('fluffyfiesta orders at where Kalshi lists them resting', () => {
+describe('improvedbroccoli orders at where Kalshi lists them resting', () => {
   const store = { orderKey: 'key-M', orderId: 'ko-M', ticker: 'M1', bookSide: 'ask', yesPrice: 4_500, count: 300 } as const;
   const asStored = { orderKey: 'key-M', ticker: 'M1', side: 'yes', action: 'sell', price: 4_500, count: 300, state: 'accepted' };
 
@@ -452,14 +452,14 @@ describe('orders placed elsewhere', () => {
     expect(Object.keys(views[0]!.elsewhere![0]!)).not.toContain('orderKey');
   });
 
-  it('leaves out fluffyfiesta\'s own orders, by order ID and by client order ID equal to an order key', async () => {
+  it('leaves out improvedbroccoli\'s own orders, by order ID and by client order ID equal to an order key', async () => {
     const s = setup();
     s.state.open = [
       committed({ orderKey: 'key-A', orderId: 'ko-A' }),
       committed({ orderKey: 'key-B' }),
-      // Another account's fluffyfiesta order is still fluffyfiesta's: it is not shown as foreign either.
+      // Another account's improvedbroccoli order is still improvedbroccoli's: it is not shown as foreign either.
       committed({ orderKey: 'key-C', orderId: 'ko-C', subaccount: 4 }),
-      // An order that isn't fluffyfiesta's doesn't exclude anything.
+      // An order that isn't improvedbroccoli's doesn't exclude anything.
       committed({ orderKey: 'key-D', orderId: 'ko-D', source: 'kalshi' }),
     ];
     s.state.resting = [
@@ -482,7 +482,7 @@ describe('orders placed elsewhere', () => {
     expect(views[0]!.elsewhere!.map((x) => x.ticker)).toEqual(['X']);
   });
 
-  it('leaves out the ended orders of fluffyfiesta too, by order ID and by client order ID equal to an order key (not other sources\')', async () => {
+  it('leaves out the ended orders of improvedbroccoli too, by order ID and by client order ID equal to an order key (not other sources\')', async () => {
     const s = setup();
     s.state.endedRows = [
       ended('executed', false, { orderKey: 'end-A', orderId: 'ko-EA' }),
@@ -492,10 +492,10 @@ describe('orders placed elsewhere', () => {
     s.state.resting = [
       kalshi({ orderId: 'ko-EA', clientOrderId: 'x1', ticker: 'ENDED-BY-ID' }),
       kalshi({ orderId: 'n2', clientOrderId: 'end-B', ticker: 'ENDED-BY-KEY' }),
-      kalshi({ orderId: 'ko-EC', clientOrderId: 'end-C', ticker: 'NOT-FLUFFYFIESTA' }),
+      kalshi({ orderId: 'ko-EC', clientOrderId: 'end-C', ticker: 'NOT-IMPROVEDBROCCOLI' }),
     ];
     const { views } = await first(s);
-    expect(views[0]!.elsewhere!.map((x) => x.ticker)).toEqual(['NOT-FLUFFYFIESTA']);
+    expect(views[0]!.elsewhere!.map((x) => x.ticker)).toEqual(['NOT-IMPROVEDBROCCOLI']);
     expect(views[0]!.elsewhereCount).toBe(1);
   });
 
@@ -515,7 +515,7 @@ describe('orders placed elsewhere', () => {
     await flush();
     // The store hasn't been asked while Kalshi's list is out.
     expect(s.calls.order.filter((x) => x !== 'positions')).toEqual(['resting']);
-    // fluffyfiesta's order is committed (and placed) before Kalshi's answer comes back: the store's later read has it.
+    // improvedbroccoli's order is committed (and placed) before Kalshi's answer comes back: the store's later read has it.
     s.state.open = [committed({ orderKey: 'key-NEW', orderId: 'ko-NEW' })];
     release!();
     await flush();
@@ -586,7 +586,7 @@ describe('positions', () => {
 });
 
 describe('ended orders', () => {
-  it('labels filled, cancelled by fluffyfiesta and cancelled; a refused order is not listed; newest first as given', async () => {
+  it('labels filled, cancelled by improvedbroccoli and cancelled; a refused order is not listed; newest first as given', async () => {
     const s = setup();
     s.state.endedRows = [
       ended('executed', false, { ticker: 'F', bookSide: 'ask', yesPrice: 5_500, count: 200, stateAtMs: NOW - 10 }),
@@ -599,13 +599,13 @@ describe('ended orders', () => {
     const { views } = await first(s);
     expect(views[0]!.ended).toEqual([
       { ticker: 'F', side: 'yes', action: 'sell', price: 5_500, count: 200, how: 'filled', endedAtMs: NOW - 10 },
-      { ticker: 'CK', side: 'yes', action: 'buy', price: 4_500, count: 300, how: 'canceled-by-fluffyfiesta', endedAtMs: NOW - 20 },
+      { ticker: 'CK', side: 'yes', action: 'buy', price: 4_500, count: 300, how: 'canceled-by-improvedbroccoli', endedAtMs: NOW - 20 },
       { ticker: 'CO', side: 'yes', action: 'buy', price: 4_500, count: 300, how: 'canceled', endedAtMs: NOW - 30 },
       { ticker: 'F2', side: 'yes', action: 'buy', price: 4_500, count: 300, how: 'filled', endedAtMs: NOW - 40 },
     ]);
   });
 
-  it('keeps only the account\'s fluffyfiesta orders', async () => {
+  it('keeps only the account\'s improvedbroccoli orders', async () => {
     const s = setup();
     s.state.endedRows = [
       ended('executed', false, { ticker: 'MINE' }),
@@ -693,7 +693,7 @@ describe('a part failing alone, and no account', () => {
     expect(views[0]!.orders).toEqual([]);
   });
 
-  it('a just-cancelled fluffyfiesta order that Kalshi still lists is not shown as elsewhere when the ended orders can\'t be read', async () => {
+  it('a just-cancelled improvedbroccoli order that Kalshi still lists is not shown as elsewhere when the ended orders can\'t be read', async () => {
     const s = setup();
     s.state.endedRows = new Error('store down');
     s.state.resting = [kalshi({ orderId: 'just-cancelled', clientOrderId: 'key-9' })];
@@ -1492,7 +1492,7 @@ describe('a malformed element', () => {
       const v = views[0]!;
       expect(v.positions === null).toBe(bad === 'positions');
       expect(v.ended === null).toBe(bad === 'endedRows');
-      // A malformed ended row can't be used to exclude fluffyfiesta's own orders: the elsewhere list fails closed with it.
+      // A malformed ended row can't be used to exclude improvedbroccoli's own orders: the elsewhere list fails closed with it.
       expect(v.elsewhere === null).toBe(bad !== 'positions');
       expect(v.elsewhereCount === null).toBe(bad !== 'positions');
       expect(v.orders).toEqual([]);

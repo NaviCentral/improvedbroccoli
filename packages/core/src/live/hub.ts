@@ -19,7 +19,7 @@
  * `determined`, `finalized` or `settled` replaces it and stops any derivation, `close_date_updated` moves the close (a close
  * moved later undoes a derived `closed`; only Kalshi's `activated` reopens a market Kalshi closed), a change already due when
  * the catalog answers is first re-read from Kalshi, and after a reconnect or a wake the derived statuses are dropped and every
- * schedule is read again, since Kalshi replays nothing it sent while fluffyfiesta wasn't listening (a gap in the lifecycle channel
+ * schedule is read again, since Kalshi replays nothing it sent while improvedbroccoli wasn't listening (a gap in the lifecycle channel
  * reads every schedule again too, dropping nothing). Such a re-read replaces a status Kalshi sent when that status arrived before
  * the read's cutoff (the request time less `FRESH_READ_CACHE_MS`, as for the times), so a market reactivated while the link was
  * down is corrected; a status that arrived at or after the cutoff stays, since the read may not reflect it, and a re-read never
@@ -38,7 +38,7 @@
  * own open and close times are held whether or not a message gave one, and a shown market the hub holds nothing for yet gets its
  * info from them.
  */
-import type { Bar, CoreToUi, FeedState, LiveBook, LiveMarketStatus, LiveQuote, Period } from '@fluffyfiesta/protocol';
+import type { Bar, CoreToUi, FeedState, LiveBook, LiveMarketStatus, LiveQuote, Period } from '@improvedbroccoli/protocol';
 import type { PriceRange } from '../kalshi/types';
 import type { LiveFeed } from './feed';
 import { FRESH_READ_CACHE_MS, GRACE_MS, SCHEDULE_CHECK_MS, TRADE_FUTURE_WINDOW_S, TRADE_PAST_WINDOW_S } from './constants';
@@ -237,7 +237,7 @@ function statusOf(m: Extract<ServerMessage, { kind: 'lifecycle' }>, previous: Li
 /**
  * The fields a lifecycle message supplied readable, by what Kalshi sends with its event type (messages.ts): the strikes on
  * `created` (inside `additional_metadata`) and on `metadata_updated` (at its top: Kalshi documents no `additional_metadata` there), and the tick
- * bands on `created` and `price_level_structure_updated`. Only a field the message sent and fluffyfiesta read counts: one it left out
+ * bands on `created` and `price_level_structure_updated`. Only a field the message sent and improvedbroccoli read counts: one it left out
  * says nothing, as a strike left out of `metadata_updated` is unchanged.
  */
 function readableIn(m: Extract<FeedData, { kind: 'lifecycle' }>): string[] {
@@ -688,7 +688,7 @@ export class LiveHub {
 
   /**
    * A new session is up (a reconnect or a wake): every forming bar is reset from REST, the statuses the hub derived are dropped
-   * and every shown market's schedule is read again from Kalshi, since it replays nothing sent while fluffyfiesta wasn't listening.
+   * and every shown market's schedule is read again from Kalshi, since it replays nothing sent while improvedbroccoli wasn't listening.
    */
   refreshAll = (): void => {
     this.refreshBars();
@@ -713,7 +713,7 @@ export class LiveHub {
 
   /**
    * Asks for a market's schedule. A change already due in the answer is read again from Kalshi before it is used, since the
-   * catalog's copy may be old (a market that settled while fluffyfiesta was closed must not become `closed` with no result). A failed or
+   * catalog's copy may be old (a market that settled while improvedbroccoli was closed must not become `closed` with no result). A failed or
    * empty answer is tried again later; an answer that a newer lookup has overtaken is dropped.
    */
   private lookup(ticker: string, s: Schedule, refresh: boolean): void {

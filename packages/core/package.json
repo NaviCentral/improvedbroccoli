@@ -1,16 +1,16 @@
 {
-  "name": "@fluffyfiesta/core",
+  "name": "@improvedbroccoli/core",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
-    "@fluffyfiesta/kalshi-keys": "workspace:*",
-    "@fluffyfiesta/kalshi-sign": "workspace:*",
-    "@fluffyfiesta/protocol": "workspace:*",
+    "@improvedbroccoli/kalshi-keys": "workspace:*",
+    "@improvedbroccoli/kalshi-sign": "workspace:*",
+    "@improvedbroccoli/protocol": "workspace:*",
     "ws": "8.23.0"
   },
   "devDependencies": {
-    "@fluffyfiesta/fake-core": "workspace:*",
+    "@improvedbroccoli/fake-core": "workspace:*",
     "@types/node": "24.10.1",
     "@types/ws": "8.18.2"
   }

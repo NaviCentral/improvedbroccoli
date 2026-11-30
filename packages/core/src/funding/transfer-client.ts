@@ -30,8 +30,8 @@
  * - **Logging** is fixed phrases: the call, the outcome and, for a refusal, Kalshi's code when it is a plain lowercase word. Never an amount, a
  *   transfer ID, a client transfer ID, a shard, Kalshi's message or details, a key ID or a header.
  */
-import { addressVerdict, authHeaders, REST_SCHEMES } from '@fluffyfiesta/kalshi-sign';
-import type { Environment } from '@fluffyfiesta/protocol';
+import { addressVerdict, authHeaders, REST_SCHEMES } from '@improvedbroccoli/kalshi-sign';
+import type { Environment } from '@improvedbroccoli/protocol';
 import type { OrderFetch } from '../kalshi/orders';
 import { Priority, type TokenBucket } from '../kalshi/rate-limiter';
 import { parseMoney } from '../money';
@@ -273,7 +273,7 @@ export function createTransferClient(o: TransferClientOptions): TransferClient {
       const text = body === undefined ? undefined : JSON.stringify(body);
       const headers: Record<string, string> = {
         Accept: 'application/json',
-        'User-Agent': 'fluffyfiesta',
+        'User-Agent': 'improvedbroccoli',
         ...(text === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...authHeaders(key.signer, key.keyId, method, `${basePath}${route.split('?')[0]}`, ts),
       };

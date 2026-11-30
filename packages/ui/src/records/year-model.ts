@@ -1,5 +1,5 @@
 /** The year's figures' words and formats (the records phase's step 3): the Records section's block, from the core's `RecordsYear`. Money is exact dollar text. */
-import type { RecordsYear } from '@fluffyfiesta/protocol';
+import type { RecordsYear } from '@improvedbroccoli/protocol';
 
 const count = (n: number): string => n.toLocaleString('en-US');
 const lots = (n: number): string => `${count(n)} ${n === 1 ? 'lot' : 'lots'}`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LiveBook, LiveQuote } from '@fluffyfiesta/protocol';
+import type { LiveBook, LiveQuote } from '@improvedbroccoli/protocol';
 import { applyEvent, effectiveStatus, forTicker, holdEvent, liveView, NO_LIVE, OLD_QUOTE_SECONDS, priceText, pushHasData, quoteIsOld, refusalNote, statusText, updateTime, type Held, type LiveMarketState } from './live-market-state';
 import type { LiveEvent } from './request-client';
 

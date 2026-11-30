@@ -3,7 +3,7 @@
  * SAVE_DELAY_MS after the last change. Nothing is saved before the load has answered, so a page that hasn't read the saved tabs can't
  * overwrite them; a load that fails is asked again after LOAD_RETRY_MS.
  */
-import type { Workspace } from '@fluffyfiesta/protocol';
+import type { Workspace } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Timers } from '../data-port';
 import { getWorkspace, isCancelled, saveWorkspace } from '../data';

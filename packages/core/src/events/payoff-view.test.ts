@@ -1,4 +1,4 @@
-import type { PayoffLeg, PayoffPresetSpec } from '@fluffyfiesta/protocol';
+import type { PayoffLeg, PayoffPresetSpec } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { Level } from '../live/order-book';
 import { CENT_GRID } from '../pricing/fees';

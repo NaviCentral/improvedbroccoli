@@ -2,8 +2,8 @@
 // year shown; the core builds the file (`records-8949`) and the dialog writes it through the fake `ledgerExport` bridge. Scripts against the fake core and
 // the shim's fake bridge; every figure and name is synthetic. The page's own words and test ids; no sleeps.
 import type { Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import type { Form8949File, RecordsYear } from '@fluffyfiesta/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import type { Form8949File, RecordsYear } from '@improvedbroccoli/protocol';
 import { accountTab, expect, test } from './fixtures';
 
 const FOLDER = 'C:\\Users\\owner\\Documents';

@@ -3,7 +3,7 @@
  * tab mode. `enabled` false subscribes to nothing. Null while the view isn't read (before the first push, after a reset, or while it is
  * unavailable): the columns then show the dash rather than a position that may be old.
  */
-import type { AccountPosition } from '@fluffyfiesta/protocol';
+import type { AccountPosition } from '@improvedbroccoli/protocol';
 import { useEffect, useState } from 'react';
 import { positionsByTicker } from './owner-position';
 import { sharedAccountClient } from './shell/shared-account';

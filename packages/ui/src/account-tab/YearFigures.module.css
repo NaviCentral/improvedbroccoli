@@ -13,14 +13,14 @@
 }
 
 .label {
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .line {
   margin: 0;
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
   overflow-wrap: anywhere;
 }
 
@@ -28,7 +28,7 @@
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: var(--fluffyfiesta-text-size-small);
+  font-size: var(--improvedbroccoli-text-size-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -41,20 +41,20 @@
 }
 
 .table thead th {
-  color: var(--fluffyfiesta-text-heading);
+  color: var(--improvedbroccoli-text-heading);
   vertical-align: bottom;
-  border-bottom: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
 .table tr > :first-child {
   width: 72px;
   padding-left: 0;
   text-align: left;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 .table td {
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
 }
 
 .interest {
@@ -68,8 +68,8 @@
 }
 
 .problems {
-  color: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
 }
 
 .problems summary {

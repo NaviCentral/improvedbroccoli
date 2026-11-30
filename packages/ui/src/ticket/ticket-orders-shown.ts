@@ -1,12 +1,12 @@
 /**
  * The ticket's own orders at the price and count they rest at (plan step 6, decisions 29 point 1 and 30).
  *
- * The ticket's state lists each of fluffyfiesta's orders at the price and count it was committed at; after a move, Kalshi lists it at its new
+ * The ticket's state lists each of improvedbroccoli's orders at the price and count it was committed at; after a move, Kalshi lists it at its new
  * price, which the account view carries (`AccountOrder`). The window shows an order where it rests, so a moved order is drawn and listed at its
  * new price, and a further move starts from there. Pure: no money is worked out, only which of two readings of the same order is shown.
  */
-import { TICKET_MAX_PRICE } from '@fluffyfiesta/protocol';
-import type { AccountOrder, TicketOrder } from '@fluffyfiesta/protocol';
+import { TICKET_MAX_PRICE } from '@improvedbroccoli/protocol';
+import type { AccountOrder, TicketOrder } from '@improvedbroccoli/protocol';
 
 /** An account entry's price and count, when they can be shown: a whole YES price from 1 to 9999, and a count that is a positive safe integer. */
 function restingOf(entry: unknown): { key: string; price: number; count: number } | null {

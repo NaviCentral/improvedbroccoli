@@ -1,7 +1,7 @@
 /**
  * The synthetic Kalshi's second set (its `events` option): invented events with Kalshi's real shapes, so every feature built
  * on events has something real-shaped to test against. Only tests serve it: the app's simulated Kalshi (`kalshi-wiring.ts`) serves
- * the default set alone, and no switch turns this one on (the `FLUFFYFIESTA_SYNTHETIC_EVENTS` these comments once named was never
+ * the default set alone, and no switch turns this one on (the `IMPROVEDBROCCOLI_SYNTHETIC_EVENTS` these comments once named was never
  * read; checked 2026-11-27). Nothing here is Kalshi data, and no value comes from
  * a real market: tickers, names, IDs and prices are made up; the field names and shapes are Kalshi's
  * (docs.kalshi.com's OpenAPI and AsyncAPI descriptions, checked 2026-11-11).
@@ -292,7 +292,7 @@ export function rangeOf(strikeType: 'less' | 'between' | 'greater' | 'greater_or
   return { lo: floor! - res / 2, hi: cap! + res / 2 };
 }
 
-const RULES = "Synthetic rules: this market exists only in fluffyfiesta's test data.";
+const RULES = "Synthetic rules: this market exists only in improvedbroccoli's test data.";
 const SOURCES = [{ name: 'Synthetic Source', url: 'https://source.test' }];
 
 /**

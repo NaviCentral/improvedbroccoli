@@ -18,8 +18,8 @@
  * (event-view.ts). Each is checked to be needed (a stale entry fails), and on the unproven event the placeholders are compared with no
  * exception, where the builder's value is the real core's own.
  */
-import { emptyEventView, eventView, FakeCore } from '@fluffyfiesta/fake-core/core';
-import type { CoreToUi, EventLiveView } from '@fluffyfiesta/protocol';
+import { emptyEventView, eventView, FakeCore } from '@improvedbroccoli/fake-core/core';
+import type { CoreToUi, EventLiveView } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { advance, harness, NOW, tick, TICKERS, useFakeClock } from '../events/event-live-test-support';
 import { EVENT, liveBook } from '../events/fixtures';

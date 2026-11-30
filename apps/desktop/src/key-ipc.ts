@@ -4,14 +4,14 @@
  * next; none returns a secret; and anything unexpected (a dialog on a destroyed window, `openExternal` rejecting) answers
  * a fixed phrase or nothing, never the error's own text, which may name a path.
  */
-import { isPlausibleKeyId } from '@fluffyfiesta/kalshi-keys';
-import type { KeysOutcome, KeyStatus } from '@fluffyfiesta/protocol';
+import { isPlausibleKeyId } from '@improvedbroccoli/kalshi-keys';
+import type { KeysOutcome, KeyStatus } from '@improvedbroccoli/protocol';
 import { KeyInputError, type KeyService } from './key-service';
 
 export const MAX_KEY_FILE_BYTES = 16 * 1024;
 /**
  * Kalshi's page with the "Verify location" section: the account's profile page since 2026-11-09, the API keys page before.
- * Carried over from the older project; not verified in fluffyfiesta yet.
+ * Carried over from the older project; not verified in improvedbroccoli yet.
  */
 export const ATTESTATION_PAGE = 'https://kalshi.com/account/profile';
 
@@ -34,7 +34,7 @@ export interface KeyHandlerDeps<E> {
   log?: (line: string) => void;
 }
 
-/** Registers the four handlers behind `window.fluffyfiesta.keys`. */
+/** Registers the four handlers behind `window.improvedbroccoli.keys`. */
 export function registerKeyHandlers<E>({ handle, service, isTrusted, openExternal, log }: KeyHandlerDeps<E>): void {
   /** Registers a handler; an unexpected throw answers `fallback`, and only the channel is logged. */
   const guarded = <T>(channel: string, fallback: T, run: (e: E, ...args: unknown[]) => T | Promise<T>): void =>
@@ -54,17 +54,17 @@ export function registerKeyHandlers<E>({ handle, service, isTrusted, openExterna
   // Until the first read of the saved keys has finished, `status()` is only the empty default: answering it would show "No keys
   // on this computer" while keys may exist. `null` makes the page show KEY STATUS UNKNOWN; the broadcast after the first read
   // updates it (docs/desktop.md, "Keys").
-  guarded<KeyStatus | null>('fluffyfiesta:keys:status', null, (e) => (isTrusted(e) && service.loaded ? service.status() : null));
+  guarded<KeyStatus | null>('improvedbroccoli:keys:status', null, (e) => (isTrusted(e) && service.loaded ? service.status() : null));
 
-  guarded<KeysOutcome>('fluffyfiesta:keys:bootstrap', SETUP_FAILED, async (e, keyId) => {
+  guarded<KeysOutcome>('improvedbroccoli:keys:bootstrap', SETUP_FAILED, async (e, keyId) => {
     if (!isTrusted(e)) return NOT_ALLOWED;
     if (typeof keyId !== 'string' || !isPlausibleKeyId(keyId.trim())) return NOT_A_KEY_ID; // before any file dialog opens
     return service.bootstrap(keyId);
   });
 
-  guarded<KeysOutcome>('fluffyfiesta:keys:remove', REMOVE_FAILED, async (e) => (isTrusted(e) ? service.remove() : NOT_ALLOWED));
+  guarded<KeysOutcome>('improvedbroccoli:keys:remove', REMOVE_FAILED, async (e) => (isTrusted(e) ? service.remove() : NOT_ALLOWED));
 
-  guarded<void>('fluffyfiesta:keys:open-attestation', undefined, async (e) => {
+  guarded<void>('improvedbroccoli:keys:open-attestation', undefined, async (e) => {
     if (isTrusted(e)) await openExternal(ATTESTATION_PAGE); // a fixed https address, never one the page chose
   });
 }

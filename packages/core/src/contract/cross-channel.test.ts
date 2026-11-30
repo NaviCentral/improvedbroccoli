@@ -1,5 +1,5 @@
-import { FakeCore } from '@fluffyfiesta/fake-core/core';
-import { DEFAULT_SETTINGS, type CoreToUi, type LiveBook } from '@fluffyfiesta/protocol';
+import { FakeCore } from '@improvedbroccoli/fake-core/core';
+import { DEFAULT_SETTINGS, type CoreToUi, type LiveBook } from '@improvedbroccoli/protocol';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataChannel, type LiveService } from '../data-channel';

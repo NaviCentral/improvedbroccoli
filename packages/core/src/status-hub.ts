@@ -2,7 +2,7 @@
  * The status stream: what the status bar shows, pushed to the pages that asked, at most once a second and only when it has
  * changed. It holds no state of its own: it asks `read` for the status now and compares it with what each page was last sent.
  */
-import type { CoreToUi, RecordingStatus, SyncStatus } from '@fluffyfiesta/protocol';
+import type { CoreToUi, RecordingStatus, SyncStatus } from '@improvedbroccoli/protocol';
 
 export interface StatusHubOptions {
   /** The status now. */

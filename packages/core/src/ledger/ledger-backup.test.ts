@@ -9,7 +9,7 @@ const FIRST = 120_000;
 const MADE = 'ledger: the daily backup is made';
 const MADE_KEPT = 'ledger: the daily backup is made; older backups were kept, since the ledger may lack some of their rows';
 const FAILED = 'ledger: the daily backup could not be made; trying again next hour';
-const PATH_MARK = 'C:\\Users\\someone\\fluffyfiesta\\ledger-backup-2026-11-17.db';
+const PATH_MARK = 'C:\\Users\\someone\\improvedbroccoli\\ledger-backup-2026-11-17.db';
 
 class FakeLedger {
   ready = true;

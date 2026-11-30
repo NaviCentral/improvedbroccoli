@@ -1,5 +1,5 @@
-import { FakeCore, MAX_FOLLOWED_SERIES as FAKE_MAX_FOLLOWED, MAX_LIVE_SUBSCRIPTIONS as FAKE_MAX_LIVE, TOO_MANY_LIVE } from '@fluffyfiesta/fake-core/core';
-import type { AccountReadState, CoreToUi } from '@fluffyfiesta/protocol';
+import { FakeCore, MAX_FOLLOWED_SERIES as FAKE_MAX_FOLLOWED, MAX_LIVE_SUBSCRIPTIONS as FAKE_MAX_LIVE, TOO_MANY_LIVE } from '@improvedbroccoli/fake-core/core';
+import type { AccountReadState, CoreToUi } from '@improvedbroccoli/protocol';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';

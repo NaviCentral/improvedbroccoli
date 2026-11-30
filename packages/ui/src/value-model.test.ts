@@ -1,4 +1,4 @@
-import type { BasisValues, EventAccount, KellyView, SideValues } from '@fluffyfiesta/protocol';
+import type { BasisValues, EventAccount, KellyView, SideValues } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   bankrollPart,
@@ -137,7 +137,7 @@ describe('the cells of a row', () => {
     expect(c.text).toEqual({ valueSide: 'Buy YES', valueEv: '+2.31¢', valueEvPct: '+5.41%', valueKelly: '48.31 · $20.15' });
     expect(c.side).toBe('yes');
     expect(c.muted).toBe(false);
-    expect(c.title.valueKelly).toContain("before fluffyfiesta's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)");
+    expect(c.title.valueKelly).toContain("before improvedbroccoli's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)");
     expect(c.title.valueEv).toContain('$0.4269'); // the cost, money units
     expect(c.title.valueEv).toContain('40%'); // the average price, price units
   });
@@ -269,7 +269,7 @@ describe("Kelly's words", () => {
   });
 
   it('carries the label about the safety caps wherever it shows a size', () => {
-    expect(cell().title).toContain("before fluffyfiesta's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)");
+    expect(cell().title).toContain("before improvedbroccoli's own caps on an order (1 contract an order, 3 open orders, 3 contracts a market or event while the caps hold)");
   });
 
   it('gives the share of the bankroll to two decimals on hover', () => {

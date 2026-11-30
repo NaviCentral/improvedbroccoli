@@ -1,5 +1,5 @@
 /** One event subscription for a tab, shared by every section of the tab: a thin wrapper over `useEventLive` (never recording). */
-import type { EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventLiveView } from '@improvedbroccoli/protocol';
 import { useEventLive, type EventLiveState } from '../use-event-live';
 
 export type TabEventState = 'idle' | 'reading' | 'live' | 'failed';

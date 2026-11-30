@@ -1,4 +1,4 @@
-import { MAX_TRACK_SNAPSHOTS, type TrackSnapshot } from '@fluffyfiesta/protocol';
+import { MAX_TRACK_SNAPSHOTS, type TrackSnapshot } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { MarketQuery } from '../kalshi/client';
 import type { CountedList, Market } from '../kalshi/types';

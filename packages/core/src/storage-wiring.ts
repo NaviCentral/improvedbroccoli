@@ -14,7 +14,7 @@
  *
  * The derived recorder stops before the storage; this module only stops the storage, and the core orders the two.
  */
-import type { CoreToMain, Environment } from '@fluffyfiesta/protocol';
+import type { CoreToMain, Environment } from '@improvedbroccoli/protocol';
 import { describeMigration } from './storage/rpc';
 import { StorageService, type StorageEvent, type StorageServiceOptions } from './storage/service';
 import { ENVIRONMENT_MISMATCH, marketDataDir } from './storage/store';

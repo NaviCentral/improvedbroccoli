@@ -1,4 +1,4 @@
-import type { Bar, CoreToUi } from '@fluffyfiesta/protocol';
+import type { Bar, CoreToUi } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { LiveHub, type MarketSchedule } from './hub';
 import type { ServerMessage } from './messages';

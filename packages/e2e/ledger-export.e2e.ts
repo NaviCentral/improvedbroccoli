@@ -1,8 +1,8 @@
 // The ledger export (Kenning's decision 66): the Account tab's Records section opens a dialog that writes the ledger as CSV, Excel or both. A script against
 // the fake core and the shim's fake `ledgerExport` bridge; synthetic rows only. The page's own words and test ids; no sleeps.
 import type { Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import type { LedgerExportRow } from '@fluffyfiesta/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import type { LedgerExportRow } from '@improvedbroccoli/protocol';
 import { accountTab, expect, test } from './fixtures';
 
 const FOLDER = 'C:\\Users\\owner\\Documents';

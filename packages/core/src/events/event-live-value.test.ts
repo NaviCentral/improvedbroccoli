@@ -1,4 +1,4 @@
-import type { EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventLiveView } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { EVENT, tickerOf } from './fixtures';
 import { harness, last, NOW, tick, TICKERS, useFakeClock } from './event-live-test-support';

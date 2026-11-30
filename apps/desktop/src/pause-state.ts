@@ -1,16 +1,16 @@
 /**
- * Main's holder of the exchange's pause status (KaDesk's D43 point 5) and the IPC handler behind `window.fluffyfiesta.pause`, with
+ * Main's holder of the exchange's pause status (KaDesk's D43 point 5) and the IPC handler behind `window.improvedbroccoli.pause`, with
  * Electron's parts passed in, so both are tested in Node (`main.ts` wires the real ones). The core says which of Kalshi's pauses the
  * exchange is in (`{ type: 'pause-status', status }`); main keeps the latest word, tells its listeners at every change (main sends it to the
  * main window on `PAUSE_BROADCAST_CHANNEL`), and answers it on `PAUSE_STATE_CHANNEL`. The page can only read it. The handler checks its
  * sender first; an untrusted sender, a holder that isn't built yet, or an unexpected throw answers the fixed "not accepted" value (`null`),
  * and a throw logs one fixed phrase, never the error's text. Arguments from the page are ignored.
  */
-import type { PauseStatus } from '@fluffyfiesta/protocol';
+import type { PauseStatus } from '@improvedbroccoli/protocol';
 
-export const PAUSE_STATE_CHANNEL = 'fluffyfiesta:pause:state';
+export const PAUSE_STATE_CHANNEL = 'improvedbroccoli:pause:state';
 /** Main sends the status to the main window on this channel at every change. */
-export const PAUSE_BROADCAST_CHANNEL = 'fluffyfiesta:pause-state';
+export const PAUSE_BROADCAST_CHANNEL = 'improvedbroccoli:pause-state';
 
 export interface PauseState {
   /** The latest status; `unknown` until a core says one, and after `reset`. */
@@ -75,7 +75,7 @@ export interface PauseHandlerDeps<E> {
   log?: (line: string) => void;
 }
 
-/** Registers the one handler behind `window.fluffyfiesta.pause`. */
+/** Registers the one handler behind `window.improvedbroccoli.pause`. */
 export function registerPauseHandlers<E>({ handle, isTrusted, pause, log }: PauseHandlerDeps<E>): void {
   handle(PAUSE_STATE_CHANNEL, (e): PauseStatus | null => {
     try {

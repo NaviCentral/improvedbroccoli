@@ -5,7 +5,7 @@
  *
  * Prices arrive in $0.0001 units, so a dollar is 10000 and a NO price is 10000 minus the YES price it is the other side of.
  */
-import { MAX_EVENT_HISTORY_SLOTS, MAX_NEXT_EVENTS, ladderMid, type EventDistribution, type EventGridMarket, type EventHistoryPeriod, type EventLiveView, type EventProbabilitySource, type FairMethod, type NextEvent } from '@fluffyfiesta/protocol';
+import { MAX_EVENT_HISTORY_SLOTS, MAX_NEXT_EVENTS, ladderMid, type EventDistribution, type EventGridMarket, type EventHistoryPeriod, type EventLiveView, type EventProbabilitySource, type FairMethod, type NextEvent } from '@improvedbroccoli/protocol';
 import { priceText } from './book-format';
 import { METHOD_LABELS, probabilityHeading } from './owner-probabilities-model';
 import { NONE, probabilityCellText, probabilityHeadNote, reasonPhrase, rowCells, type GridRowCells, type GridSource } from './event-grid-model';
@@ -26,7 +26,7 @@ export const SHOW_REREAD_MS = 60 * 1000;
 export const noPrice = (yes: number | null): number | null => (yes === null ? null : DOLLAR - yes);
 
 /**
- * The middle of the bid and the ask, the same everywhere the ladder shows one: the shared rule of `@fluffyfiesta/protocol` (`ladderMid`), which
+ * The middle of the bid and the ask, the same everywhere the ladder shows one: the shared rule of `@improvedbroccoli/protocol` (`ladderMid`), which
  * the core's history uses too, so the chart's live point agrees with its bars (the owner's rule of 2026-11-22). In $0.0001 units.
  */
 export const midOf = ladderMid;
@@ -72,7 +72,7 @@ export const LADDER_COLUMNS: readonly LadderColumnInfo[] = [
   { id: 'last', head: 'Last', note: 'The last trade price', numeric: true, fromBook: false },
   { id: 'volume', head: 'Volume', note: 'Contracts traded in this market', numeric: true, fromBook: false },
   { id: 'openInterest', head: 'Open int.', note: 'Open interest: the contracts held open', numeric: true, fromBook: false },
-  { id: 'probability', head: 'Prob.', note: "The market's probability: fair when fluffyfiesta can prove the event covers every outcome, the reference price on a threshold event", numeric: true, fromBook: false },
+  { id: 'probability', head: 'Prob.', note: "The market's probability: fair when improvedbroccoli can prove the event covers every outcome, the reference price on a threshold event", numeric: true, fromBook: false },
 ];
 
 /**
@@ -214,7 +214,7 @@ export interface NextEventColumn {
   /** Listed but not yet open: the column says so. */
   notYetOpen: boolean;
   markets: { ticker: string; label: string; mid: string }[];
-  /** How many of the event's markets Kalshi listed that fluffyfiesta couldn't read (a hover note). */
+  /** How many of the event's markets Kalshi listed that improvedbroccoli couldn't read (a hover note). */
   skipped: number;
 }
 

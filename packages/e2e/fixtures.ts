@@ -1,7 +1,7 @@
 import { test as base } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { startFakeDesk } from '@fluffyfiesta/fake-core';
-import type { FakeDesk, FakeDeskOptions } from '@fluffyfiesta/fake-core';
+import { startFakeDesk } from '@improvedbroccoli/fake-core';
+import type { FakeDesk, FakeDeskOptions } from '@improvedbroccoli/fake-core';
 
 /** `desk` is started before the test's `page.goto`; set `deskOptions` (test.use) to change its environment, state or capsLift. */
 export const test = base.extend<{ deskOptions: FakeDeskOptions; desk: FakeDesk }>({

@@ -25,7 +25,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import type { CoreToMain, CoreToUi, MainToCore, UiToCore } from '@fluffyfiesta/protocol';
+import type { CoreToMain, CoreToUi, MainToCore, UiToCore } from '@improvedbroccoli/protocol';
 import { vi } from 'vitest';
 import { startCore, type CoreDeps, type LedgerServiceLike } from '../../core-control';
 import { startLive, type PrivateFeedHandle } from '../../live-wiring';

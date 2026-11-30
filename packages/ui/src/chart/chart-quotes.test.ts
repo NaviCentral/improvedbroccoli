@@ -28,7 +28,7 @@ describe('the Bid/Ask choice', () => {
 
   it('is on with nothing stored, off only for a stored off, and on for any other stored value', async () => {
     expect((await load(storage())).getQuotesShown()).toBe(true);
-    const off = await load(storage({ 'fluffyfiesta.chart.quotes': 'off' }));
+    const off = await load(storage({ 'improvedbroccoli.chart.quotes': 'off' }));
     expect(off.getQuotesShown()).toBe(false);
     for (const bad of ['on', 'Off', 'false', '', '0']) expect((await load(storage({ [off.QUOTES_KEY]: bad }))).getQuotesShown()).toBe(true);
   });

@@ -13,7 +13,7 @@
  *  - 'the ledger could not post its answer': the result could not be sent back (permanent: the same call gives the same result);
  *  - 'the ledger could not write': any other store failure (a full disk, an I/O error, a busy lock). A passing failure: the fill is
  *    fine, so the caller keeps it and tries again.
- * A failed start reports 'the ledger file belongs to the other environment', 'the ledger file is newer than this fluffyfiesta',
+ * A failed start reports 'the ledger file belongs to the other environment', 'the ledger file is newer than this improvedbroccoli',
  * 'the ledger was given no file or environment' or 'the ledger file could not be opened'.
  */
 import { LEDGER_METHODS, type LedgerApi, type LedgerEnvironment, type LedgerMethod, type LedgerReply } from './types';
@@ -29,7 +29,7 @@ export interface LedgerPortLike {
 type OpenedLedger = Pick<LedgerApi, LedgerMethod> & { close(): void };
 
 const WRONG_ENVIRONMENT = 'the ledger file belongs to the other environment';
-const NEWER_FILE = 'the ledger file is newer than this fluffyfiesta';
+const NEWER_FILE = 'the ledger file is newer than this improvedbroccoli';
 /** The store's permanent messages, passed through exactly as they are; any other store throw is a passing failure. */
 const PERMANENT_STORE_MESSAGES: readonly string[] = [
   'a fill could not be read',

@@ -1,13 +1,13 @@
 /**
  * The core's end of the data channel: answers the UI's search, market and candle requests,
- * and stops work the UI cancels. Chart templates (saved chart, indicator and drawing settings) are not part of fluffyfiesta, so the channel has no template requests.
+ * and stops work the UI cancels. Chart templates (saved chart, indicator and drawing settings) are not part of improvedbroccoli, so the channel has no template requests.
  *
  * Every incoming message is checked by `parseUiMessage` first. A malformed one is dropped and
  * reported to `onDrop`; it can't reach the services, and so can't crash the core. Failures are
  * reported to the UI as short messages with no Kalshi response text in them.
  */
 import { answerRecordsRequest, isRecordsRequest, type RecordsReads } from './ledger/records-requests';
-import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@fluffyfiesta/protocol';
+import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@improvedbroccoli/protocol';
 import type { CandleService } from './candle-service';
 import type { EventLiveService } from './events/event-live';
 import type { LadderReadsService } from './events/ladder-reads';

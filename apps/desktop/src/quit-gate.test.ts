@@ -42,15 +42,15 @@ const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 
 describe('the native box', () => {
   it('says exactly this, and defaults to staying', () => {
-    expect(QUIT_BOX_TITLE).toBe('fluffyfiesta');
-    expect(QUIT_BOX_MESSAGE).toBe('fluffyfiesta is creating your keys.');
+    expect(QUIT_BOX_TITLE).toBe('improvedbroccoli');
+    expect(QUIT_BOX_MESSAGE).toBe('improvedbroccoli is creating your keys.');
     expect(QUIT_BOX_DETAIL).toBe(
       "Quitting now may leave unused keys on your Kalshi account, which you would delete on Kalshi's API keys page. Quit anyway?",
     );
     expect(QUIT_BOX).toEqual({
       type: 'warning',
-      title: 'fluffyfiesta',
-      message: 'fluffyfiesta is creating your keys.',
+      title: 'improvedbroccoli',
+      message: 'improvedbroccoli is creating your keys.',
       detail: QUIT_BOX_DETAIL,
       buttons: ['Keep waiting', 'Quit anyway'],
       defaultId: 0,

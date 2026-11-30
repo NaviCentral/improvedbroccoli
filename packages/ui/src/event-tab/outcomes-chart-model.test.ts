@@ -1,4 +1,4 @@
-import { MAX_EVENT_HISTORY_SLOTS, type ChartInterval } from '@fluffyfiesta/protocol';
+import { MAX_EVENT_HISTORY_SLOTS, type ChartInterval } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { eventView, market } from '../test-support/event-view';
 import { candlesHeading, candlesShow, coreRestarted, historyNotes, NO_RESTART, offersOutcomes, outcomesKey, outcomesPeriod, outcomesRange, outcomesSource, viewArrived } from './outcomes-chart-model';

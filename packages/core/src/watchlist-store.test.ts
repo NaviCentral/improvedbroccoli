@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { useTempDir } from './test-support/temp-dir';
 import { DEFAULT_LIST_NAME, isListName, MAX_ITEMS_PER_LIST, MAX_RECORDED, MAX_WATCHLISTS, WatchlistError, WatchlistStore } from './watchlist-store';
 
-const tmp = useTempDir('fluffyfiesta-wl-');
+const tmp = useTempDir('improvedbroccoli-wl-');
 
 const open = (over: { log?: (l: string) => void } = {}) => new WatchlistStore({ dir: tmp.dir, readRetryMs: 1, ...over });
 const { file } = tmp;

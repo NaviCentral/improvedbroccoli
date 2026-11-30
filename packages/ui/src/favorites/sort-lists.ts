@@ -2,7 +2,7 @@
  * Sorting the favorites list and the series panel (Kenning's decision 63, point 5). Pure: each sort returns a new array, never touches its input,
  * and every tie falls back to the input order.
  */
-import type { FavoritesOnly, FavoritesSort, SeriesEventRow, SeriesPanelSort, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@fluffyfiesta/protocol';
+import type { FavoritesOnly, FavoritesSort, SeriesEventRow, SeriesPanelSort, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 
 /** Contracts held in an event, per side, in whole contracts (0.01 units / 100), each ≥ 0. */
 export interface Held {

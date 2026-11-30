@@ -568,13 +568,13 @@ describe('LedgerService: starting', () => {
 
   it('logs a failed start at most once a minute, with a fixed reason', async () => {
     starts.push(
-      new Error('the ledger file is newer than this fluffyfiesta'),
-      new Error('the ledger file is newer than this fluffyfiesta'),
-      new Error('the ledger file is newer than this fluffyfiesta'),
+      new Error('the ledger file is newer than this improvedbroccoli'),
+      new Error('the ledger file is newer than this improvedbroccoli'),
+      new Error('the ledger file is newer than this improvedbroccoli'),
     );
     make().begin();
     await settle();
-    expect(lines).toEqual(['ledger: could not start (the ledger file is newer than this fluffyfiesta); trying again']);
+    expect(lines).toEqual(['ledger: could not start (the ledger file is newer than this improvedbroccoli); trying again']);
     clock += 1000;
     await settle(1000);
     clock += 2000;
@@ -862,7 +862,7 @@ describe('LedgerService: record calls (step 6b)', () => {
 
   const orderOf = (): OrderCommitInput => ({
     orderKey: '11111111-2222-4333-8444-555555555555',
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: 'KXTEST-1',
     eventTicker: 'KXTEST',
@@ -1407,7 +1407,7 @@ describe('LedgerService: the daily backup (step 6c)', () => {
 describe('LedgerService: the committed orders (step 7a)', () => {
   const orderOf = (): OrderCommitInput => ({
     orderKey: '11111111-2222-4333-8444-555555555555',
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 2,
     ticker: 'KXTEST-1',
     eventTicker: 'KXTEST',
@@ -1805,7 +1805,7 @@ describe('LedgerService: edges (mutation gaps)', () => {
   it.each([
     'the ledger was given no file or environment',
     'the ledger file belongs to the other environment',
-    'the ledger file is newer than this fluffyfiesta',
+    'the ledger file is newer than this improvedbroccoli',
     'the ledger file could not be opened',
     'the ledger worker stopped',
     'the ledger did not start in time',

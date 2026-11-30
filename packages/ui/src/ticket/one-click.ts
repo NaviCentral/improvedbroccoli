@@ -7,7 +7,7 @@
  * only when the owner last pressed it with every stop clear. The kill switch counts through its latch.
  */
 import { useSyncExternalStore } from 'react';
-import type { CoreState, KillSwitchState, OrderGroupShardState, OrderGroupStatus, ProductionOrdersState, TradingLockState } from '@fluffyfiesta/protocol';
+import type { CoreState, KillSwitchState, OrderGroupShardState, OrderGroupStatus, ProductionOrdersState, TradingLockState } from '@improvedbroccoli/protocol';
 
 export type OneClickBlock = 'latched' | 'tripped' | 'locked' | 'production-off' | 'core-not-ready';
 

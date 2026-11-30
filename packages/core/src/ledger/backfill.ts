@@ -11,7 +11,7 @@
  *     'done'; the page shows the count).
  *  2. For each market the ledger's fills name (`tickers()`, plus the markets of every fill this run read) that has no settlement or
  *     market-result record yet, the market as Kalshi has it (`market()`: the live endpoint, then the historical one). One that has settled
- *     with a result of yes, no or scalar gets a `market-result` record (`addResult`) holding fluffyfiesta's summary of the read:
+ *     with a result of yes, no or scalar gets a `market-result` record (`addResult`) holding improvedbroccoli's summary of the read:
  *     `{ ticker, status, result, yes_payout, settled_ms, [settled_ms_from: 'close'] }` (the raw text has no `endpoint` field: `market()` can't
  *     say which endpoint answered), `yes_payout` what a YES contract paid in $0.0001 (yes 10000, no 0, scalar the market's settlement value)
  *     and `settled_ms` Kalshi's settlement time (its close time, marked `settled_ms_from: 'close'` and counted in `resultsFromClose`, only
@@ -29,7 +29,7 @@
  * Nothing is logged here: no fill, ticker or count goes to a line. `step` is for the page; `error` is plain words, never Kalshi's text,
  * an ID or a ticker.
  */
-import type { RecordsBackfillState } from '@fluffyfiesta/protocol';
+import type { RecordsBackfillState } from '@improvedbroccoli/protocol';
 import type { FillReader, FillsRead, RestFill } from '../kalshi/orders';
 import type { Market } from '../kalshi/types';
 import { FILL_MAX_PAGES, FILL_PAGE_LIMIT } from './fill-catchup';
@@ -62,10 +62,10 @@ export interface RecordsBackfill {
 }
 
 const E_FILLS = "Kalshi's fills could not all be read. Try again in a moment.";
-const E_LEDGER = "fluffyfiesta's ledger could not keep what was read. Try again in a moment.";
-const E_DRAINED = "fluffyfiesta's ledger is still writing what was read; try again in a moment.";
+const E_LEDGER = "improvedbroccoli's ledger could not keep what was read. Try again in a moment.";
+const E_DRAINED = "improvedbroccoli's ledger is still writing what was read; try again in a moment.";
 const E_MARKETS = "Kalshi couldn't be reached for the market results; read again to continue.";
-const E_TICKERS = "fluffyfiesta's ledger could not list the markets traded. Try again in a moment.";
+const E_TICKERS = "improvedbroccoli's ledger could not list the markets traded. Try again in a moment.";
 
 /** Thrown inside a run to end it as failed, with the words the owner sees. */
 class Failed extends Error {

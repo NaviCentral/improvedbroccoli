@@ -88,7 +88,7 @@ describe('startLedgerWorker', () => {
 
   it.each([
     ['the ledger file belongs to the other environment, they say'],
-    ['error: the ledger file is newer than this fluffyfiesta (C:\\Users\\someone\\ledger.db)'],
+    ['error: the ledger file is newer than this improvedbroccoli (C:\\Users\\someone\\ledger.db)'],
   ])('does not keep an open error that only contains a known message: "%s"', (text) => {
     const { port, posts } = fakePort();
     startLedgerWorker(port, DATA, () => {
@@ -97,7 +97,7 @@ describe('startLedgerWorker', () => {
     expect(posts).toEqual([{ type: 'failed', reason: 'the ledger file could not be opened' }]);
   });
 
-  it.each(['the ledger file belongs to the other environment', 'the ledger file is newer than this fluffyfiesta'])(
+  it.each(['the ledger file belongs to the other environment', 'the ledger file is newer than this improvedbroccoli'])(
     'does not read a thrown string "%s" as an error message',
     (text) => {
       const { port, posts } = fakePort();
@@ -127,7 +127,7 @@ describe('startLedgerWorker', () => {
     expect(closed()).toBe(1);
   });
 
-  it.each(['the ledger file belongs to the other environment', 'the ledger file is newer than this fluffyfiesta'])(
+  it.each(['the ledger file belongs to the other environment', 'the ledger file is newer than this improvedbroccoli'])(
     'passes the known message "%s" through as it is',
     (message) => {
       const { port, posts, closed } = fakePort();

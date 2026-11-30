@@ -16,7 +16,7 @@
   min-width: 0;
   overflow: hidden;
   box-sizing: border-box;
-  background: var(--fluffyfiesta-bg);
+  background: var(--improvedbroccoli-bg);
 }
 
 /* A section of its own content: the section stays put (its zoom button with it, Kenning's decision 56) and its inner box scrolls. */

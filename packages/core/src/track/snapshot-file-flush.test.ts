@@ -3,7 +3,7 @@
  * `node:fs/promises`' `open` is wrapped so each handle's write, `sync` and `close` are recorded, in order; everything else is the real thing.
  * The write is recorded too: a `sync` before the write would flush nothing and still look like a flush.
  */
-import type { TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { TrackSnapshot } from '@improvedbroccoli/protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SnapshotFile } from './snapshot-file';
 import { useTempDir } from '../test-support/temp-dir';
@@ -36,7 +36,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, open, default: { ...actual, open } };
 });
 
-const tmp = useTempDir('fluffyfiesta-snapflush-');
+const tmp = useTempDir('improvedbroccoli-snapflush-');
 beforeEach(async () => {
   calls.order.length = 0;
   calls.done.length = 0;

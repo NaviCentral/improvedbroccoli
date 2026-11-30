@@ -1,8 +1,8 @@
 // What the trading scripts (ticket, book, ladder-trade, chart-orders, account-panel) share: a made-up market with an event of its own (the page's
 // tab reads the event, so a market with no event view has no outcome to select), opened in the page's toolbar field as the owner would.
 import type { Locator, Page } from '@playwright/test';
-import type { FakeDesk, FakeMarketSpec } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk, FakeMarketSpec } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import { expect, openEvent, tabPart } from './fixtures';
 
 /** The event a made-up market `SERIES-DATE-SUFFIX` belongs to: `SERIES-DATE`. */

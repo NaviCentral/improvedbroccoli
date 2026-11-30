@@ -1,4 +1,4 @@
-import type { PauseApi, PauseStatus } from '@fluffyfiesta/protocol';
+import type { PauseApi, PauseStatus } from '@improvedbroccoli/protocol';
 import { followMain, type FocusSubscription } from './follow-main';
 
 /** The marker's look: amber for a trading pause, red for an exchange pause (display only: main holds the status). */

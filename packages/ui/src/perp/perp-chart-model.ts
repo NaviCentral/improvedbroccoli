@@ -25,7 +25,7 @@
  *
  * The points have the event chart's shape (`ChartPoint`), so `quote-lines.ts`, `tailFrom` and the fit's rules apply as they are.
  */
-import type { ChartInterval, PerpBar } from '@fluffyfiesta/protocol';
+import type { ChartInterval, PerpBar } from '@improvedbroccoli/protocol';
 import { barSlot, join, MAX_POINTS, nextSlot, slotTime, type ChartPoint } from '../chart/bar-grid';
 import { lookback, tailFrom } from '../chart/candle-model';
 import { answeredHistory, reloadWindow, type CandleWindow, type HistoryState } from '../chart/chart-history';

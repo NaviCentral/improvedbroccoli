@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LatchFileIo } from './latch';
 import { createTradingLockStore, tradingLockFileName } from './trading-lock';
 
-const DIR = 'C:/fake/fluffyfiesta';
+const DIR = 'C:/fake/improvedbroccoli';
 const FILE = `${DIR}/trading-lock-production.json`;
 const TMP = `${FILE}.tmp`;
 

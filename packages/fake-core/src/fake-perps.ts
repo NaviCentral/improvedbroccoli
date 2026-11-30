@@ -20,10 +20,10 @@
  * - **The hooks:** `setBars`, `setBook` and `setMarket` replace what a read answers; `failNext` and `failEvery` answer a kind's reads with a
  *   fixed phrase; `reads` and `count` show every perp read the page made, with its range.
  */
-import { MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, barEnd, barOpen, type ChartInterval, type CoreToUi, type PerpBar, type PerpBarOhlc, type PerpBookView, type PerpFundingView, type PerpHit, type PerpStatus, type PerpView, type UiToCore } from '@fluffyfiesta/protocol';
+import { MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, barEnd, barOpen, type ChartInterval, type CoreToUi, type PerpBar, type PerpBarOhlc, type PerpBookView, type PerpFundingView, type PerpHit, type PerpStatus, type PerpView, type UiToCore } from '@improvedbroccoli/protocol';
 
 /** The real core's fixed phrases (the protocol's, which perp-service.ts `PERP_ERRORS` holds), under the names the fake core's users know. */
-export { PERP_NOT_FOUND as NO_SUCH_PERP, PERP_READ_FAILED, PERP_READ_REFUSED } from '@fluffyfiesta/protocol';
+export { PERP_NOT_FOUND as NO_SUCH_PERP, PERP_READ_FAILED, PERP_READ_REFUSED } from '@improvedbroccoli/protocol';
 
 export const FAKE_COIN_PERP = 'KXTOYCOINPERP';
 export const FAKE_SHARE_PERP = 'KXTOYSHAREPERP';

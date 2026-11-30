@@ -3,18 +3,18 @@
  * set up on TanStack Table, and which event and market a choice shows. No React here, so it is tested in Node;
  * `EventGridPanel.tsx` draws it.
  *
- * Prices arrive in $0.0001 units and are shown as fluffyfiesta shows them everywhere (`priceText`: 4100 is "41%", the same number as cents);
+ * Prices arrive in $0.0001 units and are shown as improvedbroccoli shows them everywhere (`priceText`: 4100 is "41%", the same number as cents);
  * quantities arrive in 0.01-contract units and are shown in contracts.
  */
 import { createColumnHelper, createSortedRowModel, rowSortingFeature, sortFn_basic, tableFeatures } from '@tanstack/react-table';
-import type { AccountReadState, EventAccount, EventArbitrage, EventArbitrageSide, EventCoverage, EventGridMarket, EventLiveView, EventProbabilitySource } from '@fluffyfiesta/protocol';
+import type { AccountReadState, EventAccount, EventArbitrage, EventArbitrageSide, EventCoverage, EventGridMarket, EventLiveView, EventProbabilitySource } from '@improvedbroccoli/protocol';
 import { depthText, priceText, sizeText } from './book-format';
 import { statusWords } from './market-status';
 import { METHOD_LABELS, ownerText, probabilityHeading } from './owner-probabilities-model';
 import { formatSigned, MINUS } from './theme/numbers';
 import { isValueColumn, NONE, reasonPhrase, refreshBothFailedText, VALUE_COLUMN_INFO, valueCells, valueColumnNote, valueSortValue, type ValueBasis, type ValueColumnId, type ValueRowCells } from './value-model';
 
-// What fluffyfiesta writes for a number it doesn't have, and the reason words, are in `value-model.ts` (the value cells need them, and this
+// What improvedbroccoli writes for a number it doesn't have, and the reason words, are in `value-model.ts` (the value cells need them, and this
 // file draws those cells); they are kept here too, as the rest of the app and the tests know them by this file.
 export { NONE, REASON_PHRASES, reasonPhrase } from './value-model';
 
@@ -50,7 +50,7 @@ export const GRID_COLUMN_INFO: readonly GridColumnInfo[] = [
   {
     id: 'mine',
     head: 'Mine',
-    note: "Your own probability for this market, in percent with one decimal. Type one and press Enter (or leave the cell) to save it; clear the cell to remove it; Escape puts back the saved one. fluffyfiesta uses it as typed and never changes it by itself.",
+    note: "Your own probability for this market, in percent with one decimal. Type one and press Enter (or leave the cell) to save it; clear the cell to remove it; Escape puts back the saved one. improvedbroccoli uses it as typed and never changes it by itself.",
     numeric: true,
     fromBook: false,
   },
@@ -182,8 +182,8 @@ const BOOK_NOTES: Record<EventGridMarket['book'], string> = {
 
 /** The mark on a market that doesn't pay $1, and why, for the hover note. Null for a market that pays $1. */
 export function payoutMark(payout: EventGridMarket['payout']): { text: string; note: string } | null {
-  if (payout === 'fraction') return { text: 'FRACTION', note: 'This market pays a fraction of $1 (its terms say so, or it is a ladder or escalator market), so fluffyfiesta shows no value numbers for it.' };
-  if (payout === 'unknown') return { text: 'PAYOUT ?', note: "fluffyfiesta couldn't read this market's payout fields, so it isn't treated as paying $1 and gets no value numbers." };
+  if (payout === 'fraction') return { text: 'FRACTION', note: 'This market pays a fraction of $1 (its terms say so, or it is a ladder or escalator market), so improvedbroccoli shows no value numbers for it.' };
+  if (payout === 'unknown') return { text: 'PAYOUT ?', note: "improvedbroccoli couldn't read this market's payout fields, so it isn't treated as paying $1 and gets no value numbers." };
   return null;
 }
 

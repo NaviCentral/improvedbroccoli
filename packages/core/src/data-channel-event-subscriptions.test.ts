@@ -1,4 +1,4 @@
-import { type CoreToUi, type PayoffLeg, type PayoffPresetSpec } from '@fluffyfiesta/protocol';
+import { type CoreToUi, type PayoffLeg, type PayoffPresetSpec } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { CandleService } from './candle-service';
 import { SyntheticKalshi } from './kalshi/synthetic';

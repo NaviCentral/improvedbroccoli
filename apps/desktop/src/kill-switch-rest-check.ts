@@ -1,7 +1,7 @@
-import type { RestCheckOutcome } from '@fluffyfiesta/protocol';
+import type { RestCheckOutcome } from '@improvedbroccoli/protocol';
 
 /**
- * Main's end of the re-arm's check that none of fluffyfiesta's orders rests (GUARDED: the kill switch; step 8b-ii, KaDesk's decisions 30 point 4, 32 point 3 and 33;
+ * Main's end of the re-arm's check that none of improvedbroccoli's orders rests (GUARDED: the kill switch; step 8b-ii, KaDesk's decisions 30 point 4, 32 point 3 and 33;
  * docs/stopping.md, "As built (step 8b-ii)"). The kill switch calls `check` after the owner's confirmation and before the resets; this module asks
  * the core (`rest-check`, with an ID of its own and the groups main holds) and waits for its `rest-check-result` with the same ID.
  *

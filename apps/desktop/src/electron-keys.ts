@@ -1,7 +1,7 @@
 /**
  * The Electron side of the keys (docs/desktop.md, "Keys"): `safeStorage` as the secret box, the native dialogs, the
- * notification, and the wiring of the IPC handlers behind `window.fluffyfiesta.keys`. Thin on purpose: the logic is in
- * `key-ipc.ts`, `key-paths.ts`, `key-service.ts` and `@fluffyfiesta/kalshi-keys`, which are tested without Electron.
+ * notification, and the wiring of the IPC handlers behind `window.improvedbroccoli.keys`. Thin on purpose: the logic is in
+ * `key-ipc.ts`, `key-paths.ts`, `key-service.ts` and `@improvedbroccoli/kalshi-keys`, which are tested without Electron.
  *
  * Every IPC handler checks the sender first (the main frame of the main window, at the app's origin) and checks its
  * argument; none returns a secret, and failures are fixed phrases.
@@ -10,8 +10,8 @@ import { app, dialog, ipcMain, net, Notification, safeStorage, shell, type Brows
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { KeyStore, SyntheticKeysApi, type FetchLike, type SecretBox } from '@fluffyfiesta/kalshi-keys';
-import type { Environment, MainToCore } from '@fluffyfiesta/protocol';
+import { KeyStore, SyntheticKeysApi, type FetchLike, type SecretBox } from '@improvedbroccoli/kalshi-keys';
+import type { Environment, MainToCore } from '@improvedbroccoli/protocol';
 import { createKeyFiles } from './key-files';
 import { chooseKeyFile, registerKeyHandlers, showSafetyNotice } from './key-ipc';
 import { confirmationText, delayPosts, emptySyntheticKeys, guardedFetch, keyHttp, keyWiring, SYNTHETIC_KEYS_DELAY_VARIABLE, syntheticKeysDelayMs } from './key-paths';
@@ -52,7 +52,7 @@ export async function confirmNatively(parent: BrowserWindow | undefined, what: K
   const { message, detail, buttons } = confirmationText(what);
   const options = {
     type: 'warning' as const,
-    title: 'fluffyfiesta',
+    title: 'improvedbroccoli',
     message,
     detail,
     buttons,
@@ -80,7 +80,7 @@ export interface KeyIpcDeps {
   getMainWindow: () => BrowserWindow | undefined;
 }
 
-/** Registers the handlers behind `window.fluffyfiesta.keys`. Each refuses a sender that is not the main window's main frame. */
+/** Registers the handlers behind `window.improvedbroccoli.keys`. Each refuses a sender that is not the main window's main frame. */
 export function registerKeyIpc({ service, origins, getMainWindow }: KeyIpcDeps): void {
   registerKeyHandlers<IpcMainInvokeEvent>({
     handle: (channel, listener) => ipcMain.handle(channel, listener),
@@ -94,7 +94,7 @@ export function registerKeyIpc({ service, origins, getMainWindow }: KeyIpcDeps):
 export interface DesktopKeysDeps {
   /** The run's environment (KaDesk's decision 19): the folder, the Kalshi calls and the service all come from it, so they can't disagree. */
   environment: Environment;
-  /** The simulated Kalshi (FLUFFYFIESTA_SYNTHETIC=1): a fake key API and a throwaway full-access key; its keys folder is emptied first. */
+  /** The simulated Kalshi (IMPROVEDBROCCOLI_SYNTHETIC=1): a fake key API and a throwaway full-access key; its keys folder is emptied first. */
   synthetic: boolean;
   origins: Origins;
   /** The main window if it is still there (undefined once destroyed). */
@@ -141,7 +141,7 @@ export function startDesktopKeys(d: DesktopKeysDeps): KeyService {
   // The abort is enforced by `guardedFetch` itself. Redirect prevention is the network stack's own: `guardedFetch` passes
   // `redirect: 'error'` and `net.fetch` honours it (probed on Electron 45.2.3, 2026-11-17: the redirect is refused before the target is
   // reached; it honours an abort signal too), and `guardedFetch` also refuses an answer that reports a redirect, after the fact.
-  // The slow-fake switch (FLUFFYFIESTA_SYNTHETIC_KEYS_DELAY_MS) applies to the simulated Kalshi only.
+  // The slow-fake switch (IMPROVEDBROCCOLI_SYNTHETIC_KEYS_DELAY_MS) applies to the simulated Kalshi only.
   const http = keyHttp(
     wiring,
     guardedFetch(fake ? delayPosts(fake.fetch, syntheticKeysDelayMs(process.env[SYNTHETIC_KEYS_DELAY_VARIABLE], synthetic)) : (url, init) => net.fetch(url, init)),
@@ -165,8 +165,8 @@ export function startDesktopKeys(d: DesktopKeysDeps): KeyService {
     store,
     http,
     sendToCore,
-    broadcast: (status) => toPage('fluffyfiesta:keys-changed', status),
-    progress: (phrase) => toPage('fluffyfiesta:keys-progress', phrase),
+    broadcast: (status) => toPage('improvedbroccoli:keys-changed', status),
+    progress: (phrase) => toPage('improvedbroccoli:keys-progress', phrase),
     notify: (title, body) => {
       log(`safety notice: ${title}`);
       return notifySafety(title, body);

@@ -1,4 +1,4 @@
-import { CHART_INTERVALS, MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, barEnd, barOpen, easternMidnightAtOrBefore, type ChartInterval, type CoreToUi, type PerpBar, type UiToCore } from '@fluffyfiesta/protocol';
+import { CHART_INTERVALS, MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, barEnd, barOpen, easternMidnightAtOrBefore, type ChartInterval, type CoreToUi, type PerpBar, type UiToCore } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { FakeCore } from './fake-core';
 import { FAKE_COIN_PERP as COIN, FAKE_FX_PERP as FX, FAKE_SHARE_PERP as SHARE, NO_SUCH_PERP, PERP_READ_FAILED, PERP_READ_REFUSED } from './fake-perps';

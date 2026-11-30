@@ -1,5 +1,5 @@
 /**
- * Signed numbers as fluffyfiesta shows them. A negative takes the minus sign (U+2212), which in Trebuchet MS is as wide as a
+ * Signed numbers as improvedbroccoli shows them. A negative takes the minus sign (U+2212), which in Trebuchet MS is as wide as a
  * digit, where the hyphen is narrower, so columns of numbers stay lined up.
  */
 export const MINUS = '−';

@@ -19,7 +19,7 @@
  */
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { FetchLike } from '@fluffyfiesta/kalshi-keys';
+import type { FetchLike } from '@improvedbroccoli/kalshi-keys';
 
 export type MainRawEnvironment = 'production';
 
@@ -38,7 +38,7 @@ export interface MainRawRecorderOptions {
   /** The data folder (the folder that holds one folder per environment); undefined when main has none: nothing is written. */
   dataRoot: string | undefined;
   environment: MainRawEnvironment;
-  /** A simulated run (FLUFFYFIESTA_SYNTHETIC): nothing is written. */
+  /** A simulated run (IMPROVEDBROCCOLI_SYNTHETIC): nothing is written. */
   synthetic: boolean;
   /** Milliseconds since the epoch. Default `Date.now`. */
   now?: () => number;

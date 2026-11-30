@@ -9,7 +9,7 @@
  *
  * No logging: tickers, prices and keys never leave the page's state. Timers are an argument, so it runs in Node tests.
  */
-import type { CoreToUi, TicketAmendResult, TicketCancelResult, TicketCloseResult, TicketIntent, TicketPlaceResult, TicketPreview, TicketPutBackResult, TicketTakeResult, UiToCore } from '@fluffyfiesta/protocol';
+import type { CoreToUi, TicketAmendResult, TicketCancelResult, TicketCloseResult, TicketIntent, TicketPlaceResult, TicketPreview, TicketPutBackResult, TicketTakeResult, UiToCore } from '@improvedbroccoli/protocol';
 import type { Timers } from '../data-port';
 import { RequestFailed, type TicketStateEvent } from '../request-client';
 
@@ -48,7 +48,7 @@ export interface TicketClient {
   /** Never rejects: a timeout or reset → { kind: 'not-confirmed' }; an error reply → { kind: 'not-sent', reason: <its code, or 'not-sent'> }. */
   cancel(orderKey: string): Promise<TicketCancelResult>;
   /**
-   * Moves one of fluffyfiesta's own resting orders by its key (decisions 29 point 1 and 30): `price` is the order's new YES price ($0.0001 units), as
+   * Moves one of improvedbroccoli's own resting orders by its key (decisions 29 point 1 and 30): `price` is the order's new YES price ($0.0001 units), as
    * `TicketOrder` shows every order, and `count` what should rest after the move (0.01-contract units); no side and no post-only go with it. Never
    * rejects, as `place`: a timeout or a reset, an odd reply, or a result whose kind isn't one of the four → { kind: 'unknown' } (it may have gone);
    * the core's error reply → { kind: 'refused', reason: <its code, or 'not-sent'> }. Waits TICKET_ORDER_TIMEOUT_MS.

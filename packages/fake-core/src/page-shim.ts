@@ -1,7 +1,7 @@
 /**
  * The page's end of the fake core (KaDesk's decision 62): stands in for the preload when Playwright's Chromium loads the renderer's dev server.
- * It makes `window.fluffyfiesta` (the bridge the page reads, `FluffyfiestaBridge` in packages/protocol) and `window.__fluffyfiestaFake` (what the test's Node
- * side drives, `ShimControl` below), and hands the page a data port the way the real preload does (`window.postMessage('fluffyfiesta-data-port',
+ * It makes `window.improvedbroccoli` (the bridge the page reads, `ImprovedbroccoliBridge` in packages/protocol) and `window.__improvedbroccoliFake` (what the test's Node
+ * side drives, `ShimControl` below), and hands the page a data port the way the real preload does (`window.postMessage('improvedbroccoli-data-port',
  * '*', [port])`), once the document has loaded, as the app does after did-finish-load.
  *
  * Every port has an id of its own (a per-document random and a counter). The shim passes it to the CONNECTED binding and `deliver` drops a
@@ -16,7 +16,7 @@ import type {
   CoreApi,
   CoreState,
   Environment,
-  FluffyfiestaBridge,
+  ImprovedbroccoliBridge,
   KeysApi,
   KeysOutcome,
   KeyStatus,
@@ -37,7 +37,7 @@ import type {
   RecordsFileOutcome,
   TradingLockApi,
   TradingLockState,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 
 export interface ShimConfig {
   environment: Environment;
@@ -45,10 +45,10 @@ export interface ShimConfig {
   coreState: CoreState;
   /** True: the shim hands the page a data port once, when the document has loaded. */
   connect: boolean;
-  /** Not null: `window.fluffyfiesta.capsLift` exists, with this state to begin with. */
+  /** Not null: `window.improvedbroccoli.capsLift` exists, with this state to begin with. */
   capsLift: CapsLiftState | null;
   /**
-   * Not null: `window.fluffyfiesta.keys` exists (status, onChange, onProgress, and the actions), with this status to begin with. 'unknown': the API
+   * Not null: `window.improvedbroccoli.keys` exists (status, onChange, onProgress, and the actions), with this status to begin with. 'unknown': the API
    * is there and `status()` answers null (as the real preload does when main didn't accept or isn't loaded yet) until `setKeys` sets a status.
    * The same goes for each of the four APIs below.
    */
@@ -59,7 +59,7 @@ export interface ShimConfig {
    * the outcome returns.
    */
   keysOutcome: KeysOutcome | null;
-  /** Not null: `window.fluffyfiesta.killSwitch` exists, with this state to begin with. */
+  /** Not null: `window.improvedbroccoli.killSwitch` exists, with this state to begin with. */
   killSwitch: KillSwitchState | 'unknown' | null;
   /** What `killSwitch.press()` resolves. It changes no state unless `pressState` is set (or use `setKillSwitch`). */
   killSwitchPress: boolean;
@@ -69,22 +69,22 @@ export interface ShimConfig {
   rearmOutcome: RearmOutcome | null;
   /** Not null: `rearm()` sets this kill-switch state (its listeners hear it) before it resolves `rearmOutcome`. */
   rearmState: KillSwitchState | null;
-  /** Not null: `window.fluffyfiesta.tradingLock` exists, with this state to begin with. */
+  /** Not null: `window.improvedbroccoli.tradingLock` exists, with this state to begin with. */
   tradingLock: TradingLockState | 'unknown' | null;
-  /** Not null (and not undefined): `window.fluffyfiesta.orderGroups` exists, with this status to begin with (Kenning's decision 62). */
+  /** Not null (and not undefined): `window.improvedbroccoli.orderGroups` exists, with this status to begin with (Kenning's decision 62). */
   orderGroups?: OrderGroupStatus | 'unknown' | null;
-  /** Not null: `window.fluffyfiesta.pause` exists, with this status to begin with. */
+  /** Not null: `window.improvedbroccoli.pause` exists, with this status to begin with. */
   pause: PauseStatus | 'unknown' | null;
-  /** Not null: `window.fluffyfiesta.productionOrders` exists, with this state to begin with. */
+  /** Not null: `window.improvedbroccoli.productionOrders` exists, with this state to begin with. */
   productionOrders: ProductionOrdersState | 'unknown' | null;
-  /** `window.fluffyfiesta.ledgerExport` (Kenning's decision 66): the folder `defaults()` gives, the folder `chooseFolder` picks (null: cancelled), and the file names that already exist there. Absent or null: no `ledgerExport` on the bridge. */
+  /** `window.improvedbroccoli.ledgerExport` (Kenning's decision 66): the folder `defaults()` gives, the folder `chooseFolder` picks (null: cancelled), and the file names that already exist there. Absent or null: no `ledgerExport` on the bridge. */
   ledgerExport?: { folder: string; chosen?: string | null; existing?: string[] } | null;
-  /** `window.fluffyfiesta.recordsFile` (the records phase's step 4): what `open()` answers (null: the dialog was cancelled). Absent or null: no `recordsFile` on the bridge. */
+  /** `window.improvedbroccoli.recordsFile` (the records phase's step 4): what `open()` answers (null: the dialog was cancelled). Absent or null: no `recordsFile` on the bridge. */
   recordsFile?: { outcome: RecordsFileOutcome | null } | null;
 }
 
 /**
- * One call the page made on the fake `ledgerExport` bridge, read from `window.__fluffyfiestaLedgerExportCalls` (the desk's `ledgerExportCalls()`): `write`
+ * One call the page made on the fake `ledgerExport` bridge, read from `window.__improvedbroccoliLedgerExportCalls` (the desk's `ledgerExportCalls()`): `write`
  * carries its request without the rows, and the rows' count; a Form 8949 request carries `form8949: { csvLength, sheetRows }` in place of the
  * file's text and sheet.
  */
@@ -94,7 +94,7 @@ export type LedgerExportCall =
   | { name: 'write'; request: Omit<LedgerExportRequest, 'rows' | 'form8949'> & { form8949?: { csvLength: number; sheetRows: number } }; rowCount: number }
   | { name: 'showInFolder'; path: string };
 
-/** `window.__fluffyfiestaFake`: what the test's Node side calls through `page.evaluate`. */
+/** `window.__improvedbroccoliFake`: what the test's Node side calls through `page.evaluate`. */
 export interface ShimControl {
   /** Closes the current port, tells the CONNECTED binding the new port's id, hands the page the new port, and returns that id. */
   connect(): string;
@@ -134,12 +134,12 @@ export interface ShimControl {
 }
 
 /** The binding the desk exposes: `(data) => void`, one message from the page. */
-export const SHIM_RECEIVE = '__fluffyfiestaFakeCoreReceive';
+export const SHIM_RECEIVE = '__improvedbroccoliFakeCoreReceive';
 /** The binding called when the shim made a new port, before handing it over: `(id: string) => void`. */
-export const SHIM_CONNECTED = '__fluffyfiestaFakeCoreConnected';
+export const SHIM_CONNECTED = '__improvedbroccoliFakeCoreConnected';
 
 /**
- * Installs `window.fluffyfiesta` and `window.__fluffyfiestaFake`. The two binding names are repeated as literals inside (a test checks that they match
+ * Installs `window.improvedbroccoli` and `window.__improvedbroccoliFake`. The two binding names are repeated as literals inside (a test checks that they match
  * SHIM_RECEIVE and SHIM_CONNECTED).
  */
 export function installFakePreload(config: ShimConfig): void {
@@ -236,12 +236,12 @@ export function installFakePreload(config: ShimConfig): void {
     }
     const id = `${random}-${++counter}`;
     currentId = id;
-    callBinding('__fluffyfiestaFakeCoreConnected', id);
+    callBinding('__improvedbroccoliFakeCoreConnected', id);
     const channel = new MessageChannel();
     const mine = channel.port2;
-    mine.onmessage = (event: MessageEvent) => callBinding('__fluffyfiestaFakeCoreReceive', event.data);
+    mine.onmessage = (event: MessageEvent) => callBinding('__improvedbroccoliFakeCoreReceive', event.data);
     corePort = mine;
-    window.postMessage('fluffyfiesta-data-port', '*', [channel.port1]);
+    window.postMessage('improvedbroccoli-data-port', '*', [channel.port1]);
     return id;
   };
 
@@ -267,7 +267,7 @@ export function installFakePreload(config: ShimConfig): void {
       record('quit.request');
     },
   };
-  const bridge: FluffyfiestaBridge = { core: coreApi, quit: quitApi };
+  const bridge: ImprovedbroccoliBridge = { core: coreApi, quit: quitApi };
   if (config.capsLift !== null) {
     const capsLiftApi: CapsLiftApi = {
       state: (): Promise<CapsLiftState | null> => Promise.resolve(capsLift),
@@ -396,12 +396,12 @@ export function installFakePreload(config: ShimConfig): void {
     };
     bridge.productionOrders = productionOrdersApi;
   }
-  // The ledger export's bridge (Kenning's decision 66), made only when configured. Its calls are listed on `window.__fluffyfiestaLedgerExportCalls` (not on the
+  // The ledger export's bridge (Kenning's decision 66), made only when configured. Its calls are listed on `window.__improvedbroccoliLedgerExportCalls` (not on the
   // control: the rows never get recorded, only their count) and their names go in `calls()` as well.
   const exportConfig = config.ledgerExport ?? null;
   if (exportConfig !== null) {
     const exportCalls: LedgerExportCall[] = [];
-    w.__fluffyfiestaLedgerExportCalls = exportCalls;
+    w.__improvedbroccoliLedgerExportCalls = exportCalls;
     const existing = new Set<string>(exportConfig.existing ?? []);
     const ledgerExportApi: LedgerExportApi = {
       defaults: () => {
@@ -444,16 +444,16 @@ export function installFakePreload(config: ShimConfig): void {
     };
     bridge.ledgerExport = ledgerExportApi;
   }
-  // The check's file bridge (the records phase's step 4), made only when configured. Its opens are counted on `window.__fluffyfiestaRecordsFileOpens`
+  // The check's file bridge (the records phase's step 4), made only when configured. Its opens are counted on `window.__improvedbroccoliRecordsFileOpens`
   // (the desk's `recordsFileOpens()`) and each goes in `calls()` as 'recordsFile.open'. Nothing of the file's text is kept.
   const recordsFileConfig = config.recordsFile ?? null;
   if (recordsFileConfig !== null) {
     let opens = 0;
-    w.__fluffyfiestaRecordsFileOpens = 0;
+    w.__improvedbroccoliRecordsFileOpens = 0;
     const recordsFileApi: RecordsFileApi = {
       open: () => {
         record('recordsFile.open');
-        w.__fluffyfiestaRecordsFileOpens = ++opens;
+        w.__improvedbroccoliRecordsFileOpens = ++opens;
         const outcome = recordsFileConfig.outcome;
         return Promise.resolve(outcome === null ? null : { ...outcome });
       },
@@ -466,7 +466,7 @@ export function installFakePreload(config: ShimConfig): void {
     value: { get: (): number => zoomFactor, set: (f: number): void => void (zoomFactor = f) },
     enumerable: false,
   });
-  w.fluffyfiesta = bridge;
+  w.improvedbroccoli = bridge;
 
   const notConfigured = (what: string): never => {
     throw new Error(`${what}: that API is not configured in the fake core's shim`);
@@ -514,7 +514,7 @@ export function installFakePreload(config: ShimConfig): void {
     calls: (): string[] => [...bridgeCalls],
     failNext: (name: string): void => void failing.add(name),
   };
-  w.__fluffyfiestaFake = control;
+  w.__improvedbroccoliFake = control;
 
   if (config.connect) {
     // As the app: hand over once the document has finished loading (did-finish-load).

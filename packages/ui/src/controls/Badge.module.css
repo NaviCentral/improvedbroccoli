@@ -6,8 +6,8 @@
   height: 18px;
   padding: 0 6px;
   border-radius: 3px;
-  color: var(--fluffyfiesta-text-on-color);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  color: var(--improvedbroccoli-text-on-color);
+  font-size: var(--improvedbroccoli-text-size-heading);
   font-weight: 600;
   letter-spacing: 0.05em;
   line-height: 1;
@@ -15,35 +15,35 @@
 }
 
 .main {
-  background: var(--fluffyfiesta-main-mark);
-  color: var(--fluffyfiesta-text-on-light);
+  background: var(--improvedbroccoli-main-mark);
+  color: var(--improvedbroccoli-text-on-light);
 }
 
 .popout {
-  background: var(--fluffyfiesta-popout-mark);
-  color: var(--fluffyfiesta-text-on-light);
+  background: var(--improvedbroccoli-popout-mark);
+  color: var(--improvedbroccoli-text-on-light);
 }
 
 /* Dark text on the green and the red, as on the amber: white would be 3.6:1 on the green and 3.9:1 on the red. */
 .success {
-  background: var(--fluffyfiesta-success);
-  color: var(--fluffyfiesta-text-on-light);
+  background: var(--improvedbroccoli-success);
+  color: var(--improvedbroccoli-text-on-light);
 }
 
 .warning {
-  background: var(--fluffyfiesta-warning);
-  color: var(--fluffyfiesta-text-on-light);
+  background: var(--improvedbroccoli-warning);
+  color: var(--improvedbroccoli-text-on-light);
 }
 
 .danger {
-  background: var(--fluffyfiesta-danger);
-  color: var(--fluffyfiesta-text-on-light);
+  background: var(--improvedbroccoli-danger);
+  color: var(--improvedbroccoli-text-on-light);
 }
 
 .info {
-  background: var(--fluffyfiesta-accent);
+  background: var(--improvedbroccoli-accent);
 }
 
 .neutral {
-  background: var(--fluffyfiesta-neutral);
+  background: var(--improvedbroccoli-neutral);
 }

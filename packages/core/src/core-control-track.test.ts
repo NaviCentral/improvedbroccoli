@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { MAX_TRACK_SNAPSHOTS, type CoreToMain, type CoreToUi, type TrackSnapshot } from '@fluffyfiesta/protocol';
+import { MAX_TRACK_SNAPSHOTS, type CoreToMain, type CoreToUi, type TrackSnapshot } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCore, type ControlPort, type CoreDeps, type DataPort } from './core-control';
 import { EVENT, SERIES, fakeClient, fakeHub } from './events/fixtures';
@@ -31,7 +31,7 @@ vi.mock('./events/event-live', async (importOriginal) => {
   return { ...real, EventLive: ProbedEventLive };
 });
 
-const tmp = useTempDir('fluffyfiesta-core-track-');
+const tmp = useTempDir('improvedbroccoli-core-track-');
 
 /** A past event of the synthetic series, closed two hours ago: old enough for its outcome to be asked for. */
 const PAST = `${SERIES}-PAST`;
@@ -374,7 +374,7 @@ describe('the snapshot tracking in the core', () => {
     [true, [60, 30]],
     [false, null],
   ] as const)('honours the test switch only against the simulated Kalshi (simulated: %s)', async (synthetic, expected) => {
-    start({ startSnapshotTracking: standInTracking, argv: ['node', 'core.cjs', '--fluffyfiesta-snapshot-horizons=30,60'] });
+    start({ startSnapshotTracking: standInTracking, argv: ['node', 'core.cjs', '--improvedbroccoli-snapshot-horizons=30,60'] });
     await init({ synthetic });
     allUp();
     expect(tracked[0]!.horizonsOverride).toEqual(expected);

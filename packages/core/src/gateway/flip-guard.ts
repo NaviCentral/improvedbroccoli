@@ -4,23 +4,23 @@
  *
  * The gateway keeps the far side's orders (the asks for a YES position, the bids for a NO one) no larger than the position when an order is
  * placed. A fill that shrinks the position afterwards can leave those orders past it, so that one more fill would flip the position. This
- * watches for fills and, in a market where the far-side orders (resting and in flight, fluffyfiesta's and not) are larger than the position,
- * cancels fluffyfiesta's own far-side resting orders, newest first, until they fit. It cancels only fluffyfiesta's own orders, through the gateway's
- * cancel (which refuses any other), and places nothing: an order fluffyfiesta didn't place is never touched, and one line says so when such orders
+ * watches for fills and, in a market where the far-side orders (resting and in flight, improvedbroccoli's and not) are larger than the position,
+ * cancels improvedbroccoli's own far-side resting orders, newest first, until they fit. It cancels only improvedbroccoli's own orders, through the gateway's
+ * cancel (which refuses any other), and places nothing: an order improvedbroccoli didn't place is never touched, and one line says so when such orders
  * alone keep the market over.
  *
- * A fill, or an order update with a fill, in a market where the store holds an open order of fluffyfiesta's is checked after a short debounce
+ * A fill, or an order update with a fill, in a market where the store holds an open order of improvedbroccoli's is checked after a short debounce
  * (a burst of fills is one check). A start or reconnect of the private feed checks every such market once the order reconciler is ready.
  * One market is checked at a time. A check waits until Kalshi's portfolio has caught up with the fill floor (the gateway's own margin), reads
  * the event's positions, Kalshi's resting orders for the event (de-duplicated by order ID across the pages) and the store's open orders, and
- * skips while the latch is set (the sweep has fluffyfiesta's orders). A read, a page or a cancel that doesn't come through is tried again later:
+ * skips while the latch is set (the sweep has improvedbroccoli's orders). A read, a page or a cancel that doesn't come through is tried again later:
  * never a guess. Its lines are fixed phrases with at most counts: never a key, a ticker, an ID, a price or an error's text. Nothing here throws.
  *
- * An excess made only by fluffyfiesta's own orders in flight (Kalshi's listed far-side orders alone fit the position) cancels nothing: an order
+ * An excess made only by improvedbroccoli's own orders in flight (Kalshi's listed far-side orders alone fit the position) cancels nothing: an order
  * not yet listed never costs a resting one its place. The market is checked again in FLIP_RECHECK_MS, when the order in flight has listed
- * (and is then cancellable) or the order lookup has settled it. With the listed orders over as well, fluffyfiesta's own listed orders are
+ * (and is then cancellable) or the order lookup has settled it. With the listed orders over as well, improvedbroccoli's own listed orders are
  * cancelled newest first (through the store's own key for each) until the total fits; if its orders in flight still keep it over, the market
- * is checked again, and the "placed elsewhere" line is said only when none of fluffyfiesta's orders (listed or in flight) is left there.
+ * is checked again, and the "placed elsewhere" line is said only when none of improvedbroccoli's orders (listed or in flight) is left there.
  *
  * Retries are bounded: a market counts its consecutive rounds that ended in a retry (a read that failed or wasn't whole, a cancel not
  * confirmed, an excess waiting on orders in flight); after FLIP_RETRIES of them in a row one line is said and the market is dropped until
@@ -29,7 +29,7 @@
  * reads don't depend on it, and an order not yet settled never causes a cancel).
  *
  * It works in the trading account only (step 12b, KaDesk's decision 57): `account()` is asked at each check, and every read (the positions, Kalshi's
- * resting orders) and the store's fluffyfiesta-open-order filter name that account. With no account (undefined, a throw or anything but an integer
+ * resting orders) and the store's improvedbroccoli-open-order filter name that account. With no account (undefined, a throw or anything but an integer
  * 0 to 63) nothing is checked that time and one line says so, until an account is read again.
  */
 import type { CommittedOrder } from '../ledger/types';
@@ -64,7 +64,7 @@ export interface FlipGuardOptions {
   account: () => number | undefined;
   orders: Pick<OrderClient, 'getOrders'>;
   ledger: { openOrders(): Promise<CommittedOrder[]> };
-  /** The gateway's cancel (fluffyfiesta's own orders only; it refuses any other). */
+  /** The gateway's cancel (improvedbroccoli's own orders only; it refuses any other). */
   cancel: (orderKey: string) => Promise<CancelResult>;
   /** The fill floor the gateway uses (`lastFillMs`); throws while the fills aren't heard. */
   lastFillMs: () => number;
@@ -81,7 +81,7 @@ export interface FlipGuardOptions {
 export interface FlipGuard {
   /** A fill, or an order update with a fill, in this market: check it after FLIP_DEBOUNCE_MS. Never throws. */
   afterFill(ticker: string): void;
-  /** The private feed started or reconnected: once the reconciler is ready, check every market where fluffyfiesta has a far-side order. */
+  /** The private feed started or reconnected: once the reconciler is ready, check every market where improvedbroccoli has a far-side order. */
   recheckAll(): void;
   stop(): void;
 }
@@ -90,14 +90,14 @@ const LINE_GAVE_UP = "never-flip: Kalshi's portfolio did not catch up with a fil
 const LINE_ELSEWHERE = "never-flip: an order placed elsewhere keeps a position's closing orders past it; cancel it on Kalshi's site";
 const LINE_STUCK = 'never-flip: a market could not be read or settled; it is checked again at the next fill';
 const LINE_NOT_READY = 'never-flip: the order reconciler is not ready; checking anyway';
-const lineCancelled =(n: number): string => `never-flip: ${n} of fluffyfiesta's orders cancelled after a fill, so no position can flip`;
+const lineCancelled =(n: number): string => `never-flip: ${n} of improvedbroccoli's orders cancelled after a fill, so no position can flip`;
 
 const LINE_NO_ACCOUNT = 'never-flip: there is no trading account; nothing is checked until there is one';
 
-/** An open order of fluffyfiesta's, on the trading account, in a state the guard looks at. */
-function isOpenOfFluffyfiesta(order: CommittedOrder, account: number): boolean {
+/** An open order of improvedbroccoli's, on the trading account, in a state the guard looks at. */
+function isOpenOfImprovedbroccoli(order: CommittedOrder, account: number): boolean {
   return (
-    order.source === 'fluffyfiesta' &&
+    order.source === 'improvedbroccoli' &&
     order.subaccount === account &&
     (order.state === 'accepted' || order.state === 'cancel-asked' || order.state === 'unknown' || order.state === 'committed')
   );
@@ -322,7 +322,7 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
     const account = accountNow();
     if (account === undefined) return 'done';
 
-    // 1. Latched: the sweep has fluffyfiesta's orders.
+    // 1. Latched: the sweep has improvedbroccoli's orders.
     if (isLatched()) return 'done';
 
     // 2. Caught up with the fills.
@@ -369,7 +369,7 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
     }
     const size = Math.abs(position);
 
-    // 5. The far-side total: Kalshi's resting orders there, and fluffyfiesta's in flight (the store's, neither list shows).
+    // 5. The far-side total: Kalshi's resting orders there, and improvedbroccoli's in flight (the store's, neither list shows).
     const inMarket = listed.filter((k) => k.ticker === ticker && k.bookSide === far);
     const listedIds = new Set<string>();
     const listedKeys = new Set<string>();
@@ -377,12 +377,12 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
       listedIds.add(k.orderId);
       if (typeof k.clientOrderId === 'string' && k.clientOrderId !== '') listedKeys.add(k.clientOrderId.toLowerCase());
     }
-    let listedFar = 0; // Kalshi's listed far-side orders, fluffyfiesta's and not
+    let listedFar = 0; // Kalshi's listed far-side orders, improvedbroccoli's and not
     for (const k of inMarket) listedFar += k.remainingCount;
-    let inFlight = 0; // fluffyfiesta's orders in flight on the far side
-    const mine = new Map<string, { key: string; at: number }>(); // fluffyfiesta's orders, by lower-case key -> the store's own key and time
+    let inFlight = 0; // improvedbroccoli's orders in flight on the far side
+    const mine = new Map<string, { key: string; at: number }>(); // improvedbroccoli's orders, by lower-case key -> the store's own key and time
     for (const c of open) {
-      if (c.source !== 'fluffyfiesta' || c.subaccount !== account) continue;
+      if (c.source !== 'improvedbroccoli' || c.subaccount !== account) continue;
       mine.set(c.orderKey.toLowerCase(), { key: c.orderKey, at: c.committedAtMs });
       if (
         c.ticker === ticker &&
@@ -399,11 +399,11 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
       return 'done';
     }
 
-    // The excess is only from fluffyfiesta's orders in flight: nothing is cancelled for an order not yet listed. It either lists (and is then
+    // The excess is only from improvedbroccoli's orders in flight: nothing is cancelled for an order not yet listed. It either lists (and is then
     // cancellable) or the order lookup settles it; the market is checked again.
     if (listedFar <= size) return 'retry';
 
-    // 6. Over: fluffyfiesta's own far-side resting orders, newest first, one at a time, until the total fits or none is left.
+    // 6. Over: improvedbroccoli's own far-side resting orders, newest first, one at a time, until the total fits or none is left.
     const own = inMarket
       .filter((k) => typeof k.clientOrderId === 'string' && mine.has(k.clientOrderId.toLowerCase()))
       .map((k) => {
@@ -433,7 +433,7 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
     if (cancelled > 0) say(lineCancelled(cancelled));
     if (unconfirmed) return 'retry';
 
-    // 7. Still over with none of fluffyfiesta's listed orders left to cancel: fluffyfiesta's orders in flight keep it over (checked again), or only
+    // 7. Still over with none of improvedbroccoli's listed orders left to cancel: improvedbroccoli's orders in flight keep it over (checked again), or only
     // orders placed elsewhere do (said once).
     if (total > size) {
       if (inFlight > 0) return 'retry';
@@ -476,7 +476,7 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
     }
   }
 
-  /** Takes up a fill: the market's event from the store's open order of fluffyfiesta's in it, then the debounce, then the queue. */
+  /** Takes up a fill: the market's event from the store's open order of improvedbroccoli's in it, then the debounce, then the queue. */
   const takeUp = (ticker: string): void => {
     void (async (): Promise<void> => {
       try {
@@ -498,10 +498,10 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
         }
         if (stopped) return;
         const account = accountNow();
-        const order = account !== undefined && Array.isArray(open) ? open.find((c) => isOpenOfFluffyfiesta(c, account) && c.ticker === ticker) : undefined;
+        const order = account !== undefined && Array.isArray(open) ? open.find((c) => isOpenOfImprovedbroccoli(c, account) && c.ticker === ticker) : undefined;
         if (order === undefined) {
           debouncing.delete(ticker);
-          return; // none of fluffyfiesta's here: nothing to do
+          return; // none of improvedbroccoli's here: nothing to do
         }
         const eventTicker = order.eventTicker;
         const handle = after(FLIP_DEBOUNCE_MS, () => {
@@ -516,7 +516,7 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
     })();
   };
 
-  /** Waits for the order reconciler (every second, up to FLIP_READY_TRIES), then queues every market where the store holds an open order of fluffyfiesta's. */
+  /** Waits for the order reconciler (every second, up to FLIP_READY_TRIES), then queues every market where the store holds an open order of improvedbroccoli's. */
   const waitThenRecheck = (attempt: number): void => {
     if (stopped) return;
     void (async (): Promise<void> => {
@@ -548,7 +548,7 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
           const account = accountNow();
           if (account !== undefined) {
             for (const c of open) {
-              if (isOpenOfFluffyfiesta(c, account) && !markets.has(c.ticker)) markets.set(c.ticker, c.eventTicker);
+              if (isOpenOfImprovedbroccoli(c, account) && !markets.has(c.ticker)) markets.set(c.ticker, c.eventTicker);
             }
           }
           for (const [ticker, eventTicker] of markets) enqueue(ticker, eventTicker, true);

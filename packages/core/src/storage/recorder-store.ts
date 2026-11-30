@@ -8,7 +8,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { transaction } from './catalog-store';
-import { barEnd, barOpen, easternMidnightAtOrBefore, nextEasternMidnight, PERIODS, type Period } from '@fluffyfiesta/protocol';
+import { barEnd, barOpen, easternMidnightAtOrBefore, nextEasternMidnight, PERIODS, type Period } from '@improvedbroccoli/protocol';
 
 export type SpanKind = 'trades' | 'book';
 export type TakerSide = 'yes' | 'no';

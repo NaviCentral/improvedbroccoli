@@ -1,4 +1,4 @@
-import { authHeaders } from '@fluffyfiesta/kalshi-sign';
+import { authHeaders } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { RawEvent, RawFrame } from './feed';

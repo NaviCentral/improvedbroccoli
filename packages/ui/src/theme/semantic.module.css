@@ -2,32 +2,32 @@
    Each class is doubled (.gain.gain) so it outranks a component's own single-class colour on the same element, whatever order the
    stylesheets load in. */
 .gain.gain {
-  color: var(--fluffyfiesta-up-text);
+  color: var(--improvedbroccoli-up-text);
 }
 .loss.loss {
-  color: var(--fluffyfiesta-down-text);
+  color: var(--improvedbroccoli-down-text);
 }
 .yes.yes {
-  color: var(--fluffyfiesta-yes-text);
+  color: var(--improvedbroccoli-yes-text);
 }
 .no.no {
-  color: var(--fluffyfiesta-no-text);
+  color: var(--improvedbroccoli-no-text);
 }
 .open.open {
-  color: var(--fluffyfiesta-status-open);
+  color: var(--improvedbroccoli-status-open);
 }
 .warn.warn {
-  color: var(--fluffyfiesta-status-warn);
+  color: var(--improvedbroccoli-status-warn);
 }
 .ended.ended {
-  color: var(--fluffyfiesta-status-ended);
+  color: var(--improvedbroccoli-status-ended);
 }
 .error.error {
-  color: var(--fluffyfiesta-status-error);
+  color: var(--improvedbroccoli-status-error);
 }
 .value.value {
-  color: var(--fluffyfiesta-text-value);
+  color: var(--improvedbroccoli-text-value);
 }
 .heading.heading {
-  color: var(--fluffyfiesta-text-heading);
+  color: var(--improvedbroccoli-text-heading);
 }

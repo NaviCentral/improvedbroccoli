@@ -4,7 +4,7 @@
  * maximum profit and loss and "close now" as labelled lines; a mark at each breakeven edge; the outcomes' ranges as labels, thinned
  * so they don't overlap.
  */
-import type { PayoffFigures } from '@fluffyfiesta/protocol';
+import type { PayoffFigures } from '@improvedbroccoli/protocol';
 import { lineValueText, moneyText, rangeShortText, toneOf, type Tone } from './payoff-model';
 
 export interface GraphStep {

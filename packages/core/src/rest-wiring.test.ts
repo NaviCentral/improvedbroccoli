@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { KALSHI_BASE_URLS, loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { KALSHI_BASE_URLS, loadSigner } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClockOffset } from './kalshi/clock-offset';
 import { Priority, TokenBucket } from './kalshi/rate-limiter';

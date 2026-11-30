@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { PauseStatus } from '@fluffyfiesta/protocol';
+import type { PauseStatus } from '@improvedbroccoli/protocol';
 import { PauseBand, PauseMarker } from './PauseMarker';
 import { pauseMarker } from './pause-model';
 

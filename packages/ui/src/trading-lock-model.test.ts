@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TradingLockApi, TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol';
 import { followTradingLock, LOCK_RETRY_CAP_MS, LOCK_RETRY_FIRST_MS, lockMarker, usableTradingLock } from './trading-lock-model';
 
 const st = (over: Partial<TradingLockState> = {}): TradingLockState => ({ locked: false, saving: false, ...over });

@@ -10,7 +10,7 @@ import { useTempDir } from '../test-support/temp-dir';
 import { LedgerStore } from './ledger-store';
 import type { LedgerEnvironment, LedgerFillInput } from './types';
 
-const tmp = useTempDir('fluffyfiesta-ledger-');
+const tmp = useTempDir('improvedbroccoli-ledger-');
 const opened: LedgerStore[] = [];
 
 function open(environment: LedgerEnvironment = 'production', name = 'ledger.db'): LedgerStore {
@@ -123,7 +123,7 @@ describe('opening', () => {
     const db = rawDb();
     db.exec("UPDATE meta SET value = '6' WHERE key = 'schema_version'");
     db.close();
-    expect(() => LedgerStore.open(tmp.file('sub', 'ledger.db'), 'production')).toThrow('the ledger file is newer than this fluffyfiesta');
+    expect(() => LedgerStore.open(tmp.file('sub', 'ledger.db'), 'production')).toThrow('the ledger file is newer than this improvedbroccoli');
   });
 
   it('refuses a file that has tables but no meta', () => {
@@ -1043,7 +1043,7 @@ describe('order_events (schema version 3, kept in versions 4 and 5)', () => {
     const store = open();
     const KEY_A = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
     store.commitOrder({
-      orderKey: KEY_A, source: 'fluffyfiesta', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
+      orderKey: KEY_A, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
       immediateClose: false, maxCost: 500_000, maxFee: 17_500, localDate: '2026-11-18', atMs: Date.UTC(2026, 10, 18, 12, 0, 3),
     });
     store.addOrderStep({ orderKey: KEY_A, kind: 'accepted', atMs: Date.UTC(2026, 10, 18, 12, 0, 4), orderId: 'K-1' });
@@ -1103,7 +1103,7 @@ describe('order_events (schema version 3, kept in versions 4 and 5)', () => {
     const store = open();
     const KEY_A = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
     store.commitOrder({
-      orderKey: KEY_A, source: 'fluffyfiesta', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
+      orderKey: KEY_A, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
       immediateClose: false, maxCost: 500_000, maxFee: 17_500, localDate: '2026-11-18', atMs: Date.UTC(2026, 10, 18, 12, 0, 3),
     });
     store.close();
@@ -1234,7 +1234,7 @@ describe('order_events (schema version 3, kept in versions 4 and 5)', () => {
   const AT = Date.UTC(2026, 10, 18, 12, 0, 3);
   const commit = {
     orderKey: KEY,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: 'KXTEST-1',
     eventTicker: 'KXTEST',
@@ -1344,7 +1344,7 @@ describe('the update to version 5 (step 9c-iii: audit_log; version 4 was step 7b
     if (from >= 3) {
       expect(
         store.commitOrder({
-          orderKey: KEY, source: 'fluffyfiesta', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
+          orderKey: KEY, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
           immediateClose: false, maxCost: 500_000, maxFee: 17_500, localDate: '2026-11-18', atMs: AT,
         }),
       ).toBe('committed');
@@ -1499,7 +1499,7 @@ describe('the update to version 5 (step 9c-iii: audit_log; version 4 was step 7b
     db.exec("UPDATE meta SET value = '6' WHERE key = 'schema_version'");
     db.close();
     const rowsBefore = held(TABLES[3]);
-    expect(() => LedgerStore.open(tmp.file('sub', 'ledger.db'), 'production')).toThrow('the ledger file is newer than this fluffyfiesta');
+    expect(() => LedgerStore.open(tmp.file('sub', 'ledger.db'), 'production')).toThrow('the ledger file is newer than this improvedbroccoli');
     expect(version()).toBe('6');
     expect(held(TABLES[3])).toBe(rowsBefore);
     expect(() => readdirSync(BACKUPS())).toThrow();

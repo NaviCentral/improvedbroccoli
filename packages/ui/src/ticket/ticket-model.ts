@@ -5,7 +5,7 @@
  * computed (the preview, the state and the results) into plain words. Units: a side's price in $0.0001 (1 to 9999), counts in
  * 0.01 contracts, money in $0.000001. Every phrase here is fixed text: never a ticker, a price, an ID or a key.
  */
-import { TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT } from '@fluffyfiesta/protocol';
+import { TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT } from '@improvedbroccoli/protocol';
 import type {
   TicketCancelResult,
   TicketCloseResult,
@@ -16,7 +16,7 @@ import type {
   TicketPutBackResult,
   TicketState,
   TicketTakeResult,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 import type { TicketFill } from './ticket-fill';
 
 export interface TicketForm {
@@ -231,35 +231,35 @@ const orderWords = (side: 'yes' | 'no', action: 'buy' | 'sell'): string => `${ac
 /** Fixed words for each code the owner can meet. Anything not here shows its code in a fixed frame (`reasonText`). */
 const REASONS: Readonly<Record<string, string>> = {
   // the gateway's refusals
-  malformed: 'the order is not in a form fluffyfiesta accepts',
-  simulated: 'fluffyfiesta is running against the simulated Kalshi',
+  malformed: 'the order is not in a form improvedbroccoli accepts',
+  simulated: 'improvedbroccoli is running against the simulated Kalshi',
   'production-off': 'production orders are switched off',
-  'cancels-only': 'fluffyfiesta uses its trading key only to cancel: the key’s saved access isn’t what fluffyfiesta set up (set up the keys again); the order wasn’t sent',
+  'cancels-only': 'improvedbroccoli uses its trading key only to cancel: the key’s saved access isn’t what improvedbroccoli set up (set up the keys again); the order wasn’t sent',
   // Neutral: it also follows a subaccount main sent that isn't one, or comes before main's first keys (KaDesk's decision 57).
-  'no-subaccount': 'fluffyfiesta has no account to trade in: restart fluffyfiesta, and if it stays, set up the keys again',
+  'no-subaccount': 'improvedbroccoli has no account to trade in: restart improvedbroccoli, and if it stays, set up the keys again',
   'caps-restored': 'the caps came back on while the order was being checked; check it and send it again',
-  latched: 'fluffyfiesta is latched: re-arm after review',
+  latched: 'improvedbroccoli is latched: re-arm after review',
   locked: 'trading is locked: unlock it first',
-  'error-alarm': 'fluffyfiesta’s error alarm is on',
-  'no-order-group': 'fluffyfiesta has no order group for this market’s exchange shard (it keeps them on shards 0, 2 and 3, and the market must say which shard it is on)',
+  'error-alarm': 'improvedbroccoli’s error alarm is on',
+  'no-order-group': 'improvedbroccoli has no order group for this market’s exchange shard (it keeps them on shards 0, 2 and 3, and the market must say which shard it is on)',
   'group-tripped': 'the order group has tripped',
-  'status-unreadable': 'fluffyfiesta cannot read the exchange status',
+  'status-unreadable': 'improvedbroccoli cannot read the exchange status',
   'exchange-paused': 'the exchange is paused',
   'trading-paused': 'trading is paused',
-  'clock-unknown': 'fluffyfiesta does not know how far its clock is from Kalshi’s',
+  'clock-unknown': 'improvedbroccoli does not know how far its clock is from Kalshi’s',
   'clock-off': 'this PC’s clock is too far from Kalshi’s',
-  'private-feed-down': 'the feed of fluffyfiesta’s own orders and fills is down',
-  'private-feed-stale': 'the feed of fluffyfiesta’s own orders and fills has gone quiet',
+  'private-feed-down': 'the feed of improvedbroccoli’s own orders and fills is down',
+  'private-feed-stale': 'the feed of improvedbroccoli’s own orders and fills has gone quiet',
   'book-not-watched': 'this market’s book is not being watched',
   'book-not-live': 'this market’s book is not live',
   'book-stale': 'this market’s book has not been heard from lately',
-  'market-unreadable': 'fluffyfiesta cannot read this market',
+  'market-unreadable': 'improvedbroccoli cannot read this market',
   'market-not-active': 'this market is not active',
   'off-grid': 'the price is not on this market’s price grid',
   'per-order-cap': 'the order is over the per-order cap (1 contract; 100 while the caps are lifted)',
-  'orders-not-checked': 'fluffyfiesta has not yet checked its open orders',
-  'positions-unreadable': 'fluffyfiesta cannot read the positions',
-  'orders-unreadable': 'fluffyfiesta cannot read the open orders',
+  'orders-not-checked': 'improvedbroccoli has not yet checked its open orders',
+  'positions-unreadable': 'improvedbroccoli cannot read the positions',
+  'orders-unreadable': 'improvedbroccoli cannot read the open orders',
   'positions-behind': 'Kalshi’s positions have not caught up with the latest fills',
   'portfolio-stale': 'Kalshi’s portfolio is out of date',
   'netting-new-event': 'a new event cannot be opened while netting is on',
@@ -268,7 +268,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'market-cap': 'the order is over the cap for this market',
   'event-cap': 'the order is over the cap for this event',
   'open-orders-cap': 'there are too many open orders',
-  unpriced: 'fluffyfiesta cannot price the fee for this market',
+  unpriced: 'improvedbroccoli cannot price the fee for this market',
   'daily-cap': 'the order is over today’s cost cap',
   // A take's or a Close's price was more than 3 ticks through the best opposite price when the gateway read the book (decision 26 point 3).
   slippage: 'the price moved more than 3 ticks before the order went; the order wasn’t sent',
@@ -278,35 +278,35 @@ const REASONS: Readonly<Record<string, string>> = {
   'would-cross': 'the order would fill at once and post-only is on. Turn post-only off or change the price',
   'not-crossing': 'the price is no longer the best price on the book, so nothing would fill. Nothing was sent. Look at the new price and press Take again',
   // Moving cash to the market's exchange shard before an order (the shard-funding step)
-  'funding-off': 'fluffyfiesta can’t move cash to this market’s exchange shard right now (its key can’t move cash, moves are stopped, or its funding journal was damaged today); the order wasn’t sent; move cash by hand on Kalshi’s site',
-  'funding-paused': 'Kalshi says cash moves are paused for this market’s exchange shard (or fluffyfiesta couldn’t read that); the order wasn’t sent',
-  'funding-unreadable': 'fluffyfiesta couldn’t read the cash on this market’s exchange shard; the order wasn’t sent',
-  'funding-limit': 'this order needs more cash moved than fluffyfiesta may move today ($100) or than its shards can spare; move cash by hand on Kalshi’s site',
-  'funding-source': 'fluffyfiesta’s other exchange shards don’t hold enough free cash (above their floors and what their orders hold) to fund this order’s shard; the order wasn’t sent; move cash by hand on Kalshi’s site',
+  'funding-off': 'improvedbroccoli can’t move cash to this market’s exchange shard right now (its key can’t move cash, moves are stopped, or its funding journal was damaged today); the order wasn’t sent; move cash by hand on Kalshi’s site',
+  'funding-paused': 'Kalshi says cash moves are paused for this market’s exchange shard (or improvedbroccoli couldn’t read that); the order wasn’t sent',
+  'funding-unreadable': 'improvedbroccoli couldn’t read the cash on this market’s exchange shard; the order wasn’t sent',
+  'funding-limit': 'this order needs more cash moved than improvedbroccoli may move today ($100) or than its shards can spare; move cash by hand on Kalshi’s site',
+  'funding-source': 'improvedbroccoli’s other exchange shards don’t hold enough free cash (above their floors and what their orders hold) to fund this order’s shard; the order wasn’t sent; move cash by hand on Kalshi’s site',
   'funding-refused': 'Kalshi refused moving cash to this market’s exchange shard; the order wasn’t sent',
   'funding-timeout': 'moving cash to this market’s exchange shard is taking too long; the order wasn’t sent. The move may still complete',
-  'funding-unknown': 'fluffyfiesta couldn’t tell whether the cash move went through; it’s being looked up, and the order wasn’t sent',
+  'funding-unknown': 'improvedbroccoli couldn’t tell whether the cash move went through; it’s being looked up, and the order wasn’t sent',
   'funding-short': 'this market’s exchange shard doesn’t show enough cash for the order (a cash move may have just finished); the order wasn’t sent',
   // Kalshi's own cash answers (Kenning's decision 40)
-  insufficient_balance: 'Kalshi says the cash on this market’s exchange shard doesn’t cover the order (fluffyfiesta moves cash itself when its key can, or move cash by hand on Kalshi’s site)',
-  insufficient_shard_balance: 'Kalshi says there is no cash on this market’s exchange shard (fluffyfiesta moves cash itself when its key can, or move cash by hand on Kalshi’s site)',
-  'store-failed': 'fluffyfiesta could not read or write its records',
-  stopped: 'fluffyfiesta is stopping',
+  insufficient_balance: 'Kalshi says the cash on this market’s exchange shard doesn’t cover the order (improvedbroccoli moves cash itself when its key can, or move cash by hand on Kalshi’s site)',
+  insufficient_shard_balance: 'Kalshi says there is no cash on this market’s exchange shard (improvedbroccoli moves cash itself when its key can, or move cash by hand on Kalshi’s site)',
+  'store-failed': 'improvedbroccoli could not read or write its records',
+  stopped: 'improvedbroccoli is stopping',
   // the preview's reasons
   'no-live-book': 'there is no live book for this market, or none heard from in the last 30 seconds',
   'over-per-order-cap': 'the order is over the per-order cap (1 contract; 100 while the caps are lifted)',
   'bad-order': 'the order cannot be worked out',
-  'day-unreadable': 'fluffyfiesta cannot read today’s cost',
+  'day-unreadable': 'improvedbroccoli cannot read today’s cost',
   failed: 'the preview failed',
   // the Close's reasons
-  busy: 'fluffyfiesta is busy with another close',
+  busy: 'improvedbroccoli is busy with another close',
   'in-flight': 'an order is still on its way',
   'cancels-not-confirmed': 'Kalshi did not confirm the cancels of the orders in the way',
   'no-price': 'there is no price to close at',
   'not-active': 'this market is not active',
-  unreadable: 'fluffyfiesta cannot read what it needs to close safely',
+  unreadable: 'improvedbroccoli cannot read what it needs to close safely',
   // the cancel's reasons
-  'no-such-order': 'fluffyfiesta has no such order',
+  'no-such-order': 'improvedbroccoli has no such order',
   'not-accepted': 'Kalshi has not accepted the order yet',
   ended: 'the order has already ended',
   // the window's own
@@ -333,7 +333,7 @@ const sentence = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1
 
 const PAYOFF_REASONS: Readonly<Record<string, string>> = {
   'not-one-dollar': 'this market does not pay $1 a contract',
-  'payout-unknown': 'fluffyfiesta cannot tell what this market pays',
+  'payout-unknown': 'improvedbroccoli cannot tell what this market pays',
 };
 
 /** A payoff the window recognises: an object whose kind is 'value' or 'withheld'. Anything else is "could not be read" (Send off). */
@@ -455,7 +455,7 @@ function takeLimitOf(slippage: unknown): { price: number } | { warning: string }
     const price = s.price;
     if (s.kind === 'limit' && priceUnits(price)) return { price };
     if (s.kind === 'nothing-to-fill') return { warning: 'The other side of the book is empty: there is nothing to fill, so Take is off.' };
-    if (s.kind === 'unreadable') return { warning: 'fluffyfiesta can’t judge the take’s price now (the market’s price grid or book can’t be read), so Take is off.' };
+    if (s.kind === 'unreadable') return { warning: 'improvedbroccoli can’t judge the take’s price now (the market’s price grid or book can’t be read), so Take is off.' };
   }
   return { warning: 'The take’s price limit could not be read, so Take is off.' };
 }
@@ -542,7 +542,7 @@ function orderText(o: unknown): string | null {
   return `${orderWords(e.side, e.action)} ${contractsText(count)} @ ${centsText(price)}${other} · ${state}`;
 }
 
-/** fluffyfiesta's own order: its text, and its key (an entry with no key can't be cancelled, so it is skipped). */
+/** improvedbroccoli's own order: its text, and its key (an entry with no key can't be cancelled, so it is skipped). */
 function orderRow(o: unknown): { key: string; text: string } | null {
   const text = orderText(o);
   if (text === null) return null;
@@ -646,10 +646,10 @@ export function closeText(r: TicketCloseResult): string {
       return sentence(`not closed: ${reasonText(r.reason)}`);
     case 'flat':
       return r.fractionLeft
-        ? 'Nothing more fluffyfiesta can close: less than a whole contract is left. Close it on Kalshi’s site.'
+        ? 'Nothing more improvedbroccoli can close: less than a whole contract is left. Close it on Kalshi’s site.'
         : 'Already flat: nothing to close.';
     case 'blocked':
-      return 'An order fluffyfiesta did not place closes this position too. Cancel it on Kalshi’s site, then close again.';
+      return 'An order improvedbroccoli did not place closes this position too. Cancel it on Kalshi’s site, then close again.';
     case 'not-placed':
       return `${sentence(`the close was not placed: ${reasonText(r.reason)}`)}${putBackNote(r.putBack)}`;
     case 'unknown':
@@ -716,7 +716,7 @@ export function takeText(r: TicketTakeResult, limit: number | null = null): stri
       return `${knownWords(r.code)}The take may have gone, and may have filled. Check the position before taking again.`;
     case 'filled':
     case 'partial': {
-      if (!wholeCount(r.filled) || !wholeCount(r.left)) return 'The take was placed, but fluffyfiesta could not read how much filled. Check the position.';
+      if (!wholeCount(r.filled) || !wholeCount(r.left)) return 'The take was placed, but improvedbroccoli could not read how much filled. Check the position.';
       if (r.filled === 0) return TAKE_NOTHING_FILLED;
       if (r.left === 0) return `Filled: took ${contractsPhrase(r.filled)}${bound}. Nothing is resting.`;
       return `Partly filled: took ${contractsText(r.filled)} of ${contractsPhrase(r.filled + r.left)}${bound}. The other ${contractsText(r.left)} could not be filled${bound === '' ? '' : ' at that price'} and has been cancelled. Nothing is resting.`;
@@ -724,7 +724,7 @@ export function takeText(r: TicketTakeResult, limit: number | null = null): stri
     case 'none':
       return TAKE_NOTHING_FILLED;
     case 'unreadable':
-      return 'The take was placed, but fluffyfiesta could not read how much filled. Check the position.';
+      return 'The take was placed, but improvedbroccoli could not read how much filled. Check the position.';
     default:
       return 'The take may have gone, and may have filled. Check the position before taking again.';
   }

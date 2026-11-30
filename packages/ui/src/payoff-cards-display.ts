@@ -16,7 +16,7 @@ import {
   type PayoffPresets,
   type PayoffView,
   type ValueFigure,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 import { moneyText, percent, phrase, toneOf, type Tone } from './payoff-model';
 import { NONE } from './value-model';
 

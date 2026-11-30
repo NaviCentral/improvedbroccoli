@@ -1,4 +1,4 @@
-import type { MainToCore } from '@fluffyfiesta/protocol';
+import type { MainToCore } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { AUDIT_OUTBOX_MAX, createAuditOutbox } from './audit-outbox';
 

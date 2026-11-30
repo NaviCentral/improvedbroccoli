@@ -2,7 +2,7 @@
  * Exact decimals for values that aren't prices: strikes, fee multipliers.
  *
  * Kalshi sends strikes and `fee_multiplier` as JSON numbers. JavaScript's shortest round-trip text for a double is exact for
- * what Kalshi sent, but can come out in exponent form (`1e-7`, `1.5e+21`). fluffyfiesta stores these values as plain decimal text,
+ * what Kalshi sent, but can come out in exponent form (`1e-7`, `1.5e+21`). improvedbroccoli stores these values as plain decimal text,
  * and reads them back only through `parseExactDecimal`, which takes plain decimals and nothing else, so no float ever
  * stands in for a strike. The pricing core compares strikes on each series' own grid with these exact values.
  */

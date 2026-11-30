@@ -1175,7 +1175,7 @@ describe('RawRecorder', () => {
 });
 
 describe('RawRecorder on a real disk', () => {
-  const tmp = useTempDir('fluffyfiesta-raw-');
+  const tmp = useTempDir('improvedbroccoli-raw-');
 
   it('writes, marks an unclean end, and reads the tail with the default file system', async () => {
     vi.useRealTimers();

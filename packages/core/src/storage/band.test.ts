@@ -6,7 +6,7 @@ import { useTempDir } from '../test-support/temp-dir';
 import { getBand } from './recorder-store';
 import { MarketDataStore } from './store';
 
-const tmp = useTempDir('fluffyfiesta-band-');
+const tmp = useTempDir('improvedbroccoli-band-');
 let store: MarketDataStore;
 beforeEach(async () => {
   store = await MarketDataStore.open(tmp.dir, 'production');
@@ -114,7 +114,7 @@ describe('the recorded band', () => {
   });
 
   it('gives the same bars as working each row out alone, across clock-change days and for every timeframe (the bar is kept while rows fall in it)', async () => {
-    const { barOpen } = await import('@fluffyfiesta/protocol');
+    const { barOpen } = await import('@improvedbroccoli/protocol');
     // from Oct 31 to Nov 3 2026 (the clocks go back on Nov 1) and Mar 7 to Mar 10 (they go forward on Mar 8), a snapshot every 47 minutes
     const rows: ReturnType<typeof snap>[] = [];
     for (const [start, end] of [[Date.UTC(2026, 9, 31) / 1000, Date.UTC(2026, 10, 3) / 1000], [Date.UTC(2026, 2, 7) / 1000, Date.UTC(2026, 2, 10) / 1000]] as const) {

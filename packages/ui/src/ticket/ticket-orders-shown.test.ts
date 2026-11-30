@@ -1,4 +1,4 @@
-import type { AccountOrder, TicketOrder } from '@fluffyfiesta/protocol';
+import type { AccountOrder, TicketOrder } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { ordersAsResting } from './ticket-orders-shown';
 

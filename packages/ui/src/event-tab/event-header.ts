@@ -1,5 +1,5 @@
 /** The tab's event header, "NYC high temp · Nov 23 · closes in 6h 12m · open" (docs/screen.md, "The page"). Pure: the clock and the app's time zone setting are parameters. */
-import type { EventLiveView } from '@fluffyfiesta/protocol';
+import type { EventLiveView } from '@improvedbroccoli/protocol';
 import { statusWords } from '../market-status';
 import { zoneOf, type TimeZoneSetting } from '../time-format';
 

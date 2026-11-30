@@ -5,7 +5,7 @@
  * dropped, and mapping a new one means a migration plus a resync. Nothing here
  * ever deletes a market; a completed full sync flags unseen ones stale instead.
  */
-import { MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_SERIES_SEEN, isTicker, type BrowseClosing, type BrowseSort, type BrowseStatus, type MarketRow, type SeriesRef, type WorkspaceEventRef } from '@fluffyfiesta/protocol';
+import { MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_SERIES_SEEN, isTicker, type BrowseClosing, type BrowseSort, type BrowseStatus, type MarketRow, type SeriesRef, type WorkspaceEventRef } from '@improvedbroccoli/protocol';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { KalshiEvent, Market, PriceRange, Series } from '../kalshi/types';
 

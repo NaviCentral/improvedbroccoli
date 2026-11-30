@@ -18,7 +18,7 @@
  *
  * A new ticker or interval starts again (`startHistory`); a reply or failure for a window that is not the one pending is ignored.
  */
-import { barOpen, type Bar, type ChartInterval } from '@fluffyfiesta/protocol';
+import { barOpen, type Bar, type ChartInterval } from '@improvedbroccoli/protocol';
 import { MAX_POINTS } from './bar-grid';
 import { LOOKBACK_BARS, REST_RETRY_MS } from './candle-model';
 

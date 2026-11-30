@@ -1,6 +1,6 @@
 // The fake core without its page side (KaDesk's decision 62): what a Node test needs to run the fake core on its own, as the cross-check in
 // packages/core/src/contract does. It leaves out the page shim and the Playwright desk, which need the browser's and Playwright's types;
-// packages/core's typecheck has neither. Imported as `@fluffyfiesta/fake-core/core`.
+// packages/core's typecheck has neither. Imported as `@improvedbroccoli/fake-core/core`.
 export { FakeCore } from './fake-core';
 export type { FakeCoreOptions, FakeMarketSpec } from './fake-core';
 export { FakeEvents, EVENTS_UNAVAILABLE, MAX_FOLLOWED_SERIES, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';

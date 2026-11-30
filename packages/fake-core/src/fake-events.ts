@@ -9,7 +9,7 @@
  * test has set a view for the event, that view is pushed at once instead.
  */
 import { emptyEventView } from './event-view';
-import type { AccountReadState, CoreToUi, EventLiveView, FairMethod, FollowedSeries, OwnerProbability, UiToCore } from '@fluffyfiesta/protocol';
+import type { AccountReadState, CoreToUi, EventLiveView, FairMethod, FollowedSeries, OwnerProbability, UiToCore } from '@improvedbroccoli/protocol';
 
 /** The real channel's words for a core with no event service (data-channel.ts, `event-subscribe`). */
 export const EVENTS_UNAVAILABLE = 'live data is not available';

@@ -17,7 +17,7 @@ export interface ValueBin {
   p: number;
 }
 
-/** A bound's text as a number, or undefined when it isn't a finite one (a bound fluffyfiesta can't draw). */
+/** A bound's text as a number, or undefined when it isn't a finite one (a bound improvedbroccoli can't draw). */
 function asNumber(text: string): number | undefined {
   const n = Number(text);
   return Number.isFinite(n) ? n : undefined;

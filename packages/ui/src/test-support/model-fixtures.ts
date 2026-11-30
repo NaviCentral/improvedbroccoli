@@ -1,5 +1,5 @@
 /** Builders the model tests share: a grid market with every number present, and the payoff panel's draft legs and range ends. */
-import type { EventGridMarket, PayoffRangeEnd } from '@fluffyfiesta/protocol';
+import type { EventGridMarket, PayoffRangeEnd } from '@improvedbroccoli/protocol';
 import type { DraftLeg } from '../payoff-model';
 
 /**

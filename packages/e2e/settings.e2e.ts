@@ -5,8 +5,8 @@
  * real core does, so a change is kept across a reload and the grid and the toolbar follow it.
  */
 import type { Page } from '@playwright/test';
-import type { AppSettings } from '@fluffyfiesta/protocol';
-import { eventView, type FakeDesk } from '@fluffyfiesta/fake-core';
+import type { AppSettings } from '@improvedbroccoli/protocol';
+import { eventView, type FakeDesk } from '@improvedbroccoli/fake-core';
 import { accountTab, eventTab, expect, openEvent, stripTab, tabPart, test, toolbarField } from './fixtures';
 
 const EVENT = 'KXSETTINGS-26NOV23';

@@ -1,4 +1,4 @@
-import type { FollowedSeries } from '@fluffyfiesta/protocol';
+import type { FollowedSeries } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { createFollowedStore, isFollowed, type FollowedApi } from './followed-store';
 import { fakeApiKit, gate } from './test-support/fake-api';

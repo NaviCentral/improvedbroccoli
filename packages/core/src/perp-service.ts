@@ -10,7 +10,7 @@
  * answers at once from the list held, never waiting on Kalshi (`[]` before the first good read). A read that fails keeps the last good list, and the
  * next read waits 60 s from the failure, so an outage costs one read a minute at most and one log line in all.
  */
-import { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, PERP_READ_REFUSED, PERP_STATUSES, type ChartInterval, type PerpBar, type PerpBookView, type PerpFundingView, type PerpHit, type PerpMarkView, type PerpStatus, type PerpView } from '@fluffyfiesta/protocol';
+import { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, PERP_READ_REFUSED, PERP_STATUSES, type ChartInterval, type PerpBar, type PerpBookView, type PerpFundingView, type PerpHit, type PerpMarkView, type PerpStatus, type PerpView } from '@improvedbroccoli/protocol';
 import { KalshiHttpError } from './kalshi/client';
 import type { MarginClient } from './kalshi/margin-client';
 import type { PerpMark, PerpMarket } from './kalshi/margin-parse';

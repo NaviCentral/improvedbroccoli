@@ -7,7 +7,7 @@
  * A dialog can't open another dialog (controls/Dialog.tsx), so the question "replace these files?" is asked inside this one, in place
  * of the form, and not as a confirm dialog.
  */
-import type { ExportSheet, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, LedgerExportRow } from '@fluffyfiesta/protocol';
+import type { ExportSheet, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, LedgerExportRow } from '@improvedbroccoli/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { liveClient } from '../channel';
 import { Button, Checkbox, DialogShell, TextInput } from '../controls';

@@ -2,7 +2,7 @@
  * The order lookup (GUARDED: part of the order gateway's retry rule; step 9d-i, KaDesk's decision 45 points 2 to 4; docs/order-entry.md, "The order
  * ID and the retry rule").
  *
- * It looks up fluffyfiesta's own orders whose outcome is unknown, or that are committed with no later step, and hands each verdict to the gateway's
+ * It looks up improvedbroccoli's own orders whose outcome is unknown, or that are committed with no later step, and hands each verdict to the gateway's
  * handlers: on Kalshi (`onFound`), not on Kalshi (`onAbsent`), or committed by this run and abandoned without a send (`onNeverSent`).
  * It writes nothing itself and sends nothing: the handlers (the gateway's) write the ledger's steps, and the only calls it makes are reads.
  *
@@ -16,7 +16,7 @@
  * KaDesk's decision 57): an order whose outcome is unknown is settled where it was sent, whatever the trading account is now.
  *
  * `createOrderLookup` is the driver (KaDesk's decision 45 points 2 and 4): an order is looked up 2 s after its outcome turns unknown, again every
- * 10 s while one is unsettled, and every open order of fluffyfiesta's (on any account, 0 to 63) the store holds is taken up at start. A pass runs
+ * 10 s while one is unsettled, and every open order of improvedbroccoli's (on any account, 0 to 63) the store holds is taken up at start. A pass runs
  * one at a time. Before a handler is called the driver checks the order again (it isn't held, its row is still a candidate and, for a
  * verdict from Kalshi, unchanged), takes the key out of the set, and puts it back if the handler fails. A committed order of this run is
  * ended as not sent only when the gateway says it abandoned it (`abandoned`); one it committed and has not abandoned stays `sending` until
@@ -181,7 +181,7 @@ export interface OrderLookupOptions extends KalshiLookupDeps {
 export interface OrderLookup {
   /** An outcome just turned unknown: look the order up LOOKUP_AFTER_UNKNOWN_MS from now. */
   afterUnknown(orderKey: string): void;
-  /** At start: takes every open order of fluffyfiesta's the store holds (see "Which orders") and runs a pass now. Never rejects. */
+  /** At start: takes every open order of improvedbroccoli's the store holds (see "Which orders") and runs a pass now. Never rejects. */
   scanOpen(): Promise<void>;
   /** How many orders wait to be settled. */
   pending(): number;
@@ -200,12 +200,12 @@ const REASON_ORDER = ['held', 'store', 'sending', 'clock-unknown', 'timestamp-fa
 type Reason = (typeof REASON_ORDER)[number];
 
 /**
- * An order the lookup settles: fluffyfiesta's own, on any account (0 to 63: an unknown outcome is settled where the order was sent, even after the
+ * An order the lookup settles: improvedbroccoli's own, on any account (0 to 63: an unknown outcome is settled where the order was sent, even after the
  * trading account changed), with no Kalshi order ID, committed or of unknown outcome. An order with any other subaccount is not looked up.
  */
 function isCandidate(order: CommittedOrder): boolean {
   return (
-    order.source === 'fluffyfiesta' &&
+    order.source === 'improvedbroccoli' &&
     isAccount(order.subaccount) &&
     (order.orderId === undefined || order.orderId === '') &&
     (order.state === 'unknown' || order.state === 'committed')

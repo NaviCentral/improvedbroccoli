@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FetchLike } from '@fluffyfiesta/kalshi-keys';
+import type { FetchLike } from '@improvedbroccoli/kalshi-keys';
 import { createMainRawRecorder, type MainRawFs, type MainRawRecorderOptions } from './main-raw-recorder';
 
 type Init = Parameters<FetchLike>[1];
@@ -568,7 +568,7 @@ describe('the real file system (a temporary folder)', () => {
   });
 
   it('makes <data>/<environment>/raw/ and appends JSON lines to the day file', async () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'fluffyfiesta-main-raw-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'improvedbroccoli-main-raw-'));
     dirs.push(root);
     const rec = createMainRawRecorder({ dataRoot: root, environment: 'production', synthetic: false, now: () => T0 });
     const wrapped = rec.wrapFetch(answering(ANSWER));
@@ -583,7 +583,7 @@ describe('the real file system (a temporary folder)', () => {
   });
 
   it('appends to a file a previous run left, never rewriting it', async () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'fluffyfiesta-main-raw-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'improvedbroccoli-main-raw-'));
     dirs.push(root);
     for (let run = 0; run < 2; run++) {
       const rec = createMainRawRecorder({ dataRoot: root, environment: 'production', synthetic: false, now: () => T0 + run });

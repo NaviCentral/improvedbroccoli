@@ -4,7 +4,7 @@
  * end (each read takes the whole ledger and works the answer out; none while the ledger is not ready) and `answerRecordsRequest` the data
  * channel's (the reply for each request, the same words when nothing is wired). Account data: this module never logs.
  */
-import type { CoreToUi, Form8949File, LedgerExportRow, RecordsCheckOutcome, RecordsYear, UiToCore } from '@fluffyfiesta/protocol';
+import type { CoreToUi, Form8949File, LedgerExportRow, RecordsCheckOutcome, RecordsYear, UiToCore } from '@improvedbroccoli/protocol';
 import type { RecordsBackfill } from './backfill';
 import { form8949File } from './form-8949-export';
 import { ledgerExportRows } from './ledger-export';

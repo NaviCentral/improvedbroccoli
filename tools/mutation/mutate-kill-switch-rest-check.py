@@ -1,4 +1,4 @@
-"""Mutation checks for main's end of the re-arm's check that none of fluffyfiesta's orders rests, a guarded path: each entry changes one thing, and the named tests must
+"""Mutation checks for main's end of the re-arm's check that none of improvedbroccoli's orders rests, a guarded path: each entry changes one thing, and the named tests must
 then fail.
 
 Covers apps/desktop/src/kill-switch-rest-check.ts (`createRestCheck`) and the parts of apps/desktop/src/main.ts that wire it (test: kill-switch-rest-check.test.ts,

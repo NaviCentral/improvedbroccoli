@@ -4,7 +4,7 @@
  * greyed and says so.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LedgerExportApi, RecordsBackfillState } from '@fluffyfiesta/protocol';
+import type { LedgerExportApi, RecordsBackfillState } from '@improvedbroccoli/protocol';
 import { liveClient } from '../channel';
 import { readBridge } from '../bridge';
 import { Button } from '../controls';
@@ -16,7 +16,7 @@ import s from './RecordsSection.module.css';
 
 /** The bridge's export calls, or null when this page has none. */
 function exportApi(): LedgerExportApi | null {
-  const api = readBridge(window as unknown as { fluffyfiesta?: unknown })?.ledgerExport as Partial<LedgerExportApi> | undefined;
+  const api = readBridge(window as unknown as { improvedbroccoli?: unknown })?.ledgerExport as Partial<LedgerExportApi> | undefined;
   return api && typeof api.defaults === 'function' && typeof api.chooseFolder === 'function' && typeof api.write === 'function' && typeof api.showInFolder === 'function' ? (api as LedgerExportApi) : null;
 }
 

@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_SETTINGS, type CoreToMain, type CoreToUi, type Environment } from '@fluffyfiesta/protocol';
+import { DEFAULT_SETTINGS, type CoreToMain, type CoreToUi, type Environment } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCore, type ControlPort, type DataPort } from './core-control';
 import { useTempDir } from './test-support/temp-dir';
@@ -24,7 +24,7 @@ vi.mock('./settings-store', async (importOriginal) => {
   return { ...real, SettingsStore: HeldSettingsStore };
 });
 
-const tmp = useTempDir('fluffyfiesta-core-files-');
+const tmp = useTempDir('improvedbroccoli-core-files-');
 
 /** Every file the four stores keep, by the folder it belongs to: `SHARED` is the data folder, `OWN` the environment's. */
 const SHARED = ['settings.json'];

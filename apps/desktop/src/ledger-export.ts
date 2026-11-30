@@ -8,12 +8,12 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import writeXlsxFile from 'write-excel-file/node';
-import type { ExportCell, ExportSheet, LedgerExportOutcome, LedgerExportRow, LedgerExportRequest } from '@fluffyfiesta/protocol';
+import type { ExportCell, ExportSheet, LedgerExportOutcome, LedgerExportRow, LedgerExportRequest } from '@improvedbroccoli/protocol';
 
-export const LEDGER_EXPORT_DEFAULTS_CHANNEL = 'fluffyfiesta:ledger-export:defaults';
-export const LEDGER_EXPORT_CHOOSE_FOLDER_CHANNEL = 'fluffyfiesta:ledger-export:choose-folder';
-export const LEDGER_EXPORT_WRITE_CHANNEL = 'fluffyfiesta:ledger-export:write';
-export const LEDGER_EXPORT_SHOW_CHANNEL = 'fluffyfiesta:ledger-export:show';
+export const LEDGER_EXPORT_DEFAULTS_CHANNEL = 'improvedbroccoli:ledger-export:defaults';
+export const LEDGER_EXPORT_CHOOSE_FOLDER_CHANNEL = 'improvedbroccoli:ledger-export:choose-folder';
+export const LEDGER_EXPORT_WRITE_CHANNEL = 'improvedbroccoli:ledger-export:write';
+export const LEDGER_EXPORT_SHOW_CHANNEL = 'improvedbroccoli:ledger-export:show';
 
 /** The most rows one export takes. */
 export const MAX_EXPORT_ROWS = 100_000;
@@ -505,7 +505,7 @@ export interface LedgerExportHandlerDeps<E> {
   ledgerExport: LedgerExport;
 }
 
-/** Registers the four handlers behind `window.fluffyfiesta.ledgerExport`; each answers only the main window's page (null, a refusal or nothing otherwise). */
+/** Registers the four handlers behind `window.improvedbroccoli.ledgerExport`; each answers only the main window's page (null, a refusal or nothing otherwise). */
 export function registerLedgerExportHandlers<E>({ handle, isTrusted, ledgerExport }: LedgerExportHandlerDeps<E>): void {
   handle(LEDGER_EXPORT_DEFAULTS_CHANNEL, (e) => (isTrusted(e) ? ledgerExport.defaults() : null));
   handle(LEDGER_EXPORT_CHOOSE_FOLDER_CHANNEL, (e, from) => (isTrusted(e) ? ledgerExport.chooseFolder(from) : null));

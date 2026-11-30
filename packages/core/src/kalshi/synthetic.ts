@@ -30,8 +30,8 @@
  * number, and a `series_ticker` narrows every market, the default set's included.
  */
 import { constants, createPublicKey, verify, type KeyObject } from 'node:crypto';
-import { parseApiKeys, type ApiKeysResponse } from '@fluffyfiesta/kalshi-keys';
-import { authHeaders, type Signer } from '@fluffyfiesta/kalshi-sign';
+import { parseApiKeys, type ApiKeysResponse } from '@improvedbroccoli/kalshi-keys';
+import { authHeaders, type Signer } from '@improvedbroccoli/kalshi-sign';
 import type { CandleClient } from '../candle-service';
 import type { CatalogClient } from '../catalog-sync';
 import { easternMidnightAtOrBefore, nextEasternMidnight } from '../live/period';
@@ -101,7 +101,7 @@ export interface SyntheticOptions {
    * Eastern offset) although the clocks changed on 03-08 (docs/market-data.md). On by default.
    */
   staleMarchStamp?: boolean;
-  /** Serves the second set as well; only tests set it (no switch reads `FLUFFYFIESTA_SYNTHETIC_EVENTS`). Off by default: the default set alone. */
+  /** Serves the second set as well; only tests set it (no switch reads `IMPROVEDBROCCOLI_SYNTHETIC_EVENTS`). Off by default: the default set alone. */
   events?: boolean;
   /** Seeds the second set; the WebSocket fake must be given the same. Default 1. */
   seed?: number;
@@ -109,7 +109,7 @@ export interface SyntheticOptions {
   startTs?: number;
   /**
    * Delays every REST reply by this much AFTER its answer is made, so it arrives late and stale, as on a slow network
-   * (the chart that opened on 2 bars; only tests set it, and no switch reads `FLUFFYFIESTA_SYNTHETIC_REST_DELAY_MS`). Default 0. Each page of a paged call is a
+   * (the chart that opened on 2 bars; only tests set it, and no switch reads `IMPROVEDBROCCOLI_SYNTHETIC_REST_DELAY_MS`). Default 0. Each page of a paged call is a
    * reply of its own, and so is a paged call that matches nothing (one wait).
    */
   restDelayMs?: number;
@@ -771,7 +771,7 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
   /**
    * Registers a key's public half, as Kalshi's website would: the signed reads must be signed with a registered key, and the
    * portfolio reads and the key list need the `read` scope (the trade-only trading key can't read orders, fills, positions or the
-   * balance on Kalshi). The scopes default to `['read']`, and the name to "fluffyfiesta read" or, without `read`, "fluffyfiesta trading".
+   * balance on Kalshi). The scopes default to `['read']`, and the name to "improvedbroccoli read" or, without `read`, "improvedbroccoli trading".
    */
   addKey(keyId: string, publicKey: string | KeyObject, opts: { scopes?: string[]; name?: string } = {}): void {
     const scopes = [...(opts.scopes ?? ['read'])];
@@ -779,7 +779,7 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
       keyId,
       publicKey: typeof publicKey === 'string' ? createPublicKey(publicKey) : publicKey,
       scopes,
-      name: opts.name ?? (scopes.includes('read') ? 'fluffyfiesta read' : 'fluffyfiesta trading'),
+      name: opts.name ?? (scopes.includes('read') ? 'improvedbroccoli read' : 'improvedbroccoli trading'),
     });
   }
 
@@ -1072,7 +1072,7 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
       title: s.title,
       yes_sub_title: s.yesSubTitle,
       no_sub_title: `Not: ${s.yesSubTitle}`,
-      rules_primary: 'Synthetic rules: this market exists only in fluffyfiesta\'s test data.',
+      rules_primary: 'Synthetic rules: this market exists only in improvedbroccoli\'s test data.',
       rules_secondary: '',
       created_time: iso(s.createdTs ?? s.openTs - DAY),
       open_time: iso(s.openTs),

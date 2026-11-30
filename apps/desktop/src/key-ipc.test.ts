@@ -1,4 +1,4 @@
-import type { KeysOutcome, KeyStatus } from '@fluffyfiesta/protocol';
+import type { KeysOutcome, KeyStatus } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ATTESTATION_PAGE,
@@ -14,7 +14,7 @@ import {
 import { KeyInputError } from './key-service';
 import { isTrustedMainEvent, type MainWindowLike, type Origins, type SenderEvent } from './url-guard';
 
-const origins: Origins = { scheme: 'fluffyfiesta', host: 'app' };
+const origins: Origins = { scheme: 'improvedbroccoli', host: 'app' };
 const KEY_ID = '11111111-2222-3333-4444-555555555551';
 const STATUS = { capability: 'public' } as unknown as KeyStatus;
 const OK: KeysOutcome = { ok: true, status: STATUS };
@@ -33,9 +33,9 @@ const makeMain = (destroyed = false): MainWindowLike & { touched: number } => {
   };
   return w;
 };
-const mainFrame = (url = 'fluffyfiesta://app/index.html'): SenderEvent => ({ sender: mainContents, senderFrame: { url, parent: null } });
-const subFrame: SenderEvent = { sender: mainContents, senderFrame: { url: 'fluffyfiesta://app/index.html', parent: {} } };
-const popout: SenderEvent = { sender: { id: 'popout' }, senderFrame: { url: 'fluffyfiesta://app/popout.html', parent: null } };
+const mainFrame = (url = 'improvedbroccoli://app/index.html'): SenderEvent => ({ sender: mainContents, senderFrame: { url, parent: null } });
+const subFrame: SenderEvent = { sender: mainContents, senderFrame: { url: 'improvedbroccoli://app/index.html', parent: {} } };
+const popout: SenderEvent = { sender: { id: 'popout' }, senderFrame: { url: 'improvedbroccoli://app/popout.html', parent: null } };
 const foreign: SenderEvent = mainFrame('https://evil.example/');
 const noFrame: SenderEvent = { sender: mainContents, senderFrame: null };
 
@@ -76,29 +76,29 @@ const untrusted: [string, SenderEvent][] = [
 describe('registerKeyHandlers', () => {
   it('registers exactly the four channels', () => {
     expect([...setup().handlers.keys()].sort()).toEqual([
-      'fluffyfiesta:keys:bootstrap',
-      'fluffyfiesta:keys:open-attestation',
-      'fluffyfiesta:keys:remove',
-      'fluffyfiesta:keys:status',
+      'improvedbroccoli:keys:bootstrap',
+      'improvedbroccoli:keys:open-attestation',
+      'improvedbroccoli:keys:remove',
+      'improvedbroccoli:keys:status',
     ]);
   });
 
   it('answers a trusted sender', async () => {
     const t = setup();
-    expect(await t.call('fluffyfiesta:keys:status', mainFrame())).toBe(STATUS);
-    expect(await t.call('fluffyfiesta:keys:bootstrap', mainFrame(), KEY_ID)).toBe(OK);
+    expect(await t.call('improvedbroccoli:keys:status', mainFrame())).toBe(STATUS);
+    expect(await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), KEY_ID)).toBe(OK);
     expect(t.service.bootstrap).toHaveBeenCalledWith(KEY_ID);
-    expect(await t.call('fluffyfiesta:keys:remove', mainFrame())).toBe(OK);
-    await t.call('fluffyfiesta:keys:open-attestation', mainFrame());
+    expect(await t.call('improvedbroccoli:keys:remove', mainFrame())).toBe(OK);
+    await t.call('improvedbroccoli:keys:open-attestation', mainFrame());
     expect(t.openExternal).toHaveBeenCalledExactlyOnceWith(ATTESTATION_PAGE);
   });
 
   it.each(untrusted)('answers %s with the refusal, and leaves the service and the browser alone', async (_name, e) => {
     const t = setup();
-    expect(await t.call('fluffyfiesta:keys:status', e)).toBeNull();
-    expect(await t.call('fluffyfiesta:keys:bootstrap', e, KEY_ID)).toEqual(NOT_ALLOWED);
-    expect(await t.call('fluffyfiesta:keys:remove', e)).toEqual(NOT_ALLOWED);
-    expect(await t.call('fluffyfiesta:keys:open-attestation', e)).toBeUndefined();
+    expect(await t.call('improvedbroccoli:keys:status', e)).toBeNull();
+    expect(await t.call('improvedbroccoli:keys:bootstrap', e, KEY_ID)).toEqual(NOT_ALLOWED);
+    expect(await t.call('improvedbroccoli:keys:remove', e)).toEqual(NOT_ALLOWED);
+    expect(await t.call('improvedbroccoli:keys:open-attestation', e)).toBeUndefined();
     expect(t.service.status).not.toHaveBeenCalled();
     expect(t.service.bootstrap).not.toHaveBeenCalled();
     expect(t.service.remove).not.toHaveBeenCalled();
@@ -111,10 +111,10 @@ describe('registerKeyHandlers', () => {
     const openExternal = vi.fn(async () => undefined);
     const main = makeMain(true);
     registerKeyHandlers<SenderEvent>({ handle: (c, l) => void handlers.set(c, l), service, isTrusted: (e) => isTrustedMainEvent(e, main, origins), openExternal });
-    expect(await handlers.get('fluffyfiesta:keys:status')!(mainFrame())).toBeNull();
-    expect(await handlers.get('fluffyfiesta:keys:bootstrap')!(mainFrame(), KEY_ID)).toEqual(NOT_ALLOWED);
-    expect(await handlers.get('fluffyfiesta:keys:remove')!(mainFrame())).toEqual(NOT_ALLOWED);
-    expect(await handlers.get('fluffyfiesta:keys:open-attestation')!(mainFrame())).toBeUndefined();
+    expect(await handlers.get('improvedbroccoli:keys:status')!(mainFrame())).toBeNull();
+    expect(await handlers.get('improvedbroccoli:keys:bootstrap')!(mainFrame(), KEY_ID)).toEqual(NOT_ALLOWED);
+    expect(await handlers.get('improvedbroccoli:keys:remove')!(mainFrame())).toEqual(NOT_ALLOWED);
+    expect(await handlers.get('improvedbroccoli:keys:open-attestation')!(mainFrame())).toBeUndefined();
     expect(service.status).not.toHaveBeenCalled();
     expect(service.bootstrap).not.toHaveBeenCalled();
     expect(service.remove).not.toHaveBeenCalled();
@@ -124,15 +124,15 @@ describe('registerKeyHandlers', () => {
 
   it('answers "unknown" (null) to a status asked before the first read of the saved keys has finished, without asking the service for one', async () => {
     const t = setup({ loaded: false });
-    expect(await t.call('fluffyfiesta:keys:status', mainFrame())).toBeNull();
+    expect(await t.call('improvedbroccoli:keys:status', mainFrame())).toBeNull();
     expect(t.service.status).not.toHaveBeenCalled();
     t.service.loaded = true; // the first read finished
-    expect(await t.call('fluffyfiesta:keys:status', mainFrame())).toBe(STATUS);
+    expect(await t.call('improvedbroccoli:keys:status', mainFrame())).toBe(STATUS);
   });
 
   it('checks the sender before the argument: an untrusted sender with a bad key ID gets the refusal, not the hint', async () => {
     const t = setup();
-    expect(await t.call('fluffyfiesta:keys:bootstrap', popout, 42)).toEqual(NOT_ALLOWED);
+    expect(await t.call('improvedbroccoli:keys:bootstrap', popout, 42)).toEqual(NOT_ALLOWED);
   });
 
   it.each<[string, unknown]>([
@@ -149,31 +149,31 @@ describe('registerKeyHandlers', () => {
     ['an over-long string', 'a'.repeat(65)],
   ])('refuses %s as a key ID before anything else happens', async (_name, keyId) => {
     const t = setup();
-    expect(await t.call('fluffyfiesta:keys:bootstrap', mainFrame(), keyId)).toEqual(NOT_A_KEY_ID);
+    expect(await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), keyId)).toEqual(NOT_A_KEY_ID);
     expect(t.service.bootstrap).not.toHaveBeenCalled();
   });
 
   it('passes a plausible key ID on as given (the service trims it)', async () => {
     const t = setup();
-    await t.call('fluffyfiesta:keys:bootstrap', mainFrame(), `  ${KEY_ID} `);
+    await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), `  ${KEY_ID} `);
     expect(t.service.bootstrap).toHaveBeenCalledExactlyOnceWith(`  ${KEY_ID} `);
   });
 
   it('passes bootstrap only the key ID, ignoring any further argument the page sends', async () => {
     const t = setup();
-    await t.call('fluffyfiesta:keys:bootstrap', mainFrame(), KEY_ID, '/some/other/file.pem', { pem: 'x' });
+    await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), KEY_ID, '/some/other/file.pem', { pem: 'x' });
     expect(t.service.bootstrap.mock.calls).toEqual([[KEY_ID]]);
   });
 
   it('ignores any argument to open-attestation: the address is fixed', async () => {
     const t = setup();
-    await t.call('fluffyfiesta:keys:open-attestation', mainFrame(), 'https://evil.example/');
+    await t.call('improvedbroccoli:keys:open-attestation', mainFrame(), 'https://evil.example/');
     expect(t.openExternal).toHaveBeenCalledExactlyOnceWith('https://kalshi.com/account/profile');
   });
 });
 
 describe('an unexpected failure answers a fixed phrase, never the error text', () => {
-  const SECRET_PATH = 'C:\\Users\\someone\\AppData\\Roaming\\fluffyfiesta\\keys\\production\\trading.enc';
+  const SECRET_PATH = 'C:\\Users\\someone\\AppData\\Roaming\\improvedbroccoli\\keys\\production\\trading.enc';
   const boom = () => {
     throw new Error(`EBUSY: resource busy or locked, open '${SECRET_PATH}'`);
   };
@@ -181,29 +181,29 @@ describe('an unexpected failure answers a fixed phrase, never the error text', (
 
   it('status', async () => {
     const t = setup({ service: { status: boom } });
-    expect(await t.call('fluffyfiesta:keys:status', mainFrame())).toBeNull();
-    expect(t.log).toHaveBeenCalledExactlyOnceWith('fluffyfiesta:keys:status failed unexpectedly');
+    expect(await t.call('improvedbroccoli:keys:status', mainFrame())).toBeNull();
+    expect(t.log).toHaveBeenCalledExactlyOnceWith('improvedbroccoli:keys:status failed unexpectedly');
   });
 
   it('bootstrap (a dialog on a destroyed window, say)', async () => {
     const t = setup({ service: { bootstrap: reject } });
-    const answer = await t.call('fluffyfiesta:keys:bootstrap', mainFrame(), KEY_ID);
+    const answer = await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), KEY_ID);
     expect(answer).toEqual(SETUP_FAILED);
     expect(JSON.stringify(answer)).not.toContain('destroyed');
-    expect(t.log).toHaveBeenCalledExactlyOnceWith('fluffyfiesta:keys:bootstrap failed unexpectedly');
+    expect(t.log).toHaveBeenCalledExactlyOnceWith('improvedbroccoli:keys:bootstrap failed unexpectedly');
     expect(JSON.stringify(t.log.mock.calls)).not.toContain(SECRET_PATH);
   });
 
   it('remove', async () => {
     const t = setup({ service: { remove: boom } });
-    const answer = await t.call('fluffyfiesta:keys:remove', mainFrame());
+    const answer = await t.call('improvedbroccoli:keys:remove', mainFrame());
     expect(answer).toEqual(REMOVE_FAILED);
     expect(JSON.stringify(answer)).not.toContain('EBUSY');
   });
 
   it('open-attestation (shell.openExternal rejecting): nothing', async () => {
     const t = setup({ openExternal: reject });
-    expect(await t.call('fluffyfiesta:keys:open-attestation', mainFrame())).toBeUndefined();
+    expect(await t.call('improvedbroccoli:keys:open-attestation', mainFrame())).toBeUndefined();
     expect(JSON.stringify(t.log.mock.calls)).not.toContain(SECRET_PATH);
   });
 
@@ -216,10 +216,10 @@ describe('an unexpected failure answers a fixed phrase, never the error text', (
       openExternal: reject,
       log: boom,
     });
-    expect(await handlers.get('fluffyfiesta:keys:status')!(mainFrame())).toBeNull();
-    expect(await handlers.get('fluffyfiesta:keys:bootstrap')!(mainFrame(), KEY_ID)).toEqual(SETUP_FAILED);
-    expect(await handlers.get('fluffyfiesta:keys:remove')!(mainFrame())).toEqual(REMOVE_FAILED);
-    expect(await handlers.get('fluffyfiesta:keys:open-attestation')!(mainFrame())).toBeUndefined();
+    expect(await handlers.get('improvedbroccoli:keys:status')!(mainFrame())).toBeNull();
+    expect(await handlers.get('improvedbroccoli:keys:bootstrap')!(mainFrame(), KEY_ID)).toEqual(SETUP_FAILED);
+    expect(await handlers.get('improvedbroccoli:keys:remove')!(mainFrame())).toEqual(REMOVE_FAILED);
+    expect(await handlers.get('improvedbroccoli:keys:open-attestation')!(mainFrame())).toBeUndefined();
   });
 });
 
@@ -321,8 +321,8 @@ describe('showSafetyNotice', () => {
     const show = vi.fn();
     const create = vi.fn(() => ({ show }));
     const log = vi.fn();
-    expect(showSafetyNotice({ isSupported: () => true, create }, log, 'fluffyfiesta', 'The attestation expires soon.')).toBe(true);
-    expect(create).toHaveBeenCalledExactlyOnceWith({ title: 'fluffyfiesta', body: 'The attestation expires soon.' });
+    expect(showSafetyNotice({ isSupported: () => true, create }, log, 'improvedbroccoli', 'The attestation expires soon.')).toBe(true);
+    expect(create).toHaveBeenCalledExactlyOnceWith({ title: 'improvedbroccoli', body: 'The attestation expires soon.' });
     expect(show).toHaveBeenCalledOnce();
     expect(log).not.toHaveBeenCalled();
   });

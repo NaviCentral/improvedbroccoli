@@ -15,7 +15,7 @@ export function dollars(micro: number, whole = false, round: 'up' | 'down' = 'up
   return whole && text.endsWith('.00') ? text.slice(0, -3) : text;
 }
 
-/** The open orders the toolbar counts: fluffyfiesta's own plus those placed elsewhere (the core's count, which may be more than it listed); null when the orders aren't read. */
+/** The open orders the toolbar counts: improvedbroccoli's own plus those placed elsewhere (the core's count, which may be more than it listed); null when the orders aren't read. */
 export function openOrders(orders: readonly unknown[] | null | undefined, elsewhereCount: unknown): number | null {
   if (!Array.isArray(orders)) return null;
   return orders.length + (typeof elsewhereCount === 'number' && Number.isSafeInteger(elsewhereCount) && elsewhereCount > 0 ? elsewhereCount : 0);

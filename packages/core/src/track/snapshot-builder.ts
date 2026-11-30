@@ -9,7 +9,7 @@
  * synthetic book per market made of Kalshi's YES bid and ask in the read (`bookOf`), which `buildEventView` takes the way it
  * takes a live one. The empty-side rule (`bidOf`, `askOf`) is the ladder's own, imported, so the two can't drift apart.
  */
-import type { LiveBook, LiveQuote, TrackSnapshot, TrackSnapshotMarket } from '@fluffyfiesta/protocol';
+import type { LiveBook, LiveQuote, TrackSnapshot, TrackSnapshotMarket } from '@improvedbroccoli/protocol';
 import { buildEventView, DEFAULT_VALUE_SETTINGS, NO_KEY_ACCOUNT } from '../events/event-rows';
 import { askOf, bidOf } from '../events/ladder-reads';
 import { NO_LIVE, type HeldLive } from '../events/live-pricing';
@@ -154,7 +154,7 @@ export function buildSnapshot(read: SuccessfulEventRead, ctx: SnapshotContext, i
 }
 
 /**
- * A horizon that wasn't observed: fluffyfiesta was closed at the time (`closed`), or the read failed
+ * A horizon that wasn't observed: improvedbroccoli was closed at the time (`closed`), or the read failed
  * through the horizon's 10 seconds (`read-failed`). Nothing was seen, so it holds no proof, method, markets or distribution, and no
  * request time.
  */

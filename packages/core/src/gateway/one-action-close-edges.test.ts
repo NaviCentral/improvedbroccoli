@@ -34,7 +34,7 @@ const kalshiOrder = (over: Partial<KalshiOrder> = {}): KalshiOrder => ({
 
 const row = (over: Partial<CommittedOrder> = {}): CommittedOrder => ({
   orderKey: 'key-secret-1',
-  source: 'fluffyfiesta',
+  source: 'improvedbroccoli',
   subaccount: 0,
   ticker: T,
   eventTicker: EV,
@@ -59,7 +59,7 @@ const row = (over: Partial<CommittedOrder> = {}): CommittedOrder => ({
 const market = (over: Partial<Market> = {}): Market =>
   ({ ticker: T, eventTicker: EV, status: 'active', lastPrice: 5000, priceRanges: EVERY_UNIT, ...over }) as Market;
 
-/** The orders of fluffyfiesta's the cancel tests use: each has its Kalshi order and its store row. */
+/** The orders of improvedbroccoli's the cancel tests use: each has its Kalshi order and its store row. */
 const mineAt = (n: number, over: Partial<KalshiOrder> = {}): { k: KalshiOrder; r: CommittedOrder } => ({
   k: kalshiOrder({
     orderId: `oid-secret-${n}`,
@@ -287,7 +287,7 @@ describe('the reads: Kalshi\'s list', () => {
     }
   });
 
-  it('a resting order of another market, on the far side and not fluffyfiesta\'s, is not looked at: it neither blocks nor is cancelled', async () => {
+  it('a resting order of another market, on the far side and not improvedbroccoli\'s, is not looked at: it neither blocks nor is cancelled', async () => {
     const t = setup({ listed: [kalshiOrder({ orderId: 'oid-secret-9', clientOrderId: 'outside-secret', ticker: T2 })] });
     expect((await t.c.close(T)).kind).toBe('placed');
     expect(t.cancelled).toEqual([]);
@@ -386,7 +386,7 @@ describe('a stop is noticed', () => {
     expect(t.lines).toEqual([LINE_STOPPED]);
   });
 
-  it('after the book was read for the price and before the close is sent (no order of fluffyfiesta\'s to cancel): refused stopped, nothing sent', async () => {
+  it('after the book was read for the price and before the close is sent (no order of improvedbroccoli\'s to cancel): refused stopped, nothing sent', async () => {
     const t: ReturnType<typeof setup> = setup(
       {},
       {

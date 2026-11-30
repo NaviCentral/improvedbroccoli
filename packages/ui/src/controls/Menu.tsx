@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's menus: Ark UI's menu with TradingView's look, for every dropdown and for right-click menus. One list describes a
+ * improvedbroccoli's menus: Ark UI's menu with TradingView's look, for every dropdown and for right-click menus. One list describes a
  * menu (`MenuItem`, menu-items.ts): items (which can show a check or a shortcut), labelled groups of items, message lines, separators
  * and submenus. `Menu` opens it from a button; `ContextMenu` opens the same list at the pointer on a right-click over a surface.
  *

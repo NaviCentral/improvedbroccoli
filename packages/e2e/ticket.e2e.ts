@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import { expect, openEvent, stripTab, tabPart, test } from './fixtures';
 import { addSingleMarketEvent, openSingleMarket, ticketOf, typePrice } from './trade-setup';
 
@@ -83,7 +83,7 @@ test('Send places the order: "Placed", the order in the ticket\'s list as accept
 
   // Post-only is off (decision 15, cut 4): the words don't say it rests whole.
   await expect(ticket.getByText('Placed: any part that did not fill at once rests until it fills or you cancel it.')).toBeVisible();
-  const orders = ticket.getByRole('list', { name: 'fluffyfiesta\'s orders in this market' });
+  const orders = ticket.getByRole('list', { name: 'improvedbroccoli\'s orders in this market' });
   await expect(orders.getByRole('listitem')).toHaveCount(1);
   await expect(orders.getByText('Buy YES 1 @ 42¢ · accepted')).toBeVisible();
   await expect(orders.getByRole('button', { name: 'Cancel: Buy YES 1 @ 42¢ · accepted' })).toBeEnabled();
@@ -126,7 +126,7 @@ test.describe('post-only, a toggle that starts off', () => {
     // It crossed, so it filled at once (the fake fills it in full): a position, and no order resting.
     const state = ticket.getByRole('group', { name: 'Market position and orders' });
     await expect(state.getByText('Position: +1 YES')).toBeVisible();
-    await expect(state.getByText('None of fluffyfiesta\'s orders rest in this market.')).toBeVisible();
+    await expect(state.getByText('None of improvedbroccoli\'s orders rest in this market.')).toBeVisible();
     await desk.flush();
     expect(places(desk)).toHaveLength(1);
     expect(places(desk)[0]).toMatchObject({ intent: { ticker, side: 'yes', action: 'buy', price: 5000, count: 100 }, postOnly: false });
@@ -238,7 +238,7 @@ test('a refused place shows its words and puts no order in the list', async ({ p
   await send.click();
 
   await expect(ticket.getByText('Not placed: the order is over today’s cost cap.')).toBeVisible();
-  await expect(ticket.getByText('None of fluffyfiesta\'s orders rest in this market.')).toBeVisible();
+  await expect(ticket.getByText('None of improvedbroccoli\'s orders rest in this market.')).toBeVisible();
   await desk.flush();
   expect(sent(desk, 'ticket-place')).toBe(1);
   expect(desk.core.trading.openOrders).toHaveLength(0);
@@ -271,8 +271,8 @@ test('Cancel in the ticket cancels the order: "Cancelled." and the order is gone
   await cancel.click();
 
   await expect(ticket.getByText('Cancelled.', { exact: true })).toBeVisible();
-  await expect(ticket.getByRole('list', { name: 'fluffyfiesta\'s orders in this market' })).toHaveCount(0);
-  await expect(ticket.getByText('None of fluffyfiesta\'s orders rest in this market.')).toBeVisible();
+  await expect(ticket.getByRole('list', { name: 'improvedbroccoli\'s orders in this market' })).toHaveCount(0);
+  await expect(ticket.getByText('None of improvedbroccoli\'s orders rest in this market.')).toBeVisible();
 
   await desk.flush();
   const cancels = desk.core.received.filter((m) => m.type === 'ticket-cancel');
@@ -295,7 +295,7 @@ test('a fill moves the ticket\'s position and takes the order from its list', as
   const state = ticket.getByRole('group', { name: 'Market position and orders' });
   await expect(state.getByText('Position: +1 YES')).toBeVisible();
   await expect(state.getByText('Buy YES 1 @ 42¢ · accepted')).toHaveCount(0);
-  await expect(state.getByText('None of fluffyfiesta\'s orders rest in this market.')).toBeVisible();
+  await expect(state.getByText('None of improvedbroccoli\'s orders rest in this market.')).toBeVisible();
   // A whole contract held can be closed: Close is on (its press is tried below; the fake core refuses every Close, `not-in-fake-core`).
   await expect(ticket.getByRole('button', { name: 'Close the whole position', exact: true })).toBeEnabled();
 });
@@ -506,6 +506,6 @@ test('each tab has its own ticket: a price typed in one tab is not in the other,
   // Back in the first tab the draft is where it was left, and its ticket shows none of the second market's order.
   await stripTab(page, eventA).click();
   await expect(ticketA.getByLabel('Price in cents')).toHaveValue('40');
-  await expect(ticketA.getByText("None of fluffyfiesta's orders rest in this market.")).toBeVisible();
+  await expect(ticketA.getByText("None of improvedbroccoli's orders rest in this market.")).toBeVisible();
   await expect(tabPart(page, eventA, 'ticket').getByText('Buy YES 1 @ 30¢')).toHaveCount(0);
 });

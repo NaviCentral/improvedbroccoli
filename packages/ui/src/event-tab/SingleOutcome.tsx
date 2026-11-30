@@ -3,7 +3,7 @@
  * owner's position and its P&L (Kenning's decision 46: marked at the price it could be closed at now, less its cost; "—" with no bid).
  * Prices are $0.0001 units as the grid's; the position's size is 0.01 contracts.
  */
-import type { AccountPosition, EventGridMarket } from '@fluffyfiesta/protocol';
+import type { AccountPosition, EventGridMarket } from '@improvedbroccoli/protocol';
 import table from '../controls/table.module.css';
 import { priceText } from '../book-format';
 import { statusText } from '../live-market-state';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
-import type { CapsLiftApi, CapsLiftState } from '@fluffyfiesta/protocol';
+import type { CapsLiftApi, CapsLiftState } from '@improvedbroccoli/protocol';
 import { followMain, type FocusSubscription, type MainFollower } from './follow-main';
 import { clockUntilText } from './ticket/ticket-model';
 import { ConfirmDialog } from './controls/Dialog';
@@ -77,7 +77,7 @@ export function CapsLiftedBand({ marker, action = null, onClick, buttonRef }: { 
 export const LIFT_DETAIL: readonly string[] = [
   "What lifts: the day's cost cap, one order's size cap (raised from 1 to 100 contracts), one market's and one event's contracts caps, the open orders cap, and the order group's limit on Kalshi's side (from 3 to 100 contracts in 15 seconds).",
   'What still holds: never-flip, the slippage limit on takes and Closes, the production-orders setting, the kill switch and the error alarm.',
-  'How it ends: after 24 hours, when fluffyfiesta quits, when you click the CAPS chip to restore them, or when the kill switch latches. It is never saved: the next run starts with the caps on.',
+  'How it ends: after 24 hours, when improvedbroccoli quits, when you click the CAPS chip to restore them, or when the kill switch latches. It is never saved: the next run starts with the caps on.',
   'Restoring the caps right after fills of more than 3 contracts within 15 seconds trips the order group, which cancels its orders and latches the kill switch.',
 ];
 
@@ -105,7 +105,7 @@ function CapsWidget({ api, state, marker, killSwitchApi, synthetic }: { api: Cap
   const confirm = () => {
     setAsking(false);
     if (!api) return;
-    void settled(() => api.lift()).then((a) => a !== 'lifted' && setNote("The caps can't be lifted now (the kill switch is latched, or fluffyfiesta is quitting)."));
+    void settled(() => api.lift()).then((a) => a !== 'lifted' && setNote("The caps can't be lifted now (the kill switch is latched, or improvedbroccoli is quitting)."));
   };
   return (
     <>

@@ -1,5 +1,5 @@
 /**
- * fluffyfiesta's shared controls: Ark UI's components with TradingView's look, built on the tokens of theme/tokens.css. Panels use
+ * improvedbroccoli's shared controls: Ark UI's components with TradingView's look, built on the tokens of theme/tokens.css. Panels use
  * these rather than native controls or inline styles. The style modules (toolbar, table, text, and the dialog's form parts) are
  * imported from their files.
  */

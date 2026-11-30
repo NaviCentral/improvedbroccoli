@@ -14,7 +14,7 @@ packages/core/src/gateway/gateway.ts: `FILL_MARGIN_MS`, `ORDER_PAGE_LIMIT`, `MAX
 - the reads: the timestamp first, each read's arguments (resting, the order's account, the event or not, the page size, the cursor), each refusal's
   reason, the paging's ends, a list with an order that didn't parse, a market listed twice, a position that isn't a count;
 - the lag check: the margin, no fill yet, a throw or a value that isn't a time, looked at after the reads and again before the commit;
-- the orders in flight: fluffyfiesta's, the order's account's, matched by order ID or by client order ID, at their largest size, by event; the open orders
+- the orders in flight: improvedbroccoli's, the order's account's, matched by order ID or by client order ID, at their largest size, by event; the open orders
   counted once each, an immediate close left out;
 - the account (step 12b, KaDesk's decisions 54 point 2, 56 point 2 and 57; tests: gateway-account.test.ts, with the reads and count tests): the order's account
   (read once, as `account`) is named by the positions read, the netting read, both resting-orders reads (the function's own line and each call), and the
@@ -29,7 +29,7 @@ Step 9e-i (KaDesk's decision 46 point 2 with the review amendments, docs/order-e
   itself, immediate closes as well), the immediate close shortcut (`ok` only when no other far-side order counts, by `immediateClose !== true`, not by
   truthiness), the sum against the position (`<=`), and each verdict;
 - `CountedOrder.immediateClose`: `judgeExposure` ignores the flag and counts such an order at its count;
-- `exposureCheck`: `close` choosing `judgeClose` over `judgeExposure` (and not the other way), the arguments handed to `judgeClose`; fluffyfiesta's in-flight orders marked
+- `exposureCheck`: `close` choosing `judgeClose` over `judgeExposure` (and not the other way), the arguments handed to `judgeClose`; improvedbroccoli's in-flight orders marked
   `immediateClose: c.immediateClose === true`, Kalshi's listed orders never marked.
 
 Not entries, on purpose (no test could see a difference, or each of two guards covers the other):

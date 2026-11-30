@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockState } from '@improvedbroccoli/protocol';
 import { TradingLockBand, TradingLockMarker } from './TradingLockMarker';
 import { lockMarker } from './trading-lock-model';
 

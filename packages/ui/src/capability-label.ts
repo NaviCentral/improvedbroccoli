@@ -1,4 +1,4 @@
-import type { Capability, Environment, KeyStatus } from '@fluffyfiesta/protocol';
+import type { Capability, Environment, KeyStatus } from '@improvedbroccoli/protocol';
 
 /**
  * How the capability marker looks: a colour family, chosen by what the keys can do (display only: nothing trusts it). `warning` is for
@@ -13,7 +13,7 @@ export interface CapabilityLabel {
 
 /**
  * The capability marker's words for the key status of the current environment (docs/stopping.md, "The status markers"). No status
- * (the bridge lacks `keys`, `status()` answered null or failed) is "KEY STATUS UNKNOWN". `trading-no-transfer` can't happen in fluffyfiesta
+ * (the bridge lacks `keys`, `status()` answered null or failed) is "KEY STATUS UNKNOWN". `trading-no-transfer` can't happen in improvedbroccoli
  * (its trading key never holds transfers), and a capability this page doesn't know is not guessed at: both read as unknown, so the
  * marker never claims what it can't vouch for. A status for another environment than the one shown is no status for this one: it reads as unknown too, whatever its capability. The words are the table's alone: a reported problem for READ-ONLY or TRADING changes
  * only the tone (amber), never the text.

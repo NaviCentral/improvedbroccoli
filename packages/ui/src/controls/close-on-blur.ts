@@ -1,5 +1,5 @@
 /**
- * Closes a popup when its window loses the focus: a click in another fluffyfiesta window, or in another program. Ark UI keeps a menu open
+ * Closes a popup when its window loses the focus: a click in another improvedbroccoli window, or in another program. Ark UI keeps a menu open
  * then, and a menu left open in a window the owner has moved away from is not how TradingView or a desktop app behaves.
  */
 import { useEffect, useRef, type RefObject } from 'react';

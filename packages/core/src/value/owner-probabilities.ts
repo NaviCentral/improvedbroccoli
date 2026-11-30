@@ -12,7 +12,7 @@
  *
  * **Logs** are fixed phrases with counts: never an event, a market or a value.
  */
-import type { FairMethod, OwnerProbability } from '@fluffyfiesta/protocol';
+import type { FairMethod, OwnerProbability } from '@improvedbroccoli/protocol';
 import { createProbabilitiesHistory, type HistoryChange } from './probabilities-history';
 import { DEFAULT_METHOD, ProbabilitiesError, ProbabilitiesStore, type EventState } from './probabilities-store';
 

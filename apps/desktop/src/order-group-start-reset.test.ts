@@ -34,8 +34,8 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     await Promise.resolve();
     expect(a.reset).not.toHaveBeenCalled();
     expect(b.reset).not.toHaveBeenCalled();
-    expect(a.lines).toEqual(['order group: the start-up reset is skipped: fluffyfiesta is latched']);
-    expect(b.lines).toEqual(['order group: the start-up reset is skipped: fluffyfiesta is latched']);
+    expect(a.lines).toEqual(['order group: the start-up reset is skipped: improvedbroccoli is latched']);
+    expect(b.lines).toEqual(['order group: the start-up reset is skipped: improvedbroccoli is latched']);
   });
 
   it('resets every group, confirmed or not', async () => {
@@ -66,7 +66,7 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     await Promise.resolve();
     expect(reset).not.toHaveBeenCalled();
     expect(lines).toEqual([
-      'order group: the start-up reset is skipped: fluffyfiesta is latched',
+      'order group: the start-up reset is skipped: improvedbroccoli is latched',
       "order group: the start-up reset is skipped: it runs only on the app's first core run",
     ]);
   });
@@ -75,13 +75,13 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     let latched = false;
     const lines: string[] = [];
     const reset = vi.fn<ResetGroup>(async () => {
-      latched = true; // the first group's send latches fluffyfiesta
+      latched = true; // the first group's send latches improvedbroccoli
       return 'confirmed';
     });
     createOrderGroupStartReset({ latched: () => latched, groups: () => ['g1', 'g2', 'g3'], reset, log: (l) => lines.push(l) }).onClean();
     await vi.waitFor(() => expect(lines).toHaveLength(2));
     expect(reset.mock.calls.map((c) => c[0])).toEqual(['g1']);
-    expect(lines.filter((l) => l.includes('fluffyfiesta is latched'))).toHaveLength(1);
+    expect(lines.filter((l) => l.includes('improvedbroccoli is latched'))).toHaveLength(1);
     expect(lines).toContain(CONFIRMED);
   });
 
@@ -100,7 +100,7 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     }).onClean();
     await vi.waitFor(() => expect(lines).toHaveLength(2));
     expect(reset.mock.calls.map((c) => c[0])).toEqual(['g1']);
-    expect(lines).toContain('order group: the start-up reset is skipped: fluffyfiesta is latched');
+    expect(lines).toContain('order group: the start-up reset is skipped: improvedbroccoli is latched');
   });
 
   it('counts a throwing reset (sync or async) as not confirmed', async () => {

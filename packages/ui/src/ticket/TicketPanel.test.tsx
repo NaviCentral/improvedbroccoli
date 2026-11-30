@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup as renderMarkup } from 'react-dom/server';
-import type { TicketIntent, TicketPreview, TicketState } from '@fluffyfiesta/protocol';
-import type { AccountOrder, LiveBook, TicketAmendResult, TicketCancelResult, TicketCloseResult, TicketPlaceResult, TicketTakeResult } from '@fluffyfiesta/protocol';
+import type { TicketIntent, TicketPreview, TicketState } from '@improvedbroccoli/protocol';
+import type { AccountOrder, LiveBook, TicketAmendResult, TicketCancelResult, TicketCloseResult, TicketPlaceResult, TicketTakeResult } from '@improvedbroccoli/protocol';
 import {
   CLOSE_HOLD_MS,
   EMPTY_FLIGHT,
@@ -216,9 +216,9 @@ describe('the ticket view', () => {
   it('says the orders are not known before the first state, never that there are none', () => {
     const html = view();
     expect(html).toContain('Orders: not known yet');
-    expect(html).not.toContain('None of fluffyfiesta');
+    expect(html).not.toContain('None of improvedbroccoli');
     const known = view({ market: stateView(held(0)) });
-    expect(known).toContain('None of fluffyfiesta');
+    expect(known).toContain('None of improvedbroccoli');
     expect(known).not.toContain('not known yet');
   });
 
@@ -296,7 +296,7 @@ describe('the ticket view', () => {
     expect(html).not.toContain('k1');
   });
 
-  it('lists the orders placed elsewhere read-only, under fluffyfiesta’s own, with no button of any kind', () => {
+  it('lists the orders placed elsewhere read-only, under improvedbroccoli’s own, with no button of any kind', () => {
     const market = stateView(
       held(0, {
         orders: [{ orderKey: 'k1', side: 'yes', action: 'buy', price: 2500, count: 100, state: 'resting' }],
@@ -317,7 +317,7 @@ describe('the ticket view', () => {
     expect(inner).toContain('Sell YES 1 @ 60¢ (same as buy NO @ 40¢) · resting');
     expect(inner).not.toContain('<button');
     expect(inner).not.toContain('Cancel');
-    // fluffyfiesta's own order keeps its Cancel, and comes first.
+    // improvedbroccoli's own order keeps its Cancel, and comes first.
     expect(html.indexOf('Buy YES 1 @ 25¢ · resting')).toBeLessThan(html.indexOf('Orders placed elsewhere (cancel'));
     expect(html.match(/>Cancel<\/button>/g)?.length).toBe(1);
     expect(html).not.toContain('also rest here');
@@ -1556,7 +1556,7 @@ describe('the take: its button, its summary and words', () => {
     if (!c.ok) throw new Error('bad form');
     for (const [slippage, words] of [
       [{ kind: 'nothing-to-fill' }, 'The other side of the book is empty: there is nothing to fill, so Take is off.'],
-      [{ kind: 'unreadable' }, 'fluffyfiesta can’t judge the take’s price now (the market’s price grid or book can’t be read), so Take is off.'],
+      [{ kind: 'unreadable' }, 'improvedbroccoli can’t judge the take’s price now (the market’s price grid or book can’t be read), so Take is off.'],
     ] as const) {
       const take = takeView(c, { intent: c.intent, preview: takeOk({ slippage }) });
       expect(take.canTake, slippage.kind).toBe(false);

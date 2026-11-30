@@ -73,7 +73,7 @@ export function registerKillSwitchHotkey(o: {
    * Chromium's Windows global shortcut fires again and again while the key is held (seen on the owner's machine, 2026-11-17), and every press during a
    * backoff runs an immediate trigger round, a burst of calls to Kalshi. So the first press always goes through, and a key event less than `PRESS_JOIN_MS`
    * after the last key event, dropped or not, is dropped: a held key is one press until it has been let go for a second. A second press within that second has
-   * nothing left to do, since fluffyfiesta is latched already. A clock that throws or steps back never drops a press: a kill switch press lost is worse than one too
+   * nothing left to do, since improvedbroccoli is latched already. A clock that throws or steps back never drops a press: a kill switch press lost is worse than one too
    * many.
    */
   const onKey = (): void => {

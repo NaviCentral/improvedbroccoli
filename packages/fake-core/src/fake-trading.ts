@@ -1,7 +1,7 @@
 // The fake core's trading half (KaDesk's decision 62): the ticket and the account panel's messages, answered as the real core answers them, over a scenario
 // a test sets up (positions, orders placed elsewhere, fills). Not shipped; synthetic data only. The reply shapes are the real core's
 // (packages/core/src/ticket/ticket-service.ts, account/account-view.ts, data-channel.ts); the figures are simple stand-ins.
-import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX, TICKET_ELSEWHERE_MAX } from '@fluffyfiesta/protocol';
+import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX, TICKET_ELSEWHERE_MAX } from '@improvedbroccoli/protocol';
 import type {
   AccountEndedOrder,
   AccountOrder,
@@ -21,7 +21,7 @@ import type {
   TicketState,
   TicketTakeResult,
   UiToCore,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 import { costOf, placeRefusal, previewOf, slippageOf } from './fake-checks';
 import type { CheckContext, FakeMarketState } from './fake-checks';
 
@@ -252,7 +252,7 @@ export class FakeTrading {
     return true;
   }
 
-  /** fluffyfiesta's open orders, oldest first. */
+  /** improvedbroccoli's open orders, oldest first. */
   get openOrders(): ReadonlyArray<{ orderKey: string; ticker: string }> {
     return this.open.map((c) => ({ orderKey: c.orderKey, ticker: c.ticker }));
   }
@@ -379,7 +379,7 @@ export class FakeTrading {
     return true;
   }
 
-  /** fluffyfiesta's open order executes: ended 'filled'; the position moves by its count in YES terms. */
+  /** improvedbroccoli's open order executes: ended 'filled'; the position moves by its count in YES terms. */
   fill(orderKey: string): boolean {
     const c = this.take(orderKey, 'filled');
     if (c === undefined) return false;
@@ -570,7 +570,7 @@ export class FakeTrading {
     const scripted = this.nextCancel;
     this.nextCancel = null;
     const open = this.open.find((c) => c.orderKey === orderKey);
-    // As the gateway: a fluffyfiesta order that has ended (refused, canceled or executed) is `ended`; a key it never had is `no-such-order`.
+    // As the gateway: a improvedbroccoli order that has ended (refused, canceled or executed) is `ended`; a key it never had is `no-such-order`.
     const ended = this.endedOrders.some((e) => e.orderKey === orderKey);
     const result: TicketCancelResult =
       scripted ?? (open !== undefined ? { kind: 'canceled' } : { kind: 'not-sent', reason: ended ? 'ended' : 'no-such-order' });
@@ -582,12 +582,12 @@ export class FakeTrading {
       return;
     }
     if (result.kind !== 'canceled') return;
-    const c = this.take(orderKey, 'canceled-by-fluffyfiesta');
+    const c = this.take(orderKey, 'canceled-by-improvedbroccoli');
     if (c !== undefined) this.changed([c.ticker]);
   }
 
   /**
-   * A move by Kalshi's amend (decision 29 point 1), the price in YES terms. Refused, in this order: a key that isn't one of fluffyfiesta's open orders
+   * A move by Kalshi's amend (decision 29 point 1), the price in YES terms. Refused, in this order: a key that isn't one of improvedbroccoli's open orders
    * (`no-such-order`; an order placed elsewhere has none), a count above what rests (`amend-grows`), the same price and count (`no-change`), then the
    * place's checks on the moved order with post-only on whatever the toggle (`would-cross`), its own cost and fee taken out of the day's so that the caps
    * judge its new cost. A moved order keeps its key and counts at its largest cost, as the ledger counts an amended order.

@@ -1,4 +1,4 @@
-import { MAX_OWNER_FILLS, type Bar, type CoreToUi, type OwnerFill, type UiToCore, type Workspace } from '@fluffyfiesta/protocol';
+import { MAX_OWNER_FILLS, type Bar, type CoreToUi, type OwnerFill, type UiToCore, type Workspace } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { FakeCore } from './fake-core';
 

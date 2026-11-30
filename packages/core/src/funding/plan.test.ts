@@ -222,7 +222,7 @@ describe('planMoves', () => {
 
   it('honours a lowered floor from the limits', async () => {
     const { deps } = setup({ reads: { 0: ok(0), 2: ok(30 * D), 3: ok(0) } });
-    deps.limits = readFundingLimits({ FLUFFYFIESTA_FUNDING_FLOOR_MICRO: '0' });
+    deps.limits = readFundingLimits({ IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO: '0' });
     expect(await planMoves(deps, { to: 3, shortfallMicro: 30 * D })).toMatchObject({ ok: true, moves: [{ from: 2, amountMicro: 25 * D }, { from: 2, amountMicro: 5 * D }] });
   });
 });

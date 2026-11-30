@@ -44,14 +44,14 @@
  * - **Order groups** (step 8a; Kalshi's order-group API, verified on docs.kalshi.com on 2026-11-18): create, get, list, trigger, reset and
  *   delete, in the trading account (step 12b, KaDesk's decisions 56 and 57), all sent through the priority writer. A create names the account
  *   (`subaccount`, from `options.account`, and `exchange_index`, the shard it is for, Kenning's decision 39) and is refused `no-subaccount` when the core has none (only a subaccount
- *   from main that isn't one; with none named, fluffyfiesta trades in the primary account, 0, KaDesk's decision 59), before it is queued and again at send time: the account is read inside the
+ *   from main that isn't one; with none named, improvedbroccoli trades in the primary account, 0, KaDesk's decision 59), before it is queued and again at send time: the account is read inside the
  *   writer's task in the same tick as the key, so the body's account and the signing key are of one moment, and one that has gone invalid by
  *   then sends nothing. The reads ask for `subaccount=<the account>` when it is an integer 0 to 63, else
  *   `subaccount=0` (phase 1's group lives in the primary account; left out, Kalshi reads every subaccount); the writes name no account, so
  *   Kalshi applies the key's own, and stopping is never refused for want of one. An order's create names its own `subaccount` (an integer 0 to 63
  *   on the request, checked here; the gateway decides which). The writes are signed with the
  *   trading key; the get and the list with the read key, since the trade-only trading key can't read groups (Kalshi answered 403 in a check of
- *   2026-11-18), so the reads also go in production, as fluffyfiesta's other reads do. Kalshi's rate limits put order groups in the write
+ *   2026-11-18), so the reads also go in production, as improvedbroccoli's other reads do. Kalshi's rate limits put order groups in the write
  *   bucket without telling the reads apart, so the reads go as writes too, the cautious side; each costs 10, Kalshi's default (unverified).
  *   Priorities: a trigger 'kill'; a get, a list and a delete (which cancels the group's orders) 'cancel'; a create and a reset 'order'. Counts are in 0.01-contract units, as everywhere here: a create takes whole contracts
  *   only. The writes name the exchange index in the body (create) or the query `exchange_index=<n>` (the others), never signed (the signer strips the query); an invalid index (not a safe integer 0 to 1000) is `bad-request`, nothing sent; the reads take none. The reads, the trigger, the reset and the delete are retried as a cancel is (a 429, a 5xx, a 408, an unknown-outcome code, no
@@ -60,15 +60,15 @@
  *   404 carries its code: only `order_group_not_found` says Kalshi has no such group on the index the call names (Kenning's decision 39) (a route Kalshi lacks, or another subaccount's group,
  *   is a 404 too). Like a cancel, a trigger gives up after 3 attempts: its caller loops on `unknown`, and on `refused` with
  *   `exchange_is_paused`. The trigger, the reset and the delete are on `OrderGroupAdmin`, apart from `OrderClient`, so the code that trades
- *   (the gateway, reconciliation) never holds them: fluffyfiesta's own trigger and reset are main's (KaDesk's decision 30), and the core's are a production check's. The limit's update (`updateGroupLimit`, step 13b: the caps' lift raises the limit and its end lowers it) is on `OrderClient`, for
+ *   (the gateway, reconciliation) never holds them: improvedbroccoli's own trigger and reset are main's (KaDesk's decision 30), and the core's are a production check's. The limit's update (`updateGroupLimit`, step 13b: the caps' lift raises the limit and its end lowers it) is on `OrderClient`, for
  *   the group keeper: `PUT .../limit?subaccount=<the account, the reads' rule>&exchange_index=<n>`, the body `{ contracts_limit: <whole contracts> }`, the trading
  *   key, priority 'cancel', retried and answered as a trigger is.
  * - **Logging** is fixed phrases with the call's name, the status and a code from the list (otherwise 'other'). The order-group calls also
  *   give Kalshi's own code when it is a plain lowercase word the list doesn't know (`Kalshi's code insufficient_scope`), as main's key calls
  *   do. Never Kalshi's message or details, an order's contents, a key ID or a header.
  */
-import { addressVerdict, authHeaders, REST_SCHEMES } from '@fluffyfiesta/kalshi-sign';
-import type { Environment } from '@fluffyfiesta/protocol';
+import { addressVerdict, authHeaders, REST_SCHEMES } from '@improvedbroccoli/kalshi-sign';
+import type { Environment } from '@improvedbroccoli/protocol';
 import type { PrivateFill } from '../live/private-messages';
 import type { TradingKey } from '../trading-keys';
 import { parseExactDecimal, toPlainDecimal } from './decimal';
@@ -367,7 +367,7 @@ export interface OrderClient {
 }
 
 /**
- * The calls that change a group's state, kept off `OrderClient` so the code that trades never holds them: fluffyfiesta's own trigger and reset are
+ * The calls that change a group's state, kept off `OrderClient` so the code that trades never holds them: improvedbroccoli's own trigger and reset are
  * main's (KaDesk's decision 30 point 5), and a reset or a delete from the core could undo the backstop without the owner. Only a production check of the
  * order-group calls takes them.
  */
@@ -475,7 +475,7 @@ const AMEND_CODES: ReadonlySet<string> = new Set<AmendErrorCode>([
   'TRADING_BLOCKED',
 ]);
 
-// What fluffyfiesta makes itself is checked strictly: the client order ID, and a create's ticker.
+// What improvedbroccoli makes itself is checked strictly: the client order ID, and a create's ticker.
 const CLIENT_ORDER_ID = /^[A-Za-z0-9_\-:+=/]{1,64}$/;
 const TICKER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 // What Kalshi issued (order IDs, order group IDs, the tickers of cancels and reads) is only checked for being sane text: `encodeURIComponent`
@@ -855,7 +855,7 @@ export function createOrderClient(o: OrderClientOptions): OrderClient & OrderGro
       const text = body === undefined ? undefined : JSON.stringify(body);
       const headers: Record<string, string> = {
         Accept: 'application/json',
-        'User-Agent': 'fluffyfiesta',
+        'User-Agent': 'improvedbroccoli',
         ...(text === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...authHeaders(key.signer, key.keyId, method, `${basePath}${route}`, now()),
       };

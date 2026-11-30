@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import type { LiveBook } from '@fluffyfiesta/protocol';
+import type { LiveBook } from '@improvedbroccoli/protocol';
 import { depthText, sideLabelText, sizeText } from './book-format';
 import type { LadderRow } from './ladder';
 import { bookDanger, bookGrey, bookModel, bookNote, dollarText, hiddenNote, levelsThatFit } from './order-book-model';
@@ -10,8 +10,8 @@ import { useElementSize } from './use-element-size';
 /** The book's status line, kept whether or not it has a note. */
 const STATUS_LINE_PX = 22;
 
-const UP = 'var(--fluffyfiesta-up-text)';
-const DOWN = 'var(--fluffyfiesta-down-text)';
+const UP = 'var(--improvedbroccoli-up-text)';
+const DOWN = 'var(--improvedbroccoli-down-text)';
 
 /** One row of the ladder: the price, its size, and the running total from the best price outwards, over a bar of its relative size. Sizes are whole contracts; the exact size is the cell's title. */
 function Row({ row, side }: { row: LadderRow; side: 'ask' | 'bid' }) {
@@ -105,7 +105,7 @@ export function OrderBook({ book, feedLive, no, onNoChange }: { book: LiveBook |
       {book && model.kind === 'ladder' ? <LadderView book={book} feedLive={feedLive} no={no} /> : null}
       {/* The status line's height is kept while a ladder shows, so a note coming or going never changes how many levels fit (review, 2026-11-24). */}
       {note ? (
-        <div data-testid="book-status" aria-live="polite" style={{ flex: 'none', minHeight: STATUS_LINE_PX, fontSize: 14, color: danger ? 'var(--fluffyfiesta-danger-text)' : 'var(--fluffyfiesta-warning)' }}>
+        <div data-testid="book-status" aria-live="polite" style={{ flex: 'none', minHeight: STATUS_LINE_PX, fontSize: 14, color: danger ? 'var(--improvedbroccoli-danger-text)' : 'var(--improvedbroccoli-warning)' }}>
           {note}
         </div>
       ) : book && model.kind === 'ladder' ? (

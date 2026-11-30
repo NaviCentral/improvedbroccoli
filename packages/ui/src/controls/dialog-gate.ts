@@ -1,6 +1,6 @@
 /**
- * One fluffyfiesta dialog at a time, across all of fluffyfiesta's windows. Zag.js, under Ark UI's dialogs, keeps its layer stack and its focus
- * traps in module-level lists that assume one document, while all of fluffyfiesta's code runs in the main window's page and renders into the
+ * One improvedbroccoli dialog at a time, across all of improvedbroccoli's windows. Zag.js, under Ark UI's dialogs, keeps its layer stack and its focus
+ * traps in module-level lists that assume one document, while all of improvedbroccoli's code runs in the main window's page and renders into the
  * pop-outs from there. A modal dialog makes its window ignore clicks, and closing it gives them back only if no other modal dialog is
  * open in any window: two dialogs open in two windows at once would leave one window ignoring every click until a restart.
  *

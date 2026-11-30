@@ -1,4 +1,4 @@
-import { MAX_SEARCH_LENGTH } from '@fluffyfiesta/protocol';
+import { MAX_SEARCH_LENGTH } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { Timers } from './data-port';
 import {

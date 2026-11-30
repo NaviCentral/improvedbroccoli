@@ -1,6 +1,6 @@
 /**
  * The one-action Close, step 9e-iii, KaDesk's decision 46 point 6: createOneActionClose (one at a time, the press, the caught-up reads, flat, what is
- * checked before any cancel, an order fluffyfiesta didn't place blocking, one in flight refusing, the cancels, the read-back and the wait for Kalshi's
+ * checked before any cancel, an order improvedbroccoli didn't place blocking, one in flight refusing, the cancels, the read-back and the wait for Kalshi's
  * list, the size and price from fresh reads, the close's side, action and price (the slippage limit), the fraction, the answers, the deadlines, the
  * offer to put back and what a put-back may place, the lines). Every dependency is a fake, and the clock is scripted: `sleep` moves it.
  */
@@ -52,7 +52,7 @@ const kalshiOrder = (over: Partial<KalshiOrder> = {}): KalshiOrder => ({
 
 const row = (over: Partial<CommittedOrder> = {}): CommittedOrder => ({
   orderKey: 'key-secret-1',
-  source: 'fluffyfiesta',
+  source: 'improvedbroccoli',
   subaccount: 0,
   ticker: T,
   eventTicker: EV,
@@ -77,7 +77,7 @@ const row = (over: Partial<CommittedOrder> = {}): CommittedOrder => ({
 const market = (over: Partial<Market> = {}): Market =>
   ({ ticker: T, eventTicker: EV, status: 'active', lastPrice: 5000, priceRanges: EVERY_UNIT, ...over }) as Market;
 
-/** The orders of fluffyfiesta's the cancel tests use: each has its Kalshi order and its store row. */
+/** The orders of improvedbroccoli's the cancel tests use: each has its Kalshi order and its store row. */
 const mineAt = (n: number, over: Partial<KalshiOrder> = {}): { k: KalshiOrder; r: CommittedOrder } => ({
   k: kalshiOrder({
     orderId: `oid-secret-${n}`,
@@ -662,7 +662,7 @@ describe('flat', () => {
     expect(t.intents).toEqual([]);
   });
 
-  it('less than a whole contract held: nothing fluffyfiesta can close, said once, with the fraction left', async () => {
+  it('less than a whole contract held: nothing improvedbroccoli can close, said once, with the fraction left', async () => {
     const t = setup({ position: 50 });
     expect(await t.c.close(T)).toEqual({ kind: 'flat', fractionLeft: true });
     expect(t.lines).toEqual(["close: 0.5 of a contract is left; close it on Kalshi's site"]);
@@ -764,7 +764,7 @@ describe('what is checked before any cancel', () => {
   });
 });
 
-describe('an order fluffyfiesta did not place', () => {
+describe('an order improvedbroccoli did not place', () => {
   it('on the far side it blocks the Close: nothing cancelled, nothing sent, a line', async () => {
     const mine = mineAt(1);
     const outside = kalshiOrder({ orderId: 'oid-secret-9', clientOrderId: 'outside-secret', yesPrice: 6500 });
@@ -773,7 +773,7 @@ describe('an order fluffyfiesta did not place', () => {
     expect(t.cancelled).toEqual([]);
     expect(t.intents).toEqual([]);
     expect(t.c.offered(T)).toBe(0);
-    expect(t.lines).toEqual(["close: an order fluffyfiesta didn't place closes this position too; cancel it on Kalshi's site, then close again"]);
+    expect(t.lines).toEqual(["close: an order improvedbroccoli didn't place closes this position too; cancel it on Kalshi's site, then close again"]);
     expectCleanLines(t.lines);
   });
 
@@ -784,14 +784,14 @@ describe('an order fluffyfiesta did not place', () => {
     expect(t.cancelled).toEqual([]);
   });
 
-  it('a row of the store that is not fluffyfiesta\'s (source kalshi) does not make the order fluffyfiesta\'s', async () => {
+  it('a row of the store that is not improvedbroccoli\'s (source kalshi) does not make the order improvedbroccoli\'s', async () => {
     const k = kalshiOrder();
     const t = setup({ listed: [k], open: [row({ source: 'kalshi' })] });
     expect(await t.c.close(T)).toEqual({ kind: 'blocked' });
     expect(t.cancelled).toEqual([]);
   });
 
-  it('a row of another account is not fluffyfiesta\'s either', async () => {
+  it('a row of another account is not improvedbroccoli\'s either', async () => {
     const t = setup({ listed: [kalshiOrder()], open: [row({ subaccount: 1 })] });
     expect(await t.c.close(T)).toEqual({ kind: 'blocked' });
   });
@@ -801,7 +801,7 @@ describe('an order fluffyfiesta did not place', () => {
     expect(await t.c.close(T)).toEqual({ kind: 'blocked' });
   });
 
-  it('an order is fluffyfiesta\'s by client order ID in either case, or by order ID alone', async () => {
+  it('an order is improvedbroccoli\'s by client order ID in either case, or by order ID alone', async () => {
     const byCase = kalshiOrder({ clientOrderId: 'KEY-SECRET-1' });
     const a = setup({ listed: [byCase], open: [row({ orderKey: 'key-secret-1', orderId: undefined })] });
     expect((await a.c.close(T)).kind).toBe('placed');
@@ -825,7 +825,7 @@ describe('a listed order whose store row ended canceled: Kalshi\'s list lagging'
     };
   };
 
-  it('counts as fluffyfiesta\'s: not blocking, not cancelled again, waited for until it leaves the list, not offered', async () => {
+  it('counts as improvedbroccoli\'s: not blocking, not cancelled again, waited for until it leaves the list, not offered', async () => {
     const { a, ledger } = lagging();
     let reads = 0;
     const t = setup(
@@ -851,7 +851,7 @@ describe('a listed order whose store row ended canceled: Kalshi\'s list lagging'
     expect(t.c.offered(T)).toBe(0);
   });
 
-  it('a row that is not fluffyfiesta\'s, not the market\'s, not canceled, or not this order is a stranger\'s: blocked', async () => {
+  it('a row that is not improvedbroccoli\'s, not the market\'s, not canceled, or not this order is a stranger\'s: blocked', async () => {
     for (const over of [{ source: 'kalshi' as const }, { subaccount: 1 }, { ticker: T2 }, { state: 'executed' as const }, { state: 'accepted' as const }, { orderKey: 'key-secret-7', orderId: 'oid-secret-7' }]) {
       const { a, ledger } = lagging(over, async () => row({ state: 'canceled', ...over }));
       const t = setup({ listed: [a.k] }, { ledger });
@@ -869,13 +869,13 @@ describe('a listed order whose store row ended canceled: Kalshi\'s list lagging'
   });
 });
 
-describe('a fluffyfiesta order in flight', () => {
+describe('a improvedbroccoli order in flight', () => {
   it('a store row open on the far side with no order ID refuses in-flight', async () => {
     const t = setup({ open: [row({ orderId: undefined, state: 'committed' })], listed: [] });
     expect(await t.c.close(T)).toEqual({ kind: 'refused', reason: 'in-flight' });
     expect(t.cancelled).toEqual([]);
     expect(t.intents).toEqual([]);
-    expect(t.lines).toEqual(['close: a closing order of fluffyfiesta is still being placed; try again in a moment']);
+    expect(t.lines).toEqual(['close: a closing order of improvedbroccoli is still being placed; try again in a moment']);
   });
 
   it('a row with an order ID that Kalshi does not list yet refuses in-flight, even while another order is listed and would be cancelled', async () => {
@@ -892,12 +892,12 @@ describe('a fluffyfiesta order in flight', () => {
     expect((await t.c.close(T)).kind).toBe('placed');
   });
 
-  it('a row of an order that is not fluffyfiesta\'s is not an order of fluffyfiesta\'s in flight', async () => {
+  it('a row of an order that is not improvedbroccoli\'s is not an order of improvedbroccoli\'s in flight', async () => {
     const t = setup({ open: [row({ source: 'kalshi', orderId: undefined })] });
     expect((await t.c.close(T)).kind).toBe('placed');
   });
 
-  it('fluffyfiesta\'s own immediate close on the far side never rests, so it is not in flight', async () => {
+  it('improvedbroccoli\'s own immediate close on the far side never rests, so it is not in flight', async () => {
     const t = setup({ open: [row({ orderKey: 'earlier-close', immediateClose: true, orderId: undefined, state: 'committed' })] });
     expect((await t.c.close(T)).kind).toBe('placed');
     expect(t.intents).toHaveLength(1);
@@ -905,7 +905,7 @@ describe('a fluffyfiesta order in flight', () => {
 });
 
 describe('the cancels and the wait for Kalshi\'s list', () => {
-  it('fluffyfiesta\'s own far-side orders are cancelled through the gateway, in the list\'s order, then the close goes', async () => {
+  it('improvedbroccoli\'s own far-side orders are cancelled through the gateway, in the list\'s order, then the close goes', async () => {
     const a = mineAt(1);
     const b = mineAt(2);
     const t = setup({ listed: [a.k, b.k], open: [a.r, b.r] });
@@ -913,7 +913,7 @@ describe('the cancels and the wait for Kalshi\'s list', () => {
     expect(result.kind).toBe('placed');
     expect(t.cancelled).toEqual(['key-secret-1', 'key-secret-2']);
     expect(t.intents).toHaveLength(1);
-    expect(t.lines).toContain("close: 2 of fluffyfiesta's closing orders cancelled or ended");
+    expect(t.lines).toContain("close: 2 of improvedbroccoli's closing orders cancelled or ended");
     expectCleanLines(t.lines);
   });
 
@@ -1799,7 +1799,7 @@ describe('putBack', () => {
       expect(t.c.offered(T)).toBe(0);
     });
 
-    it('the far-side orders Kalshi lists count against the position, fluffyfiesta\'s or not', async () => {
+    it('the far-side orders Kalshi lists count against the position, improvedbroccoli\'s or not', async () => {
       const t = await failedClose(); // 100 then 200, position 300
       t.w.listed = [kalshiOrder({ orderId: 'oid-secret-9', clientOrderId: 'outside-secret', remainingCount: 250, initialCount: 250 })];
       t.w.placeFn = () => placedAgain;
@@ -1815,7 +1815,7 @@ describe('putBack', () => {
       expect(u.intents).toHaveLength(2);
     });
 
-    it('fluffyfiesta\'s far-side orders in flight count, an immediate close among them at its full count (as the gateway\'s never-flip counts it); a listed one counted once', async () => {
+    it('improvedbroccoli\'s far-side orders in flight count, an immediate close among them at its full count (as the gateway\'s never-flip counts it); a listed one counted once', async () => {
       const t = await failedClose(); // 100 then 200, position 300
       t.w.open = [row({ orderKey: 'in-flight', orderId: undefined, state: 'committed', count: 150, largestCount: 150 })];
       t.w.placeFn = () => placedAgain;
@@ -1854,7 +1854,7 @@ describe('putBack', () => {
       expect(await t.c.putBack(T)).toEqual({ kind: 'done', results: [], dropped: 0 });
       expect(t.intents).toEqual([]);
       expect(t.c.offered(T)).toBe(2);
-      expect(t.lines.at(-1)).toBe('close: a closing order of fluffyfiesta is still being placed; the cancelled closing orders are kept; try again in a moment');
+      expect(t.lines.at(-1)).toBe('close: a closing order of improvedbroccoli is still being placed; the cancelled closing orders are kept; try again in a moment');
       expectCleanLines(t.lines);
       // the order in flight ended: both go
       t.w.open = [];
@@ -1872,7 +1872,7 @@ describe('putBack', () => {
       expect(t.c.offered(T)).toBe(0);
     });
 
-    it('only rows of fluffyfiesta\'s count as in flight: another source\'s open row does not', async () => {
+    it('only rows of improvedbroccoli\'s count as in flight: another source\'s open row does not', async () => {
       const t = await failedClose(); // 100 then 200, position 300
       t.w.open = [row({ orderKey: 'not-ours', source: 'kalshi', orderId: undefined, state: 'committed', count: 300, largestCount: 300 })];
       t.w.placeFn = () => placedAgain;
@@ -2101,7 +2101,7 @@ describe('putBack', () => {
         return t;
       }
 
-      it('a listed far-side order whose fluffyfiesta row ended canceled refuses the put-back unreadable, the offers kept, nothing placed', async () => {
+      it('a listed far-side order whose improvedbroccoli row ended canceled refuses the put-back unreadable, the offers kept, nothing placed', async () => {
         const armed = { on: true };
         const t = await lagged(armed);
         expect(await t.c.putBack(T)).toEqual(UNREADABLE);
@@ -2337,7 +2337,7 @@ describe('the one-action Close: edges the mutation run found', () => {
     }
   });
 
-  it('put: an open row of fluffyfiesta\'s on the near side is not an order in flight on the far side: both offers go', async () => {
+  it('put: an open row of improvedbroccoli\'s on the near side is not an order in flight on the far side: both offers go', async () => {
     const t = await keptTwo();
     t.w.open = [row({ orderKey: 'near-secret', bookSide: 'bid', orderId: undefined, state: 'committed', count: 300, largestCount: 300 })];
     t.w.placeFn = () => placedAgain;
@@ -2487,7 +2487,7 @@ describe('the one-action Close: edges the mutation run found', () => {
 describe('the trading account (step 12b)', () => {
   const NO_ACCOUNT_LINE = 'close: there is no trading account; nothing was done';
   const again: PlaceResult = { kind: 'placed', orderKey: 'again-secret', orderId: 'again-oid' };
-  /** fluffyfiesta's order in account 5: its Kalshi order and its store row. */
+  /** improvedbroccoli's order in account 5: its Kalshi order and its store row. */
   const inFive = (n: number, over: Partial<KalshiOrder> = {}) => {
     const a = mineAt(n, over);
     return { k: { ...a.k, subaccount: 5 }, r: { ...a.r, subaccount: 5 } };

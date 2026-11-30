@@ -1,5 +1,5 @@
 {
-  "name": "@fluffyfiesta/fake-core",
+  "name": "@improvedbroccoli/fake-core",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -10,6 +10,6 @@
     "./core": "./src/core-side.ts"
   },
   "dependencies": {
-    "@fluffyfiesta/protocol": "workspace:*"
+    "@improvedbroccoli/protocol": "workspace:*"
   }
 }

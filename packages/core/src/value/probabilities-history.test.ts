@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HISTORY_FILE, HISTORY_RETRY_MS, createProbabilitiesHistory, historyLineText, type HistoryChange } from './probabilities-history';
 import { useTempDir } from '../test-support/temp-dir';
 
-const tmp = useTempDir('fluffyfiesta-hist-');
+const tmp = useTempDir('improvedbroccoli-hist-');
 
 const historyPath = () => tmp.file(HISTORY_FILE);
 const text = () => readFile(historyPath(), 'utf8');

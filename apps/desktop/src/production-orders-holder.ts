@@ -1,4 +1,4 @@
-import type { Environment, ProductionOrdersState } from '@fluffyfiesta/protocol';
+import type { Environment, ProductionOrdersState } from '@improvedbroccoli/protocol';
 import type { ProductionOrdersStore } from './production-orders';
 
 /**

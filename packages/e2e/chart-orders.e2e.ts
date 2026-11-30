@@ -9,9 +9,9 @@
 // exposes no price hook, so a price's height is measured from the axis as drawn: the scale is the whole 0 to 100% (as chart.e2e.ts sets it),
 // and the bars' wicks end at two known prices, so their topmost and bottommost rows fix the scale. Clicks land mid-cent, so the rounding the
 // rule does is what is asserted, with half a cent of room either way. Synthetic tickers only; no sleeps (waiting assertions and polls).
-import type { Bar, KillSwitchState, UiToCore } from '@fluffyfiesta/protocol';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { Bar, KillSwitchState, UiToCore } from '@improvedbroccoli/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
 import { expect, openEvent, tabPart, test } from './fixtures';
 import { addSingleMarketEvent, eventOf, ticketOf } from './trade-setup';
@@ -35,7 +35,7 @@ test.use({
 });
 
 /** The page's key for the price axis choice (chart-scale.ts): 'full' is 0 to 100%. */
-const SCALE_KEY = 'fluffyfiesta.chart.scale';
+const SCALE_KEY = 'improvedbroccoli.chart.scale';
 const INTERVAL = 15;
 /** The bars' open and close ($0.0001): their wicks reach 1% beyond, to 9% and 91%, so every price clicked lies between two measured ones. */
 const LOW_BAR = 1000;

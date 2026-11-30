@@ -1,8 +1,8 @@
 /**
  * The account-wide orders and positions panel (step 14; a guarded path: its Cancel is on the money path).
  *
- * It shows, in the trading account: fluffyfiesta's open orders in every market (each with Cancel), the orders placed elsewhere (read-only),
- * every position (each with Open, which makes the ticker box watch that market), and the orders fluffyfiesta had that ended today. The window
+ * It shows, in the trading account: improvedbroccoli's open orders in every market (each with Cancel), the orders placed elsewhere (read-only),
+ * every position (each with Open, which makes the ticker box watch that market), and the orders improvedbroccoli had that ended today. The window
  * shows only what the core sent: every text comes from `account-model`, and Cancel's result words from the ticket's `cancelText` (through
  * `account-cancels`, which holds the Cancel logic). The panel keeps no money arithmetic of its own. Nothing here logs.
  *
@@ -18,7 +18,7 @@
  * lines' own figures summed (`positionTotals`), valued from the event tab's own quotes and named by its markets' labels (`marks`).
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { AccountView } from '@fluffyfiesta/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import type { AccountStateEvent } from '../request-client';
 import type { AccountClient } from './account-client';
 import { cancelAllowed, createAccountCancels, listedOrders, NO_CANCELS, type CancelNote, type CancelsSnapshot } from './account-cancels';
@@ -28,9 +28,9 @@ import { MAX_LIVE_POSITIONS, useAccountExtras, type ExtrasSource } from './accou
 import { ifWinsText, ifWinsTotal, NO_MARK, positionMarks, positionTotals, type BidQuote } from './position-marks';
 import { StatusWord, SideWords, Signed } from '../theme/semantic';
 
-const small: CSSProperties = { fontSize: 12, color: 'var(--fluffyfiesta-text-secondary)' };
-const heading: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--fluffyfiesta-text-heading)' };
-const valueColor: CSSProperties = { color: 'var(--fluffyfiesta-text-value)' };
+const small: CSSProperties = { fontSize: 12, color: 'var(--improvedbroccoli-text-secondary)' };
+const heading: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--improvedbroccoli-text-heading)' };
+const valueColor: CSSProperties = { color: 'var(--improvedbroccoli-text-value)' };
 const buttonStyle: CSSProperties = { padding: '2px 8px', fontSize: 12 };
 const listStyle: CSSProperties = { margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 2 };
 const rowStyle: CSSProperties = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 14 };
@@ -60,7 +60,7 @@ export function cancelOffered(
 
 function Note({ note, onDismiss }: { note: CancelNote; onDismiss: (orderKey: string) => void }): ReactNode {
   return (
-    <div role="status" aria-live="polite" style={{ fontSize: 14, color: 'var(--fluffyfiesta-warning)', display: 'flex', gap: 8, alignItems: 'center', flexBasis: '100%' }}>
+    <div role="status" aria-live="polite" style={{ fontSize: 14, color: 'var(--improvedbroccoli-warning)', display: 'flex', gap: 8, alignItems: 'center', flexBasis: '100%' }}>
       <span>{note.text}</span>
       {note.failed ? (
         <button type="button" aria-label={`Dismiss: ${note.text}`} onClick={() => onDismiss(note.orderKey)} style={buttonStyle}>
@@ -74,7 +74,7 @@ function Note({ note, onDismiss }: { note: CancelNote; onDismiss: (orderKey: str
 function Group<T>({ section, children }: { section: Section<T>; children?: ReactNode }) {
   return (
     <div role="group" aria-label={section.title} style={{ display: 'grid', gap: 4 }}>
-      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--fluffyfiesta-text-heading)' }}>{section.title}</div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--improvedbroccoli-text-heading)' }}>{section.title}</div>
       {section.note !== null ? <div style={small}>{section.note}</div> : null}
       {children}
     </div>
@@ -106,7 +106,7 @@ export interface AccountPanelViewProps {
   now?: number;
 }
 
-const thStyle: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--fluffyfiesta-text-secondary)', fontWeight: 400, textAlign: 'left', padding: '2px 8px 2px 0' };
+const thStyle: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--improvedbroccoli-text-secondary)', fontWeight: 400, textAlign: 'left', padding: '2px 8px 2px 0' };
 const numStyle: CSSProperties = { ...valueColor, textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '3px 8px 3px 0', whiteSpace: 'nowrap' };
 const cellStyle: CSSProperties = { ...valueColor, padding: '3px 8px 3px 0' };
 
@@ -130,7 +130,7 @@ export function AccountPanelView({ model, available, cancels, actions, compact =
   const age = now === undefined ? null : ageText(model.balance.readAtMs, now);
   const noteOf = new Map(cancels.notes.map((n) => [n.orderKey, n]));
   const listed = new Set(model.orders.rows.map((o) => o.key));
-  // A note whose order's row is not on screen (gone, or not readable now) is listed under fluffyfiesta's orders.
+  // A note whose order's row is not on screen (gone, or not readable now) is listed under improvedbroccoli's orders.
   const loose = cancels.notes.filter((n) => !listed.has(n.orderKey));
   return (
     <section aria-label={compact ? 'This event' : 'Account: orders and positions'} data-testid="account" style={{ display: 'grid', gap: 8 }}>
@@ -148,7 +148,7 @@ export function AccountPanelView({ model, available, cancels, actions, compact =
         </div>
       ) : null}
       {greyed ? (
-        <div role="status" style={{ fontSize: 14, color: 'var(--fluffyfiesta-warning)' }}>
+        <div role="status" style={{ fontSize: 14, color: 'var(--improvedbroccoli-warning)' }}>
           the account’s state is not available
         </div>
       ) : null}
@@ -317,7 +317,7 @@ function OpenButton({ ticker, onOpen }: { ticker: string; onOpen: (ticker: strin
       type="button"
       aria-label={`Open ${ticker}`}
       onClick={() => onOpen(ticker)}
-      style={{ ...buttonStyle, background: 'none', border: 'none', color: 'var(--fluffyfiesta-text-link)', textDecoration: 'underline', cursor: 'pointer' }}
+      style={{ ...buttonStyle, background: 'none', border: 'none', color: 'var(--improvedbroccoli-text-link)', textDecoration: 'underline', cursor: 'pointer' }}
     >
       Open
     </button>

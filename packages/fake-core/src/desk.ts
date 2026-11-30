@@ -17,7 +17,7 @@ import type {
   ProductionOrdersState,
   RearmOutcome,
   TradingLockState,
-} from '@fluffyfiesta/protocol';
+} from '@improvedbroccoli/protocol';
 import { FakeCore } from './fake-core';
 import { FAKE_REFRESH_MS } from './fake-trading';
 import { installFakePreload, SHIM_CONNECTED, SHIM_RECEIVE, type LedgerExportCall, type ShimConfig, type ShimControl } from './page-shim';
@@ -28,7 +28,7 @@ export interface FakeDeskOptions {
   coreState?: CoreState;
   connect?: boolean;
   capsLift?: CapsLiftState | null;
-  /** Each of these, when not null, makes its API on `window.fluffyfiesta` (see ShimConfig); default null: absent. */
+  /** Each of these, when not null, makes its API on `window.improvedbroccoli` (see ShimConfig); default null: absent. */
   keys?: KeyStatus | 'unknown' | null;
   /**
    * What the keys' actions resolve; default null: `{ ok: false, message: 'not in the fake core' }`. An ok outcome first sets the keys' status
@@ -46,12 +46,12 @@ export interface FakeDeskOptions {
   rearmState?: KillSwitchState | null;
   tradingLock?: TradingLockState | 'unknown' | null;
   pause?: PauseStatus | 'unknown' | null;
-  /** Not null: `window.fluffyfiesta.orderGroups` exists, with this status to begin with; default null. */
+  /** Not null: `window.improvedbroccoli.orderGroups` exists, with this status to begin with; default null. */
   orderGroups?: OrderGroupStatus | 'unknown' | null;
   productionOrders?: ProductionOrdersState | 'unknown' | null;
-  /** Not null: `window.fluffyfiesta.ledgerExport` exists (Kenning's decision 66), as `ShimConfig.ledgerExport` says; default null. */
+  /** Not null: `window.improvedbroccoli.ledgerExport` exists (Kenning's decision 66), as `ShimConfig.ledgerExport` says; default null. */
   ledgerExport?: ShimConfig['ledgerExport'];
-  /** Not null: `window.fluffyfiesta.recordsFile` exists (the records phase's step 4), as `ShimConfig.recordsFile` says; default null. */
+  /** Not null: `window.improvedbroccoli.recordsFile` exists (the records phase's step 4), as `ShimConfig.recordsFile` says; default null. */
   recordsFile?: ShimConfig['recordsFile'];
   now?: () => number;
   /** How long `connect()` waits for the page to report its new port; default 2000 ms. */
@@ -106,7 +106,7 @@ const goingAway = /closed|context was destroyed|detached/i;
 
 // The functions given to page.evaluate run in the page, serialized: they can't call a helper from this module, so each names the
 // shim's control on the window itself.
-type Shimmed = { __fluffyfiestaFake: ShimControl };
+type Shimmed = { __improvedbroccoliFake: ShimControl };
 
 /**
  * Before `page.goto`: exposes the two bindings, adds the init script, and makes the fake core. Defaults: production, not synthetic, 'ready',
@@ -168,7 +168,7 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
         const batch: CoreToUi[] = [];
         while (queue.length > 0 && (queue[0] as { id: string }).id === id) batch.push((queue.shift() as { message: CoreToUi }).message);
         try {
-          await page.evaluate(({ ms, port }) => (window as unknown as Shimmed).__fluffyfiestaFake.deliver(ms, port), { ms: batch, port: id });
+          await page.evaluate(({ ms, port }) => (window as unknown as Shimmed).__improvedbroccoliFake.deliver(ms, port), { ms: batch, port: id });
         } catch (e) {
           note(e);
         }
@@ -217,7 +217,7 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
       if (closed) return;
       try {
         const error = await page.evaluate(async () => {
-          const s = (window as unknown as Shimmed).__fluffyfiestaFake;
+          const s = (window as unknown as Shimmed).__improvedbroccoliFake;
           await s.idle();
           return s.error();
         });
@@ -249,7 +249,7 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     flush,
     async connect() {
       if (closed) return;
-      const mine = await onPage(() => page.evaluate(() => (window as unknown as Shimmed).__fluffyfiestaFake.connect()));
+      const mine = await onPage(() => page.evaluate(() => (window as unknown as Shimmed).__improvedbroccoliFake.connect()));
       if (mine === undefined) return;
       if (!seenIds.has(mine)) {
         await new Promise<void>((resolve, reject) => {
@@ -266,20 +266,20 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
       }
       await flush();
     },
-    setCoreState: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setCoreState(state), s)),
-    setCapsLift: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setCapsLift(state), s)),
-    setKeys: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setKeys(state), s)),
-    setKillSwitch: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setKillSwitch(state), s)),
-    setTradingLock: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setTradingLock(state), s)),
-    setPause: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setPause(state), s)),
-    setOrderGroups: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setOrderGroups(state), s)),
+    setCoreState: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setCoreState(state), s)),
+    setCapsLift: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setCapsLift(state), s)),
+    setKeys: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setKeys(state), s)),
+    setKillSwitch: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setKillSwitch(state), s)),
+    setTradingLock: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setTradingLock(state), s)),
+    setPause: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setPause(state), s)),
+    setOrderGroups: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setOrderGroups(state), s)),
     setProductionOrders: (s) =>
-      onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__fluffyfiestaFake.setProductionOrders(state), s)),
-    bridgeCalls: async () => (await onPage(() => page.evaluate(() => (window as unknown as Shimmed).__fluffyfiestaFake.calls()))) ?? [],
+      onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setProductionOrders(state), s)),
+    bridgeCalls: async () => (await onPage(() => page.evaluate(() => (window as unknown as Shimmed).__improvedbroccoliFake.calls()))) ?? [],
     ledgerExportCalls: async () =>
-      (await onPage(() => page.evaluate(() => (window as unknown as { __fluffyfiestaLedgerExportCalls?: LedgerExportCall[] }).__fluffyfiestaLedgerExportCalls ?? []))) ?? [],
+      (await onPage(() => page.evaluate(() => (window as unknown as { __improvedbroccoliLedgerExportCalls?: LedgerExportCall[] }).__improvedbroccoliLedgerExportCalls ?? []))) ?? [],
     recordsFileOpens: async () =>
-      (await onPage(() => page.evaluate(() => (window as unknown as { __fluffyfiestaRecordsFileOpens?: number }).__fluffyfiestaRecordsFileOpens ?? 0))) ?? 0,
+      (await onPage(() => page.evaluate(() => (window as unknown as { __improvedbroccoliRecordsFileOpens?: number }).__improvedbroccoliRecordsFileOpens ?? 0))) ?? 0,
     async close() {
       closed = true;
       core.stop();

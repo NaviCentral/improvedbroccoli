@@ -1,8 +1,8 @@
 import { createVerify, generateKeyPairSync, sign, verify, constants, type KeyObject } from 'node:crypto';
 import { validateHeaderValue } from 'node:http';
 import { runInNewContext } from 'node:vm';
-import type { MainToCore } from '@fluffyfiesta/protocol';
-import { authHeaders } from '@fluffyfiesta/kalshi-sign';
+import type { MainToCore } from '@improvedbroccoli/protocol';
+import { authHeaders } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
 import { loadReadKey, READ_KEY_PROBLEM_TEXT } from './read-signer';
 

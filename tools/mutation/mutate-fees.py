@@ -19,9 +19,9 @@ What matters most, and what the entries aim at:
 Not covered here: the rows' age by `isOld` (types.ts; pricing/types.test.ts has it), the use of the fee in the value numbers and the legs (value.test.ts and legs.test.ts).
 
 Ported from the older project's mutate-m3c2.py (its `unk:` and `fee:` entries aimed at fees.ts): 29 `unk:`, 16 `fee:`, 3 `walk:` and 1 `cost:` (the book walk's and the
-cost's were `fee:` there), 49 in all; the comments the entries' passages sat in were not changed in fluffyfiesta's copy, so none had to be re-aimed. 89 more are new (138 entries in all). Not ported: its 3 entries
+cost's were `fee:` there), 49 in all; the comments the entries' passages sat in were not changed in improvedbroccoli's copy, so none had to be re-aimed. 89 more are new (138 entries in all). Not ported: its 3 entries
 on the shared `isOld` and the freshness limit (they aim at types.ts, which has its own tests), and none were dropped for want of a test.
-The entries marked "new" in a comment are written for fluffyfiesta.
+The entries marked "new" in a comment are written for improvedbroccoli.
 
 Not entries, on purpose (a change here makes no difference anyone could see, so no test could catch it):
 - `activeWaiverEnd` without its `feeWaiverExpirationTs !== null &&` check: `null > now` is false in JavaScript, so a null still gives null.

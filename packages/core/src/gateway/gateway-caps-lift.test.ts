@@ -42,13 +42,13 @@ function marketOf(ticker: string): Market {
   return { ticker, eventTicker: 'KXTEST', status: 'active', exchangeIndex: 0, exchangeIndexGiven: true, priceRanges: [{ start: 0, end: 10000, step: 100 }] } as unknown as Market;
 }
 
-/** An order the store holds open, fluffyfiesta's, in the primary account, that Kalshi's lists don't show (in flight), in an event of its own. */
+/** An order the store holds open, improvedbroccoli's, in the primary account, that Kalshi's lists don't show (in flight), in an event of its own. */
 let heldCounter = 0;
 function held(): CommittedOrder {
   heldCounter += 1;
   return {
     orderKey: `held-${String(heldCounter)}`,
-    source: 'fluffyfiesta',
+    source: 'improvedbroccoli',
     subaccount: 0,
     ticker: `KXOTHER${String(heldCounter)}-1`,
     eventTicker: `KXOTHER${String(heldCounter)}`,

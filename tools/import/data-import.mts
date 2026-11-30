@@ -1,11 +1,11 @@
 /**
- * The cut-over's one-off data import (Kenning's decision 8, step 3; Kenning's decision 43 point 4): copies the older app's production data into fluffyfiesta's
- * folder and checks it by counts, totals and row digests. The owner runs it once, with the older app quit and fluffyfiesta never yet started in
+ * The cut-over's one-off data import (Kenning's decision 8, step 3; Kenning's decision 43 point 4): copies the older app's production data into improvedbroccoli's
+ * folder and checks it by counts, totals and row digests. The owner runs it once, with the older app quit and improvedbroccoli never yet started in
  * production:
  *
- *   node tools/import/data-import.mts --from <older app's user-data folder> [--to <fluffyfiesta's user-data folder>] [--dry-run]
+ *   node tools/import/data-import.mts --from <older app's user-data folder> [--to <improvedbroccoli's user-data folder>] [--dry-run]
  *
- * `--to` defaults to `%APPDATA%\fluffyfiesta`. Both are user-data folders (`app.getPath('userData')`); the data lives under
+ * `--to` defaults to `%APPDATA%\improvedbroccoli`. Both are user-data folders (`app.getPath('userData')`); the data lives under
  * `<folder>\data\production\` in both, with the same layout and file names (the seed kept them the same for this).
  *
  * What it copies, from `<from>\data\production\` to `<to>\data\production\`, and nothing else:
@@ -28,10 +28,10 @@
  *
  * The one change it makes to the data (decision 22): the older app's ledger stores who placed each order in `order_events.source` (an
  * order's commit carries it; its later steps carry none), as the older app's own name for its orders and the name of the app before it for
- * the orders it imported from that one, where fluffyfiesta writes and knows only `'fluffyfiesta'` and `'kalshi'`. A value outside those
- * four, a commit with none, and a commit that is or will become fluffyfiesta's without the lower-case UUID key fluffyfiesta's orders
+ * the orders it imported from that one, where improvedbroccoli writes and knows only `'improvedbroccoli'` and `'kalshi'`. A value outside those
+ * four, a commit with none, and a commit that is or will become improvedbroccoli's without the lower-case UUID key improvedbroccoli's orders
  * carry are refused before anything is copied (in a dry run too), with a count only. Once the built ledger has been checked equal to
- * its staged source (so that check compares like with like), both older values are rewritten to `'fluffyfiesta'` in the built copy only,
+ * its staged source (so that check compares like with like), both older values are rewritten to `'improvedbroccoli'` in the built copy only,
  * in one transaction (the table's triggers, which refuse an update, are dropped and made again from their exact SQL), and the copy is
  * checked again against the staged source with the rewrite applied to it: the number of rows changed, the rows per source value, every
  * row of every table (`source` mapped, every other column as it was), the schema, the meta and `user_version`, the quick and integrity
@@ -60,8 +60,8 @@ const REPORT_NAME = 'import-report.json';
 const IMPORTING = 'production.importing';
 const SOURCE_CHANGED = 'the source changed during the import: is the older app still running?';
 
-/** The source fluffyfiesta writes for its own orders (`OrderSource` in `packages/core/src/ledger/types.ts`). */
-const OWN_SOURCE = 'fluffyfiesta';
+/** The source improvedbroccoli writes for its own orders (`OrderSource` in `packages/core/src/ledger/types.ts`). */
+const OWN_SOURCE = 'improvedbroccoli';
 /**
  * Decision 22: the source values the older app's ledger stores, its own orders' and those it imported from the app before it, which the
  * import rewrites to {@link OWN_SOURCE}. Built from parts, as `tools/checks/standalone.mts` builds its names, so this file names neither app.
@@ -70,7 +70,7 @@ const OLDER_SOURCES: readonly string[] = [['k', 'e', 'n', 'n', 'i', 'n', 'g'].jo
 /** Every source value the import knows, in the order the report lists them. */
 const KNOWN_SOURCES: readonly string[] = [OWN_SOURCE, 'kalshi', ...OLDER_SOURCES];
 /**
- * The key fluffyfiesta's own orders carry (their `client_order_id`): an exact copy of `LOWER_UUID` in
+ * The key improvedbroccoli's own orders carry (their `client_order_id`): an exact copy of `LOWER_UUID` in
  * `packages/core/src/ledger/order-events.ts`, copied because the tool imports `node:` modules only. A test keeps the two equal.
  */
 export const OWN_ORDER_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -78,7 +78,7 @@ export const OWN_ORDER_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 export interface ImportOptions {
   /** The older app's user-data folder. */
   from?: string;
-  /** fluffyfiesta's user-data folder; default `%APPDATA%\fluffyfiesta`. */
+  /** improvedbroccoli's user-data folder; default `%APPDATA%\improvedbroccoli`. */
   to?: string;
   /** Every refusal check, then a list of what would be copied; nothing is written in either folder (the staging copy is in the OS temp folder, removed at the end). */
   dryRun?: boolean;
@@ -220,7 +220,7 @@ function earlierStagingFolders(): string[] {
     const tmp = os.tmpdir();
     return fs
       .readdirSync(tmp, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && e.name.startsWith('fluffyfiesta-import-'))
+      .filter((e) => e.isDirectory() && e.name.startsWith('improvedbroccoli-import-'))
       .map((e) => path.join(tmp, e.name));
   } catch {
     return [];
@@ -425,7 +425,7 @@ function schemaDigest(db: DatabaseSync): string {
 
 // ---- the source rewrite (decision 22) -------------------------------------------------------------------------------
 
-/** A source value as the rewrite leaves it: either older value becomes fluffyfiesta's, anything else stays. */
+/** A source value as the rewrite leaves it: either older value becomes improvedbroccoli's, anything else stays. */
 function ownSource<T>(v: T): T | string {
   return typeof v === 'string' && OLDER_SOURCES.includes(v) ? OWN_SOURCE : v;
 }
@@ -458,7 +458,7 @@ function sourceCounts(db: DatabaseSync): SourceCounts {
   return { known, none, unknown };
 }
 
-/** The commits whose source is, or the rewrite makes, fluffyfiesta's and whose order key is not one fluffyfiesta's orders carry ({@link OWN_ORDER_KEY}). */
+/** The commits whose source is, or the rewrite makes, improvedbroccoli's and whose order key is not one improvedbroccoli's orders carry ({@link OWN_ORDER_KEY}). */
 function ownCommitsWithoutOwnKey(db: DatabaseSync): number {
   const own = [OWN_SOURCE, ...OLDER_SOURCES];
   const rows = db
@@ -467,7 +467,7 @@ function ownCommitsWithoutOwnKey(db: DatabaseSync): number {
   return rows.filter((r) => typeof r.k !== 'string' || !OWN_ORDER_KEY.test(r.k)).length;
 }
 
-/** The counts the rewrite must leave: the older values' rows added to fluffyfiesta's, none of them left, everything else as it was. */
+/** The counts the rewrite must leave: the older values' rows added to improvedbroccoli's, none of them left, everything else as it was. */
 function countsAfterRewrite(c: SourceCounts): SourceCounts {
   const known = new Map(c.known);
   known.set(OWN_SOURCE, (known.get(OWN_SOURCE) as number) + olderRows(c));
@@ -488,7 +488,7 @@ function sourceRecord(c: SourceCounts): Record<string, number> {
 }
 
 /**
- * Rewrites both older source values to fluffyfiesta's in the built ledger at `file`, in one transaction, and gives the number of rows
+ * Rewrites both older source values to improvedbroccoli's in the built ledger at `file`, in one transaction, and gives the number of rows
  * changed. Every trigger on `order_events` (the append-only ones refuse an update) is dropped first, so none fires, and made again from
  * its exact SQL before the commit; the schema digest checks they came back as they were. A failure rolls the whole change back.
  */
@@ -537,7 +537,7 @@ function integrityOk(db: DatabaseSync): boolean {
  * row). `source` is the staging copy, which is the truth; `copy` is the destination, opened read-only. A check whose table or column the
  * schema version lacks is `skipped`, saying so; a query that throws on the source for a table or column that is there is `DIFFERS` (it must
  * never publish unchecked). With `sourcesRewritten` (decision 22), the ledger's copy is compared with the source as the rewrite must leave
- * it: the rows per source value with the older values counted as fluffyfiesta's, and `order_events.source` mapped in its row digest.
+ * it: the rows per source value with the older values counted as improvedbroccoli's, and `order_events.source` mapped in its row digest.
  */
 export function compareDatabases(file: string, kind: DbKind, source: DatabaseSync, copy: DatabaseSync, sourcesRewritten = false): CheckEntry[] {
   const checks: CheckEntry[] = [];
@@ -676,7 +676,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     if (toArg === undefined || toArg === '') {
       const appData = process.env['APPDATA'];
       if (appData === undefined || appData === '') throw new Refusal('--to is missing and APPDATA is not set');
-      toArg = path.join(appData, 'fluffyfiesta');
+      toArg = path.join(appData, 'improvedbroccoli');
     }
     report.to = toArg;
     if (!isFolder(options.from)) throw new Refusal('--from is not a folder');
@@ -702,7 +702,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     }
     if (fs.existsSync(destProd)) {
       if (!isFolder(destProd)) throw new Refusal("the destination's data\\production is not a folder");
-      if (holdsAnyFile(destProd)) throw new Refusal('the destination already holds data (fluffyfiesta has run, or an import already happened): the import is one-off and never overwrites or merges');
+      if (holdsAnyFile(destProd)) throw new Refusal('the destination already holds data (improvedbroccoli has run, or an import already happened): the import is one-off and never overwrites or merges');
     }
     if (!dryRun && fs.existsSync(importingDir)) {
       throw new Refusal(`${importingDir} is left from an import that did not finish: delete that folder, then run the import again`);
@@ -736,7 +736,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
       }
     };
 
-    const staged = fs.mkdtempSync(path.join(os.tmpdir(), 'fluffyfiesta-import-'));
+    const staged = fs.mkdtempSync(path.join(os.tmpdir(), 'improvedbroccoli-import-'));
     staging = staged;
     if (isInside(from, canon(staged)) || isInside(to, canon(staged))) throw new Refusal('the staging folder would be inside --from or --to');
 
@@ -778,7 +778,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
       if (kind === 'ledger') {
         const version = Number(meta.get('schema_version'));
         if (!Number.isSafeInteger(version) || version < 1) throw new Refusal('the source ledger has no readable schema version');
-        if (version > LEDGER_SCHEMA_VERSION) throw new Refusal(`the source ledger is version ${version}, newer than fluffyfiesta's ${LEDGER_SCHEMA_VERSION}`);
+        if (version > LEDGER_SCHEMA_VERSION) throw new Refusal(`the source ledger is version ${version}, newer than improvedbroccoli's ${LEDGER_SCHEMA_VERSION}`);
         // Decision 22: every order's source must be one the rewrite knows, before anything is copied.
         if (tablesOf(db).includes('order_events')) {
           if (!columnsOf(db, 'order_events').has('source')) throw new Refusal("the source ledger's order_events table has no source column");
@@ -787,8 +787,8 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
             const rows = counts.unknown === 1 ? '1 order row' : `${counts.unknown} order rows`;
             throw new Refusal(`the source ledger has ${rows} whose source the import doesn't know (it knows ${KNOWN_SOURCES.join(', ')}, and a commit always has one)`);
           }
-          // The rewrite writes past the store's own commit check, which gives fluffyfiesta's orders a lower-case UUID key (the sweep, the
-          // order lookup and the in-flight count match them by it): a commit that is, or will become, fluffyfiesta's must carry one.
+          // The rewrite writes past the store's own commit check, which gives improvedbroccoli's orders a lower-case UUID key (the sweep, the
+          // order lookup and the in-flight count match them by it): a commit that is, or will become, improvedbroccoli's must carry one.
           const badKeys = ownCommitsWithoutOwnKey(db);
           if (badKeys > 0) {
             const commits = badKeys === 1 ? '1 order commit' : `${badKeys} order commits`;
@@ -798,7 +798,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
         }
       } else {
         const version = userVersionOf(db);
-        if (version > MARKETDATA_VERSION) throw new Refusal(`the source market data is version ${version}, newer than fluffyfiesta's ${MARKETDATA_VERSION}`);
+        if (version > MARKETDATA_VERSION) throw new Refusal(`the source market data is version ${version}, newer than improvedbroccoli's ${MARKETDATA_VERSION}`);
       }
       dbs.push({ name, kind, db, size: fs.statSync(stagedFile).size });
     }

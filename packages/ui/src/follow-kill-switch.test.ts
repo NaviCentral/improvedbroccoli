@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { KillSwitchApi, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { KillSwitchApi, KillSwitchState } from '@improvedbroccoli/protocol';
 import { followKillSwitch, RETRY_CAP_MS, RETRY_FIRST_MS } from './follow-kill-switch';
 
 const st = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ latched: false, saving: false, triggerPending: false, rearming: false, ...over });

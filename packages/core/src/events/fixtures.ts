@@ -2,7 +2,7 @@
  * SYNTHETIC test data and fakes for the event service's tests: a fake `EventHub`, a fake pricing client and one invented
  * bracket event that the pricing core proves. Only tests import this.
  */
-import type { CoreToUi, FeedState, LiveBook, LiveMarketStatus, LiveQuote } from '@fluffyfiesta/protocol';
+import type { CoreToUi, FeedState, LiveBook, LiveMarketStatus, LiveQuote } from '@improvedbroccoli/protocol';
 import { KalshiHttpError } from '../kalshi/client';
 import { market, series, syntheticEvent, syntheticMarket } from '../kalshi/fixtures';
 import { parseEventWithMarkets } from '../kalshi/parse';

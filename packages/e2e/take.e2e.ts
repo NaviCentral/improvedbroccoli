@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import type { TicketPreview } from '@fluffyfiesta/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import type { TicketPreview } from '@improvedbroccoli/protocol';
 import { expect, test } from './fixtures';
 import { openSingleMarket, ticketOf, typePrice } from './trade-setup';
 
@@ -217,7 +217,7 @@ test.describe('the take’s results, in words', () => {
     const ticket = await watchMarket(page, desk, 'KXFAKE-26NOV22-T70');
     scripted(desk, { kind: 'unreadable', placed: true, limit: 4900 });
     await pressTake(ticket);
-    await expect(ticket.getByText('The take was placed, but fluffyfiesta could not read how much filled. Check the position.')).toBeVisible();
+    await expect(ticket.getByText('The take was placed, but improvedbroccoli could not read how much filled. Check the position.')).toBeVisible();
     await expect(takeButton(ticket)).toBeDisabled();
     await expect(ticket.getByText(/^Take is held until/)).toBeVisible();
     await desk.flush();

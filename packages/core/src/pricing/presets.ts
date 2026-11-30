@@ -9,7 +9,7 @@
  *
  * Units: money in $0.000001 units (one 0.01 contract that wins pays 10_000); quantities in 0.01-contract units.
  */
-import type { PayoffPresetKind } from '@fluffyfiesta/protocol';
+import type { PayoffPresetKind } from '@improvedbroccoli/protocol';
 import { outcomePayoffs, type PayoffLeg } from './payoff';
 import type { Outcome } from './threshold';
 

@@ -1,13 +1,13 @@
 /**
  * Opt-in smoke test against Kalshi's real public API (read-only, no keys).
- * Skipped unless FLUFFYFIESTA_LIVE=1, so normal runs and CI never touch the network.
+ * Skipped unless IMPROVEDBROCCOLI_LIVE=1, so normal runs and CI never touch the network.
  * It asserts shapes and prints counts only; nothing it receives is stored.
  */
 import { describe, expect, it } from 'vitest';
 import { KalshiPublicClient } from './client';
 import { Priority } from './rate-limiter';
 
-const live = process.env.FLUFFYFIESTA_LIVE === '1';
+const live = process.env.IMPROVEDBROCCOLI_LIVE === '1';
 
 describe.skipIf(!live)('live Kalshi public API', () => {
   const client = new KalshiPublicClient({ environment: 'production' });

@@ -41,7 +41,7 @@
  * **What its fills have cost** (step 7b-iv; KaDesk's decision 28 point 3): Kalshi's order reads and the private feed's updates give what an order's
  * fills have cost and the fees charged on them. A YES buy is counted at least at that cost plus its remaining count at its limit (a NO
  * buy's or a sell's fill cost may be in YES terms, which Kalshi's docs don't say: a production check settles it first), and every order
- * at those fees plus the most fee the remaining count can still pay: so fills at a price fluffyfiesta never saw (placed, partly filled and
+ * at those fees plus the most fee the remaining count can still pay: so fills at a price improvedbroccoli never saw (placed, partly filled and
  * lowered while it was closed) are counted. A part Kalshi doesn't give is unknown, and the floor then counts only what it does give; a
  * fill cost above $1 a contract filled is taken as unreadable.
  * **An order Kalshi's read can't find yet** (KaDesk's decision 29): the private feed reports a new order before Kalshi's single-order read has it,
@@ -139,13 +139,13 @@ const LINE_EVERY_MS = 600_000;
 
 const CHECK_FAILED = "ledger: today's orders on Kalshi could not be checked yet; trying again";
 const UNPRICED = 'ledger: an order placed elsewhere could not be priced (its fee is unknown); no new order goes until it is';
-const UNRECORDABLE = "ledger: an order placed elsewhere could not be recorded (fluffyfiesta can't take its price or count); no new order goes until it is";
+const UNRECORDABLE = "ledger: an order placed elsewhere could not be recorded (improvedbroccoli can't take its price or count); no new order goes until it is";
 const UNREAD = 'ledger: an order placed elsewhere could not be read from Kalshi yet; trying again';
 const NOT_ADDED = 'ledger: an order placed elsewhere could not be added yet; trying again';
 const ADDED = 'ledger: an order placed elsewhere is added to the day';
 const AMENDED = 'ledger: an order changed on Kalshi is counted at its new maximum';
 const AMEND_UNPRICED = 'ledger: an order changed on Kalshi could not be priced (its fee is unknown); no new order goes until it is';
-const AMEND_UNRECORDABLE = "ledger: an order changed on Kalshi could not be recorded (fluffyfiesta can't take its price or count); no new order goes until it is";
+const AMEND_UNRECORDABLE = "ledger: an order changed on Kalshi could not be recorded (improvedbroccoli can't take its price or count); no new order goes until it is";
 const AMEND_FAILED = 'ledger: an order update could not be compared with the store yet; trying again';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -660,10 +660,10 @@ export class OrderReconciler {
     if (order.createdTimeMs !== undefined && order.createdTimeMs < midnight) return { kind: 'old' };
     const at = Math.min(order.createdTimeMs ?? nowMs, nowMs);
     const facts = factsOf(order);
-    const count = facts.count; // an order amended before fluffyfiesta saw it may have grown past its initial count
+    const count = facts.count; // an order amended before improvedbroccoli saw it may have grown past its initial count
     let maxCost: number;
     try {
-      // Never below what its fills have cost plus the rest at its limit: fills at a price it had before fluffyfiesta saw it (KaDesk's decision 28 point 3).
+      // Never below what its fills have cost plus the rest at its limit: fills at a price it had before improvedbroccoli saw it (KaDesk's decision 28 point 3).
       maxCost = Math.max(maxOrderCost(order.bookSide, order.yesPrice, count), costFloorOf(facts));
     } catch {
       return { kind: 'unrecordable' };

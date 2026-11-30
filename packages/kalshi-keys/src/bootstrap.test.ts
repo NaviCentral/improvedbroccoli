@@ -207,7 +207,7 @@ describe('when something fails part-way', () => {
       const res = await api.fetch(url, init);
       if (calls >= 4 && calls <= 6) { // every verification attempt (there are three)
         const body = JSON.parse(await res.text()) as { api_keys: { name: string }[] };
-        body.api_keys = body.api_keys.filter((k) => k.name !== 'fluffyfiesta trading');
+        body.api_keys = body.api_keys.filter((k) => k.name !== 'improvedbroccoli trading');
         return { status: 200, ok: true, text: async () => JSON.stringify(body) };
       }
       return res;
@@ -222,7 +222,7 @@ describe('when something fails part-way', () => {
     files.failNextWrite = true;
     const flakyDelete = { ...deps, http: { ...deps.http, fetch: ((url: string, init: Parameters<typeof api.fetch>[1]) =>
       init.method === 'DELETE' ? Promise.resolve({ status: 500, ok: false, text: async () => '' }) : api.fetch(url, init)) as typeof api.fetch } };
-    expect(await phraseOf(bootstrapKeys(flakyDelete, full))).toBe('the keys could not be saved here; another program may be holding the key files; unused fluffyfiesta keys may remain on Kalshi: check its API keys page');
+    expect(await phraseOf(bootstrapKeys(flakyDelete, full))).toBe('the keys could not be saved here; another program may be holding the key files; unused improvedbroccoli keys may remain on Kalshi: check its API keys page');
     expect(api.keyIds).toHaveLength(3); // they really are still there
   });
 
@@ -323,7 +323,7 @@ describe('rotation', () => {
   });
 });
 
-import { authHeaders, loadSigner } from '@fluffyfiesta/kalshi-sign';
+import { authHeaders, loadSigner } from '@improvedbroccoli/kalshi-sign';
 function signed(_api: SyntheticKeysApi, full: { keyId: string; pem: string }, method: string, path: string): Record<string, string> {
   return { ...authHeaders(loadSigner(full.pem), full.keyId, method, path, NOW_MS) };
 }
@@ -351,7 +351,7 @@ describe('verification, which may need a moment', () => {
 
   it('tries again when the new keys are not listed at first, and then goes on', async () => {
     const { api, full, deps, sleeps } = setup();
-    const result = await bootstrapKeys(tamper(api, deps, 4, 4, without('fluffyfiesta trading')), full);
+    const result = await bootstrapKeys(tamper(api, deps, 4, 4, without('improvedbroccoli trading')), full);
     expect(result.trading!.scopes).toEqual(['write::trade', 'write::transfer']);
     expect(sleeps).toEqual([1000]);
   });
@@ -369,7 +369,7 @@ describe('verification, which may need a moment', () => {
 
   it('gives up after three attempts, and cleans up', async () => {
     const { api, full, deps, sleeps, store } = setup();
-    const phrase = await phraseOf(bootstrapKeys(tamper(api, deps, 4, 6, without('fluffyfiesta read')), full));
+    const phrase = await phraseOf(bootstrapKeys(tamper(api, deps, 4, 6, without('improvedbroccoli read')), full));
     expect(phrase).toBe('Kalshi did not show the new keys with the access that was asked for');
     expect(sleeps).toEqual([1000, 1000]);
     expect(api.keyIds).toHaveLength(1);
@@ -378,7 +378,7 @@ describe('verification, which may need a moment', () => {
 
   it('refuses a read key that Kalshi lists with a write scope', async () => {
     const { api, full, deps, files } = setup();
-    const widened = tamper(api, deps, 4, 6, (b) => b.api_keys.forEach((k) => k.name === 'fluffyfiesta read' && k.scopes.push('write::trade')));
+    const widened = tamper(api, deps, 4, 6, (b) => b.api_keys.forEach((k) => k.name === 'improvedbroccoli read' && k.scopes.push('write::trade')));
     expect(await phraseOf(bootstrapKeys(widened, full))).toBe('Kalshi did not show the new keys with the access that was asked for');
     expect(files.files.size).toBe(0);
     expect(api.keyIds).toHaveLength(1);
@@ -386,13 +386,13 @@ describe('verification, which may need a moment', () => {
 
   it('refuses a trading key that Kalshi lists with the broad write scope', async () => {
     const { api, full, deps } = setup();
-    const widened = tamper(api, deps, 4, 6, (b) => b.api_keys.forEach((k) => k.name === 'fluffyfiesta trading' && k.scopes.push('write')));
+    const widened = tamper(api, deps, 4, 6, (b) => b.api_keys.forEach((k) => k.name === 'improvedbroccoli trading' && k.scopes.push('write')));
     expect(await phraseOf(bootstrapKeys(widened, full))).toBe('Kalshi did not show the new keys with the access that was asked for');
   });
 
   it('refuses a trading key that Kalshi lists with a third scope beyond trade and transfer (the money key is exactly those two)', async () => {
     const { api, full, deps, files } = setup();
-    const widened = tamper(api, deps, 4, 6, (b) => b.api_keys.forEach((k) => k.name === 'fluffyfiesta trading' && k.scopes.push('write::fcm_risk')));
+    const widened = tamper(api, deps, 4, 6, (b) => b.api_keys.forEach((k) => k.name === 'improvedbroccoli trading' && k.scopes.push('write::fcm_risk')));
     expect(await phraseOf(bootstrapKeys(widened, full))).toBe('Kalshi did not show the new keys with the access that was asked for');
     expect(files.files.size).toBe(0);
     expect(api.keyIds).toHaveLength(1);
@@ -402,7 +402,7 @@ describe('verification, which may need a moment', () => {
     const { api, full, deps, files } = setup();
     const narrowed = tamper(api, deps, 4, 6, (b) =>
       b.api_keys.forEach((k) => {
-        if (k.name === 'fluffyfiesta trading') k.scopes = k.scopes.filter((s) => s !== 'write::transfer');
+        if (k.name === 'improvedbroccoli trading') k.scopes = k.scopes.filter((s) => s !== 'write::transfer');
       }),
     );
     expect(await phraseOf(bootstrapKeys(narrowed, full))).toBe('Kalshi did not show the new keys with the access that was asked for');
@@ -414,7 +414,7 @@ describe('verification, which may need a moment', () => {
     const { api, full, deps } = setup();
     const narrowed = tamper(api, deps, 4, 6, (b) =>
       b.api_keys.forEach((k) => {
-        if (k.name === 'fluffyfiesta trading') k.scopes = ['write::transfer'];
+        if (k.name === 'improvedbroccoli trading') k.scopes = ['write::transfer'];
       }),
     );
     expect(await phraseOf(bootstrapKeys(narrowed, full))).toBe('Kalshi did not show the new keys with the access that was asked for');
@@ -453,7 +453,7 @@ describe('a read key alone (tradingKey: false)', () => {
       const res = await api.fetch(url, init);
       if (calls < 3 || calls > 5) return res; // the three verification attempts only
       const body = JSON.parse(await res.text()) as { api_keys: { name: string; scopes: string[] }[] };
-      body.api_keys.forEach((k) => k.name === 'fluffyfiesta read' && k.scopes.push('write::trade'));
+      body.api_keys.forEach((k) => k.name === 'improvedbroccoli read' && k.scopes.push('write::trade'));
       return { status: 200, ok: true, text: async () => JSON.stringify(body) };
     }) as typeof api.fetch } };
     expect(await phraseOf(bootstrapKeys(widened, readOnly(full)))).toBe('Kalshi did not show the new keys with the access that was asked for');
@@ -586,9 +586,9 @@ describe('what a replace reports and finds', () => {
     expect(api.keyIds).toHaveLength(5); // nothing was deleted, nothing was rolled back
   });
 
-  it('finds fluffyfiesta-named keys on Kalshi it has no record of (an interrupted setup, a lost answer) and offers them', async () => {
+  it('finds improvedbroccoli-named keys on Kalshi it has no record of (an interrupted setup, a lost answer) and offers them', async () => {
     const { api, full, deps, store } = await twice();
-    await store.remove(); // fluffyfiesta has forgotten its keys (a new computer, the files removed)
+    await store.remove(); // improvedbroccoli has forgotten its keys (a new computer, the files removed)
     let offered = 0;
     const result = await bootstrapKeys({ ...deps, confirmDeleteOld: async (n) => ((offered = n), true) }, full); // no previousKeyIds at all
     expect(offered).toBe(2);
@@ -596,9 +596,9 @@ describe('what a replace reports and finds', () => {
     expect(api.keyIds).toHaveLength(3);
   });
 
-  it('never offers the new keys or the full-access key itself, even if the latter is named like a fluffyfiesta key', async () => {
+  it('never offers the new keys or the full-access key itself, even if the latter is named like a improvedbroccoli key', async () => {
     const { api, full, deps } = setup();
-    api.addKey({ keyId: full.keyId, publicKeyPem: (await import('node:crypto')).createPublicKey(full.pem).export({ type: 'spki', format: 'pem' }).toString(), scopes: ['read', 'write'], name: 'fluffyfiesta read' });
+    api.addKey({ keyId: full.keyId, publicKeyPem: (await import('node:crypto')).createPublicKey(full.pem).export({ type: 'spki', format: 'pem' }).toString(), scopes: ['read', 'write'], name: 'improvedbroccoli read' });
     let offered = 0;
     await bootstrapKeys({ ...deps, confirmDeleteOld: async (n) => ((offered = n), true) }, full);
     expect(offered).toBe(0);
@@ -614,7 +614,7 @@ describe('a rotation to the money key (Kenning\'s decision 42): running the setu
     const oldKey = generateKeyPairSync('ed25519');
     const oldPem = oldKey.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
     const oldId = 'old-trade-only-key-0001';
-    s.api.addKey({ keyId: oldId, publicKeyPem: oldKey.publicKey.export({ type: 'spki', format: 'pem' }).toString(), scopes: tradeOnly, name: 'fluffyfiesta trading' });
+    s.api.addKey({ keyId: oldId, publicKeyPem: oldKey.publicKey.export({ type: 'spki', format: 'pem' }).toString(), scopes: tradeOnly, name: 'improvedbroccoli trading' });
     await s.store.saveKeys({
       trading: { key: { keyId: oldId, pem: oldPem }, meta: { scopes: tradeOnly, keyType: 'ed25519', createdAt: NOW - 1000, fingerprint: oldId.slice(-4) } },
     });
@@ -651,7 +651,7 @@ describe('a rotation to the money key (Kenning\'s decision 42): running the setu
       if (calls < 4 || calls > 6) return res;
       const body = JSON.parse(await res.text()) as { api_keys: { name: string; scopes: string[] }[] };
       body.api_keys.forEach((k) => {
-        if (k.name === 'fluffyfiesta trading') k.scopes = k.scopes.filter((x) => x !== 'write::transfer');
+        if (k.name === 'improvedbroccoli trading') k.scopes = k.scopes.filter((x) => x !== 'write::transfer');
       });
       return { status: 200, ok: true, text: async () => JSON.stringify(body) };
     }) as typeof a.api.fetch } };
@@ -707,10 +707,10 @@ describe("another app's keys", () => {
 });
 
 describe('the stray sweep touches exact names only', () => {
-  it('never offers or deletes a key whose name merely starts like a fluffyfiesta key, nor the older app\'s two keys', async () => {
+  it('never offers or deletes a key whose name merely starts like a improvedbroccoli key, nor the older app\'s two keys', async () => {
     const { api, full, deps } = setup();
     const { generateKeyPairSync } = await import('node:crypto');
-    const ids = ['fluffyfiesta trading, subaccount 1', 'fluffyfiesta read 2', 'Fluffyfiesta read', 'fluffyfiesta', 'fluffyfiesta trading ', ...['read', 'trading'].map((k) => `${['Ken', 'ning'].join('')} ${k}`)].map((name, i) => {
+    const ids = ['improvedbroccoli trading, subaccount 1', 'improvedbroccoli read 2', 'Improvedbroccoli read', 'improvedbroccoli', 'improvedbroccoli trading ', ...['read', 'trading'].map((k) => `${['Ken', 'ning'].join('')} ${k}`)].map((name, i) => {
       const keyId = `near-name-key-000${i}`;
       api.addKey({ keyId, publicKeyPem: generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }).toString(), scopes: ['write::trade'], name });
       return keyId;
@@ -750,7 +750,7 @@ describe('a generate whose answer was lost', () => {
       return res;
     }) as typeof api.fetch } };
     // The clean-up could not reach Kalshi either, so the owner is told keys may be left.
-    expect(await phraseOf(bootstrapKeys(lossy, full))).toBe('could not reach Kalshi; unused fluffyfiesta keys may remain on Kalshi: check its API keys page');
+    expect(await phraseOf(bootstrapKeys(lossy, full))).toBe('could not reach Kalshi; unused improvedbroccoli keys may remain on Kalshi: check its API keys page');
     expect(api.keyIds).toHaveLength(3); // the read key and the trading key stay on Kalshi
     let offered = 0;
     await bootstrapKeys({ ...deps, confirmDeleteOld: async (n) => ((offered = n), true) }, full);
@@ -764,8 +764,8 @@ describe('the keys asked for', () => {
     const { api, full, deps } = setup();
     const result = await bootstrapKeys(deps, full);
     expect(api.calls.filter((c) => c.path.endsWith('/api_keys/generate')).map((c) => c.body)).toEqual([
-      { name: 'fluffyfiesta read', key_type: 'ed25519', scopes: ['read'] },
-      { name: 'fluffyfiesta trading', key_type: 'ed25519', scopes: ['write::trade', 'write::transfer'] },
+      { name: 'improvedbroccoli read', key_type: 'ed25519', scopes: ['read'] },
+      { name: 'improvedbroccoli trading', key_type: 'ed25519', scopes: ['write::trade', 'write::transfer'] },
     ]);
     expect(result.trading!.subaccount).toBeUndefined();
   });

@@ -5,7 +5,7 @@
  * It never returns or logs Kalshi's own error text: a failure is a `KeyApiError` carrying a fixed phrase, the status and,
  * for a 403, Kalshi's short machine code (`insufficient_scope`) if it looks like one.
  */
-import { addressVerdict, authHeaders, REST_SCHEMES, type KalshiEnvironment, type Signer } from '@fluffyfiesta/kalshi-sign';
+import { addressVerdict, authHeaders, REST_SCHEMES, type KalshiEnvironment, type Signer } from '@improvedbroccoli/kalshi-sign';
 
 /** The part of `fetch` this uses. */
 export type FetchLike = (
@@ -82,7 +82,7 @@ export interface SignedCall {
  * Makes the call. Resolves to the parsed JSON body (undefined for an empty one); throws `KeyApiError` on any failure.
  *
  * Before anything is signed, the address must be one the keys' environment may use: `https:` on its own Kalshi domain, or `http:` on
- * this PC for a test's fake, with no user name, password, query or fragment (`addressVerdict` in `@fluffyfiesta/kalshi-sign`, the rule
+ * this PC for a test's fake, with no user name, password, query or fragment (`addressVerdict` in `@improvedbroccoli/kalshi-sign`, the rule
  * the core's client and live feed use too); the environment must be `production` (checked here, not only by the type); and
  * the route must start with `/` and hold no `?` or `#`. Otherwise it fails with a fixed phrase that names no address, and nothing is signed or sent.
  */
@@ -124,7 +124,7 @@ export async function signedCall(http: KalshiHttp, call: SignedCall): Promise<un
   } catch {
     throw new KeyApiError(0, 'could not reach Kalshi');
   }
-  if (res.status >= 300 && res.status < 400) throw new KeyApiError(res.status, 'Kalshi answered with a redirect, which fluffyfiesta does not follow');
+  if (res.status >= 300 && res.status < 400) throw new KeyApiError(res.status, 'Kalshi answered with a redirect, which improvedbroccoli does not follow');
   let text = '';
   try {
     text = await res.text();

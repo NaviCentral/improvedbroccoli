@@ -3,9 +3,9 @@
  * the synthetic and real folders would put the simulated keys under the real keys' name, or the other way round.
  */
 import path from 'node:path';
-import type { FetchLike, KalshiHttp } from '@fluffyfiesta/kalshi-keys';
-import { KALSHI_BASE_URLS } from '@fluffyfiesta/kalshi-sign';
-import type { Environment } from '@fluffyfiesta/protocol';
+import type { FetchLike, KalshiHttp } from '@improvedbroccoli/kalshi-keys';
+import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
+import type { Environment } from '@improvedbroccoli/protocol';
 import type { KeyConfirm } from './key-service';
 
 /**
@@ -29,13 +29,13 @@ export function confirmationText(what: KeyConfirm): { message: string; detail: s
   const env = what.environment.toUpperCase();
   if (what.kind === 'remove') {
     return {
-      message: `Remove fluffyfiesta's ${env} keys from this computer?`,
+      message: `Remove improvedbroccoli's ${env} keys from this computer?`,
       detail: "This deletes the saved keys here. It does not delete them on Kalshi: do that on Kalshi's API keys page too.",
       buttons: ['Cancel', 'Remove'],
     };
   }
   return {
-    message: `Delete the ${what.count} old fluffyfiesta ${env} key${what.count === 1 ? '' : 's'} on Kalshi?`,
+    message: `Delete the ${what.count} old improvedbroccoli ${env} key${what.count === 1 ? '' : 's'} on Kalshi?`,
     detail: 'The new keys are already saved and checked. The old ones will stop working and cannot be restored.',
     buttons: ['Cancel', 'Delete old keys'],
   };
@@ -182,7 +182,7 @@ export function guardedFetch(fetchImpl: GuardableFetch): FetchLike {
           (response) => {
             if (!response || !settle()) return;
             if (response.redirected === true || (typeof response.url === 'string' && response.url !== '' && !sameAddress(url, response.url))) {
-              reject(new Error('Kalshi answered with a redirect, which fluffyfiesta does not follow'));
+              reject(new Error('Kalshi answered with a redirect, which improvedbroccoli does not follow'));
               return;
             }
             resolve(response);
@@ -196,7 +196,7 @@ export function guardedFetch(fetchImpl: GuardableFetch): FetchLike {
 }
 
 /** The switch for trying a quit during a key setup by hand: the simulated Kalshi's answer to each POST is delayed by this many milliseconds. */
-export const SYNTHETIC_KEYS_DELAY_VARIABLE = 'FLUFFYFIESTA_SYNTHETIC_KEYS_DELAY_MS';
+export const SYNTHETIC_KEYS_DELAY_VARIABLE = 'IMPROVEDBROCCOLI_SYNTHETIC_KEYS_DELAY_MS';
 
 /** The longest delay honoured (ten minutes). */
 export const MAX_SYNTHETIC_KEYS_DELAY_MS = 600_000;

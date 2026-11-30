@@ -31,8 +31,8 @@
  *    PEM holding the public half of one key and the private half of another is refused here rather than failing at Kalshi.
  */
 import { constants, createPublicKey, createVerify, verify, type KeyObject } from 'node:crypto';
-import { isPlausibleKeyId } from '@fluffyfiesta/kalshi-keys';
-import { loadSigner, type Signer } from '@fluffyfiesta/kalshi-sign';
+import { isPlausibleKeyId } from '@improvedbroccoli/kalshi-keys';
+import { loadSigner, type Signer } from '@improvedbroccoli/kalshi-sign';
 
 export interface ReadKey {
   readonly signer: Signer;
@@ -54,7 +54,7 @@ export const READ_KEY_PROBLEM_TEXT: Readonly<Record<'malformed' | 'unusable', st
 };
 
 /** What the probe signs. Any fixed text will do; it is not a request and holds nothing secret. */
-const PROBE_TEXT = 'fluffyfiesta read key probe';
+const PROBE_TEXT = 'improvedbroccoli read key probe';
 
 /** The two strings of a `{ keyId, pem }` object, or null if it is not exactly that. Reads data properties only (may throw on an exotic object; the caller catches). */
 function readFields(value: unknown): { keyId: string; pem: string } | null {

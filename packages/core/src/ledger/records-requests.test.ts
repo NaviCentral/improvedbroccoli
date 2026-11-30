@@ -1,4 +1,4 @@
-import type { CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToUi } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { RecordsBackfill } from './backfill';
 import { answerRecordsRequest, createRecordsReads, isRecordsRequest, type RecordsLedger, type RecordsReads, type RecordsRequest } from './records-requests';

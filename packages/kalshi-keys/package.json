@@ -1,12 +1,12 @@
 {
-  "name": "@fluffyfiesta/kalshi-keys",
+  "name": "@improvedbroccoli/kalshi-keys",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "dependencies": {
-    "@fluffyfiesta/kalshi-sign": "workspace:*"
+    "@improvedbroccoli/kalshi-sign": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "24.10.1"

@@ -1,4 +1,4 @@
-import type { LiveBook } from '@fluffyfiesta/protocol';
+import type { LiveBook } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { LiveMarketInfo } from '../live/hub';
 import { readEventView, readPastResults, type EventViewReads, type PastResults } from '../pricing/reads';

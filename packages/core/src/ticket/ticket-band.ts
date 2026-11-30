@@ -12,7 +12,7 @@
  * the market's grid (the preview's own `off-grid`, so the press and the preview refuse the same takes), a grid that isn't a list or can't be read,
  * or a base off the grid (`off-grid`).
  */
-import type { TicketSlippage } from '@fluffyfiesta/protocol';
+import type { TicketSlippage } from '@improvedbroccoli/protocol';
 import { slippageBase, slippageLimit } from '../gateway/price-band';
 import type { PriceRange } from '../kalshi/types';
 import { priceValidity } from '../pricing/ticks';

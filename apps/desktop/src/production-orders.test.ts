@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LatchFileIo } from './latch';
 import { createProductionOrdersStore, productionOrdersFileName } from './production-orders';
 
-const DIR = 'C:/fake/fluffyfiesta';
+const DIR = 'C:/fake/improvedbroccoli';
 const FILE = `${DIR}/production-orders.json`;
 const TMP = `${FILE}.tmp`;
 const ON = '{"version":1,"on":true}';

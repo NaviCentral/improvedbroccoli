@@ -28,27 +28,27 @@
 }
 
 .up {
-  fill: var(--fluffyfiesta-up-bg);
-  stroke: var(--fluffyfiesta-up);
+  fill: var(--improvedbroccoli-up-bg);
+  stroke: var(--improvedbroccoli-up);
 }
 
 .down {
-  fill: var(--fluffyfiesta-down-bg);
-  stroke: var(--fluffyfiesta-down);
+  fill: var(--improvedbroccoli-down-bg);
+  stroke: var(--improvedbroccoli-down);
 }
 
 .flat {
-  fill: var(--fluffyfiesta-border-strong);
+  fill: var(--improvedbroccoli-border-strong);
   stroke: none;
 }
 
 .zero {
-  stroke: var(--fluffyfiesta-border-strong);
+  stroke: var(--improvedbroccoli-border-strong);
   stroke-width: 1;
 }
 
 .line {
-  stroke: var(--fluffyfiesta-text-secondary);
+  stroke: var(--improvedbroccoli-text-secondary);
   stroke-width: 1;
   pointer-events: none;
 }
@@ -58,17 +58,17 @@
 }
 
 .tick {
-  stroke: var(--fluffyfiesta-text-strong);
+  stroke: var(--improvedbroccoli-text-strong);
   stroke-width: 1.5;
 }
 
 .text {
-  fill: var(--fluffyfiesta-text-secondary);
-  font-size: var(--fluffyfiesta-text-size-heading);
+  fill: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   /* A halo in the panel's background colour under the fill, so a step's edge never strikes through a text. */
-  stroke: var(--fluffyfiesta-bg);
+  stroke: var(--improvedbroccoli-bg);
   stroke-width: 3px;
   stroke-linejoin: round;
   paint-order: stroke;
@@ -76,9 +76,9 @@
 
 /* A line label whose figure is a gain or a loss (after .text, so these win). */
 .textGain {
-  fill: var(--fluffyfiesta-up-text);
+  fill: var(--improvedbroccoli-up-text);
 }
 
 .textLoss {
-  fill: var(--fluffyfiesta-down-text);
+  fill: var(--improvedbroccoli-down-text);
 }

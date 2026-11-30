@@ -3,7 +3,7 @@
  * the ledger's worker thread serves, the messages between the core and that worker, and where the file lives.
  *
  * The ledger is the owner's financial record: one SQLite file per environment, `<data>/<environment>/ledger.db`, written on a worker
- * thread of its own with every write flushed to disk. A fill is kept twice over: its fields in fluffyfiesta's units (money.ts: prices in
+ * thread of its own with every write flushed to disk. A fill is kept twice over: its fields in improvedbroccoli's units (money.ts: prices in
  * $0.0001, counts in 0.01 contracts, money in $0.000001, times in Unix milliseconds), and Kalshi's message exactly as received.
  * Nothing here is logged: no ID, ticker, price, count or message text leaves the ledger except to its file.
  */
@@ -21,7 +21,7 @@ export interface LedgerFillInput {
   source: FillSource;
   /** When the core received it (the core's clock, Unix milliseconds). */
   receivedAtMs: number;
-  /** The fill's fields in fluffyfiesta's units, as the private feed's parser reads them (a REST fill is read into the same shape). */
+  /** The fill's fields in improvedbroccoli's units, as the private feed's parser reads them (a REST fill is read into the same shape). */
   fill: PrivateFill;
   /** Kalshi's message exactly as received: the whole frame's text for the feed, the fill's JSON for a REST read. */
   raw: string;
@@ -55,7 +55,7 @@ export interface StoredFill {
  *  - `internal-transfer`: an item of `GET /portfolio/intra_exchange_instance_transfers` (`transfer_id`; KaDesk's decision 23 point 1);
  *  - `year-end`: a position held at a calendar year's end with its market's prices, and one summary per year (KaDesk's decision 22 point 7,
  *    KaDesk's decision 23 point 2);
- *  - `market-result` (the records backfill, Kenning's decision 65): fluffyfiesta's own summary of a market read during the backfill, kept for a market the
+ *  - `market-result` (the records backfill, Kenning's decision 65): improvedbroccoli's own summary of a market read during the backfill, kept for a market the
  *    owner held that settled before Kalshi's historical cutoff: key the market's ticker, no subaccount, record time the settlement time (ms),
  *    `raw` = `{ ticker, status, result, yes_payout, settled_ms, endpoint }` (`yes_payout` in $0.0001: 10000 for YES, 0 for NO, the settlement value
  *    for a scalar; `endpoint` 'live' or 'historical'; `settled_ms_from: 'close'` when the time is the close time). Never read from Kalshi by the
@@ -136,9 +136,9 @@ export interface StoredRecord {
 
 /**
  * The committed orders (step 7a; KaDesk's decision 24 points 2 and 3): an order is committed before it's sent, and each later step is a row of
- * its own. `fluffyfiesta`: committed by the gateway; `kalshi`: an order of the day that Kalshi lists and the store lacked (step 7b).
+ * its own. `improvedbroccoli`: committed by the gateway; `kalshi`: an order of the day that Kalshi lists and the store lacked (step 7b).
  */
-export type OrderSource = 'fluffyfiesta' | 'kalshi';
+export type OrderSource = 'improvedbroccoli' | 'kalshi';
 /**
  * A later step of a committed order: `accepted` (Kalshi placed it; with its order ID), `refused` (nothing was placed; with the reason's
  * code), `unknown` (it may or may not have been placed: looked up before any resend), `cancel-asked`, `canceled` (the cancel is
@@ -153,9 +153,9 @@ export const ORDER_STEP_KINDS: readonly OrderStepKind[] = ['accepted', 'refused'
  */
 export type OrderState = 'committed' | Exclude<OrderStepKind, 'amended'>;
 
-/** An order, committed before it's sent. Units are fluffyfiesta's (money.ts). */
+/** An order, committed before it's sent. Units are improvedbroccoli's (money.ts). */
 export interface OrderCommitInput {
-  /** Its `client_order_id` (a lower-case UUID, as fluffyfiesta makes them), or `kalshi:<order ID>` for one Kalshi lists without one. */
+  /** Its `client_order_id` (a lower-case UUID, as improvedbroccoli makes them), or `kalshi:<order ID>` for one Kalshi lists without one. */
   orderKey: string;
   source: OrderSource;
   /** 0 for the primary account. */
@@ -187,7 +187,7 @@ export interface OrderStepInput {
   kind: OrderStepKind;
   atMs: number;
   orderId?: string;
-  /** Kalshi's error code, or fluffyfiesta's own reason for not sending (lower case, digits, `_` and `-`). */
+  /** Kalshi's error code, or improvedbroccoli's own reason for not sending (lower case, digits, `_` and `-`). */
   code?: string;
   /**
    * An `amended` row's, and only its (KaDesk's decision 28): the largest price the order has had (as a yes price, $0.0001) and its largest count
@@ -247,7 +247,7 @@ export interface CommittedOrder {
   code?: string;
 }
 
-/** An order that has ended as `executed` or `canceled` (step 14), with whether fluffyfiesta asked for its cancel (a `cancel-asked` step). */
+/** An order that has ended as `executed` or `canceled` (step 14), with whether improvedbroccoli asked for its cancel (a `cancel-asked` step). */
 export interface EndedOrder {
   order: CommittedOrder;
   cancelAsked: boolean;

@@ -18,7 +18,7 @@ function kept(m: Market): Market {
   return rest;
 }
 
-const tmp = useTempDir('fluffyfiesta-catalog-');
+const tmp = useTempDir('improvedbroccoli-catalog-');
 let store: MarketDataStore;
 
 beforeEach(async () => {

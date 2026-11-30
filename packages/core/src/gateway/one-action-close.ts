@@ -1,5 +1,5 @@
 /**
- * The one-action Close (GUARDED: it cancels fluffyfiesta's orders, sends an order that fills at once and puts orders back; step 9e-iii, KaDesk's decision 46
+ * The one-action Close (GUARDED: it cancels improvedbroccoli's orders, sends an order that fills at once and puts orders back; step 9e-iii, KaDesk's decision 46
  * point 6; docs/positions.md, "The immediate close"; docs/order-entry.md, "As built (step 9e-iii)").
  *
  * One market's whole position, closed at once, on the owner's one press of Close (decision 15, cut 1: no extra press). It does nothing a guard of the gateway's would refuse, and
@@ -8,7 +8,7 @@
  *
  *  0. The trading account (step 12b, KaDesk's decision 57) is asked once for each Close and once for each put-back, before anything else: with none
  *     (undefined, a throw, or anything but an integer 0 to 63) the action is refused `no-subaccount`, nothing read, cancelled or sent, the
- *     offers kept. Every read below names that account, and fluffyfiesta's own orders are the store's rows of that account.
+ *     offers kept. Every read below names that account, and improvedbroccoli's own orders are the store's rows of that account.
  *  1. One Close or put-back at a time (they share one flag); no press is needed (decision 15, cut 1); the market's book is watched for the action's length.
  *  2. The reads, once Kalshi's portfolio has caught up with the fill floor (as the gateway and the never-flip guard wait): the market (after
  *     the wait, not before), Kalshi's resting orders in the market, the store's open orders and, last, the event's positions; then the fill
@@ -20,12 +20,12 @@
  *  4. What can be checked before any cancel, so a Close that can't go cancels nothing: the market is `active` (`not-active`), and the close's
  *     price can be worked out (`no-price`): the book watched, live, reliable, heard from lately, each side a price or empty and not crossed or
  *     locked, the best opposite price present and on the market's grid, and the grid readable.
- *  5. The far side (the asks for a YES position, the bids for a NO one). An order there that fluffyfiesta didn't place (no store row of fluffyfiesta's
+ *  5. The far side (the asks for a YES position, the bids for a NO one). An order there that improvedbroccoli didn't place (no store row of improvedbroccoli's
  *     matches it, by client order ID or by order ID) blocks the Close: nothing is cancelled or sent, and the owner cancels it on Kalshi's site.
- *     A fluffyfiesta order there still in flight (a store row not yet listed; an immediate close never counts: it never rests) refuses it, to be
- *     tried again in a moment. A listed order whose store row is fluffyfiesta's and ended `canceled` is Kalshi's list lagging: it counts as fluffyfiesta's,
+ *     A improvedbroccoli order there still in flight (a store row not yet listed; an immediate close never counts: it never rests) refuses it, to be
+ *     tried again in a moment. A listed order whose store row is improvedbroccoli's and ended `canceled` is Kalshi's list lagging: it counts as improvedbroccoli's,
  *     already cancelled, and is waited for, not cancelled again.
- *  6. fluffyfiesta's own far-side resting orders are cancelled through the gateway, one after another; the first cancel that is not answered
+ *  6. improvedbroccoli's own far-side resting orders are cancelled through the gateway, one after another; the first cancel that is not answered
  *     `canceled` stops the cancelling. The Close then waits, up to 10 s, for Kalshi's own list to show none of them (the gateway's never-flip
  *     counts what Kalshi lists). Each order cancelled, or gone from the list, is read back from Kalshi: only an ended order counts. A
  *     cancelled one is kept as an offer for what remained of it (its initial count less its fills), an executed one is not offered, and one
@@ -50,13 +50,13 @@
  * order). What it does here only keeps that refusal rare, and is never what makes it safe:
  *  - the Close's own reads first (the list and the store first, the position last, the fill floor checked again), the offers' age checked again
  *    after them and again right before each order is placed;
- *  - Kalshi's list lagging a confirmed cancel (a listed far-side order whose fluffyfiesta row ended `canceled`) is `unreadable`, the offers kept,
+ *  - Kalshi's list lagging a confirmed cancel (a listed far-side order whose improvedbroccoli row ended `canceled`) is `unreadable`, the offers kept,
  *    rather than counting an order that is gone and dropping an offer for good;
  *  - the position is read again (caught up) right before each placement: an offer is placed only if the position is on its side and the far
- *    side's orders (Kalshi's listed, fluffyfiesta's in flight, the ones placed so far in this put-back) with this one stay within its size, as the
- *    gateway's never-flip counts them (the store's open rows of fluffyfiesta's that Kalshi doesn't list, an immediate close too, at its full count).
+ *    side's orders (Kalshi's listed, improvedbroccoli's in flight, the ones placed so far in this put-back) with this one stay within its size, as the
+ *    gateway's never-flip counts them (the store's open rows of improvedbroccoli's that Kalshi doesn't list, an immediate close too, at its full count).
  *    An offer is rounded down to whole contracts (the gateway refuses a fraction `malformed` for ever) and dropped when that gives 0. One that
- *    doesn't fit even against Kalshi's listed orders and the ones placed here is dropped; one that fits them but not once fluffyfiesta's orders in
+ *    doesn't fit even against Kalshi's listed orders and the ones placed here is dropped; one that fits them but not once improvedbroccoli's orders in
  *    flight are added is kept, and the put-back stops (try again in a moment: an order in flight may end). A position that can't be read
  *    again stops the put-back with the rest kept.
  * An offer whose answer was `refused` (except `not-a-close`: the gateway's fresh read says it no longer closes the position, so it is
@@ -121,9 +121,9 @@ export type OneActionCloseResult =
   | { kind: 'refused'; reason: 'busy' | 'stopped' | 'unreadable' | 'in-flight' | 'cancels-not-confirmed' | 'no-price' | 'not-active' | 'no-subaccount' }
   /** Nothing to close: the market is flat, or only a fraction of a contract is held (`fractionLeft`: left to Kalshi's site, and said). */
   | { kind: 'flat'; fractionLeft: boolean }
-  /** An order fluffyfiesta didn't place rests on the far side: the owner cancels it on Kalshi's site. Nothing was cancelled or sent. */
+  /** An order improvedbroccoli didn't place rests on the far side: the owner cancels it on Kalshi's site. Nothing was cancelled or sent. */
   | { kind: 'blocked' }
-  /** The gateway refused the close, or it was not placed: fluffyfiesta's cancelled closing orders are kept to put back (`putBack` of them). */
+  /** The gateway refused the close, or it was not placed: improvedbroccoli's cancelled closing orders are kept to put back (`putBack` of them). */
   | { kind: 'not-placed'; result: PlaceResult; putBack: number }
   /** The close was placed. `filled` and `left` in 0.01-contract units, undefined when they couldn't be read; `putBack` > 0 only if it filled nothing. */
   | { kind: 'placed'; orderKey: string; filled: number | undefined; left: number | undefined; fractionLeft: boolean; putBack: number };
@@ -144,7 +144,7 @@ export interface OneActionClose {
   stop(): void;
 }
 
-/** A closing order of fluffyfiesta's that a Close cancelled: kept to put back. */
+/** A closing order of improvedbroccoli's that a Close cancelled: kept to put back. */
 interface Offer {
   bookSide: BookSide;
   /** $0.0001, YES terms. */
@@ -157,7 +157,7 @@ interface Offer {
   account: number;
 }
 
-/** A listed order that is fluffyfiesta's own, with the store's key for it. */
+/** A listed order that is improvedbroccoli's own, with the store's key for it. */
 interface Own {
   key: string;
   orderId: string;
@@ -182,8 +182,8 @@ const isAccount = (n: unknown): n is number => typeof n === 'number' && Number.i
 /** A count of contracts as plain text: 1.5 for 150. */
 const contracts = (n: number): string => String(Math.round(n) / 100);
 
-const LINE_BLOCKED = "close: an order fluffyfiesta didn't place closes this position too; cancel it on Kalshi's site, then close again";
-const LINE_IN_FLIGHT = 'close: a closing order of fluffyfiesta is still being placed; try again in a moment';
+const LINE_BLOCKED = "close: an order improvedbroccoli didn't place closes this position too; cancel it on Kalshi's site, then close again";
+const LINE_IN_FLIGHT = 'close: a closing order of improvedbroccoli is still being placed; try again in a moment';
 const LINE_UNREADABLE = 'close: the market, its position or its orders could not be read; nothing was done';
 const LINE_NOT_ACTIVE = 'close: the market is not open for trading; nothing was done';
 const LINE_NO_PRICE = 'close: no price to close at; nothing was sent';
@@ -191,11 +191,11 @@ const LINE_NO_ACCOUNT = 'close: there is no trading account; nothing was done';
 const LINE_STOPPED = 'close: stopped; nothing more was sent';
 const LINE_CHANGED = 'close: the close filled nothing, but the position changed; the cancelled closing orders were dropped';
 const LINE_UNCONFIRMED = 'close: the close filled nothing, but the position could not be read again; the cancelled closing orders were dropped';
-const LINE_BACK_IN_FLIGHT = 'close: a closing order of fluffyfiesta is still being placed; the cancelled closing orders are kept; try again in a moment';
+const LINE_BACK_IN_FLIGHT = 'close: a closing order of improvedbroccoli is still being placed; the cancelled closing orders are kept; try again in a moment';
 const LINE_BACK_UNREADABLE ='close: the position or the orders could not be read; the cancelled closing orders are kept';
 const lineUnknown = (n: number): string =>
   `close: the close's outcome is not known; check the position before putting ${n} cancelled closing orders back`;
-const lineCancelled = (n: number): string => `close: ${n} of fluffyfiesta's closing orders cancelled or ended`;
+const lineCancelled = (n: number): string => `close: ${n} of improvedbroccoli's closing orders cancelled or ended`;
 const lineNotConfirmed = (n: number): string => `close: the cancels were not confirmed in time; nothing was sent; ${n} cancelled orders can be put back`;
 const lineNoReadBack = (n: number): string => `close: ${n} cancelled closing orders could not be read back and are not kept`;
 const lineFraction = (n: number): string => `close: ${contracts(n)} of a contract is left; close it on Kalshi's site`;
@@ -459,14 +459,14 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
     return { kind: 'ok', market, eventTicker: market.eventTicker, position, listed, open };
   };
 
-  /** Whether an order of fluffyfiesta's (by the store's row) is the listed one: by client order ID (either case) or by order ID. */
+  /** Whether an order of improvedbroccoli's (by the store's row) is the listed one: by client order ID (either case) or by order ID. */
   const sameOrder = (row: CommittedOrder, listed: { orderId: string; clientKey: string }): boolean =>
     row.orderKey.toLowerCase() === listed.clientKey || (row.orderId !== undefined && row.orderId === listed.orderId);
 
   const isRow = (c: unknown): c is CommittedOrder => typeof c === 'object' && c !== null && typeof (c as CommittedOrder).orderKey === 'string';
 
   /**
-   * A listed order's store row when it is fluffyfiesta's, the trading account's, in this market, ended `canceled` and the listed order itself: Kalshi's
+   * A listed order's store row when it is improvedbroccoli's, the trading account's, in this market, ended `canceled` and the listed order itself: Kalshi's
    * list lagging after a confirmed cancel. Looked up by the client order ID as listed, then in lower case. Undefined when there is none (or the
    * store can't be read: the order is then a stranger's).
    */
@@ -475,7 +475,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
     for (const id of new Set([k.clientOrderId, entry.clientKey])) {
       const found = await attempt(() => o.ledger.getOrder(id));
       if (found !== FAILED && isRow(found)) {
-        return found.source === 'fluffyfiesta' && found.subaccount === account && found.ticker === ticker && found.state === 'canceled' && sameOrder(found, entry) ? found : undefined;
+        return found.source === 'improvedbroccoli' && found.subaccount === account && found.ticker === ticker && found.state === 'canceled' && sameOrder(found, entry) ? found : undefined;
       }
     }
     return undefined;
@@ -611,13 +611,13 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
     /** The signed position the close is sized from (the answer compares the position read after it with this). */
     let basis = position;
     if (sized.count === 0) {
-      // Less than one whole contract: the gateway takes whole contracts only, so there is nothing fluffyfiesta can close.
+      // Less than one whole contract: the gateway takes whole contracts only, so there is nothing improvedbroccoli can close.
       say(lineFraction(sized.fraction));
       return { kind: 'flat', fractionLeft: true };
     }
 
-    // 5. The far side. fluffyfiesta's own orders there are the store's open rows of fluffyfiesta's, on the trading account.
-    const mine = open.filter((c) => isRow(c) && c.source === 'fluffyfiesta' && c.subaccount === account);
+    // 5. The far side. improvedbroccoli's own orders there are the store's open rows of improvedbroccoli's, on the trading account.
+    const mine = open.filter((c) => isRow(c) && c.source === 'improvedbroccoli' && c.subaccount === account);
     const farListed = listed.filter((k) => k.bookSide === far);
     const own: Own[] = [];
     let outside = false;
@@ -626,7 +626,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
       let row: CommittedOrder | undefined = mine.find((c) => sameOrder(c, entry));
       let lagging = false;
       if (row === undefined) {
-        // Not open in the store: a row of fluffyfiesta's that ended `canceled` is Kalshi's list lagging after a confirmed cancel, not a stranger's order.
+        // Not open in the store: a row of improvedbroccoli's that ended `canceled` is Kalshi's list lagging after a confirmed cancel, not a stranger's order.
         row = await findCanceledRow(ticker, k, account);
         lagging = row !== undefined;
       }
@@ -663,7 +663,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
       return { kind: 'refused', reason: 'no-price' };
     }
 
-    // 6. fluffyfiesta's own far-side resting orders are cancelled through the gateway; the first that isn't answered `canceled` stops the cancelling.
+    // 6. improvedbroccoli's own far-side resting orders are cancelled through the gateway; the first that isn't answered `canceled` stops the cancelling.
     for (const order of own) {
       if (order.lagging) continue;
       if (stopped) {
@@ -809,7 +809,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
    * The kept orders placed again. The gateway refuses each one that isn't a close by its own fresh read (`closingOnly`), so this never opens or
    * flips a position; what is done here only keeps that refusal rare: the Close's own reads first (the list and the store before the
    * position), then the offers' age again, and, right before each order, the position again: an offer is placed only if the position is still
-   * on its side and, with the far side's orders as the gateway's never-flip counts them (Kalshi's listed ones, fluffyfiesta's in flight with the
+   * on its side and, with the far side's orders as the gateway's never-flip counts them (Kalshi's listed ones, improvedbroccoli's in flight with the
    * immediate closes among them at their full count, the ones placed so far here), it stays within the position's size. `stale` is how many
    * offers were dropped for their age just before.
    */
@@ -823,7 +823,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
     }
     const { eventTicker, position, listed, open } = world;
     const far = farSide(position);
-    // The far side's orders now: Kalshi's listed ones, and fluffyfiesta's in flight (the store's open rows of fluffyfiesta's that Kalshi doesn't list yet; an
+    // The far side's orders now: Kalshi's listed ones, and improvedbroccoli's in flight (the store's open rows of improvedbroccoli's that Kalshi doesn't list yet; an
     // immediate close counts as any order). An offer that fits against the listed ones alone but not with the ones in flight is not dropped: the
     // put-back stops with the offers kept, because an order in flight (the Close's own immediate close that filled nothing, say) may end.
     let listedTotal = 0;
@@ -834,7 +834,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
         say(LINE_BACK_UNREADABLE);
         return { kind: 'refused', reason: 'unreadable' };
       }
-      if (c.source !== 'fluffyfiesta' || c.ticker !== ticker || c.subaccount !== account || c.bookSide !== far) continue;
+      if (c.source !== 'improvedbroccoli' || c.ticker !== ticker || c.subaccount !== account || c.bookSide !== far) continue;
       if (listed.some((k) => sameOrder(c, { orderId: k.orderId, clientKey: k.clientOrderId.toLowerCase() }))) continue;
       const n = isCount(c.largestCount) && isCount(c.count) ? Math.max(c.count, c.largestCount) : undefined;
       if (n === undefined) {
@@ -850,7 +850,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
     for (const k of listed) {
       if (k.bookSide !== far) continue;
       const entry = { orderId: k.orderId, clientKey: k.clientOrderId.toLowerCase() };
-      if (open.some((c) => c.source === 'fluffyfiesta' && c.subaccount === account && sameOrder(c, entry))) continue;
+      if (open.some((c) => c.source === 'improvedbroccoli' && c.subaccount === account && sameOrder(c, entry))) continue;
       if ((await findCanceledRow(ticker, k, account)) !== undefined) {
         say(LINE_BACK_UNREADABLE);
         return { kind: 'refused', reason: 'unreadable' };
@@ -906,7 +906,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
           continue;
         }
         if (listedTotal + placedTotal + inFlightTotal + whole > Math.abs(again)) {
-          // It fits Kalshi's listed orders, not once fluffyfiesta's orders in flight are added: they may end, so it is kept and the put-back stops.
+          // It fits Kalshi's listed orders, not once improvedbroccoli's orders in flight are added: they may end, so it is kept and the put-back stops.
           remaining.push(...taken.slice(i));
           say(LINE_BACK_IN_FLIGHT);
           break;

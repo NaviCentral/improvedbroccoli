@@ -36,7 +36,7 @@
  * window's blur, a disarm, a new market or view, does nothing. Every height is read in whole CSS pixels, as Chromium gives a click and the
  * library's crosshair, so a drag's release reads the price a click at that height would.
  */
-import type { Bar, ChartInterval, OwnerFill } from '@fluffyfiesta/protocol';
+import type { Bar, ChartInterval, OwnerFill } from '@improvedbroccoli/protocol';
 import {
   CandlestickSeries,
   ColorType,

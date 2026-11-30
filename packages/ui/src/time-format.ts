@@ -6,7 +6,7 @@
  * - A daily bar is labelled by the Eastern trading date it covers, whatever zone is chosen, because its
  *   boundaries are Eastern midnights.
  */
-import type { AttestationLevel } from '@fluffyfiesta/protocol';
+import type { AttestationLevel } from '@improvedbroccoli/protocol';
 
 export type TimeZoneSetting = 'local' | 'utc' | 'eastern';
 

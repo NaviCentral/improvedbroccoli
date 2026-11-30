@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountView, CoreToUi, FeedState, LiveQuote, MarketInfo, TicketIntent, TicketState, UiToCore } from '@fluffyfiesta/protocol';
+import type { AccountView, CoreToUi, FeedState, LiveQuote, MarketInfo, TicketIntent, TicketState, UiToCore } from '@improvedbroccoli/protocol';
 import type { FakeMarketState } from './fake-checks';
 import { FAKE_ACCOUNT_POLL_MS, FAKE_DAY, FAKE_FUNDING_KEPT, FAKE_FUNDING_OFF, FAKE_REFRESH_MS, FAKE_TICKET_POLL_MS, FakeTrading } from './fake-trading';
 
@@ -356,14 +356,14 @@ describe('cancel, fill and end', () => {
     return s;
   }
 
-  it('a cancel answers canceled, removes the order and lists it as ended canceled-by-fluffyfiesta', () => {
+  it('a cancel answers canceled, removes the order and lists it as ended canceled-by-improvedbroccoli', () => {
     const s = withOrder();
     s.advance(500);
     s.send({ type: 'ticket-cancel', id: 11, orderKey: KEY1 });
     expect(s.sent[0]).toEqual({ type: 'ticket-cancel-result', id: 11, result: { kind: 'canceled' } });
     expect(s.lastTicket(7).orders).toEqual([]);
     expect(s.lastAccount(3).orders).toEqual([]);
-    expect(s.lastAccount(3).ended).toEqual([{ ticker: T, side: 'yes', action: 'buy', price: 4000, count: 100, how: 'canceled-by-fluffyfiesta', endedAtMs: 1_000_500 }]);
+    expect(s.lastAccount(3).ended).toEqual([{ ticker: T, side: 'yes', action: 'buy', price: 4000, count: 100, how: 'canceled-by-improvedbroccoli', endedAtMs: 1_000_500 }]);
   });
 
   it('a cancel of an unknown key is not-sent with the gateway reason word and pushes nothing', () => {
@@ -472,7 +472,7 @@ describe('cancel, fill and end', () => {
     expect(s.lastAccount(3).positions).toEqual([]);
   });
 
-  it("a fill keeps the order's cost in the day's cost; a fluffyfiesta cancel and endOutside give back the unfilled cost", () => {
+  it("a fill keeps the order's cost in the day's cost; a improvedbroccoli cancel and endOutside give back the unfilled cost", () => {
     const s = setup();
     for (let id = 1; id <= 3; id += 1) s.send({ type: 'ticket-place', id, intent: buy });
     expect(s.trading.spent).toBe(1_200_000);

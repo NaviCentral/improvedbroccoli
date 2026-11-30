@@ -13,13 +13,13 @@
  *
  * The environment is required and exact, so a run is never production by accident. A real run gives the client only the environment
  * and the limiter: the client then takes Kalshi's documented address for that environment (`KALSHI_BASE_URLS`, refusing any other by
- * the address rule in `@fluffyfiesta/kalshi-sign`) and the global `fetch`. A simulated run gives it the simulated Kalshi's own `fetch` and
+ * the address rule in `@improvedbroccoli/kalshi-sign`) and the global `fetch`. A simulated run gives it the simulated Kalshi's own `fetch` and
  * `SYNTHETIC_BASE_URL` (a port `fetch` refuses, so a slip reaches nothing). A simulated run without the simulated Kalshi throws: it
  * never falls back to a real address or to the global `fetch`.
  *
  * Logs are fixed phrases: never an address, a ticker or a key.
  */
-import { KALSHI_BASE_URLS, type KalshiEnvironment } from '@fluffyfiesta/kalshi-sign';
+import { KALSHI_BASE_URLS, type KalshiEnvironment } from '@improvedbroccoli/kalshi-sign';
 import { measuring, type ClockOffset } from './kalshi/clock-offset';
 import { KalshiPublicClient } from './kalshi/client';
 import { PERPS_BASIC_TOKENS_PER_SECOND } from './kalshi/margin-client';
@@ -69,7 +69,7 @@ export function createKalshiRest(o: {
    * counts these and never logs them.
    */
   onWarning?: Warn;
-  /** Told the `Date` header of every answer of a real run (step 9c-i): fluffyfiesta's offset from Kalshi's clock is measured from them. */
+  /** Told the `Date` header of every answer of a real run (step 9c-i): improvedbroccoli's offset from Kalshi's clock is measured from them. */
   clock?: ClockOffset;
   /**
    * Told each exchange of a real run that its REST client makes on an order-path route (positions, balance, Kalshi's portfolio timestamp,

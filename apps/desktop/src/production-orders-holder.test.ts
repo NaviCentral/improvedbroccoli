@@ -1,4 +1,4 @@
-import type { Environment, ProductionOrdersState } from '@fluffyfiesta/protocol';
+import type { Environment, ProductionOrdersState } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { createProductionOrdersHolder, type ProductionOrdersAuditRow } from './production-orders-holder';
 import type { LatchFileIo } from './latch';
@@ -322,7 +322,7 @@ describe('the load (decision 15, cut 6: the saved setting is read back)', () => 
 });
 
 describe('the start from the file (the real store over a fake file system)', () => {
-  const DIR = 'C:/fake/fluffyfiesta';
+  const DIR = 'C:/fake/improvedbroccoli';
   const FILE = `${DIR}/production-orders.json`;
   const TMP = `${FILE}.tmp`;
 

@@ -1,4 +1,4 @@
-import type { TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockState } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { createTradingLockHolder } from './trading-lock-holder';
 import type { TradingLockRead, TradingLockStore } from './trading-lock';

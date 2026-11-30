@@ -5,9 +5,9 @@
 // never prices anything: the tests' own answers carry the markets' labels, round synthetic figures and the builders' cards. Synthetic
 // tickers only; no sleeps (waiting assertions and `desk.flush()`).
 import type { Page } from '@playwright/test';
-import type { PayoffLeg, PayoffPresetKind, PayoffPresetSpec, PayoffView } from '@fluffyfiesta/protocol';
-import type { FakeDesk, PayoffFields } from '@fluffyfiesta/fake-core';
-import { eventView, payoffFigures, payoffPresets, payoffView } from '@fluffyfiesta/fake-core';
+import type { PayoffLeg, PayoffPresetKind, PayoffPresetSpec, PayoffView } from '@improvedbroccoli/protocol';
+import type { FakeDesk, PayoffFields } from '@improvedbroccoli/fake-core';
+import { eventView, payoffFigures, payoffPresets, payoffView } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, stripTab, tabPart, test } from './fixtures';
 
 const SERIES = 'KXFAKEPL';

@@ -130,13 +130,13 @@ support only; the app never imports them):
     ID, never a third;
   - `05-lost-connection-missed-fill-catchup`: the private socket drops, the order fills unseen; after the reconnect the order check and
     the catch-up read it; the fill held once with source `rest`; nothing sent twice;
-  - `06-kill-switch-sweep-leaves-outside-order`: after the latch, one batch cancel naming fluffyfiesta's order only; the outside order never
+  - `06-kill-switch-sweep-leaves-outside-order`: after the latch, one batch cancel naming improvedbroccoli's order only; the outside order never
     named in any request;
-  - `07-one-action-close-put-back`: the Close cancels fluffyfiesta's far-side ask, its close fills nothing, and the put-back places it again
+  - `07-one-action-close-put-back`: the Close cancels improvedbroccoli's far-side ask, its close fills nothing, and the put-back places it again
     through the gateway;
-  - `08-order-placed-elsewhere-404-first`: Kalshi's read answers 404, then finds it; added once as placed elsewhere, never as fluffyfiesta's.
+  - `08-order-placed-elsewhere-404-first`: Kalshi's read answers 404, then finds it; added once as placed elsewhere, never as improvedbroccoli's.
 - **What the sequences taught** (for writing more): a place reads about seventeen things before its create (the market, its event and
   fee schedules, the netting setting, the exchange status, Kalshi's portfolio timestamp, positions and resting orders); the ticket's
   state reads positions every 5 s while open; the place watches the market's book itself; a `rest` line's `t` is its `Date` header, and
   the core's clock offset (a median of the last seven) refuses orders once it passes 5 s, so a reused (`repeat`) line goes stale; and a
-  feed frame for an order fluffyfiesta is committing makes the order check not ready for a moment, so it must come after the create.
+  feed frame for an order improvedbroccoli is committing makes the order check not ready for a moment, so it must come after the create.

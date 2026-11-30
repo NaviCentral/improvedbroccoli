@@ -10,7 +10,7 @@
 import { createReadStream } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
-import type { TrackSnapshot } from '@fluffyfiesta/protocol';
+import type { TrackSnapshot } from '@improvedbroccoli/protocol';
 import { keyText, parseTrackSnapshot, snapshotKey, toRow, type SnapshotKey, type SnapshotRow } from './snapshot-format';
 
 export const SNAPSHOT_FILE = 'snapshots.jsonl';

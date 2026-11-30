@@ -12,7 +12,7 @@
  *   offer's up), so the order is never more aggressive than the point clicked and never crosses the book it was read against; the gateway
  *   still checks the market's own grid. Unarmed, it fills the ticket and sends nothing; armed (One-click), it places with the ticket's
  *   count and post-only toggle.
- * - **A drag moves one of fluffyfiesta's own orders** (armed only), to its new YES price (decision 30: a move carries no side) and the
+ * - **A drag moves one of improvedbroccoli's own orders** (armed only), to its new YES price (decision 30: a move carries no side) and the
  *   count that rests now; it is refused when the line merges several orders, when the order was placed elsewhere, when the account view is
  *   stale, and when the move would trade at once (a bid to the best ask or above, an ask to the best bid or below).
  * - **A line's cross cancels every order on it,** armed or not; **the position's Close** works only while armed.
@@ -21,7 +21,7 @@
  *
  * Units: a price in $0.0001 (1 to 9999) unless named a view percent (0 to 100 on the chart's scale); a count in 0.01 contracts.
  */
-import { TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, type AccountOrder, type TicketIntent } from '@fluffyfiesta/protocol';
+import { TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, type AccountOrder, type TicketIntent } from '@improvedbroccoli/protocol';
 import type { OwnerLine } from '../chart/owner-lines';
 import type { TicketFill } from './ticket-fill';
 
@@ -64,7 +64,7 @@ export interface ChartContext {
   /** The ticket's post-only toggle, at the action. */
   postOnly: boolean;
   lines: readonly OwnerLine[];
-  /** fluffyfiesta's open orders (always in YES terms: decision 30), null when they can't be read. */
+  /** improvedbroccoli's open orders (always in YES terms: decision 30), null when they can't be read. */
   orders: readonly AccountOrder[] | null;
   /** The account view is out of date. */
   ownerStale: boolean;
@@ -113,7 +113,7 @@ const REFUSAL_TEXT: Readonly<Record<ChartRefusal, string>> = {
   'bad-price': "That point on the chart isn't a price.",
   'bad-count': 'Set a valid count in the ticket first.',
   'not-armed': "One-click isn't armed: arm it to do that from the chart.",
-  'not-own': 'Only an order fluffyfiesta placed can be moved or cancelled from the chart.',
+  'not-own': 'Only an order improvedbroccoli placed can be moved or cancelled from the chart.',
   'many-orders': "That line merges several orders, so it can't be moved.",
   'no-order': "That order isn't open any more.",
   'account-stale': 'The account view is out of date: wait for it to refresh.',
@@ -218,7 +218,7 @@ function click(a: { price: number; detail: number }, ctx: ChartContext): ChartIn
 }
 
 /**
- * The keys of fluffyfiesta's own orders on the line `key`, or the refusal: no such line is `no-order` (nothing left to act on); a line
+ * The keys of improvedbroccoli's own orders on the line `key`, or the refusal: no such line is `no-order` (nothing left to act on); a line
  * placed elsewhere, the position, a line with no key, or one whose keys are not all non-empty strings is `not-own`.
  */
 function ownKeys(lines: readonly OwnerLine[], key: string): string[] | ChartIntent {

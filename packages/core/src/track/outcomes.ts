@@ -13,7 +13,7 @@
  * so a page's oldest close says nothing about what follows it. The live tier is read to the end of its cursor instead, filtered by
  * settlement time on Kalshi's side, and the historical tier, which takes no time filter, is asked for markets by ticker.
  */
-import type { TrackOutcome } from '@fluffyfiesta/protocol';
+import type { TrackOutcome } from '@improvedbroccoli/protocol';
 import { toPlainDecimal } from '../kalshi/decimal';
 import { Priority } from '../kalshi/rate-limiter';
 import type { Market } from '../kalshi/types';

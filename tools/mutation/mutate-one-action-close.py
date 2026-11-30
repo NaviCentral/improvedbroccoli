@@ -1,4 +1,4 @@
-"""Mutation checks for the one-action Close, a guarded path (it cancels fluffyfiesta's orders, sends an order that fills at once and puts orders back, all through the
+"""Mutation checks for the one-action Close, a guarded path (it cancels improvedbroccoli's orders, sends an order that fills at once and puts orders back, all through the
 gateway): each entry changes one thing, and the named tests must then fail.
 
 Covers packages/core/src/gateway/one-action-close.ts (the whole module; tests: one-action-close.test.ts and one-action-close-edges.test.ts) and the Close's wiring in
@@ -8,7 +8,7 @@ out of the logs.
 What the entries aim at:
 - the trading account (step 12b, KaDesk's decision 57): `account()` read once per Close and once per put-back and refused `no-subaccount` before anything is read, cancelled or
   sent (the refusal dropped, a throw taken as the primary account, a value that is not an integer 0 to 63 taken), every read naming it (the positions, Kalshi's list, the
-  read-backs), and the filters of fluffyfiesta's own orders, the lagging row and the rows in flight comparing with it, not with 0;
+  read-backs), and the filters of improvedbroccoli's own orders, the lagging row and the rows in flight comparing with it, not with 0;
 - the busy flag the Close shares with the put-back (checked, set, cleared), the book watched and released (no press since decision 15, cut 1: its entry went with it), a
   stop (at the catch-up, between the cancels, after them, in the read-back of the close);
 - the reads, in order (the catch-up, the market after it, Kalshi's list, the store, the position last, the fill floor checked again): the catch-up's tries and
@@ -19,8 +19,8 @@ What the entries aim at:
 - the price (`closePrice`, decision 26 point 3, decision 28): `slippageLimit` of the far side's best opposite price, 3 steps of the market's grid through it,
   never the best price itself; nothing to price against (a crossed or locked book, an empty opposite side) refuses `no-price` before any cancel. No
   centre, no last trade, no band and no confirmation (decision 15, cuts 2 and 3);
-- the far side: an order fluffyfiesta didn't place blocks, fluffyfiesta's own told by source, account, client order ID in either case or order ID, a lagging canceled row
-  (source, account, market, state and order each checked) taken as fluffyfiesta's, one in flight refusing (the near side, another market, an immediate close and a
+- the far side: an order improvedbroccoli didn't place blocks, improvedbroccoli's own told by source, account, client order ID in either case or order ID, a lagging canceled row
+  (source, account, market, state and order each checked) taken as improvedbroccoli's, one in flight refusing (the near side, another market, an immediate close and a
   listed order excluded);
 - the cancels (stop at the first that is not answered `canceled`), the 10 s wait for Kalshi's list, the read-back of what was cancelled (only an ended
   order counts, the remaining count offered, an executed one not offered, an unreadable one not offered), not confirmed refusing with the offers kept;
@@ -107,11 +107,11 @@ M = [
  ('price: an empty opposite side is priced from the owner\'s own side (not refused before the cancels)', P,
   "      const opposite = far === 'ask' ? bid : ask;", "      const opposite = far === 'ask' ? bid ?? ask : ask ?? bid;", [T]),
 
- # ---- an order fluffyfiesta didn't place
+ # ---- an order improvedbroccoli didn't place
 
  # ---- Kalshi's list lagging a cancel
 
- # ---- a fluffyfiesta order in flight
+ # ---- a improvedbroccoli order in flight
 
  # ---- the cancels, the wait and the read-back
 

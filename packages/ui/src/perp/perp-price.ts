@@ -8,7 +8,7 @@
  * - **Counts** are 0.01-contract units, shown as whole contracts with up to two decimals.
  * - Anything absent or unusable shows as a dash.
  */
-import type { PerpView } from '@fluffyfiesta/protocol';
+import type { PerpView } from '@improvedbroccoli/protocol';
 import { MINUS } from '../theme/numbers';
 
 export const DASH = '—';

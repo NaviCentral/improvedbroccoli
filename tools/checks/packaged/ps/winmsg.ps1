@@ -3,11 +3,11 @@ param(
   [string]$Action = 'list'
 )
 # Windows of one process. -Action list prints its visible top-level windows; -Action close posts WM_CLOSE (the same message the window's
-# close button sends) to the largest visible Chrome_WidgetWin_1 window of the process, which is fluffyfiesta's main window, and only when the
-# process is named fluffyfiesta.
+# close button sends) to the largest visible Chrome_WidgetWin_1 window of the process, which is improvedbroccoli's main window, and only when the
+# process is named improvedbroccoli.
 # Prints one JSON line:
 #   list:  {"windows":[{"hwnd":n,"class":"..","title":"..","x":n,"y":n,"w":n,"h":n}]}  (physical pixels)
-#   close: {"result":"posted"|"no-window"|"not-fluffyfiesta"}
+#   close: {"result":"posted"|"no-window"|"not-improvedbroccoli"}
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type @"
@@ -74,11 +74,11 @@ if ($Action -eq 'list') {
   exit 0
 }
 
-# close: only ever for a fluffyfiesta process (other programs, VS Code and Edge among them, use the same window class), and only for a
+# close: only ever for a improvedbroccoli process (other programs, VS Code and Edge among them, use the same window class), and only for a
 # visible window; a stale or recycled pid is refused.
 $proc = Get-Process -Id $ProcId -ErrorAction SilentlyContinue
-if ($null -eq $proc -or $proc.ProcessName -ne 'fluffyfiesta') {
-  @{ result = 'not-fluffyfiesta' } | ConvertTo-Json -Compress
+if ($null -eq $proc -or $proc.ProcessName -ne 'improvedbroccoli') {
+  @{ result = 'not-improvedbroccoli' } | ConvertTo-Json -Compress
   exit 0
 }
 $target = $null

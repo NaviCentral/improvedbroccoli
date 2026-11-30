@@ -31,7 +31,7 @@
  * The data boundary (CLAUDE.md): a log line is a count, a phase name or a fixed phrase. None carries a ticker, a title, an address or the text
  * of an error or a warning (the sync's warnings name a ticker, so they are counted, never logged); a throwing `log` breaks nothing here.
  */
-import type { Environment, RecordingStatus, SyncStatus } from '@fluffyfiesta/protocol';
+import type { Environment, RecordingStatus, SyncStatus } from '@improvedbroccoli/protocol';
 import { CandleService, type CandleClient } from './candle-service';
 import { CatalogStatus } from './catalog-status';
 import { CatalogSync, META_FULL_SYNC_AT, type CatalogClient, type SyncResult } from './catalog-sync';

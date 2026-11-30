@@ -5,9 +5,9 @@
  * a failed read shows its words and "Try again" reads again. Synthetic tickers only; no sleeps.
  */
 import type { Locator, Page } from '@playwright/test';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
-import type { SeriesEventRow } from '@fluffyfiesta/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
+import type { SeriesEventRow } from '@improvedbroccoli/protocol';
 import { expect, openEvent, stripTab, tabPart, test, toolbarField } from './fixtures';
 
 const SERIES = 'KXFAVS';

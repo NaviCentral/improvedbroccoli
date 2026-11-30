@@ -1,4 +1,4 @@
-import type { PayoffFigures, PayoffLeg, PayoffView } from '@fluffyfiesta/protocol';
+import type { PayoffFigures, PayoffLeg, PayoffView } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { payoffDisplay, wireLegs, type DraftLeg } from './payoff-model';
 import { leg } from './test-support/model-fixtures';

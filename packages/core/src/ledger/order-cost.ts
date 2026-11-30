@@ -1,6 +1,6 @@
 /**
  * An order's maximum cost and maximum fee, for the day's cost (step 7b-ii; KaDesk's decision 26 point 2: worked out as the gateway's own will be,
- * step 9). In fluffyfiesta's units (money.ts): prices in $0.0001, counts in 0.01 contracts, money in $0.000001, so a price times a count is
+ * step 9). In improvedbroccoli's units (money.ts): prices in $0.0001, counts in 0.01 contracts, money in $0.000001, so a price times a count is
  * money.
  *
  * - **The cost** is what the order pays for its whole count at its limit: a YES buy (`bid`) pays its yes price a contract, a NO buy
@@ -18,7 +18,7 @@
  * some point (one of the event's values is no override); the fee in force now (`resolveFee`'s) counts too. The values are taken as a
  * set, not a timeline, so the bound holds whatever the order of changes at one second, and with a row a little behind its list. The time
  * is taken a minute early (`CHANGE_MARGIN`: Kalshi's cache and a clock difference). The answer is undefined, and the order unpriced (no
- * new order goes until it is priced, KaDesk's decision 26 point 2), when a value can't be priced (one-sided, a type fluffyfiesta doesn't price, a
+ * new order goes until it is priced, KaDesk's decision 26 point 2), when a value can't be priced (one-sided, a type improvedbroccoli doesn't price, a
  * multiplier it can't read) or the value in force at the start can't be known: a change is listed after the start and at or before the
  * row's read, and none at or before the start, so the value before that change is nowhere.
  *
@@ -60,7 +60,7 @@ export interface FeePair {
   multiplier: string | null;
 }
 
-/** A pair's multiplier when fluffyfiesta can price it (both halves, a quadratic type and a readable, non-negative multiplier), else undefined. */
+/** A pair's multiplier when improvedbroccoli can price it (both halves, a quadratic type and a readable, non-negative multiplier), else undefined. */
 function priced(pair: FeePair): ExactDecimal | undefined {
   if (pair.feeType === null || !(TAKER_FEE_TYPES as readonly string[]).includes(pair.feeType) || pair.multiplier === null) return undefined;
   const m = parseExactDecimal(pair.multiplier);

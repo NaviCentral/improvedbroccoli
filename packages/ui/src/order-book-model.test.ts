@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LiveBook } from '@fluffyfiesta/protocol';
+import type { LiveBook } from '@improvedbroccoli/protocol';
 import { bookDanger, bookGrey, bookModel, bookNote, BOOK_LEVELS, dollarText, hiddenNote, isLevel, levelsThatFit, noBook, realLevels, showBook } from './order-book-model';
 
 const book = (over: Partial<LiveBook> = {}): LiveBook => ({

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { CoreApi, CoreState, Environment, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { CoreApi, CoreState, Environment, KillSwitchState } from '@improvedbroccoli/protocol';
 import { App, FEED_STYLE, FeedBand } from './App';
 import { HotkeyNote } from './KillSwitch';
 import type { FeedTone } from './feed-marker';
@@ -9,7 +9,7 @@ import type { FeedTone } from './feed-marker';
 // (the header's markers), so the page is stood in for by an empty one. Playwright covers the page.
 vi.mock('./shell/PageShell', () => ({ PageShell: () => null }));
 
-// The page reads `window.fluffyfiesta` once, so each test puts a fake bridge on a stand-in `window` and renders the whole page to a string
+// The page reads `window.improvedbroccoli` once, so each test puts a fake bridge on a stand-in `window` and renders the whole page to a string
 // (effects don't run in a server render: this shows the first paint, which is what carries the markers).
 const g = globalThis as { window?: unknown };
 
@@ -17,8 +17,8 @@ function core(environment: unknown, extra: Partial<CoreApi> = {}): unknown {
   return { environment, synthetic: false, state: async (): Promise<CoreState> => 'ready', onState: () => () => {}, ...extra };
 }
 
-function render(fluffyfiesta: unknown): string {
-  g.window = { fluffyfiesta };
+function render(improvedbroccoli: unknown): string {
+  g.window = { improvedbroccoli };
   return renderToStaticMarkup(<App />);
 }
 
@@ -35,8 +35,8 @@ describe('the window', () => {
   });
 
   it('shows no marker at all when the bridge failed, or its environment is not one it knows', () => {
-    for (const fluffyfiesta of [undefined, null, {}, { core: core('staging') }, { core: core('demo') }, { core: core(undefined) }]) {
-      const html = render(fluffyfiesta);
+    for (const improvedbroccoli of [undefined, null, {}, { core: core('staging') }, { core: core('demo') }, { core: core(undefined) }]) {
+      const html = render(improvedbroccoli);
       expect(html).not.toContain('DEMO');
       expect(html).not.toContain('PRODUCTION');
       expect(html).not.toContain('Environment:');
@@ -46,8 +46,8 @@ describe('the window', () => {
   it('keeps the markers together in one status line, first in order and drawn below the panels, in a window that never scrolls', () => {
     const html = render({ core: core('production') });
     expect(html).toMatch(/^<div style="height:100vh;display:flex;flex-direction:column;overflow:clip">/);
-    const line = html.indexOf('<footer data-fluffyfiesta-status=""');
-    expect(html.slice(line)).toMatch(/^<footer data-fluffyfiesta-status="" style="order:2;[\s\S]*<main style="order:1;/);
+    const line = html.indexOf('<footer data-improvedbroccoli-status=""');
+    expect(html.slice(line)).toMatch(/^<footer data-improvedbroccoli-status="" style="order:2;[\s\S]*<main style="order:1;/);
     const status = html.slice(line);
     // The feed first, at the far left; the kill switch, the production orders and the keys after it, all in the line.
     for (const label of ['KILL SWITCH', 'aria-label="Production orders: ', 'aria-label="Keys: ', 'aria-label="Live feed: ']) expect(status).toContain(label);
@@ -78,7 +78,7 @@ describe('the window', () => {
 
   it('puts the KILL SWITCH button at the far right of the line, so it never moves when a marker appears', () => {
     const html = render({ core: core('production') });
-    expect(html).toMatch(/<div data-fluffyfiesta-kill-switch="" style="order:99;margin-left:auto;[^"]*">[\s\S]*>KILL SWITCH</);
+    expect(html).toMatch(/<div data-improvedbroccoli-kill-switch="" style="order:99;margin-left:auto;[^"]*">[\s\S]*>KILL SWITCH</);
     expect(html.indexOf('aria-label="Kill switch: LATCH STATUS UNKNOWN"')).toBeLessThan(html.indexOf('>KILL SWITCH<'));
   });
 

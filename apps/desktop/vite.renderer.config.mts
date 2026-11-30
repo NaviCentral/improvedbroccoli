@@ -6,7 +6,7 @@ const uiRoot = resolve(import.meta.dirname, '../../packages/ui');
 
 // The page's content security policy is strict (default-src 'self', and styles from files only). The dev server needs more:
 // its hot-reload socket, and the styles it injects into the page. `pnpm start` therefore loosens the policy for the dev server's
-// own address only; packaged builds are served from fluffyfiesta://app and keep the strict policy from index.html.
+// own address only; packaged builds are served from improvedbroccoli://app and keep the strict policy from index.html.
 type DevServerLike = { httpServer?: { address(): unknown } | null; config?: { server?: { port?: number } } };
 
 function devServerPort(server: DevServerLike | undefined): number | undefined {
@@ -17,7 +17,7 @@ function devServerPort(server: DevServerLike | undefined): number | undefined {
 }
 
 export const devPolicy = {
-  name: 'fluffyfiesta-dev-csp',
+  name: 'improvedbroccoli-dev-csp',
   apply: 'serve' as const,
   transformIndexHtml: (html: string, ctx?: { server?: DevServerLike }) => {
     // If the port can't be found, fall back to any local port rather than breaking the page.
@@ -38,7 +38,7 @@ export default defineConfig({
     // matches only the package's bare name, not subpaths. It applies to `vite build` too, harmlessly: the page imports the protocol
     // as types only. Any other workspace package the page imports needs the same alias.
     alias: [
-      { find: /^@fluffyfiesta\/protocol$/, replacement: resolve(import.meta.dirname, '../../packages/protocol/src/index.ts') },
+      { find: /^@improvedbroccoli\/protocol$/, replacement: resolve(import.meta.dirname, '../../packages/protocol/src/index.ts') },
     ],
   },
   build: {

@@ -1,4 +1,4 @@
-import type { TicketCancelResult } from '@fluffyfiesta/protocol';
+import type { TicketCancelResult } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { accountModel, NOT_READABLE } from './account-model';
 import { CANCEL_ASKED, cancelAllowed, createAccountCancels, listedOrders, NO_CANCELS, type ListedOrder } from './account-cancels';

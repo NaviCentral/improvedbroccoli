@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { CoreToMain } from '@fluffyfiesta/protocol';
+import type { CoreToMain } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { describeStorage, startStorage } from './storage-wiring';
 import type { StorageEvent, StorageService, StorageServiceOptions } from './storage/service';
@@ -128,7 +128,7 @@ describe('the storage events', () => {
   });
 
   it('never carry a path or the text of an error message, only a listed code', () => {
-    const planted = String.raw`C:\Users\someone\AppData\Roaming\fluffyfiesta\production\marketdata.db: SQLITE_BUSY while opening /home/x/secret.key`;
+    const planted = String.raw`C:\Users\someone\AppData\Roaming\improvedbroccoli\production\marketdata.db: SQLITE_BUSY while opening /home/x/secret.key`;
     const h = harness();
     h.make();
     h.emit(E({ type: 'died', role: 'writer', error: planted }));

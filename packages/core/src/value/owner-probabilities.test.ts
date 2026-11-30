@@ -37,7 +37,7 @@ vi.mock('./probabilities-history', async (importOriginal) => {
   };
 });
 
-const tmp = useTempDir('fluffyfiesta-owner-');
+const tmp = useTempDir('improvedbroccoli-owner-');
 /** Every instance a test made: a change is answered before its history line is on disk, so each is flushed before the folder goes. */
 let made: Array<{ flush(): Promise<void> }>;
 beforeEach(async () => {

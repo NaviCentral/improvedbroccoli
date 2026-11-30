@@ -3,7 +3,7 @@
  * looks to the caller, which applies them to the latest workspace; each change from a status already seen is passed on for its quiet alert.
  * One round at a time; the next starts `everyMs` after a round ends.
  */
-import type { FavoriteStatus, WorkspaceFavorite } from '@fluffyfiesta/protocol';
+import type { FavoriteStatus, WorkspaceFavorite } from '@improvedbroccoli/protocol';
 import type { Timers } from '../data-port';
 import type { FavoriteChange } from '../workspace/workspace-model';
 import { FAVORITE_STATUS_WORDS } from './event-status';

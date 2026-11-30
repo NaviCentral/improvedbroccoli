@@ -73,7 +73,7 @@
  * `EventHub`, `EventLiveOptions`, `EventLiveService` and the class's constructor, `subscribe` and `stop` are a fixed contract
  * (index.ts and the data channel build against them).
  */
-import type { CoreToUi, EventLiveView, FeedState, PayoffLeg, PayoffPresetSpec, PayoffView, Period } from '@fluffyfiesta/protocol';
+import type { CoreToUi, EventLiveView, FeedState, PayoffLeg, PayoffPresetSpec, PayoffView, Period } from '@improvedbroccoli/protocol';
 import { Priority } from '../kalshi/rate-limiter';
 import { FRESH_READ_CACHE_MS } from '../live/constants';
 import type { EventChange, LiveMarketInfo, LiveTrade } from '../live/hub';

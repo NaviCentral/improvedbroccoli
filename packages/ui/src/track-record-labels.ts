@@ -127,9 +127,9 @@ export const isTrackRecordNotReady = (message: string): boolean => message.trim(
 /** `message` as a sentence: its own closing full stop, question or exclamation mark kept, a full stop added when it has none. */
 export const sentence = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'}`;
 
-/** The line for a refused read of the record: the core's words, then what happens next (fluffyfiesta asks again alone for the not-ready refusal, else Refresh). */
+/** The line for a refused read of the record: the core's words, then what happens next (improvedbroccoli asks again alone for the not-ready refusal, else Refresh). */
 export function readFailedLine(error: string): string {
-  return `Couldn’t read the track record: ${sentence(error)} ${isTrackRecordNotReady(error) ? 'fluffyfiesta is trying again.' : 'Try Refresh.'}`;
+  return `Couldn’t read the track record: ${sentence(error)} ${isTrackRecordNotReady(error) ? 'improvedbroccoli is trying again.' : 'Try Refresh.'}`;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
-import type { TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockState } from '@improvedbroccoli/protocol';
 import { ConfirmDialog } from './controls/Dialog';
 import { followTradingLock, lockMarker, usableTradingLock, type LockMarker, type LockTone } from './trading-lock-model';
 import { CHIP_NOTE, chipButtonStyle, chipLabel, settled, useChipNote } from './status-chip';
@@ -57,7 +57,7 @@ export function TradingLockMarker({ api: candidate, synthetic = false }: { api: 
   const confirm = () => {
     setAsking(false);
     if (!api) return;
-    void settled(() => api.unlock()).then((ok) => ok !== true && setNote("Trading is still locked: the unlock couldn't be saved, or fluffyfiesta is quitting."));
+    void settled(() => api.unlock()).then((ok) => ok !== true && setNote("Trading is still locked: the unlock couldn't be saved, or improvedbroccoli is quitting."));
   };
   return (
     <>
@@ -70,7 +70,7 @@ export function TradingLockMarker({ api: candidate, synthetic = false }: { api: 
       {asking ? (
         <ConfirmDialog
           title={`Unlock trading in ${synthetic ? 'SIMULATED ' : ''}PRODUCTION?`}
-          message="The trading lock stops every new order, closes included. Unlock it only when you mean fluffyfiesta to place orders again."
+          message="The trading lock stops every new order, closes included. Unlock it only when you mean improvedbroccoli to place orders again."
           confirmLabel="Unlock trading"
           danger
           onConfirm={confirm}

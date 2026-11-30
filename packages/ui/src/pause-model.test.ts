@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PauseApi, PauseStatus } from '@fluffyfiesta/protocol';
+import type { PauseApi, PauseStatus } from '@improvedbroccoli/protocol';
 import { followPause, PAUSE_RETRY_CAP_MS, PAUSE_RETRY_FIRST_MS, pauseMarker, usablePause } from './pause-model';
 
 const bad = (s: unknown): PauseStatus => s as PauseStatus;

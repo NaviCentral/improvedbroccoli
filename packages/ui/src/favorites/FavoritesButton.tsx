@@ -1,6 +1,6 @@
 import { IconStar, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import type { FavoriteStatus, FavoritesOnly, FavoritesSort, SeriesRef, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@fluffyfiesta/protocol';
+import type { FavoriteStatus, FavoritesOnly, FavoritesSort, SeriesRef, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 import { Button } from '../controls/Button';
 import { SortChoice, type SortOption } from '../controls/SortChoice';
 import { useTimeZone } from '../settings';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Environment, KeyStatus } from '@fluffyfiesta/protocol';
+import type { Environment, KeyStatus } from '@improvedbroccoli/protocol';
 import { resultStillApplies } from './status-same';
 
 function status(over: Partial<KeyStatus> = {}): KeyStatus {

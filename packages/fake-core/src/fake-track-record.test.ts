@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TRACK_SNAPSHOTS, type CoreToUi, type UiToCore } from '@fluffyfiesta/protocol';
+import { MAX_TRACK_SNAPSHOTS, type CoreToUi, type UiToCore } from '@improvedbroccoli/protocol';
 import { FakeCore } from './fake-core';
 import { TRACK_RECORD_UNAVAILABLE, TRACK_SETTLE_MARGIN_SEC, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot, trackSnapshotMarket } from './fake-track-record';
 

@@ -8,7 +8,7 @@
  *
  * No logging: tickers, prices and keys never leave the page's state. Timers are an argument, so it runs in Node tests.
  */
-import type { TicketCancelResult } from '@fluffyfiesta/protocol';
+import type { TicketCancelResult } from '@improvedbroccoli/protocol';
 import type { Timers } from '../data-port';
 import type { AccountStateEvent } from '../request-client';
 import { TICKET_STATE_RETRY_MS, type TicketClient } from '../ticket/ticket-client';

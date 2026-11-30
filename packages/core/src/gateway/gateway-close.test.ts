@@ -242,7 +242,7 @@ describe('an immediate close: what it sends', () => {
     expect('orderGroupId' in request).toBe(false);
     expect(h.s.creates[0]!.mayStillSend).toBe(true);
     expect(h.s.commits).toHaveLength(1);
-    expect(h.s.commits[0]).toMatchObject({ orderKey: 'key-1', ticker: 'KXTEST-1', bookSide: 'ask', yesPrice: 4900, count: 100, immediateClose: true, source: 'fluffyfiesta', subaccount: 0 });
+    expect(h.s.commits[0]).toMatchObject({ orderKey: 'key-1', ticker: 'KXTEST-1', bookSide: 'ask', yesPrice: 4900, count: 100, immediateClose: true, source: 'improvedbroccoli', subaccount: 0 });
     expect(h.s.logs).toEqual([LINE_CLOSE_PLACED]);
   });
 
@@ -452,7 +452,7 @@ describe('an immediate close: the caps (check 10)', () => {
   it('an order in flight on the far side counts too (never-flip), and one on the near side does not', async () => {
     const flight = (orderKey: string, bookSide: 'bid' | 'ask'): CommittedOrder => ({
       orderKey,
-      source: 'fluffyfiesta',
+      source: 'improvedbroccoli',
       subaccount: 0,
       ticker: 'KXTEST-1',
       eventTicker: 'KXTEST',
@@ -480,10 +480,10 @@ describe('an immediate close: the caps (check 10)', () => {
   });
 
   describe('the orders in flight (KaDesk\'s decision 46 point 2)', () => {
-    /** One of fluffyfiesta's own orders the store holds open, unlisted by Kalshi (an immediate-or-cancel order is never listed). */
+    /** One of improvedbroccoli's own orders the store holds open, unlisted by Kalshi (an immediate-or-cancel order is never listed). */
     const stored = (orderKey: string, bookSide: 'bid' | 'ask', count: number, immediateClose: boolean, state: CommittedOrder['state']): CommittedOrder => ({
       orderKey,
-      source: 'fluffyfiesta',
+      source: 'improvedbroccoli',
       subaccount: 0,
       ticker: 'KXTEST-1',
       eventTicker: 'KXTEST',
@@ -518,14 +518,14 @@ describe('an immediate close: the caps (check 10)', () => {
       await expectRefused(h, closeIntent({ count: 100 }), 'never-flip'); // 100 resting + 100 close in flight + 100 = 3 against 2
     });
 
-    it('with a far-side resting order of fluffyfiesta\'s in flight, the second close is refused never-flip when everything plus it passes the position', async () => {
+    it('with a far-side resting order of improvedbroccoli\'s in flight, the second close is refused never-flip when everything plus it passes the position', async () => {
       const h = setup();
       h.s.orders.set('fl-1', stored('fl-1', 'ask', 100, false, 'unknown'));
       h.s.orders.set('fl-2', stored('fl-2', 'ask', 100, true, 'accepted'));
       await expectRefused(h, closeIntent({ count: 100 }), 'never-flip');
     });
 
-    it('a far-side resting order of fluffyfiesta\'s in flight with a close that fits is still placed (the sum is 2 against 2)', async () => {
+    it('a far-side resting order of improvedbroccoli\'s in flight with a close that fits is still placed (the sum is 2 against 2)', async () => {
       const h = setup();
       h.s.orders.set('fl-1', stored('fl-1', 'ask', 100, false, 'unknown'));
       expect(await h.gateway.place(closeIntent({ count: 100 }))).toMatchObject({ kind: 'placed' });

@@ -54,7 +54,7 @@
  * "recorder: ..." and carry counts and fixed phrases only.
  */
 import type { KeyObject } from 'node:crypto';
-import type { AppSettings, CoreToMain, Environment } from '@fluffyfiesta/protocol';
+import type { AppSettings, CoreToMain, Environment } from '@improvedbroccoli/protocol';
 import type { RestLine } from './kalshi/rest-recorder';
 import { safeText } from './kalshi/sanitize';
 import type { SyntheticKalshi } from './kalshi/synthetic';

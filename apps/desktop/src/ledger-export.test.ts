@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { LedgerExportOutcome, LedgerExportRow } from '@fluffyfiesta/protocol';
+import type { LedgerExportOutcome, LedgerExportRow } from '@improvedbroccoli/protocol';
 import {
   buildCsv,
   buildSheet,
@@ -44,7 +44,7 @@ let shown: string[];
 let xlsxSheets: XlsxSheet[];
 
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fluffyfiesta-ledger-export-'));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'improvedbroccoli-ledger-export-'));
   documents = path.join(tmp, 'Documents');
   userData = path.join(tmp, 'userData');
   fs.mkdirSync(documents);
@@ -407,14 +407,14 @@ describe('the handlers', () => {
   it('answer only a trusted sender', async () => {
     const handlers = new Map<string, (e: { ok: boolean }, ...a: unknown[]) => unknown>();
     registerLedgerExportHandlers<{ ok: boolean }>({ handle: (c, l) => handlers.set(c, l), isTrusted: (e) => e.ok, ledgerExport: make() });
-    expect([...handlers.keys()].sort()).toEqual(['fluffyfiesta:ledger-export:choose-folder', 'fluffyfiesta:ledger-export:defaults', 'fluffyfiesta:ledger-export:show', 'fluffyfiesta:ledger-export:write']);
+    expect([...handlers.keys()].sort()).toEqual(['improvedbroccoli:ledger-export:choose-folder', 'improvedbroccoli:ledger-export:defaults', 'improvedbroccoli:ledger-export:show', 'improvedbroccoli:ledger-export:write']);
     const bad = { ok: false };
     const good = { ok: true };
-    expect(await handlers.get('fluffyfiesta:ledger-export:defaults')!(bad)).toBeNull();
-    expect(await handlers.get('fluffyfiesta:ledger-export:defaults')!(good)).toEqual({ folder: documents });
-    expect(await handlers.get('fluffyfiesta:ledger-export:choose-folder')!(bad, documents)).toBeNull();
-    expect((await handlers.get('fluffyfiesta:ledger-export:write')!(bad, request())) as LedgerExportOutcome).toMatchObject({ kind: 'refused' });
+    expect(await handlers.get('improvedbroccoli:ledger-export:defaults')!(bad)).toBeNull();
+    expect(await handlers.get('improvedbroccoli:ledger-export:defaults')!(good)).toEqual({ folder: documents });
+    expect(await handlers.get('improvedbroccoli:ledger-export:choose-folder')!(bad, documents)).toBeNull();
+    expect((await handlers.get('improvedbroccoli:ledger-export:write')!(bad, request())) as LedgerExportOutcome).toMatchObject({ kind: 'refused' });
     expect(fs.readdirSync(documents)).toEqual([]);
-    expect(((await handlers.get('fluffyfiesta:ledger-export:write')!(good, request())) as LedgerExportOutcome).kind).toBe('written');
+    expect(((await handlers.get('improvedbroccoli:ledger-export:write')!(good, request())) as LedgerExportOutcome).kind).toBe('written');
   });
 });

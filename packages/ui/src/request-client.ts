@@ -13,7 +13,7 @@
  *
  * No logging: tickers and prices never leave the page's state. Everything takes its timers as an argument, so it runs in Node tests.
  */
-import type { AccountView, CoreToUi, EventLiveView, PayoffLeg, PayoffPresetSpec, PayoffView, Period, TicketState, UiToCore } from '@fluffyfiesta/protocol';
+import type { AccountView, CoreToUi, EventLiveView, PayoffLeg, PayoffPresetSpec, PayoffView, Period, TicketState, UiToCore } from '@improvedbroccoli/protocol';
 import type { Timers } from './data-port';
 
 /** The part of a port this client sends on. */
@@ -230,7 +230,7 @@ export class RequestClient implements PortClient, LiveClient {
   }
 
   /**
-   * Starts a market's ticket state (its position and fluffyfiesta's open orders in it). The listener hears the state now and at every change, the
+   * Starts a market's ticket state (its position and improvedbroccoli's open orders in it). The listener hears the state now and at every change, the
    * core's refusal in its words (after which the core holds no subscription for it: the caller asks again), or a reset when the port goes
    * (the subscription is sent again on the next port). A push counts only from the current port and for an id still wanted. Returns the
    * way to stop (sends one `ticket-unsubscribe`; safe to call twice).
@@ -247,7 +247,7 @@ export class RequestClient implements PortClient, LiveClient {
   }
 
   /**
-   * Starts the account-wide panel's view (step 14: fluffyfiesta's open orders in every market, the orders placed elsewhere, every position and
+   * Starts the account-wide panel's view (step 14: improvedbroccoli's open orders in every market, the orders placed elsewhere, every position and
    * today's ended orders). The listener hears the view now and at every change, the core's refusal in its words (after which the core
    * holds no subscription for it: the caller asks again), or a reset when the port goes (the subscription is sent again on the next
    * port). A push counts only from the current port and for an id still wanted. Returns the way to stop (sends one `account-unsubscribe`;

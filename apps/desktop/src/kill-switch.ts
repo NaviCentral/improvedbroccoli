@@ -1,4 +1,4 @@
-import type { KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
+import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
 
 /**
  * Main's kill switch (docs/stopping.md, "The kill switch and the latch" and "How the parts fit"), without Electron: the press, the trigger
@@ -15,7 +15,7 @@ import type { KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
  * Kalshi confirms.
  *
  * "Only once nothing rests" (step 8b-ii; KaDesk's decisions 30 point 4, 32 point 3 and 33): after the confirmation and the checks that follow it, and before
- * any reset, the re-arm asks the core whether one of fluffyfiesta's orders rests on Kalshi (`checkNothingRests`, answered within 30 s). `rests` ends it
+ * any reset, the re-arm asks the core whether one of improvedbroccoli's orders rests on Kalshi (`checkNothingRests`, answered within 30 s). `rests` ends it
  * `orders-rest`; anything else but `none` (the check couldn't be made, a timeout, a throw, or no check given) ends it `rest-unchecked`, and a group
  * the resets would reset that the check wasn't given (one that appeared during it) does too. `stop()` during the check ends it `not-asked`. Each
  * leaves the latch set and touches no group. A press during the check wins, and the checks after the dialog are made again after it.
@@ -25,7 +25,7 @@ import type { KillSwitchState, RearmOutcome } from '@fluffyfiesta/protocol';
  * (a new kill switch starts with it false, and `resumeAtStart()` does not set it, so after a restart the band shows LATCHED alone) and is cleared
  * only when a re-arm succeeds (`rearmed`): every other outcome of the re-arm, and a later press of any source, leaves it set.
  *
- * A 'trip' press may say `why` = 'while-closed' (Kenning's decision 62: the start-up check found fills, while fluffyfiesta was closed, that may have tripped a group).
+ * A 'trip' press may say `why` = 'while-closed' (Kenning's decision 62: the start-up check found fills, while improvedbroccoli was closed, that may have tripped a group).
  * It latches and triggers exactly as any trip does and also sets `trippedWhy`, which `state()` carries only while it is set. It is kept like `tripped`:
  * a later live trip does not clear it, and only a successful re-arm clears it, with `tripped`. Every other press source ignores `why`.
  */
@@ -69,7 +69,7 @@ export type TriggerGroup = (id: string, signal: AbortSignal) => Promise<'confirm
 /** Resets one group on Kalshi at the re-arm (step 8a): 'confirmed' once Kalshi has it (a group Kalshi no longer has included), 'retry' otherwise. */
 export type ResetGroup = (id: string, signal: AbortSignal) => Promise<'confirmed' | 'retry'>;
 /**
- * The re-arm's check that none of fluffyfiesta's orders rests (step 8b-ii): given the groups main holds, 'none', 'rests' or 'unchecked'. The signal is
+ * The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii): given the groups main holds, 'none', 'rests' or 'unchecked'. The signal is
  * aborted when the check's 30 s timeout passes and at `stop()`.
  */
 export type CheckNothingRests = (groups: string[], signal: AbortSignal) => Promise<'none' | 'rests' | 'unchecked'>;
@@ -99,7 +99,7 @@ export function createKillSwitch(o: {
    */
   resetGroup?: ResetGroup;
   /**
-   * The re-arm's check that none of fluffyfiesta's orders rests (step 8b-ii; main asks the core). Undefined: every re-arm that gets past the confirmation is
+   * The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii; main asks the core). Undefined: every re-arm that gets past the confirmation is
    * refused ('rest-unchecked'), since a re-arm can't rest on a check that wasn't made (KaDesk's decision 32 point 3).
    */
   checkNothingRests?: CheckNothingRests;
@@ -507,21 +507,21 @@ export function createKillSwitch(o: {
       if (!holder.isLatched()) return done('not-latched', 're-arm: no longer latched');
       // Only once nothing rests (step 8b-ii; KaDesk's decisions 30 point 4, 32 point 3 and 33): after the confirmation, so the answer is fresh, and before the
       // resets, so no group is reset unless it passed. Nothing has been reset yet, so a refusal here leaves every group as the latch left it.
-      if (!checkNothingRests) return done('rest-unchecked', "re-arm refused: the check that none of fluffyfiesta's orders rests is not available; still latched");
+      if (!checkNothingRests) return done('rest-unchecked', "re-arm refused: the check that none of improvedbroccoli's orders rests is not available; still latched");
       let checkGroups: string[];
       try {
         checkGroups = [...holder.groups()];
       } catch {
         return done('rest-unchecked', 're-arm refused: the order groups could not be read for the check; still latched');
       }
-      log("re-arm: checking that none of fluffyfiesta's orders rests");
+      log("re-arm: checking that none of improvedbroccoli's orders rests");
       const rests = await callCheck(checkNothingRests, checkGroups);
       // The check took time: a quit or a press during it wins, then look again.
       if (stopped) return done('not-asked', 're-arm: stopped');
       if (pressCount !== pressesBefore) return done('latched-again', 're-arm: the kill switch was pressed during the check');
-      if (rests === 'rests') return done('orders-rest', 're-arm refused: an order fluffyfiesta placed still rests on Kalshi; still latched');
-      if (rests !== 'none') return done('rest-unchecked', "re-arm refused: the check that none of fluffyfiesta's orders rests could not be made; still latched");
-      log("re-arm: none of fluffyfiesta's orders rests");
+      if (rests === 'rests') return done('orders-rest', 're-arm refused: an order improvedbroccoli placed still rests on Kalshi; still latched');
+      if (rests !== 'none') return done('rest-unchecked', "re-arm refused: the check that none of improvedbroccoli's orders rests could not be made; still latched");
+      log("re-arm: none of improvedbroccoli's orders rests");
       if (holder.triggerPending() || loopRunning) return done('trigger-pending', 're-arm refused: a trigger became pending');
       if (!holder.isLatched()) return done('not-latched', 're-arm: no longer latched');
       // Kalshi refuses new orders in a triggered group until it is reset, so every live group is reset before the latch is cleared. A group that

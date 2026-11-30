@@ -85,7 +85,7 @@ function setup(mod: GatewayModule, environment: Env, spent: number, over: Partia
     feeOf: (): Promise<MarketFee | undefined> => Promise.resolve({ eventTicker: 'KXTEST', largestSince: () => MULTIPLIER }),
     portfolio: { positions: () => Promise.resolve({ markets: [], events: [] }), userDataTimestamp: () => Promise.resolve(NOW + 60_000) },
     exchangeStatus: () => Promise.resolve({ exchangeActive: true, tradingActive: true, shards: [] }),
-    // The primary account, where fluffyfiesta trades since KaDesk's decision 59.
+    // The primary account, where improvedbroccoli trades since KaDesk's decision 59.
     account: () => 0,
     netting: () => Promise.resolve([{ exchangeIndex: null, enabled: false }]),
     clock: { offsetMs: () => 0, kalshiNow: () => NOW },

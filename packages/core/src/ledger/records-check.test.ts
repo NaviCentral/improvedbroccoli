@@ -34,9 +34,9 @@ const credit = (id: string, status: string, amount: string, at = '2026-03-20T12:
 describe('matchKalshiRows: pairs', () => {
   it('matches an exact pair and agrees on the totals', () => {
     const c = check(pair(), [row()]);
-    expect(c).toMatchObject({ year: 2026, rows: 1, otherYears: 0, through: '2026-03-31', afterFile: 0, matched: 1, different: 0, onlyKalshi: 0, onlyFluffyfiesta: 0, totalsAgree: true });
+    expect(c).toMatchObject({ year: 2026, rows: 1, otherYears: 0, through: '2026-03-31', afterFile: 0, matched: 1, different: 0, onlyKalshi: 0, onlyImprovedbroccoli: 0, totalsAgree: true });
     expect(c.kalshi).toEqual({ withFees: '0.559', withoutFees: '0.60', fees: '0.041' });
-    expect(c.fluffyfiesta).toEqual(c.kalshi);
+    expect(c.improvedbroccoli).toEqual(c.kalshi);
     expect(c.lots).toEqual({ count: 0, lines: [] });
   });
 
@@ -44,26 +44,26 @@ describe('matchKalshiRows: pairs', () => {
     const off = check(pair(), [row({ closeFee: 2_002_000n, pnlWithFees: 55_898_000n })]);
     expect(off).toMatchObject({ matched: 0, different: 1 });
     expect(off.lots.lines).toEqual([
-      { status: 'different', market: KXA, side: 'yes', count: '3', opened: '2026-03-10 11:00:00', closed: '2026-03-12 11:00:00', what: 'close fee: Kalshi 0.02002, fluffyfiesta 0.02; P&L with fees: Kalshi 0.55898, fluffyfiesta 0.559' },
+      { status: 'different', market: KXA, side: 'yes', count: '3', opened: '2026-03-10 11:00:00', closed: '2026-03-12 11:00:00', what: 'close fee: Kalshi 0.02002, improvedbroccoli 0.02; P&L with fees: Kalshi 0.55898, improvedbroccoli 0.559' },
     ]);
     expect(check(pair(), [row({ closeFee: 2_000_500n, pnlWithFees: 55_899_500n })])).toMatchObject({ matched: 1, different: 0 });
   });
 
   it('names a price and the P&L before fees that differ', () => {
     const c = check(pair(), [row({ entry: 40_010_000n, pnlWithoutFees: 59_990_000n })]);
-    expect(c.lots.lines[0]?.what).toBe('entry price: Kalshi 0.4001, fluffyfiesta 0.40; P&L before fees: Kalshi 0.5999, fluffyfiesta 0.60');
+    expect(c.lots.lines[0]?.what).toBe('entry price: Kalshi 0.4001, improvedbroccoli 0.40; P&L before fees: Kalshi 0.5999, improvedbroccoli 0.60');
   });
 
   it('a close second that differs is paired by its open second: different, with both times', () => {
     const c = check(pair(), [row({ closedMs: utc(CLOSE) + 5000 })]);
-    expect(c).toMatchObject({ matched: 0, different: 1, onlyKalshi: 0, onlyFluffyfiesta: 0 });
-    expect(c.lots.lines[0]?.what).toBe('closed: Kalshi 2026-03-12 11:00:05, fluffyfiesta 2026-03-12 11:00:00');
+    expect(c).toMatchObject({ matched: 0, different: 1, onlyKalshi: 0, onlyImprovedbroccoli: 0 });
+    expect(c.lots.lines[0]?.what).toBe('closed: Kalshi 2026-03-12 11:00:05, improvedbroccoli 2026-03-12 11:00:00');
   });
 
   it('an open second that differs is paired by its close second', () => {
     const c = check(pair(), [row({ openedMs: utc(OPEN) - 2000 })]);
     expect(c.different).toBe(1);
-    expect(c.lots.lines[0]?.what).toBe('opened: Kalshi 2026-03-10 10:59:58, fluffyfiesta 2026-03-10 11:00:00');
+    expect(c.lots.lines[0]?.what).toBe('opened: Kalshi 2026-03-10 10:59:58, improvedbroccoli 2026-03-10 11:00:00');
   });
 
   it('a few milliseconds inside the same second still match', () => {
@@ -74,17 +74,17 @@ describe('matchKalshiRows: pairs', () => {
     const fills = [...pair('1'), ...pair('2', KXA, 0, '2026-03-10T16:00:00Z', '2026-03-12T16:00:00Z')];
     const later = row({ line: 2, openedMs: utc('2026-03-10T16:00:00Z'), closedMs: utc('2026-03-12T16:00:00Z') });
     const earlier = row({ line: 3 });
-    expect(check(fills, [later, earlier])).toMatchObject({ matched: 2, different: 0, onlyKalshi: 0, onlyFluffyfiesta: 0 });
+    expect(check(fills, [later, earlier])).toMatchObject({ matched: 2, different: 0, onlyKalshi: 0, onlyImprovedbroccoli: 0 });
   });
 
-  it('lists a row only Kalshi has, then a lot only fluffyfiesta has', () => {
+  it('lists a row only Kalshi has, then a lot only improvedbroccoli has', () => {
     const c = check(pair('1', 'KXB'), [row()]);
-    expect(c).toMatchObject({ matched: 0, onlyKalshi: 1, onlyFluffyfiesta: 1, totalsAgree: true });
-    expect(c.lots.lines.map((l) => [l.status, l.market, l.what])).toEqual([['only-kalshi', KXA, ''], ['only-fluffyfiesta', 'KXB', '']]);
+    expect(c).toMatchObject({ matched: 0, onlyKalshi: 1, onlyImprovedbroccoli: 1, totalsAgree: true });
+    expect(c.lots.lines.map((l) => [l.status, l.market, l.what])).toEqual([['only-kalshi', KXA, ''], ['only-improvedbroccoli', 'KXB', '']]);
     expect(c.lots.lines[0]).toMatchObject({ side: 'yes', count: '3', opened: '2026-03-10 11:00:00', closed: '2026-03-12 11:00:00' });
   });
 
-  it('lists the different ones first, then only Kalshi, then only fluffyfiesta, each by close time', () => {
+  it('lists the different ones first, then only Kalshi, then only improvedbroccoli, each by close time', () => {
     const fills = [...pair('1', 'KXB', 0, '2026-03-02T15:00:00Z', '2026-03-03T15:00:00Z'), ...pair('2', 'KXC', 0, '2026-03-04T15:00:00Z', '2026-03-05T15:00:00Z'), ...pair('3'), ...pair('4', 'KXD')];
     const rows = [
       row({ line: 2, ticker: 'KXE', closedMs: utc('2026-03-09T15:00:00Z') }),
@@ -93,24 +93,24 @@ describe('matchKalshiRows: pairs', () => {
       row({ line: 5, ticker: 'KXD', closeFee: 9_000_000n, pnlWithFees: 49_000_000n }),
     ];
     const c = check(fills, rows);
-    expect(c.lots.lines.map((l) => `${l.status} ${l.market}`)).toEqual(['different KXA-26JAN01-B1', 'different KXD', 'only-kalshi KXF', 'only-kalshi KXE', 'only-fluffyfiesta KXB', 'only-fluffyfiesta KXC']);
+    expect(c.lots.lines.map((l) => `${l.status} ${l.market}`)).toEqual(['different KXA-26JAN01-B1', 'different KXD', 'only-kalshi KXF', 'only-kalshi KXE', 'only-improvedbroccoli KXB', 'only-improvedbroccoli KXC']);
   });
 });
 
 describe('matchKalshiRows: pairing', () => {
-  it("two identical rows against one lot: one matched, one only Kalshi's; one row against two identical lots: one matched, one only fluffyfiesta's", () => {
-    expect(check(pair(), [row({ line: 2 }), row({ line: 3 })])).toMatchObject({ matched: 1, onlyKalshi: 1, onlyFluffyfiesta: 0 });
-    expect(check([...pair('1'), ...pair('2')], [row()])).toMatchObject({ matched: 1, onlyKalshi: 0, onlyFluffyfiesta: 1 });
+  it("two identical rows against one lot: one matched, one only Kalshi's; one row against two identical lots: one matched, one only improvedbroccoli's", () => {
+    expect(check(pair(), [row({ line: 2 }), row({ line: 3 })])).toMatchObject({ matched: 1, onlyKalshi: 1, onlyImprovedbroccoli: 0 });
+    expect(check([...pair('1'), ...pair('2')], [row()])).toMatchObject({ matched: 1, onlyKalshi: 0, onlyImprovedbroccoli: 1 });
   });
 
-  it("the key includes the count and the side: a different one is only Kalshi's plus only fluffyfiesta's", () => {
-    expect(check(pair(), [row({ count: 200 })])).toMatchObject({ matched: 0, different: 0, onlyKalshi: 1, onlyFluffyfiesta: 1 });
-    expect(check(pair(), [row({ side: 'no' })])).toMatchObject({ matched: 0, different: 0, onlyKalshi: 1, onlyFluffyfiesta: 1 });
+  it("the key includes the count and the side: a different one is only Kalshi's plus only improvedbroccoli's", () => {
+    expect(check(pair(), [row({ count: 200 })])).toMatchObject({ matched: 0, different: 0, onlyKalshi: 1, onlyImprovedbroccoli: 1 });
+    expect(check(pair(), [row({ side: 'no' })])).toMatchObject({ matched: 0, different: 0, onlyKalshi: 1, onlyImprovedbroccoli: 1 });
   });
 
   it('names the exit price alone, and the open fee alone', () => {
-    expect(check(pair(), [row({ exit: 60_010_000n })]).lots.lines[0]?.what).toBe('exit price: Kalshi 0.6001, fluffyfiesta 0.60');
-    expect(check(pair(), [row({ openFee: 2_110_000n })]).lots.lines[0]?.what).toBe('open fee: Kalshi 0.0211, fluffyfiesta 0.021');
+    expect(check(pair(), [row({ exit: 60_010_000n })]).lots.lines[0]?.what).toBe('exit price: Kalshi 0.6001, improvedbroccoli 0.60');
+    expect(check(pair(), [row({ openFee: 2_110_000n })]).lots.lines[0]?.what).toBe('open fee: Kalshi 0.0211, improvedbroccoli 0.021');
   });
 
   it('a fee $0.00001 off matches, $0.0000101 off differs', () => {
@@ -126,7 +126,7 @@ describe('matchKalshiRows: pairing', () => {
       row({ line: 2, entry: 41_000_000n, pnlWithoutFees: 57_000_000n, pnlWithFees: 57_000_000n, ...zero }),
       row({ line: 3, pnlWithFees: 60_000_000n, ...zero }),
     ];
-    expect(check(fills, rows)).toMatchObject({ matched: 2, different: 0, onlyKalshi: 0, onlyFluffyfiesta: 0 });
+    expect(check(fills, rows)).toMatchObject({ matched: 2, different: 0, onlyKalshi: 0, onlyImprovedbroccoli: 0 });
   });
 });
 
@@ -134,7 +134,7 @@ describe('matchKalshiRows: kinds of lot', () => {
   it("a NO lot's prices are in NO terms", () => {
     const fills = [fill('b', 'no', 200, 3000, OPEN, 10_000), fill('s', 'yes', 200, 2000, CLOSE, 8_000)]; // NO bought at 0.70, sold at 0.80
     const r = row({ side: 'no', count: 200, entry: 70_000_000n, exit: 80_000_000n, openFee: 1_000_000n, closeFee: 800_000n, pnlWithoutFees: 20_000_000n, pnlWithFees: 18_200_000n });
-    expect(check(fills, [r])).toMatchObject({ matched: 1, different: 0, onlyKalshi: 0, onlyFluffyfiesta: 0 });
+    expect(check(fills, [r])).toMatchObject({ matched: 1, different: 0, onlyKalshi: 0, onlyImprovedbroccoli: 0 });
   });
 
   it("a lot settled: exit price 1, no close fee, closed at the settlement's time", () => {
@@ -142,7 +142,7 @@ describe('matchKalshiRows: kinds of lot', () => {
     const r = row({ count: 100, entry: 30_000_000n, exit: 100_000_000n, openFee: 0n, closeFee: 0n, pnlWithoutFees: 70_000_000n, pnlWithFees: 70_000_000n, openedMs: utc('2026-05-01T15:00:00Z'), closedMs: utc('2026-05-10T12:00:00Z') });
     const c = check([fill('b', 'yes', 100, 3000, '2026-05-01T15:00:00Z')], [r], 2026, [settle]);
     expect(c).toMatchObject({ matched: 1, different: 0, through: '2026-05-31', totalsAgree: true });
-    expect(c.fluffyfiesta.withFees).toBe('0.70');
+    expect(c.improvedbroccoli.withFees).toBe('0.70');
   });
 
   it('shows a fraction of a contract as exact text', () => {
@@ -158,16 +158,16 @@ describe('matchKalshiRows: the year and the last day the file covers', () => {
     expect(c).toMatchObject({ rows: 1, otherYears: 1, through: '2026-12-31' });
   });
 
-  it("`through` is the end of the month of the latest close; fluffyfiesta's later lots are counted, not compared", () => {
+  it("`through` is the end of the month of the latest close; improvedbroccoli's later lots are counted, not compared", () => {
     const fills = [...pair('1'), ...pair('2', 'KXB', 0, '2026-04-01T15:00:00Z', '2026-04-02T15:00:00Z')];
     const c = check(fills, [row()]);
-    expect(c).toMatchObject({ through: '2026-03-31', afterFile: 1, matched: 1, onlyFluffyfiesta: 0, totalsAgree: true });
-    expect(c.fluffyfiesta.withFees).toBe('0.559');
+    expect(c).toMatchObject({ through: '2026-03-31', afterFile: 1, matched: 1, onlyImprovedbroccoli: 0, totalsAgree: true });
+    expect(c.improvedbroccoli.withFees).toBe('0.559');
   });
 
   it("US Eastern month ends: a lot closed at 23:30 on the last day is compared, one at 00:30 the next day is after the file", () => {
     const fills = [...pair('1'), ...pair('2', 'KXB', 0, '2026-03-30T15:00:00Z', '2026-04-01T03:30:00Z'), ...pair('3', 'KXC', 0, '2026-03-30T15:00:00Z', '2026-04-01T04:30:00Z')];
-    expect(check(fills, [row()])).toMatchObject({ through: '2026-03-31', matched: 1, onlyFluffyfiesta: 1, afterFile: 1 });
+    expect(check(fills, [row()])).toMatchObject({ through: '2026-03-31', matched: 1, onlyImprovedbroccoli: 1, afterFile: 1 });
   });
 
   it('a leap February ends on the 29th', () => {
@@ -176,8 +176,8 @@ describe('matchKalshiRows: the year and the last day the file covers', () => {
 
   it('with no row in the year, `through` is null, every lot of the year is counted after the file, and the totals do not agree', () => {
     const c = check(pair(), [row({ closedMs: utc('2025-03-12T15:00:00Z') })]);
-    expect(c).toMatchObject({ rows: 0, otherYears: 1, through: null, afterFile: 1, matched: 0, onlyFluffyfiesta: 0, totalsAgree: false });
-    expect(c.fluffyfiesta).toEqual({ withFees: '0.00', withoutFees: '0.00', fees: '0.00' });
+    expect(c).toMatchObject({ rows: 0, otherYears: 1, through: null, afterFile: 1, matched: 0, onlyImprovedbroccoli: 0, totalsAgree: false });
+    expect(c.improvedbroccoli).toEqual({ withFees: '0.00', withoutFees: '0.00', fees: '0.00' });
   });
 });
 
@@ -195,7 +195,7 @@ describe('matchKalshiRows: totals, credits and subtraders', () => {
   });
 
   it("a row nobody has still counts in Kalshi's totals", () => {
-    expect(check([], [row()])).toMatchObject({ totalsAgree: false, kalshi: { withFees: '0.559' }, fluffyfiesta: { withFees: '0.00' } });
+    expect(check([], [row()])).toMatchObject({ totalsAgree: false, kalshi: { withFees: '0.559' }, improvedbroccoli: { withFees: '0.00' } });
   });
 
   it("the year's applied credits, and Kalshi's total with them", () => {

@@ -13,7 +13,7 @@
  * `packages/ui/src/use-live-market.test.ts` pins that spec to the same fields with `toStrictEqual`; change the fields in both tests together.
  */
 import { describe, expect, it } from 'vitest';
-import type { CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToUi } from '@improvedbroccoli/protocol';
 import { DataChannel } from './data-channel';
 import { LiveFeed } from './live/feed';
 import { LiveHub } from './live/hub';

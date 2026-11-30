@@ -1,5 +1,5 @@
 /** The check against Kalshi's file's words (the records phase's step 4): the Records section's result block, from the core's `RecordsCheck`. */
-import type { RecordsCheck, RecordsCheckLot } from '@fluffyfiesta/protocol';
+import type { RecordsCheck, RecordsCheckLot } from '@improvedbroccoli/protocol';
 import { dollarsText } from './year-model';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -15,12 +15,12 @@ export const cantCheckLine = (message: string): string => `The check couldn't ru
 export function fileLine(name: string, c: RecordsCheck): string {
   if (c.through === null) return `${name}: no rows for ${c.year}.`;
   const other = c.otherYears > 0 ? ` ${rows(c.otherYears)} of other years ${c.otherYears === 1 ? "isn't" : "aren't"} compared.` : '';
-  const after = c.afterFile > 0 ? ` ${count(c.afterFile)} of fluffyfiesta's lots closed after ${c.through} ${c.afterFile === 1 ? "isn't" : "aren't"} compared.` : '';
+  const after = c.afterFile > 0 ? ` ${count(c.afterFile)} of improvedbroccoli's lots closed after ${c.through} ${c.afterFile === 1 ? "isn't" : "aren't"} compared.` : '';
   return `${name}: ${rows(c.rows)} for ${c.year}, through ${c.through}.${other}${after}`;
 }
 
 export const countsLine = (c: RecordsCheck): string =>
-  `Matched ${count(c.matched)} · different ${count(c.different)} · only Kalshi's ${count(c.onlyKalshi)} · only fluffyfiesta's ${count(c.onlyFluffyfiesta)}`;
+  `Matched ${count(c.matched)} · different ${count(c.different)} · only Kalshi's ${count(c.onlyKalshi)} · only improvedbroccoli's ${count(c.onlyImprovedbroccoli)}`;
 
 export const verdictLine = (agree: boolean): string => (agree ? 'The totals agree within $0.01.' : 'The totals differ by more than $0.01.');
 
@@ -45,7 +45,7 @@ export function subtraderLine(s: RecordsCheck['subtraders'][number]): string {
 export const unreadableSummary = (n: number): string => `${count(n)} ${n === 1 ? 'row' : 'rows'} couldn't be compared`;
 export const lotsSummary = (n: number): string => `${count(n)} ${n === 1 ? 'lot needs' : 'lots need'} a look`;
 
-const LOT_LABEL = { different: 'Different', 'only-kalshi': "Only Kalshi's", 'only-fluffyfiesta': "Only fluffyfiesta's" } as const;
+const LOT_LABEL = { different: 'Different', 'only-kalshi': "Only Kalshi's", 'only-improvedbroccoli': "Only improvedbroccoli's" } as const;
 
 /** A lot that needs a look: its label, market, side, count and times, then what differs. */
 export const lotLine = (l: RecordsCheckLot): string =>

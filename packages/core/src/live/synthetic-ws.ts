@@ -1,7 +1,7 @@
 /**
  * A SYNTHETIC fake of Kalshi's WebSocket, on loopback. Nothing here is Kalshi data.
  *
- * It speaks the protocol as docs.kalshi.com describes it (unverified by fluffyfiesta; see docs/market-data.md): the handshake is verified like the real one
+ * It speaks the protocol as docs.kalshi.com describes it (unverified by improvedbroccoli; see docs/market-data.md): the handshake is verified like the real one
  * (`KALSHI-ACCESS-KEY`, `-TIMESTAMP`, `-SIGNATURE` over `timestamp + "GET" + "/trade-api/ws/v2"`, Ed25519 or RSA-PSS); the commands
  * `subscribe`, `unsubscribe`, `update_subscription` (`add_markets`, `delete_markets`, `get_snapshot`) and `list_subscriptions`
  * are answered with `subscribed`, `ok`, `unsubscribed` and `error`; the order-book, ticker, trade and market-lifecycle channels

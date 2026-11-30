@@ -11,7 +11,7 @@ than 429, which waits longer each time). A reply for an older request is ignored
  * ends the subscription and the timer, after which nothing more reaches `onEvent`, so a late event from a stopped watch (an old
  * ticker, or React's StrictMode first run) cannot land in a new one.
  */
-import type { CoreToUi } from '@fluffyfiesta/protocol';
+import type { CoreToUi } from '@improvedbroccoli/protocol';
 import type { Timers } from './data-port';
 import type { StateEvent } from './live-market-state';
 import { failedForNoPort, isRateLimited, outcomeOfFailure, outcomeOfReply, worthAskingAgain } from './market-reply';

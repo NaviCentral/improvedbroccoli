@@ -59,7 +59,7 @@ The owner's own probabilities are data per market, not settings. Value against M
 - **A cell is locked** while the owner's file is loading or failed, and on a market that doesn't pay $1. Leaving a cell saves it, unless the window lost the focus, the box is gone, or it is disabled.
 - **The bracket's sum and Scale to 100%** count only $1 markets and say how many were left out. A sum that isn't exactly 100.0% with at least one value is flagged "Not 100%". Scale uses the largest remainder (ties to the larger value, then the earlier market), keeps a 0 at 0, leaves unset markets alone, and sends only the changed values, at most 200 a message.
 - **A threshold ladder** flags values out of order ("above X" likelier at a higher X, "below X" at a lower X). Equal strikes are never compared. Nothing is changed for it.
-- **A save that gets no answer** (it timed out, or the core restarted) says "Not confirmed": the core may have saved it, and the cell shows what fluffyfiesta holds. The line clears when a push shows the value sent, or at a new core. A refused save says "Not saved".
+- **A save that gets no answer** (it timed out, or the core restarted) says "Not confirmed": the core may have saved it, and the cell shows what improvedbroccoli holds. The line clears when a push shows the value sent, or at a new core. A refused save says "Not saved".
 
 ## Value: EV and Kelly
 
@@ -172,7 +172,7 @@ Against fair it needs a proven event; against Mine, any $1 market.
 - **"If none of these"** is a row of its own, once the view is ready, when the event isn't proven to cover every outcome (with the reason in plain words), and also when it is proven but the arbitrage is withheld as not proven.
 - **Sorting** (TanStack Table): numbers largest first, names naturally, a blank last either way. The row order holds while a Mine cell is being edited.
 - **States:** reading, failed, not found (only its line, none of the old rows), the core's refusal, or the view. **Refresh** is tracked per event, one request at a time; its failure note clears once a later push shows both reads good, read after the note.
-- **A refusal** shows the core's words and "fluffyfiesta is trying again", and the view is asked again every 5 seconds.
+- **A refusal** shows the core's words and "improvedbroccoli is trying again", and the view is asked again every 5 seconds.
 
 ### Clicks
 
@@ -247,7 +247,7 @@ The same rule holds in the core's bars, the screen's live point, the next events
 - **At most 40 legs** go to the core; a draft leg past that, or with unreadable text, is marked and not sent. The screen sends only legs inside the protocol's limits.
 - **Adding a leg** to a market and side that already has a live-book leg grows it; a leg with a typed price is its own "what if".
 - **The view is current** when its legs are the ones sent now; until then the last figures show dimmed with "Updating…" and the rows and message say nothing. The positions note says the preview leaves out what the owner holds, or that this isn't known.
-- **A refusal** shows the core's words and "fluffyfiesta is trying again" with a Try again button; the latest legs are sent again every 5 seconds until a view comes. Legs and card settings are sent only when their JSON changes.
+- **A refusal** shows the core's words and "improvedbroccoli is trying again" with a Try again button; the latest legs are sent again every 5 seconds until a view comes. Legs and card settings are sent only when their JSON changes.
 
 ### How legs get in
 

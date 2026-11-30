@@ -101,7 +101,7 @@ const HOUR = 3600;
 const DAY = 24 * HOUR;
 const T0 = 1_800_000_000 - (1_800_000_000 % DAY); // a day boundary
 const iso = (t: number): string => new Date(t * 1000).toISOString();
-const tmp = useTempDir('fluffyfiesta-candles-');
+const tmp = useTempDir('improvedbroccoli-candles-');
 let store: MarketDataStore;
 let client: FakeClient;
 let clock: number;

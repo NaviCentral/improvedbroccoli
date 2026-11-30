@@ -226,7 +226,7 @@ describe('derived statuses give way to Kalshi\'s', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('reads a change that is already due again from Kalshi first, and derives from that answer: a market that settled while fluffyfiesta was closed never shows as closed', async () => {
+  it('reads a change that is already due again from Kalshi first, and derives from that answer: a market that settled while improvedbroccoli was closed never shows as closed', async () => {
     const asked: (boolean | undefined)[] = [];
     const { pushes, subscribe } = harness({
       scheduleOf: async (_t, o) => (asked.push(o.refresh), o.refresh ? schedule({ status: 'determined', result: 'yes', closeTs: T - 10 }) : schedule({ status: 'active', closeTs: T - 10 })),
@@ -324,7 +324,7 @@ describe('derived statuses give way to Kalshi\'s', () => {
     hub.onData(lifecycle('deactivated', { ticker: 'M2' }));
     await vi.advanceTimersByTimeAsync(250);
     asked.length = 0;
-    closeTs = T + 3600; // Kalshi moved the close while fluffyfiesta was not listening
+    closeTs = T + 3600; // Kalshi moved the close while improvedbroccoli was not listening
     pushes.length = 0;
     hub.refreshAll();
     await vi.advanceTimersByTimeAsync(250);

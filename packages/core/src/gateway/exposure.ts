@@ -11,7 +11,7 @@
  * **The far side** of a position is the side that moves it toward zero: the asks for a YES position, the bids for a NO one. A flat market has
  * no far side: every order there opens a position.
  *
- * **Never-flip.** The orders on the far side of a position (resting and in flight, fluffyfiesta's and not) are kept no larger, together, than the
+ * **Never-flip.** The orders on the far side of a position (resting and in flight, improvedbroccoli's and not) are kept no larger, together, than the
  * position. A new order on the far side that would take that total past the position is refused (`never-flip`).
  *
  * **Exposure** is a market's absolute contracts at risk: the position's size, plus the orders on its side (they add to it), plus whatever the far
@@ -22,7 +22,7 @@
  * none (a close within the position) is never refused by them, even while orders placed elsewhere hold the market or the event over the cap
  * (KaDesk's decision 37 point 3).
  *
- * **The open-orders cap** counts orders, not contracts: every order resting or in flight in the account, fluffyfiesta's or not, an immediate close
+ * **The open-orders cap** counts orders, not contracts: every order resting or in flight in the account, improvedbroccoli's or not, an immediate close
  * excepted (it never rests). The new order counts too, so at most 3 at a time (KaDesk's decision 15 point 4). A close faces it like any order.
  *
  * The checks run in this order, and the first that fails is the answer: never-flip, the market, the event, the open orders.

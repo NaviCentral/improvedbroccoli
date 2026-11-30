@@ -2,7 +2,7 @@
  * The page's alerts, pure (docs/screen.md, rules 7 and 8): what raises one, what interrupts, the marks on a tab, and the history's cap.
  * The store (alerts-store.ts) holds the state and reads the sources; this decides.
  */
-import type { AccountEndedOrder, AccountView, KillSwitchState } from '@fluffyfiesta/protocol';
+import type { AccountEndedOrder, AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
 import { centsText, contractsText } from '../ticket/ticket-model';
 
@@ -63,17 +63,17 @@ export function tripped(state: KillSwitchState | null): boolean {
   return typeof state === 'object' && state !== null && state.latched === true && state.tripped === true;
 }
 
-/** The trip alert's words: a trip found at start-up (`trippedWhy === 'while-closed'`, Kenning's decision 62) says fills may have caused it while fluffyfiesta was closed. */
+/** The trip alert's words: a trip found at start-up (`trippedWhy === 'while-closed'`, Kenning's decision 62) says fills may have caused it while improvedbroccoli was closed. */
 export function tripText(state: KillSwitchState | null): string {
   return typeof state === 'object' && state !== null && state.trippedWhy === 'while-closed'
-    ? 'Fills while fluffyfiesta was closed may have tripped an order group: the kill switch is latched'
+    ? 'Fills while improvedbroccoli was closed may have tripped an order group: the kill switch is latched'
     : 'An order group tripped: the kill switch is latched';
 }
 
 // ---- the account's changes -----------------------------------------------------------------------------------------------
 
 /**
- * What the last account view held: the keys of the ended orders seen, each position, and the markets with a resting order (fluffyfiesta's or
+ * What the last account view held: the keys of the ended orders seen, each position, and the markets with a resting order (improvedbroccoli's or
  * placed elsewhere). Null parts: not yet read.
  */
 export interface AccountBaseline {
@@ -135,7 +135,7 @@ export function diffAccount(prev: AccountBaseline, view: AccountView): { baselin
     seenEnded = next;
   }
 
-  // The markets with a resting order: fluffyfiesta's open orders and those placed elsewhere, when both lists can be read.
+  // The markets with a resting order: improvedbroccoli's open orders and those placed elsewhere, when both lists can be read.
   let resting = prev.resting;
   if (Array.isArray(view.orders) && Array.isArray(view.elsewhere)) resting = new Set([...view.orders, ...view.elsewhere].map((o) => o.ticker));
   const rested = (ticker: string): boolean => prev.resting?.has(ticker) === true || resting?.has(ticker) === true;

@@ -15,7 +15,7 @@
  * A view whose orders list could not be read (`null`) changes nothing: an unreadable list is not an order that is gone. The words of a
  * note come from the ticket's `cancelText`. Nothing here logs.
  */
-import type { TicketCancelResult } from '@fluffyfiesta/protocol';
+import type { TicketCancelResult } from '@improvedbroccoli/protocol';
 import { cancelText } from '../ticket/ticket-model';
 import { NOT_READABLE, type AccountModel, type OrderRow } from './account-model';
 

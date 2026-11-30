@@ -5,8 +5,8 @@
 import { mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { bootstrapKeys, BootstrapError, KeyStore, SyntheticKeysApi } from '@fluffyfiesta/kalshi-keys';
-import { FakeBox, newFullAccessKey, NOW, NOW_MS } from '@fluffyfiesta/kalshi-keys/testing';
+import { bootstrapKeys, BootstrapError, KeyStore, SyntheticKeysApi } from '@improvedbroccoli/kalshi-keys';
+import { FakeBox, newFullAccessKey, NOW, NOW_MS } from '@improvedbroccoli/kalshi-keys/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createKeyFiles, type KeyFileOps } from './key-files';
 
@@ -14,7 +14,7 @@ const BASE = 'https://external-api.kalshi.com/trade-api/v2';
 let root: string;
 let dir: string;
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), 'fluffyfiesta-real-keys-'));
+  root = await mkdtemp(path.join(tmpdir(), 'improvedbroccoli-real-keys-'));
   dir = path.join(root, 'keys');
 });
 afterEach(async () => {

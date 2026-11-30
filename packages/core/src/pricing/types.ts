@@ -107,7 +107,7 @@ export type WithheldReason =
   | 'not-enough-size'
   /** There was no fresh event read to prove or price from. */
   | 'no-fresh-event-read'
-  /** A value fluffyfiesta was given (a probability, a bankroll, a cap) can't be used. */
+  /** A value improvedbroccoli was given (a probability, a bankroll, a cap) can't be used. */
   | 'input-invalid'
   /** A market's strike fields were unreadable or contradict their type, so its range is unknown. */
   | 'bounds-unknown';

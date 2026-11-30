@@ -26,7 +26,7 @@
  *    The store holds to it too: a new order's local date must be within a day of its time's UTC date (every time zone is), and not before
  *    the latest date committed ('the order is dated before the latest day committed'), so one wrongly dated row can't skew the days.
  *
- * The key is the order's `client_order_id` (a lower-case UUID, as fluffyfiesta makes them) or, for an order Kalshi lists without one (step 7b),
+ * The key is the order's `client_order_id` (a lower-case UUID, as improvedbroccoli makes them) or, for an order Kalshi lists without one (step 7b),
  * `kalshi:<Kalshi's order ID>`. A step names the order by its key and must follow its commit. A step the same as the order's latest row
  * (the same kind, order ID, code and count) is a repeat, and nothing is written; so is a `canceled` step with a count when the order
  * already has a `canceled` row (the same order ID and code) with a count at most as large, since the smallest count is what the day's cost
@@ -46,7 +46,7 @@
  *
  * Every function takes the store's open connection and runs inside one of the store's calls (one at a time, on the ledger's worker),
  * each write in one `BEGIN IMMEDIATE` transaction. Input is checked before anything is written; anything malformed throws
- * 'an order could not be read' and writes nothing. Integers stay integers (fluffyfiesta's units, money.ts). Nothing here logs.
+ * 'an order could not be read' and writes nothing. Integers stay integers (improvedbroccoli's units, money.ts). Nothing here logs.
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { ORDER_STEP_KINDS } from './types';
@@ -105,7 +105,7 @@ CREATE INDEX IF NOT EXISTS order_events_amended_by_date ON order_events (local_d
 /** The lookup by Kalshi's order ID (step 7b): made with the table, and on every open for a file made before it was added. */
 export const ORDER_ID_INDEX = 'CREATE INDEX IF NOT EXISTS order_events_by_order_id ON order_events (order_id) WHERE order_id IS NOT NULL';
 
-/** A lower-case UUID: the key of an order fluffyfiesta made (its `client_order_id`). */
+/** A lower-case UUID: the key of an order improvedbroccoli made (its `client_order_id`). */
 export const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID = LOWER_UUID;
 const KALSHI_KEY = /^kalshi:[^\p{Cc}]{1,200}$/u;
@@ -186,8 +186,8 @@ function checkCommit(input: unknown): CheckedCommit {
   if (!isObject(input)) return bad();
   const { orderKey, source, subaccount, ticker, eventTicker, bookSide, yesPrice, count, immediateClose, maxCost, maxFee, localDate, atMs } = input;
   if (!isKey(orderKey)) return bad();
-  if (source !== 'fluffyfiesta' && source !== 'kalshi') return bad();
-  if (source === 'fluffyfiesta' && !UUID.test(orderKey)) return bad(); // fluffyfiesta's own orders carry the UUID it made
+  if (source !== 'improvedbroccoli' && source !== 'kalshi') return bad();
+  if (source === 'improvedbroccoli' && !UUID.test(orderKey)) return bad(); // improvedbroccoli's own orders carry the UUID it made
   if (!isInt(subaccount, 0, MAX_SUBACCOUNT)) return bad();
   if (typeof ticker !== 'string' || !TEXT.test(ticker)) return bad();
   if (typeof eventTicker !== 'string' || !TEXT.test(eventTicker)) return bad();
@@ -505,7 +505,7 @@ export function openOrders(db: DatabaseSync): CommittedOrder[] {
 /**
  * The orders that have ended as `executed` or `canceled` (a refused order isn't one), with `stateAtMs` (the time of the latest ending row)
  * at or after `sinceMs`, newest end first (then by key, so ties come in a fixed order), at most `limit`. `cancelAsked` is whether the order has
- * a `cancel-asked` step, at any time: a cancel fluffyfiesta asked for ends as `canceled` after it, and one made on Kalshi's side (the site, the
+ * a `cancel-asked` step, at any time: a cancel improvedbroccoli asked for ends as `canceled` after it, and one made on Kalshi's side (the site, the
  * kill switch's sweep, Kalshi itself) has none. One query for the lot (step 14). A bad argument throws 'a request could not be read'
  * (`sinceMs` a finite number, 0 or more; `limit` a whole number from 1 to 1000), reading nothing.
  */
@@ -532,7 +532,7 @@ export function getOrder(db: DatabaseSync, orderKey: string): CommittedOrder | u
 
 /**
  * The key of the order a Kalshi order ID belongs to: the order whose rows first named it, or undefined when none did. The private feed's
- * update for an order fluffyfiesta made but without its `client_order_id` is matched to the order this way (step 7b).
+ * update for an order improvedbroccoli made but without its `client_order_id` is matched to the order this way (step 7b).
  */
 export function orderKeyFor(db: DatabaseSync, orderId: string): string | undefined {
   if (typeof orderId !== 'string' || !TEXT.test(orderId)) return bad();

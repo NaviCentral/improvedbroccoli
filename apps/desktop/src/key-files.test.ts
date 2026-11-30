@@ -6,7 +6,7 @@ import { createKeyFiles } from './key-files';
 
 let dir: string;
 beforeEach(async () => {
-  dir = path.join(await mkdtemp(path.join(tmpdir(), 'fluffyfiesta-keys-')), 'keys'); // the folder does not exist yet
+  dir = path.join(await mkdtemp(path.join(tmpdir(), 'improvedbroccoli-keys-')), 'keys'); // the folder does not exist yet
 });
 afterEach(async () => {
   await rm(path.dirname(dir), { recursive: true, force: true });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AccountView } from '@fluffyfiesta/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import { createAlertStore } from './alerts-store';
 
 const view = (over: Partial<AccountView>): AccountView => ({
@@ -112,7 +112,7 @@ describe('the marks', () => {
   it('a trip found at start-up raises the while-closed text, a live one the usual text', () => {
     const closed = setup();
     closed.store.ingestKillSwitch({ latched: true, tripped: true, trippedWhy: 'while-closed' } as never);
-    expect(closed.store.getSnapshot().history[0]?.text).toBe('Fills while fluffyfiesta was closed may have tripped an order group: the kill switch is latched');
+    expect(closed.store.getSnapshot().history[0]?.text).toBe('Fills while improvedbroccoli was closed may have tripped an order group: the kill switch is latched');
     const live = setup();
     live.store.ingestKillSwitch({ latched: true, tripped: true } as never);
     expect(live.store.getSnapshot().history[0]?.text).toBe('An order group tripped: the kill switch is latched');

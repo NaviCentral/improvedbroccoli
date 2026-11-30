@@ -5,7 +5,7 @@
  * builds every figure and `payoff-cards-display.ts` words them; this file only draws, and works a stepper's new ends with `moveTarget`.
  * Whether the section is open and which card is open are the panel's (it saves the first in its layout).
  */
-import type { PayoffLeg, PayoffPresetKind, PayoffPresets, PayoffPresetSpec } from '@fluffyfiesta/protocol';
+import type { PayoffLeg, PayoffPresetKind, PayoffPresets, PayoffPresetSpec } from '@improvedbroccoli/protocol';
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Button, Icon, TextInput } from './controls';

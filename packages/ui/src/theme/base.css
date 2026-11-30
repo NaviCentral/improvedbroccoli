@@ -3,13 +3,13 @@
  */
 :root {
   color-scheme: dark;
-  background: var(--fluffyfiesta-bg-gap);
-  color: var(--fluffyfiesta-text);
-  font-family: var(--fluffyfiesta-font);
-  font-size: var(--fluffyfiesta-text-size);
+  background: var(--improvedbroccoli-bg-gap);
+  color: var(--improvedbroccoli-text);
+  font-family: var(--improvedbroccoli-font);
+  font-size: var(--improvedbroccoli-text-size);
   /* Trebuchet MS's own digits are all one width; these two features would swap in proportional or old-style ones. */
   font-feature-settings: 'pnum' 0, 'onum' 0;
-  scrollbar-color: var(--fluffyfiesta-grey-500) transparent;
+  scrollbar-color: var(--improvedbroccoli-grey-500) transparent;
   scrollbar-width: thin;
 }
 
@@ -27,7 +27,7 @@ textarea {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--fluffyfiesta-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--improvedbroccoli-accent) 45%, transparent);
 }
 
 /* A visible ring for the keyboard only: the link blue, 2 px. It is drawn inside the element, so a flat
@@ -36,6 +36,6 @@ textarea {
    instead, past a gap, so it shows against the surface rather than the fill (Button, TextInput and Select's modules); the check box
    draws its own (Checkbox.module.css). */
 :focus-visible {
-  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
   outline-offset: -2px;
 }

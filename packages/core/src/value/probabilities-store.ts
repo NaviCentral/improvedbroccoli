@@ -8,7 +8,7 @@
  * The safety of the file is `JsonFileStore`'s, the same as the followed series'. What is here is the shape of the data, the 1 MB
  * limit and the changes. The history of every change is `probabilities-history.ts`'s, not this file's.
  */
-import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES, isTicker, type FairMethod, type OwnerProbability } from '@fluffyfiesta/protocol';
+import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES, isTicker, type FairMethod, type OwnerProbability } from '@improvedbroccoli/protocol';
 import { JsonFileStore, type StoreNotice } from '../json-file-store';
 
 export const PROBABILITIES_FILE = 'probabilities.json';

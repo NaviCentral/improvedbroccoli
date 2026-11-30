@@ -1,4 +1,4 @@
-import type { TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockState } from '@improvedbroccoli/protocol';
 import type { TradingLockStore } from './trading-lock';
 
 /**

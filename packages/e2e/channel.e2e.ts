@@ -6,8 +6,8 @@
  * so `fastForward` never triggers a core poll.
  */
 import type { Page } from '@playwright/test';
-import type { UiToCore } from '@fluffyfiesta/protocol';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
+import type { UiToCore } from '@improvedbroccoli/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { expect, test } from './fixtures';
 
 const TICKER = 'KXCHANNEL-26NOV21-T1';
@@ -24,7 +24,7 @@ type AccountSubscribe = Extract<UiToCore, { type: 'account-subscribe' }>;
 /** The account subscriptions the page sent so far, in order. */
 const subscribes = (desk: FakeDesk): AccountSubscribe[] => desk.core.received.filter((m): m is AccountSubscribe => m.type === 'account-subscribe');
 
-/** A market, and a 1-contract YES buy at 42¢ placed through the fake core before the page loads: an open fluffyfiesta order for the panel. */
+/** A market, and a 1-contract YES buy at 42¢ placed through the fake core before the page loads: an open improvedbroccoli order for the panel. */
 function seedOrder(desk: FakeDesk): void {
   desk.core.addMarket({ ticker: TICKER });
   desk.core.receive({ type: 'ticket-place', id: 900_001, intent: { ticker: TICKER, side: 'yes', action: 'buy', price: 4200, count: 100 } });
@@ -157,7 +157,7 @@ test('a core that refuses the account subscription: the panel says the account�
   // No view was ever heard: no "As of", no lists, and not the reading words either.
   await expect(account(page).getByText(/^As of /)).toHaveCount(0);
   await expect(account(page).getByText('Reading the account…')).toHaveCount(0);
-  await expect(account(page).getByText('No open orders from fluffyfiesta.')).toHaveCount(0);
+  await expect(account(page).getByText('No open orders from improvedbroccoli.')).toHaveCount(0);
   expect(subscribes(desk).length).toBeGreaterThanOrEqual(1);
   // The rest of the page is not affected.
   await expect(page.getByText('Connected: the core answered')).toBeVisible();

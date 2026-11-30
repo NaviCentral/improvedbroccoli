@@ -15,7 +15,7 @@
  * history or the set of markets changes), and `liveColumn` works out just the last point of each series from the pushed mids. The history
  * is cleaned (sorted, one point per time) once per history array, not once per push.
  */
-import type { EventHistoryMarket, EventHistoryPeriod, EventHistoryPoint } from '@fluffyfiesta/protocol';
+import type { EventHistoryMarket, EventHistoryPeriod, EventHistoryPoint } from '@improvedbroccoli/protocol';
 
 export type ProbabilityChartKind = 'stacked' | 'lines';
 

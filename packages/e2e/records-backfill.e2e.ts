@@ -1,6 +1,6 @@
 // The records backfill's button and line (the records phase's step 2): the Account tab's Records section asks the core for the read's state
 // once on opening and every second while it runs. A script against the fake core, whose answers the test lists; synthetic counts only.
-import type { RecordsBackfillState } from '@fluffyfiesta/protocol';
+import type { RecordsBackfillState } from '@improvedbroccoli/protocol';
 import { accountTab, expect, test } from './fixtures';
 
 const state = (over: Partial<RecordsBackfillState>): RecordsBackfillState => ({

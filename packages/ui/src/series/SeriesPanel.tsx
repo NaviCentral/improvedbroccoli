@@ -6,7 +6,7 @@
  */
 import { IconStar, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import type { SeriesEventRow, SeriesPanelSort, SeriesRef } from '@fluffyfiesta/protocol';
+import type { SeriesEventRow, SeriesPanelSort, SeriesRef } from '@improvedbroccoli/protocol';
 import { liveClient } from '../channel';
 import { Button } from '../controls/Button';
 import { SortChoice, type SortOption } from '../controls/SortChoice';

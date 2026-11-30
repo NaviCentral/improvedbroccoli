@@ -74,9 +74,9 @@ GROUPS = {
 LATCH = "      latchDone = quiet(holder.latch(), 'the kill switch press failed');"
 FLAG = "        void quiet(holder.setTriggerPending(true), 'the kill switch press failed');"
 START = "        startLoop();"
-NO_CHECK = "      if (!checkNothingRests) return done('rest-unchecked', \"re-arm refused: the check that none of fluffyfiesta's orders rests is not available; still latched\");" + NL
+NO_CHECK = "      if (!checkNothingRests) return done('rest-unchecked', \"re-arm refused: the check that none of improvedbroccoli's orders rests is not available; still latched\");" + NL
 CK_CALL = "      const rests = await callCheck(checkNothingRests, checkGroups);" + NL
-UNCH_LINE = "      if (rests !== 'none') return done('rest-unchecked', \"re-arm refused: the check that none of fluffyfiesta's orders rests could not be made; still latched\");" + NL
+UNCH_LINE = "      if (rests !== 'none') return done('rest-unchecked', \"re-arm refused: the check that none of improvedbroccoli's orders rests could not be made; still latched\");" + NL
 PRESS_CHK = "      if (pressCount !== pressesBefore) return done('latched-again', 're-arm: the kill switch was pressed during the check');" + NL
 PRESS_BLOCK = ("        if (pressCount !== pressesBefore) {" + NL + "          endLoop();" + NL + "          confirmed.clear();" + NL + "          setFlag();" + NL
                + "          startLoop();" + NL + "          return done('latched-again', 're-arm: the kill switch was pressed during the reset');" + NL + "        }" + NL)

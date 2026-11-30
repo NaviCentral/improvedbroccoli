@@ -3,7 +3,7 @@
  * refusals, the unknown outcome and the write bucket. Against a fake fetch, as orders.test.ts tests create and cancel: nothing reaches Kalshi.
  */
 import { describe, expect, it } from 'vitest';
-import { KALSHI_BASE_URLS } from '@fluffyfiesta/kalshi-sign';
+import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
 import { AMEND_COST, createOrderClient, MAX_CREATE_COUNT, type AmendRequest, type OrderClientOptions } from './orders';
 import { createPriorityWriter, type PriorityWriter, type WritePriority } from './priority-writer';
 import { TokenBucket } from './rate-limiter';

@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
-import type { LiveBook } from '@fluffyfiesta/protocol';
-import type { FakeDesk } from '@fluffyfiesta/fake-core';
-import { eventView } from '@fluffyfiesta/fake-core';
+import type { LiveBook } from '@improvedbroccoli/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { eventView } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
 import { openSingleMarket, ticketOf } from './trade-setup';
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { useTempDir } from '../test-support/temp-dir';
 import { FollowedSeriesError, FollowedSeriesStore, MAX_FOLLOWED_SERIES } from './followed-series-store';
 
-const tmp = useTempDir('fluffyfiesta-fs-');
+const tmp = useTempDir('improvedbroccoli-fs-');
 
 const open = () => new FollowedSeriesStore({ dir: tmp.dir, readRetryMs: 1 });
 const { file } = tmp;

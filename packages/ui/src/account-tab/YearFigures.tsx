@@ -4,7 +4,7 @@
  * here only. Only the latest ask's answer is shown; the figures shown stay while a new ask is out.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LedgerExportApi, RecordsYear } from '@fluffyfiesta/protocol';
+import type { LedgerExportApi, RecordsYear } from '@improvedbroccoli/protocol';
 import { liveClient } from '../channel';
 import { Button, Select, TextInput } from '../controls';
 import { LedgerExportDialog } from '../records/LedgerExportDialog';

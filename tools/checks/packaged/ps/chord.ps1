@@ -1,6 +1,6 @@
 param([string]$AllowPids = '', [string]$Keys = '', [string]$GoFile = '', [int]$GoWaitMs = 15000)
 # Presses a key chord (for example ctrl+alt+shift+k), but only if the foreground window belongs to one of the allowed processes
-# (fluffyfiesta's), so the keys can never reach another program. The modifiers down, the key down, the key up and the modifiers up (in
+# (improvedbroccoli's), so the keys can never reach another program. The modifiers down, the key down, the key up and the modifiers up (in
 # reverse) go to Windows as one SendInput call, which no other input can come between. Keys: ctrl, alt, shift, a to z, enter, escape,
 # down, up; exactly one key besides the modifiers.
 # The C# is compiled and the inputs are built first. With -GoFile <path>, the script then waits (polling every 20 ms, at most

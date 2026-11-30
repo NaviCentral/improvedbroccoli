@@ -1,5 +1,5 @@
 /**
- * Turns the replies of Kalshi's margin (perps) market-data reads into fluffyfiesta's own values (docs/kalshi-facts.md, "Perpetuals").
+ * Turns the replies of Kalshi's margin (perps) market-data reads into improvedbroccoli's own values (docs/kalshi-facts.md, "Perpetuals").
  *
  * Units, all integers and never a float:
  *   - prices and dollar amounts in $0.000001 units (scale 6): perp prices come with up to 6 decimals, so the event markets'

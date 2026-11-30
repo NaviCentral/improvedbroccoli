@@ -9,7 +9,7 @@
  *   (`maxOrderCost`) plus their largest fee (`maxOrderFee` at the market's `largestSince(now)`), on their own shard only. A resting order with
  *   no `exchangeIndex`, an unknown fee, a bound that can't be computed or an unreadable list makes every shard unreadable, since the order
  *   could be on any.
- * - **inFlight** is fluffyfiesta's open orders (open in the store, not ended, not in Kalshi's list) at `countedCost + countedFee` on EVERY shard
+ * - **inFlight** is improvedbroccoli's open orders (open in the store, not ended, not in Kalshi's list) at `countedCost + countedFee` on EVERY shard
  *   (their shard isn't known here: the safe side). An order is "in Kalshi's list" when its key is a listed `clientOrderId`, its `orderId` is a
  *   listed order's, or its key is `kalshi:<orderId>` of a listed order.
  * - **pendingOut(s)** is the cash of moves sent out of the shard that its balance may not yet show (`deps.pendingOutMicro`).
@@ -52,7 +52,7 @@ export interface ShardCashDeps {
   balance(shard: number, priority: ReadPriority): Promise<number>;
   /** Every resting order of the primary account, all pages (the gateway's `restingOrders(undefined, 0)` rule); undefined when not read whole. */
   restingOrders(priority: ReadPriority): Promise<KalshiOrder[] | undefined>;
-  /** fluffyfiesta's open orders from the store (the gateway ledger's `openOrders()`); rejects when unreadable. Read on every call. */
+  /** improvedbroccoli's open orders from the store (the gateway ledger's `openOrders()`); rejects when unreadable. Read on every call. */
   openOrders(): Promise<CommittedOrder[]>;
   /** The market's fee (the gateway's `feeOf`); undefined when unknown. */
   feeOf(ticker: string, priority: ReadPriority): Promise<MarketFee | undefined>;
@@ -288,7 +288,7 @@ export function createShardCash(deps: ShardCashDeps): ShardCash {
     return c;
   }
 
-  /** The store's parts, read on every call: fluffyfiesta's in-flight orders (on every shard) and the moves out of the shard not yet in its balance. */
+  /** The store's parts, read on every call: improvedbroccoli's in-flight orders (on every shard) and the moves out of the shard not yet in its balance. */
   async function localHolds(shard: number, listed: RestingView): Promise<number> {
     const open = await within(deps.openOrders(), CASH_READ_TIMEOUT_MS);
     if (!Array.isArray(open)) return fail();

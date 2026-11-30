@@ -1,4 +1,4 @@
-import type { TradingLockApi, TradingLockState } from '@fluffyfiesta/protocol';
+import type { TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol';
 import { followMain, type FocusSubscription } from './follow-main';
 
 /** The marker's look: red while locked, amber while the page can't tell (display only: main holds the lock). */

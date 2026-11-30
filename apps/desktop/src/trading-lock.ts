@@ -23,7 +23,7 @@
  * Guarded path (guarded-paths.txt): a change here needs the owner's approval and a fresh-eyes review. Logs, where a caller writes them,
  * are fixed phrases only.
  */
-import type { Environment } from '@fluffyfiesta/protocol';
+import type { Environment } from '@improvedbroccoli/protocol';
 import { OP_TIMEOUT_MS, RETRY_MS, TRIES, type LatchFileIo } from './latch';
 
 /**

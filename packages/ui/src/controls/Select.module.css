@@ -14,14 +14,14 @@
   min-width: 96px;
   max-width: 100%;
   padding: 0 8px 0 12px;
-  border-radius: var(--fluffyfiesta-radius-pill);
-  background: var(--fluffyfiesta-bg-control);
-  color: var(--fluffyfiesta-text-strong);
+  border-radius: var(--improvedbroccoli-radius-pill);
+  background: var(--improvedbroccoli-bg-control);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .trigger:hover:not(:disabled),
 .trigger[aria-expanded='true'] {
-  background: var(--fluffyfiesta-border-strong);
+  background: var(--improvedbroccoli-border-strong);
 }
 
 /* The focus ring (base.css, the link blue) is drawn outside the pill, past a gap, as on a filled button, so it shows
@@ -38,13 +38,13 @@
 
 .indicator {
   display: inline-flex;
-  color: var(--fluffyfiesta-text-secondary);
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 /* The arrow brightens while the pill is lit, where the grey would be under 4.5:1 on it. */
 .trigger:hover:not(:disabled) .indicator,
 .trigger[aria-expanded='true'] .indicator {
-  color: var(--fluffyfiesta-text-strong);
+  color: var(--improvedbroccoli-text-strong);
 }
 
 .indicator[data-state='open'] {
