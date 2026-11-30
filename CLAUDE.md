@@ -1,7 +1,7 @@
 # improvedbroccoli: working notes for Claude Code
 
 improvedbroccoli is a private, single-user Kalshi workstation (Electron + TypeScript + React, Windows 11 x64) aiming at TradingView parity,
-for event contracts and perpetuals, on fluffyfiesta's money path. It is a fork of fluffyfiesta (`NaviCentral/fluffyfiesta`), whose tree it
+for perpetuals first (decision 12) and event contracts, on fluffyfiesta's money path. It is a fork of fluffyfiesta (`NaviCentral/fluffyfiesta`), whose tree it
 imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluffyfiesta goes on separately (decision 1).
 
 **Status (2026-11-29):**
@@ -9,10 +9,11 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   fluffyfiesta on this PC fixed (decision 6).
 - improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
 - **No phase is under way.** The cut-over waits for the owner to start it ([docs/plan.md](docs/plan.md)).
-- **Perps orders are the primary use** (decision 12). Open with the owner since 2026-11-29:
-  - the perps phase's place in the plan, which repo builds the perps money path, and the perps safety rules;
-  - a local server on a box running Windows 11 x64 (latest release; the box's OS is chosen), with thin clients on any OS;
-  - how the clients are made cross-platform.
+- **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
+  under the perps safety rules; a local server on a Windows 11 x64 box, with thin clients on any OS; the chart-first window; parity.
+  Event-contract work beyond what is carried is Later, with YES shown by default.
+- **Open, to settle at the server phase's start:** what the box does when the trading client's link drops, and how the clients are built
+  and checked on each OS (decision 16).
 - The guarded-paths list (`guarded-paths.txt`), the pre-push hook (`.githooks/pre-push`, which `pnpm install` turns on) and the checks named
   below are in place.
 

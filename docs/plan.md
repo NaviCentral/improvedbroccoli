@@ -39,13 +39,17 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
    - templates and saved layouts;
    - multi-chart and compare;
    - alerts on drawings and indicators.
-3. **Perps orders first** (decision 12): they are the primary use. Event contracts stay as fluffyfiesta reads and trades them.
+3. **Perps orders first** (decision 12): they are the primary use, under the perps safety rules (decision 15). Event contracts stay as
+   fluffyfiesta reads and trades them; more for them is Later (decision 13), with YES shown by default (decision 17).
 
 **Non-goals**
 
 - Sharing code with fluffyfiesta (decision 8): money-path fixes are carried by hand.
 - Synthetic options (decision 11): the payoff preview's legs are never placed as a package.
-- Running unattended, or on any platform but Windows 11 x64.
+- Trading unattended (decision 16): the box records around the clock but trades only while a client holds a live session. Kalshi-held
+  stops are what protects a position while nobody watches (decision 15).
+- The money path on any platform but Windows 11 x64: it runs on this PC, then on the box. Clients on other platforms come with the server
+  (decision 16).
 
 ## Phases
 
@@ -53,10 +57,11 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 |---|---|
 | **The import** (2026-11-29, at the owner's word) | Against the simulated Kalshi: the carried typecheck, unit tests, Playwright suite, docs links, stand-alone check and mutation scripts' static check pass, and the pre-push hook lets the first push through. No order reaches Kalshi |
 | **Cut-over** | Before it: improvedbroccoli's records start at 2026-01-01 (decision 7). In production, with improvedbroccoli's own new key pair, fluffyfiesta running beside it: a far post-only order placed and cancelled; the kill switch cancelling improvedbroccoli's resting orders and leaving fluffyfiesta's; a 1-contract round trip from the chart |
-| **Perps orders**, the primary use (decision 12) | Open with the owner (2026-11-29): its place in this order, which repo builds it, its gate and its limits (fluffyfiesta's decision 10) |
-| **The chart-first window** | The owner places and closes a 1-contract round trip from the popped-out window on the second screen, with the main window open |
+| **The perps money path**, the primary use (decisions 12, 14 and 15) | In production, at the minimum quantity on isolated margin: a position opened from the chart with a Kalshi-held stop, the stop changed to a trailing one, the kill switch cancelling a resting perps order and leaving the stop, and the position closed. Its limits are the owner's decision at the phase's start (fluffyfiesta's decision 10) |
+| **The server** (decision 16) | In production, from a client on another PC, through the box: a minimum-size perps position opened and closed; with the client's link cut, the box stops trading and the position's stop stays on Kalshi |
+| **The chart-first window** | The owner opens and closes a minimum-size perps position from the popped-out window on the second screen, with the main window open |
 | **Parity**, one slice at a time | The owner tries each slice and approves |
-| **Later**, one line each | News |
+| **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news |
 
 ## What the owner does by hand
 

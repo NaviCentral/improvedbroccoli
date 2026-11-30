@@ -120,3 +120,52 @@ The owner, 2026-11-29, in this repo's chat: "Change: Perp orders are now the pri
       and the perps safety rules.
 
     Why: the owner, "Perp orders are now the primary use case".
+
+## The perps phase, its rules and the server; event contracts later (2026-11-29)
+
+The owner, 2026-11-29, in this repo's chat, answering the five options put to them that day: "1a, 2a, 3a, 4a, 5a. Additionally, make the
+event plans still a later plan". Earlier the same day, on the box: "The box will run Win11 64 latest release."
+
+13. **The order: the cut-over, the perps money path, the server, the chart-first window, then parity.** Event-contract work beyond what is
+    carried is Later.
+    - The cut-over stays as planned, with event-contract orders, since they are the only order path there is. It sets up improvedbroccoli's
+      own keys and proves its kill switch alongside fluffyfiesta, and perps build on both.
+    - The core's perps code then moves to the box unchanged.
+
+    Why: the owner, 1a and "make the event plans still a later plan".
+14. **improvedbroccoli builds the perps money path,** and fluffyfiesta's perps phase is deferred (recorded in fluffyfiesta's repo the same
+    day). If fluffyfiesta ever trades perps, the path is carried to it by hand (decision 8).
+
+    Why: the owner, 2a. Perps are this repo's primary use, building the path twice would double the largest piece of new money-path work, and
+    with one app trading perps the margin belongs to one app.
+15. **The perps safety rules.** The limits themselves are set at the perps phase's start (fluffyfiesta's decision 10).
+    - **Isolated margin only.**
+    - **Every perps position carries a Kalshi-held stop** (a bracket or a trailing exit trigger) from its entry to its close. The gateway
+      refuses an entry without one.
+    - **The first production checks use the minimum quantity.**
+    - **The kill switch cancels improvedbroccoli's own perps orders and leaves the Kalshi-held stops.** Closing every position is a separate
+      command the owner presses.
+    - **Unverified, and settled first in the phase:** how an order chooses isolated margin, and whether a gap can lose more than the posted
+      margin.
+
+    Why: the owner, 3a and 4a. Kalshi's stops keep working when nothing of improvedbroccoli's does, so a position's loss is bounded with no
+    unattended logic of its own. Isolated margin keeps one position from drawing on the others. Closing out at a kill-switch press would sell
+    into whatever book there is, at the worst moment.
+16. **A local server, with attended trading,** after the perps phase.
+    - **The box** runs Windows 11 x64, its latest release, and today's main and core. The keys, the ledger, the safety layer and the money
+      path stay on one machine and one OS.
+    - **Clients on any OS are thin:** the page, the hotkey and the alerts. They hold no keys and no ledger.
+    - **The box records around the clock and trades only while a client holds a live session,** one client trading at a time.
+    - **As put to the owner, it needs** the local network only, and mutually authenticated TLS with each paired client's certificate pinned.
+    - **To settle at the server phase's start:** what the box does when the trading client's link drops (recommended to the owner: it
+      latches, cancelling its own resting orders and leaving the Kalshi-held stops, decision 15), and how the clients are built and checked
+      on each OS.
+
+    Why: the owner, 5a and the box's OS. Crypto perps trade around the clock and fund every 8 hours, so a box that is always on watches and
+    records while the owner is away, and keeps keys off laptops. With decision 15, losses are bounded without it.
+17. **Event contracts: YES by default.** Trading on event contracts will typically follow a YES signal. By default an event shows each
+    market's YES only; NO is hidden and can be revealed. An NFL game, for one, shows each team's YES. It comes with the event-contract work,
+    Later (decision 13). The carried screen already shows YES prices in its ladder and grid, with a YES or NO view per tab
+    ([screen.md](screen.md)).
+
+    Why: the owner, "in order to simplify the default trading chart view".
