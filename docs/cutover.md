@@ -1,5 +1,183 @@
 # The cut-over: the run sheet
 
+improvedbroccoli's own run sheet comes first, and in it a bare decision number is improvedbroccoli's. fluffyfiesta's cut-over and
+Kenning's follow as history, under the note that marks them.
+
+## improvedbroccoli's cut-over: for the owner's approval
+
+**Drafted on 2026-11-30, for the owner's approval** with its exact orders and worst-case cost (CLAUDE.md, "Production only"). It is
+the cut-over's steps 4 and 5 ([plan.md](plan.md), "The cut-over, in detail"), and its gate is the plan's "Cut-over" row. It runs on
+tara (decision 26), in improvedbroccoli, with fluffyfiesta running on Kusanagi beside it on the same Kalshi account (decision 5).
+Every order is 1 contract, and every market is on exchange index 0, so no cash moves between shards.
+
+**What it proves:** improvedbroccoli trades on its own keys, beside fluffyfiesta, with the carried money path:
+- **A:** a far post-only order placed and cancelled;
+- **B:** improvedbroccoli's kill switch cancels its own resting order and leaves fluffyfiesta's, then the re-arm;
+- **C:** a 1-contract round trip from the chart.
+
+**What to report back:** for each step, "done", or the words the app showed where they differ from this sheet. Don't paste balances,
+fills or other account data (CLAUDE.md, "Data boundary"): the app's own result lines are enough. The run is recorded here afterwards as
+results and log evidence only.
+
+### The markets
+
+Read from Kalshi's public market data on 2026-11-30 at 05:46 UTC: each market, its order book, its series' fees and its last 1,000
+trades. All four are open (`active`), on exchange index 0, in whole cents (`linear_cent`), and their series charge
+`quadratic_with_maker_fees`, so a resting order that fills pays a maker's fee too. The figures below count 2¢ of fee for every order
+that could fill.
+
+- **`FAR` = `KXNHL-27-MIN`,** "Will Minnesota Wild win the 2026-27 Stanley Cup® Finals?" (event `KXNHL-27`; closes 2029-06-30).
+  - Its book at the read: YES bid 11¢, ask 12¢; 33 trades in 24 hours.
+  - The far bids (`gateway/far-prices.ts`): the first at the midpoint less 10¢, rounded up to a whole cent, then a cent apart, each at
+    least 1¢ behind the best bid. Here 2¢ and 3¢. improvedbroccoli's far bid is the second, **3¢**, and fluffyfiesta's in check B the
+    first, **2¢**, so the two can be told apart on Kalshi's site. Both rest behind every bid from 4¢ up (more than 56,000 contracts at 8¢
+    to 11¢ alone).
+  - Its shape for far orders: a best bid of 5¢ or more and a spread of 12¢ or less.
+- **Fallback `FAR2` = `KXNHL-27-COL`,** "Will Colorado Avalanche win the 2026-27 Stanley Cup® Finals?" (the same event). 10¢ / 11¢ at the
+  read; improvedbroccoli's far bid **2¢**, fluffyfiesta's **1¢**.
+- **`TRIP` = `KXNFLMVP-27-BPUR`,** "Will Brock Purdy win the MVP?" (event `KXNFLMVP-27`; closes 2028-02-12).
+  - Its book at the read: YES bid 20¢ (361 contracts), then 19¢ (260); YES ask 21¢.
+  - Busy, with a short queue at its bid: 24 trades in the hour before the read, 10 of them sells into the YES bid (932 contracts); 704
+    trades in 24 hours. fluffyfiesta's own chart round trip ran on it on 2026-11-29 ([orders-check-2.md](orders-check-2.md)).
+  - Its price moves while San Francisco plays: **run check C when no 49ers game is on.**
+- **Fallback `TRIP2` = `KXNHL-27-CAR`,** "Will Carolina Hurricanes win the 2026-27 Stanley Cup® Finals?" (event `KXNHL-27`). 18¢ (25
+  contracts) / 19¢ at the read. Quieter: 137 trades in 24 hours, none in the hour before the read, so its fill may take longer.
+
+**All four are read again on the day, just before the run:** open, the book in shape, index 0. A market that has closed or moved out of
+shape takes its fallback. The prices below are those of the read; the far prices and the round trip's limits are worked out again from
+the book on the day, and a worst case that rises is approved again. Any other market needs the owner's approval first.
+
+### Before the day
+
+1. **Steps 1 to 3 are done** (the plan), and on tara the typecheck, the unit tests and the page's Playwright suite pass (2026-11-30).
+2. **improvedbroccoli tried once on tara against the simulated Kalshi** (no keys, nothing sent): in a new PowerShell window at
+   `c:\Users\stebe\dev\improvedbroccoli`, `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start:plain`. The window opens with the
+   SIMULATED KALSHI band. Close the window, then that PowerShell window too.
+3. **A one-off full-access key**, made on Kalshi's site, its file kept by the owner, for improvedbroccoli's key setup. It is deleted on the
+   site once the setup is done.
+4. **Cash on shard 0:** at least $2. Nothing is needed on shards 2 and 3.
+5. **fluffyfiesta**, on Kusanagi, running in production with production orders on, for check B's one far bid. On Kalshi's site, the owner
+   checks that **no position is held and nothing rests in the four markets above**, whichever app placed it: the caps, never-flip and
+   the round trip's Close read the whole account (decision 5). The owner tells Claude only "clear", or which market isn't.
+
+### On the day
+
+On tara, in a **new** PowerShell window (so Node is on its path) at `c:\Users\stebe\dev\improvedbroccoli`. improvedbroccoli talks
+only to production. The steps quote the lines to look for in that window.
+
+1. **Start:** `$env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`. The start logs `funding: a lowered floor is in force`:
+   the cash floor of shards 2 and 3 is nothing for this run, so nothing is moved to top them up. With no latch file yet, it starts
+   LATCHED.
+2. **The keys:** the Account tab's Keys, Set up keys, with the one-off key. The page says "Keys set up."; the status line says TRADING,
+   with PRODUCTION ORDERS OFF. Kalshi's API keys page lists "improvedbroccoli read" and "improvedbroccoli trading" (the money key: trade
+   and transfer). **Delete the one-off key** on that page.
+3. **Its order groups:** the core makes one on each of shards 0, 2 and 3: `order group: a group is made (a limit of 3 contracts); main is
+   to save it (index 0)`, the same for `(index 2)` and `(index 3)`, then `order group: main saved the group; orders may carry it` for
+   each. A first group on index 2 may read back as missing at once and be replaced (`order group: the group main holds is not in the
+   trading account; another is made (index 2)`), as in fluffyfiesta's run ([kalshi-facts.md](kalshi-facts.md), "Order groups"); the
+   empty first one stays on Kalshi.
+4. **The records start, from 2026 only** (decisions 7 and 25), by themselves: `ledger: Kalshi's fills are checked (<n> read)`, and about a
+   minute after the keys `ledger: account records read (<n> new, <m> changed)`. Nothing from before 2026-01-01 comes in. The records
+   backfill is not run on the day.
+5. **Re-arm,** after looking at the account: the LATCHED chip's Re-arm, and its confirmation. The lines: `re-arm: checking that none of
+   improvedbroccoli's orders rests`, `re-arm: none of improvedbroccoli's orders rests`, `re-arm: resetting 3 order group(s)`, `re-arm: 3
+   order group(s) reset`, `re-arm: done`, and LATCHED is gone.
+6. **Production orders on, then the caps lifted:** click PRODUCTION ORDERS OFF, then "Turn production orders on" in its box: PRODUCTION
+   ORDERS ON. Then click CAPS, then "Lift the caps" in its box: the chip reads CAPS LIFTED until a time 24 hours on, and the lines are
+   `caps: lifted`, then `order group: the limit is raised to 100 contracts (the caps are lifted) (index 0)` and the same for `(index 2)`
+   and `(index 3)`.
+
+### The checks
+
+**Check A: a far order, placed and cancelled.** In `FAR`'s ticket (type `KXNHL-27` in the toolbar's field, press Enter, pick "Minnesota
+Wild"): buy 1 YES, **Post-only** ticked, at improvedbroccoli's far bid (3¢ at the read). Send: `Placed:`, and the order is on Kalshi's
+site. Then its Cancel: `Cancelled.`, and it's gone from the site.
+- Worst case, if it filled before the cancel: 3¢ plus a 2¢ fee, **$0.05** (`FAR2`: 2¢, $0.04). A filled far order is a 1-contract
+  position, closed with the one-action Close; the worst case already counts it as lost.
+
+**Check B: the kill switch leaves fluffyfiesta's order.**
+1. **In fluffyfiesta on Kusanagi:** in `FAR`'s ticket, buy 1 YES, post-only, at fluffyfiesta's far bid (2¢): `Placed:`. Nothing of
+   improvedbroccoli's rests at this moment.
+2. **In improvedbroccoli:** the same order as check A (3¢), left resting: `Placed:`. Kalshi's site shows both bids, 3¢ and 2¢, and
+   improvedbroccoli's account panel shows the 2¢ one as placed elsewhere.
+3. **Press improvedbroccoli's KILL SWITCH** (its button, or Ctrl+Alt+Shift+J; fluffyfiesta's own hotkey is Ctrl+Alt+Shift+K, and isn't
+   pressed). improvedbroccoli shows LATCHED, and the lift ends with the latch. The lines:
+   - `order group triggers: 3 confirmed, 0 to retry` and `every order group is triggered; the trigger is no longer pending`, and **no**
+     line `order group trigger: Kalshi no longer has the group; counted as confirmed`;
+   - `private feed: an order group update (triggered)` three times;
+   - the sweep: `kill switch: sweep: 1 of improvedbroccoli's orders cancelled`, or `kill switch: sweep: nothing of improvedbroccoli's
+     rests` if the group's trip cancelled it first.
+
+   On Kalshi's site, improvedbroccoli's 3¢ bid is gone, and **fluffyfiesta's 2¢ bid still rests**. fluffyfiesta shows nothing new: its
+   kill switch, latch and order group are untouched.
+4. **Re-arm,** after looking at the account, as in "On the day" step 5: `re-arm: done`, `private feed: an order group update (reset)`
+   three times, and LATCHED gone. fluffyfiesta's 2¢ bid still rests.
+5. **The caps lifted again** (the CAPS chip, as in "On the day" step 6), then one more far bid of improvedbroccoli's in `FAR` (3¢):
+   `Placed:` (the reset groups take orders again), then Cancel: `Cancelled.`.
+
+- Worst case: improvedbroccoli's two bids, $0.05 each, and fluffyfiesta's, 2¢ plus a 2¢ fee, $0.04: **$0.14** (`FAR2`: $0.11).
+
+**Check C: a 1-contract round trip from the chart.** A chart click never takes: it buys at or below the best bid and is sent only when
+its preview says it would not trade at once (fluffyfiesta's decision 29 point 2). So the round trip opens as a resting bid that waits
+for a seller, and closes by the position's Close, which takes at once. As fluffyfiesta's D5 and D6 ([orders-check-2.md](orders-check-2.md)).
+1. Type `KXNFLMVP-27` in the toolbar's field, press Enter, and pick "Brock Purdy". In the ticket, set the count to 1 and tick
+   **Post-only**: a chart click places with the ticket's count and toggle.
+2. **Arm One-click:** in the Candles section's toolbar, the One-click chip's tooltip reads "One-click is off: …". Press it: the chip's word
+   turns red, and the status line shows a red ONE-CLICK marker.
+3. **The open:** click once just under the lower dashed line (the best bid, 20% at the read), within a cent of it. If the chart says
+   "Inside the spread…", click a little lower. The ticket says `Placed: …`, and a line appears a cent under the bid (19%), with a ✕.
+   Press on that line (not its ✕), drag it up until it sits between the two dashed lines, and release: `Moved.`, and the line sits at the
+   bid's dashed line (20%). If it fills at 19¢ before the drag, skip the drag.
+4. **Wait for a fill,** up to 30 minutes. If the bid moves up first, drag the line up between the dashed lines again, **never above
+   22%**. When it fills, the order's line goes and a position line appears, with a Close box; the lines are `private feed: a fill` and
+   `ledger: a fill recorded`. If nothing has filled after 30 minutes, press its ✕ (`Cancelled.`) and report: the round trip then waits
+   for another try.
+5. **The close:** hold the position more than 15 s (the order group's window), then press the position line's **Close** box once.
+   Nothing asks. The ticket says `Closed and filled.`, the line `close: the close filled the whole position` shows, and the position line
+   goes; no position on Kalshi's site. The close: sell 1 YES, reduce-only, immediate-or-cancel, at a limit 3 ticks under the best bid.
+
+- The orders: buy 1 YES at 19¢, post-only, by the click; Kalshi's amend to the best bid (20¢, no higher than 22¢); the Close.
+- Worst case: the buy at 22¢ lost entirely if the price fell to nothing before the Close, plus two 2¢ fees: **$0.26**. If the Close
+  filled nothing, the position stays, and $0.24 is at risk until it is closed; report it. `TRIP2`: the bid 18¢ and never above 20¢,
+  **$0.24**.
+- Expected: the 1¢ spread plus a maker's and a taker's fee, about $0.05.
+
+### Headroom (CLAUDE.md, "Headroom")
+
+- **The caps are lifted for the run** (the CAPS chip, for 24 hours): the gateway skips the market, event, open-orders and daily caps,
+  and the order groups' limit is raised to 100 contracts. The run stays inside them anyway: $0.45 at worst against the day's $10; at
+  most 2 orders rest at once (check B), against 3 open orders and 3 contracts a market. They are lifted because the caps count both
+  apps' orders and positions (decision 5), and fluffyfiesta's may be there too. While they're lifted one order may be up to 100
+  contracts, so **look at the ticket's count before each Send**.
+- **The order groups' limit** (3 contracts filled within 15 s on one shard trips the group): the round trip's two fills are more than 15 s
+  apart, and the limit is 100 while lifted. The caps aren't restored within 15 s of a fill.
+- **Funding:** no floor for this run (`IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = 0`), and every order is on index 0, so improvedbroccoli
+  moves no cash. fluffyfiesta's own funding runs as it always does.
+- **fluffyfiesta's caps** count improvedbroccoli's orders too. When it places its bid in check B nothing of improvedbroccoli's rests, and
+  this run's orders come to well under its $10 a day.
+- **Not lifted:** never-flip, the live-feed and clock guards, the 5-second identical-order rule (check B's bids repeat check A's well
+  after 5 s), the error alarm (5 failed orders in 60 s) and Kalshi's own rate limits. The run sends nothing they would refuse.
+
+### The worst case in all
+
+Check A $0.05 + check B $0.14 + check C $0.26 = **$0.45**, within the day's cap of $10. With every fallback it is less: $0.04 + $0.11 +
+$0.24 = $0.39. The expected cost is about $0.05: the round trip's spread and fees. The far orders are cancelled unfilled.
+
+### Afterwards
+
+- **The caps restored,** at least 15 s after the last fill: a click on the CAPS LIFTED chip, `caps: restored (owner)`.
+- **Production orders off:** a click on PRODUCTION ORDERS ON, `production orders: off`. That disarms One-click too.
+- **fluffyfiesta's far bid cancelled,** in fluffyfiesta on Kusanagi: `Cancelled.`. Nothing of either app rests in the four markets.
+- **Quit improvedbroccoli** (close its window), then close that PowerShell window, so the floor setting goes with it and the next start
+  keeps the $10 floors on shards 2 and 3.
+- **The run is recorded** here, under a heading of its own after this section, as results and log evidence only, and a checkpoint goes in
+  [checkpoints.md](checkpoints.md) before the gate (CLAUDE.md).
+
+**Not checked by this run:** perps orders (the next phase); the records backfill in production (on the owner's word, later); the
+packaged build.
+
+---
+
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
 
 fluffyfiesta's cut-over comes first. Kenning's own cut-over from KaDesk (2026-11-23) follows as history, under its own heading.
