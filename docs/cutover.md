@@ -68,7 +68,10 @@ the book on the day, and a worst case that rises is approved again. Any other ma
 On tara, in a **new** PowerShell window (so Node is on its path) at `c:\Users\stebe\dev\improvedbroccoli`. improvedbroccoli talks
 only to production. The steps quote the lines to look for in that window.
 
-1. **Start:** `$env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`. The start logs `funding: a lowered floor is in force`:
+1. **Start:** `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction SilentlyContinue; $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`.
+   Its first part keeps a window that ran the simulated try from starting the simulated Kalshi again. That happened on 2026-11-30:
+   the key setup then asked for the throwaway key's ID and refused the real one with `authentication_error`. In production there is
+   no SIMULATED KALSHI band, and Set up keys asks for the key's private-key file. The start logs `funding: a lowered floor is in force`:
    the cash floor of shards 2 and 3 is nothing for this run, so nothing is moved to top them up. With no latch file yet, it starts
    LATCHED.
 2. **The keys:** the Account tab's Keys, Set up keys, with the one-off key. The page says "Keys set up."; the status line says TRADING,
