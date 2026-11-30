@@ -4,7 +4,7 @@ Covers packages/core/src/gateway/gateway.ts from the commit's result on (tests: 
 change). The rules are the file's header and docs/order-entry.md, "The gateway" and "As built (step 9a)". The checks themselves (`readIntent`, `within`,
 `checkAndCommit` up to the commit and the push to `recent`) are in mutate-gateway-checks.py. What the entries aim at:
 - the create request built after the commit: each field (ticker, book side, yes price, count, good-till-cancelled, post-only as the checks worked it
-  out (decision 15 cut 4: never dropped by the request itself), not reduce-only, `cancel_order_on_pause`, the client order ID, the order group), and the
+  out (fluffyfiesta's decision 15 cut 4: never dropped by the request itself), not reduce-only, `cancel_order_on_pause`, the client order ID, the order group), and the
   group handed on to the send;
 - `settleFailedCommit` and `COMMIT_LOOKUP_MS`: the lookup is awaited, once, by the key, with the 5 s deadline; a held order ends `refused` with `not-sent`, with
   its line; one not held writes nothing; a lookup that rejects, throws or times out leaves a line and writes nothing;
@@ -53,9 +53,9 @@ Not entries, on purpose (no test could see a difference, or each of two guards c
 
 An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
 
-Cut to the money path by Kenning's decision 22: 12 entries, one per rule that guards money; the take order (Kenning's decision 46) added one. Decision 15's cuts 3
-and 2 (decision 28): nothing asks, so `place` runs each intent through one turn with no second pass and no approval; 'turn: the intents do not wait for each
-other' is re-anchored on that turn's line: 13 entries. Decision 15 cut 4 (post-only as a toggle) added one: a resting request never post-only (its
+Cut to the money path by Kenning's decision 22: 12 entries, one per rule that guards money; the take order (Kenning's decision 46) added one. fluffyfiesta's decision 15's cuts 3
+and 2 (fluffyfiesta's decision 28): nothing asks, so `place` runs each intent through one turn with no second pass and no approval; 'turn: the intents do not wait for each
+other' is re-anchored on that turn's line: 13 entries. fluffyfiesta's decision 15 cut 4 (post-only as a toggle) added one: a resting request never post-only (its
 `postOnly` from the checks sent as `false`), which would let a crossing order fill at once by mistake (tests: gateway-post-only.test.ts,
 gateway-send.test.ts): 14 entries.
 """
@@ -69,7 +69,7 @@ T = 'packages/core/src/gateway/gateway-send.test.ts'
 C = 'packages/core/src/gateway/gateway-checks.test.ts'
 TT = 'packages/core/src/gateway/gateway-take.test.ts'  # Kenning's decision 46: the take order
 TS = 'packages/core/src/gateway/gateway-production-setting.test.ts'  # step 11b: the owner's setting
-TPO = 'packages/core/src/gateway/gateway-post-only.test.ts'  # decision 15 cut 4: post-only as a toggle
+TPO = 'packages/core/src/gateway/gateway-post-only.test.ts'  # fluffyfiesta's decision 15 cut 4: post-only as a toggle
 
 
 def L(*lines):
@@ -87,7 +87,7 @@ PROD_LINE = "          productionStillAllowed() &&"  # step 11b: the owner's set
 ACCT_LINE = "          tradingAccount() === request.subaccount &&"  # step 12b: the trading account again right before the send (a throw is no)
 GROUP_LINE = "          " + MAY_GROUP + ","
 REQ_TAIL = L("        yesPrice,", "        count,", "        timeInForce: 'good_till_canceled',")
-# a resting order's request: post-only as the checks worked it out (decision 15 cut 4), between the time in force and reduce-only
+# a resting order's request: post-only as the checks worked it out (fluffyfiesta's decision 15 cut 4), between the time in force and reduce-only
 REQ_POST = L("        timeInForce: 'good_till_canceled',", "        postOnly,", "        reduceOnly: false,")
 TURN_LINE = "      const mine = turn.then(() => (stopped ? ({ refused: 'stopped' } as const) : checkAndCommit(subject)));"
 
@@ -110,7 +110,7 @@ M = [
   L("        yesPrice: 10000 - yesPrice,", "        count,", "        timeInForce: 'good_till_canceled',"), [T]),
  ('request: the count is doubled', R, REQ_TAIL,
   L("        yesPrice,", "        count: count * 2,", "        timeInForce: 'good_till_canceled',"), [T]),
- # decision 15 cut 4: a post-only order (absent or true) would go without post-only, so one that crosses would fill at once by mistake
+ # fluffyfiesta's decision 15 cut 4: a post-only order (absent or true) would go without post-only, so one that crosses would fill at once by mistake
  ('request: a resting order is never post-only', R, REQ_POST, REQ_POST.replace("        postOnly,", "        postOnly: false,"), [TPO, T]),
  # ---- the send: mayStillSend, a failed create, the sent map and the steps
  ('send: mayStillSend ignores stop', R, L(STOP_LINE, LATCH_LINE), LATCH_LINE, [T]),

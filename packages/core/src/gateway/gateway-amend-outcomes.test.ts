@@ -1,5 +1,5 @@
 /**
- * A move's send and what comes of it (gateway.ts, "A move"; decision 29 point 1): the amend request as sent, its last looks (`mayStillSend`), the
+ * A move's send and what comes of it (gateway.ts, "A move"; fluffyfiesta's decision 29 point 1): the amend request as sent, its last looks (`mayStillSend`), the
  * result and line for each of Kalshi's answers, `amend-pending` while a move is in flight or its outcome unknown, a failed amend toward the error
  * alarm, the one audit row of each move, and a stopped gateway. Every check before the send passes here unless a test makes it fail.
  */
@@ -66,7 +66,7 @@ describe('the amend request sent', () => {
     expect(request).not.toHaveProperty('updatedClientOrderId');
   });
 
-  it('a move written the old way, with a side (here NO at 61 cents), is malformed and sends nothing, never read as YES 61 (decision 30)', async () => {
+  it('a move written the old way, with a side (here NO at 61 cents), is malformed and sends nothing, never read as YES 61 (fluffyfiesta\'s decision 30)', async () => {
     const h = moveSetup();
     await expectMoveRefused(h, moveIntent({ side: 'no', price: 6100 }), 'malformed');
     expect(h.m.reads).toEqual([]);

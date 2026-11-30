@@ -143,7 +143,7 @@ describe('previewOf: the figures', () => {
     expect(p.dayCap).toBe(10_000_000);
     expect(p.overCap).toBe(false);
     expect(p.wouldCross).toBe(false);
-    expect(p).not.toHaveProperty('band'); // a resting order has no band (decision 28), and no slippage limit
+    expect(p).not.toHaveProperty('band'); // a resting order has no band (fluffyfiesta's decision 28), and no slippage limit
     expect(p).not.toHaveProperty('slippage');
     expect(p.payoff).toEqual({ kind: 'value', payout: 1_000_000, profitIfRight: 600_000, maxLoss: 400_000 });
   });
@@ -221,7 +221,7 @@ describe('placeRefusal', () => {
     expect(refusal(buyYes(4000), ctxOf(marketOf(4700, 5100), { spent: 9_500_000, fee: 100_000 }))).toBeNull();
   });
 
-  it('a resting order has no band (decision 28): far from the middle, behind its side, or on a one-sided book with no last trade, it is placed', () => {
+  it('a resting order has no band (fluffyfiesta\'s decision 28): far from the middle, behind its side, or on a one-sided book with no last trade, it is placed', () => {
     const m = marketOf(2000, 8001, { tickStep: 1 });
     expect([7000, 3000, 1000].map((p) => refusal(buyYes(p), ctxOf(m)))).toEqual([null, null, null]);
     expect(refusal({ ticker: T, side: 'no', action: 'buy', price: 3000, count: 100 }, ctxOf(m))).toBeNull();
@@ -262,7 +262,7 @@ describe('placeRefusal', () => {
   });
 });
 
-describe('a take (Kenning\'s decision 46, decision 28), as the real core judges it', () => {
+describe('a take (Kenning\'s decision 46, fluffyfiesta\'s decision 28), as the real core judges it', () => {
   const take = (intent: TicketIntent, ctx: CheckContext): string | null => placeRefusal(intent, ctx, true);
   const m = marketOf(4700, 5100);
   const sellYes = (price: number): TicketIntent => ({ ticker: T, side: 'yes', action: 'sell', price, count: 100 });

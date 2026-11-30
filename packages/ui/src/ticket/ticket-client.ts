@@ -40,21 +40,21 @@ export interface TicketClient {
   preview(intent: TicketIntent, take?: boolean): Promise<TicketPreview>;
   /**
    * Never rejects. A timeout or a lost connection → { kind: 'unknown' } (it may have gone); the core's error reply (sent before anything reached the gateway: not available, too many, invalid) → { kind: 'refused', reason: <its code, or 'not-sent'> }. A reply with an odd body is no answer: `unknown`.
-   * `postOnly` is the ticket's toggle (decision 15, cut 4), always sent explicitly: `false` only when told exactly `false`, anything else `true`.
+   * `postOnly` is the ticket's toggle (fluffyfiesta's decision 15, cut 4), always sent explicitly: `false` only when told exactly `false`, anything else `true`.
    */
   place(intent: TicketIntent, postOnly: boolean): Promise<TicketPlaceResult>;
-  /** The take order (Kenning's decision 46), sent on the owner's one press of Take (decision 15, cut 1); the panel's controller keeps a second press from sending while one is in flight or held. Never rejects: a timeout or reset, or an odd reply → { kind: 'unknown' } (it may have gone and is never resent); an error reply → { kind: 'refused', reason: <its code, or 'not-sent'> }. Waits TICKET_ORDER_TIMEOUT_MS. */
+  /** The take order (Kenning's decision 46), sent on the owner's one press of Take (fluffyfiesta's decision 15, cut 1); the panel's controller keeps a second press from sending while one is in flight or held. Never rejects: a timeout or reset, or an odd reply → { kind: 'unknown' } (it may have gone and is never resent); an error reply → { kind: 'refused', reason: <its code, or 'not-sent'> }. Waits TICKET_ORDER_TIMEOUT_MS. */
   take(intent: TicketIntent): Promise<TicketTakeResult>;
   /** Never rejects: a timeout or reset → { kind: 'not-confirmed' }; an error reply → { kind: 'not-sent', reason: <its code, or 'not-sent'> }. */
   cancel(orderKey: string): Promise<TicketCancelResult>;
   /**
-   * Moves one of improvedbroccoli's own resting orders by its key (decisions 29 point 1 and 30): `price` is the order's new YES price ($0.0001 units), as
+   * Moves one of improvedbroccoli's own resting orders by its key (fluffyfiesta's decisions 29 point 1 and 30): `price` is the order's new YES price ($0.0001 units), as
    * `TicketOrder` shows every order, and `count` what should rest after the move (0.01-contract units); no side and no post-only go with it. Never
    * rejects, as `place`: a timeout or a reset, an odd reply, or a result whose kind isn't one of the four → { kind: 'unknown' } (it may have gone);
    * the core's error reply → { kind: 'refused', reason: <its code, or 'not-sent'> }. Waits TICKET_ORDER_TIMEOUT_MS.
    */
   amend(orderKey: string, price: number, count: number): Promise<TicketAmendResult>;
-  /** The Close, sent on the owner's one press of Close (decision 15, cut 1); the panel's controller keeps a second press from sending while one is in flight or held. Never rejects: a timeout or reset → { kind: 'unknown', putBack: 0 }; an error reply → { kind: 'refused', reason: <its code, or 'not-sent'> }. Waits TICKET_CLOSE_TIMEOUT_MS. */
+  /** The Close, sent on the owner's one press of Close (fluffyfiesta's decision 15, cut 1); the panel's controller keeps a second press from sending while one is in flight or held. Never rejects: a timeout or reset → { kind: 'unknown', putBack: 0 }; an error reply → { kind: 'refused', reason: <its code, or 'not-sent'> }. Waits TICKET_CLOSE_TIMEOUT_MS. */
   close(ticker: string): Promise<TicketCloseResult>;
   /** Never rejects: a timeout or reset → { kind: 'refused', reason: 'no-answer' } (some orders may have gone: `putBackText` says to check the orders list); an error reply → { kind: 'refused', reason: <its code, or 'not-sent'> }. Waits TICKET_CLOSE_TIMEOUT_MS. */
   putBack(ticker: string): Promise<TicketPutBackResult>;

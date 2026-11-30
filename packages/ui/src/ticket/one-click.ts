@@ -1,5 +1,5 @@
 /**
- * One-click (plan step 6; decision 26 point 5, decision 29 point 2): while armed, a click on the chart, the ladder or the grid
+ * One-click (plan step 6; fluffyfiesta's decision 26 point 5, fluffyfiesta's decision 29 point 2): while armed, a click on the chart, the ladder or the grid
  * places an order at once; unarmed, a click fills the ticket and Send places it.
  *
  * One state for the whole window, for the session: not per tab, in memory only, never saved, so a reload or a restart starts

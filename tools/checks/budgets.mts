@@ -1,5 +1,5 @@
 /**
- * The test budgets (Kenning's decision 23), whose time and line limits are kept as carried (decision 21):
+ * The test budgets (Kenning's decision 23), whose time and line limits are kept as carried (fluffyfiesta's decision 21):
  * the unit tests finish in under a minute on the primary workstation, and outside the money path a package's test lines stay at or
  * below its source lines. Raising a budget is the owner's decision.
  *
@@ -74,11 +74,11 @@ export const TEST_LINE_CEILINGS: Readonly<Record<string, number>> = {
   // Raised by 23 on 2026-11-25 for opening Kalshi's yearly file (the records phase's step 4; the owner allowed up to 30).
   'apps/desktop': 7988,
   // Raised by 52 on 2026-11-25 for the series panel's reads (Kenning's decision 63; the owner allowed up to 80).
-  // Raised by 500 on 2026-11-27 for the chart phase's perp reads (decision 24), and by 120 the same day for the perp cross-check and the
-  // perps client's refusals (decision 25); frozen again at the phase's gate (2026-11-27) at its size then.
+  // Raised by 500 on 2026-11-27 for the chart phase's perp reads (fluffyfiesta's decision 24), and by 120 the same day for the perp cross-check and the
+  // perps client's refusals (fluffyfiesta's decision 25); frozen again at the phase's gate (2026-11-27) at its size then.
   'packages/core': 74814,
   // Raised by 2 on 2026-11-25 for the fake order-group API's key lists (Kenning's decision 62; the owner's approval).
-  // Raised by 150 on 2026-11-27 for the chart phase's perp answers (decision 24); frozen again at its gate (2026-11-27) at its size then.
+  // Raised by 150 on 2026-11-27 for the chart phase's perp answers (fluffyfiesta's decision 24); frozen again at its gate (2026-11-27) at its size then.
   'packages/fake-core': 4495,
   'packages/kalshi-keys': 2031,
   'packages/kalshi-sign': 195,

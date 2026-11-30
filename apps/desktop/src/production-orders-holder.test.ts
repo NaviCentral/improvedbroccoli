@@ -133,7 +133,7 @@ const START_OFF_MISSING = '[main] production orders: no saved setting; starting 
 const START_OFF_UNREADABLE = '[main] production orders: the saved setting could not be read; starting off';
 const START_OFF_DAMAGED = '[main] production orders: the saved setting is damaged; starting off';
 
-describe('the load (decision 15, cut 6: the saved setting is read back)', () => {
+describe('the load (fluffyfiesta\'s decision 15, cut 6: the saved setting is read back)', () => {
   it('a saved on in a production run starts on, writes nothing, tells the listeners once, writes no audit row and logs the fixed line', async () => {
     const h = build({ store: { load: async () => ({ on: true }) } });
     expect(h.holder.state()).toEqual({ on: false, saving: false });

@@ -6,7 +6,7 @@ What to install and do on the primary workstation to develop, check and run impr
 
 - **One development PC.** improvedbroccoli is developed, checked and run only on the primary workstation, hostname Kusanagi, and the owner trades from it (Kenning's decisions 10, 25 and 29). The first repo folder is `C:\Users\stebe\dev\improvedbroccoli`.
 - **The screen** is at least 1920×1080 at 100% scaling (Kenning's decision 10). The page is laid out for it.
-- **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (decision 7). This PC stays the only development PC.
+- **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7). This PC stays the only development PC.
 - **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
 - **Claude Code's memory** (`%USERPROFILE%\.claude\projects\...\memory`) is per folder and per PC. What Claude needs in every session is in CLAUDE.md and these docs.
 - **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set them up again.

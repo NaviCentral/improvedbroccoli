@@ -7,7 +7,7 @@
  * simulated run has its own, `production-orders-synthetic.json`, so a simulated run never changes what a real run reads.
  *
  * Reads fail closed: the setting reads ON only when the file says exactly that. (The holder starts on from a clean read of on, so production
- * orders stay on across restarts, decision 15 cut 6; any notice starts it off.) A missing file reads off, with the notice `missing`. A file
+ * orders stay on across restarts, fluffyfiesta's decision 15 cut 6; any notice starts it off.) A missing file reads off, with the notice `missing`. A file
  * that can't be read (after the tries) reads off with the notice `unreadable`; one that isn't exactly the saved shape (not JSON, not an
  * object, another version, an extra key, `on` not a boolean) reads off with the notice `damaged`. A temporary file left behind by a crash is
  * read too, and the stricter wins: the setting reads on only if the file says on and the temporary file is missing or says on as well.

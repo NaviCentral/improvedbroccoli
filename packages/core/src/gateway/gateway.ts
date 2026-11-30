@@ -7,10 +7,10 @@
  * immediate-or-cancel, `reduce_only` order with no order group, and differs from a resting order only where the list below says so: it needs no
  * saved group but is refused while the group is tripped (4), it skips the per-order cap and the position and open-orders caps (10: `judgeClose`
  * in their place), adds only its fee to the day's cost (no daily cap), faces the slippage limit (3 ticks through the best opposite price; 11), is exempt from the identical-order
- * rule (12). It needs no extra press (decision 15, cut 1: one press of Close sends it). A post-only resting order is refused when it would cross
+ * rule (12). It needs no extra press (fluffyfiesta's decision 15, cut 1: one press of Close sends it). A post-only resting order is refused when it would cross
  * the book (`would-cross`); one sent without post-only is not (13).
  *
- * **Post-only is the owner's toggle** (decision 15 cut 4, decision 26 point 4, decision 28 point 4): in the ticket it is off by default and never
+ * **Post-only is the owner's toggle** (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 26 point 4, fluffyfiesta's decision 28 point 4): in the ticket it is off by default and never
  * saved, but the gateway fails closed: a resting order goes post-only unless its intent says exactly `postOnly: false`. Absent is post-only, and
  * anything but a boolean is malformed. A resting order sent without post-only that crosses the book fills at once, at up to its own limit, with no
  * 3-tick check: the caps at 10 count every order as filling in full at its limit. The toggle changes only check 13 and the request: the
@@ -18,7 +18,7 @@
  *
  * **A take** (Kenning's decision 46; order-entry.md, "As built (the take order)"): an intent with `take: true` opens or adds and fills at once, so it is a resting order in every
  * check but three: the slippage limit (3 ticks through the best opposite price) at 11, the inverted crossing test at 13 (a take that does not cross is `not-crossing`; one press
- * of Take sends it, with no extra press: decision 15, cut 1) and the request (immediate-or-cancel at exactly the intent's price, its limit, never `post_only`, the market's group, `reduce_only` only against a
+ * of Take sends it, with no extra press: fluffyfiesta's decision 15, cut 1) and the request (immediate-or-cancel at exactly the intent's price, its limit, never `post_only`, the market's group, `reduce_only` only against a
  * held position on the other side). It is never resent: its key is kept in memory and the lookup ends it as not placed.
  *
  * **The checks of steps 9a and 9b-ii, in the working order of order-entry.md** (KaDesk's decision 34 point 4: a refusal names the first check that failed; the checks of
@@ -77,20 +77,20 @@
  *        KaDesk's decision 26 point 2), against the day's cost of the local date it counts against (the PC's date, or the latest date any order was
  *        counted against when that is later: a clock set back never opens a new day). An immediate close reads the date but not the day's
  *        cost, and the daily cap doesn't apply to it: it adds only its fee, and the store counts only an immediate close's fee (KaDesk's decision 12 point 2).
- *  11. the slippage limit (decisions 26 point 3 and 28, price-band.ts `judgeSlippage`): the book's guard again, after the last read, then, for an
+ *  11. the slippage limit (fluffyfiesta's decisions 26 point 3 and 28, price-band.ts `judgeSlippage`): the book's guard again, after the last read, then, for an
  *      immediate close or a take, the slippage limit (3 ticks through the best opposite price): its YES price at most `SLIPPAGE_TICKS` steps of the
  *      market's own price grid (the market's read at 9) through the book's best opposite price as it stands then, or on the passive side of that
  *      (fewer steps where the grid ends first). Past it is `slippage`; an empty opposite side `nothing-to-fill`; a grid that can't be read, or a best
  *      opposite price off it, `off-grid`; a book that can't be read, or is crossed or locked, `book-not-live`. The price is never moved here: 10 has
- *      priced the cost and fee from it. There is no band for a resting order, whether or not the caps are lifted (decision 28 points 3 and 4), but it
+ *      priced the cost and fee from it. There is no band for a resting order, whether or not the caps are lifted (fluffyfiesta's decision 28 points 3 and 4), but it
  *      still fails closed on a book that can't be read, or is crossed or locked (`book-not-live`, price-band.ts `bookReadable`). Nothing here asks the
- *      owner: there are no native confirmations (decision 15, cut 2), so every verdict is a pass or a refusal. No read follows it before the commit;
+ *      owner: there are no native confirmations (fluffyfiesta's decision 15, cut 2), so every verdict is a pass or a refusal. No read follows it before the commit;
  *  12. the identical-order rule: the same market, book side, yes price and count as an order committed within the last 5 s (KaDesk's decision 21 point 4;
  *      not for an immediate close, which isn't kept in the list either), post-only or not: the toggle is no part of it;
- *  13. the crossing test (there is no extra press, decision 15 cut 1, and no confirmation, cut 2), on the book 11 read: a take that does not cross is `not-crossing` (the book
+ *  13. the crossing test (there is no extra press, fluffyfiesta's decision 15 cut 1, and no confirmation, cut 2), on the book 11 read: a take that does not cross is `not-crossing` (the book
  *      moved away from its price); a post-only resting order that would cross the book is refused (`would-cross`). A resting order sent without
  *      post-only (the intent's `postOnly: false`) is not judged here: crossing, it fills at once at up to its own limit, with no 3-tick check
- *      (decision 28 point 4), and 10 has counted it filling in full at that limit;
+ *      (fluffyfiesta's decision 28 point 4), and 10 has counted it filling in full at that limit;
  *  13, continued: shard funding (Kenning's decision 42; only with `funding`, and only for a new resting order: never an immediate close, a resend or a closing-only order): `assess` (within the read
  *      deadline; a throw, a timeout or an answer that isn't one of its four: `funding-unreadable`) says whether the order's shard holds its maximum cost
  *      and fee. `skip` and `enough` go on; `refused` refuses its word; `short` on the first funding pass ends the turn with `{ fund }`, for `place` to have
@@ -104,7 +104,7 @@
  *      the production setting, the caps' lift (an order checked while lifted is refused `caps-restored` if the caps were restored meanwhile), the group (for an immediate close: not tripped), the private feed and the day's orders are looked
  *      at once more; then the order is committed with a new key and sent.
  *
- * **No native confirmation** (decision 15, cut 2): the gateway never asks the owner about an order. `place` runs the checks and the commit in one
+ * **No native confirmation** (fluffyfiesta's decision 15, cut 2): the gateway never asks the owner about an order. `place` runs the checks and the commit in one
  * pass (a second only after a cash move, above, which never asks either), so each intent is placed or refused on its own checks. A
  * `noConfirmation` left on an intent is not read, as any other field outside the shape: it neither refuses nor lets anything through.
  *
@@ -155,8 +155,8 @@
  * order ID for it yet (its `accepted` step still on its way) or can't be read, from what this run's sends were answered; an order the store holds
  * as ended is not cancelled. `cancel-asked` is written first, then `canceled` only when Kalshi confirms (order-steps.ts).
  *
- * **A move** (`amend`; decision 26 point 2, decision 29 point 1; plan step 5): one of improvedbroccoli's own resting orders moved by Kalshi's amend, to a new
- * price or a smaller count, never more, keeping its key and order ID. Its intent carries the new YES price and no side (decision 30; one with a
+ * **A move** (`amend`; fluffyfiesta's decision 26 point 2, fluffyfiesta's decision 29 point 1; plan step 5): one of improvedbroccoli's own resting orders moved by Kalshi's amend, to a new
+ * price or a smaller count, never more, keeping its key and order ID. Its intent carries the new YES price and no side (fluffyfiesta's decision 30; one with a
  * `side` is malformed). Its check 0 is the order itself, from the store, in the turn: one of
  * improvedbroccoli's (`placed-elsewhere`: an order placed on Kalshi's site can't be moved), accepted and resting, not an immediate close or a take
  * (`not-resting`), with an order ID (`not-accepted`) and no move of it in flight or unknown (`amend-pending`). Then it runs the checks of a new
@@ -240,7 +240,7 @@ export interface OrderIntent {
    */
   take?: boolean;
   /**
-   * Post-only (decision 15 cut 4, decision 26 point 4, decision 28 point 4): the owner's toggle for a resting order. Only an explicit `false` sends
+   * Post-only (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 26 point 4, fluffyfiesta's decision 28 point 4): the owner's toggle for a resting order. Only an explicit `false` sends
    * it without post-only, so that, crossing the book, it fills at once at up to its own limit; absent or `true` is post-only (check 13 refuses it
    * `would-cross` when it crosses). Anything but a boolean, or any value together with `close`, `take` or `closingOnly` true, makes the intent
    * malformed. Only `false` counts.
@@ -290,7 +290,7 @@ export type GatewayRefusal =
   | 'open-orders-cap'
   | 'unpriced'
   | 'daily-cap'
-  // A take's or a Close's price is more than 3 ticks through the best opposite price on the gateway's last read (decisions 26 point 3 and 28).
+  // A take's or a Close's price is more than 3 ticks through the best opposite price on the gateway's last read (fluffyfiesta's decisions 26 point 3 and 28).
   | 'slippage'
   | 'nothing-to-fill'
   | 'identical'
@@ -310,7 +310,7 @@ export type GatewayRefusal =
   | 'funding-timeout'
   | 'funding-unknown'
   | 'funding-short'
-  // A move's (decision 29 point 1), from the checks it shares with a new order: the order read fresh from Kalshi no longer rests as stored, the
+  // A move's (fluffyfiesta's decision 29 point 1), from the checks it shares with a new order: the order read fresh from Kalshi no longer rests as stored, the
   // move would grow it or change nothing, or the store no longer holds it resting right before the commit.
   | 'order-changed'
   | 'amend-grows'
@@ -318,13 +318,13 @@ export type GatewayRefusal =
   | 'not-resting';
 
 /**
- * A move of one of improvedbroccoli's own resting orders by Kalshi's amend (decision 26 point 2, decision 29 point 1; plan step 5): a new price, or a
+ * A move of one of improvedbroccoli's own resting orders by Kalshi's amend (fluffyfiesta's decision 26 point 2, fluffyfiesta's decision 29 point 1; plan step 5): a new price, or a
  * smaller count, never more. The order's market and book side are the stored order's, never the intent's.
  */
 export interface AmendIntent {
   /** The order's key: its client order ID, a lower-case UUID. */
   orderKey: string;
-  /** The order's new YES price, $0.0001 units, 1 to 9999, as the ticket shows every order (decision 30: a move carries no side). */
+  /** The order's new YES price, $0.0001 units, 1 to 9999, as the ticket shows every order (fluffyfiesta's decision 30: a move carries no side). */
   price: number;
   /** What should rest after the move: 0.01-contract units, whole contracts only, never more than rests now. */
   count: number;
@@ -343,7 +343,7 @@ export type AmendRefusal =
   | 'amend-off';
 
 export type AmendResult =
-  /** Nothing was sent; the amended row may have been written, and its raise stays in the day's cost (decision 29 point 1). */
+  /** Nothing was sent; the amended row may have been written, and its raise stays in the day's cost (fluffyfiesta's decision 29 point 1). */
   | { kind: 'refused'; reason: GatewayRefusal | AmendRefusal }
   /** Kalshi moved it. `filledByAmend` (what the move itself filled) and `remainingCount` (what rests after it) are left out when Kalshi didn't say: unknown, never 0. */
   | { kind: 'amended'; orderKey: string; filledByAmend?: number; remainingCount?: number }
@@ -379,7 +379,7 @@ export interface GatewayLedger {
   /** The orders not yet done, improvedbroccoli's and those added from elsewhere (order-events.ts `openOrders`). */
   openOrders(): Promise<CommittedOrder[]>;
   /**
-   * A move's amended row (decision 29 point 1), written straight to the store and awaited before the amend is sent, so the next order's day's cost
+   * A move's amended row (fluffyfiesta's decision 29 point 1), written straight to the store and awaited before the amend is sent, so the next order's day's cost
    * counts it. Absent: every move is refused `amend-off`.
    */
   addOrderStep?(input: OrderStepInput): Promise<OrderStepResult>;
@@ -414,7 +414,7 @@ export interface GatewayOptions {
   synthetic: boolean;
   /** The order client. The historical reads are the lookup's: without either, the lookup settles nothing and an unknown order stays counted. */
   orders: Pick<OrderClient, 'create' | 'cancel' | 'getOrders'> & Partial<Pick<OrderClient, 'getHistoricalOrders' | 'historicalCutoff'>>;
-  /** The order client's amend and its single-order read, for a move (decision 29 point 1). Absent: every move is refused `amend-off`. */
+  /** The order client's amend and its single-order read, for a move (fluffyfiesta's decision 29 point 1). Absent: every move is refused `amend-off`. */
   amender?: OrderAmender & Pick<OrderClient, 'getOrder'>;
   latch: LatchView;
   /**
@@ -521,7 +521,7 @@ export interface Gateway {
   place(intent: unknown): Promise<PlaceResult>;
   /** Never rejects. */
   cancel(orderKey: string): Promise<CancelResult>;
-  /** A move of a resting order by Kalshi's amend (decision 29 point 1; the head comment's "A move"). Never rejects. */
+  /** A move of a resting order by Kalshi's amend (fluffyfiesta's decision 29 point 1; the head comment's "A move"). Never rejects. */
   amend(intent: unknown): Promise<AmendResult>;
   /** Takes up every open order of improvedbroccoli's the store holds and looks them up (the order lookup's scan). Never throws or rejects. */
   lookUpOpen(): Promise<void>;
@@ -569,7 +569,7 @@ const DOLLAR = 10_000;
 const TICKER = /^[A-Z0-9._-]{1,64}$/;
 
 /**
- * A move's intent, checked (decision 29 point 1): anything that is not exactly its shape is undefined. Its price is the YES price (decision 30): an
+ * A move's intent, checked (fluffyfiesta's decision 29 point 1): anything that is not exactly its shape is undefined. Its price is the YES price (fluffyfiesta's decision 30): an
  * intent that carries a `side`, whatever its value, is written the old way, with a price that may be a NO price, so it is refused, never read as
  * YES. Other fields are not read.
  */
@@ -594,7 +594,7 @@ function readIntent(v: unknown): OrderIntent | undefined {
   if (typeof price !== 'number' || !Number.isSafeInteger(price) || price < 1 || price > 9999) return undefined;
   if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < CONTRACT || count % CONTRACT !== 0) return undefined;
   // The flags of steps 9e-i and 9e-iii and of a take: absent or a boolean, nothing else; only `true` counts.
-  // There is no extra press (decision 15, cut 1) and no native confirmation (cut 2): an `extraPress` or a `noConfirmation` left on an intent is
+  // There is no extra press (fluffyfiesta's decision 15, cut 1) and no native confirmation (cut 2): an `extraPress` or a `noConfirmation` left on an intent is
   // not read, as any other field outside the shape, so it never makes the intent malformed.
   const { close, closingOnly, take } = o;
   if (close !== undefined && typeof close !== 'boolean') return undefined;
@@ -602,7 +602,7 @@ function readIntent(v: unknown): OrderIntent | undefined {
   if (take !== undefined && typeof take !== 'boolean') return undefined;
   if (take === true && (close === true || closingOnly === true)) return undefined;
   if (closingOnly !== undefined && typeof closingOnly !== 'boolean') return undefined;
-  // Post-only (decision 15 cut 4): absent or a boolean, and only on a plain resting order. A take and a close are immediate-or-cancel, never
+  // Post-only (fluffyfiesta's decision 15 cut 4): absent or a boolean, and only on a plain resting order. A take and a close are immediate-or-cancel, never
   // post-only, and a closing-only put-back is always post-only, so any `postOnly` on them, true or false, is malformed. Only `false` counts.
   const { postOnly } = o;
   if (postOnly !== undefined && typeof postOnly !== 'boolean') return undefined;
@@ -668,12 +668,12 @@ export function createGateway(o: GatewayOptions): Gateway {
   /** Every key of a take (Kenning's decision 46) whose commit this run attempted: a take is never resent (its press and price are stale after an unknown outcome). */
   const takeKeys = new Set<string>();
   /**
-   * Every key of a resting order sent without post-only (decision 15 cut 4) whose commit this run attempted (added with `committedThisRun`): its
+   * Every key of a resting order sent without post-only (fluffyfiesta's decision 15 cut 4) whose commit this run attempted (added with `committedThisRun`): its
    * resend goes without post-only again, since the store doesn't keep the flag. A key not in it is resent post-only (fail closed).
    */
   const notPostOnlyKeys = new Set<string>();
   /**
-   * Every key with a move in flight, or one whose outcome is unknown (decision 29 point 1): added at the move's commit, in the turn, and taken out
+   * Every key with a move in flight, or one whose outcome is unknown (fluffyfiesta's decision 29 point 1): added at the move's commit, in the turn, and taken out
    * once Kalshi's answer says what happened. A move of a key held here is refused `amend-pending`; an unknown one stays for the run, so an order
    * is never moved blind (a cancel still goes, and the amended row already counts the larger of its two prices).
    */
@@ -1047,7 +1047,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     const positions = positionsRead === undefined ? undefined : positionsOf(positionsRead);
     if (positions === undefined || positionsRead === undefined) return { refused: 'positions-unreadable' };
     if (lists === undefined) return { refused: 'orders-unreadable' };
-    // A move (decision 29 point 1) leaves its own order out of Kalshi's lists by its order ID, as it leaves it out of the orders in flight by its
+    // A move (fluffyfiesta's decision 29 point 1) leaves its own order out of Kalshi's lists by its order ID, as it leaves it out of the orders in flight by its
     // key (`exclude`): the caller judges it as the order at its larger size, so it counts once.
     const eventList = lists.event.filter((k) => excludeOrderId === undefined || k.orderId !== excludeOrderId);
     const accountList = lists.account.filter((k) => excludeOrderId === undefined || k.orderId !== excludeOrderId);
@@ -1116,12 +1116,12 @@ export function createGateway(o: GatewayOptions): Gateway {
    * rules at 4, 10, 11 and 12, and the close's request. A resend of a stored immediate close is one (the caller sets `close` from the stored
    * order), within the resend window (step 9d-i's 60 s); its slippage limit is judged again on the fresh book with its stored price.
    *
-   * Nothing here asks the owner (no native confirmation: decision 15, cut 2): the answer is a refusal, the committed order, or, for a new resting
+   * Nothing here asks the owner (no native confirmation: fluffyfiesta's decision 15, cut 2): the answer is a refusal, the committed order, or, for a new resting
    * order whose shard is short of cash, `{ fund }` for `place` to have the cash moved.
    *
-   * `subject.postOnly` (decision 15 cut 4): a resting order goes post-only unless it is exactly `false`; it changes only check 13 and the request.
+   * `subject.postOnly` (fluffyfiesta's decision 15 cut 4): a resting order goes post-only unless it is exactly `false`; it changes only check 13 and the request.
    *
-   * `amendOf` makes it a move (decision 29 point 1; the head comment's "A move"): `subject` is the stored order's market and book side at the new
+   * `amendOf` makes it a move (fluffyfiesta's decision 29 point 1; the head comment's "A move"): `subject` is the stored order's market and book side at the new
    * yes price and the count that should rest. It is a resting order in every check, with these differences: the order's own account (1); the
    * order read fresh from Kalshi at 9; the per-order cap on what has filled plus what will rest, and no growing and no empty move (10); the order
    * left out of Kalshi's lists and judged at what rests now (10); the day's cost counting only the raise (10); `would-cross` whatever post-only
@@ -1140,7 +1140,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     const { ticker, bookSide, yesPrice, count } = subject;
     const close = subject.close === true;
     const take = subject.take === true;
-    // Post-only (decision 15 cut 4): only a resting order can be, and it is unless told exactly `false` (fail closed: absent or unknown is post-only).
+    // Post-only (fluffyfiesta's decision 15 cut 4): only a resting order can be, and it is unless told exactly `false` (fail closed: absent or unknown is post-only).
     const postOnly = !close && !take && subject.postOnly !== false;
     // What `send` is told the order is (never worked out from the request: a far-side take without a group could not be taken for a close).
     const kind: SendKind = close ? 'close' : take ? 'take' : 'resting';
@@ -1233,7 +1233,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     if (priceValidity(yesPrice, Array.isArray(market.priceRanges) ? market.priceRanges : null) !== 'valid') return { refused: 'off-grid' };
     const eventTicker = market.eventTicker;
     if (typeof eventTicker !== 'string' || eventTicker === '') return { refused: 'market-unreadable' };
-    // 9, for a move (decision 29 point 1): the order read fresh from Kalshi, by its order ID. It must still rest, as the store has it (its market,
+    // 9, for a move (fluffyfiesta's decision 29 point 1): the order read fresh from Kalshi, by its order ID. It must still rest, as the store has it (its market,
     // its book side, its own key, and its account when Kalshi says one), with counts that can be read; anything else is `order-changed`, and a
     // read that fails `orders-unreadable`. What has filled and what rests now come from this read.
     let amendNow: { fillCount: number; remainingCount: number; yesPrice: number } | undefined;
@@ -1269,7 +1269,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     // 10. The caps: per order (not for an immediate close, KaDesk's decision 12 point 2; 100 contracts while the caps are lifted, KaDesk's decisions 59 and 61), then the day's cost.
     if (!close && count > (lifted ? LIFTED_PER_ORDER_CAP : PER_ORDER_CAP)) return { refused: 'per-order-cap' };
     if (amendNow !== undefined) {
-      // A move (decision 29 point 1): the per-order cap is on the order's total on Kalshi, what has filled plus what will rest; it may make the
+      // A move (fluffyfiesta's decision 29 point 1): the per-order cap is on the order's total on Kalshi, what has filled plus what will rest; it may make the
       // order smaller, never larger; and a move that changes nothing is refused here rather than sent.
       if (amendNow.fillCount + count > (lifted ? LIFTED_PER_ORDER_CAP : PER_ORDER_CAP)) return { refused: 'per-order-cap' };
       if (count > amendNow.remainingCount) return { refused: 'amend-grows' };
@@ -1314,7 +1314,7 @@ export function createGateway(o: GatewayOptions): Gateway {
       maxCost = resendOf.maxCost;
       maxFee = resendOf.maxFee;
     } else if (amendOf !== undefined) {
-      // A move (decision 29 point 1): the order's new maximum, over the largest price it has had and its largest count (the store's and the
+      // A move (fluffyfiesta's decision 29 point 1): the order's new maximum, over the largest price it has had and its largest count (the store's and the
       // move's), never below what the store counts already; the day's cost adds only the raise (below). A move to a lower price frees nothing.
       const held = amendOf.held;
       if (amendNow === undefined || ![held.largestPaid, held.largestCount, held.countedCost, held.countedFee].every((n) => Number.isSafeInteger(n) && n >= 0)) {
@@ -1367,14 +1367,14 @@ export function createGateway(o: GatewayOptions): Gateway {
     if (!close) {
       if (!Number.isSafeInteger(spent) || spent < 0) return { refused: 'store-failed' };
       // The caps' lift (KaDesk's decision 59) skips the daily cap; the order's maximum cost is still committed below, so the day's cost counts it.
-      // A resend adds nothing (its order is counted already) and a move only its raise over what the store counts (decision 29 point 1).
+      // A resend adds nothing (its order is counted already) and a move only its raise over what the store counts (fluffyfiesta's decision 29 point 1).
       const adds = resendOf !== undefined ? 0 : amendOf !== undefined ? maxCost - amendOf.held.countedCost + (maxFee - amendOf.held.countedFee) : maxCost + maxFee;
       if (!lifted && spent + adds > DAILY_CAP) return { refused: 'daily-cap' };
     }
-    // 11. The slippage limit (decisions 26 point 3 and 28): the book as it stands now, after the last read, guarded again (13 reads it too).
+    // 11. The slippage limit (fluffyfiesta's decisions 26 point 3 and 28): the book as it stands now, after the last read, guarded again (13 reads it too).
     const book = bookGuard(ticker);
     if ('refused' in book) return book;
-    // Every verdict here is a pass or a refusal: nothing asks the owner (no native confirmation: decision 15, cut 2).
+    // Every verdict here is a pass or a refusal: nothing asks the owner (no native confirmation: fluffyfiesta's decision 15, cut 2).
     if (close || take) {
       // A take or an immediate close: its price at most SLIPPAGE_TICKS steps of the market's grid (as read at 9) through the best opposite price
       // now. The price is judged, never moved: 10 priced the cost and fee from it. Anything but `ok` refuses; an unreadable book is `book-not-live`.
@@ -1382,7 +1382,7 @@ export function createGateway(o: GatewayOptions): Gateway {
       if (verdict === 'unreadable') return { refused: 'book-not-live' };
       if (verdict !== 'ok') return { refused: verdict };
     } else if (!bookReadable({ bestBid: book.bestBid, bestAsk: book.bestAsk })) {
-      // A resting order has no band (decisions 15 and 26; decision 28 points 3 and 4), caps lifted or not, but fails closed on a book that can't be
+      // A resting order has no band (fluffyfiesta's decisions 15 and 26; fluffyfiesta's decision 28 points 3 and 4), caps lifted or not, but fails closed on a book that can't be
       // read: a side that is neither a price nor null, or a crossed or locked book, refuses it `book-not-live`. Nothing else is judged here.
       return { refused: 'book-not-live' };
     }
@@ -1394,14 +1394,14 @@ export function createGateway(o: GatewayOptions): Gateway {
         return { refused: 'identical' };
       }
     }
-    // 13. The crossing test. There is no extra press (decision 15, cut 1: one press of Take or Close sends it). A post-only resting order that would
-    // cross the book is refused. One sent without post-only (decision 15 cut 4) is not judged: crossing, it fills at once at up to its own limit,
-    // with no 3-tick check (decision 28 point 4), and 10 has counted it filling in full at that limit.
+    // 13. The crossing test. There is no extra press (fluffyfiesta's decision 15, cut 1: one press of Take or Close sends it). A post-only resting order that would
+    // cross the book is refused. One sent without post-only (fluffyfiesta's decision 15 cut 4) is not judged: crossing, it fills at once at up to its own limit,
+    // with no 3-tick check (fluffyfiesta's decision 28 point 4), and 10 has counted it filling in full at that limit.
     if (close || take) {
       // A take must cross (Kenning's decision 46): a price that doesn't reach the best opposing price would fill nothing, so it is refused. A post-only resting order that crosses is refused below.
       if (take && !wouldCross({ bookSide, yesPrice, bestBid: book.bestBid, bestAsk: book.bestAsk })) return { refused: 'not-crossing' };
     } else if ((postOnly || amendOf !== undefined) && wouldCross({ bookSide, yesPrice, bestBid: book.bestBid, bestAsk: book.bestAsk })) {
-      // A move that would trade at once is refused whatever the order's post-only (decision 29 point 1): a move changes a price, it never trades.
+      // A move that would trade at once is refused whatever the order's post-only (fluffyfiesta's decision 29 point 1): a move changes a price, it never trades.
       return { refused: 'would-cross' };
     }
     // 13, continued: shard funding (Kenning's decision 42), for a new resting order only (never a close, a resend or a closing-only order), after every cheap and read-based refusal so no order
@@ -1462,7 +1462,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     if (stopped) return { refused: 'stopped' };
     // 15. The commit: the day's cost is saved before anything is sent.
     if (amendOf !== undefined) {
-      // A move (decision 29 point 1): the amended row, awaited, straight to the store (not through the tracker), so the next order's day's cost
+      // A move (fluffyfiesta's decision 29 point 1): the amended row, awaited, straight to the store (not through the tracker), so the next order's day's cost
       // counts the raise before the amend can land. `added`, or `repeat` when it raises nothing (a lower price), goes on; an order that ended
       // meanwhile (`after-end`: the row counts, nothing is sent) is `not-resting`; anything else, or a throw, is `store-failed`. The row stays
       // whatever Kalshi answers: the day's cost only ever rises. The key is held in `amendPending` from here, so no second move of the order
@@ -1598,7 +1598,7 @@ export function createGateway(o: GatewayOptions): Gateway {
           subaccount: account,
         };
       }
-      // A resting order: good-till-cancelled, cancelled on a pause, in its market's group, post-only as `postOnly` says (decision 15 cut 4: only an
+      // A resting order: good-till-cancelled, cancelled on a pause, in its market's group, post-only as `postOnly` says (fluffyfiesta's decision 15 cut 4: only an
       // intent's explicit `false`, or a resend of an order this run sent so, goes without); self-trade prevention is the order client's.
       return {
         ticker,
@@ -1755,7 +1755,7 @@ export function createGateway(o: GatewayOptions): Gateway {
       close: intent.close === true,
       closingOnly: intent.closingOnly === true,
       take: intent.take === true,
-      // Post-only unless the intent said exactly `false` (decision 15 cut 4; fail closed).
+      // Post-only unless the intent said exactly `false` (fluffyfiesta's decision 15 cut 4; fail closed).
       postOnly: intent.postOnly !== false,
     };
     /**
@@ -1872,7 +1872,7 @@ export function createGateway(o: GatewayOptions): Gateway {
   };
 
   /**
-   * A move's check 0, in the turn (decision 29 point 1): the order itself, from the store. It must be one of improvedbroccoli's own (`placed-elsewhere`
+   * A move's check 0, in the turn (fluffyfiesta's decision 29 point 1): the order itself, from the store. It must be one of improvedbroccoli's own (`placed-elsewhere`
    * otherwise), resting and accepted, not an immediate close or a take (`not-resting`), with a Kalshi order ID (`not-accepted`), and with no move
    * of it in flight or unknown (`amend-pending`). Then the checks of a new resting order, as `checkAndCommit`'s move.
    */
@@ -1896,10 +1896,10 @@ export function createGateway(o: GatewayOptions): Gateway {
       {
         ticker: held.ticker,
         bookSide: held.bookSide,
-        // The intent's price is the YES price (decision 30).
+        // The intent's price is the YES price (fluffyfiesta's decision 30).
         yesPrice: intent.price,
         count: intent.count,
-        // A Close's put-back is judged closing-only again, from this run's memory (decision 29 point 1); after a restart, as any resting order.
+        // A Close's put-back is judged closing-only again, from this run's memory (fluffyfiesta's decision 29 point 1); after a restart, as any resting order.
         closingOnly: closingOnlyKeys.has(held.orderKey),
         // A move is judged `would-cross` whatever post-only says (13); the order keeps the flags it was placed with.
         postOnly: true,
@@ -1909,7 +1909,7 @@ export function createGateway(o: GatewayOptions): Gateway {
     );
   }
 
-  /** A move (decision 29 point 1; the head comment's "A move"). The ticker of its order, once known, is put in `known` for the audit row. */
+  /** A move (fluffyfiesta's decision 29 point 1; the head comment's "A move"). The ticker of its order, once known, is put in `known` for the audit row. */
   const amend = async (raw: unknown, known: { ticker?: string; orderKey?: string }): Promise<AmendResult> => {
     const refuseMove = (reason: GatewayRefusal | AmendRefusal): AmendResult => {
       log(`gateway: a move was refused (${reason})`);
@@ -2006,7 +2006,7 @@ export function createGateway(o: GatewayOptions): Gateway {
         : // A stored immediate close is resent as one (step 9e-i): its request is a close's and its check 11 the slippage limit.
           // A resend carries `closingOnly` from this run's memory (step 9e-iii): the store doesn't keep it, and the lookup resends only orders
           // whose send began this run, so a resent put-back is judged on the fresh position read as a closing-only order, never as a plain resting one.
-          // Post-only likewise (decision 15 cut 4): without it only when this run's memory holds the order as sent so; a flag not known is post-only.
+          // Post-only likewise (fluffyfiesta's decision 15 cut 4): without it only when this run's memory holds the order as sent so; a flag not known is post-only.
           checkAndCommit(
             {
               ticker: order.ticker,

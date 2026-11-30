@@ -1,5 +1,5 @@
 /**
- * The toolbar's One-click chip (plan step 6; decision 29 point 2): shows whether One-click is armed (`useOneClick`) and arms or disarms it.
+ * The toolbar's One-click chip (plan step 6; fluffyfiesta's decision 29 point 2): shows whether One-click is armed (`useOneClick`) and arms or disarms it.
  * Armed, it is pressed and its word is red, as a trading arm. Disarmed with any stop applying (`blocks`), it is disabled and its title
  * names the stops; while armed it stays enabled, so it can always be disarmed. A list that isn't one counts as blocked (fail closed).
  * `blocks` only draws the chip: a press arms against the stops as they are at the press (`oneClickBlocks`), not as they were at the last render.

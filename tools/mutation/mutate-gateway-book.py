@@ -9,7 +9,7 @@ It covers packages/core/src/ticket/ticket-band.ts too: `takeLimit`, the take's l
 and, in packages/core/src/ticket/ticket-service.ts, `take`'s intent with that limit as its price and `place`'s post-only toggle (only exactly `false` drops
 post-only) (test: ticket-service.test.ts).
 The rest of `checkAndCommit` is mutate-gateway-checks.py's and mutate-gateway-state.py's (`privateLive() !== true`, the older checks' order). The rules are
-price-band.ts's header, ticket-band.ts's header, gateway.ts's header (checks 8, 11 and 13), docs/order-entry.md, and decisions 15 (cuts 3 and 4), 26 points 3 and 4, and 28.
+price-band.ts's header, ticket-band.ts's header, gateway.ts's header (checks 8, 11 and 13), docs/order-entry.md, and fluffyfiesta's decisions 15 (cuts 3 and 4), 26 points 3 and 4, and 28.
 What the entries aim at (each names its own tests):
 - 'slippage' (price-band.ts): `SLIPPAGE_TICKS` (3: tried at 4), `ticksLimit` counting the grid's prices and not every price, `judgeSlippage`'s limit not
   strict (`<=` and `>=`: at the limit is `ok`), its empty opposite side refused (`nothing-to-fill`, never `ok`), and `slippageLimit`'s best price off
@@ -20,11 +20,11 @@ What the entries aim at (each names its own tests):
 - 'private' and 'book' (gateway.ts): the private feed's guard (a throw refuses) and the book guard (a book not watched refuses);
 - 'check 11' (gateway.ts): the slippage verdict refuses a take or a close, an `unreadable` verdict is `book-not-live`, and a resting order on a book that
   can't be read is refused `book-not-live`;
-- 'check 13' (gateway.ts): a post-only resting order that would cross is refused (one sent without post-only is not judged there: decision 15 cut 4);
+- 'check 13' (gateway.ts): a post-only resting order that would cross is refused (one sent without post-only is not judged there: fluffyfiesta's decision 15 cut 4);
 - 'take limit' (ticket-band.ts, ticket-service.ts): the limit applied to the base (the base is not the price sent), an empty opposite side
   `nothing-to-fill`, and the limit handed to the gateway as the take's price (not the price shown);
 - 'post-only' (ticket-service.ts): `place` hands the gateway `postOnly: false` only when told exactly `false`, so an absent toggle stays post-only
-  (decision 15 cut 4, fail closed).
+  (fluffyfiesta's decision 15 cut 4, fail closed).
 
 Not entries, on purpose (no test could see a difference, or each of two guards covers the other):
 - `Number.isFinite(ms)` in `heardLately` and `typeof ms === 'number'` with it: NaN and the infinities fail `ms >= 0 && ms <= FEED_SILENCE_LIMIT_MS`, and
@@ -35,19 +35,19 @@ Not entries, on purpose (no test could see a difference, or each of two guards c
 - the walk's lower and upper bounds in `ticksLimit` taken away altogether (a bid or an ask with fewer than 3 grid prices beyond it would walk for ever: a
   hang, not a detection a test can name);
 - `ticksLimit`'s `found === SLIPPAGE_TICKS` as `found === SLIPPAGE_TICKS - 1` or `+ 1`: the same as the constant changed, which is an entry;
-- check 13's `|| amendOf !== undefined` (a move is would-cross whatever post-only says, decision 29 point 1) and the move's subject's `postOnly: true` in
+- check 13's `|| amendOf !== undefined` (a move is would-cross whatever post-only says, fluffyfiesta's decision 29 point 1) and the move's subject's `postOnly: true` in
   `checkMove`: each covers the other, so either alone removed changes nothing a test can see (the move's would-cross tests,
   gateway-amend-money.test.ts, catch both removed together).
 
 An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
 
-Cut to the money path by Kenning's decision 22: 10 entries, one per rule that guards money; Kenning's decision 69 added 7, and decision 15 cut 1 took one: 16 entries.
-Decision 15 cuts 3 and 2 (decision 28) took 13 entries: the bands' 2, `behind`'s 3 (its own 2 and check 11's), the fall-backs' 2, check 11's band, its 2
+Cut to the money path by Kenning's decision 22: 10 entries, one per rule that guards money; Kenning's decision 69 added 7, and fluffyfiesta's decision 15 cut 1 took one: 16 entries.
+fluffyfiesta's decision 15 cuts 3 and 2 (fluffyfiesta's decision 28) took 13 entries: the bands' 2, `behind`'s 3 (its own 2 and check 11's), the fall-backs' 2, check 11's band, its 2
 asks and the ask noted, the at-once band, and the crossing order that reached the ask (no order is asked about any more), with the band helpers (decision
 28 point 5); they added 11 for the slippage limit, check 11's book rule and the take's limit: 14 entries. Their fresh-eyes reviews added 3: the other half
 of `bookReadable`'s rule (a side that is not a price), `slippageLimit`'s best price off the grid, and the take's limit as the price handed to the
 gateway: 17 entries.
-Decision 15 cut 4 (post-only as a toggle, decision 28 point 4): check 13 refuses only a post-only order that crosses, so 'check 13: a resting order
+fluffyfiesta's decision 15 cut 4 (post-only as a toggle, fluffyfiesta's decision 28 point 4): check 13 refuses only a post-only order that crosses, so 'check 13: a resting order
 that crosses is let through' is re-anchored on `postOnly && wouldCross(`, changing what it changed: 17 entries. The toggle's own lines (the subject,
 the request, the resend) are mutate-gateway-checks.py's, -send.py's and -resend.py's. Its fresh-eyes review added 1: the ticket service's toggle
 handed on only when exactly `false` (an absent toggle stays post-only): 18 entries.
@@ -75,7 +75,7 @@ def L(*lines):
     return NL.join(lines)
 
 
-# ---- price-band.ts: the slippage limit (decision 26 point 3, decision 28 points 1 and 3)
+# ---- price-band.ts: the slippage limit (fluffyfiesta's decision 26 point 3, fluffyfiesta's decision 28 points 1 and 3)
 JUDGE_LIMIT = "(i.bookSide === 'ask' ? i.yesPrice >= limit : i.yesPrice <= limit) ? 'ok' : 'slippage'"
 GRID_BEST = "  if (priceValidity(i.best, ranges) !== 'valid') return undefined;" + NL
 BOOK_SIDES = "  if ((bid !== null && !isPrice(bid)) || (ask !== null && !isPrice(ask))) return false;" + NL
@@ -87,9 +87,9 @@ PRIV_CATCH = L("    } catch {", "      return 'private-feed-down';", "    }", " 
 VERDICT_REFUSE = "      if (verdict !== 'ok') return { refused: verdict };"
 UNREADABLE = "      if (verdict === 'unreadable') return { refused: 'book-not-live' };"
 RESTING_READABLE = "    } else if (!bookReadable({ bestBid: book.bestBid, bestAsk: book.bestAsk })) {"
-# check 13: only a post-only resting order is judged (decision 15 cut 4)
+# check 13: only a post-only resting order is judged (fluffyfiesta's decision 15 cut 4)
 CROSS_BOOK = "bestBid: book.bestBid, bestAsk: book.bestAsk })"
-# a move (decision 29 point 1) is judged would-cross whatever post-only says: its `|| amendOf !== undefined` term (see "Not entries" for why it has no entry of its own)
+# a move (fluffyfiesta's decision 29 point 1) is judged would-cross whatever post-only says: its `|| amendOf !== undefined` term (see "Not entries" for why it has no entry of its own)
 CROSS_COND = "    } else if ((postOnly || amendOf !== undefined) && wouldCross({ bookSide, yesPrice, " + CROSS_BOOK + ") {"
 
 # ---- ticket-band.ts: the take's limit
@@ -97,7 +97,7 @@ TAKE_LIMIT = "    const limit = base === undefined ? undefined : slippageLimit({
 TAKE_EMPTY = "    if ((i.bookSide === 'bid' ? ask : bid) === null) return { kind: 'nothing-to-fill' };" + NL
 # ---- ticket-service.ts: the take's intent to the gateway carries the limit as its price
 TAKE_SENT = "        price: limit,"
-# ---- ticket-service.ts: place's toggle, handed on only when exactly `false` (decision 15 cut 4)
+# ---- ticket-service.ts: place's toggle, handed on only when exactly `false` (fluffyfiesta's decision 15 cut 4)
 TOGGLE_SENT = "        ...(postOnly === false ? { postOnly: false } : {}),"
 
 M = [

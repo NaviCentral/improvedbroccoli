@@ -344,7 +344,7 @@ describe('the funding line', () => {
     expect(why(null)).toBe('Funding stopped');
   });
 
-  it('says funding is waiting for the start-up check, not that a group tripped (decision 28 point 6)', () => {
+  it('says funding is waiting for the start-up check, not that a group tripped (fluffyfiesta\'s decision 28 point 6)', () => {
     expect(line(status({ state: 'stopped', stopReason: 'start-up-check' }))).toBe('Funding waiting for the start-up check');
     expect(line(status({ state: 'stopped', stopReason: 'start-up-check', inFlight: 1 }))).toBe('Funding waiting for the start-up check · 1 move in flight');
   });

@@ -838,7 +838,7 @@ export function startCore(deps: CoreDeps): void {
   let accountKeys: AccountKeys | undefined;
   // The order client and its write queue: built once, after a good `init`, on their own (not through the catalog or the storage). The writer is stopped by the shutdown.
   // Held with the group admin calls (trigger, reset, delete), which nothing in the core uses yet: everything else gets it as `OrderClient`.
-  // It also carries the fill reads (`FillReader`, step 10a), which only the fill catch-up is given, and the amend (`OrderAmender`, decision 29 point 1),
+  // It also carries the fill reads (`FillReader`, step 10a), which only the fill catch-up is given, and the amend (`OrderAmender`, fluffyfiesta's decision 29 point 1),
   // which only the gateway is given, for a move.
   let orders: (OrderClient & OrderGroupAdmin & FillReader & OrderAmender) | undefined;
   let orderWriter: PriorityWriter | undefined;
@@ -1369,7 +1369,7 @@ export function startCore(deps: CoreDeps): void {
     const target = ledger;
     const tracker = orderTracker;
     const client: OrderClient | undefined = orders;
-    // The same client's amend and order read, for a move (decision 29 point 1).
+    // The same client's amend and order read, for a move (fluffyfiesta's decision 29 point 1).
     const amender: (OrderAmender & Pick<OrderClient, 'getOrder'>) | undefined = orders;
     const rest = restForOrders;
     const keeper = groupKeeper;
@@ -1712,8 +1712,8 @@ export function startCore(deps: CoreDeps): void {
         account: () => keys.account(),
         latched: () => latch.isLatched(),
         locked: () => tradingLocked !== false,
-        // The start-up check (Kenning's decision 62) not yet settled: a group may have tripped while improvedbroccoli was closed (decision 27 point 1).
-        // Undone, the check never settles and no cash moves this run; funding names the wait 'start-up-check' (decision 28 point 6).
+        // The start-up check (Kenning's decision 62) not yet settled: a group may have tripped while improvedbroccoli was closed (fluffyfiesta's decision 27 point 1).
+        // Undone, the check never settles and no cash moves this run; funding names the wait 'start-up-check' (fluffyfiesta's decision 28 point 6).
         startUpSettled: () => startUpCheck?.settled() === true,
         // The keeper's own trip, as the gateway's look at the groups; funding reads anything but a plain false as tripped.
         groupTripped: () => keeper.isTripped(),

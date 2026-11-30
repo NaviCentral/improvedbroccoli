@@ -1,10 +1,10 @@
 /**
- * The handles on the owner's lines on the event chart (docs/plan.md, "Orders from the chart (events), in detail", step 6; decision 29
+ * The handles on the owner's lines on the event chart (docs/plan.md, "Orders from the chart (events), in detail", step 6; fluffyfiesta's decision 29
  * point 2): where a press lands, and the boxes it lands on. The hit-testing is pure, so it is tested in Node; `OrderHandles` only draws
  * what it decides, and `CandleChart.tsx` turns a hit into an action.
  *
  * - **A line is grabbed** within `HANDLE_TOL_PX` of its y, the nearest one winning (`hitLine`). Any line can be grabbed, its orders placed
- *   elsewhere and the position included: whether a drag may move it is the caller's rule (decision 29 point 2: refused for a merged line,
+ *   elsewhere and the position included: whether a drag may move it is the caller's rule (fluffyfiesta's decision 29 point 2: refused for a merged line,
  *   a stale account view, an order placed elsewhere), not this module's. **Armed, a press in reach of a line grabs it** (`lineGrab`), the
  *   nearest line of own orders first, and is never a click, so it never places a new order beside a line. The reach is 8 px each side, wide
  *   enough to grab a line drawn 2 px thick without aiming at it (the owner's note on the gate's run, 2026-11-29: at 4 px a line was hard to

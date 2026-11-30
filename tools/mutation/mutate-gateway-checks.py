@@ -8,7 +8,7 @@ other lines are aimed at with that line as their neighbour. `settleFailedCommit`
 `place`'s turn, `cancel` and `stop` are in mutate-gateway-send.py. The live-feed guard's private half is the helper `privateFeedGuard` (step 9c-ii:
 `private-feed-down` from its `privateLive() !== true` test, then its silence test), called at check 8 and again in the second look: the two `feed:`
 entries change the helper, so both looks, while the order and `recheck:` entries move or weaken one call. The silence test (`private-feed-stale`,
-`heardLately`), the book's guard (`bookGuard`, check 8 and again at 11) and check 11 (a take's or a close's slippage limit, `judgeSlippage`; a resting order has no band since decision 15, cut 3) are mutate-gateway-book.py's. The rules are the file's header and docs/order-entry.md, "The gateway". What the
+`heardLately`), the book's guard (`bookGuard`, check 8 and again at 11) and check 11 (a take's or a close's slippage limit, `judgeSlippage`; a resting order has no band since fluffyfiesta's decision 15, cut 3) are mutate-gateway-book.py's. The rules are the file's header and docs/order-entry.md, "The gateway". What the
 entries aim at:
 - the checks, each with its reason: simulated, production-off, latched, no-order-group, private-feed-down, market-unreadable, market-not-active, off-grid,
   per-order-cap, orders-not-checked, unpriced, store-failed, daily-cap, identical;
@@ -26,7 +26,7 @@ entries aim at:
 - the reads' deadlines (each read's timer, its 20 s, its clearing on an answer, a rejection and a throw at once, a late answer ignored, a timer that cannot
   be set or cleared) and each read's refusal;
 - step 9e-i's immediate close, in its own section at the end of the list (test: gateway-close.test.ts; KaDesk\'s decision 46 point 2 and its review amendments, docs/order-entry.md,
-  "As built (step 9e-i)"): `close` in `readIntent` (absent or a boolean, only `true` counts, handed on to the checks; there is no `extraPress` since decision 15, cut 1), check 4 for a close
+  "As built (step 9e-i)"): `close` in `readIntent` (absent or a boolean, only `true` counts, handed on to the checks; there is no `extraPress` since fluffyfiesta's decision 15, cut 1), check 4 for a close
   (`groupTripped`: absent, a throw or anything but a plain false is tripped; no group needed; the resting branch unchanged), the per-order cap skipped for a close only,
   the day (a close reads the date but not the day's cost, and no daily cap), the identical-order rule skipped for a close and a close not kept in `recent`, the trip's
   second look right before the commit, and the commit's `immediateClose`. The close's other checks (`judgeClose`, the slippage limit at check 11, check 13's
@@ -34,11 +34,11 @@ entries aim at:
 - Kenning's decision 39's order group per exchange index, in its own section at the very end (test: gateway-exchange-index.test.ts): check 4's early `hasGroup` refusal, and step 9's pick: a resting order is
   refused `no-order-group` unless the market says its index (`exchangeIndexGiven`), and it carries the group of that index (`groupOf(exchangeIndex)`), refused when that is not a non-empty string; an immediate close is not judged by it, and its place
   after the market's status and before the grid;
-- decision 29 point 1 (a move by Kalshi's amend; tests: gateway-amend-money.test.ts and gateway-amend-outcomes.test.ts), in its own section at the very end: the
+- fluffyfiesta's decision 29 point 1 (a move by Kalshi's amend; tests: gateway-amend-money.test.ts and gateway-amend-outcomes.test.ts), in its own section at the very end: the
   amended row awaited before the amend is sent, the move's raise counted against the daily cap, an unknown move holding the order unmoved for the run,
-  and (decision 30) a move that carries a side refused, never read as a YES price (the move's other checks are the ones a new resting order faces,
+  and (fluffyfiesta's decision 30) a move that carries a side refused, never read as a YES price (the move's other checks are the ones a new resting order faces,
   each with its entry above; its unit tests pin the rest);
-- decision 15 cut 4 (post-only as a toggle; test: gateway-post-only.test.ts): an absent `postOnly` is post-only, decided in `place`'s subject, and
+- fluffyfiesta's decision 15 cut 4 (post-only as a toggle; test: gateway-post-only.test.ts): an absent `postOnly` is post-only, decided in `place`'s subject, and
   `readIntent` refuses any `postOnly` on a closing-only put-back, which is always post-only (check 13's `postOnly &&` is mutate-gateway-book.py's, the
   request's -send.py's, the resend's -resend.py's).
 
@@ -84,11 +84,11 @@ mutate-gateway-book.py.
 
 Kenning's decision 55 (the page's setting requests, mutate-setting-requests.py) cut one more here, to hold the 300-entry cap: 'latch: the latch is not looked at first', the removal of the first look, kept by 'latch: only a true latch is refused' on the same line (a test that catches the weakened form fails on the removal too).
 
-Decision 15's cuts 3 and 2 (decision 28): no extra press, no native confirmation and no band for a resting order, so the order's subject carries no
+fluffyfiesta's decision 15's cuts 3 and 2 (fluffyfiesta's decision 28): no extra press, no native confirmation and no band for a resting order, so the order's subject carries no
 `noConfirmation`; 'grid: the wire price is the typed price for a NO order' and 'cost: the cost is of the typed price' are re-anchored on the subject as it
 stands, changing what they changed, and none goes: 37 entries.
 
-Decision 15 cut 4 (post-only as a toggle): the subject carries `postOnly`, and the two entries on it are re-anchored, changing what they changed; it
+fluffyfiesta's decision 15 cut 4 (post-only as a toggle): the subject carries `postOnly`, and the two entries on it are re-anchored, changing what they changed; it
 added two, each of which would let an order fill at once by mistake: an absent `postOnly` counted as off (a crossing order), and a closing-only
 put-back allowed `postOnly: false` (`closingOnly === true` dropped from `readIntent`'s rule): 39 entries.
 
@@ -106,9 +106,9 @@ TC = 'packages/core/src/gateway/gateway-close.test.ts'  # step 9e-i: the immedia
 TT = 'packages/core/src/gateway/gateway-take.test.ts'  # Kenning's decision 46: the take order
 TX = 'packages/core/src/gateway/gateway-exchange-index.test.ts'  # Kenning's decision 39: one order group per exchange index
 TCP = 'packages/core/src/gateway/gateway-cap-production.test.ts'
-TPO = 'packages/core/src/gateway/gateway-post-only.test.ts'  # decision 15 cut 4: post-only as a toggle
-TMM = 'packages/core/src/gateway/gateway-amend-money.test.ts'  # decision 29 point 1: a move's amended row and its day's cost
-TMO = 'packages/core/src/gateway/gateway-amend-outcomes.test.ts'  # decision 29 point 1: a move's outcomes
+TPO = 'packages/core/src/gateway/gateway-post-only.test.ts'  # fluffyfiesta's decision 15 cut 4: post-only as a toggle
+TMM = 'packages/core/src/gateway/gateway-amend-money.test.ts'  # fluffyfiesta's decision 29 point 1: a move's amended row and its day's cost
+TMO = 'packages/core/src/gateway/gateway-amend-outcomes.test.ts'  # fluffyfiesta's decision 29 point 1: a move's outcomes
 
 
 def L(*lines):
@@ -140,11 +140,11 @@ STATUS = "if (market.status !== 'active') return { refused: 'market-not-active' 
 # the call carries it too (`typed`), and the entry reads it from the subject
 # `place` builds the order's `subject` once (each turn hands it to `checkAndCommit`), with the close, the closing-only flag and the take
 SUBJ_HEAD = "    const subject = {\n      ticker: intent.ticker,\n      ...toBookOrder(intent),\n"
-# and post-only unless the intent said exactly `false` (decision 15 cut 4: the one line that decides it; `checkAndCommit` reads a boolean)
+# and post-only unless the intent said exactly `false` (fluffyfiesta's decision 15 cut 4: the one line that decides it; `checkAndCommit` reads a boolean)
 SUBJ_POST = "      postOnly: intent.postOnly !== false,\n"
-# `readIntent`: any `postOnly` with a close, a take or a closing-only put-back is malformed (decision 15 cut 4)
+# `readIntent`: any `postOnly` with a close, a take or a closing-only put-back is malformed (fluffyfiesta's decision 15 cut 4)
 POST_COMBO = "  if (postOnly !== undefined && (close === true || take === true || closingOnly === true)) return undefined;"
-# the subject's passage ends at the take: the comment and `postOnly` after it (decision 15 cut 4) stay out of the two entries on it
+# the subject's passage ends at the take: the comment and `postOnly` after it (fluffyfiesta's decision 15 cut 4) stay out of the two entries on it
 SUBJ_TAIL = "      count: intent.count,\n      close: intent.close === true,\n      closingOnly: intent.closingOnly === true,\n      take: intent.take === true,\n"
 CALL = SUBJ_HEAD + SUBJ_TAIL
 CALL_TYPED = SUBJ_HEAD + "      typed: intent.price,\n" + SUBJ_TAIL
@@ -164,13 +164,13 @@ I3 = '      '  # the day's cap sits inside `if (!close) {`
 
 def DAY(total="maxCost + maxFee", cmp=">", cap="DAILY_CAP"):
     """The daily cap's two lines: what the order adds (a resend (step 9d-i) nothing, the stored order being in the day's cost already; a move
-    (decision 29 point 1) its raise; a new order its cost and fee, `total`, which the entries change), then the comparison."""
+    (fluffyfiesta's decision 29 point 1) its raise; a new order its cost and fee, `total`, which the entries change), then the comparison."""
     return ("const adds = resendOf !== undefined ? 0 : amendOf !== undefined ? maxCost - amendOf.held.countedCost + (maxFee - amendOf.held.countedFee) : " + total + ";\n"
             + I3 + "if (!lifted && spent + adds " + cmp + " " + cap + ") return { refused: 'daily-cap' };")
 
 
 DAILY = DAY()
-# a move's last check at 10 (decision 29 point 1): the line before the first look at the day's orders, with the move's block's closing brace between them
+# a move's last check at 10 (fluffyfiesta's decision 29 point 1): the line before the first look at the day's orders, with the move's block's closing brace between them
 NO_CHANGE = "      if (count === amendNow.remainingCount && yesPrice === amendNow.yesPrice) return { refused: 'no-change' };"
 
 # step 12b: the trading account, read once right after the production lock's check (`tradingAccount`: an integer 0 to 63, else undefined)
@@ -193,11 +193,11 @@ GROUPS = {
     'day': 'the day\'s cost of the local date (the latest date counted when later), a day\'s cost that is not a non-negative safe integer, and its refusals',
     'identical': 'the identical-order rule: the window, its edge, the time it is taken at, each field compared, and the cap coming first',
     'market': 'the fresh market read: its ticker, its object, `active`, its event ticker, and its refusal reasons',
-    'postonly': 'post-only fails closed: only an intent\'s explicit false drops it, and never on a closing-only put-back (decision 15 cut 4)',
+    'postonly': 'post-only fails closed: only an intent\'s explicit false drops it, and never on a closing-only put-back (fluffyfiesta\'s decision 15 cut 4)',
     'grid': 'the wire price (the YES price of a NO order) must be on the tick grid, with bands that are a list, or the order is off-grid',
     'recheck': 'the latch, the owner\'s production-orders setting, the group, the private feed, the day\'s orders and the stop are looked at again right before the commit, fail closed and in order',
     'exindex': 'a resting order carries the group of its market\'s own exchange index, which the market must say; an immediate close, which carries no group, is not judged by it',
-    'move': 'a move (decision 29 point 1): its amended row awaited before the amend is sent, its raise counted against the daily cap, and an order whose move\'s outcome is unknown never moved again',
+    'move': 'a move (fluffyfiesta\'s decision 29 point 1): its amended row awaited before the amend is sent, its raise counted against the daily cap, and an order whose move\'s outcome is unknown never moved again',
 }
 
 M = [
@@ -228,7 +228,7 @@ M = [
  ('grid: any list is valid bands when it is not a list', R, "priceValidity(yesPrice, Array.isArray(market.priceRanges) ? market.priceRanges : null)", "priceValidity(yesPrice, Array.isArray(market.priceRanges) ? market.priceRanges : [{ start: 0, end: 10000, step: 100 }])", [T]),
  ('grid: only a price that is invalid is refused', R, "!== 'valid') return { refused: 'off-grid' };", "=== 'invalid') return { refused: 'off-grid' };", [T]),
  ('grid: the wire price is the typed price for a NO order', R, CALL, CALL_WIRE_TYPED, [T]),
- # ---- post-only (decision 15 cut 4): absent is post-only, so a crossing order is refused would-cross and never fills at once by mistake
+ # ---- post-only (fluffyfiesta's decision 15 cut 4): absent is post-only, so a crossing order is refused would-cross and never fills at once by mistake
  ('postonly: an absent postOnly counts as off', R, SUBJ_POST, SUBJ_POST.replace("!== false", "=== true"), [TPO]),
  # a closing-only put-back is always post-only: with the rule's closingOnly term gone, `postOnly: false` on one would send it without, so it could fill at once
  ('postonly: a closing-only put-back may say postOnly', R, POST_COMBO, POST_COMBO.replace(" || closingOnly === true))", "))"), [TPO]),
@@ -269,11 +269,11 @@ M = [
  ('exindex: the order carries the group of index 0, not its market\'s', R, "groupId = groupOf(exchangeIndex);", "groupId = groupOf(0);", [TX, TT]),
  ('exindex: a market that does not say its index is taken', R, "if (market.exchangeIndexGiven !== true || !validExchangeIndex(", "if (!validExchangeIndex(", [TX]),
 
- # ======== decision 29 point 1: a move by Kalshi's amend (tests: gateway-amend-money.test.ts, gateway-amend-outcomes.test.ts) ========
+ # ======== fluffyfiesta's decision 29 point 1: a move by Kalshi's amend (tests: gateway-amend-money.test.ts, gateway-amend-outcomes.test.ts) ========
  # the amended row is the move's commit: not awaited, the amend can land before the next order's day's cost counts the raise
  ('move: the amended row is not awaited before the amend is sent', R, "        wrote = await o.ledger.addOrderStep?.({", "        wrote = 'added';\n        void o.ledger.addOrderStep?.({", [TMM]),
  ('move: the daily cap does not count a move\'s raise', R, "amendOf !== undefined ? maxCost - amendOf.held.countedCost + (maxFee - amendOf.held.countedFee) :", "amendOf !== undefined ? 0 :", [TMM]),
- # decision 30: a move's price is the YES price, and one written the old way (with a side) is refused, never read as YES
+ # fluffyfiesta's decision 30: a move's price is the YES price, and one written the old way (with a side) is refused, never read as YES
  ('move: a move that carries a side is read as a YES price', R, "  if (Object.hasOwn(v, 'side')) return undefined;\n", "", [TMO]),
  # an unknown outcome must hold the order: freed, a second move could go blind on an order whose price Kalshi may already have changed
  ('move: an unknown move frees the order for another move', R, "    log('gateway: a move was sent and its outcome is unknown; the order is not moved again this run');", "    amendPending.delete(key);\n    log('gateway: a move was sent and its outcome is unknown; the order is not moved again this run');", [TMO]),

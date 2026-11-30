@@ -752,7 +752,7 @@ describe('the minimal ticket messages (KaDesk\'s decision 47)', () => {
     const take = { type: 'ticket-take', id: 5, intent };
     expect(ok(take)).toStrictEqual(take);
     expect(ok({ ...take, extra: 1 })).toStrictEqual(take); // the message's own extras are cut, as for every message
-    // the second press is gone (decision 15, cut 1): a take that still carries `press`, whatever its value, is refused, never sent
+    // the second press is gone (fluffyfiesta's decision 15, cut 1): a take that still carries `press`, whatever its value, is refused, never sent
     for (const press of [true, false, 'true', 1, null, {}, undefined]) expect(bad({ ...take, press })).toBe('ticket-take: unknown field press');
     expect(parseUiMessage({ ...take, press: true })).toEqual({ ok: false, reason: 'ticket-take: unknown field press', id: 5 });
     for (const bogus of [undefined, null, 5, [], { ...intent, close: true }, { ...intent, extra: 1 }, { ticker: intent.ticker }]) expect(bad({ ...take, intent: bogus })).toBe('ticket-take: bad intent');
@@ -763,7 +763,7 @@ describe('the minimal ticket messages (KaDesk\'s decision 47)', () => {
     expect(ok({ ...place, take: true })).toStrictEqual(place);
   });
 
-  it('a place carries the post-only toggle only as a boolean, absent meaning post-only, and a take never carries it (decision 15, cut 4)', () => {
+  it('a place carries the post-only toggle only as a boolean, absent meaning post-only, and a take never carries it (fluffyfiesta\'s decision 15, cut 4)', () => {
     // absent stays absent (the core reads that as post-only); true and false are carried exactly
     expect(ok(place)).toStrictEqual(place);
     expect('postOnly' in ok(place)).toBe(false);
@@ -834,7 +834,7 @@ describe('the minimal ticket messages (KaDesk\'s decision 47)', () => {
     expect(parseUiMessage({ ...cancel, orderKey: 'x' })).toEqual({ ok: false, reason: 'ticket-cancel: bad orderKey', id: 3 });
   });
 
-  it('accepts a move with a key, a YES price and the count to rest, and refuses anything else, naming the field (decisions 29 point 1 and 30)', () => {
+  it('accepts a move with a key, a YES price and the count to rest, and refuses anything else, naming the field (fluffyfiesta\'s decisions 29 point 1 and 30)', () => {
     const amend = { type: 'ticket-amend', id: 6, orderKey: KEY, price: 4100, count: 300 };
     expect(ok(amend)).toStrictEqual(amend);
     for (const price of [1, 9999]) for (const count of [100, TICKET_MAX_COUNT]) expect(ok({ ...amend, price, count })).toStrictEqual({ ...amend, price, count });
@@ -842,7 +842,7 @@ describe('the minimal ticket messages (KaDesk\'s decision 47)', () => {
       ...[KEY.toUpperCase(), 'x', KEY + '0', 5, null, undefined].map((orderKey): [Record<string, unknown>, string] => [{ orderKey }, 'bad orderKey']),
       ...[0, 10000, 4100.5, -1, '4100', NaN, null, undefined].map((price): [Record<string, unknown>, string] => [{ price }, 'bad price']),
       ...[0, 150, 99, -100, TICKET_MAX_COUNT + 100, Number.MAX_SAFE_INTEGER + 1, '300', null, undefined].map((count): [Record<string, unknown>, string] => [{ count }, 'bad count']),
-      // a move never carries the post-only toggle, whatever its value, nor a side (its price is the YES price, decision 30), nor any field that
+      // a move never carries the post-only toggle, whatever its value, nor a side (its price is the YES price, fluffyfiesta's decision 30), nor any field that
       // would name the market or the order's action
       ...[{ postOnly: true }, { postOnly: false }, { postOnly: undefined }, { side: 'yes' }, { side: 'no' }, { ticker: 'KX' }, { action: 'buy' }, { extra: 1 }].map((over): [Record<string, unknown>, string] => [over, 'unknown field']),
     ];

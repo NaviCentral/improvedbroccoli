@@ -22,7 +22,7 @@ const TICKER = 'KXSYNTH-26NOV-T1';
 
 const LEDGER_RAW = '{"type":"fill","tag":"synthetic"}';
 /**
- * The source values the older app's ledger stores (decision 22): its own orders', and those it imported from the app before it. Built from
+ * The source values the older app's ledger stores (fluffyfiesta's decision 22): its own orders', and those it imported from the app before it. Built from
  * parts, so this file names neither app (the stand-alone check), and apart from the tool's own, so a slip there can't hide here.
  */
 const OLD_OWN = ['k', 'e', 'n', 'n', 'i', 'n', 'g'].join('');
@@ -96,7 +96,7 @@ async function buildOlder(root: string, olderOrders = true): Promise<string> {
   ledger.addAudit({ atMs, source: 'core', kind: 'intent', orderKey, ticker: TICKER, outcome: 'placed' });
   ledger.close();
   // The older app's own order (open) and one it imported from the app before it (executed), with the source values its ledger stores
-  // (decision 22). improvedbroccoli's store writes neither, so they go in by SQL, as the older app's store wrote them. Without them, the
+  // (fluffyfiesta's decision 22). improvedbroccoli's store writes neither, so they go in by SQL, as the older app's store wrote them. Without them, the
   // ledger holds Kalshi's order only.
   if (olderOrders) {
     const raw = new DatabaseSync(path.join(prod, 'ledger.db'));
@@ -360,7 +360,7 @@ describe('a full import', () => {
   });
 });
 
-describe('the source rewrite (decision 22)', () => {
+describe('the source rewrite (fluffyfiesta\'s decision 22)', () => {
   const rows = (file: string): Array<Record<string, unknown>> => sqlite(file, 'SELECT * FROM order_events ORDER BY id', false);
 
   it('rewrites nothing when the ledger holds no older value: no checks of a rewrite, and the rows as they were', async () => {

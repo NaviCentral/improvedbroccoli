@@ -1,5 +1,5 @@
 /**
- * Replay sequence 12 (decision 28 point 4): the real core against a scripted fake Kalshi. A resting YES bid sent through the ticket with post-only
+ * Replay sequence 12 (fluffyfiesta's decision 28 point 4): the real core against a scripted fake Kalshi. A resting YES bid sent through the ticket with post-only
  * off (the `ticket-place` message's `postOnly: false`) at a price that crosses the best ask: the gateway sends it good-till-canceled without
  * `post_only` (no `would-cross` refusal, no 3-tick check), Kalshi fills it at once, and the ledger records the fill (the feed's copy; the fill
  * catch-up's REST copy is a repeat). Synthetic data only. See order-replay.test.ts and replay-harness.ts.

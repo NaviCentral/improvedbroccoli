@@ -21,7 +21,7 @@
  * window's style policy refuses the <style> element Lightweight Charts' attribution logo needs, so that is off, as in the ladder's chart
  * (the credit is in docs/import.md).
  *
- * Orders from the chart (plan step 6, decision 29 point 2; `orderActions`, absent on a display-only chart such as the perp's): the chart
+ * Orders from the chart (plan step 6, fluffyfiesta's decision 29 point 2; `orderActions`, absent on a display-only chart such as the perp's): the chart
  * only reports what was done, as a `ChartAction`, and `chart-intent.ts` decides what it means. A press and release on the plot that never
  * strays past `CLICK_SLOP_PX` from where it was pressed, with no pan or zoom between, is a click at the price under the pointer, its
  * `detail` the DOM click's count (so the system's double-click time). A handle (`order-handles.ts`) acts on its release, never its press:

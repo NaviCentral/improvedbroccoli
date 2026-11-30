@@ -637,7 +637,7 @@ describe('preview', () => {
     return m.preview;
   };
 
-  it('an ok buy: maxCost is price times count, no fee, the $10 cap and the day before, no cross, no band (decision 28)', () => {
+  it('an ok buy: maxCost is price times count, no fee, the $10 cap and the day before, no cross, no band (fluffyfiesta\'s decision 28)', () => {
     const s = setup();
     expect(preview(s, buy)).toEqual({
       kind: 'ok',
@@ -1022,7 +1022,7 @@ describe('the take', () => {
     ]);
   });
 
-  it('goes at its slippage limit, as the real core sends it (decision 28), and says it: 3 ticks through, so a move of more than 3 ticks is not-crossing', () => {
+  it('goes at its slippage limit, as the real core sends it (fluffyfiesta\'s decision 28), and says it: 3 ticks through, so a move of more than 3 ticks is not-crossing', () => {
     const s = setup();
     const take = (id: number, price: number, action: 'buy' | 'sell' = 'buy', side: 'yes' | 'no' = 'yes') => {
       s.send({ type: 'ticket-take', id, intent: { ticker: T, side, action, price, count: 100 } });

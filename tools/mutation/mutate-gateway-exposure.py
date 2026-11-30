@@ -77,7 +77,7 @@ OPEN = "  if (i.openOrders + 1 > OPEN_ORDERS_CAP) return 'open-orders-cap';"
 LIFT_IF = "  if (i.capsLifted === true) return 'ok';"
 LIFT = "  // The caps' lift (KaDesk's decision 59): the market, event and open-orders caps are skipped; never-flip above always applies." + NL + LIFT_IF
 
-# the call, over several lines since a move (decision 29 point 1) hands it its own count, key and order ID
+# the call, over several lines since a move (fluffyfiesta's decision 29 point 1) hands it its own count, key and order ID
 CALL = L(
     "    const exposure = await exposureCheck(",
     "      account,",

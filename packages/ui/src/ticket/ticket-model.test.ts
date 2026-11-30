@@ -386,7 +386,7 @@ describe('summaryView', () => {
     expect(v.warnings.length).toBe(2);
     expect(v.canSend).toBe(false);
   });
-  it('a resting order shows no price band line and Send is not held by one, whatever the book (decision 15, cut 3)', () => {
+  it('a resting order shows no price band line and Send is not held by one, whatever the book (fluffyfiesta\'s decision 15, cut 3)', () => {
     const v = summaryView(good, withPreview(okPreview()));
     expect(v.lines).toHaveLength(5);
     expect(v.lines[3]).toMatch(/^Today’s cost/);
@@ -407,7 +407,7 @@ describe('summaryView', () => {
     expect(summaryView(good, withPreview(okPreview({ maxFee: 0.5 }))).canSend).toBe(false);
     expect(summaryView(good, withPreview(okPreview({ wouldCross: 'no' as never }))).canSend).toBe(false);
   });
-  describe('the post-only toggle (decision 15, cut 4; decision 28 point 4)', () => {
+  describe('the post-only toggle (fluffyfiesta\'s decision 15, cut 4; fluffyfiesta\'s decision 28 point 4)', () => {
     const FILLS = 'This order would fill at once, all or part, at your price or better, paying the taker’s fee; any part not filled rests at your price.';
     const REFUSED = 'This order would fill at once, and post-only is on, so it would be refused. Turn post-only off or change the price.';
     const crossing = withPreview(okPreview({ wouldCross: true }));
@@ -847,7 +847,7 @@ describe('result texts', () => {
     expect(placeText({ kind: 'not-placed', code: 'something-new' })).toBe('Not placed: refused (something-new).');
     expect(placeText({ kind: 'unknown' })).toBe('The order may have gone. Look at the orders list before trying again.');
   });
-  it('placeText for an order sent with post-only off does not say it rests whole (decision 15, cut 4)', () => {
+  it('placeText for an order sent with post-only off does not say it rests whole (fluffyfiesta\'s decision 15, cut 4)', () => {
     expect(placeText({ kind: 'placed' }, false)).toBe('Placed: any part that did not fill at once rests until it fills or you cancel it.');
     expect(placeText({ kind: 'placed' }, true)).toBe('Placed: it rests on the book until it fills or you cancel it.');
     // The other results read the same either way.
@@ -855,7 +855,7 @@ describe('result texts', () => {
       expect(placeText(r, false)).toBe(placeText(r, true));
     }
   });
-  it('placeText without the flag, or with anything but an exact true, gives the careful words, true either way (decision 15, cut 4)', () => {
+  it('placeText without the flag, or with anything but an exact true, gives the careful words, true either way (fluffyfiesta\'s decision 15, cut 4)', () => {
     const careful = 'Placed: any part that did not fill at once rests until it fills or you cancel it.';
     expect(placeText({ kind: 'placed' })).toBe(careful);
     for (const odd of [undefined, null, 0, 1, 'true', {}] as unknown[]) expect(placeText({ kind: 'placed' }, odd as boolean), String(odd)).toBe(careful);
@@ -993,21 +993,21 @@ describe('reasonText', () => {
       expect(t.length, code).toBeGreaterThan(8);
     }
   });
-  it('says a slippage refusal in plain words, and has no words for the price band any more (decision 15, cut 3)', () => {
+  it('says a slippage refusal in plain words, and has no words for the price band any more (fluffyfiesta\'s decision 15, cut 3)', () => {
     expect(reasonText('slippage')).toBe('the price moved more than 3 ticks before the order went; the order wasn’t sent');
     expect(placeText({ kind: 'refused', reason: 'slippage' })).toBe('Not placed: the price moved more than 3 ticks before the order went; the order wasn’t sent.');
     expect(closeText({ kind: 'refused', reason: 'slippage' })).toBe('Not closed: the price moved more than 3 ticks before the order went; the order wasn’t sent.');
     expect(reasonText('price-band')).toBe('refused (price-band)');
     expect(reasonText('no-price-band')).toBe('refused (no-price-band)');
   });
-  it('has no words for a native confirmation any more: nothing asks about an order (decision 15, cut 2)', () => {
+  it('has no words for a native confirmation any more: nothing asks about an order (fluffyfiesta\'s decision 15, cut 2)', () => {
     expect(reasonText('not-confirmed')).toBe('refused (not-confirmed)');
     expect(placeText({ kind: 'refused', reason: 'not-confirmed' })).toBe('Not placed: refused (not-confirmed).');
     // The cancel's own not-confirmed (Kalshi didn't confirm a cancel) and the Close's cancels-not-confirmed keep their words.
     expect(cancelText({ kind: 'not-confirmed' })).toBe('Kalshi did not confirm the cancel: the order may still rest. Look at the orders list.');
     expect(reasonText('cancels-not-confirmed')).toBe('Kalshi did not confirm the cancels of the orders in the way');
   });
-  it('has no words for the confirming click any more: a take and a Close are one press each (decision 15, cut 1)', () => {
+  it('has no words for the confirming click any more: a take and a Close are one press each (fluffyfiesta\'s decision 15, cut 1)', () => {
     expect(reasonText('extra-press')).toBe('refused (extra-press)');
     expect(reasonText('no-press')).toBe('refused (no-press)');
   });
@@ -1346,7 +1346,7 @@ describe('takeView', () => {
 });
 
 describe('takeText', () => {
-  it('says a full fill with the limit the core sent as its bound, for a buy and a sell, and that nothing rests (decision 26 point 3)', () => {
+  it('says a full fill with the limit the core sent as its bound, for a buy and a sell, and that nothing rests (fluffyfiesta\'s decision 26 point 3)', () => {
     // A buy whose limit is 49¢ fills at 49¢ or less; a sell whose limit is 39¢ at 39¢ or more: "or better" either way.
     expect(takeText({ kind: 'filled', filled: 100, left: 0, limit: 4900 })).toBe('Filled: took 1 contract at 49¢ or better. Nothing is resting.');
     expect(takeText({ kind: 'filled', filled: 300, left: 0, limit: 4900 })).toBe('Filled: took 3 contracts at 49¢ or better. Nothing is resting.');

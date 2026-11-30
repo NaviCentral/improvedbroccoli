@@ -1,6 +1,6 @@
 /**
  * The gateway's immediate close (step 9e-i, KaDesk's decision 46; KaDesk's decision 12 point 2; docs/order-entry.md, "Immediate closes at the gateway"),
- * which needs no extra press (decision 15, cut 1: one press of Close sends it). What the close sends, each new refusal and where it falls in the
+ * which needs no extra press (fluffyfiesta's decision 15, cut 1: one press of Close sends it). What the close sends, each new refusal and where it falls in the
  * working order, what a close is exempt from, the malformed flags, and the resend of a stored immediate close. The keeper's `isTripped` is
  * tested in group-keeper.test.ts.
  */
@@ -647,7 +647,7 @@ describe('an immediate close: the fee and the day (check 10)', () => {
   });
 });
 
-describe('an immediate close: the slippage limit (check 11; decisions 26 point 3 and 28)', () => {
+describe('an immediate close: the slippage limit (check 11; fluffyfiesta\'s decisions 26 point 3 and 28)', () => {
   it('a close at its limit (3 grid steps under the best bid of 49: 46) goes at that price; one step past it is slippage, nothing sent', async () => {
     const edge = setup();
     expect(await edge.gateway.place(closeIntent({ price: 4600 }))).toMatchObject({ kind: 'placed' });
@@ -739,7 +739,7 @@ describe('the book is read again for the slippage limit and the cross check (che
   });
 });
 
-describe('check 13: no extra press (decision 15, cut 1), and would-cross', () => {
+describe('check 13: no extra press (fluffyfiesta\'s decision 15, cut 1), and would-cross', () => {
   it('a close needs no press: with none it is placed and sent once, and an extraPress left on the intent, whatever its value, is not read', async () => {
     for (const over of [{}, { extraPress: false }, { extraPress: true }, { extraPress: 'yes' }, { extraPress: null }]) {
       const h = setup();
@@ -804,7 +804,7 @@ describe('check 13: no extra press (decision 15, cut 1), and would-cross', () =>
     expect(await c.gateway.place(restingIntent({ price: 5000 }))).toMatchObject({ kind: 'placed' });
   });
 
-  it('a resting order has no band (decision 28 points 3 and 4): a bid 39 cents under the book is placed, and one 19 cents over the ask is would-cross', async () => {
+  it('a resting order has no band (fluffyfiesta\'s decision 28 points 3 and 4): a bid 39 cents under the book is placed, and one 19 cents over the ask is would-cross', async () => {
     const h = setup();
     h.s.positions = {};
     expect(await h.gateway.place(restingIntent({ price: 1000 }))).toMatchObject({ kind: 'placed' });

@@ -8,7 +8,7 @@ import { createGateway, DAILY_CAP, FEED_SILENCE_LIMIT_MS, type GatewayBook, type
 
 /**
  * The live-feed guard's private and book halves (check 8), the book's guard again at check 11, and a resting order facing no band there (decision
- * 15, cut 3; decision 28 point 3) but still refused on a book that can't be read, and 11's place between the daily cap (10) and the identical-order
+ * 15, cut 3; fluffyfiesta's decision 28 point 3) but still refused on a book that can't be read, and 11's place between the daily cap (10) and the identical-order
  * rule (12), through `place` (step 9c-ii, KaDesk's decision 41; docs/order-entry.md). The rest of the checks are in gateway-checks.test.ts.
  */
 
@@ -324,7 +324,7 @@ describe('check 8, its place in the order of the checks', () => {
   });
 });
 
-describe('check 11: a resting order faces no band (decision 15, cut 3; decision 28 point 3)', () => {
+describe('check 11: a resting order faces no band (fluffyfiesta\'s decision 15, cut 3; fluffyfiesta\'s decision 28 point 3)', () => {
   it('places a resting post-only order 30 cents off the midpoint, whether or not the caps are lifted', async () => {
     // book 10 to 90 cents, the midpoint 50: each order improves the best price on its own side, 30 cents from the midpoint, and doesn't cross
     const wide = { book: () => bookOf({ bestBid: 1000, bestAsk: 9000 }) };

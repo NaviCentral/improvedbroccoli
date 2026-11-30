@@ -2,14 +2,14 @@
  * The one-action Close (GUARDED: it cancels improvedbroccoli's orders, sends an order that fills at once and puts orders back; step 9e-iii, KaDesk's decision 46
  * point 6; docs/positions.md, "The immediate close"; docs/order-entry.md, "As built (step 9e-iii)").
  *
- * One market's whole position, closed at once, on the owner's one press of Close (decision 15, cut 1: no extra press). It does nothing a guard of the gateway's would refuse, and
+ * One market's whole position, closed at once, on the owner's one press of Close (fluffyfiesta's decision 15, cut 1: no extra press). It does nothing a guard of the gateway's would refuse, and
  * nothing here decides what is allowed: every order, the cancels and the close, goes through the gateway, which judges them from its own fresh
  * reads. This module is the sequence around them:
  *
  *  0. The trading account (step 12b, KaDesk's decision 57) is asked once for each Close and once for each put-back, before anything else: with none
  *     (undefined, a throw, or anything but an integer 0 to 63) the action is refused `no-subaccount`, nothing read, cancelled or sent, the
  *     offers kept. Every read below names that account, and improvedbroccoli's own orders are the store's rows of that account.
- *  1. One Close or put-back at a time (they share one flag); no press is needed (decision 15, cut 1); the market's book is watched for the action's length.
+ *  1. One Close or put-back at a time (they share one flag); no press is needed (fluffyfiesta's decision 15, cut 1); the market's book is watched for the action's length.
  *  2. The reads, once Kalshi's portfolio has caught up with the fill floor (as the gateway and the never-flip guard wait): the market (after
  *     the wait, not before), Kalshi's resting orders in the market, the store's open orders and, last, the event's positions; then the fill
  *     floor is checked again against the as-of time the wait found (a fill between the reads can only make the check stricter: it is then
@@ -35,7 +35,7 @@
  *     grid, with the book as it is then. A failed re-read refuses (`unreadable`, `no-price`), and so does a book or grid that no longer gives a
  *     price (`no-price`): the cancelled orders are kept to put back.
  *  8. The close: the position's whole contracts (a fraction is left to Kalshi's site and said), on the far side, as an immediate close,
- *     through `gateway.place`, at the slippage limit (decision 26 point 3; decision 28 points 1 and 2): `SLIPPAGE_TICKS` (3) steps of the
+ *     through `gateway.place`, at the slippage limit (fluffyfiesta's decision 26 point 3; fluffyfiesta's decision 28 points 1 and 2): `SLIPPAGE_TICKS` (3) steps of the
  *     market's own grid through the best opposite price (down from the best bid for a YES position, up from the best ask for a NO one), fewer
  *     where the grid ends first. No centre and no last trade are looked at. It has no per-order cap: what it can sell is bounded by
  *     `reduce_only` and never-flip. A book that moved past the limit by the gateway's own read is refused there (the offer kept).
@@ -135,7 +135,7 @@ export type PutBackResult =
   | { kind: 'done'; results: PlaceResult[]; dropped: number };
 
 export interface OneActionClose {
-  /** One market's whole position, closed at once (KaDesk's decision 46 point 6), on the owner's one press of Close (decision 15, cut 1: no extra press). */
+  /** One market's whole position, closed at once (KaDesk's decision 46 point 6), on the owner's one press of Close (fluffyfiesta's decision 15, cut 1: no extra press). */
   close(ticker: string): Promise<OneActionCloseResult>;
   /** Places again, each as a new order through the whole gateway, the closing orders the last Close of this market cancelled and couldn't replace; never opens or flips a position. */
   putBack(ticker: string): Promise<PutBackResult>;
@@ -509,7 +509,7 @@ export function createOneActionClose(o: OneActionCloseOptions): OneActionClose {
   };
 
   /**
-   * The close's YES price: the slippage limit (decision 26 point 3; decision 28 points 1 and 2), `SLIPPAGE_TICKS` steps of the market's own grid
+   * The close's YES price: the slippage limit (fluffyfiesta's decision 26 point 3; fluffyfiesta's decision 28 points 1 and 2), `SLIPPAGE_TICKS` steps of the market's own grid
    * through the best opposite price (down from the best bid for a sell on the asks' side, up from the best ask for a buy on the bids' side),
    * fewer where the grid ends first. The book must be watched, live, reliable and heard from lately, each side a price or empty, not crossed or
    * locked, with the opposite side present; the grid must be readable with the best opposite price on it. No centre and no last trade are looked

@@ -2,7 +2,7 @@
  * The far post-only orders' prices inside the price band (GUARDED: the production checks the cut-over needs place orders with them, Kenning's decisions 25
  * and 26; those checks are written later; the helper is carried from KaDesk's decision 41 point 4). Pure.
  *
- * A resting order has no price band any more (decision 15 cut 3, decision 28 point 3); the checks' far orders still sit near the book, within 10 cents
+ * A resting order has no price band any more (fluffyfiesta's decision 15 cut 3, fluffyfiesta's decision 28 point 3); the checks' far orders still sit near the book, within 10 cents
  * of its midpoint (the old band's edges), instead of at 1 to 5 and 98 to 99 cents:
  * - bids from the low edge up and asks from the high edge down, a cent apart, each a whole cent (a price on every tick grid) inside the band;
  * - every one at least a cent behind the best price on its side, so it rests behind the book's own orders and is unlikely to fill.

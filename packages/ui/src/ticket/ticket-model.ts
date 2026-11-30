@@ -270,11 +270,11 @@ const REASONS: Readonly<Record<string, string>> = {
   'open-orders-cap': 'there are too many open orders',
   unpriced: 'improvedbroccoli cannot price the fee for this market',
   'daily-cap': 'the order is over today’s cost cap',
-  // A take's or a Close's price was more than 3 ticks through the best opposite price when the gateway read the book (decision 26 point 3).
+  // A take's or a Close's price was more than 3 ticks through the best opposite price when the gateway read the book (fluffyfiesta's decision 26 point 3).
   slippage: 'the price moved more than 3 ticks before the order went; the order wasn’t sent',
   'nothing-to-fill': 'there is nothing to fill',
   identical: 'the same order was just placed',
-  // Check 13 refuses a crossing order only while post-only is on (decision 28 point 4): the toggle is the way out.
+  // Check 13 refuses a crossing order only while post-only is on (fluffyfiesta's decision 28 point 4): the toggle is the way out.
   'would-cross': 'the order would fill at once and post-only is on. Turn post-only off or change the price',
   'not-crossing': 'the price is no longer the best price on the book, so nothing would fill. Nothing was sent. Look at the new price and press Take again',
   // Moving cash to the market's exchange shard before an order (the shard-funding step)
@@ -355,7 +355,7 @@ export interface SummaryView {
   /**
    * Plain lines, in order: the contracts and the dollar cost (always both), the maximum fee, the day's cost before → after of the cap, the payoff
    * (labelled as for an order that opens a position) or why it is withheld, and, for a crossing order with post-only off, that it would fill at once
-   * (`FILLS_AT_ONCE`). A resting order has no price band (decision 15, cut 3), and one with post-only off fills at up to its own limit (decision 28 point 4).
+   * (`FILLS_AT_ONCE`). A resting order has no price band (fluffyfiesta's decision 15, cut 3), and one with post-only off fills at up to its own limit (fluffyfiesta's decision 28 point 4).
    */
   lines: string[];
   /** Warnings shown above Send: the caps' lift for an order over 1 contract, would cross with post-only on (it would be refused: turn post-only off or change the price), over the day's cap, figures that can't be read, the preview unavailable (why), the preview being worked out. */
@@ -364,7 +364,7 @@ export interface SummaryView {
   canSend: boolean;
 }
 
-/** The summary's line for a crossing order with post-only off: a line, not a warning, and Send stays on (decision 28 point 4). */
+/** The summary's line for a crossing order with post-only off: a line, not a warning, and Send stays on (fluffyfiesta's decision 28 point 4). */
 export const FILLS_AT_ONCE = 'This order would fill at once, all or part, at your price or better, paying the taker’s fee; any part not filled rests at your price.';
 /** The summary's warning for a crossing order with post-only on: the core would refuse it (`would-cross`), so Send is off. */
 export const CROSSES_POST_ONLY = 'This order would fill at once, and post-only is on, so it would be refused. Turn post-only off or change the price.';
@@ -375,7 +375,7 @@ const sameIntent = (a: TicketIntent, b: TicketIntent): boolean =>
 const WORKING = 'Working out the cost…';
 
 /**
- * The ticket's summary and whether Send is on, for the intent, the core's preview of that very intent, and the post-only toggle (decision 15, cut 4).
+ * The ticket's summary and whether Send is on, for the intent, the core's preview of that very intent, and the post-only toggle (fluffyfiesta's decision 15, cut 4).
  * Only an explicit `false` turns post-only off: absent or anything else reads as on, so a crossing order then keeps Send off.
  */
 export function summaryView(check: IntentCheck, preview: { intent: TicketIntent; preview: TicketPreview } | undefined, postOnly: boolean = true): SummaryView {
@@ -446,7 +446,7 @@ const OFF: Omit<TakeView, 'warnings'> = { label: 'Take', lines: [], canTake: fal
 const priceUnits = (n: unknown): n is number => typeof n === 'number' && validPrice(n);
 
 /**
- * The take's slippage limit from the core's preview (`TicketSlippage`, decision 26 point 3): its price on the order's own side, or why Take is off.
+ * The take's slippage limit from the core's preview (`TicketSlippage`, fluffyfiesta's decision 26 point 3): its price on the order's own side, or why Take is off.
  * The window trusts the core's limit and works out no price of its own. Anything unrecognised is off.
  */
 function takeLimitOf(slippage: unknown): { price: number } | { warning: string } {

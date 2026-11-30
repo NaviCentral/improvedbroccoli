@@ -73,7 +73,7 @@ describe("main's production-orders holder", () => {
     expect(count(/ordersHolder\.load\(\)/g)).toBe(1);
   });
 
-  it('a latch at start still holds orders back when a saved on starts it on (decision 15, cut 6): the latch is loaded first, the core starts latched until told, and hears the latch first', () => {
+  it('a latch at start still holds orders back when a saved on starts it on (fluffyfiesta\'s decision 15, cut 6): the latch is loaded first, the core starts latched until told, and hears the latch first', () => {
     // The latch is loaded before the production-orders holder is built or loaded, and the core starts only after both.
     const latchLoad = MAIN.indexOf('await holder.loadAtStart();');
     expect(latchLoad).toBeGreaterThanOrEqual(0);

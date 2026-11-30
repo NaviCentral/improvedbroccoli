@@ -121,7 +121,7 @@ function useZoom(): void {
 type Bridge = NonNullable<ReturnType<typeof readBridge>>;
 
 /**
- * One-click's stops (decision 29 point 2): follows from main the same states the status line's markers show (the latch, the order groups,
+ * One-click's stops (fluffyfiesta's decision 29 point 2): follows from main the same states the status line's markers show (the latch, the order groups,
  * the trading lock and the production-orders setting; each marker keeps its own follower) with the core's state, and hands the stops to
  * one-click on every change, which disarms on any stop and never arms. A state not known yet, or a bridge without it, is that stop, and so
  * is production orders outside production. When the window goes, every stop is set again.

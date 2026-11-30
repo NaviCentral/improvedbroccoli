@@ -2,7 +2,7 @@
  * The take order at the gateway (Kenning's decision 46; docs/order-entry.md, "As built (the take order)"). A take is an opening-capable immediate-or-cancel order:
  * what it sends (IOC at exactly the price shown, no post-only, the market's group, `reduce_only` only against a held position on the other side), the
  * checks it keeps as a resting order's (the caps, the day's cost, the identical-order rule, funding, the stops) and the three it changes (the slippage
- * limit, 3 ticks through the best opposite price; `not-crossing`; the request), the malformed flags, and that it is never resent. It needs no extra press (decision 15, cut 1:
+ * limit, 3 ticks through the best opposite price; `not-crossing`; the request), the malformed flags, and that it is never resent. It needs no extra press (fluffyfiesta's decision 15, cut 1:
  * one press of Take sends it).
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -348,7 +348,7 @@ describe('a take: the intent', () => {
   });
 });
 
-describe('a take: no extra press (decision 15, cut 1), and crossing (check 13)', () => {
+describe('a take: no extra press (fluffyfiesta\'s decision 15, cut 1), and crossing (check 13)', () => {
   it.each([[undefined], [false], [true], ['true'], [1]])('needs no press: with extraPress %j (not read) it is placed and sent once, IOC', async (extraPress) => {
     const h = setup();
     h.s.positions = {};
@@ -384,7 +384,7 @@ describe('a take: no extra press (decision 15, cut 1), and crossing (check 13)',
   });
 });
 
-describe('a take: the slippage limit (check 11; decisions 26 point 3 and 28)', () => {
+describe('a take: the slippage limit (check 11; fluffyfiesta\'s decisions 26 point 3 and 28)', () => {
   it.each([
     ['a buy of YES: 3 ticks over the best ask of 51', {}, 5400, 5500, 'bid', 5400],
     ['a sell of YES: 3 ticks under the best bid of 49', { action: 'sell' }, 4600, 4500, 'ask', 4600],

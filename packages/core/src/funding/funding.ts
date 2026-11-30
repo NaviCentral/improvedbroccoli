@@ -4,7 +4,7 @@
  * inside the turn, `moveFor` outside it) and gives the page its status. Guarded: this is the money path.
  *
  * - **Stops** (`stopped()`), asked by the mover at each of its points and by the floor: shutting down, the latch, the lock, the owner's
- *   production setting, a tripped group, the start-up check for a group tripped while closed not yet settled ('start-up-check', decision 28
+ *   production setting, a tripped group, the start-up check for a group tripped while closed not yet settled ('start-up-check', fluffyfiesta's decision 28
  *   point 6; after the trip, so the wait never hides a trip already seen), no money key or not the primary account. Anything that isn't a plain "not stopped" (a throw,
  *   "not told yet") counts as stopped; a throw anywhere is 'latched'. The journal's own block is the mover's.
  * - **`assess` never moves cash.** It says 'skip' (funding doesn't apply: no money key, not account 0, a shard improvedbroccoli doesn't fund,
@@ -53,7 +53,7 @@ export interface FundingDeps {
   latched(): boolean;
   locked(): boolean;
   /** The start-up check for a group tripped while improvedbroccoli was closed (Kenning's decision 62) has settled; anything but exactly true (not
-   *  settled, a throw) is not settled, and no cash moves until it is (decision 27 point 1). */
+   *  settled, a throw) is not settled, and no cash moves until it is (fluffyfiesta's decision 27 point 1). */
   startUpSettled(): boolean;
   /** The order-group keeper's own trip; anything but a plain false counts as tripped. */
   groupTripped(): boolean;
@@ -180,7 +180,7 @@ export function createFunding(deps: FundingDeps): Funding {
       if (deps.latched() !== false) return 'latched';
       if (deps.locked() !== false) return 'locked';
       if (deps.productionOn() !== true) return 'production-off';
-      // A trip already seen comes first: the wait's own word must not hide a trip the group chip shows (decision 28 point 6).
+      // A trip already seen comes first: the wait's own word must not hide a trip the group chip shows (fluffyfiesta's decision 28 point 6).
       if (deps.groupTripped() !== false) return 'group-tripped';
       if (deps.startUpSettled() !== true) return 'start-up-check';
       if (!moneyKey() || deps.account() !== 0) return 'no-money-key';

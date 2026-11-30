@@ -1,5 +1,5 @@
 /**
- * The move's tests' shared harness (decision 29 point 1; gateway.ts, "A move"): the gateway of gateway-confirm-test-support.ts with an amender (the
+ * The move's tests' shared harness (fluffyfiesta's decision 29 point 1; gateway.ts, "A move"): the gateway of gateway-confirm-test-support.ts with an amender (the
  * order read and the amend, both recorded and scripted) and the store's `addOrderStep` (recorded, raising the stored order's counted values as the
  * store does), over one stored resting order of improvedbroccoli's that Kalshi lists. Named *-test-support so the budgets check counts it as test
  * code; only the tests import it.
@@ -70,7 +70,7 @@ export function kalshiOrder(over: Partial<KalshiOrder> = {}): KalshiOrder {
   };
 }
 
-/** A move of the stored order: to a YES price of 39 cents (a move's price is the YES price, decision 30), still 1 contract. */
+/** A move of the stored order: to a YES price of 39 cents (a move's price is the YES price, fluffyfiesta's decision 30), still 1 contract. */
 export const moveIntent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ orderKey: KEY, price: 3900, count: 100, ...over });
 
 export const LINE_MOVED = 'gateway: an order was moved';

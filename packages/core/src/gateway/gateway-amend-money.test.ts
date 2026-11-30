@@ -1,5 +1,5 @@
 /**
- * A move's money (decision 29 point 1; gateway.ts, "A move"): the amended row it commits, written and awaited before the amend is sent; a move to
+ * A move's money (fluffyfiesta's decision 29 point 1; gateway.ts, "A move"): the amended row it commits, written and awaited before the amend is sent; a move to
  * a lower price freeing nothing; the day's cost counting only the raise, and the caps' lift skipping the daily cap; an ask's raise judged by the
  * price paid; the fee priced from the order's commit on; the row's date; the store's answers to the row; the book (`would-cross`,
  * `book-not-live`); and the identical-order rule, both ways.

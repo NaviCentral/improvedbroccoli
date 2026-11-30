@@ -101,10 +101,10 @@ These are Kenning's decision 2's twelve rules.
 
    A pick then opens a new tab, and the field says "↵ new tab (this tab has an order)" before Enter.
 5. **Each tab has its own ticket,** bound to the tab's selected market.
-   - A click on a ladder or grid price fills it on the same page; with One-click armed, it places at once instead (decision 29 point 2).
+   - A click on a ladder or grid price fills it on the same page; with One-click armed, it places at once instead (fluffyfiesta's decision 29 point 2).
    - A ticket never carries a price or size to another market.
    - KaDesk's single pending fill was written for one shared Market panel, so it's reworked per tab. That's a guarded change (Kenning's
-     decision 7). Its click guard went in step 6 (decision 15 cut 5).
+     fluffyfiesta's decision 7). Its click guard went in step 6 (fluffyfiesta's decision 15 cut 5).
    - Hidden tabs stay mounted, so their drafts and their feeds survive.
 6. **Account-wide state sits outside the tabs:**
    - the status band: PRODUCTION (or SIMULATED in tests), the kill switch, the trading lock, the caps and the feed (now the status line at the bottom, without PRODUCTION: Kenning's decision 50);
@@ -137,17 +137,17 @@ These are Kenning's decision 2's twelve rules.
     - Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous tab in order, as browsers do.
     - Ctrl+1 is the pinned Account tab, Ctrl+2 to 8 the event tabs in order, and Ctrl+9 the last. Ctrl+W closes, and Ctrl+Shift+T reopens.
     - The ticket takes its fields in a fixed order: side, price, contracts, Post-only, Send (the Post-only checkbox sits just before
-      Send: decision 15, cut 4).
+      Send: fluffyfiesta's decision 15, cut 4).
     - Delete cancels the selected order in the event's list. The kill switch's hotkey stops everything.
     - Keys that place orders work only once the owner turns them on.
 12. **Confirmations.**
-    - **Four always ask** (Kenning's five less the Close's "Close now / Keep", as KaDesk's was: decision 15, cut 1, sends a Close at
+    - **Four always ask** (Kenning's five less the Close's "Close now / Keep", as KaDesk's was: fluffyfiesta's decision 15, cut 1, sends a Close at
       the first press):
       - placing a package (once), the only one of the four on the order path, and packages aren't built yet;
       - re-arming the kill switch;
       - closing a tab with something at stake (rule 10);
       - quitting while a package works.
-    - **No order asks otherwise** (decision 15, cut 2): a check that fires refuses the order and names why; no box asks to let an
+    - **No order asks otherwise** (fluffyfiesta's decision 15, cut 2): a check that fires refuses the order and names why; no box asks to let an
       order through. The status line's widgets still ask in the page before their other direction (unlock, turn on, lift).
     - **The ticket's cost** always comes from the core, and reads "unavailable" rather than showing a default, as KaDesk's already does.
 
@@ -164,7 +164,7 @@ Kept few and global so per-tab customization can't creep back.
   - alert sounds;
   - keys, and the caps' 24-hour lift.
 - **Per tab, saved with it:** the selected market, the YES or NO view, and the chart's interval. The ticket's Post-only toggle is per
-  tab too, but never saved: it starts off in each new tab and at each start (decision 15 cut 4, decision 26 point 4).
+  tab too, but never saved: it starts off in each new tab and at each start (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 26 point 4).
 - **Per market, the owner's data rather than settings:** Mine probabilities, and followed series (series whose track record is recorded).
 - **Cut from what KaDesk carries:** the ladder's own probability-history chart, which the page's candle chart replaces (the chart itself now shows in the Candles section's All outcomes), and per-panel
   memory of "Value against".
@@ -186,10 +186,10 @@ what the page does.
   (rule 4) are reported by its parts to the tab registry, each part in its own slot: the ticket's typed ticket and its order of unknown
   outcome, the Strategy's legs, the tab's position, and This event's resting orders and orders of unknown outcome.
 - **The ticket is per tab** (rule 5): a ladder or grid click fills that tab's ticket only, or, with One-click armed, places at that row's
-  market with the count its own ticket reported; the second click of a double click is ignored. The 900 ms click guard is gone (decision 15
+  market with the count its own ticket reported; the second click of a double click is ignored. The 900 ms click guard is gone (fluffyfiesta's decision 15
   cut 5, step 6; [order-entry.md](order-entry.md), "As built (step 6): orders from the chart"). The ladder and the grid show YES prices and
   read a click in YES terms, whatever the tab's view (open-items.md has the NO view's mapping).
-- **The Post-only toggle** (decision 15 cut 4, decisions 26 point 4 and 28 point 4; [order-entry.md](order-entry.md), "`post_only` and
+- **The Post-only toggle** (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decisions 26 point 4 and 28 point 4; [order-entry.md](order-entry.md), "`post_only` and
   orders that fill at once") is a checkbox labelled "Post-only" just before Send, so the keyboard goes side, price, contracts, Post-only,
   Send. It belongs to the tab's ticket (its `TicketController`): off in each new tab and at each start, kept across a market switch
   inside the tab, never written to the workspace save or local storage, and not restored when Ctrl+Shift+T reopens a tab. Send sends
@@ -204,8 +204,8 @@ what the page does.
   did not fill at once rests until it fills or you cancel it." with it off. A Send held after an unknown outcome stays held whichever
   way the toggle is flipped. Until cut 4 Send placed only post-only orders, and a crossing price always turned it off.
 - **The take order** (Kenning's decision 46; [order-entry.md](order-entry.md), "As built (the take order)") is the Take button beside Send,
-  and one press sends it (decision 15, cut 1): there is no "Take now / Keep" step. A take goes as a limit 3 steps of the market's own
-  grid through the best opposite price (decisions 26 point 3 and 28 point 1), and the button names both prices: "Take: buy YES at 50¢,
+  and one press sends it (fluffyfiesta's decision 15, cut 1): there is no "Take now / Keep" step. A take goes as a limit 3 steps of the market's own
+  grid through the best opposite price (fluffyfiesta's decisions 26 point 3 and 28 point 1), and the button names both prices: "Take: buy YES at 50¢,
   at most 53¢" ("at least" for a sell). While Take is on, what the take would do shows under the button before the press: its side,
   count and the limit it pays at most (or gets at least), the core's cost and fee priced at that limit ("Cost: up to $0.53 for 1
   contract", "Fee: up to $0.00"), and "Fills now or not at all. Nothing is left resting."; a Take that is off shows only why. After a
@@ -365,7 +365,7 @@ Kenning's decisions 3 and 4.
     faded to 45% opacity while the account view is unavailable (its last lists kept, as This event greys them); a visually hidden list repeats each line
     in words ("Bid 1 at 25%") for screen readers and tests. An own order shows at the price and count Kalshi's resting list gives it, so
     a moved order is drawn where it rests (the account view's, step 6). Rules in `chart/owner-lines.ts`;
-  - **orders from the chart** (step 6, 2026-11-28; decision 29 point 2; the rules are [order-entry.md](order-entry.md), "As built (step 6):
+  - **orders from the chart** (step 6, 2026-11-28; fluffyfiesta's decision 29 point 2; the rules are [order-entry.md](order-entry.md), "As built (step 6):
     orders from the chart", in `ticket/chart-intent.ts`):
     - **a click** (a press and release within 3 px, no pan or zoom between, not on an axis) at or below the bid buys YES there, at or above
       the ask buys NO at 100% less, rounded to whole cents away from the market; inside the spread, or with no sound book, it is refused.
@@ -658,7 +658,7 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
   bid, an ask the other side); Send after a click places exactly the order the click set; the grid's bid and ask; a one-sided book's
   cell filling nothing; a click on another market giving a fresh form, and a click on the same market's other side keeping the count.
 - `chart-orders.e2e.ts`: orders from the chart (step 6), with One-click armed and not, against the fake core.
-  `ticket-fill-guard.e2e.ts` went with the 900 ms click guard (decision 15 cut 5).
+  `ticket-fill-guard.e2e.ts` went with the 900 ms click guard (fluffyfiesta's decision 15 cut 5).
 - `track-record.e2e.ts`: a pick reads the series' record once, and with no snapshots the section asks to follow the series (the
   follow toggle sends the change and the record isn't read again); a ready record shows its settled events at the smallest horizon
   with the figures, and the other horizon shows its own; Refresh reads again and shows what changed, and a refused refresh keeps the

@@ -283,7 +283,7 @@ export class FakeTrading {
         this.cancel(m.id, m.orderKey);
         return true;
       case 'ticket-amend':
-        this.amend(m.id, m.orderKey, m.price, m.count); // the YES price (decision 30)
+        this.amend(m.id, m.orderKey, m.price, m.count); // the YES price (fluffyfiesta's decision 30)
         return true;
       case 'ticket-close':
         this.o.push({ type: 'ticket-close-result', id: m.id, result: { kind: 'refused', reason: 'not-in-fake-core' } });
@@ -587,7 +587,7 @@ export class FakeTrading {
   }
 
   /**
-   * A move by Kalshi's amend (decision 29 point 1), the price in YES terms. Refused, in this order: a key that isn't one of improvedbroccoli's open orders
+   * A move by Kalshi's amend (fluffyfiesta's decision 29 point 1), the price in YES terms. Refused, in this order: a key that isn't one of improvedbroccoli's open orders
    * (`no-such-order`; an order placed elsewhere has none), a count above what rests (`amend-grows`), the same price and count (`no-change`), then the
    * place's checks on the moved order with post-only on whatever the toggle (`would-cross`), its own cost and fee taken out of the day's so that the caps
    * judge its new cost. A moved order keeps its key and counts at its largest cost, as the ledger counts an amended order.

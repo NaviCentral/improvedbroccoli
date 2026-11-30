@@ -3,7 +3,7 @@
  * worked out, Send, the market's position and improvedbroccoli's orders in it with Cancel, the put-back offer, and Close.
  *
  * The window shows only what the core computed: every figure and every result text comes from `ticket-model`. The panel keeps no money
- * arithmetic of its own. A take and a Close are one action each (decision 15, cut 1): one press of Close calls the client's `close`, and one
+ * arithmetic of its own. A take and a Close are one action each (fluffyfiesta's decision 15, cut 1): one press of Close calls the client's `close`, and one
  * press of Take (Kenning's decision 46) calls the client's `take`, while the take preview for that exact intent (the best opposite price) is
  * fresh and ok, with the take's figures shown under the button before the press. The controller's own in-flight guard keeps a double press
  * from sending twice, and after an unknown outcome a hold keeps a new press from sending until a state shows another position or a few
@@ -13,7 +13,7 @@
  * What a place, a Close or a put-back has in flight (and what it said, and the holds after an unknown outcome) lives in a `TicketController`
  * above the panel that is keyed by the market: switching markets and back shows it again, so a request in flight is never forgotten.
  *
- * The post-only toggle (decision 15, cut 4) lives in the same controller, one per tab: off in each new tab and at each start, kept across a
+ * The post-only toggle (fluffyfiesta's decision 15, cut 4) lives in the same controller, one per tab: off in each new tab and at each start, kept across a
  * market switch inside the tab, and never saved (not in the workspace save, not in local storage, so a tab reopened with Ctrl+Shift+T starts
  * off). What it means for the summary and Send is `summaryView`'s; the panel only holds it and draws the checkbox just before Send.
  *
@@ -358,7 +358,7 @@ export function typedStake(form: TicketForm, key: string, sent: string | undefin
 /**
  * The place, Close and put-back requests of every market, with what each has in flight, said, and holds after an unknown outcome. It
  * lives above the panel that is keyed by the market, so a result arriving after a switch is kept and shown when the market is back.
- * A take and a Close are one action each (decision 15, cut 1): `take` and `close` call the client once per press. Each marks itself in flight
+ * A take and a Close are one action each (fluffyfiesta's decision 15, cut 1): `take` and `close` call the client once per press. Each marks itself in flight
  * before the client is called, so a second press before the answer sends nothing, and an unknown outcome holds the next press until a state
  * shows another position or the hold's time passes (a take or a Close of unknown outcome is never resent blind).
  */
@@ -541,7 +541,7 @@ export class TicketController {
   }
 
   /**
-   * An armed click on the chart (decision 29 point 2): checked first by a preview of this very intent, sent by `send` only when the check is clean (an ok
+   * An armed click on the chart (fluffyfiesta's decision 29 point 2): checked first by a preview of this very intent, sent by `send` only when the check is clean (an ok
    * and fresh preview, the summary allowing Send with `postOnly`, a preview that says it would not trade at once, and the tab's toggle still `postOnly`).
    * Held, sending nothing, while a place for the market is in flight or this intent is held after an unknown outcome. One-click is read again after the
    * preview: disarmed by then (a stop, or the owner's press), the click sends nothing and fills the ticket, as an unarmed click does. Anything else sends
@@ -605,7 +605,7 @@ export class TicketController {
   }
 
   /**
-   * Moves one of improvedbroccoli's resting orders by Kalshi's amend (decisions 29 point 1 and 30): `price` the order's new YES price, `count` what should rest.
+   * Moves one of improvedbroccoli's resting orders by Kalshi's amend (fluffyfiesta's decisions 29 point 1 and 30): `price` the order's new YES price, `count` what should rest.
    * One move per order key at a time, and none while that order's cancel is in flight: a second sends nothing (false). The market's move note says what
    * the last one came to; the core holds an order whose move is of unknown outcome from moving again.
    */
@@ -875,7 +875,7 @@ export function TicketView(p: TicketViewProps) {
         ))}
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        {/* Just before Send, so the keyboard goes side, price, contracts, Post-only, Send (decision 15, cut 4). */}
+        {/* Just before Send, so the keyboard goes side, price, contracts, Post-only, Send (fluffyfiesta's decision 15, cut 4). */}
         <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 14 }}>
           <input type="checkbox" checked={p.postOnly} onChange={(e) => a.onPostOnly(e.target.checked)} />
           Post-only
@@ -1126,7 +1126,7 @@ function useTick(everyMs: number | null): void {
 function Panel({ client, tabId, ticker, yesBid, yesAsk, active, accountOrders, controller, flight, postOnly }: TicketPanelProps & { controller: TicketController; flight: Flight; postOnly: boolean }) {
   // A fresh form for each market, or the fill a click on the ladder or the grid left for this market; a later fill for it replaces the
   // side and the price. A fill only fills the form: Send is the same guarded Send, after a fresh preview of that very intent. Nothing absorbs
-  // clicks after a fill (decision 15, cut 5; decision 29 point 2).
+  // clicks after a fill (fluffyfiesta's decision 15, cut 5; fluffyfiesta's decision 29 point 2).
   const [form, setForm] = useState<TicketForm>(() => initialFormFor(tabId, ticker, ticketFillNow()));
   useEffect(() => listenForFills(tabId, ticker, setForm), [tabId, ticker]);
   // The count an armed click on the chart places: reported while the panel is open for this market, and null for it once the panel goes

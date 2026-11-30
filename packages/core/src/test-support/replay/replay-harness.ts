@@ -284,7 +284,7 @@ async function start(o: ReplayOptions, undo: Array<() => Promise<unknown>>): Pro
         return got.type === 'ticket-cancel-result' ? got.result : got;
       }
       case 'move': {
-        // A move (decisions 29 point 1 and 30): the order's key and the intent's fields exactly as the sequence writes them (its YES price and count),
+        // A move (fluffyfiesta's decisions 29 point 1 and 30): the order's key and the intent's fields exactly as the sequence writes them (its YES price and count),
         // so the validator judges what the sequence says: a move written the old way, with a side, is refused, never replayed as a YES price.
         if (act.orderKey === undefined) throw new Error('a move act needs an orderKey');
         const orderKey = act.orderKey;

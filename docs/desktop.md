@@ -207,7 +207,7 @@ The core runs in an Electron utility process. Main supervises it (`core-supervis
   - **Only the core's error reply is "not sent".** It comes before anything reaches the gateway, and its words map to fixed codes: `not-available`, `busy-previews`, `busy-orders`, `invalid`, or `not-sent` for any other words. The window shows plain text for the code, never the core's words.
   - **How long an answer is waited for:** a place, a take or a cancel 120 s (the gateway's own waits), a Close or a put-back 300 s (the Close's reads, its wait for Kalshi's list and its order each have their own deadline), a preview 30 s. Tests pin lower bounds on these.
   - **The market's state** is a subscription sent again on each new port and told `reset` when the port goes. A refusal (the ticket not there yet) is tried again every 5 s. A subscription with no push for 15 s (three of the core's 5 s polls) is told `unavailable` (`silent`) and is made again on a new id; a push for an old id is dropped.
-  - **One press sends** a take or a Close (decision 15, cut 1): there is no second press, and the validator refuses a `ticket-take` or `ticket-close` that still carries `press`.
+  - **One press sends** a take or a Close (fluffyfiesta's decision 15, cut 1): there is no second press, and the validator refuses a `ticket-take` or `ticket-close` that still carries `press`.
   - **The page never asks the core to stop a ticket request.** The request client can cancel a request (an abort signal: it then sends
     the core `cancel` with the request's id), but a ticket request ignores the signal and waits for its answer as before: it may have
     reached the gateway. (The core's ticket handling doesn't stop for a cancel either.)
@@ -343,7 +343,7 @@ The page phase replaces this grid with the page [screen.md](screen.md) describes
     - **`Funding stopped (<why>)`:** moves are stopped, with one of `shutting down`, `latched`, `trading locked`, `production orders off`,
       `an order group tripped`, `the key can’t move cash` or `the funding journal was damaged today` (the day's moves are blocked).
     - **`Funding waiting for the start-up check`:** at start, moves are stopped until the check for an order group tripped while
-      improvedbroccoli was closed has settled (decisions 27 point 1 and 28 point 6), without claiming a tripped group.
+      improvedbroccoli was closed has settled (fluffyfiesta's decisions 27 point 1 and 28 point 6), without claiming a tripped group.
     - **`Funding on: shard 0 $… · shard 2 $… (floor $10.00) · shard 3 $… (floor $10.00) · moved today $… of $100.00`:** every funded shard
       (0, 2 and 3) at or above its floor, each shard's available cash as improvedbroccoli last read it (shard 0 has no floor). When a shard is under its
       floor the line adds `topping up`. A shard whose read failed shows "—".
@@ -370,7 +370,7 @@ The page phase replaces this grid with the page [screen.md](screen.md) describes
 
 ## Native order confirmations: gone
 
-*Decision 15 cut 2 (decision 28 point 5), 2026-11-27; [order-entry.md](order-entry.md), "Native confirmations: gone".* Main shows no native box for an order. Its order box (`order-confirm.ts`) and its tests are deleted, main no longer handles the core's `order-confirm` ask, and the protocol's `order-confirm` and `order-confirm-answer` messages are gone.
+*fluffyfiesta's decision 15 cut 2 (fluffyfiesta's decision 28 point 5), 2026-11-27; [order-entry.md](order-entry.md), "Native confirmations: gone".* Main shows no native box for an order. Its order box (`order-confirm.ts`) and its tests are deleted, main no longer handles the core's `order-confirm` ask, and the protocol's `order-confirm` and `order-confirm-answer` messages are gone.
 
 - **The native boxes that stay:** the kill switch's re-arm ("The kill switch" above), key removal, the pickers, the quit gate during a key setup and the start refusals. The in-page confirmations stay too: the caps' lift, production orders on and the trading unlock.
 - *History.* From step 9e-ii (KaDesk's decision 46 point 5) to cut 2, main showed the gateway's native confirmations: one box at a time, modal to the live window and naming the environment, approved only for Send this order, closing as Don't send at 30 s or when the kill switch latched, the trading lock was set or a quit began, and logging fixed phrases only.

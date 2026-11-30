@@ -6,8 +6,8 @@ import { addSingleMarketEvent, openSingleMarket, ticketOf, typePrice } from './t
 
 // The ticket's behaviours (docs/order-entry.md, "What the ticket and its summary show"), against the fake core (KaDesk's decision 62), in an event's
 // tab (docs/screen.md rule 5: each tab has its own ticket). Each test sets up its own made-up market and event: a YES bid of 42¢ and an ask of 46¢, so a
-// YES buy follows the bid and rests at 42¢, at the best bid and not crossing. A resting order has no price band (decision 28). Post-only is a toggle,
-// off in every new ticket (decision 15, cut 4), so a Send goes without it unless a test ticks it.
+// YES buy follows the bid and rests at 42¢, at the best bid and not crossing. A resting order has no price band (fluffyfiesta's decision 28). Post-only is a toggle,
+// off in every new ticket (fluffyfiesta's decision 15, cut 4), so a Send goes without it unless a test ticks it.
 
 const BID = 4200;
 const ASK = 4600;
@@ -42,7 +42,7 @@ test('the preview of a 1-contract YES buy at 42¢ shows its cost, the day\'s cos
   await expect(summary.getByText('Today’s cost: $0.00 → $0.42 (cap $10.00)')).toBeVisible();
   await expect(summary.getByText('As an order that opens a position: pays $1.00 if right, profit if right $0.58, most you can lose $0.42')).toBeVisible();
   await expect(summary.getByRole('alert')).toHaveCount(0);
-  await expect(summary.getByText(/band/i)).toHaveCount(0); // a resting order has no band line (decision 28)
+  await expect(summary.getByText(/band/i)).toHaveCount(0); // a resting order has no band line (fluffyfiesta's decision 28)
   await expect(ticket.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
   // A preview sends nothing to Kalshi, and nothing is placed: the page asked for a preview, and sent no place.
   await desk.flush();
@@ -50,7 +50,7 @@ test('the preview of a 1-contract YES buy at 42¢ shows its cost, the day\'s cos
   expect(sent(desk, 'ticket-place')).toBe(0);
 });
 
-test('a resting order has no band (decision 28): far below the best bid, or inside the spread far from the middle, Send stays on and asks nothing', async ({ page, desk }) => {
+test('a resting order has no band (fluffyfiesta\'s decision 28): far below the best bid, or inside the spread far from the middle, Send stays on and asks nothing', async ({ page, desk }) => {
   const ticket = await watchMarket(page, desk, 'KXFAKE-26NOV22-T55');
   const summary = ticket.getByRole('group', { name: 'Order summary' });
   const send = ticket.getByRole('button', { name: 'Send', exact: true });
@@ -81,7 +81,7 @@ test('Send places the order: "Placed", the order in the ticket\'s list as accept
   await expect(send).toBeEnabled();
   await send.click();
 
-  // Post-only is off (decision 15, cut 4): the words don't say it rests whole.
+  // Post-only is off (fluffyfiesta's decision 15, cut 4): the words don't say it rests whole.
   await expect(ticket.getByText('Placed: any part that did not fill at once rests until it fills or you cancel it.')).toBeVisible();
   const orders = ticket.getByRole('list', { name: 'improvedbroccoli\'s orders in this market' });
   await expect(orders.getByRole('listitem')).toHaveCount(1);
@@ -95,7 +95,7 @@ test('Send places the order: "Placed", the order in the ticket\'s list as accept
   expect(desk.core.trading.openOrders).toHaveLength(1);
 });
 
-// Post-only as a toggle (decision 15, cut 4; decision 28 point 4): a checkbox just before Send, off in each new ticket, kept through a market switch in
+// Post-only as a toggle (fluffyfiesta's decision 15, cut 4; fluffyfiesta's decision 28 point 4): a checkbox just before Send, off in each new ticket, kept through a market switch in
 // its tab and never saved. Off, a crossing order says it would fill at once and Send stays on; on, it is refused before Send (Send off).
 test.describe('post-only, a toggle that starts off', () => {
   const postOnly = (ticket: Locator) => ticket.getByRole('checkbox', { name: 'Post-only' });
@@ -300,7 +300,7 @@ test('a fill moves the ticket\'s position and takes the order from its list', as
   await expect(ticket.getByRole('button', { name: 'Close the whole position', exact: true })).toBeEnabled();
 });
 
-// The Close (decision 15, cut 1): one press sends it. The fake core refuses every Close with `not-in-fake-core`, so the press is followed from the
+// The Close (fluffyfiesta's decision 15, cut 1): one press sends it. The fake core refuses every Close with `not-in-fake-core`, so the press is followed from the
 // button to the message the page sends and to the refusal's words; what the core does with a Close is the core's own tests'.
 test.describe('the Close, one press', () => {
   const closeButton = (ticket: ReturnType<typeof ticketOf>) => ticket.getByRole('button', { name: 'Close the whole position', exact: true });

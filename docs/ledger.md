@@ -2,7 +2,7 @@
 
 *What the trade ledger records, from where and when, how it's stored, what it reports and how it reconciles with Kalshi's statement. Sources: KaDesk's plan ("The money path", "The raw feed", "Phases", "Risks"), KaDesk's decisions 8, 10, 12, 15 and 22, CLAUDE.md's data boundary, and KVoo's D31, KVoo's D36, KVoo's D48, KVoo's D50 and research notes as they stood at 7874b45; written 2026-11-16 for phase 1 (KaDesk's decision 9), revised on 2026-11-16 after review (KaDesk's decision 15), on 2026-11-17 for KaDesk's decision 22 and step 6a, and on 2026-11-18 for KaDesk's decision 23 and steps 6b and 6c.*
 
-improvedbroccoli's docs stand alone (decision 4; KaDesk's decision 9 before it), so each rule below is written out in full. KVoo's D-numbers appear only as history, in the tags. Where KaDesk's plan or a decision replaces a KVoo rule, the rule is improvedbroccoli's version, and the tag says what it replaces. Kalshi facts come from KVoo's research notes, checked on 2026-11-06 to 2026-11-11, and aren't rechecked for Kenning yet; they're marked as such until phase 1 does.
+improvedbroccoli's docs stand alone (fluffyfiesta's decision 4; KaDesk's decision 9 before it), so each rule below is written out in full. KVoo's D-numbers appear only as history, in the tags. Where KaDesk's plan or a decision replaces a KVoo rule, the rule is improvedbroccoli's version, and the tag says what it replaces. Kalshi facts come from KVoo's research notes, checked on 2026-11-06 to 2026-11-11, and aren't rechecked for Kenning yet; they're marked as such until phase 1 does.
 
 The order path is in [order-entry.md](order-entry.md) and [positions.md](positions.md), and the kill switch is in [stopping.md](stopping.md). This file is only the record of what happened.
 

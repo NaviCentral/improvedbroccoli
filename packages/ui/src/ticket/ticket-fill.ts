@@ -75,7 +75,7 @@ export function ticketFillFor(cell: TicketFillCell, row: { ticker: string; yesBi
 /**
  * The hover words for a price cell's plain click (prices as the ticket shows cents: 5250 is 52.5¢). Unarmed, the click fills the ticket:
  * "Click: set this tab's ticket to buy YES at 52¢ (sends nothing)". With `armed` (One-click armed, and the click goes to the tab's order
- * rule, decision 29 point 2), the click places that buy at once with the ticket's count: "Click: place buy YES at 52¢ at once, with the
+ * rule, fluffyfiesta's decision 29 point 2), the click places that buy at once with the ticket's count: "Click: place buy YES at 52¢ at once, with the
  * ticket's count (One-click)". Only `armed` exactly true says so; anything else is the unarmed words.
  */
 export function ticketFillTitle(fill: TicketFill, armed?: boolean): string {

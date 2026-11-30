@@ -1,5 +1,5 @@
 /**
- * improvedbroccoli stands alone (decision 4): after the import, its code and configuration never name the three older projects it
+ * improvedbroccoli stands alone (fluffyfiesta's decision 4): after the import, its code and configuration never name the three older projects it
  * comes from (the one whose tree it imported, and the two that one came from), so no package, tool, file, process or doc link
  * leads into any of them. The one exception is a history citation of their decision logs ("<name>'s D53", "<name>'s decision
  * 47", "<name>'s decisions 7 and 12"), in any of the apostrophe forms code needs (', \', \\' or &#x27;). Docs may cite all three

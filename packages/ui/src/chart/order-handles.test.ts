@@ -143,7 +143,7 @@ describe("the handles' boxes", () => {
   });
 });
 
-describe('overlapping boxes act on none (decision 29 point 2)', () => {
+describe('overlapping boxes act on none (fluffyfiesta\'s decision 29 point 2)', () => {
   const OVERLAP = { kind: 'overlap' };
 
   it("gives the position's Close and an order's cancel at the same price, armed, overlap, in either order", () => {

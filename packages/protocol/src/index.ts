@@ -976,16 +976,16 @@ export type UiToCore =
    * `ticket-preview-result`. The place is answered with `ticket-place-result`. The intent is exactly a resting order: the window can't
    * set a close, a press or any flag on it.
    *
-   * `postOnly` is the ticket's toggle (decision 15, cut 4; decision 28 point 4): only an explicit `false` sends the resting order without
+   * `postOnly` is the ticket's toggle (fluffyfiesta's decision 15, cut 4; fluffyfiesta's decision 28 point 4): only an explicit `false` sends the resting order without
    * post-only, so that one which crosses the book fills at once, at up to its own limit. Absent means post-only, and the validator refuses
    * anything but a boolean (`ticket-place: bad postOnly`). A take never carries it.
    */
   | { type: 'ticket-preview'; id: number; intent: TicketIntent; take?: true }
   | { type: 'ticket-place'; id: number; intent: TicketIntent; postOnly?: boolean }
   /**
-   * The take order (Kenning's decision 46): an immediate-or-cancel order sent by the owner's one press of Take (decision 15, cut 1: no second press; the
+   * The take order (Kenning's decision 46): an immediate-or-cancel order sent by the owner's one press of Take (fluffyfiesta's decision 15, cut 1: no second press; the
    * validator refuses a message that still carries `press`). The intent's price is the price the window showed; the core sends the take at its slippage limit
-   * (decisions 26 point 3 and 28). The intent is the same five fields as a place's (`ticket-place` can never be made a take). `ticket-preview` with
+   * (fluffyfiesta's decisions 26 point 3 and 28). The intent is the same five fields as a place's (`ticket-place` can never be made a take). `ticket-preview` with
    * `take: true` previews it (with its slippage limit, and its cost and fee counted at it). A take is never post-only: the validator refuses one that
    * carries `postOnly`, whatever its value.
    * Answered with `ticket-take-result`.
@@ -995,18 +995,18 @@ export type UiToCore =
   | { type: 'ticket-cancel'; id: number; orderKey: string }
   /**
    * Moves one of improvedbroccoli's own resting orders, by its key (a lower-case UUID), to a new price and/or a smaller count, by Kalshi's amend call
-   * (decisions 26 point 2 and 29 point 1). Answered with `ticket-amend-result`.
+   * (fluffyfiesta's decisions 26 point 2 and 29 point 1). Answered with `ticket-amend-result`.
    *
    * `price` is the order's new YES price, $0.0001 units, 1 to 9999, as `TicketOrder` shows every order (in YES terms), and a move carries no side
-   * (decision 30: one way to write a move's price, and none to write it wrong). `count` is what should rest after the move, in 0.01-contract units,
+   * (fluffyfiesta's decision 30: one way to write a move's price, and none to write it wrong). `count` is what should rest after the move, in 0.01-contract units,
    * whole contracts only. The market and the book side always come from the stored order, never from the message.
    *
-   * A move never carries `postOnly`: one that would trade at once is refused, whatever the post-only toggle (decision 29 point 1). The validator
+   * A move never carries `postOnly`: one that would trade at once is refused, whatever the post-only toggle (fluffyfiesta's decision 29 point 1). The validator
    * refuses any field but these five (`ticket-amend: unknown field`), `postOnly` and `side` among them.
    */
   | { type: 'ticket-amend'; id: number; orderKey: string; price: number; count: number }
   /**
-   * The one-action Close of a market's position, sent by the owner's one press of Close (decision 15, cut 1: no second press; the validator refuses
+   * The one-action Close of a market's position, sent by the owner's one press of Close (fluffyfiesta's decision 15, cut 1: no second press; the validator refuses
    * a message that still carries `press`). Answered with `ticket-close-result`.
    */
   | { type: 'ticket-close'; id: number; ticker: string }
@@ -1933,7 +1933,7 @@ export interface EventHistoryMarket {
 
 /**
  * What the ticket asks for (KaDesk's decision 47): five fields, no close, no press, no flags. `ticket-place` makes it a resting order, post-only unless
- * the message's own `postOnly` is exactly `false` (decision 15, cut 4); only `ticket-take` makes it a take.
+ * the message's own `postOnly` is exactly `false` (fluffyfiesta's decision 15, cut 4); only `ticket-take` makes it a take.
  */
 export interface TicketIntent {
   ticker: string;
@@ -1967,7 +1967,7 @@ export type TicketPreview =
       /** Present only while the caps are lifted (KaDesk's decision 59): Unix ms the lift ends at. Then `overCap` is false and the per-order cap is not applied. */
       capsLiftedUntil?: number;
       /**
-       * A take's slippage limit (decisions 15 cut 3, 26 point 3 and 28), on the same live book as `wouldCross`: present only on a take's preview, never on a
+       * A take's slippage limit (fluffyfiesta's decisions 15 cut 3, 26 point 3 and 28), on the same live book as `wouldCross`: present only on a take's preview, never on a
        * resting order's (a resting order has no band). With a limit, `maxCost` and `maxFee` (and the day's cost after and the payoff) are counted at it.
        */
       slippage?: TicketSlippage;
@@ -1980,7 +1980,7 @@ export type TicketPreview =
    */
   | { kind: 'unavailable'; reason: string };
 /**
- * A take's slippage limit now (decisions 15 cut 3, 26 point 3 and 28), worked out as the press works it out, on the core's live book and the market's grid:
+ * A take's slippage limit now (fluffyfiesta's decisions 15 cut 3, 26 point 3 and 28), worked out as the press works it out, on the core's live book and the market's grid:
  * - `limit`: the price the take would be sent at, in the order side's own terms ($0.0001 units; a NO order's is $1 less the YES limit): 3 steps of the
  *   market's grid through the better for the owner of the price shown and the best opposite price, fewer near 1 or 9999.
  * - `nothing-to-fill`: the opposite side of the book is empty. The press refuses `nothing-to-fill`.
@@ -1990,7 +1990,7 @@ export type TicketPreview =
 export type TicketSlippage = { kind: 'limit'; price: number } | { kind: 'nothing-to-fill' } | { kind: 'unreadable' };
 /**
  * One of improvedbroccoli's own open orders in the market. `count` is the count it was committed at: the store keeps no fills, so a partly filled order still shows its whole size.
- * It is always in YES terms: `side` is `'yes'` and `price` the YES price (a bid is a buy, an ask a sell), which a move's `ticket-amend` relies on (decision 30).
+ * It is always in YES terms: `side` is `'yes'` and `price` the YES price (a bid is a buy, an ask a sell), which a move's `ticket-amend` relies on (fluffyfiesta's decision 30).
  */
 export interface TicketOrder { orderKey: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
 /**
@@ -2069,7 +2069,7 @@ export interface FundingStatus {
     | 'group-tripped'
     | 'no-money-key'
     | 'journal-blocked'
-    /** The start-up check for a group tripped while closed hasn't settled yet (decision 28 point 6). */
+    /** The start-up check for a group tripped while closed hasn't settled yet (fluffyfiesta's decision 28 point 6). */
     | 'start-up-check'
     | null;
   /** Moves followed and not ended. */
@@ -2120,7 +2120,7 @@ export type TicketTakeResult =
   /** Placed, but how much filled could not be read: the position says. */
   | { kind: 'unreadable'; placed: true; limit: number };
 export type TicketCancelResult = { kind: 'canceled' } | { kind: 'not-confirmed' } | { kind: 'not-sent'; reason: string };
-/** A move's outcome (decisions 26 point 2 and 29 point 1). */
+/** A move's outcome (fluffyfiesta's decisions 26 point 2 and 29 point 1). */
 export type TicketAmendResult =
   /**
    * Kalshi moved it. `filled` is what the move itself filled and `left` is what rests after it, in 0.01-contract units. Each is null when Kalshi

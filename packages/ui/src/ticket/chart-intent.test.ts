@@ -402,7 +402,7 @@ describe('a cancel and a close', () => {
   });
 });
 
-describe('a press where handles overlap (decision 29 point 2)', () => {
+describe('a press where handles overlap (fluffyfiesta\'s decision 29 point 2)', () => {
   const want = { kind: 'refused', reason: 'overlap', text: 'Two handles overlap here: zoom in or use the ticket.' };
 
   it('is refused with its note, armed or not, whatever the context holds', () => {

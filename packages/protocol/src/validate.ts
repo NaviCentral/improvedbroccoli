@@ -278,7 +278,7 @@ function parsePayoffPresets(v: unknown, who: string): PayoffPresetSpec[] | strin
 /** An order's key, the gateway's form: a lower-case UUID (8-4-4-4-12 hex digits). */
 const ORDER_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TICKET_INTENT_KEYS = ['ticker', 'side', 'action', 'price', 'count'];
-/** The only fields a move may carry (decision 29 point 1): no `postOnly`, and nothing that names the market or the order's book side, which come from the stored order. */
+/** The only fields a move may carry (fluffyfiesta's decision 29 point 1): no `postOnly`, and nothing that names the market or the order's book side, which come from the stored order. */
 const TICKET_AMEND_KEYS = ['type', 'id', 'orderKey', 'price', 'count'];
 
 /**
@@ -588,7 +588,7 @@ export function parseUiMessage(data: unknown): ParseResult {
         if (data.take !== true) return bad('ticket-preview: bad take');
         return { ok: true, message: { type, id, intent, take: true } };
       }
-      // The post-only toggle (decision 15, cut 4): absent or a boolean; anything else refuses the place rather than guess. Only an explicit
+      // The post-only toggle (fluffyfiesta's decision 15, cut 4): absent or a boolean; anything else refuses the place rather than guess. Only an explicit
       // `false` reaches the core as `false`; absent stays absent, which means post-only. A preview never carries it (an extra, cut).
       if (type === 'ticket-place' && 'postOnly' in data) {
         if (typeof data.postOnly !== 'boolean') return bad('ticket-place: bad postOnly');
@@ -597,10 +597,10 @@ export function parseUiMessage(data: unknown): ParseResult {
       return { ok: true, message: { type, id, intent } };
     }
     case 'ticket-take': {
-      // One press of Take sends it (decision 15, cut 1). A message that still carries `press` (any value) is refused, not ignored: the second
+      // One press of Take sends it (fluffyfiesta's decision 15, cut 1). A message that still carries `press` (any value) is refused, not ignored: the second
       // press is gone, and a sender that still sends one is out of step with the window.
       if ('press' in data) return bad('ticket-take: unknown field press');
-      // A take is immediate-or-cancel and never post-only (decision 15, cut 4): one that carries `postOnly` (any value) is out of step, refused.
+      // A take is immediate-or-cancel and never post-only (fluffyfiesta's decision 15, cut 4): one that carries `postOnly` (any value) is out of step, refused.
       if ('postOnly' in data) return bad('ticket-take: unknown field postOnly');
       const intent = parseTicketIntent(data.intent, type);
       if (typeof intent === 'string') return bad(intent);
@@ -613,8 +613,8 @@ export function parseUiMessage(data: unknown): ParseResult {
     }
     case 'ticket-amend': {
       // A move is checked whole: any field but its five (a `postOnly`, a `side`, a ticker, an action, even one present with no value) is refused,
-      // never cut, because a sender that adds one expects it to count: a move never trades at once whatever the toggle (decision 29 point 1), and
-      // its price is the YES price, with no side to frame it otherwise (decision 30).
+      // never cut, because a sender that adds one expects it to count: a move never trades at once whatever the toggle (fluffyfiesta's decision 29 point 1), and
+      // its price is the YES price, with no side to frame it otherwise (fluffyfiesta's decision 30).
       if (!Object.keys(data).every((k) => TICKET_AMEND_KEYS.includes(k))) return bad('ticket-amend: unknown field');
       const { orderKey, price, count } = data;
       if (typeof orderKey !== 'string' || !ORDER_KEY.test(orderKey)) return bad('ticket-amend: bad orderKey');
@@ -624,7 +624,7 @@ export function parseUiMessage(data: unknown): ParseResult {
       return { ok: true, message: { type, id, orderKey, price, count } };
     }
     case 'ticket-close': {
-      // One press of Close sends it (decision 15, cut 1). A message that still carries `press` (any value) is refused, as the take's.
+      // One press of Close sends it (fluffyfiesta's decision 15, cut 1). A message that still carries `press` (any value) is refused, as the take's.
       if ('press' in data) return bad('ticket-close: unknown field press');
       const { ticker } = data;
       if (!isTicker(ticker)) return bad('ticket-close: bad ticker');

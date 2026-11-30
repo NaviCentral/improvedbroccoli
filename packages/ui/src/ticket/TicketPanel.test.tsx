@@ -262,7 +262,7 @@ describe('the ticket view', () => {
     expect(holds).not.toContain('more than 1 contract is allowed');
   });
 
-  it('shows no price band line for a resting order, and Send is not held by one (decision 15, cut 3)', () => {
+  it('shows no price band line for a resting order, and Send is not held by one (fluffyfiesta\'s decision 15, cut 3)', () => {
     const check = intentOf(TICKER, form);
     if (!check.ok) throw new Error('bad form');
     const html = view({ summary: summaryView(check, { intent: check.intent, preview: okPreview() }), takeEnabled: false });
@@ -399,7 +399,7 @@ describe('the ticket view', () => {
   });
 });
 
-describe('the post-only checkbox (decision 15, cut 4)', () => {
+describe('the post-only checkbox (fluffyfiesta\'s decision 15, cut 4)', () => {
   const checkbox = /<label[^>]*><input type="checkbox"( checked="")?\/>Post-only<\/label>/;
 
   it('is there, labelled Post-only, after the contracts and just before Send', () => {
@@ -898,7 +898,7 @@ describe('TicketController', () => {
     expect(controller.send(A, i, true)).toBe(true);
   });
 
-  describe('the post-only toggle (decision 15, cut 4)', () => {
+  describe('the post-only toggle (fluffyfiesta\'s decision 15, cut 4)', () => {
     it('is off in a new controller (a new tab, or a start), and a send passes it to the client as false', () => {
       const { places, controller } = setup();
       expect(controller.postOnly()).toBe(false);
@@ -1290,7 +1290,7 @@ describe('a fill from the ladder or the event grid', () => {
     off2();
   });
 
-  it('nothing absorbs clicks after a fill (decision 15, cut 5): the filled ticket draws no layer over its controls, in its tab or another', () => {
+  it('nothing absorbs clicks after a fill (fluffyfiesta\'s decision 15, cut 5): the filled ticket draws no layer over its controls, in its tab or another', () => {
     requestTicketFill({ ticker: F, side: 'no', price: 4700 }, TAB);
     const mine = render(F, TAB);
     const other = render(F, OTHER);
@@ -1847,7 +1847,7 @@ describe('the take through the controller', () => {
   });
 });
 
-describe('orders from the chart through the controller (decision 29 point 2)', () => {
+describe('orders from the chart through the controller (fluffyfiesta\'s decision 29 point 2)', () => {
   const A = 'KXA-26NOV21-B1';
   const B = 'KXB-26NOV21-B1';
   const TAB = 'tab-chart-1';
@@ -2046,7 +2046,7 @@ describe('orders from the chart through the controller (decision 29 point 2)', (
 
 // ---- the count an armed click places, and the orders where they rest (plan step 6) -------------------------------------------------
 
-describe('the ticket’s count for an armed click on the chart (decision 29 point 2)', () => {
+describe('the ticket’s count for an armed click on the chart (fluffyfiesta\'s decision 29 point 2)', () => {
   const A = 'KXCOUNT-26NOV28-B1';
   const B = 'KXCOUNT-26NOV28-B2';
   const controllerOf = () => new TicketController(idleClient, fakeTimers().timers);

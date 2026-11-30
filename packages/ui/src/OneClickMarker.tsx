@@ -17,7 +17,7 @@ export function OneClickBand({ armed, onClick }: { armed: boolean; onClick?: () 
 }
 
 /**
- * The one-click marker (docs/stopping.md, "The status markers"; decision 29 point 2), a chip in the status line beside the keys chip
+ * The one-click marker (docs/stopping.md, "The status markers"; fluffyfiesta's decision 29 point 2), a chip in the status line beside the keys chip
  * (KEYS: TRADING): red ONE-CLICK while one-click is armed for the session, hidden while it isn't. A click disarms at once.
  */
 export function OneClickMarker() {

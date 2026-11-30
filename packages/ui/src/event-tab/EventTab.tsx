@@ -10,7 +10,7 @@
  * workspace (`onTabState`); the tab derives everything else. The Candles section's choice between the selected market's candles and all
  * the outcomes together (`outcomes-chart-model.ts`) is the tab's view only, not saved with it.
  *
- * Orders from the chart (plan step 6; decision 29 point 2): the tab owns the ticket's controller (one per tab, shared by the ticket, the chart, the
+ * Orders from the chart (plan step 6; fluffyfiesta's decision 29 point 2): the tab owns the ticket's controller (one per tab, shared by the ticket, the chart, the
  * ladder and the grid). A chart action or a price cell's click is judged by `chart-intent.ts` against what the tab holds AT THE ACTION (read from a ref,
  * never a render's: the book's best prices, the view, the owner's lines and orders, the position, the ticket's count and toggle, and One-click's arm,
  * read from its store at that moment), and its intent handed to the controller: an unarmed click fills the ticket; an armed one is previewed and placed

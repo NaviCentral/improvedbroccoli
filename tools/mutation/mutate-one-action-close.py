@@ -9,16 +9,16 @@ What the entries aim at:
 - the trading account (step 12b, KaDesk's decision 57): `account()` read once per Close and once per put-back and refused `no-subaccount` before anything is read, cancelled or
   sent (the refusal dropped, a throw taken as the primary account, a value that is not an integer 0 to 63 taken), every read naming it (the positions, Kalshi's list, the
   read-backs), and the filters of improvedbroccoli's own orders, the lagging row and the rows in flight comparing with it, not with 0;
-- the busy flag the Close shares with the put-back (checked, set, cleared), the book watched and released (no press since decision 15, cut 1: its entry went with it), a
+- the busy flag the Close shares with the put-back (checked, set, cleared), the book watched and released (no press since fluffyfiesta's decision 15, cut 1: its entry went with it), a
   stop (at the catch-up, between the cancels, after them, in the read-back of the close);
 - the reads, in order (the catch-up, the market after it, Kalshi's list, the store, the position last, the fill floor checked again): the catch-up's tries and
   margin, a market that is not the one asked for, a position that names the market twice or is not whole, an order that is not usable, any read that fails;
 - flat (the offers dropped, the fraction left to Kalshi's site, the whole contracts sized), the pre-checks before any cancel (the market active, the book
   usable: live, reliable, heard from lately, each side a price or empty, not crossed or locked, the opposite side present, a price worked out on the grid)
   and the same two checks after the wait, on the market read again;
-- the price (`closePrice`, decision 26 point 3, decision 28): `slippageLimit` of the far side's best opposite price, 3 steps of the market's grid through it,
+- the price (`closePrice`, fluffyfiesta's decision 26 point 3, fluffyfiesta's decision 28): `slippageLimit` of the far side's best opposite price, 3 steps of the market's grid through it,
   never the best price itself; nothing to price against (a crossed or locked book, an empty opposite side) refuses `no-price` before any cancel. No
-  centre, no last trade, no band and no confirmation (decision 15, cuts 2 and 3);
+  centre, no last trade, no band and no confirmation (fluffyfiesta's decision 15, cuts 2 and 3);
 - the far side: an order improvedbroccoli didn't place blocks, improvedbroccoli's own told by source, account, client order ID in either case or order ID, a lagging canceled row
   (source, account, market, state and order each checked) taken as improvedbroccoli's, one in flight refusing (the near side, another market, an immediate close and a
   listed order excluded);
@@ -55,7 +55,7 @@ Not entries, on purpose (no test could see a difference, or each of two guards c
 
 An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
 
-Cut to the money path by Kenning's decision 22: 6 entries, one per rule that guards money. Decision 15's cut 1 took the press's entry; cuts 3 and 2 (decision 28)
+Cut to the money path by Kenning's decision 22: 6 entries, one per rule that guards money. fluffyfiesta's decision 15's cut 1 took the press's entry; cuts 3 and 2 (fluffyfiesta's decision 28)
 re-pointed the close's intent (it carries no `noConfirmation`) and added three on the Close's price, which had none: the slippage limit, and a crossed or locked
 book and an empty opposite side each refused before the cancels: 8 entries.
 """
@@ -80,7 +80,7 @@ BUSY_CLOSE = L("      try {", "        if (running) return { kind: 'refused', re
 BUSY_PUT = L("        if (running) return { kind: 'refused', reason: 'busy' };", "        if (typeof ticker !== 'string' || ticker === '') return { kind: 'none' };")
 BUSY_ALONE = "    if (running) return busy;" + NL
 CLOSE_INTENT = "placeSafely(intentFor(ticker, far, price, count, true))"
-# `closePrice` (decision 28 points 1 and 2): the crossed or locked book, which leaves nothing to price against, and the limit
+# `closePrice` (fluffyfiesta's decision 28 points 1 and 2): the crossed or locked book, which leaves nothing to price against, and the limit
 CROSSED = "if (bid !== null && ask !== null && bid >= ask) return undefined;"  # its comment, "crossed or locked", stays
 LIMIT = "      const limit = slippageLimit({ bookSide: far, best: opposite, priceRanges: market.priceRanges });"
 PUT_FLIGHT = "        if (listedTotal + placedTotal + inFlightTotal + whole > Math.abs(again)) {"

@@ -1355,7 +1355,7 @@ describe('the close: its side, action, price (the slippage limit) and count', ()
       const ask = setup({ position: 100, lastPrice, book: goodBook({ bestBid: 5000, bestAsk: null }) });
       expect(await ask.c.close(T)).toMatchObject({ kind: 'placed' });
       expect(ask.intents).toEqual([{ ticker: T, side: 'yes', action: 'sell', price: 4997, count: 100, close: true }]);
-      expect(ask.intents[0]).not.toHaveProperty('extraPress'); // one press of Close sends it: the gateway needs no press (decision 15, cut 1)
+      expect(ask.intents[0]).not.toHaveProperty('extraPress'); // one press of Close sends it: the gateway needs no press (fluffyfiesta's decision 15, cut 1)
 
       const bid = setup({ position: -100, lastPrice, book: goodBook({ bestBid: null, bestAsk: 5010 }) });
       expect(await bid.c.close(T)).toMatchObject({ kind: 'placed' });

@@ -266,7 +266,7 @@ describe('the stops, in order', () => {
     expect(mover().stopped()).toBe('group-tripped');
   });
 
-  it('waits for the start-up check (decision 28 point 6): anything but a plain true is not settled, and settled goes on', () => {
+  it('waits for the start-up check (fluffyfiesta\'s decision 28 point 6): anything but a plain true is not settled, and settled goes on', () => {
     const t = setup();
     for (const v of [false, undefined, 'yes', 1, null]) {
       t.s.startUpSettled = v;
@@ -280,7 +280,7 @@ describe('the stops, in order', () => {
     expect(mover().stopped()).toBe('group-tripped');
   });
 
-  it('names a trip already seen before the start-up wait: tripped and not settled is group-tripped (decision 28 point 6)', () => {
+  it('names a trip already seen before the start-up wait: tripped and not settled is group-tripped (fluffyfiesta\'s decision 28 point 6)', () => {
     const t = setup();
     t.s.startUpSettled = false;
     for (const v of [true, undefined]) {

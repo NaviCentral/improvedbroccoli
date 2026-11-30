@@ -772,9 +772,9 @@ export class DataChannel {
   }
 
   /**
-   * The ticket's seven requests (KaDesk's decision 47; the move, decision 29 point 1), each answered with its own `*-result`. The service never rejects; if it does anyway, the page is told the request's own
+   * The ticket's seven requests (KaDesk's decision 47; the move, fluffyfiesta's decision 29 point 1), each answered with its own `*-result`. The service never rejects; if it does anyway, the page is told the request's own
    * "unknown" result (a place, a take, a move or a close `unknown`, a cancel `not-confirmed`, a put-back `refused`, a preview `unavailable`) and the failure is logged without its text. A `cancel` from the page does not drop the answer: a place, a cancel, a move or a close that went to Kalshi is
-   * told to the page whatever it asked meanwhile (the order is not undone by it). A take and a Close are each the owner's one press (decision 15,
+   * told to the page whatever it asked meanwhile (the order is not undone by it). A take and a Close are each the owner's one press (fluffyfiesta's decision 15,
    * cut 1): the parser refuses either message while it still carries `press`.
    */
   private async runTicket(m: Extract<UiToCore, { type: `ticket-${string}` }>): Promise<void> {
@@ -789,7 +789,7 @@ export class DataChannel {
           this.reply({ type: 'ticket-preview-result', id: m.id, preview: await ticket.preview(m.intent, m.take === true) });
           return;
         case 'ticket-place':
-          // The post-only toggle as the validator let it through (decision 15, cut 4): absent is undefined, which the service sends post-only.
+          // The post-only toggle as the validator let it through (fluffyfiesta's decision 15, cut 4): absent is undefined, which the service sends post-only.
           this.reply({ type: 'ticket-place-result', id: m.id, result: await ticket.place(m.intent, m.postOnly) });
           return;
         case 'ticket-take':
@@ -799,7 +799,7 @@ export class DataChannel {
           this.reply({ type: 'ticket-cancel-result', id: m.id, result: await ticket.cancel(m.orderKey) });
           return;
         case 'ticket-amend':
-          // The move's three fields as the validator let them through (decisions 29 point 1 and 30): the market and the book side are the stored order's.
+          // The move's three fields as the validator let them through (fluffyfiesta's decisions 29 point 1 and 30): the market and the book side are the stored order's.
           this.reply({ type: 'ticket-amend-result', id: m.id, result: await ticket.amend(m.orderKey, m.price, m.count) });
           return;
         case 'ticket-close':

@@ -23,7 +23,7 @@
  *   (the kill switch's, reconciliation's) must loop on `unknown` itself, and on `refused` with `exchange_is_paused`.** A `not-found` is
  *   its own outcome, and proves nothing alone: the order may have closed, or the request reached the wrong shard; verify with `getOrder`
  *   before counting the order gone.
- * - **An amend** (decision 26 point 2; Kalshi's Amend Order V2, read on docs.kalshi.com on 2026-11-27; `OrderAmender`, apart from
+ * - **An amend** (fluffyfiesta's decision 26 point 2; Kalshi's Amend Order V2, read on docs.kalshi.com on 2026-11-27; `OrderAmender`, apart from
  *   `OrderClient`, and not used by the gateway yet) moves a resting order: `POST /portfolio/events/orders/{order_id}/amend?subaccount=<n>` with
  *   `ticker`, `side`, `price` and `count`, where `count` is the order's TOTAL, what has filled plus what should rest after the amend (the client
  *   adds the two it is given: a fill count that is behind Kalshi's can only make less rest, never more), and, when given, `client_order_id` (the
@@ -147,7 +147,7 @@ export type CancelOutcome =
   | { kind: 'unknown' };
 
 /**
- * A resting order moved by Kalshi's amend (decision 26 point 2). Kalshi's `count` is the order's total: `filledCount + remainingCount`, which
+ * A resting order moved by Kalshi's amend (fluffyfiesta's decision 26 point 2). Kalshi's `count` is the order's total: `filledCount + remainingCount`, which
  * the client adds. Units are create's.
  */
 export interface AmendRequest {
@@ -205,7 +205,7 @@ export type AmendOutcome =
   /** It may or may not have been amended: look the order up before sending anything else for it, never resend blind. */
   | { kind: 'unknown' };
 
-/** The amend (decision 26 point 2), kept off `OrderClient` so its stand-ins need no change until the gateway uses it. */
+/** The amend (fluffyfiesta's decision 26 point 2), kept off `OrderClient` so its stand-ins need no change until the gateway uses it. */
 export interface OrderAmender {
   /** `mayStillSend` is create's: asked right before signing and sending; false (or a throw) gives { kind: 'refused', status: 0, code: 'withdrawn' } and no request. */
   amend(r: AmendRequest, opts?: { mayStillSend?: () => boolean }): Promise<AmendOutcome>;

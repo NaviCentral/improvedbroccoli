@@ -50,7 +50,7 @@ Not entries, on purpose (the change is equivalent, or no test can tell):
 - `typeof v === 'number'` in `isAccount` (orders.ts, which has no entries since Kenning's decision 22) dropped: `Number.isInteger` is false for every non-number, text included.
 - `groupEarly`'s `[] | [unknown]` rest parameter and its final `return undefined` (a type shape and the default the callers test with `!== undefined`).
 
-The amend (decision 26 point 2; `validAmend` and `amend` in orders.ts, test: orders-amend.test.ts) has its entries here too, as the one script over
+The amend (fluffyfiesta's decision 26 point 2; `validAmend` and `amend` in orders.ts, test: orders-amend.test.ts) has its entries here too, as the one script over
 orders.ts, for its two rules that guard money: Kalshi's `count` is the order's total, what has filled plus what should rest (sent as the rest alone,
 an amend would leave less resting than asked, and a caller would count the wrong size); and an amend sent with no answer to read, or answered with a
 408, a 5xx, any status outside create's refusal statuses or an unknown-outcome code, is `unknown`, never refused (a refused amend tells the caller
@@ -60,7 +60,7 @@ one), and a 200 counting more than the amend asked (what it filled and what rest
 can't hold more).
 
 Cut to the money path by Kenning's decision 22: 13 entries, one per rule that guards money (Kenning's decision 39 added the two index entries and trimmed three that the same tests catch through another entry on the same
-rule: the trigger's method as a GET (the tails' swap is caught by the same route test), the smallest limit (Kalshi refuses a limit of 0 itself) and a create's other answers (the unreadable ID's entry covers the create's unknown)). The amend's six entries (decision 26 point 2) make 19.
+rule: the trigger's method as a GET (the tails' swap is caught by the same route test), the smallest limit (Kalshi refuses a limit of 0 itself) and a create's other answers (the unreadable ID's entry covers the create's unknown)). The amend's six entries (fluffyfiesta's decision 26 point 2) make 19.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -80,7 +80,7 @@ GROUPS = {
     'create': 'a create is checked early, tried once after a lost attempt, and is created, refused, or unknown as documented',
     'change': 'a trigger, a reset and a delete are done, unknown, not-found or refused as documented, with a lost attempt making any 4xx unknown',
     'update': "the limit's update (step 13b): PUT .../{id}/limit?subaccount=<account>, the body {contracts_limit: whole contracts}, the trading key, priority cancel, whole contracts from 100 to MAX_GROUP_LIMIT",
-    'amend': "the amend (decision 26 point 2): count is the total, filled plus what should rest; no answer, a 408, a 5xx, an unknown-outcome code or a refusal status whose body failed mid-read is unknown, never refused; so is a 200 naming another order or counting more than the amend asked",
+    'amend': "the amend (fluffyfiesta's decision 26 point 2): count is the total, filled plus what should rest; no answer, a 408, a 5xx, an unknown-outcome code or a refusal status whose body failed mid-read is unknown, never refused; so is a 200 naming another order or counting more than the amend asked",
 }
 
 # the longer passages some entries share
@@ -114,7 +114,7 @@ M = [
  # ---- a trigger, a reset and a delete
  ('change: a 404 after a lost attempt is not-found', H, CHANGE_4XX, CHANGE_4XX.replace("if (lost) {", "if (lost && answer.status !== 404) {"), [T]),
  ('change: any other answer is done', H, CHANGE_FINAL, CHANGE_FINAL.replace("return { kind: 'unknown' };", "return { kind: 'done' };"), [T]),
- # ---- the amend (decision 26 point 2)
+ # ---- the amend (fluffyfiesta's decision 26 point 2)
  ('amend: count is what should rest, not the total', H, "const total = r.filledCount + r.remainingCount;", "const total = r.remainingCount;", [TA]),
  ('amend: no answer is not-sent', H,
   "      log('amend', `${wire.kind === 'redirect' ? 'a redirect was refused' : 'no answer'}; outcome unknown`);" + NL + "      return { kind: 'unknown' };",

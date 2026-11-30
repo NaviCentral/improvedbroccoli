@@ -58,7 +58,7 @@ export function KillSwitch({ api: candidate }: { api: unknown }) {
   const rearmShown = note && note.key === key ? rearmNote(note.outcome, state) : '';
 
   const onPress = () => {
-    // One-click goes off at the press, before anything else and before main confirms the latch (decision 29 point 2).
+    // One-click goes off at the press, before anything else and before main confirms the latch (fluffyfiesta's decision 29 point 2).
     disarmOneClick();
     setPressNote('');
     setNote(null);

@@ -1,5 +1,5 @@
 /**
- * The take's slippage limit (GUARDED: the order ticket and its summary; decisions 15 cut 3, 26 point 3 and 28; docs/order-entry.md). Pure.
+ * The take's slippage limit (GUARDED: the order ticket and its summary; fluffyfiesta's decisions 15 cut 3, 26 point 3 and 28; docs/order-entry.md). Pure.
  *
  * A take is sent as a limit `SLIPPAGE_TICKS` steps of the market's own price grid through the better for the owner of the price the window showed
  * and the core's best opposite price now (the gateway's own rule: `slippageBase`, then `slippageLimit`, price-band.ts), so it is never more than

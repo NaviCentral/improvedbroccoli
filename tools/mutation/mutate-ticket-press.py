@@ -1,4 +1,4 @@
-"""Mutation checks for the ticket's one press of Take and Close (decision 15, cut 1): each entry changes one thing, and the named tests must then fail.
+"""Mutation checks for the ticket's one press of Take and Close (fluffyfiesta's decision 15, cut 1): each entry changes one thing, and the named tests must then fail.
 
 Covers the `TicketController` in packages/ui/src/ticket/TicketPanel.tsx (test: TicketPanel.test.tsx). The rules are docs/order-entry.md, "As built (the take order)" and
 "As built (step 9e-iii): the one-action Close". What the entries aim at: with no second press, the first press sends, so the controller's own guard is what stops a second send from the window:

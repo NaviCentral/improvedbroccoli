@@ -2,7 +2,7 @@
  * The error-rate alarm (GUARDED: one of the order gateway's stops; step 9c-iii, KaDesk's decision 21 point 4, KaDesk's decision 43 point 2; docs/order-entry.md,
  * "Kalshi's errors and the clock").
  *
- * It counts the order requests that reached Kalshi and failed: a create, an amend (a move, decision 29 point 1) or a cancel Kalshi answered with an
+ * It counts the order requests that reached Kalshi and failed: a create, an amend (a move, fluffyfiesta's decision 29 point 1) or a cancel Kalshi answered with an
  * error (a post-only cross included), or whose outcome is unknown. A call refused before anything was sent (status 0: no key, withdrawn, production off) is no request and doesn't
  * count, and neither does a cancel answered "not found" (the order had ended, which is what a cancel wants). While `ALARM_FAILURES` fall within
  * the last `ALARM_WINDOW_MS`, the alarm is on: the gateway refuses new orders (`error-alarm`), without latching, and cancels still go. It goes off
@@ -25,7 +25,7 @@ export function createFailed(outcome: CreateOutcome): boolean {
   return outcome.kind === 'refused' && outcome.status !== 0;
 }
 
-/** Whether an amend's outcome is a failed request (decision 29 point 1): Kalshi answered with an error, or the outcome is unknown. A withdrawn amend (status 0) is none. */
+/** Whether an amend's outcome is a failed request (fluffyfiesta's decision 29 point 1): Kalshi answered with an error, or the outcome is unknown. A withdrawn amend (status 0) is none. */
 export function amendFailed(outcome: AmendOutcome): boolean {
   if (outcome.kind === 'unknown') return true;
   return outcome.kind === 'refused' && outcome.status !== 0;

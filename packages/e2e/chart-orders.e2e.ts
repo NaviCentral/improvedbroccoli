@@ -1,4 +1,4 @@
-// Orders from the chart (plan step 6, decision 29 point 2; packages/ui/src/ticket/chart-intent.ts, packages/ui/src/chart/CandleChart.tsx), in an
+// Orders from the chart (plan step 6, fluffyfiesta's decision 29 point 2; packages/ui/src/ticket/chart-intent.ts, packages/ui/src/chart/CandleChart.tsx), in an
 // event tab against the fake core (KaDesk's decision 62). Unarmed, a click on the plot only fills the ticket; armed (the chart's One-click
 // chip), a click below the bid buys YES there and one above the ask buys NO, previewed and then placed at once; inside the spread it is
 // refused with a note; a double click places once; a drag of an own order's line moves it (one ticket-amend, at the YES price a click at that

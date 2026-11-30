@@ -4,15 +4,15 @@
  * the one dependency it names. The chart only reports what was done (a click at a view price, a line dragged, a line's cross, the
  * position's Close, a press where handles overlap); this module decides, and the component draws what it returns. Nothing here logs.
  *
- * The owner's rules are decision 29 point 2, with decision 26 point 5 and decision 30:
+ * The owner's rules are fluffyfiesta's decision 29 point 2, with fluffyfiesta's decision 26 point 5 and fluffyfiesta's decision 30:
  *
- * - **A click only buys** (decision 26 point 5). Its view price is first read in YES terms (the NO view mirrors it: 100% less the price),
+ * - **A click only buys** (fluffyfiesta's decision 26 point 5). Its view price is first read in YES terms (the NO view mirrors it: 100% less the price),
  *   then at or below the best YES bid it is buy YES there, and at or above the best YES ask it is buy NO at 100% less it (an offer on
  *   YES). Strictly inside the spread it is refused. The price is rounded to the grid AWAY from the market (a bid's YES price down, an
  *   offer's up), so the order is never more aggressive than the point clicked and never crosses the book it was read against; the gateway
  *   still checks the market's own grid. Unarmed, it fills the ticket and sends nothing; armed (One-click), it places with the ticket's
  *   count and post-only toggle.
- * - **A drag moves one of improvedbroccoli's own orders** (armed only), to its new YES price (decision 30: a move carries no side) and the
+ * - **A drag moves one of improvedbroccoli's own orders** (armed only), to its new YES price (fluffyfiesta's decision 30: a move carries no side) and the
  *   count that rests now; it is refused when the line merges several orders, when the order was placed elsewhere, when the account view is
  *   stale, and when the move would trade at once (a bid to the best ask or above, an ask to the best bid or below).
  * - **A line's cross cancels every order on it,** armed or not; **the position's Close** works only while armed.
@@ -32,7 +32,7 @@ export interface PriceBand {
   step: number;
 }
 
-/** Whole cents from 1¢ to 99¢: the grid step 6 rounds a chart price to (decision 29 point 2). */
+/** Whole cents from 1¢ to 99¢: the grid step 6 rounds a chart price to (fluffyfiesta's decision 29 point 2). */
 export const CENT_GRID: readonly PriceBand[] = [{ start: 100, end: 9900, step: 100 }];
 
 /** What the chart reports. Prices are view percent (0 to 100 on the chart's scale, in the view's own terms). */
@@ -64,7 +64,7 @@ export interface ChartContext {
   /** The ticket's post-only toggle, at the action. */
   postOnly: boolean;
   lines: readonly OwnerLine[];
-  /** improvedbroccoli's open orders (always in YES terms: decision 30), null when they can't be read. */
+  /** improvedbroccoli's open orders (always in YES terms: fluffyfiesta's decision 30), null when they can't be read. */
   orders: readonly AccountOrder[] | null;
   /** The account view is out of date. */
   ownerStale: boolean;
@@ -94,7 +94,7 @@ export type ChartIntent =
   | { kind: 'fill'; fill: TicketFill }
   /** An armed click; `intent.action` is always 'buy'. */
   | { kind: 'place'; intent: TicketIntent; postOnly: boolean }
-  /** A drag: the order's new YES price (decision 30) and the count that rests now (the order's `AccountOrder` count). */
+  /** A drag: the order's new YES price (fluffyfiesta's decision 30) and the count that rests now (the order's `AccountOrder` count). */
   | { kind: 'amend'; ticker: string; orderKey: string; price: number; count: number }
   | { kind: 'cancel'; ticker: string; orderKeys: string[] }
   | { kind: 'close'; ticker: string }
@@ -126,7 +126,7 @@ const IGNORED: ChartIntent = { kind: 'ignored' };
 const refuse = (reason: ChartRefusal): ChartIntent => ({ kind: 'refused', reason, text: REFUSAL_TEXT[reason] });
 
 const UNITS = TICKET_MAX_PRICE + 1;
-/** The lowest and highest price a chart order rests at: 1¢ and 99¢ (decision 29 point 2's whole cents). */
+/** The lowest and highest price a chart order rests at: 1¢ and 99¢ (fluffyfiesta's decision 29 point 2's whole cents). */
 const MIN_PRICE = 100;
 const MAX_PRICE = 9900;
 /**
@@ -230,7 +230,7 @@ function ownKeys(lines: readonly OwnerLine[], key: string): string[] | ChartInte
   return [...(keys as string[])];
 }
 
-/** An open order whose YES price, book side and resting count can be read (decision 30: always in YES terms). */
+/** An open order whose YES price, book side and resting count can be read (fluffyfiesta's decision 30: always in YES terms). */
 const readableOrder = (o: AccountOrder): boolean =>
   o.side === 'yes' && (o.action === 'buy' || o.action === 'sell') && isPrice(o.price) && Number.isSafeInteger(o.count) && o.count > 0;
 
@@ -260,7 +260,7 @@ function drag(a: { lineKey: string; to: number }, ctx: ChartContext): ChartInten
   if (snapped === null) return refuse('off-grid');
   if (snapped < MIN_PRICE || snapped > MAX_PRICE) return refuse('at-edge');
 
-  // A move never trades at once (decision 29 point 1): a bid stays below the best ask, an ask above the best bid.
+  // A move never trades at once (fluffyfiesta's decision 29 point 1): a bid stays below the best ask, an ask above the best bid.
   const book = soundBook(ctx);
   if (book === null) return refuse('no-book');
   if (toward === 'down' ? snapped >= book.ask : snapped <= book.bid) return refuse('crosses');
@@ -315,7 +315,7 @@ export interface ChartOrderDeps {
 
 /** Hands `i` to its one dependency: a refusal only to `note`, a cancel to `cancel` once per key, an ignored action to none. */
 /**
- * A price cell clicked in the ladder or the grid (decision 29 point 2: while armed they place on a click too, by the same rule as the chart): `fill` is
+ * A price cell clicked in the ladder or the grid (fluffyfiesta's decision 29 point 2: while armed they place on a click too, by the same rule as the chart): `fill` is
  * what `ticketFillFor` gave for the cell, a buy that rests at that side's best bid (so it never crosses the book it was read against). The second click
  * of a double click is `ignored`; unarmed, it fills the ticket; armed, it places that buy at the ticket's count for that market, with its post-only toggle,
  * or is refused `bad-count` when that count doesn't parse (or the market's ticket hasn't reported one: a ticket never carries a size to another market).

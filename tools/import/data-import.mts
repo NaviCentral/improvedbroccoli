@@ -26,7 +26,7 @@
  * journal) beside a source database is refused. Everything built is flushed to disk before the publishing rename. Staging folders left in the
  * OS temp folder by earlier runs are listed at the start of every run (never deleted: each holds a copy of the ledger).
  *
- * The one change it makes to the data (decision 22): the older app's ledger stores who placed each order in `order_events.source` (an
+ * The one change it makes to the data (fluffyfiesta's decision 22): the older app's ledger stores who placed each order in `order_events.source` (an
  * order's commit carries it; its later steps carry none), as the older app's own name for its orders and the name of the app before it for
  * the orders it imported from that one, where improvedbroccoli writes and knows only `'improvedbroccoli'` and `'kalshi'`. A value outside those
  * four, a commit with none, and a commit that is or will become improvedbroccoli's without the lower-case UUID key improvedbroccoli's orders
@@ -63,7 +63,7 @@ const SOURCE_CHANGED = 'the source changed during the import: is the older app s
 /** The source improvedbroccoli writes for its own orders (`OrderSource` in `packages/core/src/ledger/types.ts`). */
 const OWN_SOURCE = 'improvedbroccoli';
 /**
- * Decision 22: the source values the older app's ledger stores, its own orders' and those it imported from the app before it, which the
+ * fluffyfiesta's decision 22: the source values the older app's ledger stores, its own orders' and those it imported from the app before it, which the
  * import rewrites to {@link OWN_SOURCE}. Built from parts, as `tools/checks/standalone.mts` builds its names, so this file names neither app.
  */
 const OLDER_SOURCES: readonly string[] = [['k', 'e', 'n', 'n', 'i', 'n', 'g'].join(''), ['k', 'a', 'd', 'e', 's', 'k'].join('')];
@@ -90,7 +90,7 @@ export interface ImportOptions {
   afterStageFile?: (sourceFile: string) => void | Promise<void>;
   /** For tests: runs after everything is built in the `.importing` folder (its path is passed) and before the checks. */
   afterCopy?: (importingDir: string) => void | Promise<void>;
-  /** For tests: runs after the source rewrite in the built ledger (decision 22), before its checks. */
+  /** For tests: runs after the source rewrite in the built ledger (fluffyfiesta's decision 22), before its checks. */
   afterRewrite?: (importingDir: string) => void | Promise<void>;
   /** For tests: runs after the checks, before the last look at the source and the publishing. */
   afterChecks?: (importingDir: string) => void | Promise<void>;
@@ -126,7 +126,7 @@ export interface ImportReport {
   /** Anything this run made and could not remove (the owner deletes it). */
   leftBehind: string[];
   /**
-   * Decision 22: the ledger's `order_events` rows per source value (`none`: the rows that carry none, an order's later steps) before and
+   * fluffyfiesta's decision 22: the ledger's `order_events` rows per source value (`none`: the rows that carry none, an order's later steps) before and
    * after the rewrite, and the rows rewritten; in a dry run, what the rewrite would make. Absent when the ledger has no `order_events`
    * table, or the run stopped before the rewrite.
    */
@@ -390,7 +390,7 @@ function metaDigest(meta: Map<string, string>): string {
 
 /**
  * The SHA-256 (first 16 hex digits) of every row of a table, all columns, in primary-key order (rowid order without one); never a row's
- * contents. With `mapSource`, the `source` column is hashed as the rewrite of decision 22 leaves it ({@link ownSource}).
+ * contents. With `mapSource`, the `source` column is hashed as the rewrite of fluffyfiesta's decision 22 leaves it ({@link ownSource}).
  */
 function rowDigest(db: DatabaseSync, table: string, mapSource = false): string {
   const info = db.prepare(`PRAGMA table_info(${quote(table)})`).all() as Array<{ name: string; pk: number | bigint }>;
@@ -423,7 +423,7 @@ function schemaDigest(db: DatabaseSync): string {
   return `${rows.length} entries, sha256 ${hash.digest('hex').slice(0, 16)}`;
 }
 
-// ---- the source rewrite (decision 22) -------------------------------------------------------------------------------
+// ---- the source rewrite (fluffyfiesta's decision 22) -------------------------------------------------------------------------------
 
 /** A source value as the rewrite leaves it: either older value becomes improvedbroccoli's, anything else stays. */
 function ownSource<T>(v: T): T | string {
@@ -536,7 +536,7 @@ function integrityOk(db: DatabaseSync): boolean {
  * Compares a database with its copy, table by table (counts, then the totals of the file's kind, then for the ledger a digest of every
  * row). `source` is the staging copy, which is the truth; `copy` is the destination, opened read-only. A check whose table or column the
  * schema version lacks is `skipped`, saying so; a query that throws on the source for a table or column that is there is `DIFFERS` (it must
- * never publish unchecked). With `sourcesRewritten` (decision 22), the ledger's copy is compared with the source as the rewrite must leave
+ * never publish unchecked). With `sourcesRewritten` (fluffyfiesta's decision 22), the ledger's copy is compared with the source as the rewrite must leave
  * it: the rows per source value with the older values counted as improvedbroccoli's, and `order_events.source` mapped in its row digest.
  */
 export function compareDatabases(file: string, kind: DbKind, source: DatabaseSync, copy: DatabaseSync, sourcesRewritten = false): CheckEntry[] {
@@ -742,7 +742,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
 
     // ---- the databases: staged outside both folders, compared with their sources, opened there, checked
     const dbs: Staged[] = [];
-    let sourcesBefore: SourceCounts | undefined; // the ledger's orders per source (decision 22); undefined without an order_events table
+    let sourcesBefore: SourceCounts | undefined; // the ledger's orders per source (fluffyfiesta's decision 22); undefined without an order_events table
     for (const name of DATABASES) {
       const src = path.join(srcProd, name);
       if (!isFile(src)) continue;
@@ -779,7 +779,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
         const version = Number(meta.get('schema_version'));
         if (!Number.isSafeInteger(version) || version < 1) throw new Refusal('the source ledger has no readable schema version');
         if (version > LEDGER_SCHEMA_VERSION) throw new Refusal(`the source ledger is version ${version}, newer than improvedbroccoli's ${LEDGER_SCHEMA_VERSION}`);
-        // Decision 22: every order's source must be one the rewrite knows, before anything is copied.
+        // fluffyfiesta's decision 22: every order's source must be one the rewrite knows, before anything is copied.
         if (tablesOf(db).includes('order_events')) {
           if (!columnsOf(db, 'order_events').has('source')) throw new Refusal("the source ledger's order_events table has no source column");
           const counts = sourceCounts(db);
@@ -885,7 +885,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     };
     tally(copyChecks);
 
-    // ---- the source rewrite (decision 22): in the built ledger only, now that it is checked equal to its staged source, then checked again
+    // ---- the source rewrite (fluffyfiesta's decision 22): in the built ledger only, now that it is checked equal to its staged source, then checked again
     const ledgerCopy = copied.find((c) => c.d.kind === 'ledger');
     if (ledgerCopy !== undefined && sourcesBefore === undefined) out(`sources      ${ledgerCopy.d.name} has no order_events table (an older schema version): nothing to rewrite`);
     if (ledgerCopy !== undefined && sourcesBefore !== undefined) {

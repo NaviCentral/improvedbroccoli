@@ -1,5 +1,5 @@
 /**
- * No native confirmation at the gateway (decision 15, cut 2; decision 28). A leftover `noConfirmation` on an intent is not read; an order that
+ * No native confirmation at the gateway (fluffyfiesta's decision 15, cut 2; fluffyfiesta's decision 28). A leftover `noConfirmation` on an intent is not read; an order that
  * once would have been asked about is placed in one pass; a take past its slippage limit is refused outright; a resend on a book that now
  * refuses it is refused with that word and tried again; and a gateway built with no `confirm` option works.
  */
@@ -156,7 +156,7 @@ function expectOnePass(h: Harness, line: string): void {
   expect(h.s.logs).toEqual([line]);
 }
 
-describe('a leftover noConfirmation is not read (decision 15, cut 2)', () => {
+describe('a leftover noConfirmation is not read (fluffyfiesta\'s decision 15, cut 2)', () => {
   const kinds = [
     ['a resting order', restingIntent(), {}],
     ['a take', takeIntent(), {}],

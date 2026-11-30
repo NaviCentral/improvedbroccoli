@@ -110,7 +110,7 @@ describe('the ticket requests', () => {
     expect(seen).toEqual([INTENT]);
   });
 
-  it("passes the place's post-only toggle on as the page sent it, and an absent one as undefined (decision 15, cut 4)", async () => {
+  it("passes the place's post-only toggle on as the page sent it, and an absent one as undefined (fluffyfiesta's decision 15, cut 4)", async () => {
     const f = fakeTicket();
     const seen: (boolean | undefined)[] = [];
     f.place = async (_i, postOnly) => {
@@ -189,7 +189,7 @@ describe('the ticket requests', () => {
     expect(sent).toContainEqual({ type: 'ticket-take-result', id: 3, result: { kind: 'unknown' } });
   });
 
-  it("routes a move's three fields to the service and answers it with the service's result (decisions 29 point 1 and 30)", async () => {
+  it("routes a move's three fields to the service and answers it with the service's result (fluffyfiesta's decisions 29 point 1 and 30)", async () => {
     const f = fakeTicket();
     const c = channelWith(f.service);
     c.handle({ type: 'ticket-amend', id: 1, orderKey: KEY, price: 3_500, count: 200 });

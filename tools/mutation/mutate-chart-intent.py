@@ -1,11 +1,11 @@
-"""Mutation checks for orders from the chart (plan step 6; decision 29 point 2, decisions 26 point 5 and 30): each entry changes one thing, and the named tests must then fail.
+"""Mutation checks for orders from the chart (plan step 6; fluffyfiesta's decision 29 point 2, fluffyfiesta's decisions 26 point 5 and 30): each entry changes one thing, and the named tests must then fail.
 
 Covers the pure module that turns a chart action into an order intent (packages/ui/src/ticket/chart-intent.ts; test: chart-intent.test.ts), the One-click
 arm (packages/ui/src/ticket/one-click.ts; test: one-click.test.ts) and the ticket controller's armed click (`oneClickPlace` in
-packages/ui/src/ticket/TicketPanel.tsx; test: TicketPanel.test.tsx). The rules are decision 29 point 2's. What the entries aim at, one money rule each:
+packages/ui/src/ticket/TicketPanel.tsx; test: TicketPanel.test.tsx). The rules are fluffyfiesta's decision 29 point 2's. What the entries aim at, one money rule each:
 - a click: below the market it buys YES at the YES price, above it buys NO at $1 less (never a sell, never an order that crosses the book it was read
   against), its price rounded away from the market, a click inside the spread refused, and only an armed click places (unarmed, it fills the ticket);
-- the NO view mirrored into YES terms, so a NO price is never read as YES (decision 30's concern, for the click as for the move);
+- the NO view mirrored into YES terms, so a NO price is never read as YES (fluffyfiesta's decision 30's concern, for the click as for the move);
 - a drag: armed only, refused when it would trade at once (to the opposite best price or through it), when its line merges several orders, and when
   the account view is stale;
 - the arm: it never arms under a stop, and a stop disarms it;
@@ -15,7 +15,7 @@ Not entries, on purpose (another guard covers the same case, or no test could se
 - the refusals' order among themselves and their texts (display: each refusal sends nothing whichever comes first);
 - `snapPrice`'s band arithmetic beyond the direction (whole cents only in step 6, `CENT_GRID`; the gateway's off-grid check stands behind it);
 - the drag's `pastEdge` and grid refusals (the gateway refuses a price off its grid; a 1c or 99c move is a legal resting price);
-- the cancel's and the Close's armed rules: a cancel only ever reduces what rests (decision 29 point 2), and the chart's Close goes through the
+- the cancel's and the Close's armed rules: a cancel only ever reduces what rests (fluffyfiesta's decision 29 point 2), and the chart's Close goes through the
   controller's `closeFromChart` and the one-action Close, whose guards have their own entries (mutate-ticket-press.py, mutate-one-action-close.py);
 - `oneClickPlace`'s second `sendAllowed` after the preview (the in-flight guard and the gateway's identical-order rule both stand behind it).
 

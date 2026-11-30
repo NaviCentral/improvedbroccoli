@@ -1,5 +1,5 @@
 /**
- * A move's fresh read and what it is judged on (decision 29 point 1; gateway.ts, "A move"): the order read again from Kalshi by its order ID at
+ * A move's fresh read and what it is judged on (fluffyfiesta's decision 29 point 1; gateway.ts, "A move"): the order read again from Kalshi by its order ID at
  * check 9, anything but an order still resting as the store has it refusing the move (`order-changed`, or `orders-unreadable` for a read that
  * fails, throws or misses its deadline); the sizes judged against that read (no growing, no empty move, the per-order cap on what has filled
  * plus what will rest); the exposure checks with the order left out of Kalshi's lists and judged once at what rests now; and a Close's put-back

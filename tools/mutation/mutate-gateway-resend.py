@@ -27,8 +27,8 @@ What the entries aim at:
 - step 9e-i, in its own section at the end of the list (test: gateway-close.test.ts; docs/order-entry.md, "As built (step 9e-i)"): a stored immediate close
   (`immediateClose`) resent as a close, and a stored resting order resent as a resting one. The close's own checks on that
   resend (the slippage limit at check 11, `judgeClose`, the trip) are the same code a new close faces: mutate-gateway-checks.py and its siblings.
-  Nothing asks on a resend or on any order (decision 15, cut 2: no native confirmation).
-- decision 15 cut 4 (post-only as a toggle; test: gateway-post-only.test.ts): a stored resting order is resent post-only unless this run's memory
+  Nothing asks on a resend or on any order (fluffyfiesta's decision 15, cut 2: no native confirmation).
+- fluffyfiesta's decision 15 cut 4 (post-only as a toggle; test: gateway-post-only.test.ts): a stored resting order is resent post-only unless this run's memory
   (`notPostOnlyKeys`) holds it as sent without.
 
 Not entries, on purpose (no test could see a difference, or each of two guards covers the other):
@@ -52,7 +52,7 @@ An entry with a `# survivor?` comment above it is one the existing tests are not
 
 Cut to the money path by Kenning's decision 22: 6 entries, one per rule that guards money. The take order (Kenning's decision 46) adds one, at the end: a take of unknown
 outcome is never resent, the lookup ends it as not placed (the stored order has `immediateClose: false`, so a resend would rebuild it as a resting post-only bid):
-7 entries. Decision 15 cut 4 (post-only as a toggle) added one: every resend sent without post-only (a post-only order resent so, crossing the book,
+7 entries. fluffyfiesta's decision 15 cut 4 (post-only as a toggle) added one: every resend sent without post-only (a post-only order resent so, crossing the book,
 would fill at once by mistake): 8 entries. The set's filling at the commit (`notPostOnlyKeys.add`) has none: taken away, an order sent without post-only
 is resent post-only, the side that fails closed.
 """
@@ -64,7 +64,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 G = 'packages/core/src/gateway/gateway.ts'
 T = 'packages/core/src/gateway/gateway-resend.test.ts'
 TT = 'packages/core/src/gateway/gateway-take.test.ts'  # Kenning's decision 46: the take order
-TPO = 'packages/core/src/gateway/gateway-post-only.test.ts'  # decision 15 cut 4: post-only as a toggle
+TPO = 'packages/core/src/gateway/gateway-post-only.test.ts'  # fluffyfiesta's decision 15 cut 4: post-only as a toggle
 
 
 def L(*lines):
@@ -78,7 +78,7 @@ UNKNOWN_SET = "      unknownAt.set(orderKey, now());"
 EXISTS_IF = "      if (existsProved.has(key)) {"
 ABSENT_IF_HEAD = "      if (sendBegan.has(key) && "
 
-# step 9e-i: the call's first argument, the stored order's facts with the close from the stored order, `closingOnly` and (decision 15 cut 4) `postOnly`
+# step 9e-i: the call's first argument, the stored order's facts with the close from the stored order, `closingOnly` and (fluffyfiesta's decision 15 cut 4) `postOnly`
 # from this run's memory, one a line, then `order`
 RESEND_FACTS = L(
     "            {",
@@ -111,7 +111,7 @@ M = [
  ('resend: a step the tracker holds is not looked at before the send', G, HELD_IF, "    if (false) {", [T]),
  # ---- Kenning's decision 46: a take is never resent (a stored take would be rebuilt as a resting post-only order; test: gateway-take.test.ts)
  ('absent: a take is resent', G, "      if (takeKeys.has(key)) {", "      if (false) {", [TT]),
- # ---- decision 15 cut 4: a resend is post-only unless this run sent the order without (a post-only order resent without it, crossing, would fill at once)
+ # ---- fluffyfiesta's decision 15 cut 4: a resend is post-only unless this run sent the order without (a post-only order resent without it, crossing, would fill at once)
  ('resend: every resend goes without post-only', G, RESEND_FACTS,
   RESEND_FACTS.replace("postOnly: !notPostOnlyKeys.has(key),", "postOnly: false,"), [TPO]),
 ]

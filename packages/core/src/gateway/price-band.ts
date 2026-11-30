@@ -1,12 +1,12 @@
 /**
- * The slippage limit (GUARDED: check 11 of the order gateway, and the one-action Close's price; decision 15 cut 3, decision 26 point 3, decision 28
+ * The slippage limit (GUARDED: check 11 of the order gateway, and the one-action Close's price; fluffyfiesta's decision 15 cut 3, fluffyfiesta's decision 26 point 3, fluffyfiesta's decision 28
  * points 1 and 3). Pure.
  *
  * A take or a Close is sent as a limit `SLIPPAGE_TICKS` (3) steps of the market's own price grid through the best opposite price: an order on the bid
  * side of the YES book (a YES buy or a NO sell) counts up from the best ask, one on the ask side (a YES sell or a NO buy) down from the best bid. A step
- * is the grid's, not a cent (decision 28 point 1): 1 cent on most markets, 0.1 cent on a tapered market's deci-cent ranges, finer on finer grids. Near
+ * is the grid's, not a cent (fluffyfiesta's decision 28 point 1): 1 cent on most markets, 0.1 cent on a tapered market's deci-cent ranges, finer on finer grids. Near
  * 1 or 9999 the limit stops at the grid's end, so it may be fewer ticks, never more. A resting order has no band, whether or not the caps are lifted
- * (decision 28 point 3), but check 11 still refuses it on a book that can't be read (`bookReadable`).
+ * (fluffyfiesta's decision 28 point 3), but check 11 still refuses it on a book that can't be read (`bookReadable`).
  *
  * - `slippageLimit` is the limit from a best opposite price; `slippageBase` is the price a take's limit counts from (the better for the owner of the
  *   price the window showed and the best opposite price now); `judgeSlippage` is check 11 for a take or a Close, on the book the gateway reads there;
@@ -27,7 +27,7 @@ const MAX_PRICE = 9_999;
 
 const isPrice = (p: unknown): p is number => typeof p === 'number' && Number.isSafeInteger(p) && p >= MIN_PRICE && p <= MAX_PRICE;
 
-/** The slippage limit (decision 26 point 3, decision 28 point 1): a take or a Close goes as a limit this many steps of the market's own price grid through the best opposite price. */
+/** The slippage limit (fluffyfiesta's decision 26 point 3, fluffyfiesta's decision 28 point 1): a take or a Close goes as a limit this many steps of the market's own price grid through the best opposite price. */
 export const SLIPPAGE_TICKS = 3;
 
 /**
@@ -52,7 +52,7 @@ function ticksLimit(side: 'bid' | 'ask', best: number, ranges: readonly PriceRan
  * Whether the book's best prices can be judged (check 11's book rule, for every order): each side a price or null (empty), and the bid below the ask
  * when both are there. False for a side that is neither (a $0 bid, a $1 ask, a fraction, a non-number) and for a crossed or locked book (the bid at or
  * above the ask); an empty side, or both, is readable. The gateway refuses any order on a book that isn't readable `book-not-live`, a resting order
- * included: decision 28 point 3 cuts the band, not this guard.
+ * included: fluffyfiesta's decision 28 point 3 cuts the band, not this guard.
  */
 export function bookReadable(i: { bestBid: unknown; bestAsk: unknown }): boolean {
   const { bestBid: bid, bestAsk: ask } = i;
@@ -66,7 +66,7 @@ export type SlippageVerdict = 'ok' | 'slippage' | 'nothing-to-fill' | 'off-grid'
 /**
  * The slippage limit's YES price for an order on `bookSide` of the YES book (a bid fills against the asks, an ask against the bids): `SLIPPAGE_TICKS`
  * valid grid prices through `best` (up for a bid, down for an ask), counting the prices `priceValidity` calls valid, not cents, so each price range's
- * own step counts. With fewer than that many before 1 or 9999, the last valid one; with none, `best` itself (decision 28: near the grid's end the limit
+ * own step counts. With fewer than that many before 1 or 9999, the last valid one; with none, `best` itself (fluffyfiesta's decision 28: near the grid's end the limit
  * is fewer ticks, never more). Undefined when the side is neither, `best` isn't a price on the grid, or the grid isn't a list.
  */
 export function slippageLimit(i: { bookSide: 'bid' | 'ask'; best: unknown; priceRanges: unknown }): number | undefined {

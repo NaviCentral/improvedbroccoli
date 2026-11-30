@@ -1,5 +1,5 @@
 /**
- * The ticket's own orders at the price and count they rest at (plan step 6, decisions 29 point 1 and 30).
+ * The ticket's own orders at the price and count they rest at (plan step 6, fluffyfiesta's decisions 29 point 1 and 30).
  *
  * The ticket's state lists each of improvedbroccoli's orders at the price and count it was committed at; after a move, Kalshi lists it at its new
  * price, which the account view carries (`AccountOrder`). The window shows an order where it rests, so a moved order is drawn and listed at its

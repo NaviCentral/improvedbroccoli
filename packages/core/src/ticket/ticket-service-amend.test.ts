@@ -1,5 +1,5 @@
 /**
- * The ticket service's move (decisions 26 point 2 and 29 point 1; plan step 5): the gateway is handed exactly the three fields, each of its four
+ * The ticket service's move (fluffyfiesta's decisions 26 point 2 and 29 point 1; plan step 5): the gateway is handed exactly the three fields, each of its four
  * answers is mapped field by field (a count that is absent or unreadable is null, never 0), and a throw, a rejection or an answer it doesn't know
  * is `unknown`, never `amended`. A gateway without a move refuses it `amend-off`, and a stopped service refuses it `stopped`. Every dependency is a fake.
  */
@@ -32,7 +32,7 @@ function serviceWith(amend: TicketServiceOptions['gateway']['amend'], logs: stri
 const moveWith = (r: unknown) => serviceWith(() => (r instanceof Error ? Promise.reject(r) : Promise.resolve(r as AmendResult))).amend(KEY, 3_500, 200);
 
 describe('the move', () => {
-  it('hands the gateway exactly the three fields it was given, once (the YES price, decision 30)', async () => {
+  it('hands the gateway exactly the three fields it was given, once (the YES price, fluffyfiesta\'s decision 30)', async () => {
     const amend = vi.fn((_i: unknown): Promise<AmendResult> => Promise.resolve({ kind: 'amended', orderKey: KEY }));
     await serviceWith(amend).amend(KEY, 3_500, 200);
     expect(amend).toHaveBeenCalledTimes(1);

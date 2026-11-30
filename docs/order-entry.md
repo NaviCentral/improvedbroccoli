@@ -1,12 +1,12 @@
 # Placing an order
 
-*What the order gateway checks before an order goes to Kalshi, and what the ticket shows: the checks, the caps, the order ID and retry rule, Kalshi's errors and the clock, `post_only` and orders that fill at once (post-only is the ticket's toggle, off by default: decision 15 cut 4), the slippage limit (native confirmations and price bands are gone: decision 15 cuts 2 and 3), the identical-order rule and the live-feed guard. Sources: KaDesk's plan ("The money path", "The safety layer by phase"), KaDesk's decisions 3, 5, 8, 9, 12 and 15 in KaDesk's decision log, and KVoo's D22, KaDesk's D48 (points 7 and 9), KaDesk's D49, KaDesk's D51 (points 3 and 4), D122 (points 1 and 3) and architecture notes on the order gateway, native orders and rate limiting, restated here so this file stands alone. Written 2026-11-16 for phase 1 (KaDesk's decision 9); revised 2026-11-16 after review (KaDesk's decision 15); the order API and the order calls (money path step 4) added 2026-11-17 (KaDesk's decision 21 points 1, 3 and 8).*
+*What the order gateway checks before an order goes to Kalshi, and what the ticket shows: the checks, the caps, the order ID and retry rule, Kalshi's errors and the clock, `post_only` and orders that fill at once (post-only is the ticket's toggle, off by default: fluffyfiesta's decision 15 cut 4), the slippage limit (native confirmations and price bands are gone: fluffyfiesta's decision 15 cuts 2 and 3), the identical-order rule and the live-feed guard. Sources: KaDesk's plan ("The money path", "The safety layer by phase"), KaDesk's decisions 3, 5, 8, 9, 12 and 15 in KaDesk's decision log, and KVoo's D22, KaDesk's D48 (points 7 and 9), KaDesk's D49, KaDesk's D51 (points 3 and 4), D122 (points 1 and 3) and architecture notes on the order gateway, native orders and rate limiting, restated here so this file stands alone. Written 2026-11-16 for phase 1 (KaDesk's decision 9); revised 2026-11-16 after review (KaDesk's decision 15); the order API and the order calls (money path step 4) added 2026-11-17 (KaDesk's decision 21 points 1, 3 and 8).*
 
 ## How to read this file
 
 - **Phases.** Each rule is marked phase 1 or phase 2 to match the safety table in KaDesk's plan. Phase 1 is the money path, and no order reaches Kalshi before the cut-over (Kenning's decision 8).
 - **Provenance.** The italic tag after a rule names where it comes from. Where a KaDesk decision replaces a KVoo rule, the rule states KaDesk's version and the tag names what it replaces. KaDesk's decisions win.
-- **Numbers.** KaDesk's decision 21 set the numbers that KaDesk's decisions 12 and 15 left open: the bands, the identical-order window, the clock limit, the confirmation's expiry, the `user_data_timestamp` margin, the stale book, the error alarm and the balance read's age (dropped with the ceiling by KaDesk's decision 60). The bands and the confirmation's expiry are gone (decision 15 cuts 3 and 2: "The slippage limit", "Native confirmations: gone"). Each rule below states its number. No order counts as large in phase 1 (KaDesk's decision 34 point 3).
+- **Numbers.** KaDesk's decision 21 set the numbers that KaDesk's decisions 12 and 15 left open: the bands, the identical-order window, the clock limit, the confirmation's expiry, the `user_data_timestamp` margin, the stale book, the error alarm and the balance read's age (dropped with the ceiling by KaDesk's decision 60). The bands and the confirmation's expiry are gone (fluffyfiesta's decision 15 cuts 3 and 2: "The slippage limit", "Native confirmations: gone"). Each rule below states its number. No order counts as large in phase 1 (KaDesk's decision 34 point 3).
 - **Kalshi facts** are as KaDesk's plan and KaDesk's decision log record them. This file's author didn't re-read Kalshi's docs, except for the order API below, which was verified from docs.kalshi.com on 2026-11-17.
 - **Other files.** Never-flip, closes and changing orders are in [positions.md](positions.md). The kill switch, the order group, the trading lock, the markers and production are in [stopping.md](stopping.md). The ledger is in [ledger.md](ledger.md).
 - **Guarded paths.** The gateway, the caps and the code that feeds them (cost, fee and money arithmetic) and the ticket and its summary are guarded paths: a change needs the owner's approval and a fresh-eyes review first. *(KaDesk's decision 7 point 2; KaDesk's decision 12 point 3)*
@@ -46,7 +46,7 @@ The gateway's checks reason in improvedbroccoli's own terms: yes or no, buy or s
 
 *Money path step 4, 2026-11-17.* Phase 1. *(KaDesk's decision 21 points 1, 3 and 8)* The code is the order client (`packages/core/src/kalshi/orders.ts`), the mapping (`orders-map.ts`) and the write queue (`priority-writer.ts`), all written new in KaDesk ([import.md](import.md)). Money-path code is guarded (KaDesk's decision 12 point 3), so the commit that adds it adds it to [guarded-paths.txt](../guarded-paths.txt). **At this step in KaDesk nothing sent through the order client yet:** KaDesk's demo check below, and from step 7b-ii the order reconciler's reads, were its only callers. The gateway (step 9) came after it.
 
-- **The calls.** The client makes create, cancel, batch cancel, get-orders and get-order calls, an amend (decision 26 point 2; the gateway's move from step 5: below, and "As built (step 5): moving a resting order"), and (from step 7b-ii) `GET /historical/orders` and `GET /historical/cutoff`. Writes are signed with the trading key and reads with the read key (the order-group reads of step 8a too: [stopping.md](stopping.md), "As built (step 8a): the calls"). Kalshi's docs give no token cost for these reads (unverified, 2026-11-18): the list and the two historical reads are taken at 10 tokens (Kalshi's default), the single-order read at 2. The key is taken at send time, so a key that changes while a call waits in the queue is the one used. A create's count is capped at 10,000 contracts as a sanity limit; the caps stay primary. *(KaDesk's decision 21 points 1 and 8)*
+- **The calls.** The client makes create, cancel, batch cancel, get-orders and get-order calls, an amend (fluffyfiesta's decision 26 point 2; the gateway's move from step 5: below, and "As built (step 5): moving a resting order"), and (from step 7b-ii) `GET /historical/orders` and `GET /historical/cutoff`. Writes are signed with the trading key and reads with the read key (the order-group reads of step 8a too: [stopping.md](stopping.md), "As built (step 8a): the calls"). Kalshi's docs give no token cost for these reads (unverified, 2026-11-18): the list and the two historical reads are taken at 10 tokens (Kalshi's default), the single-order read at 2. The key is taken at send time, so a key that changes while a call waits in the queue is the one used. A create's count is capped at 10,000 contracts as a sanity limit; the caps stay primary. *(KaDesk's decision 21 points 1 and 8)*
 - **Where it refuses by itself,** before anything is sent:
   - every call, in a simulated run;
   - every write, when there is no trading key;
@@ -59,7 +59,7 @@ The gateway's checks reason in improvedbroccoli's own terms: yes or no, buy or s
 - **Cancels are retried,** up to 3 attempts, on a 429, a 5xx or a timeout, and then they give up: the caller, the kill-switch sweep included, loops on an "unknown" and on a refused `exchange_is_paused` itself ([stopping.md](stopping.md)).
   - **A cancel's "not found" is its own outcome.** Kalshi says the order may have closed, or the cancel may have reached the wrong shard. The order counts as gone only after get-order says so.
   - **A batch cancel** drops repeated IDs, and checks Kalshi-issued IDs only for being sane strings, so one odd entry can't refuse a kill-switch sweep. Its entries each have their own result, and an entry with a timeout-type error is not taken as proof that its cancel didn't happen.
-- **The amend** (decision 26 point 2; Kalshi's Amend Order V2, read on docs.kalshi.com on 2026-11-27) is in the client (`OrderAmender`, apart from `OrderClient`), and only the gateway's move reaches it (step 5, "As built (step 5): moving a resting order"): core-control hands the client to the gateway as its `amender`. It sends `POST /portfolio/events/orders/{order_id}/amend?subaccount=<n>` with `ticker`, `side`, `price` and `count`, where `count` is the order's **total**, what has filled plus what should rest after the amend (the client adds the two it is given, so a fill count behind Kalshi's can only make less rest, never more), and the order's own and a new client order ID when given; no `expiration_time` and no `exchange_index`. It goes as a create does: the trading key while it may place orders, the orders' priority in the write queue, withdrawable right before the send, and never retried. Its rate-limit cost is taken as 10 tokens (`AMEND_COST`, Kalshi's default: its endpoint-cost list had no entry for the amend on 2026-11-27, [kalshi-facts.md](kalshi-facts.md)). A 200 is amended only when its `order_id` is the one asked for (Kalshi's known defect: an amend's answer can describe another order); a 200 naming another order, or one that can't be read, is **unknown**, as is every answer a create's would be unknown on: the order is looked up before anything else is sent for it, never resent blind. The answer's `fill_count` and `remaining_count` are optional, absent meaning unknown, never 0. A refusal is read with Kalshi's amend codes beside create's (`AmendErrorCode`). Tests: `orders-amend.test.ts`.
+- **The amend** (fluffyfiesta's decision 26 point 2; Kalshi's Amend Order V2, read on docs.kalshi.com on 2026-11-27) is in the client (`OrderAmender`, apart from `OrderClient`), and only the gateway's move reaches it (step 5, "As built (step 5): moving a resting order"): core-control hands the client to the gateway as its `amender`. It sends `POST /portfolio/events/orders/{order_id}/amend?subaccount=<n>` with `ticker`, `side`, `price` and `count`, where `count` is the order's **total**, what has filled plus what should rest after the amend (the client adds the two it is given, so a fill count behind Kalshi's can only make less rest, never more), and the order's own and a new client order ID when given; no `expiration_time` and no `exchange_index`. It goes as a create does: the trading key while it may place orders, the orders' priority in the write queue, withdrawable right before the send, and never retried. Its rate-limit cost is taken as 10 tokens (`AMEND_COST`, Kalshi's default: its endpoint-cost list had no entry for the amend on 2026-11-27, [kalshi-facts.md](kalshi-facts.md)). A 200 is amended only when its `order_id` is the one asked for (Kalshi's known defect: an amend's answer can describe another order); a 200 naming another order, or one that can't be read, is **unknown**, as is every answer a create's would be unknown on: the order is looked up before anything else is sent for it, never resent blind. The answer's `fill_count` and `remaining_count` are optional, absent meaning unknown, never 0. A refusal is read with Kalshi's amend codes beside create's (`AmendErrorCode`). Tests: `orders-amend.test.ts`.
 - **Get-orders returns the orders it could read** and a count of those it couldn't. So "not found" in its list proves nothing: an order may be among those it couldn't read.
 - **The mapping** (`orders-map.ts`) turns an intent (yes or no, buy or sell, that side's price) into the V2 `side` and the YES price, by the table above. Prices and counts go out as exact fixed-point strings.
 - **The write queue** (`priority-writer.ts`) is one queue for all writes, kept within the write budget (100 tokens a second at Basic). Kill-switch cancels go first, then cancels, then orders. A 429 halves the rate, and the rate climbs back only after 2xx answers. Main's trigger calls ([stopping.md](stopping.md)) don't go through it.
@@ -75,7 +75,7 @@ The gateway's checks reason in improvedbroccoli's own terms: yes or no, buy or s
 
 **An order is refused whole, not trimmed.** An order that would break a check is refused with its reason. The gateway never shrinks it to fit. Phase 1. *(Plan: "refuses unsafe intents"; no source says an order is trimmed)*
 
-**One order at a time, as one step.** The gateway's checks, its read of exposure and cost, and the saving of the order's cost run as one step for one order at a time, so two orders can't both pass on the same exposure or the same day's cost. After a native confirmation, the whole gateway runs again at send time, not only the price band. (The extra press that once ran it again too is gone: decision 15, cut 1.) Phase 1. *(KaDesk's decision 12 point 6; KVoo's D48 point 9 and architecture, "Native confirmations", widened by this file so that a stale approval can't carry an order past a cap)*
+**One order at a time, as one step.** The gateway's checks, its read of exposure and cost, and the saving of the order's cost run as one step for one order at a time, so two orders can't both pass on the same exposure or the same day's cost. After a native confirmation, the whole gateway runs again at send time, not only the price band. (The extra press that once ran it again too is gone: fluffyfiesta's decision 15, cut 1.) Phase 1. *(KaDesk's decision 12 point 6; KVoo's D48 point 9 and architecture, "Native confirmations", widened by this file so that a stale approval can't carry an order past a cap)*
 
 ### What it checks, in order
 
@@ -89,11 +89,11 @@ An order must pass every check; a failure refuses it, and nothing is sent. The s
 6. **The netting setting.** Netting is Kalshi's per-subaccount setting (`GET /portfolio/subaccounts/netting`), fixed for an event at the first order placed there. It is read and shown before the first order and at each start. While it's on, no order goes in an event improvedbroccoli hasn't traded yet; if the read fails, no order goes in a new event. Phase 1. *(KVoo's D50 point 1; plan's safety table)*
 7. **The clock.** If improvedbroccoli's measured offset from Kalshi's clock is more than 5 s, new orders are refused and cancels still go (see "Kalshi's errors and the clock"). So are they while Kalshi's portfolio (`user_data_timestamp`) is more than 30 s behind Kalshi's clock, even with no fill heard. Phase 1. *(KaDesk's decision 12 point 6; KaDesk's decision 21 point 4; KaDesk's decision 38 point 2, built in step 9c)*
 8. **The live-feed guard** (see its section). Phase 1. *(KVoo's D48 point 9, KaDesk's D49)*
-9. **The order's shape.** The price is on the market's tick grid (the prices the market accepts, which can change during its life). The time in force, `post_only` and the order settings are as set below: a resting order goes `post_only` unless its intent says exactly `postOnly: false` (the ticket's toggle, decision 15 cut 4); before any check, a `postOnly` that isn't a boolean, or any `postOnly` on a take, a close or a closing-only order, makes the intent `malformed`. Phase 1. *(KVoo's architecture, "Price sanity"; decision 15 cut 4)*
+9. **The order's shape.** The price is on the market's tick grid (the prices the market accepts, which can change during its life). The time in force, `post_only` and the order settings are as set below: a resting order goes `post_only` unless its intent says exactly `postOnly: false` (the ticket's toggle, fluffyfiesta's decision 15 cut 4); before any check, a `postOnly` that isn't a boolean, or any `postOnly` on a take, a close or a closing-only order, makes the intent `malformed`. Phase 1. *(KVoo's architecture, "Price sanity"; fluffyfiesta's decision 15 cut 4)*
 10. **The caps** (see "The caps"): per order, per market, per event, open orders and the daily cost. Phase 1. *(KaDesk's decisions 5, 8, 12 and 15)*
-11. **The slippage limit and the book** (see "The slippage limit"). A take's or a Close's price must be within 3 ticks through the best opposite price (`slippage`, `nothing-to-fill`, `off-grid`); every order, a resting one included, is refused `book-not-live` on a book that can't be read, or is crossed or locked. A resting order has no band. Phase 1. *(Decision 15 cut 3; decision 26 point 3; decision 28 points 1 to 3. The price band it replaces was KVoo's D48 point 9 and KaDesk's decision 15 point 5)*
+11. **The slippage limit and the book** (see "The slippage limit"). A take's or a Close's price must be within 3 ticks through the best opposite price (`slippage`, `nothing-to-fill`, `off-grid`); every order, a resting one included, is refused `book-not-live` on a book that can't be read, or is crossed or locked. A resting order has no band. Phase 1. *(fluffyfiesta's decision 15 cut 3; fluffyfiesta's decision 26 point 3; fluffyfiesta's decision 28 points 1 to 3. The price band it replaces was KVoo's D48 point 9 and KaDesk's decision 15 point 5)*
 12. **The identical-order rule** (see its section). Phase 1. *(KaDesk's decision 12 point 2)*
-13. **The crossing test** (see "`post_only` and orders that fill at once"). A post-only resting order that would cross the book is refused (`would-cross`), and a take that wouldn't is refused (`not-crossing`). A resting order sent with post-only off isn't judged here: crossing, it fills at once at up to its own limit, with no 3-tick check, and check 10 has counted it filling in full at that limit (decision 15 cut 4, decision 28 point 4). There is no extra press: one press of Take or Close sends it (decision 15, cut 1), and no native confirmation (decision 15, cut 2: see "Native confirmations: gone"). Phase 1. *(KVoo's D48 point 9; the extra press and the confirmations cut by decision 15)*
+13. **The crossing test** (see "`post_only` and orders that fill at once"). A post-only resting order that would cross the book is refused (`would-cross`), and a take that wouldn't is refused (`not-crossing`). A resting order sent with post-only off isn't judged here: crossing, it fills at once at up to its own limit, with no 3-tick check, and check 10 has counted it filling in full at that limit (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 28 point 4). There is no extra press: one press of Take or Close sends it (fluffyfiesta's decision 15, cut 1), and no native confirmation (fluffyfiesta's decision 15, cut 2: see "Native confirmations: gone"). Phase 1. *(KVoo's D48 point 9; the extra press and the confirmations cut by fluffyfiesta's decision 15)*
     **13, continued: shard funding** (Kenning's decision 42). For a new resting order, when its shard can't pay for it, improvedbroccoli moves the cash there and runs the whole gateway again. An immediate close, a resend and a closing-only order skip it. See "As built (shard funding)", below.
 14. **The request rate.** The gateway keeps its writes below the tier's write budget. Kalshi's API tiers set how many requests an account may make: Basic allows 200 read and 100 write tokens a second, and the Advanced tier allows more. An order costs 10 write tokens, a cancel 2, a batch cancel 2 per order, and a get-order read 2 (see "Kalshi's order API (V2)"). Basic's write budget of 100 tokens a second has no burst above it, so it allows 10 orders a second at most. All writes go through one queue, the priority writer, which, when requests wait, sends the kill switch's cancels first, then other cancels, then orders; a 429 halves its rate, and the rate climbs back after each success (see "As built (step 4)"). A 429 gets exponential backoff with bounded retries, and an order is never resent blindly (see "The order ID and the retry rule"). Phase 1. *(Plan, "The money path"; KVoo's architecture, "Rate limiting")*
 15. **The daily cost is saved,** then the order is signed and sent. The gateway signs with the trading key, which the core holds in memory only (see "The gateway"). Phase 1. *(KaDesk's decision 12 point 6; KaDesk's decision 21 point 1)*
@@ -106,11 +106,11 @@ An immediate close is an order that moves a market's signed position toward zero
 
 - **Is exempt only** from the per-order, open-orders and identical-order rules and from the position and daily cost caps. It adds only its fee to the day's cost.
 - **Skips the funding step** (Kenning's decision 42): it only reduces a position, so it needs no new cash on its shard.
-- **Still faces** every other check: the environment, the trading key's own limit (`cancels-only`), the trading account, the latch, the trading lock, a tripped order group, the pauses, the netting setting, the clock, the live-feed check, the order's shape, the slippage limit, the request rate and the saving of its fee. It needs no extra press (decision 15, cut 1: one press of Close sends it) and asks no confirmation (decision 15, cut 2).
+- **Still faces** every other check: the environment, the trading key's own limit (`cancels-only`), the trading account, the latch, the trading lock, a tripped order group, the pauses, the netting setting, the clock, the live-feed check, the order's shape, the slippage limit, the request rate and the saving of its fee. It needs no extra press (fluffyfiesta's decision 15, cut 1: one press of Close sends it) and asks no confirmation (fluffyfiesta's decision 15, cut 2).
 - **Goes at most 3 ticks through the best opposite price** ("The slippage limit"); nothing lets it past that limit.
 - **Is capped at the position** by never-flip and by `reduce_only`.
 
-Phase 1. A resting close (such as a take-profit) is not an immediate close: it stays in the order group, and KaDesk's decision 12 names no exemption for it. In phase 1 a resting close placed through the ticket faces every check here; like any resting order it has no band (decision 15 cut 3). *(KaDesk's decision 12 point 2, which amends KaDesk's decision 5 and KaDesk's decision 8 point 1 and replaces KVoo's rule that closes pass the same checks as any order; KaDesk's decision 15 point 6)*
+Phase 1. A resting close (such as a take-profit) is not an immediate close: it stays in the order group, and KaDesk's decision 12 names no exemption for it. In phase 1 a resting close placed through the ticket faces every check here; like any resting order it has no band (fluffyfiesta's decision 15 cut 3). *(KaDesk's decision 12 point 2, which amends KaDesk's decision 5 and KaDesk's decision 8 point 1 and replaces KVoo's rule that closes pass the same checks as any order; KaDesk's decision 15 point 6)*
 
 ### As built (step 9e-i): the immediate close
 
@@ -119,7 +119,7 @@ cross check (`price-band.ts`: then `judgeAtOnceBand`, now `judgeSlippage`, and `
 keeper's `isTripped`.
 
 - **The intent** takes one more field: `close`, an immediate close. It is absent or a boolean, and anything else is `malformed`. Only
-  `true` counts. Step 9e-i also added `extraPress`, the owner's extra press, which a close needed (`extra-press` without it); decision 15's
+  `true` counts. Step 9e-i also added `extraPress`, the owner's extra press, which a close needed (`extra-press` without it); fluffyfiesta's decision 15's
   cut 1 removed it, and an `extraPress` left on an intent is not read, as any other field outside the shape.
 - **Where a close's checks differ,** in the working order (a refusal names the first that failed):
   - **4, the order group:** no group needs to be saved, but the keeper's trip refuses the close (`group-tripped`). A keeper that can't
@@ -134,16 +134,16 @@ keeper's `isTripped`.
     The market, event and open-orders caps don't apply. The close's maximum cost and fee are worked out as for any order, and the date
     it counts against is read, but not the day's cost: the daily cap doesn't apply, and the store counts only an immediate close's fee
     in the day.
-  - **11, the slippage limit,** on the book read again (decision 15 cut 3; until then the at-once band: "The slippage limit", "History"):
+  - **11, the slippage limit,** on the book read again (fluffyfiesta's decision 15 cut 3; until then the at-once band: "The slippage limit", "History"):
     - no more than 3 steps of the market's price grid through the best opposing price, or `slippage`;
     - the opposing side empty: `nothing-to-fill`;
     - an unreadable grid, or a best opposing price off it: `off-grid`;
     - a crossed or locked book, or a side that isn't a price: `book-not-live`.
   - **12, the identical-order rule:** none, and a close doesn't count toward a later order's.
-  - **13:** nothing for a close: there is no extra press (decision 15, cut 1).
+  - **13:** nothing for a close: there is no extra press (fluffyfiesta's decision 15, cut 1).
   - **Right before the commit,** the trip is looked at again in place of the group's ID.
 - **A resting order at 13.** If the core's book, as read at 11, shows a post-only order would cross, it is refused (`would-cross`).
-  Crossing means a bid at or above the best ask, or an ask at or below the best bid. (Until decision 15's cut 4 every resting order was
+  Crossing means a bid at or above the best ask, or an ask at or below the best bid. (Until fluffyfiesta's decision 15's cut 4 every resting order was
   post-only, so every crossing one was refused; one the owner now sends with post-only off isn't judged here: see "`post_only` and
   orders that fill at once".)
 - **The commit and the request.**
@@ -154,7 +154,7 @@ keeper's `isTripped`.
   - Its lines: `gateway: an immediate close was placed`, and on a resend `gateway: an immediate close was resent and placed`.
 - **A resend** (step 9d-i) of a stored immediate close goes as a close, within the resend window (60 s), and its slippage limit is judged again
   with its stored price.
-- **No confirmation.** From step 9e-ii until decision 15's cut 2 a close outside the at-once band, or with neither a midpoint nor a
+- **No confirmation.** From step 9e-ii until fluffyfiesta's decision 15's cut 2 a close outside the at-once band, or with neither a midpoint nor a
   last trade, asked for a native confirmation; nothing asks now ("Native confirmations: gone"). The one-action Close is step 9e-iii.
 - **Not yet known:** whether Kalshi's private feed reports an immediate-or-cancel order that filled nothing. Until it does, or the
   order reconciler reads the order, the store holds it open, and a resting order's never-flip counts it on the far side.
@@ -166,16 +166,16 @@ keeper's `isTripped`.
 protocol's `ticket-take` request. The window's Take button is a later step; the core's side is built and tested first. Its production check is the
 owner's to approve (Kenning's decisions 25 and 26) before the take is used.
 
-A take is an order that **opens or adds and fills at once**: immediate-or-cancel at a limit 3 ticks through the better of the best opposite price the window shows and the core's best at the press (decision 15 cut 3: "The slippage limit"), sent by one
-press of Take (decision 15, cut 1: the extra press it once needed is gone). It is neither a resting order nor an immediate close, so it is a resting order in every check except the three named below.
+A take is an order that **opens or adds and fills at once**: immediate-or-cancel at a limit 3 ticks through the better of the best opposite price the window shows and the core's best at the press (fluffyfiesta's decision 15 cut 3: "The slippage limit"), sent by one
+press of Take (fluffyfiesta's decision 15, cut 1: the extra press it once needed is gone). It is neither a resting order nor an immediate close, so it is a resting order in every check except the three named below.
 
 - **The intent** takes a third flag, `take`: absent or a boolean, anything else `malformed`, only `true` counts. `take` together with `close` or with
   `closingOnly` is `malformed` (a take is neither). The window never sets it on `ticket-place` (whose intent is still exactly five fields): it has its own
-  request, `ticket-take` with `{ intent }`, answered with `ticket-take-result`. Since decision 15's cut 1 the message carries no `press`: the parser
+  request, `ticket-take` with `{ intent }`, answered with `ticket-take-result`. Since fluffyfiesta's decision 15's cut 1 the message carries no `press`: the parser
   refuses one that still does, whatever its value (`ticket-take: unknown field press`), rather than ignoring it. The ticket service hands the gateway the
-  five fields with `take: true` and the price set to the take's limit (`slippageLimit` from `slippageBase`), nothing a caller adds (until decision 15's cut 2 it also set `noConfirmation`, which is gone; a leftover one is ignored). A preview of a take is `ticket-preview` with `take: true`.
+  five fields with `take: true` and the price set to the take's limit (`slippageLimit` from `slippageBase`), nothing a caller adds (until fluffyfiesta's decision 15's cut 2 it also set `noConfirmation`, which is gone; a leftover one is ignored). A preview of a take is `ticket-preview` with `take: true`.
 - **The request to Kalshi:** `time_in_force` immediate-or-cancel, no `post_only`, the intent's price, which is the take's limit (an immediate-or-cancel order
-  fills only at that price or better, so the owner never pays more than 3 ticks through the price shown or the core's best; a book that moved further against the order makes it fill nothing; until decision 15's cut 3 it was the price exactly as shown),
+  fills only at that price or better, so the owner never pays more than 3 ticks through the price shown or the core's best; a book that moved further against the order makes it fill nothing; until fluffyfiesta's decision 15's cut 3 it was the price exactly as shown),
   `cancel_order_on_pause` false (nothing rests), the usual `self_trade_prevention_type` (`taker_at_cross`: a take that would trade against the owner's
   own resting order, on either account, fills nothing), the trading account, and a new key committed before the send. **`reduce_only` only when the take
   is on the far side of the position held at the gateway's fresh read** (an ask against a YES position, a bid against a NO position), so a far-side take
@@ -190,11 +190,11 @@ press of Take (decision 15, cut 1: the extra press it once needed is gone). It i
 - **Where it differs from a resting order** (the whole working order is otherwise the resting order's, with the caps, the day's cost counted in full when
   sent and the unfilled part's cost given back once it ends (as every confirmed cancel), the identical-order rule with the take kept in `recent`, shard funding, the stops and every look again):
   - check 11, the slippage limit (`judgeSlippage`), as the close's: more than 3 ticks through the best opposite price now is `slippage`, an empty
-    opposing side is `nothing-to-fill`, an unreadable grid is `off-grid`, an unreadable, crossed or locked book is `book-not-live` (until decision 15's
+    opposing side is `nothing-to-fill`, an unreadable grid is `off-grid`, an unreadable, crossed or locked book is `book-not-live` (until fluffyfiesta's decision 15's
     cut 3 the at-once band, never confirmable for a take);
   - check 13, crossing, **inverted**: a take must cross. A price that does not reach the best opposing price (`wouldCross` false) is **`not-crossing`**
     (a new word): it would fill nothing, and being immediate-or-cancel, would end. A post-only resting order that crosses is still `would-cross`. (Until
-    decision 15's cut 1 the extra press was looked at first, `extra-press` without it);
+    fluffyfiesta's decision 15's cut 1 the extra press was looked at first, `extra-press` without it);
   - the request, above.
 - **Never resent.** A stored take has `immediateClose: false`, so a resend would rebuild it as a resting post-only bid. The gateway keeps this run's take
   keys in memory (as it does the closing-only keys): the lookup ends a take of unknown outcome that Kalshi does not hold as not placed, never resent. The
@@ -204,7 +204,7 @@ press of Take (decision 15, cut 1: the extra press it once needed is gone). It i
   (a gateway check; nothing sent), `not-placed` (Kalshi refused; nothing placed), `unknown` (may have gone, never resent), `filled` and `partial`
   (`filled` and `left` in 0.01-contract units: what Kalshi filled and what of the order it did not; nothing rests), `none` (nothing filled: the price
   moved or was taken, or it would have traded against the owner's own order), `unreadable` (placed, but how much filled could not be read: the position
-  says). The result carries the limit the take was sent at (decision 15 cut 2), and the window's fill text states it as the bound ("at 49¢ or
+  says). The result carries the limit the take was sent at (fluffyfiesta's decision 15 cut 2), and the window's fill text states it as the bound ("at 49¢ or
   better"), never the price it showed.
 - **The read-back ends the order** (Kenning's decision 46, amended a third time). An ended read of the placed order (same order ID, status not
   `resting`) is final for an immediate-or-cancel order, so the service hands it to the order tracker (`stepsFromOrderRead`, as the reconciler
@@ -217,7 +217,7 @@ press of Take (decision 15, cut 1: the extra press it once needed is gone). It i
   with fewer fills than the order's count, or a `canceled` read with fewer fills than the feed has already delivered answers `unreadable`
   or records nothing: the take stays counted at full size until the feed or the reconciler ends it.
 - **The preview** of a take computes everything a resting order's does, priced at the take's limit, with its `slippage` (`limit` with the price in the
-  order's side's terms, `nothing-to-fill`, or `unreadable` for an unreadable grid or book; anything but `limit` turns Take off; until decision 15's cut 3
+  order's side's terms, `nothing-to-fill`, or `unreadable` for an unreadable grid or book; anything but `limit` turns Take off; until fluffyfiesta's decision 15's cut 3
   the at-once band, `atOnceTicketBand`) and
   `wouldCross` read the other way round by the window (false turns Take off). It decides nothing.
 - **Not yet known:** whether Kalshi's private feed reports an immediate-or-cancel order that filled nothing (an un-ended take counts at full size as a
@@ -225,19 +225,19 @@ press of Take (decision 15, cut 1: the extra press it once needed is gone). It i
   the group's acceptance above. The production check settles them.
 - **Tests and mutation entries.** `gateway-take.test.ts` has a behaviour test for each rule above. Mutation: one entry for never resent
   (`mutate-gateway-resend.py`), one for the request going resting (`mutate-gateway-send.py`), and the take's tests added to the shared entries for the
-  at-once band, now the slippage limit (the press's entry went with the press, decision 15's cut 1), the per-order cap, the identical rule and the group of the market's index; two entries were cut for them (see the docstring of
+  at-once band, now the slippage limit (the press's entry went with the press, fluffyfiesta's decision 15's cut 1), the per-order cap, the identical rule and the group of the market's index; two entries were cut for them (see the docstring of
   `mutate-gateway-checks.py`). The take's price, its `reduce_only` and the group-based telling of a take from a close have tests but no entries (the
   300 cap).
 
 ### As built (step 5): moving a resting order
 
-*Money path, 2026-11-28* (decision 26 point 2, decision 29 point 1; [plan.md](plan.md), step 5). One of improvedbroccoli's own resting orders is moved by
+*Money path, 2026-11-28* (fluffyfiesta's decision 26 point 2, fluffyfiesta's decision 29 point 1; [plan.md](plan.md), step 5). One of improvedbroccoli's own resting orders is moved by
 Kalshi's amend to a new price, or made smaller, never larger, keeping its key and its Kalshi order ID. The code is the gateway's `amend`
 (`packages/core/src/gateway/gateway.ts`, its head comment's "A move"), the ticket service's `amend` and the protocol's `ticket-amend`. The window
 sends a move from the chart's drag of an order's line since step 6 ("As built (step 6): orders from the chart").
 
 - **The message.** `ticket-amend` carries the order's key (a lower-case UUID), its new YES price (as the ticket shows every order, in YES terms) and
-  the count that should rest after the move (whole contracts). It carries no side (decision 30): any other field is refused (`ticket-amend: unknown
+  the count that should rest after the move (whole contracts). It carries no side (fluffyfiesta's decision 30): any other field is refused (`ticket-amend: unknown
   field`), `postOnly` and `side` included, and the gateway refuses a move with a `side` as `malformed`, so a NO price is never read as a YES one. The
   market and the book side are always the stored order's, never the message's. The answer is `ticket-amend-result`: `amended` (with what the move
   filled and what rests after it, each null when Kalshi didn't say), `refused` (the gateway's word, nothing sent), `not-amended` (Kalshi refused it
@@ -288,14 +288,14 @@ sends a move from the chart's drag of an order's line since step 6 ("As built (s
 
 ### As built (step 6): orders from the chart
 
-*Money path, 2026-11-28* (decision 26 point 5, decision 29 point 2, decision 30; decision 15 cut 5; [plan.md](plan.md), step 6). A click on the
+*Money path, 2026-11-28* (fluffyfiesta's decision 26 point 5, fluffyfiesta's decision 29 point 2, fluffyfiesta's decision 30; fluffyfiesta's decision 15 cut 5; [plan.md](plan.md), step 6). A click on the
 chart, the ladder or the grid fills the ticket, or, with One-click armed, places at once; an own order's line can be dragged to move it, its ✕
 cancels it, and the position's Close closes. The chart only reports what was done; a pure module decides, and the components draw what it returns.
 
 **The intent** (`packages/ui/src/ticket/chart-intent.ts`, `chartIntent` and `cellIntent`). It turns one chart action into one order intent, or a
 refusal, and `dispatchChartIntent` hands the intent to the one call it names.
 
-- **A click only buys** (decision 26 point 5). Its price is first read in YES terms: in the NO view it is mirrored (100% less the price). Then:
+- **A click only buys** (fluffyfiesta's decision 26 point 5). Its price is first read in YES terms: in the NO view it is mirrored (100% less the price). Then:
   - at or below the best YES bid, it buys YES at that price;
   - at or above the best YES ask, it buys NO at 100% less the price (an offer on YES);
   - strictly inside the spread, it is refused.
@@ -306,7 +306,7 @@ refusal, and `dispatchChartIntent` hands the intent to the one call it names.
 - **The second click of a double click is ignored.**
 - **Unarmed, a click fills the ticket and sends nothing;** armed, it places, with the ticket's count and post-only toggle (a count that doesn't parse
   is refused).
-- **A drag moves the line's one own order,** armed only, to the new YES price (decision 30: a move carries no side), keeping the count that rests
+- **A drag moves the line's one own order,** armed only, to the new YES price (fluffyfiesta's decision 30: a move carries no side), keeping the count that rests
   now. It is refused:
   - for a line of orders placed elsewhere, or for the position;
   - for a line that merges several orders;
@@ -354,7 +354,7 @@ the chart, the ladder and the grid.
 - **The cancel** shares one in-flight set with the ticket's Cancel button, so an order is never cancelled twice at once.
 - **The chart's Close** (`closeFromChart`) goes only when the last state heard offered the Close, by the ticket button's rule.
 
-**The 900 ms fill-click guard is gone** (decision 15 cut 5): `FILL_CLICK_GUARD_MS`, its layer and `packages/e2e/ticket-fill-guard.e2e.ts` are
+**The 900 ms fill-click guard is gone** (fluffyfiesta's decision 15 cut 5): `FILL_CLICK_GUARD_MS`, its layer and `packages/e2e/ticket-fill-guard.e2e.ts` are
 removed. A ladder or grid click fills the ticket when unarmed and places when armed ("Filled from the ladder or the grid").
 
 **The chart's handles** (`chart/CandleChart.tsx`, `chart/order-handles.ts`).
@@ -385,7 +385,7 @@ This was step 5's review finding, written into plan step 6.
   The script's 14 cases include the review fixes: a handle on release, overlapping handles, a press near a line that isn't the owner's, a
   wandering press, a drag released off the plot, the drag's exact price, and a double click on a ✕.
   Mutation: `tools/mutation/mutate-chart-intent.py`, 15 entries in five groups (the click, the NO view, the drag, the arm, the armed click), which
-  brings the phase to its cap of 345 (decision 29 point 3); the review fixes are pinned by their unit and Playwright tests. Its
+  brings the phase to its cap of 345 (fluffyfiesta's decision 29 point 3); the review fixes are pinned by their unit and Playwright tests. Its
   docstring lists what is left out on purpose and why (the refusals' texts, the cancel's and the Close's armed rules, whose guards have their own
   entries).
 - **Unverified until the production check** ([plan.md](plan.md), step 7, part 2): the orders from the chart in production.
@@ -394,7 +394,7 @@ This was step 5's review finding, written into plan step 6.
 
 *Money path step 9a, 2026-11-18* (KaDesk's decision 34). The code is the gateway (`packages/core/src/gateway/gateway.ts`). Step 9 comes in five parts (KaDesk's decision 34 point 1); this is the first, so some of the checks above are still to come, as marked.
 
-- **What it takes.** An intent: a market, yes or no, buy or sell, that side's price ($0.0001, 1 to 9999) and a count in whole contracts. Step 9a sends only a resting order: post-only, good-till-cancelled, with `cancel_order_on_pause` and `taker_at_cross`. An intent of any other shape is refused (`malformed`). An order that would fill at once is refused by Kalshi as post-only, never filled; from step 9e-i the gateway also takes an immediate close (see "As built (step 9e-i)"), and from decision 15's cut 4 a resting order goes without post-only when its intent says exactly `postOnly: false` (see "`post_only` and orders that fill at once").
+- **What it takes.** An intent: a market, yes or no, buy or sell, that side's price ($0.0001, 1 to 9999) and a count in whole contracts. Step 9a sends only a resting order: post-only, good-till-cancelled, with `cancel_order_on_pause` and `taker_at_cross`. An intent of any other shape is refused (`malformed`). An order that would fill at once is refused by Kalshi as post-only, never filled; from step 9e-i the gateway also takes an immediate close (see "As built (step 9e-i)"), and from fluffyfiesta's decision 15's cut 4 a resting order goes without post-only when its intent says exactly `postOnly: false` (see "`post_only` and orders that fill at once").
 - **Its checks, in the working order** (KaDesk's decision 34 point 4: a refusal names the first that failed):
   1. a simulated run sends no order (`simulated`); production only while the owner's setting is on (`production-off`; Kenning's decision 38), read fresh from main's last word at each order (absent, a throw or anything but `true` is off; [stopping.md](stopping.md), "Production only"); from step 12b, the trading account, read once for the whole order (`no-subaccount`; see "As built (step 12b)"); from step 13b, the caps' lift, read once with the account ("The caps", "As built (step 13b)"). From step 9c-iii until KaDesk's decision 60 the $30 ceiling was judged here;
   2. the latch (`latched`); from step 9c-iii, the error alarm (see "As built (step 9c-iii)");
@@ -403,10 +403,10 @@ This was step 5's review finding, written into plan step 6.
   5. to 7. the pauses, the netting setting and the clock: step 9c-i (see "As built (step 9c-i)");
   8. the live-feed guard's private half: the private feed is live (`private-feed-down`). Step 9c-ii adds its freshness and the book's half (see "As built (step 9c-ii)");
   9. the order's shape: the market is read fresh and must be `active` (`market-unreadable`, `market-not-active`); from Kenning's decision 39 an order that isn't an immediate close takes the order group of its market's exchange index, which the market must say: a market that doesn't say its index, or an index with no saved, untripped group, refuses `no-order-group` (KaDesk's decision 53's `other-exchange-index` is gone); with the price on its tick grid as Kalshi takes it, the wire's YES price (`off-grid`; bands that can't be read refuse too);
-  10. the caps, all but never-flip and the per-order cap skipped while the caps are lifted (step 13b, KaDesk's decision 59), and the per-order cap then 100 contracts (KaDesk's decision 61): 1 contract an order (`per-order-cap`); then never-flip and the market, event and open-orders caps (step 9b-ii, below); then the day's cost, only once the day's orders are known (the order reconciler is ready: `orders-not-checked`), at the order's maximum cost and fee (`unpriced` when the fee can't be worked out), against $10 (KaDesk's decision 54 point 2, again since step 12b; $30 from the gate's round trip until then; KaDesk's $100 cap in demo, its decision 42, went with the demo code, Kenning's decision 28), counting only the orders of the order's own account (KaDesk's decision 58 point 1), for the local date it counts against: the PC's, or the latest date any order was counted against when that is later, so a clock set back never opens a new day (`daily-cap`; `store-failed` when the store can't be read).
-  11. the book read again and guarded (`book-not-live`), then, for a take or a Close, the slippage limit (see "The slippage limit"); from step 9c-ii until decision 15's cut 3 the price band (see "As built (step 9c-ii)");
+  10. the caps, all but never-flip and the per-order cap skipped while the caps are lifted (step 13b, KaDesk's decision 59), and the per-order cap then 100 contracts (KaDesk's decision 61): 1 contract an order (`per-order-cap`); then never-flip and the market, event and open-orders caps (step 9b-ii, below); then the day's cost, only once the day's orders are known (the order reconciler is ready: `orders-not-checked`), at the order's maximum cost and fee (`unpriced` when the fee can't be worked out), against $10 (KaDesk's decision 54 point 2, again since step 12b; $30 from the gate's round trip until then; KaDesk's $100 cap in demo, its fluffyfiesta's decision 42, went with the demo code, Kenning's decision 28), counting only the orders of the order's own account (KaDesk's decision 58 point 1), for the local date it counts against: the PC's, or the latest date any order was counted against when that is later, so a clock set back never opens a new day (`daily-cap`; `store-failed` when the store can't be read).
+  11. the book read again and guarded (`book-not-live`), then, for a take or a Close, the slippage limit (see "The slippage limit"); from step 9c-ii until fluffyfiesta's decision 15's cut 3 the price band (see "As built (step 9c-ii)");
   12. the identical-order rule: the same market, book side, yes price and count as an order committed within the last 5 s, timed from its commit (`identical`). Comparing on the wire catches a NO buy and the YES sell it equals;
-  13. the crossing test (`would-cross`, for a post-only resting order since decision 15's cut 4; a take's `not-crossing`); there is no extra press (decision 15, cut 1; step 9e-i had one); then the shard funding step, for a new resting order (see "As built (shard funding)"). Until decision 15's cut 2 a native confirmation (step 9e-ii) was asked after it (14b), so cash could move for an order the owner then declined; nothing asks now ("Native confirmations: gone");
+  13. the crossing test (`would-cross`, for a post-only resting order since fluffyfiesta's decision 15's cut 4; a take's `not-crossing`); there is no extra press (fluffyfiesta's decision 15, cut 1; step 9e-i had one); then the shard funding step, for a new resting order (see "As built (shard funding)"). Until fluffyfiesta's decision 15's cut 2 a native confirmation (step 9e-ii) was asked after it (14b), so cash could move for an order the owner then declined; nothing asks now ("Native confirmations: gone");
   14. the request rate: the order client's write queue;
   15. the commit: the latch, the group, the private feed and the day's orders are looked at once more (the error alarm, the trading lock and the trading key's own limit too; from step 9c-iii until KaDesk's decision 60, the balance read's age, `balance-stale`), since the reads took time; then the order is committed with its maximum cost and fee (`store-failed` when it can't be), and only then sent.
 - **One order at a time.** The checks and the commit run for one intent at a time, in the order they came, so two orders can't pass on the same day's cost. The send runs after the commit, outside that turn: the next order counts a sent one as committed. An order placed elsewhere that the reconciler adds between a check and the commit can take the day a little past the cap ($10); it was placed anyway, and the cap can't stop it.
@@ -457,7 +457,7 @@ This was step 5's review finding, written into plan step 6.
 
 #### Where the step sits in the gateway
 
-- **After check 13** (the would-cross test; the extra press that was looked at there went with decision 15's cut 1), and after every other check that refuses without moving cash (the caps, the book and the slippage limit, the identical-order rule, the shape), so an order that would be refused anyway moves nothing. Before the last look at the stops and the commit.
+- **After check 13** (the would-cross test; the extra press that was looked at there went with fluffyfiesta's decision 15's cut 1), and after every other check that refuses without moving cash (the caps, the book and the slippage limit, the identical-order rule, the shape), so an order that would be refused anyway moves nothing. Before the last look at the stops and the commit.
 - **Only for a new resting order.** It skips an immediate close, a resend (the order was checked once already) and a closing-only order (the one-action Close's put-back: it only reduces a position, so it needs no new cash; the owner's decision, 2026-11-23).
 - **The question is `assess`:** does the order's shard hold the order's largest cost plus its largest fee (`maxCost + maxFee`, as check 10 counts them)? An unpriced order never gets here. `assess` runs within the 20 s read deadline.
 - **What "holds the cash" means.** The shard's available cash is Kalshi's cash on that shard (the primary account's per-shard balance, read with the read key), less:
@@ -474,10 +474,10 @@ This was step 5's review finding, written into plan step 6.
 
 #### The two passes
 
-1. **Pass 1** finds the shortfall and ends the turn with a request to fund (as, until decision 15's cut 2, a native confirmation ended it with an ask). The move runs outside the gateway's one-at-a-time turn, so other orders aren't held while it waits.
+1. **Pass 1** finds the shortfall and ends the turn with a request to fund (as, until fluffyfiesta's decision 15's cut 2, a native confirmation ended it with an ask). The move runs outside the gateway's one-at-a-time turn, so other orders aren't held while it waits.
 2. **Before the move,** the gateway looks at its own stops. Any of them refuses the order with that stop's word, and nothing moves.
 3. **The move** (`moveFor`) has its own deadlines. The gateway gives it 90 s at most; past that it refuses `funding-unknown` (the move may still complete).
-4. **Pass 2** is the whole gateway again, marked funded: every read fresh, every stop looked at after the wait. If the shard still shows too little, it refuses `funding-short`. **An order never asks for a second move.** (Until decision 15's cut 2, a confirmation's own second pass was marked funded too.)
+4. **Pass 2** is the whole gateway again, marked funded: every read fresh, every stop looked at after the wait. If the shard still shows too little, it refuses `funding-short`. **An order never asks for a second move.** (Until fluffyfiesta's decision 15's cut 2, a confirmation's own second pass was marked funded too.)
 
 An order refused after its cash moved leaves the cash where it went. The floor keeps shards 2 and 3 at their floor, and the owner moves any excess back by hand on Kalshi's site.
 
@@ -629,7 +629,7 @@ One line at the top of the account section shows the state: off (no money key, o
 
 KaDesk's decision 57; the key holder is `packages/core/src/trading-keys.ts`, the gateway `packages/core/src/gateway/gateway.ts`.
 
-- **In improvedbroccoli, and in KaDesk since its decision 59 (step 13a):** main names no subaccount unless the held trading key's metadata names one, so
+- **In improvedbroccoli, and in KaDesk since its fluffyfiesta's decision 59 (step 13a):** main names no subaccount unless the held trading key's metadata names one, so
   the trading account is the primary (0) in production; everything below then reads the primary account (and since KaDesk's decision 60 there is no cash ceiling).
 - **One account.** The core trades in the trading account: the subaccount main names in its `keys` message (1 to 63, from the trading key's
   metadata); with none, the primary account (0). A subaccount that is
@@ -639,7 +639,7 @@ KaDesk's decision 57; the key holder is `packages/core/src/trading-keys.ts`, the
   to 63, refuses (`no-subaccount`: "improvedbroccoli has no account to trade in: restart improvedbroccoli, and if it stays, set up the keys again"; since KaDesk's decision 59 it comes only from a subaccount main sent that isn't one). That one value is used for the
   positions read, the netting entries, the resting-orders reads, the in-flight orders the store holds, the commit and the request
   (`subaccount` in the order's body). A resend is refused if the account has changed since, and the send itself is withdrawn if it changed
-  between the commit and the send. (Until decision 15's cut 2 a confirmed order's second pass was refused the same way.)
+  between the commit and the send. (Until fluffyfiesta's decision 15's cut 2 a confirmed order's second pass was refused the same way.)
 - **The rest follows it:** the one-action Close and its put-back (refused with `no-subaccount` before anything is read, cancelled or
   sent), the never-flip guard (with no account it checks nothing, and says so once), the ticket's open orders and position, and the order
   groups (each made with `subaccount` and its own `exchange_index`, 0, 2 or 3 since Kenning's decision 39, read with `subaccount=<the account>`, or 0 when there is none; making one with no
@@ -679,9 +679,9 @@ KaDesk's decision 57; the key holder is `packages/core/src/trading-keys.ts`, the
   A silence that isn't a number from 0 to 30 s, and a read that throws, refuse (a book that can't be read is `book-not-live`). The guard runs before the market is read, so a market whose book isn't ready costs no reads.
 
   The silences are timed on the PC's clock, as the feeds' watchdogs are. A step of the clock forward refuses until the next ping (at most about 10 s); a step back while a connection is silently dead hides the silence for as long as the step. That needs two faults at once, and a step of more than 5 s also moves the measured offset from Kalshi's clock within a few answers, which refuses orders (`clock-off`).
-- **11. The book, and for a take or a Close the slippage limit.** After the day's cost, the last read before the commit, the book is read again and guarded again (the same reasons). A book that can't be read, or is crossed or locked, refuses every order, a resting one included (`book-not-live`). A take or a Close is then judged against the slippage limit (see "The slippage limit"); a resting order has no band (decision 15 cut 3).
+- **11. The book, and for a take or a Close the slippage limit.** After the day's cost, the last read before the commit, the book is read again and guarded again (the same reasons). A book that can't be read, or is crossed or locked, refuses every order, a resting one included (`book-not-live`). A take or a Close is then judged against the slippage limit (see "The slippage limit"); a resting order has no band (fluffyfiesta's decision 15 cut 3).
 
-  *History.* Until decision 15's cut 3 this check was the resting band: the order's YES price within 10 cents of the midpoint either way, inclusive, or of the last trade with a side of the book empty (`price-band`), and with neither, or a side that isn't a price, or a crossed or locked book, refused (`no-price-band`; KaDesk's decision 40 point 3), later asked a native confirmation (step 9e-ii). Kenning's decision 69 (2026-11-26) gave a resting order at or behind the best price on its own side no band, and let one inside the spread outside the 10 cents through after a native confirmation. The band for an order that fills at once was built in step 9e-i (KaDesk's decision 46 point 3). Both bands and the confirmations are gone: "The slippage limit", "History: the price bands", and "Native confirmations: gone".
+  *History.* Until fluffyfiesta's decision 15's cut 3 this check was the resting band: the order's YES price within 10 cents of the midpoint either way, inclusive, or of the last trade with a side of the book empty (`price-band`), and with neither, or a side that isn't a price, or a crossed or locked book, refused (`no-price-band`; KaDesk's decision 40 point 3), later asked a native confirmation (step 9e-ii). Kenning's decision 69 (2026-11-26) gave a resting order at or behind the best price on its own side no band, and let one inside the spread outside the 10 cents through after a native confirmation. The band for an order that fills at once was built in step 9e-i (KaDesk's decision 46 point 3). Both bands and the confirmations are gone: "The slippage limit", "History: the price bands", and "Native confirmations: gone".
 - **Right before the commit,** the reads above took time, so these are looked at again: the latch, the error alarm, the trading lock, the owner's production-orders setting (KaDesk's decision 51, so a setting turned off during the reads refuses with `production-off`), the trading key's own limit (so keys replaced with a cancels-only one during the reads refuse with `cancels-only`), the group (the trip, for a close), the private feed's guard (its 30 s included), the day's orders known, the positions' age and a stop. Between the commit and the send only the send's own last look is made, `mayStillSend`, right before the create is signed (the order client's own `cancels-only` guard is asked there too: "As built (cancels-only trading key)"): a stop, the latch, the error alarm, the trading lock, the owner's production-orders setting, and the group (the trip, for a close); a create that fails any of them is withdrawn (`withdrawn`, nothing sent). The band and the book are judged at the commit.
 
 ### As built (step 9b-ii): never-flip and the exposure caps
@@ -733,7 +733,7 @@ Phase 1's caps, from KaDesk's decision 5. They are the gateway's, and they are o
 | Daily cost | $10 (KaDesk's decision 5, again since step 12b: KaDesk's decision 54 point 2; $30 from the gate's round trip until then), fees included; the trading account's orders only (KaDesk's decision 58 point 1); a confirmed cancel gives back the cost of what it took off (KaDesk's decision 58 point 2) |
 | While lifted | For 24 hours at the owner's word (KaDesk's decision 59 points 5 to 7): one order at most 100 contracts (KaDesk's decision 61), the other four skipped; never-flip stays ("As built (step 13b)" below) |
 
-The day's cost cap is $10 in every run (KaDesk's decision 54 point 2, since step 12b; KaDesk's $100 cap in demo, its decision 42, went with the demo code, Kenning's decision 28). Raising a cap is the owner's decision. Phase 2 trades under these caps until the owner raises them. Phase 1. *(KaDesk's decision 5, amended by KaDesk's decisions 8, 12, 15, 42 and 54; replaces KVoo's D22 "caps per order and per day in contracts and dollars")*
+The day's cost cap is $10 in every run (KaDesk's decision 54 point 2, since step 12b; KaDesk's $100 cap in demo, its fluffyfiesta's decision 42, went with the demo code, Kenning's decision 28). Raising a cap is the owner's decision. Phase 2 trades under these caps until the owner raises them. Phase 1. *(KaDesk's decision 5, amended by KaDesk's decisions 8, 12, 15, 42 and 54; replaces KVoo's D22 "caps per order and per day in contracts and dollars")*
 
 **Fractional contracts** count at their size. Across markets the daily cost bounds the total. Phase 1. *(Plan, "The money path")*
 
@@ -762,9 +762,9 @@ KaDesk's decision 59 points 5 to 7 as amended by Kenning's decision 55, and KaDe
   immediate close, which the lift doesn't change. While lifted, one
   order is at most 100 contracts (KaDesk's decision 61: the order group's lifted limit), and the order skips the market, event, open-orders and
   daily caps; the reads and their refusals stay. The one-action Close's put-back is a resting order, so it faces the 100 contracts too. Never-flip and every other check stay: the owner's
-  production-orders setting, the latch, the trading lock, the book's guard and the slippage limit on takes and Closes, the error alarm, the order group (the extra press was on this list until decision 15's cut 1 removed it, and the price band and its confirmations until cuts 3 and 2). A resting order has no band, caps lifted or not.
+  production-orders setting, the latch, the trading lock, the book's guard and the slippage limit on takes and Closes, the error alarm, the order group (the extra press was on this list until fluffyfiesta's decision 15's cut 1 removed it, and the price band and its confirmations until cuts 3 and 2). A resting order has no band, caps lifted or not.
   The order's maximum cost and fee are still committed, so the day's cost still counts it. A resend reads the lift again, so one that
-  ended in between refuses as before (until decision 15's cut 2, so did a confirmed order's second pass).
+  ended in between refuses as before (until fluffyfiesta's decision 15's cut 2, so did a confirmed order's second pass).
 - **The order group, Kalshi's backstop.** While lifted, the keeper raises the held group's limit from 3 contracts (KaDesk's decision 63; 2 before it) to 100 in any 15 s
   (`LIFTED_GROUP_LIMIT`, 10,000 in 0.01-contract units), with `PUT /portfolio/order_groups/{id}/limit?subaccount=<account>` and
   `{ "contracts_limit": <whole contracts> }` (docs.kalshi.com, read 2026-11-21: 200 `{}`; a limit the group's recent fills already pass
@@ -782,7 +782,7 @@ KaDesk's decision 59 points 5 to 7 as amended by Kenning's decision 55, and KaDe
   falls on the next local date) in place of `(cap $X)`, and the window a band `CAPS LIFTED until HH:MM` (the same rule) beside the
   production-orders marker, in every environment, gone at the end. The count input
   already took up to 10,000 contracts; the core's preview judges the per-order cap at 100 contracts while lifted (KaDesk's decision 61), and the summary
-  warns, for more than 1 contract, that one order is at most 100 contracts and the other caps don't apply, that never-flip still does, and that the order is refused if the lift ends first (until decision 15's cut 3 it also named the price band). The CAPS LIFTED marker's list of what still holds is never-flip, the slippage limit on takes and Closes, the production-orders setting, the kill switch and the error alarm.
+  warns, for more than 1 contract, that one order is at most 100 contracts and the other caps don't apply, that never-flip still does, and that the order is refused if the lift ends first (until fluffyfiesta's decision 15's cut 3 it also named the price band). The CAPS LIFTED marker's list of what still holds is never-flip, the slippage limit on takes and Closes, the production-orders setting, the kill switch and the error alarm.
 - **No cash ceiling (KaDesk's decision 60).** The $30 ceiling, its balance read and its refusals (`over-ceiling`, `balance-unreadable`,
   `balance-stale`) are gone. The day's cost cap ($10), the other caps and the order group bound what's spent
   while the caps hold; while they're lifted, Kalshi's balance and the 24 hours do.
@@ -814,7 +814,7 @@ Phase 1. The caps' own tags are above.
 - **Saved across restarts.** If the store can't be read, the day is rebuilt from Kalshi's list of the day's orders (Get Orders, every status, from local midnight), each order at its maximum cost and fee, not from fills. If that list can't be read, there's no trading that day. *(KaDesk's decision 15 point 4)*
 - **Reset when the local date moves forward,** at local midnight, and only then. A clock set back never resets it. *(KaDesk's decision 5; KaDesk's decision 12 point 6)*
 - **Counted in one total (production),** not per account. Moving to the subaccount doesn't give a second day's cap.
-- **$10 in every run** (Kenning's decision 28 removed KaDesk's $100 cap in demo, its decision 42, with the demo code). The cap is $10 again since step 12b (KaDesk's decision 54 point 2): from the gate's round trip until then it was $30 (each order's cost counts when it's placed and isn't given back when it's cancelled, so the gate's attempts used up $10; the $30 cash ceiling bounded what the primary account could lose). Since KaDesk's decision 60 there is no cash ceiling: the caps and the order group bound what's spent. Production's cap ($10) is tested through the whole gateway with the production lock mocked open (`gateway-cap-production.test.ts`), since check 1 refuses production orders while the owner's setting is off. *(KaDesk's decision 5; KaDesk's decision 12 point 6)*
+- **$10 in every run** (Kenning's decision 28 removed KaDesk's $100 cap in demo, its fluffyfiesta's decision 42, with the demo code). The cap is $10 again since step 12b (KaDesk's decision 54 point 2): from the gate's round trip until then it was $30 (each order's cost counts when it's placed and isn't given back when it's cancelled, so the gate's attempts used up $10; the $30 cash ceiling bounded what the primary account could lose). Since KaDesk's decision 60 there is no cash ceiling: the caps and the order group bound what's spent. Production's cap ($10) is tested through the whole gateway with the production lock mocked open (`gateway-cap-production.test.ts`), since check 1 refuses production orders while the owner's setting is off. *(KaDesk's decision 5; KaDesk's decision 12 point 6)*
 - **An immediate close adds only its fee.** *(KaDesk's decision 12 point 2)*
 
 Phase 1. These replace KVoo's D22 "caps per day", which counted a replacement order only by what it adds. See Open questions.
@@ -979,49 +979,49 @@ Phase 1. *(KVoo's D122 point 3; KaDesk's decision 12 point 6)*
 
 ## `post_only` and orders that fill at once
 
-- **Post-only is the owner's toggle for a resting order** (decision 15 cut 4, decision 26 point 4). The ticket's Post-only checkbox, just before Send, is off by default, one per tab, and never saved ([screen.md](screen.md), "As built"). With it on, the order goes `post_only` and Kalshi refuses it if it would fill at once, instead of filling it, which closes the gap left when the core's copy of the book lags Kalshi's. Phase 1. *(Decision 15 cut 4 and decision 26 point 4, which replace KVoo's D51 point 4's rule that every order meant to rest goes as `post_only`, on every path; that rule had replaced KaDesk's D48 point 9's that an order sent from the ticket's summary went without it)*
-- **Fail closed at every layer: only an explicit `false` drops post-only.** The window always sends the toggle; the protocol takes `ticket-place`'s `postOnly` absent or a boolean and refuses anything else (`ticket-place: bad postOnly`); the ticket service adds `postOnly: false` to the gateway's intent only when told exactly `false`; the gateway reads an absent `postOnly` as post-only and one that isn't a boolean as `malformed`. Phase 1. *(Decision 15 cut 4)*
-- **With post-only off, a resting order that crosses fills at once,** all or part, at up to its own limit and paying the taker's fee; any part not filled rests at its price, good-till-cancelled. There is no 3-tick check on it: a resting order has no band (decision 15 cut 3, decision 28 point 3), and the caps count every order as filling in full at its limit. The same holds for one the preview showed resting if the book moves through its price before it reaches Kalshi. Phase 1. *(Decision 28 point 4)* *Production check, 2026-11-28 ([orders-check.md](orders-check.md), C4):* a crossing buy of 1 contract sent without `post_only` filled at once, so Kalshi takes a left-out `post_only` as off, as its docs say.
-- **The toggle changes only check 13 and the request's `post_only`.** The identical-order rule (the toggle is no part of its key), the caps, never-flip, shard funding and the day's cost are as for any resting order, and the request is otherwise unchanged: good-till-cancelled, not `reduce_only`, `cancel_order_on_pause`, its market's order group and `taker_at_cross`. *(Decision 15 cut 4)*
+- **Post-only is the owner's toggle for a resting order** (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 26 point 4). The ticket's Post-only checkbox, just before Send, is off by default, one per tab, and never saved ([screen.md](screen.md), "As built"). With it on, the order goes `post_only` and Kalshi refuses it if it would fill at once, instead of filling it, which closes the gap left when the core's copy of the book lags Kalshi's. Phase 1. *(fluffyfiesta's decision 15 cut 4 and fluffyfiesta's decision 26 point 4, which replace KVoo's D51 point 4's rule that every order meant to rest goes as `post_only`, on every path; that rule had replaced KaDesk's D48 point 9's that an order sent from the ticket's summary went without it)*
+- **Fail closed at every layer: only an explicit `false` drops post-only.** The window always sends the toggle; the protocol takes `ticket-place`'s `postOnly` absent or a boolean and refuses anything else (`ticket-place: bad postOnly`); the ticket service adds `postOnly: false` to the gateway's intent only when told exactly `false`; the gateway reads an absent `postOnly` as post-only and one that isn't a boolean as `malformed`. Phase 1. *(fluffyfiesta's decision 15 cut 4)*
+- **With post-only off, a resting order that crosses fills at once,** all or part, at up to its own limit and paying the taker's fee; any part not filled rests at its price, good-till-cancelled. There is no 3-tick check on it: a resting order has no band (fluffyfiesta's decision 15 cut 3, fluffyfiesta's decision 28 point 3), and the caps count every order as filling in full at its limit. The same holds for one the preview showed resting if the book moves through its price before it reaches Kalshi. Phase 1. *(fluffyfiesta's decision 28 point 4)* *Production check, 2026-11-28 ([orders-check.md](orders-check.md), C4):* a crossing buy of 1 contract sent without `post_only` filled at once, so Kalshi takes a left-out `post_only` as off, as its docs say.
+- **The toggle changes only check 13 and the request's `post_only`.** The identical-order rule (the toggle is no part of its key), the caps, never-flip, shard funding and the day's cost are as for any resting order, and the request is otherwise unchanged: good-till-cancelled, not `reduce_only`, `cancel_order_on_pause`, its market's order group and `taker_at_cross`. *(fluffyfiesta's decision 15 cut 4)*
 - **Kalshi's two forms of the post-only refusal:** an `invalid_order` error with details "post only cross" at placing, or a cancel with the reason `PostOnlyCrossCancel`. The gateway treats both as a refusal. *(KVoo's D51 point 4)*
-- **A take and a Close never go `post_only`, and a Close's put-backs always do.** A take and an immediate close are immediate-or-cancel, each sent by one press of its own button (decision 15, cut 1); a put-back is a closing-only resting order. So any `postOnly`, true or false, on an intent with `close`, `take` or `closingOnly` true is `malformed`, and a `ticket-take` that carries `postOnly` is refused (`ticket-take: unknown field postOnly`). Until cut 1, a take or a Close needed the extra press, the owner's confirmation that it may fill at once. Phase 1. *(KVoo's D51 point 4, its extra press cut by decision 15; decision 15 cut 4)*
-- **Immediate-or-cancel and fill-or-kill orders** always count as filling at once. They never go `post_only`. An immediate close and a take are immediate-or-cancel; neither needs an extra press (decision 15, cut 1). Phase 1 sends no fill-or-kill order at all (see "Order settings"). *(KVoo's D51 point 4; KaDesk's decision 15 point 6; KaDesk's decision 21 point 3)*
-- **The crossing test.** The core decides from its own copy of the book whether an order would fill at once (check 13): a post-only resting order that would is refused (`would-cross`), and a take that wouldn't is refused (`not-crossing`). A resting order with post-only off isn't judged there. So a resting order fills at once only when the owner sent it with post-only off; with post-only on, any path gets a refusal, not a fill. Until decision 15's cut 1 the core also refused an order that would fill at once unless it carried the extra press's approval (`extra-press`); that press is gone from the ticket, the protocol and the gateway. Phase 1. *(KVoo's D48 point 9, KaDesk's D49; the extra press cut by decision 15; decision 15 cut 4)*
-- **The ticket's summary says whether the order would fill at once.** With post-only on, its warning says the order would be refused ("Turn post-only off or change the price.") and Send is off; an order that crosses by the time it is checked is refused, by the core or by Kalshi. With post-only off, a line (not a warning) says it would fill at once, at the owner's price or better, paying the taker's fee, any part not filled resting, and Send stays on. A preview that can't say whether the order crosses keeps Send off whatever the toggle. Take still fills at once at its slippage limit, on one press while its preview for that exact price is fresh and says it crosses. Phase 1. *(KVoo's D51 point 4; decision 15, cuts 1 and 4; decision 28 point 4)*
-- **improvedbroccoli sends no order that would fill at once on its own:** only the owner's press does (Take, Close, or Send with post-only off). The exceptions are resends after an unknown outcome (step 9d-i), of orders the owner sent this way: a stored immediate close is resent within its 60 s, and its slippage limit is judged again with its stored price (KaDesk's decision 46 point 2; until decision 15's cut 3, its at-once band); and a stored resting order goes without post-only again only when this run's memory holds it as sent so (`notPostOnlyKeys`, kept beside the closing-only and take keys). The store doesn't keep the flag, so a resend whose flag isn't known goes post-only, and a put-back is always resent post-only. Phase 1. *(KVoo's D48 point 9; decision 15 cut 4)*
-- **One-click and orders that fill at once.** KaDesk's rule was that one-click never skips the extra press; with the press cut (decision 15, cut 1) there is none to skip, and how a click on the chart places is decision 26 point 5: post-only as the toggle says. As built in step 6, an armed click never sends an order that would fill at once: it is a buy priced away from the market, and it is sent only when a fresh preview of that very order says it would not trade at once, whatever the toggle; otherwise it fills the ticket and sends nothing. A drag that would trade at once is refused in the window, and by the gateway (`would-cross`). See "As built (step 6): orders from the chart". *(KaDesk's decision 12 point 6; decision 26 point 5; decision 29 point 2)*
+- **A take and a Close never go `post_only`, and a Close's put-backs always do.** A take and an immediate close are immediate-or-cancel, each sent by one press of its own button (fluffyfiesta's decision 15, cut 1); a put-back is a closing-only resting order. So any `postOnly`, true or false, on an intent with `close`, `take` or `closingOnly` true is `malformed`, and a `ticket-take` that carries `postOnly` is refused (`ticket-take: unknown field postOnly`). Until cut 1, a take or a Close needed the extra press, the owner's confirmation that it may fill at once. Phase 1. *(KVoo's D51 point 4, its extra press cut by fluffyfiesta's decision 15; fluffyfiesta's decision 15 cut 4)*
+- **Immediate-or-cancel and fill-or-kill orders** always count as filling at once. They never go `post_only`. An immediate close and a take are immediate-or-cancel; neither needs an extra press (fluffyfiesta's decision 15, cut 1). Phase 1 sends no fill-or-kill order at all (see "Order settings"). *(KVoo's D51 point 4; KaDesk's decision 15 point 6; KaDesk's decision 21 point 3)*
+- **The crossing test.** The core decides from its own copy of the book whether an order would fill at once (check 13): a post-only resting order that would is refused (`would-cross`), and a take that wouldn't is refused (`not-crossing`). A resting order with post-only off isn't judged there. So a resting order fills at once only when the owner sent it with post-only off; with post-only on, any path gets a refusal, not a fill. Until fluffyfiesta's decision 15's cut 1 the core also refused an order that would fill at once unless it carried the extra press's approval (`extra-press`); that press is gone from the ticket, the protocol and the gateway. Phase 1. *(KVoo's D48 point 9, KaDesk's D49; the extra press cut by fluffyfiesta's decision 15; fluffyfiesta's decision 15 cut 4)*
+- **The ticket's summary says whether the order would fill at once.** With post-only on, its warning says the order would be refused ("Turn post-only off or change the price.") and Send is off; an order that crosses by the time it is checked is refused, by the core or by Kalshi. With post-only off, a line (not a warning) says it would fill at once, at the owner's price or better, paying the taker's fee, any part not filled resting, and Send stays on. A preview that can't say whether the order crosses keeps Send off whatever the toggle. Take still fills at once at its slippage limit, on one press while its preview for that exact price is fresh and says it crosses. Phase 1. *(KVoo's D51 point 4; fluffyfiesta's decision 15, cuts 1 and 4; fluffyfiesta's decision 28 point 4)*
+- **improvedbroccoli sends no order that would fill at once on its own:** only the owner's press does (Take, Close, or Send with post-only off). The exceptions are resends after an unknown outcome (step 9d-i), of orders the owner sent this way: a stored immediate close is resent within its 60 s, and its slippage limit is judged again with its stored price (KaDesk's decision 46 point 2; until fluffyfiesta's decision 15's cut 3, its at-once band); and a stored resting order goes without post-only again only when this run's memory holds it as sent so (`notPostOnlyKeys`, kept beside the closing-only and take keys). The store doesn't keep the flag, so a resend whose flag isn't known goes post-only, and a put-back is always resent post-only. Phase 1. *(KVoo's D48 point 9; fluffyfiesta's decision 15 cut 4)*
+- **One-click and orders that fill at once.** KaDesk's rule was that one-click never skips the extra press; with the press cut (fluffyfiesta's decision 15, cut 1) there is none to skip, and how a click on the chart places is fluffyfiesta's decision 26 point 5: post-only as the toggle says. As built in step 6, an armed click never sends an order that would fill at once: it is a buy priced away from the market, and it is sent only when a fresh preview of that very order says it would not trade at once, whatever the toggle; otherwise it fills the ticket and sends nothing. A drag that would trade at once is refused in the window, and by the gateway (`would-cross`). See "As built (step 6): orders from the chart". *(KaDesk's decision 12 point 6; fluffyfiesta's decision 26 point 5; fluffyfiesta's decision 29 point 2)*
 
 ### Order settings
 
 - **Self-trade prevention** is set on every order: `self_trade_prevention_type` is `taker_at_cross` (Kalshi requires the field; the other value is `maker`). With `taker_at_cross`, an incoming order that would match the owner's own resting order is cancelled at the cross, rather than the resting one. *(KaDesk's decision 15 point 7; KVoo's M4 and KaDesk's D48 point 11; plan's safety table)*
 - **`cancel_order_on_pause`** is set on every resting order (Kalshi's default is off), so that nothing rests unwatched through a pause. *(KaDesk's decision 15 point 7; KVoo's D48 point 11; plan's safety table)*
 - **Constraints between options.** `expiration_time` can't be combined with immediate-or-cancel, and `reduce_only` needs immediate-or-cancel. The order's shape check refuses a combination Kalshi would refuse. *(Kalshi's Create Order page, read on 2026-11-16: a `reduce_only` order "will be rejected unless time_in_force is immediate_or_cancel", and `expiration_time` can't be combined with immediate-or-cancel)*
-- **Phase 1's order types are three, and no more.** A resting good-till-cancelled limit order, `post_only` unless the owner's toggle is off (decision 15 cut 4; until then always `post_only`). An immediate-or-cancel order: a close or, from Kenning's decision 46, a take (each sent by one press since decision 15's cut 1; before it, only behind the extra press) (see 'As built (the take order)'). No fill-or-kill order, and no `expiration_time` on any order. The order's shape check refuses the rest, so there are the fewest paths to test before the gate. *(KaDesk's decision 21 point 3)*
+- **Phase 1's order types are three, and no more.** A resting good-till-cancelled limit order, `post_only` unless the owner's toggle is off (fluffyfiesta's decision 15 cut 4; until then always `post_only`). An immediate-or-cancel order: a close or, from Kenning's decision 46, a take (each sent by one press since fluffyfiesta's decision 15's cut 1; before it, only behind the extra press) (see 'As built (the take order)'). No fill-or-kill order, and no `expiration_time` on any order. The order's shape check refuses the rest, so there are the fewest paths to test before the gate. *(KaDesk's decision 21 point 3)*
 - Phase 1. Kalshi has no market orders; the time in force is good-till-cancelled, immediate-or-cancel or fill-or-kill. *(KVoo's architecture, "Native orders")*
 
 ## Native confirmations: gone
 
-*Decision 15 cut 2 (decision 28 point 5), 2026-11-27.* No order asks the owner a native question any more. With the band gone (cut 3, "The slippage limit", below) nothing at check 11 needs an ask, so the machinery that existed only for one went with it:
+*fluffyfiesta's decision 15 cut 2 (fluffyfiesta's decision 28 point 5), 2026-11-27.* No order asks the owner a native question any more. With the band gone (cut 3, "The slippage limit", below) nothing at check 11 needs an ask, so the machinery that existed only for one went with it:
 
 - **In the gateway:** no ask, no second pass, no approval, no `not-confirmed` refusal (the cancel result's `not-confirmed`, which means Kalshi didn't confirm a cancel, stays). `OrderIntent` has no `noConfirmation`; a leftover one in an intent is ignored, never malformed.
 - **In the core and main:** the core's ask to main and its answer are gone, and main's order box (`apps/desktop/src/order-confirm.ts`) is deleted, with the protocol's `order-confirm` messages.
 - **What stays native:** the kill switch's re-arm, key removal, the pickers, the quit gate during a key setup and the start refusals. The in-page confirmations (the caps' lift, production orders on, the trading unlock) stay too, and so does the one-off key's own confirmation for a key setup and for transfers ([stopping.md](stopping.md)).
 - **Nothing new passes:** every order that a box once let through is now either sent under the slippage limit or has no band to pass (a resting order); every refusal the gateway gave without a box it still gives.
 
-*History.* KVoo's D22 and KaDesk's D48 point 9 asked a native confirmation for a large order, an order with no centre to judge its band by, an immediate close outside the band and (Kenning's decision 69) a resting order inside the spread outside the 10-cent band. Step 9e-ii (2026-11-20, KaDesk's decision 46 point 5) built it: main's warning box with Don't send as its default, a single-use approval bound to a hash of the exact order and expiring after 30 s, and the whole gateway run again on yes. Decision 15 cut 2 removed all of it.
+*History.* KVoo's D22 and KaDesk's D48 point 9 asked a native confirmation for a large order, an order with no centre to judge its band by, an immediate close outside the band and (Kenning's decision 69) a resting order inside the spread outside the 10-cent band. Step 9e-ii (2026-11-20, KaDesk's decision 46 point 5) built it: main's warning box with Don't send as its default, a single-use approval bound to a hash of the exact order and expiring after 30 s, and the whole gateway run again on yes. fluffyfiesta's decision 15 cut 2 removed all of it.
 
 ### As built (step 9e-iii): the one-action Close
 
 *Money path step 9e-iii, 2026-11-20* (KaDesk's decision 46 point 6). The code is:
 - the Close (`packages/core/src/gateway/one-action-close.ts`);
-- its price, the slippage limit (`price-band.ts` `slippageLimit`; until decision 15's cut 3 the at-once band's edge, `atOnceEdge`);
+- its price, the slippage limit (`price-band.ts` `slippageLimit`; until fluffyfiesta's decision 15's cut 3 the at-once band's edge, `atOnceEdge`);
 - its wiring in the core (`core-control.ts`);
 
 The Close button comes with the ticket.
 
 **The Close**
 
-It closes one market's whole position, in steps, on one press of Close (decision 15, cut 1: the extra press it once needed, `no-press` without it, is gone). One Close or put-back runs at a time; another is
+It closes one market's whole position, in steps, on one press of Close (fluffyfiesta's decision 15, cut 1: the extra press it once needed, `no-press` without it, is gone). One Close or put-back runs at a time; another is
 refused (`busy`). Every read and order it makes has the gateway's 20 s deadline.
 
 1. **The reads.** Once Kalshi's portfolio has caught up with the fill floor, it reads the market, the event's positions, Kalshi's
@@ -1045,10 +1045,10 @@ refused (`busy`). Every read and order it makes has the gateway's 20 s deadline.
 5. **The close.**
    - **Fresh reads first.** It reads the position (caught up) and the market again, and sizes the close at the position's whole
      contracts. A fraction left is said, for Kalshi's site.
-   - **Its price** is 3 ticks through the far side's best opposite price (`slippageLimit`, decision 15 cut 3 and decision 28
+   - **Its price** is 3 ticks through the far side's best opposite price (`slippageLimit`, fluffyfiesta's decision 15 cut 3 and fluffyfiesta's decision 28
      point 2): a book that moved more than that by check 11 refuses it (`slippage`), the orders kept to put back.
    - **With nothing to price against** (an empty opposite side, or a grid that can't be read) it ends as `no-price` before
-     anything is cancelled. Nothing asks the owner (decision 15 cut 2; until then, with no centre, the gateway asked).
+     anything is cancelled. Nothing asks the owner (fluffyfiesta's decision 15 cut 2; until then, with no centre, the gateway asked).
    - **How it goes:** an immediate close, in YES terms (an ask is a YES sell, a bid a YES buy).
 6. **The answer.**
    - **Not placed:** the cancelled orders are kept to put back.
@@ -1063,7 +1063,7 @@ It never opens or flips a position.
 - **It reads first,** as the Close does; unreadable: `refused`, and the offer is kept.
 - **What it places:** only orders on the position's far side, and only while the far side's orders, with those put back, fit
   the position. It reads the position again before each order. The rest are dropped with a line.
-- **The gateway backs it:** each put-back order carries `closingOnly` (and, until decision 15's cut 2, `noConfirmation`). The gateway refuses a resting order
+- **The gateway backs it:** each put-back order carries `closingOnly` (and, until fluffyfiesta's decision 15's cut 2, `noConfirmation`). The gateway refuses a resting order
   marked `closingOnly` (`not-a-close`) unless its own fresh position read finds it on the far side of a held position.
   - So a put-back order can't open a position when it is placed, even if the position changed while the put-back ran.
   - A resend after an unknown outcome keeps the mark: the gateway remembers this run's closing-only orders.
@@ -1076,34 +1076,34 @@ It never opens or flips a position.
 
 ## The slippage limit
 
-Phase 1. *Decision 15 cut 3, decision 26 point 3 and decision 28 points 1 to 3 (2026-11-27).* The code is `packages/core/src/gateway/price-band.ts` (`SLIPPAGE_TICKS`, `slippageLimit`, `slippageBase`, `judgeSlippage`, `bookReadable`), check 11 in `gateway.ts`, the Close's price in `one-action-close.ts`, and the ticket's preview (`packages/core/src/ticket/ticket-band.ts`, `ticket-service.ts`).
+Phase 1. *fluffyfiesta's decision 15 cut 3, fluffyfiesta's decision 26 point 3 and fluffyfiesta's decision 28 points 1 to 3 (2026-11-27).* The code is `packages/core/src/gateway/price-band.ts` (`SLIPPAGE_TICKS`, `slippageLimit`, `slippageBase`, `judgeSlippage`, `bookReadable`), check 11 in `gateway.ts`, the Close's price in `one-action-close.ts`, and the ticket's preview (`packages/core/src/ticket/ticket-band.ts`, `ticket-service.ts`).
 
-- **A take or a Close goes as a limit 3 ticks through the best opposite price** (`slippageLimit`, `SLIPPAGE_TICKS` = 3). An order on the bid side of the YES book (a YES buy or a NO sell) counts up from the best ask; one on the ask side (a YES sell or a NO buy) down from the best bid. So it fills at the best price when the book holds and never pays more than 3 ticks worse. The per-order cap bounds a take; a Close keeps no per-order cap and sells the whole position, bounded by `reduce_only` and never-flip (decision 28 point 2).
-- **A tick is a step of the market's own price grid,** not a cent (decision 28 point 1): 1 cent on most markets, 0.1 cent on a tapered market's deci-cent ranges, finer on finer grids. So a take or a Close there may fill nothing against a thin best level. Near 1 or 9999 the limit stops at the grid's end, so it may be fewer ticks, never more.
+- **A take or a Close goes as a limit 3 ticks through the best opposite price** (`slippageLimit`, `SLIPPAGE_TICKS` = 3). An order on the bid side of the YES book (a YES buy or a NO sell) counts up from the best ask; one on the ask side (a YES sell or a NO buy) down from the best bid. So it fills at the best price when the book holds and never pays more than 3 ticks worse. The per-order cap bounds a take; a Close keeps no per-order cap and sells the whole position, bounded by `reduce_only` and never-flip (fluffyfiesta's decision 28 point 2).
+- **A tick is a step of the market's own price grid,** not a cent (fluffyfiesta's decision 28 point 1): 1 cent on most markets, 0.1 cent on a tapered market's deci-cent ranges, finer on finer grids. So a take or a Close there may fill nothing against a thin best level. Near 1 or 9999 the limit stops at the grid's end, so it may be fewer ticks, never more.
 - **A take's limit counts from the better for the owner** of the price the window showed and the core's best opposite price at the press (`slippageBase`): the lower for a buy on the bid side, the higher for a sell on the ask side. So it is never more than 3 ticks through either. The ticket works it out at the press and sends it as the intent's price; the preview's cost and fee for a take are priced at the limit, not at the shown price, and the take's result carries the limit it was sent at.
 - **Check 11 judges it again** (`judgeSlippage`), on the book the gateway reads there: a take's or a Close's price must be at or on the passive side of the limit from the best opposite price now, or it is refused `slippage` ("the price moved more than 3 ticks before the order went; nothing was sent"). The gateway never moves the price: check 10 has already priced the cost and fee from it, and the maximum fee is priced at the worst fill price.
 - **Fail closed.** An empty opposite side refuses (`nothing-to-fill`); a grid that can't be read, or a best opposite price off it, refuses (`off-grid`); a book that can't be read, or is crossed or locked, refuses (`book-not-live`). A Close with nothing to price against ends before anything is cancelled, so it cancels none of the owner's orders. After a partial Close the rest is left to the owner.
-- **A resting order has no band** (decision 15 cut 3, decision 28 point 3), whether or not the caps are lifted, and wherever its price sits. Check 11 still refuses it `book-not-live` on a book that can't be read, or is crossed or locked (`bookReadable`). A resting order with post-only off that crosses the book fills at up to its own limit, with no 3-tick check; the ticket says before Send that it would fill at once (decision 28 point 4).
+- **A resting order has no band** (fluffyfiesta's decision 15 cut 3, fluffyfiesta's decision 28 point 3), whether or not the caps are lifted, and wherever its price sits. Check 11 still refuses it `book-not-live` on a book that can't be read, or is crossed or locked (`bookReadable`). A resting order with post-only off that crosses the book fills at up to its own limit, with no 3-tick check; the ticket says before Send that it would fill at once (fluffyfiesta's decision 28 point 4).
 - **Kalshi's empty-side placeholders are no price.** A live quote with a YES bid of 0 or a YES ask of $1 means that side is empty, never a real price (Kalshi sends these values for an empty book; whether its ticker channel does is unverified, see [market-data.md](market-data.md), "The ticker and trade channels"). The order ticket and the caps take prices from the book, or treat those values as no price, and never trade on a quote while the feed isn't live (the live-feed guard below).
 - **Crossed or locked books,** which happen briefly, refuse orders until the live feed has resynced them (KaDesk's decision 41 point 3, which replaced judging them against the last consistent snapshot).
 - **The ticket's prices come from the gated quote.** The event view's rows carry the live book's YES bid, YES ask and weight of money even when pricing refuses the market (a status other than `active`); the ticket takes its prices from the gated `state` or `quote`, and only from a view whose state is `ready` (an event Kalshi no longer has is `not-found`, with its prices blanked). Phase 1. *(The batched review of 2026-11-17)*
 
 ### History: the price bands
 
-The slippage limit replaces the price bands of KaDesk's decisions 21 point 4, 41 and 46 and Kenning's decision 69 (decision 15 cut 3). They were:
+The slippage limit replaces the price bands of KaDesk's decisions 21 point 4, 41 and 46 and Kenning's decision 69 (fluffyfiesta's decision 15 cut 3). They were:
 
 - **A resting order's band:** 10 cents either way of the midpoint, inclusive, or of the last trade when one side of the book was empty (KaDesk's decision 41 point 3). Kenning's decision 69 (2026-11-26) gave a resting order at or behind the best price on its own side no band (`behind`), and let one inside the spread, or on an empty side, outside the 10 cents through after a native confirmation instead of refusing it.
 - **The at-once band:** an order that would fill at once had to stay within 5 cents around the midpoint (or the last trade, with its own side empty) and within 3 ticks of the best opposite price (KaDesk's decision 46 point 3, step 9e-i). With neither a midpoint nor a last trade (`no-centre`) it needed a native confirmation; outside the band it was refused `price-band`, and with no readable band `no-price-band`.
 - **An immediate close** faced the band like any order and could go outside it after a native confirmation (KaDesk's decision 12 point 2).
 
-*Production check, 2026-11-27 ([band-check.md](band-check.md), "The run of 2026-11-27"):* under Kenning's decision 69, a resting buy 20 cents or more behind the best bid went with no box and was cancelled; one inside the spread and outside the band asked the box, which sent nothing when declined and, sent, rested as the best bid and was cancelled. Decision 15 cuts 2 and 3 removed both the band and the box afterwards.
+*Production check, 2026-11-27 ([band-check.md](band-check.md), "The run of 2026-11-27"):* under Kenning's decision 69, a resting buy 20 cents or more behind the best bid went with no box and was cancelled; one inside the spread and outside the band asked the box, which sent nothing when declined and, sent, rested as the best bid and was cancelled. fluffyfiesta's decision 15 cuts 2 and 3 removed both the band and the box afterwards.
 
 ## What the ticket and its summary show
 
 Phase 1. The ticket and its summary are a guarded path. *(KVoo's D48 point 7, KaDesk's D49 point 8 and KaDesk's D51 points 3 and 4; plan's safety table)*
 
 - **Both the contract count and the dollar cost, always,** in the ticket and in its summary, whichever was typed. A quantity typed into the wrong field must show up as a dollar figure. *(Plan's safety table)*
-- **Whether the order would fill at once,** as above. With post-only on, Send is off while the summary says the order would fill at once; with it off, the summary says so in a line and Send places it, to fill at once at up to its price (decision 15 cut 4, decision 28 point 4). Take fills at once at its slippage limit, on one press (decision 15, cut 1). *(Plan's safety table)*
+- **Whether the order would fill at once,** as above. With post-only on, Send is off while the summary says the order would fill at once; with it off, the summary says so in a line and Send places it, to fill at once at up to its price (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 28 point 4). Take fills at once at its slippage limit, on one press (fluffyfiesta's decision 15, cut 1). *(Plan's safety table)*
 - **The order's fees and its maximum cost.** *(KVoo's D48 point 7)*
 - **The amount the order adds to the day's cost, so that a cap isn't a surprise.** *(KaDesk's own addition; no source asks for it)*
 - **Payout, profit if right and maximum loss,** as KVoo's D48 point 7 sets for the summary, only for a market that passes the $1-payout test (KVoo's D51 point 3): `market_type` is `binary` and `notional_value_dollars` is 1; `strike_type` isn't `functional`, `functional_strike` is empty and `settlement_bounds_type` is `default`; and its `custom_strike`, if it has one, is a shape known to pay $1. For any other market these three are withheld, and the summary says so. *(KVoo's D51 point 3 and architecture, "Payout types")*
@@ -1125,12 +1125,12 @@ The window (ticket-ii) only shows what these give. Every money figure is the cor
 - **The intent** from a window is exactly five fields: the market, YES or NO, buy or sell, that side's price, and whole contracts.
   - Any other field refuses it at the data channel's border, so a window can never send a close or a flag.
   - The service hands the gateway a fresh object of those five fields only: a resting order, checked by the whole gateway.
-  - **Post-only** (decision 15 cut 4) rides beside the intent, never in it: `ticket-place` is `{ intent, postOnly? }`, `postOnly` absent
+  - **Post-only** (fluffyfiesta's decision 15 cut 4) rides beside the intent, never in it: `ticket-place` is `{ intent, postOnly? }`, `postOnly` absent
     or a boolean (anything else is `ticket-place: bad postOnly`), absent meaning post-only. The data channel passes it on, and the service
     adds `postOnly: false` to the gateway's five fields only when told exactly `false`; anything else adds nothing, which the gateway
     reads as post-only. A `ticket-take` that carries `postOnly`, whatever its value, is refused (`ticket-take: unknown field postOnly`).
     The preview carries no toggle: it says whether the order would cross (`wouldCross`), and the window judges Send with the toggle.
-- **The Close request** is `ticket-close` with `{ ticker }`: one press of Close sends it (decision 15, cut 1). The parser refuses a
+- **The Close request** is `ticket-close` with `{ ticker }`: one press of Close sends it (fluffyfiesta's decision 15, cut 1). The parser refuses a
   message that still carries `press`, whatever its value (`ticket-close: unknown field press`), rather than ignoring it. The service
   then calls the one-action Close, which takes no press. (Until the cut the request went on only with `press: true`, the owner's
   confirming click, checked by the parser and again by the channel.)
@@ -1147,7 +1147,7 @@ The window (ticket-ii) only shows what these give. Every money figure is the cor
     within 30 s;
   - for a market that passes the $1-payout test, the payout, the profit if right and the maximum loss. These are counted as if the
     order opens a position, as the gateway counts its cost;
-  - for a take, its slippage limit (see "As built (ticket-iii)"); a resting order's preview has no band (decision 15 cut 3; from ticket-iii
+  - for a take, its slippage limit (see "As built (ticket-iii)"); a resting order's preview has no band (fluffyfiesta's decision 15 cut 3; from ticket-iii
     until then, the price band).
 - **When it gives nothing** (`unavailable`), with a fixed reason: an unreadable or inactive market, an unpriced fee, no live book,
   a count over the per-order cap, or an off-grid price.
@@ -1203,17 +1203,17 @@ The window does no money arithmetic: every figure is the core's preview, shown a
   with the cap, and the payoff (for an order that opens a position) or why it is withheld.
 - **Send is on only** for a good intent with a fresh preview of that very intent: ok, saying whether it crosses, not crossing while
   post-only is on, not over the day's cap, and every figure a whole number. A preview older than 6 s counts as being worked out, and a new intent clears the old preview. The guard is
-  looked at again at the click. A resting order has no band, so its price never turns Send off (decision 15 cut 3). *(History: from ticket-iii the price also had to be inside the price band, or have no market price to judge it by; Kenning's decision 69 let a resting order's price be behind the best price on its side, or outside the band with Send asking a native confirmation. Decision 15 cuts 3 and 2 removed both.)*
-- **The post-only toggle** (decision 15 cut 4, decision 26 point 4) is a checkbox labelled "Post-only" just before Send, held by the
+  looked at again at the click. A resting order has no band, so its price never turns Send off (fluffyfiesta's decision 15 cut 3). *(History: from ticket-iii the price also had to be inside the price band, or have no market price to judge it by; Kenning's decision 69 let a resting order's price be behind the best price on its side, or outside the band with Send asking a native confirmation. fluffyfiesta's decision 15 cuts 3 and 2 removed both.)*
+- **The post-only toggle** (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 26 point 4) is a checkbox labelled "Post-only" just before Send, held by the
   tab's `TicketController`: off in each new tab and at each start, kept across a market switch inside the tab, never written to the
   workspace save or local storage, and not restored by Ctrl+Shift+T. Send sends it as it is at the click, and `summaryView` judges
   Send with that same value.
 - **A crossing price** with post-only on shows the warning "This order would fill at once, and post-only is on, so it would be refused.
   Turn post-only off or change the price." (`CROSSES_POST_ONLY`) with Send off. With post-only off the summary adds the line "This order
   would fill at once, all or part, at your price or better, paying the taker's fee; any part not filled rests at your price."
-  (`FILLS_AT_ONCE`, a line, not a warning) and Send stays on (decision 28 point 4). A preview whose `wouldCross` isn't a boolean counts
+  (`FILLS_AT_ONCE`, a line, not a warning) and Send stays on (fluffyfiesta's decision 28 point 4). A preview whose `wouldCross` isn't a boolean counts
   as a figure that can't be read: Send is off whatever the toggle. A `would-cross` refusal reads "Not placed: the order would fill at once
-  and post-only is on. Turn post-only off or change the price." *(Until decision 15's cut 4 Send placed only resting post-only orders,
+  and post-only is on. Turn post-only off or change the price." *(Until fluffyfiesta's decision 15's cut 4 Send placed only resting post-only orders,
   and a crossing price always turned it off with "…a post-only order is refused. Change the price.")*
 - **A placed order** reads "Placed: it rests on the book until it fills or you cancel it." when sent post-only, and "Placed: any part
   that did not fill at once rests until it fills or you cancel it." when sent with post-only off (`placeText`).
@@ -1221,7 +1221,7 @@ The window does no money arithmetic: every figure is the core's preview, shown a
   only a state ends it, with no time limit (unlike the Close's 10 s). The hold stays with the intent it was for and a change of intent
   does not clear it (only the "may have gone" note goes): Send is off whenever the current intent equals any held one, so changing the
   form away and back finds Send still held, while other intents can be sent meanwhile. Holds are kept per market, across a market switch.
-  A hold keys on the intent's five fields only, so flipping the post-only toggle never releases it (decision 15 cut 4).
+  A hold keys on the intent's five fields only, so flipping the post-only toggle never releases it (fluffyfiesta's decision 15 cut 4).
   *(The fresh-eyes review of trading from the ladder, 2026-11-22: before, a change of intent released the hold.)*
 
 **The market's state**
@@ -1235,7 +1235,7 @@ The window does no money arithmetic: every figure is the core's preview, shown a
 **The Close**
 
 - **Close is offered** for a known position of at least one whole contract. A fraction is left for Kalshi's site, and a note says so.
-- **One press of Close sends the Close** (decision 15, cut 1), once: the panel marks it closing before it calls the client, so a
+- **One press of Close sends the Close** (fluffyfiesta's decision 15, cut 1), once: the panel marks it closing before it calls the client, so a
   second press before the answer sends nothing. There is no question and no second press (until the cut, pressing Close asked "Close the
   whole position at once?" with "Close now" and "Keep", and only "Close now" sent it).
 - **A Close of unknown outcome** holds Close and Put back until a state shows a different position, or for 10 s. (The core's own busy
@@ -1246,7 +1246,7 @@ The window does no money arithmetic: every figure is the core's preview, shown a
 
 **The take**
 
-- **One press of Take sends the take** (Kenning's decision 46; decision 15, cut 1), once, while the take preview for that exact intent
+- **One press of Take sends the take** (Kenning's decision 46; fluffyfiesta's decision 15, cut 1), once, while the take preview for that exact intent
   (the best opposite price) is fresh and ok, looked at again at the click; the take's figures show under the button before the press.
   There is no question and no second press (until the cut, pressing Take asked a question and only "Take now" sent it). The panel marks
   it taking before it calls the client, so a second press before the answer sends nothing. Take has no keyboard key and is off while the
@@ -1277,18 +1277,18 @@ the panel's `initialFormFor` and `listenForFills`; the window (`App.tsx`) has th
 
 *History (2026-11-22 until step 6).* For a while after a fill was applied (`FILL_CLICK_GUARD_MS`: 500 ms at first, then 900 ms, kept per tab)
 the ticket ignored pointer clicks on its own controls, through a transparent layer over its section (`data-testid="ticket-fill-guard"`), so
-the second click of a double click aimed at the ladder couldn't land on a control and change the order the fill had just set. Decision 15's
-cut 5 removed it in step 6 (decision 26 point 5): the constant, the layer and `packages/e2e/ticket-fill-guard.e2e.ts` are gone. A ladder or
+the second click of a double click aimed at the ladder couldn't land on a control and change the order the fill had just set. fluffyfiesta's decision 15's
+cut 5 removed it in step 6 (fluffyfiesta's decision 26 point 5): the constant, the layer and `packages/e2e/ticket-fill-guard.e2e.ts` are gone. A ladder or
 grid click now ignores the second click of a double click itself (`cellIntent`, below).
 
 ### As built (ticket-iii): the take's limit in the preview, the orders placed elsewhere, the labels
 
-*The minimal ticket's third part, 2026-11-20; its band rewritten for the take's slippage limit by decision 15 cuts 3 and 2, 2026-11-27.* The
+*The minimal ticket's third part, 2026-11-20; its band rewritten for the take's slippage limit by fluffyfiesta's decision 15 cuts 3 and 2, 2026-11-27.* The
 owner chose these three after ticket-ii's checkpoint. Each answers something seen there: the 30¢ bid that Send offered and the gateway refused
 (the band, since gone), an order placed on Kalshi's site that the panel only counted, and the ticket's YES/NO taken for the order book's view
 toggle.
 
-**The take's limit in the preview** (decision 15 cut 3, decision 28; see "The slippage limit")
+**The take's limit in the preview** (fluffyfiesta's decision 15 cut 3, fluffyfiesta's decision 28; see "The slippage limit")
 
 - **The core works it out** as the gateway does (`slippageBase`, then `slippageLimit`), on the same live book as the cross check and with the
   market's grid from the preview's market read. `packages/core/src/ticket/ticket-band.ts` (`takeLimit`) works it out once, for the press (the
@@ -1298,15 +1298,15 @@ toggle.
   `limit` turns Take off, with a warning.
 - **The take's button** reads "Take: buy YES at 50¢, at most 53¢" (the price the window shows and the preview's limit; "at least" for a
   sell), and its summary's first line says the most it pays, or the least it gets, a contract.
-- **A resting order's preview has no band line,** and its price never turns Send off: a resting order has no band (decision 15 cut 3).
+- **A resting order's preview has no band line,** and its price never turns Send off: a resting order has no band (fluffyfiesta's decision 15 cut 3).
 - **It decides nothing.** The gateway judges the slippage limit again at the place, on the book as it is then. Like the rest of the preview,
   it has no mutation entries (Kenning's decision 22).
 
-*History (ticket-iii until decision 15's cut 3).* The core judged the resting band in the preview as the gateway did (`judgeRestingBand`), on
+*History (ticket-iii until fluffyfiesta's decision 15's cut 3).* The core judged the resting band in the preview as the gateway did (`judgeRestingBand`), on
 the live book and the market's last trade, and `ticket-band.ts` gave the band's edges in the order's own side's terms (an edge could fall
 between two prices of the grid: a midpoint of 50.5¢ gave 40.5¢ to 60.5¢). Its answers were `inside`; `outside` (Send off); `no-centre` (Send
 on, the gateway then asking a native confirmation); and `unreadable` (Send off, as the gateway would refuse `no-price-band`). Kenning's
-decision 69 (2026-11-26) added `behind` (no band, Send on) and `confirm` (outside the band and improving on the best price: Send on, a
+fluffyfiesta's decision 69 (2026-11-26) added `behind` (no band, Send on) and `confirm` (outside the band and improving on the best price: Send on, a
 warning, and a native confirmation), leaving `outside` to a take's at-once band. The summary showed "Price band now: 40.5¢ to 60.5¢", or
 "Price band: none (the price is at or behind the best price on its side)", with a warning outside the band. A take was sent at the price the
 window showed, and its fill text claimed "at 46¢ or better" from that price.
@@ -1338,7 +1338,7 @@ Orders go only while both the market's book and the owner's private order-and-fi
 
 ## Phase 2 additions
 
-- **One-click trading.** *Built in step 6, 2026-11-28* (decision 29 point 2; "As built (step 6): orders from the chart"), armed per window and session, with a ONE-CLICK marker in the status line. It skips only the ticket step, so the caps and the gateway's checks still apply (the price band and the confirmations it once named are gone: decision 15 cuts 3 and 2) (KaDesk's rule that it never skips the extra press has nothing left to hold: decision 15, cut 1; decision 26 point 5 sets how a click on the chart places). *(KVoo's D50 point 2, KaDesk's D48 point 9; KaDesk's decision 12 point 6)*
+- **One-click trading.** *Built in step 6, 2026-11-28* (fluffyfiesta's decision 29 point 2; "As built (step 6): orders from the chart"), armed per window and session, with a ONE-CLICK marker in the status line. It skips only the ticket step, so the caps and the gateway's checks still apply (the price band and the confirmations it once named are gone: fluffyfiesta's decision 15 cuts 3 and 2) (KaDesk's rule that it never skips the extra press has nothing left to hold: fluffyfiesta's decision 15, cut 1; fluffyfiesta's decision 26 point 5 sets how a click on the chart places). *(KVoo's D50 point 2, KaDesk's D48 point 9; KaDesk's decision 12 point 6)*
 - **The mouse-release rule.** *Built on the chart in step 6:* a click counts only when the press and the release are within 3 px, with no pan or zoom between, and a press on the axes is none. The ladder and the grid act on the browser's click on a price cell. A click just after a menu closes isn't asked about (not built). *(KVoo's D48 point 9)*
 - **Drag to change an order.** *Built in step 6:* an armed drag of an own order's line on the chart moves it by Kalshi's amend ("As built (step 5)" and "As built (step 6)"). **The keyboard trading keys** are not built. They are a phase 2 row of the safety table in KaDesk's plan. *(KVoo's D48 point 10)*
 - **Batches** (placing again after a pause, take-profits offered at start-up) hold back any order that would fill at once and list it for the owner. *(KVoo's D48 point 9)*
@@ -1351,7 +1351,7 @@ Where KVoo's rule and improvedbroccoli's docs don't settle a point, it's listed 
 
 1. **The order of the checks.** *(Decided, KaDesk's decision 34 point 4.)* The working order above stands, and a refusal names the first check that failed.
 2. **A replacement and the daily cost.** KVoo counts a replacement only by what it adds over the order it replaces. KaDesk's decision 5 says cancels never give cost back. In phase 1 a change is a cancel and a new order, which on KaDesk's decision 5's reading counts in full, and phase 1 counts it in full. Whether phase 2 keeps KVoo's rule needs a decision. Settled at phase 2's start.
-3. **A resting close and the price band.** *(Decided, decision 15 cut 3.)* No resting order has a band, a resting close included; an immediate close goes under the slippage limit ("The slippage limit"). KVoo exempted take-profits from the band for resting orders, and KaDesk's decision 12 said only that an immediate close still faces the band.
+3. **A resting close and the price band.** *(Decided, fluffyfiesta's decision 15 cut 3.)* No resting order has a band, a resting close included; an immediate close goes under the slippage limit ("The slippage limit"). KVoo exempted take-profits from the band for resting orders, and KaDesk's decision 12 said only that an immediate close still faces the band.
 4. **What phase 1's summary shows beyond the items above.** KVoo's D48 point 7 also adds the cash spendable and a "what if" for each outcome. Settled when the ticket is built.
 5. **Expiry on the ticket.** *(Decided, KaDesk's decision 21 point 3.)* Phase 1's ticket has no expiry buttons: its orders are good-till-cancelled and carry no `expiration_time`. KVoo's D26 buttons that set `expiration_time` wait for a later phase.
 6. **Whether the read key opens the private channels.** KVoo saw a read key's subscriptions on `fill`, `user_orders` and `order_group_updates` acknowledged, but never saw private data arrive, and Kalshi states no scope per channel (a key without access gets error 9). improvedbroccoli's private feed uses the read key. This is the plan's open item on the `fill` and `user_orders` channels. **Answered for `user_orders` in Kalshi's demo on 2026-11-17** (the owner's run of KaDesk's step 5 checkpoint): the read key's private feed went live with the subscriptions of all three channels acknowledged, and KaDesk's demo check's order arrived over it as `user_orders` data, `resting` and then `canceled`. No fill and no `order_group_updates` message arrived then, so `fill` data is still to be seen (step 6a's checkpoint) and `order_group_updates` data too (step 8). In production the feed's going live can be seen with the read key before the gate (reads are allowed before it), but the data only at the gate's first order. *(Confirmed in Kalshi's demo for `user_orders` only; the subscriptions of the other two were acknowledged.)*

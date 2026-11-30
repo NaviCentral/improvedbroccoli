@@ -4,7 +4,7 @@ import { priceValidity } from '../pricing/ticks';
 import { bookReadable, judgeSlippage, SLIPPAGE_TICKS, slippageBase, slippageLimit, wouldCross } from './price-band';
 
 /**
- * The slippage limit (price-band.ts; decision 15 cut 3, decision 26 point 3, decision 28 points 1 and 3): a take or a Close goes as a limit 3 steps of
+ * The slippage limit (price-band.ts; fluffyfiesta's decision 15 cut 3, fluffyfiesta's decision 26 point 3, fluffyfiesta's decision 28 points 1 and 3): a take or a Close goes as a limit 3 steps of
  * the market's own price grid through the best opposite price. A bid (a YES buy or a NO sell) fills against the asks, an ask against the bids.
  */
 

@@ -789,7 +789,7 @@ function run(): void {
       console.log('[main] a quit began during the trading lock load; starting nothing');
       return;
     }
-    // The owner's production-orders setting (step 11b, KaDesk's decision 51 point 3): loaded here, before the core starts. The saved setting is read back: a clean saved on starts on, anything else off (decision 15, cut 6); the latch, loaded above, stops every order whatever it says.
+    // The owner's production-orders setting (step 11b, KaDesk's decision 51 point 3): loaded here, before the core starts. The saved setting is read back: a clean saved on starts on, anything else off (fluffyfiesta's decision 15, cut 6); the latch, loaded above, stops every order whatever it says.
     // Every change goes to the core and the page; the holder makes its own audit rows (main-audit.ts keeps to the three fixed ones).
     const ordersHolder = createProductionOrdersHolder({
       environment,

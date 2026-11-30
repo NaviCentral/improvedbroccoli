@@ -3,7 +3,7 @@ import { FEED_SILENCE_LIMIT_MS, type GatewayBook } from './gateway';
 import { FAR_ASKS, FAR_BIDS, farPrices, FIT_GAP_MS, FIT_TRIES, FIT_WAIT_LINE, UNFIT_LINE } from './far-prices';
 
 /**
- * The old resting band's arithmetic these tests measure the far prices by (the band itself is gone, decision 28 point 3; far-prices.ts keeps its
+ * The old resting band's arithmetic these tests measure the far prices by (the band itself is gone, fluffyfiesta's decision 28 point 3; far-prices.ts keeps its
  * prices within 10 cents of the midpoint, the old band's edges). `behind`: at or behind the best price on its own side. `inside`: within 10 cents
  * (1000 units) of the midpoint, from the doubled midpoint so a half-unit midpoint is exact.
  */

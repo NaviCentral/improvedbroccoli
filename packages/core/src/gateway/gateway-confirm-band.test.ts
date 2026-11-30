@@ -1,6 +1,6 @@
 /**
  * A resting order that would cross the book is refused `would-cross` (check 13), on a wide book and a narrow one, and on the book as it is read at
- * 11. A resting order faces no band, and nothing asks the owner about an order (decision 15, cuts 2 and 3; decision 28). The file keeps its name,
+ * 11. A resting order faces no band, and nothing asks the owner about an order (fluffyfiesta's decision 15, cuts 2 and 3; fluffyfiesta's decision 28). The file keeps its name,
  * which the mutation scripts point at.
  */
 import { describe, expect, it } from 'vitest';

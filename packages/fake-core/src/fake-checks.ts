@@ -2,7 +2,7 @@
 // hold (a quote, a live book, a status, a tick). Pure; not shipped; synthetic data only. Each rule cites its real file:
 // - packages/core/src/ticket/ticket-service.ts (`previewInner`): the unavailable reasons and their order;
 // - packages/core/src/gateway/gateway.ts (`checkAndCommit`, `DAILY_CAP`, `PER_ORDER_CAP`): the refusals and their order;
-// - packages/core/src/gateway/price-band.ts (`slippageLimit`, `slippageBase`, `judgeSlippage`, `wouldCross`): a take's slippage limit (decision 28; a
+// - packages/core/src/gateway/price-band.ts (`slippageLimit`, `slippageBase`, `judgeSlippage`, `wouldCross`): a take's slippage limit (fluffyfiesta's decision 28; a
 //   resting order has no band);
 // - packages/core/src/ledger/order-cost.ts (`maxOrderCost`) and pricing/ticks.ts (`priceValidity`): the cost and the grid.
 // Left out, because the fake core has nothing to judge them by: the lock, the latch, the alarm, the pauses, the clock, the order group, the exchange
@@ -90,7 +90,7 @@ function bookReadable(bid: number | null, ask: number | null): boolean {
   return bid === null || ask === null || bid < ask;
 }
 
-/** price-band.ts `SLIPPAGE_TICKS` (decision 28): a take goes as a limit this many grid steps through the best opposite price. */
+/** price-band.ts `SLIPPAGE_TICKS` (fluffyfiesta's decision 28): a take goes as a limit this many grid steps through the best opposite price. */
 const SLIPPAGE_TICKS = 3;
 
 /**
@@ -126,7 +126,7 @@ function judgeSlippage(bookSide: BookSide, yesPrice: number, bid: number | null,
 }
 
 /**
- * ticket-band.ts `takeLimit`, the take's price at the press (decision 28): `SLIPPAGE_TICKS` grid steps through `slippageBase` (the shown price or the best
+ * ticket-band.ts `takeLimit`, the take's price at the press (fluffyfiesta's decision 28): `SLIPPAGE_TICKS` grid steps through `slippageBase` (the shown price or the best
  * opposite price, the better for the owner), so never more than 3 ticks through either; in YES terms and the order side's own. Its refusals, in its order:
  * a book side that isn't a price, a crossed or locked book (`book-not-live`); the opposite side empty (`nothing-to-fill`); the price shown or a base off
  * the grid (`off-grid`).
@@ -168,7 +168,7 @@ function bookIsLive(m: FakeMarketState, feed: FeedState): boolean {
 }
 
 /**
- * ticket-service.ts `previewInner`: the same unavailable reasons in the same order, else the figures. A resting order has no band (decision 28). `take`
+ * ticket-service.ts `previewInner`: the same unavailable reasons in the same order, else the figures. A resting order has no band (fluffyfiesta's decision 28). `take`
  * previews a take (Kenning's decision 46): its slippage limit (`slippageOf`), and its cost and fee priced at that limit when there is one.
  */
 export function previewOf(intent: TicketIntent, ctx: CheckContext, take = false): TicketPreview {
@@ -209,7 +209,7 @@ export function previewOf(intent: TicketIntent, ctx: CheckContext, take = false)
  * gateway.ts `checkAndCommit`'s refusal, in its order, for what the fake holds: `no-subaccount` (1), the book guard (8: `book-not-live`, which an unknown
  * market and an unheard one get too), `market-not-active`, `off-grid` (9), `per-order-cap`, `daily-cap` (10: spent + maxCost + maxFee over the cap),
  * `book-not-live` (11: `bookReadable`), then `would-cross` (13), only while `postOnly` is on: as the gateway, only an explicit `false` turns it off, and a
- * resting order sent without it that crosses is placed and fills at once (decision 28 point 4). A resting order has no band (decision 28). Null: the order
+ * resting order sent without it that crosses is placed and fills at once (fluffyfiesta's decision 28 point 4). A resting order has no band (fluffyfiesta's decision 28). Null: the order
  * would be placed.
  *
  * A take (Kenning's decision 46) is first priced at the press, before the gateway, as ticket-service.ts `takePriceOf` does: no live book is `book-not-live`,

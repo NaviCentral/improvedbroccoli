@@ -10637,7 +10637,7 @@ describe('the order gateway (step 9a)', () => {
         expect(seen.sort()).toEqual(['cancel', 'close', 'place', 'preview']);
       });
 
-      it('never lets a close that still carries the old press reach the service (one press sends a close: decision 15, cut 1)', async () => {
+      it('never lets a close that still carries the old press reach the service (one press sends a close: fluffyfiesta\'s decision 15, cut 1)', async () => {
         begin();
         init();
         let closes = 0;

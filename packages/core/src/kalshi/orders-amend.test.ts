@@ -1,5 +1,5 @@
 /**
- * The order client's amend (decision 26 point 2; Kalshi's Amend Order V2, read on docs.kalshi.com on 2026-11-27): the request, the reply, the
+ * The order client's amend (fluffyfiesta's decision 26 point 2; Kalshi's Amend Order V2, read on docs.kalshi.com on 2026-11-27): the request, the reply, the
  * refusals, the unknown outcome and the write bucket. Against a fake fetch, as orders.test.ts tests create and cancel: nothing reaches Kalshi.
  */
 import { describe, expect, it } from 'vitest';

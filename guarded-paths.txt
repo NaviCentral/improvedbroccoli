@@ -102,7 +102,7 @@ packages/ui/src/account/**
 packages/ui/src/ticket/**
 packages/ui/src/request-client.ts
 
-# Orders from the chart (decision 29 point 17): the files that turn a click, a drag or a cross on the chart into an order, and the
+# Orders from the chart (fluffyfiesta's decision 29 point 17): the files that turn a click, a drag or a cross on the chart into an order, and the
 # One-click marker that shows it armed
 packages/ui/src/chart/CandleChart.tsx
 packages/ui/src/chart/owner-lines.ts

@@ -344,7 +344,7 @@ export function LadderPanel({
   // terms: passing the tab's NO view here would turn a shown YES bid of 52¢ into "buy NO at 47¢" (ticket-fill.ts reads cell names
   // relative to the side the table quotes). When the table shows NO prices in the NO view, pass the view.
   const fillView: 'yes' | 'no' = 'yes';
-  // A plain click places at once only while One-click is armed and the click goes to `onCellClick` (the tab's order rule, decision 29
+  // A plain click places at once only while One-click is armed and the click goes to `onCellClick` (the tab's order rule, fluffyfiesta's decision 29
   // point 2); without it a click fills the ticket whatever the arm, so the titles say so. A change of either redraws the rows' titles.
   const oneClick = useOneClick();
   const armed = oneClick && onCellClick !== undefined;

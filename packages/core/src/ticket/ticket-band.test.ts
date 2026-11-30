@@ -1,5 +1,5 @@
 /**
- * The take's slippage limit (decisions 15 cut 3, 26 point 3 and 28): it counts from the better for the owner of the price shown and the best opposite
+ * The take's slippage limit (fluffyfiesta's decisions 15 cut 3, 26 point 3 and 28): it counts from the better for the owner of the price shown and the best opposite
  * price, on the market's own grid, in the order side's own terms; for every price shown it is a price the gateway's own check 11 lets through on the
  * same book, never more than 3 ticks through the price shown; it fails closed in its rules' order; and `takeSlippageView` maps it for the window.
  */

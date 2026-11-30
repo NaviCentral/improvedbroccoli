@@ -394,7 +394,7 @@ describe('preview', () => {
     expect(await createTicketService(s2.o).preview(BUY_YES)).toMatchObject({ kind: 'ok', payoff: { kind: 'withheld', reason: 'payout-unknown' } });
   });
 
-  it('gives a resting order no band and no slippage limit, wherever its price is, with the caps lifted or not (decision 15 cut 3, decision 28 point 3)', async () => {
+  it('gives a resting order no band and no slippage limit, wherever its price is, with the caps lifted or not (fluffyfiesta\'s decision 15 cut 3, fluffyfiesta\'s decision 28 point 3)', async () => {
     const wide = { book: () => bookOf({ bestBid: 2000, bestAsk: 8000 }) };
     const services = [
       createTicketService(setup(wide).o),
@@ -539,7 +539,7 @@ describe('place', () => {
     expect(Object.keys(s.placed[0] as object).sort()).toEqual(['action', 'count', 'price', 'side', 'ticker']);
   });
 
-  it('drops post-only only when told exactly false (decision 15, cut 4): the gateway is handed postOnly: false, and nothing else of the toggle', async () => {
+  it('drops post-only only when told exactly false (fluffyfiesta\'s decision 15, cut 4): the gateway is handed postOnly: false, and nothing else of the toggle', async () => {
     const s = setup();
     expect(await createTicketService(s.o).place(BUY_YES, false)).toEqual({ kind: 'placed' });
     expect(s.placed).toStrictEqual([{ ticker: T, side: 'yes', action: 'buy', price: 5000, count: 100, postOnly: false }]);
@@ -678,7 +678,7 @@ describe('close and put-back', () => {
       }).o,
     ).close(T);
 
-  it('calls the Close once with the ticker alone: no press and no option (one press of Close sends it, decision 15, cut 1)', async () => {
+  it('calls the Close once with the ticker alone: no press and no option (one press of Close sends it, fluffyfiesta\'s decision 15, cut 1)', async () => {
     const s = setup();
     await createTicketService(s.o).close(T);
     expect(s.closeCalls).toEqual([{ ticker: T, rest: [] }]);
@@ -1351,7 +1351,7 @@ describe('take (Kenning\'s decision 46)', () => {
     expect(w.placed).toEqual([]);
   });
 
-  describe('the slippage limit (decisions 15 cut 3, 26 point 3 and 28)', () => {
+  describe('the slippage limit (fluffyfiesta\'s decisions 15 cut 3, 26 point 3 and 28)', () => {
     const TIGHT = bookOf({ bestBid: 4900, bestAsk: 5100 });
     /** The take of `intent` with `over` in place: what the gateway was handed (nothing when it was refused first) and the answer. */
     const press = async (intent: TicketIntent, over: Partial<TicketServiceOptions>) => {

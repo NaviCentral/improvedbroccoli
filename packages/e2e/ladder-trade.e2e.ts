@@ -170,7 +170,7 @@ test('after a click on a YES ask the owner sets the size and presses Send: the p
   const summary = ticket.getByRole('group', { name: 'Order summary' });
   await expect(summary.getByText('Buy NO: 1 contract at 64¢')).toBeVisible();
   await expect(summary.getByText('Cost: up to $0.64 for 1 contract')).toBeVisible();
-  // A resting order has no band line (decision 28).
+  // A resting order has no band line (fluffyfiesta's decision 28).
   await expect(summary.getByText(/band/i)).toHaveCount(0);
   await expect(summary.getByRole('alert')).toHaveCount(0);
   await desk.flush();
@@ -180,7 +180,7 @@ test('after a click on a YES ask the owner sets the size and presses Send: the p
   const send = ticket.getByRole('button', { name: 'Send', exact: true });
   await expect(send).toBeEnabled();
   await send.click();
-  // Post-only is off in a new ticket (decision 15, cut 4): the words don't say it rests whole.
+  // Post-only is off in a new ticket (fluffyfiesta's decision 15, cut 4): the words don't say it rests whole.
   await expect(ticket.getByText('Placed: any part that did not fill at once rests until it fills or you cancel it.')).toBeVisible();
   const orders = ticket.getByRole('list', { name: 'improvedbroccoli\'s orders in this market' });
   await expect(orders.getByRole('listitem')).toHaveCount(1);

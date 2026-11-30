@@ -1,7 +1,7 @@
 /**
- * Post-only as the owner's toggle (decision 15 cut 4, decision 26 point 4, decision 28 point 4): a resting order goes post-only unless its intent
+ * Post-only as the owner's toggle (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 26 point 4, fluffyfiesta's decision 28 point 4): a resting order goes post-only unless its intent
  * says exactly `postOnly: false`; one sent without post-only that crosses the book is placed, at its own limit, with no 3-tick check; the caps,
- * shard funding, never-flip and the exposure caps, the identical-order rule and the resend treat the toggle as the docs say (decision 28 point 4's
+ * shard funding, never-flip and the exposure caps, the identical-order rule and the resend treat the toggle as the docs say (fluffyfiesta's decision 28 point 4's
  * bounds: past check 13 such an order meets every later check as any resting order does). Fail closed: only an explicit `false` drops post-only.
  */
 import { describe, expect, it, vi } from 'vitest';

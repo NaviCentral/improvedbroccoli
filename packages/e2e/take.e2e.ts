@@ -4,8 +4,8 @@ import type { TicketPreview } from '@improvedbroccoli/protocol';
 import { expect, test } from './fixtures';
 import { openSingleMarket, ticketOf, typePrice } from './trade-setup';
 
-// The Take button (Kenning's decision 46; docs/order-entry.md): an immediate-or-cancel order at the best opposite price, sent by one press (decision 15, cut 1), as a
-// limit 3 ticks through it (decision 28). Against the fake core, in an event's tab. Each test sets up its own made-up market: a YES bid of 42¢ and an ask of
+// The Take button (Kenning's decision 46; docs/order-entry.md): an immediate-or-cancel order at the best opposite price, sent by one press (fluffyfiesta's decision 15, cut 1), as a
+// limit 3 ticks through it (fluffyfiesta's decision 28). Against the fake core, in an event's tab. Each test sets up its own made-up market: a YES bid of 42¢ and an ask of
 // 46¢ on a 1¢ grid, so a take shows 46¢, at most 49¢ (buy YES), 42¢, at least 39¢ (sell YES), 58¢, at most 61¢ (buy NO: 100¢ less the bid) or 54¢, at
 // least 51¢ (sell NO: 100¢ less the ask). The fake core answers a take as `nextTake` says, else it fills in full.
 

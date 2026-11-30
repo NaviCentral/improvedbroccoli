@@ -141,7 +141,7 @@ describe('place', () => {
     await expect(p).resolves.toEqual({ kind: 'not-placed', code: 'daily-cap' });
   });
 
-  it('sends the post-only toggle explicitly, true or false, and anything but false as true (decision 15, cut 4)', async () => {
+  it('sends the post-only toggle explicitly, true or false, and anything but false as true (fluffyfiesta\'s decision 15, cut 4)', async () => {
     const on = setup();
     void on.tc.place(INTENT, true);
     expect(on.port.sent).toStrictEqual([{ type: 'ticket-place', id: 1, intent: INTENT, postOnly: true }]);
@@ -259,13 +259,13 @@ describe('cancel', () => {
   });
 });
 
-describe('amend (a move, decisions 29 point 1 and 30)', () => {
+describe('amend (a move, fluffyfiesta\'s decisions 29 point 1 and 30)', () => {
   const KEY = '0b0d1f3e-0000-4000-8000-000000000001';
 
   it('sends the key, the new YES price and the count to rest, nothing else, and waits for the order timeout', async () => {
     const { tc, rc, port, timers } = setup();
     const p = tc.amend(KEY, 4100, 200);
-    // No side and no post-only: the validator refuses either (decision 30).
+    // No side and no post-only: the validator refuses either (fluffyfiesta's decision 30).
     expect(port.sent).toStrictEqual([{ type: 'ticket-amend', id: 1, orderKey: KEY, price: 4100, count: 200 }]);
     expect(timers.delays()).toEqual([TICKET_ORDER_TIMEOUT_MS]);
     rc.receive({ type: 'ticket-amend-result', id: 1, result: { kind: 'amended', filled: 0, left: 200 } });

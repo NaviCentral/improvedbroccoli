@@ -2,10 +2,10 @@ import type { Environment, ProductionOrdersState } from '@improvedbroccoli/proto
 import type { ProductionOrdersStore } from './production-orders';
 
 /**
- * Main's one production-orders setting, in memory (KaDesk's decision 51 point 3; decision 15, cut 6, for the start; docs/stopping.md): what the page, the tray and the core are told comes
+ * Main's one production-orders setting, in memory (KaDesk's decision 51 point 3; fluffyfiesta's decision 15, cut 6, for the start; docs/stopping.md): what the page, the tray and the core are told comes
  * from here. It is the switch that turns production orders on (Kenning's decision 38), and it fails closed. Before `load()` has finished it is off.
  *
- * The start (decision 15, cut 6: production orders stay on across restarts once the owner turns them on): `load()` reads the saved setting back
+ * The start (fluffyfiesta's decision 15, cut 6: production orders stay on across restarts once the owner turns them on): `load()` reads the saved setting back
  * and starts on only when all of these hold:
  *  - the store's read is clean (no notice) and says exactly `on: true`;
  *  - this is a production run;

@@ -11,7 +11,7 @@
  *   and the day's cost before, after (before plus the maximum cost and fee) and the cap come with it; `overCap` is after over the cap (the
  *   gateway would refuse `daily-cap`). While the caps are lifted (KaDesk's decision 59, `capsLiftedUntil`) the per-order cap is 100 contracts (KaDesk's decision 61) and `overCap` is false,
  *   and the preview carries the lift's end. `wouldCross` is judged on the core's own live book (no book, not live, not reliable or not heard
- *   from within the gateway's silence limit is unavailable: the summary can't say). A resting order has no band (decision 15, cut 3). A take's
+ *   from within the gateway's silence limit is unavailable: the summary can't say). A resting order has no band (fluffyfiesta's decision 15, cut 3). A take's
  *   preview carries its slippage limit (ticket-band.ts, `takeLimit`, worked out as the press works it out, on that same book and the market's
  *   grid), and its cost, fee, day's cost after and payoff are counted at the limit; with no limit (nothing to fill, or a book or grid that
  *   can't be read) they stay at the price shown, and Take is off. The payoff (payout, profit if right, maximum
@@ -20,18 +20,18 @@
  *   watched for the preview's length.
  * - **place:** the gateway is handed exactly `{ ticker, side, action, price, count }`: a resting order, never a close, a press, a
  *   confirmation refusal or a closing-only mark, whatever a caller put on the intent. `postOnly: false` goes with it only when the place
- *   is told exactly `false` (the ticket's toggle, decision 15 cut 4): absent, `true` or anything else adds no `postOnly` key, which the
+ *   is told exactly `false` (the ticket's toggle, fluffyfiesta's decision 15 cut 4): absent, `true` or anything else adds no `postOnly` key, which the
  *   gateway reads as post-only. The book is watched for the place's length (the gateway refuses a market whose book isn't watched).
- * - **take:** priced at the press (decisions 26 point 3 and 28): the market's grid read fresh and the core's live book read last, the take's
+ * - **take:** priced at the press (fluffyfiesta's decisions 26 point 3 and 28): the market's grid read fresh and the core's live book read last, the take's
  *   slippage limit (`takeLimit`) from the price the window showed; the gateway is handed `{ ticker, side, action, price, count, take: true }`
  *   with the price at the limit in the order side's own terms, and every outcome past that point carries the limit it was handed (`limit`: the window
  *   states it, not the preview's, which the book may have moved from). No live book (`book-not-live`), an unreadable, crossed or locked book
  *   (`book-not-live`), an empty opposite side (`nothing-to-fill`), no grid to count on (`off-grid`: a market read that fails, times out or is
  *   another market's included), a malformed intent (`malformed`) or a stop during the market read (`stopped`) refuses before the gateway: nothing is sent.
- * - **cancel:** the gateway's cancel. **amend:** the gateway's move of a resting order (decisions 26 point 2 and 29 point 1), handed exactly
- *   `{ orderKey, price, count }`, the price the YES price (decision 30); a gateway without one refuses it (`amend-off`), and a throw or an answer it
+ * - **cancel:** the gateway's cancel. **amend:** the gateway's move of a resting order (fluffyfiesta's decisions 26 point 2 and 29 point 1), handed exactly
+ *   `{ orderKey, price, count }`, the price the YES price (fluffyfiesta's decision 30); a gateway without one refuses it (`amend-off`), and a throw or an answer it
  *   doesn't know is `unknown`, never `amended`.
- *   **close:** the one-action Close, sent by the owner's one press of Close (decision 15, cut 1: no second press). **putBack:** the put-back of the closing orders the last Close cancelled.
+ *   **close:** the one-action Close, sent by the owner's one press of Close (fluffyfiesta's decision 15, cut 1: no second press). **putBack:** the put-back of the closing orders the last Close cancelled.
  * - **subscribe:** the market's position (the market's event from a market read, cached), improvedbroccoli's own open orders in it, how many
  *   other open orders the store holds in it (`others`) with the newest 20 of them listed (the store's order, oldest of those first), read-only and with no key (`elsewhere`), and how
  *   many closing orders are kept to put back: pushed at once (the orders as
@@ -73,7 +73,7 @@ import { priceValidity } from '../pricing/ticks';
 import { takeLimit, takeSlippageView, type TakeLimit } from './ticket-band';
 
 export interface TicketServiceOptions {
-  /** The gateway's place and cancel, and its move (decision 29 point 1). Without `amend`, every move is refused `amend-off`. */
+  /** The gateway's place and cancel, and its move (fluffyfiesta's decision 29 point 1). Without `amend`, every move is refused `amend-off`. */
   gateway: Pick<Gateway, 'place' | 'cancel'> & Partial<Pick<Gateway, 'amend'>>;
   oneClose: Pick<OneActionClose, 'close' | 'putBack' | 'offered'>;
   /**
@@ -127,14 +127,14 @@ export interface TicketServiceOptions {
 export interface TicketService {
   /** `take` previews a take (Kenning's decision 46): with its slippage limit, and its cost and fee counted at it. */
   preview(intent: TicketIntent, take?: boolean): Promise<TicketPreview>;
-  /** `postOnly` is the ticket's toggle (decision 15, cut 4): only exactly `false` sends the order without post-only; anything else is post-only. */
+  /** `postOnly` is the ticket's toggle (fluffyfiesta's decision 15, cut 4): only exactly `false` sends the order without post-only; anything else is post-only. */
   place(intent: TicketIntent, postOnly?: boolean): Promise<TicketPlaceResult>;
-  /** The take order (Kenning's decision 46), sent by the owner's one press of Take (decision 15, cut 1) at its slippage limit (decisions 26 point 3 and 28). */
+  /** The take order (Kenning's decision 46), sent by the owner's one press of Take (fluffyfiesta's decision 15, cut 1) at its slippage limit (fluffyfiesta's decisions 26 point 3 and 28). */
   take(intent: TicketIntent): Promise<TicketTakeResult>;
   cancel(orderKey: string): Promise<TicketCancelResult>;
-  /** Moves one of improvedbroccoli's own resting orders to its new YES `price` and the `count` that should rest after it (decisions 26 point 2, 29 point 1 and 30). */
+  /** Moves one of improvedbroccoli's own resting orders to its new YES `price` and the `count` that should rest after it (fluffyfiesta's decisions 26 point 2, 29 point 1 and 30). */
   amend(orderKey: string, price: number, count: number): Promise<TicketAmendResult>;
-  /** The one-action Close, sent by the owner's one press of Close (decision 15, cut 1). */
+  /** The one-action Close, sent by the owner's one press of Close (fluffyfiesta's decision 15, cut 1). */
   close(ticker: string): Promise<TicketCloseResult>;
   putBack(ticker: string): Promise<TicketPutBackResult>;
   /** The market's state now and at every change (and every 5 s), until the returned function is called. */
@@ -335,7 +335,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
     const book = liveBook(ticker);
     if (book === undefined) return unavailable('no-live-book');
     const cross = wouldCross({ bookSide, yesPrice, bestBid: book.bestBid, bestAsk: book.bestAsk });
-    // A take's slippage limit, worked out as the press works it out, on the same book and market (a resting order has no band: decision 15, cut 3).
+    // A take's slippage limit, worked out as the press works it out, on the same book and market (a resting order has no band: fluffyfiesta's decision 15, cut 3).
     const limit: TakeLimit | undefined = take
       ? takeLimit({ side: intent.side, bookSide, shown: yesPrice, bestBid: book.bestBid, bestAsk: book.bestAsk, priceRanges: market.priceRanges })
       : undefined;
@@ -401,7 +401,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
     if (r === undefined) return { kind: 'refused', reason: 'book-not-watched' };
     try {
       // Exactly the five fields of a resting order: nothing a caller adds (a close, a press, a flag) goes on. Post-only is dropped only when
-      // told exactly `false` (decision 15, cut 4); anything else adds no key, which the gateway reads as post-only (fail closed).
+      // told exactly `false` (fluffyfiesta's decision 15, cut 4); anything else adds no key, which the gateway reads as post-only (fail closed).
       const result: PlaceResult = await o.gateway.place({
         ticker: intent.ticker,
         side: intent.side,
@@ -517,7 +517,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
   };
 
   /**
-   * The take's price at the press (decisions 26 point 3 and 28): its slippage limit (`takeLimit`) from the price the window showed, on the market's grid
+   * The take's price at the press (fluffyfiesta's decisions 26 point 3 and 28): its slippage limit (`takeLimit`) from the price the window showed, on the market's grid
    * read fresh (as the preview reads it) and the core's live book read last, in the order side's own terms; or the refusal that sends nothing. Never throws.
    */
   const takePriceOf = async (intent: TicketIntent): Promise<{ price: number } | { refuse: string }> => {
@@ -554,7 +554,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
       const priced = await takePriceOf(intent);
       if ('refuse' in priced) return { kind: 'refused', reason: priced.refuse };
       limit = priced.price;
-      // The five fields with the price at the take's limit, and the take: nothing a caller adds goes on (one press of Take sends it, decision 15, cut 1;
+      // The five fields with the price at the take's limit, and the take: nothing a caller adds goes on (one press of Take sends it, fluffyfiesta's decision 15, cut 1;
       // nothing asks, cut 2).
       const result: PlaceResult = await o.gateway.place({
         ticker: intent.ticker,
@@ -642,7 +642,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
     const r = ticker === undefined ? undefined : watch(ticker);
     if (ticker !== undefined && r === undefined) return { kind: 'refused', reason: 'book-not-watched' };
     try {
-      // Exactly the three fields, the price the YES price (decision 30): the order's market and book side are the stored order's, never the window's.
+      // Exactly the three fields, the price the YES price (fluffyfiesta's decision 30): the order's market and book side are the stored order's, never the window's.
       const result: AmendResult = await o.gateway.amend({ orderKey, price, count });
       // Each answer is read field by field; one whose fields aren't the kind's (or a kind it doesn't know) is unknown, never amended.
       switch (result?.kind) {
@@ -703,7 +703,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
   const close = async (ticker: string): Promise<TicketCloseResult> => {
     if (stopped) return { kind: 'refused', reason: 'stopped' };
     try {
-      // One press of Close brought the request here (decision 15, cut 1): the one-action Close takes no press.
+      // One press of Close brought the request here (fluffyfiesta's decision 15, cut 1): the one-action Close takes no press.
       return mapClose(await o.oneClose.close(ticker), ticker);
     } catch {
       // Whether the close went can't be said: unknown, never not-placed.
@@ -784,7 +784,7 @@ export function createTicketService(o: TicketServiceOptions): TicketService {
   };
 
   // `count` is the store's count: a `CommittedOrder` carries nothing about fills, so the remaining count (what can still fill) can't be
-  // worked out here; the figure is the order's size and price as committed (a move, decision 29 point 1, changes neither here: plan step 6).
+  // worked out here; the figure is the order's size and price as committed (a move, fluffyfiesta's decision 29 point 1, changes neither here: plan step 6).
   const toTicketOrder = (c: CommittedOrder): TicketOrder => ({
     orderKey: c.orderKey,
     side: 'yes',

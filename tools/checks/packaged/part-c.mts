@@ -1,4 +1,4 @@
-// The packaged set, part C: the rehearsal of turning production orders on (KaDesk's decisions 50 and 51; the start, decision 15 cut 6). It runs only against a separate
+// The packaged set, part C: the rehearsal of turning production orders on (KaDesk's decisions 50 and 51; the start, fluffyfiesta's decision 15 cut 6). It runs only against a separate
 // packaged build (built from a worktree). It never runs the main repo's own build: that build is part A's.
 // It always runs in the simulated Kalshi and a throwaway profile under the temporary folder (port 9423). Nothing can reach Kalshi: a simulated
 // run refuses every order and never contacts Kalshi. Usage (through run.mts, which needs --exe <the rehearsal build's improvedbroccoli.exe>):
@@ -6,7 +6,7 @@
 //
 // It needs a quiet machine: it moves the real mouse. Every click is guarded by the PowerShell helpers (the window under the pointer must
 // belong to improvedbroccoli). Sections: 1 preconditions, 2 start in simulated production, 3 the chip says off and offers the turn-on, 4 a turn-on
-// answered Cancel, 5 a turn-on answered yes, 6 the saved setting is honoured across restarts (decision 15, cut 6: a saved on starts on, a turn-off
+// answered Cancel, 5 a turn-on answered yes, 6 the saved setting is honoured across restarts (fluffyfiesta's decision 15, cut 6: a saved on starts on, a turn-off
 // from the chip saves off, and a saved off starts off; a fresh profile, with no file, starts off in section 2), 7 turn on, then turn off from the chip,
 // 8 quit. A step that fails does not stop the later ones where that is safe.
 //
@@ -224,7 +224,7 @@ const START_LINES: Record<SavedAtStart, { words: string; re: RegExp }> = {
   on: { words: 'the saved setting is on; starting on', re: /\[main\] production orders: the saved setting is on; starting on/ },
 };
 
-/** What a start in simulated production shows: main's `environment production`, the holder's start line for what was saved, and the page's three bands, the chip as the saved setting says (decision 15, cut 6). */
+/** What a start in simulated production shows: main's `environment production`, the holder's start line for what was saved, and the page's three bands, the chip as the saved setting says (fluffyfiesta's decision 15, cut 6). */
 async function startChecks(a: App, saved: SavedAtStart): Promise<void> {
   // main.ts: `[main] environment ${environment}`.
   await ok('main says "environment production"', () => a.waitLine(/\[main\] environment production/, 10000));
@@ -309,7 +309,7 @@ async function verifyOn(a: App, p: Page, from: number, label: string): Promise<v
   await ok(`${label}: the chip says "${CHIP_ON_LABEL}"`, () => waitFor(p, `${CHIP_ON}?.disabled === false`, 10000, 'the chip on, enabled'));
 }
 
-// ---- 6. The saved setting is honoured across restarts (decision 15, cut 6) --------------------------------------------------------
+// ---- 6. The saved setting is honoured across restarts (fluffyfiesta's decision 15, cut 6) --------------------------------------------------------
 /** Posts a close to the window of the process and waits (up to `ms`) until no improvedbroccoli.exe of this build is left. */
 async function closeAndWait(pid: number, label: string, ms: number): Promise<boolean> {
   const r = await ps<{ result: string }>('winmsg.ps1', { ProcId: pid, Action: 'close' });
@@ -402,7 +402,7 @@ async function main(): Promise<void> {
   await section(3, 'The chip says off and offers the turn-on', chipOffSection);
   await section(4, 'A turn-on answered Cancel', cancelSection);
   await section(5, 'A turn-on answered yes', yesSection);
-  await section(6, 'The saved setting is honoured across restarts (decision 15, cut 6)', restartSavedSection);
+  await section(6, 'The saved setting is honoured across restarts (fluffyfiesta\'s decision 15, cut 6)', restartSavedSection);
   await section(7, 'Turn on, then turn off from the chip', onOffSection);
   await section(8, 'Quit', quitSection, true); // the quit runs past the time budget (and after a halt): it is what ends the app tidily
 }

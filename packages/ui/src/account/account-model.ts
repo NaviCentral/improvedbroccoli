@@ -243,7 +243,7 @@ function fundingLine(f: unknown): string | null {
   if (x.state === 'off') return 'Funding off: improvedbroccoli’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)';
   if (x.state === 'waiting') return 'Funding: waiting to start';
   if (x.state === 'stopped') {
-    // The start-up check's wait is its own line, not a trip: the group chip shows none meanwhile (decision 28 point 6).
+    // The start-up check's wait is its own line, not a trip: the group chip shows none meanwhile (fluffyfiesta's decision 28 point 6).
     if (x.stopReason === 'start-up-check') return ['Funding waiting for the start-up check', ...happening(x)].join(' · ');
     const why = typeof x.stopReason === 'string' && Object.hasOwn(STOP_WORDS, x.stopReason) ? ` (${STOP_WORDS[x.stopReason] as string})` : '';
     return [`Funding stopped${why}`, ...happening(x)].join(' · ');

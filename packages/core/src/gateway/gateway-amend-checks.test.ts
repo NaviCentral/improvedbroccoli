@@ -1,5 +1,5 @@
 /**
- * A move's checks (decision 29 point 1; gateway.ts, "A move"): the intent's exact shape (`malformed`), check 0 on the order itself from the store,
+ * A move's checks (fluffyfiesta's decision 29 point 1; gateway.ts, "A move"): the intent's exact shape (`malformed`), check 0 on the order itself from the store,
  * the checks a move shares with a new resting order, the per-order cap while the caps are lifted, and the lift looked at again right before the
  * commit (`caps-restored`). Every refusal here sends no amend and writes no amended row.
  */
@@ -9,7 +9,7 @@ import type { CommittedOrder } from '../ledger/types';
 import { KEY, TICKER, expectMoveRefused, moveIntent, moveSetup, type MoveHarness, type MoveOverrides } from './gateway-amend-test-support';
 import { NOW } from './gateway-confirm-test-support';
 
-describe("a move's intent is exactly { orderKey, price, count }, the price the YES price (decision 30)", () => {
+describe("a move's intent is exactly { orderKey, price, count }, the price the YES price (fluffyfiesta's decision 30)", () => {
   const malformed: [string, unknown][] = [
     // (the stored key is all digits, so an upper-case key needs letters of its own)
     ['an upper-case key', moveIntent({ orderKey: 'ABCDEF01-2222-4333-8444-555555555555' })],

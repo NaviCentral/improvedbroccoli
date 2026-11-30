@@ -1,5 +1,5 @@
 /**
- * Replay sequence 13 (decision 29 point 1; plan step 5): the real core against a scripted fake Kalshi. A resting YES bid placed through the
+ * Replay sequence 13 (fluffyfiesta's decision 29 point 1; plan step 5): the real core against a scripted fake Kalshi. A resting YES bid placed through the
  * ticket is moved up a cent by Kalshi's amend (a `ticket-amend`), then cancelled: the order gets one amended row (that it is written before the
  * amend is sent is gateway-amend-money.test.ts's), the amend keeps the order's key and order ID, the feed's frame for it raises nothing again, and
  * the cancel gives nothing back, so the day's cost counts the order once, at its largest price. This is the shape of the phase gate's
