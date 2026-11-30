@@ -30,6 +30,14 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
    - A money-path fix found in either app is carried to the other by hand, as its own reviewed, owner-approved commit that names the other
      repo's commit as history.
 5. **The owner starts each phase.** Approving a plan isn't a start. At a gate or the end of a phase: stop, report, wait.
+6. **The repo is Claude's memory** (the owner, 2026-11-29). Claude Code's own memory folder stays on the PC that wrote it, and the project
+   continues on another workstation. So whatever Claude would save to memory goes into the repo in the same session, and is pushed:
+   - the owner's standing preferences on how Claude works, in this file;
+   - decisions, in the log;
+   - where the work stands, in the status above and the plan;
+   - setup, in [docs/workstation-setup.md](docs/workstation-setup.md).
+
+   Claude's memory folder on any PC holds nothing the repo lacks.
 
 ## Production only
 
