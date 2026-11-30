@@ -293,5 +293,6 @@ Put to the owner on 2026-11-29; none is decided yet.
    content. Per-chart settings dialogs and chart templates aren't built.
 3. **The indicator math is one package, shared by the page and the core.**
 4. **No new chart dependencies for now:** improvedbroccoli's own indicator math and drawing primitives, and none of the official plugins.
-5. **The order of the parity slices,** as suggested above or otherwise.
+5. **The order of the parity slices,** as suggested above or otherwise. *Indicators first was decided on 2026-11-30 (decision 20); the
+   rest of the order is still open.*
 6. **Alerts off the PC** (email, webhook, phone): not built, unless the owner decides what may leave the network.

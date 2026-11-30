@@ -189,3 +189,32 @@ The owner, 2026-11-30, in this repo's chat, answering the four points put to the
 
     Why: the owner, 1a to 4a. Kalshi never serves the bar in progress, so a live perps chart needs live trades first, and past the hour
     Kalshi's candles serve.
+
+## The Strategy section cut, indicators first, and the recorders' retention (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, on the four options put to them: "1-4 as recommended".
+
+19. **The event tab's Strategy section is cut,** as its own change before the cut-over. It goes with everything that only it uses:
+    - the payoff preview, its legs, the five preset cards and their builds, the risk graph and the summary;
+    - the Shift+click that adds a leg from the grid or the ladder;
+    - the payoff subscription and its messages, on the page, the data channel and the fake core.
+
+    The grid's and the ladder's plain click, which fills the ticket, stays, and so does the ticket's own payout preview. Code it leaves
+    unused beyond the section is listed for the owner before it's deleted (CLAUDE.md). It stays recoverable from git history.
+
+    Why: the owner, 1a. It works on event contracts only, which are Later (decision 13), and it can't place anything since decision 11.
+    A perp's payoff is a straight line, so perps have no use for it. Cut before the cut-over, the cut-over checks the app that is built on,
+    and the server phase never carries its messages.
+20. **Indicators are the first parity slice,** as [parity.md](parity.md) suggests. The rest of the slices' order is still the owner's
+    to set.
+
+    Why: the owner, 2a. Indicators are the most-used analysis for perps, and Kalshi's data adds open interest, funding and the marks.
+21. **The recorders keep little.**
+    - **Book snapshots** are kept for the same rolling hour as trades (decision 18), where they're now kept 14 days in full and thinned
+      to 180 (`DEFAULT_RETENTION`).
+    - **The raw feed files** are kept for seven days, rolling, one day's file deleted at a time. This replaces KaDesk's decision 17,
+      "kept forever, uncompressed, until a week of real use has been measured" ([raw-feed.md](raw-feed.md)).
+    - Both changes are listed before the cut-over in plan.md, with decision 18's.
+
+    Why: the owner, 3a and 4a. Nothing reads either today (replay is parked, KaDesk's decision 68). A week is enough to look into a feed
+    problem afterwards, and the private file holds the account's own orders and fills, which the ledger keeps anyway.
