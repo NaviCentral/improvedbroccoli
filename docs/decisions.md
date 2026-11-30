@@ -104,3 +104,19 @@ The owner, 2026-11-29, in this repo's chat: "remove the plan for "synthetic opti
     None of it was built, so no code changes. The payoff preview and its preset cards stay as built: they price legs and place no orders.
 
     Why: the owner, "remove the plan for "synthetic options"".
+
+## Perps first (2026-11-29)
+
+The owner, 2026-11-29, in this repo's chat: "Change: Perp orders are now the primary use case."
+
+12. **Perps orders are improvedbroccoli's primary use.** Until now they were a "Later" line, to be carried from fluffyfiesta once its perps
+    phase passed, or built here.
+    - **No project has a perps order path.** improvedbroccoli carries fluffyfiesta's perps reads, chart and book, all read-only: the margin
+      client makes unsigned reads only, with no order and no signed read of positions or balance (`packages/core/src/kalshi/margin-client.ts`).
+      fluffyfiesta's own perps phase hasn't started.
+    - **fluffyfiesta's decision 10 still holds:** perps get their own limits, decided at the start of their phase, since one perp contract
+      isn't a $1 worst case.
+    - **Put to the owner the same day, and open:** where the perps phase falls in the plan's order, which repo builds the perps money path,
+      and the perps safety rules.
+
+    Why: the owner, "Perp orders are now the primary use case".

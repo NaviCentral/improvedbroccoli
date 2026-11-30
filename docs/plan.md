@@ -4,7 +4,7 @@
 
 improvedbroccoli is fluffyfiesta forked on 2026-11-29 ([decisions.md](decisions.md), decisions 1 and 3). It has fluffyfiesta's money path, which
 has traded in production, its event and perp charts, and its orders from the chart. Its goal is TradingView parity for Kalshi's event
-contracts and perpetuals. fluffyfiesta goes on separately with its own plan.
+contracts and perpetuals, and its primary use is perps orders (decision 12). fluffyfiesta goes on separately with its own plan.
 
 This plan details only the current phase; later phases get one line each. The owner starts each phase, and approving this plan isn't a
 start. Each phase has a gate and no time box.
@@ -39,7 +39,7 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
    - templates and saved layouts;
    - multi-chart and compare;
    - alerts on drawings and indicators.
-3. **Event contracts and perpetuals,** as fluffyfiesta reads them.
+3. **Perps orders first** (decision 12): they are the primary use. Event contracts stay as fluffyfiesta reads and trades them.
 
 **Non-goals**
 
@@ -53,9 +53,10 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 |---|---|
 | **The import** (2026-11-29, at the owner's word) | Against the simulated Kalshi: the carried typecheck, unit tests, Playwright suite, docs links, stand-alone check and mutation scripts' static check pass, and the pre-push hook lets the first push through. No order reaches Kalshi |
 | **Cut-over** | Before it: improvedbroccoli's records start at 2026-01-01 (decision 7). In production, with improvedbroccoli's own new key pair, fluffyfiesta running beside it: a far post-only order placed and cancelled; the kill switch cancelling improvedbroccoli's resting orders and leaving fluffyfiesta's; a 1-contract round trip from the chart |
+| **Perps orders**, the primary use (decision 12) | Open with the owner (2026-11-29): its place in this order, which repo builds it, its gate and its limits (fluffyfiesta's decision 10) |
 | **The chart-first window** | The owner places and closes a 1-contract round trip from the popped-out window on the second screen, with the main window open |
 | **Parity**, one slice at a time | The owner tries each slice and approves |
-| **Later**, one line each | Perps orders (carried from fluffyfiesta once its perps phase passes, or built here: the owner's decision); news |
+| **Later**, one line each | News |
 
 ## What the owner does by hand
 

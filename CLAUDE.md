@@ -9,6 +9,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   fluffyfiesta on this PC fixed (decision 6).
 - improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
 - **No phase is under way.** The cut-over waits for the owner to start it ([docs/plan.md](docs/plan.md)).
+- **Perps orders are the primary use** (decision 12). Open with the owner since 2026-11-29:
+  - the perps phase's place in the plan, which repo builds the perps money path, and the perps safety rules;
+  - a local server on a box running Windows 11 x64 (latest release; the box's OS is chosen), with thin clients on any OS;
+  - how the clients are made cross-platform.
 - The guarded-paths list (`guarded-paths.txt`), the pre-push hook (`.githooks/pre-push`, which `pnpm install` turns on) and the checks named
   below are in place.
 
