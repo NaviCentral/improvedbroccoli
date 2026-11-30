@@ -50,7 +50,9 @@ describe('approved', () => {
   });
 });
 
-describe('check, against a throwaway repo', () => {
+// Each test runs a dozen or so real git commands. Under the whole suite's parallel load that took 6 to 6.5 s on tara (2026-11-30), past
+// vitest's default 5 s, so the block has its own limit (the owner's answer 1a, 2026-11-30).
+describe('check, against a throwaway repo', { timeout: 30_000 }, () => {
   let repo: TempRepo | undefined;
   afterEach(() => repo?.remove());
 
