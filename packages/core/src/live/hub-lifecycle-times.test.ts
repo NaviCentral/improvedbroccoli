@@ -230,8 +230,8 @@ describe('open and close times from lifecycle messages give way to a fresh read'
       const asked = Date.now() + 10_000; // asked 10 s ahead: its cutoff is 5 s ahead
       hub.noteFreshRead('M1', [], asked, { openTs: T - 50, closeTs: T + 500 });
       expect(times(hub)).toEqual({ openTs: T - 50, closeTs: T + 500 }); // lingering counts as shown
-      hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent', unreadable: ['price_ranges'] }));
-      expect(hub.marketInfo('M1')?.unreadable).toEqual(['price_ranges']);
+      hub.onData(lifecycle('metadata_updated', { strikes: { strikeType: null, floorStrike: null, capStrike: null, customStrike: null }, unreadable: ['floor_strike'] }));
+      expect(hub.marketInfo('M1')?.unreadable).toEqual(['floor_strike']);
       await vi.advanceTimersByTimeAsync(31_000); // the grace ends
       expect(hub.marketInfo('M1')).toBeUndefined();
       subscribe(2, { bars: false });

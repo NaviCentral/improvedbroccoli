@@ -1,5 +1,5 @@
 /**
- * The reads behind the event ladder panel: a series' next events, and an event's probability history.
+ * The reads behind the event ladder panel and the series panel: an event's probability history, and a series' open and upcoming events.
  *
  * Both answer a page request on the data channel, so each one checks its `AbortSignal` between calls to the client and hands it to each call, which cuts its request in flight and does not
  * retry (a stopped read gives up its place in the rate limiter's queue and cuts its request in flight; only a retry's backoff sleep, already started, is waited out before it rejects), and a failed read fails the
@@ -9,25 +9,16 @@
  */
 import {
   MAX_EVENT_HISTORY_SLOTS,
-  MAX_NEXT_EVENTS,
   ladderMid,
   type EventHistoryMarket,
   type EventHistoryPeriod,
   type EventHistoryPoint,
-  type NextEvent,
-  type NextEventMarket,
 } from '@improvedbroccoli/protocol';
 import { askOf, bidOf } from '../kalshi/quote-sides';
 import type { Priority } from '../kalshi/rate-limiter';
 import type { EventWithMarkets } from '../kalshi/types';
-import { strikeEnds } from '../pricing/bins';
-import { seriesEvents, wholeEventsSkipped, type SeriesEventsRead } from './series-events';
+import { seriesEvents, type SeriesEventsRead } from './series-events';
 
-/**
- * How many events each of the two list reads asks for: without a cap a 15-minute series returns its 48 listed events.
- * One more than the most the page can ask for, so that the event in view, if a read lists it, still leaves a full answer.
- */
-export const NEXT_EVENTS_READ_LIMIT = MAX_NEXT_EVENTS + 1;
 /** Kalshi stops an event's candles above this many periods times markets (research notes, "Event candles"; changelog 2025-09-15). */
 export const EVENT_CANDLE_CAP = 5000;
 
@@ -44,7 +35,7 @@ export interface LadderCandleBar {
 /** The client methods the ladder uses (`KalshiPublicClient` has them), so tests can pass a fake. */
 export interface LadderClient {
   eventsWithMarkets(
-    q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number; minCloseTs?: number },
+    q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number },
     priority?: Priority,
     signal?: AbortSignal,
   ): Promise<{ events: EventWithMarkets[]; skipped: number }>;
@@ -59,20 +50,9 @@ export interface LadderClient {
 
 /** What the data channel needs of the ladder's reads. Both stop with an AbortError when the signal fires. */
 export interface LadderReadsService {
-  nextEvents(seriesTicker: string, excludeEventTicker: string | null, afterTs: number | null, limit: number, signal: AbortSignal): Promise<NextEventsRead>;
   eventHistory(seriesTicker: string, eventTicker: string, periodMinutes: EventHistoryPeriod, fromTs: number, toTs: number, signal: AbortSignal): Promise<EventHistoryRead>;
   /** A series' open and upcoming events, for the series panel (Kenning's decision 63). Optional so that older fakes of the service still fit. */
   seriesEvents?(seriesTicker: string, signal: AbortSignal): Promise<SeriesEventsRead>;
-}
-
-/**
- * The next events, and how many whole events Kalshi listed that couldn't be read, summed over both list reads. It leaves
- * out each event's unreadable markets (those are on the event) and the event in view's. An unreadable event that has no ticker to match
- * is counted once per read, so one that both reads list counts twice: a rare overcount, which only makes the warning more careful.
- */
-export interface NextEventsRead {
-  events: NextEvent[];
-  skipped: number;
 }
 
 /** The history, and whether any bar couldn't be read or the answer couldn't be told whole, so the lines may have holes. */
@@ -83,18 +63,10 @@ export interface EventHistoryRead {
 
 export function createLadderReads(client: LadderClient, priority?: Priority): LadderReadsService {
   return {
-    nextEvents: (seriesTicker, excludeEventTicker, afterTs, limit, signal) => nextEvents(client, priority, seriesTicker, excludeEventTicker, afterTs, limit, signal),
     eventHistory: (seriesTicker, eventTicker, periodMinutes, fromTs, toTs, signal) =>
       eventHistory(client, priority, seriesTicker, eventTicker, periodMinutes, fromTs, toTs, signal),
     seriesEvents: (seriesTicker, signal) => seriesEvents(client, priority, seriesTicker, signal),
   };
-}
-
-/** The earliest close among an event's markets, or null when none has one: an event closes when its first market does. */
-function closeOf(e: EventWithMarkets): number | null {
-  let close: number | null = null;
-  for (const m of e.markets) if (m.closeTs !== null && (close === null || m.closeTs < close)) close = m.closeTs;
-  return close;
 }
 
 /**
@@ -102,70 +74,6 @@ function closeOf(e: EventWithMarkets): number | null {
  * re-exported so the track record's snapshot reads a side by it.
  */
 export { askOf, bidOf };
-
-function nextEventOf(e: EventWithMarkets, listed: 'unopened' | 'open'): NextEvent {
-  const markets: NextEventMarket[] = e.markets.map((m) => {
-    // A fresh read carries no unreadable marks (those come from the live feed), so the bounds are read from the fields alone.
-    const ends = strikeEnds({ strikeType: m.strikeType, floorStrike: m.floorStrike, capStrike: m.capStrike, unreadable: [] });
-    return { ticker: m.ticker, label: m.yesSubTitle, status: m.status, yesBid: bidOf(m.yesBid), yesAsk: askOf(m.yesAsk), strikeLo: ends.lo, strikeHi: ends.hi };
-  });
-  return {
-    eventTicker: e.event.eventTicker,
-    title: e.event.title || null,
-    subTitle: e.event.subTitle || null,
-    listed,
-    closeTs: closeOf(e),
-    markets,
-    skipped: e.skipped,
-  };
-}
-
-/**
- * A series' next events: the not-yet-open and the open events, each read capped at 4, merged, without the event in view, the earliest
- * closing first (a null close last, then by ticker so the order never depends on Kalshi's), at most `limit` of them.
- *
- * `afterTs` is the event in view's close: when it is given, Kalshi is asked only for events with a market closing after it
- * (`min_close_ts`), so that "next" means after the event in view, not the earliest of the series. The event in view is
- * still left out by its ticker, as Kalshi's filter is by market close and the event in view may have a later-closing market.
- * `skipped` is the number of whole events the two reads couldn't read, summed, so the page can say the list may be short.
- *
- * Kalshi lists an event as open from its first market's opening, so for a moment an event may come in both reads: the open one is kept,
- * as it has the live quotes. Both reads are made together; if either fails the request fails.
- */
-export async function nextEvents(
-  client: LadderClient,
-  priority: Priority | undefined,
-  seriesTicker: string,
-  excludeEventTicker: string | null,
-  afterTs: number | null,
-  limit: number,
-  signal: AbortSignal,
-): Promise<NextEventsRead> {
-  signal.throwIfAborted();
-  const query = (status: 'unopened' | 'open') => ({ seriesTicker, status, limit: NEXT_EVENTS_READ_LIMIT, ...(afterTs === null ? {} : { minCloseTs: afterTs }) });
-  const [unopened, open] = await Promise.all([
-    client.eventsWithMarkets(query('unopened'), priority, signal),
-    client.eventsWithMarkets(query('open'), priority, signal),
-  ]);
-  signal.throwIfAborted();
-  const byTicker = new Map<string, NextEvent>();
-  // The unopened read goes first, so that an event in both is replaced by its open entry.
-  for (const [listed, read] of [['unopened', unopened], ['open', open]] as const) {
-    for (const e of read.events) {
-      if (e.event.eventTicker === excludeEventTicker) continue;
-      byTicker.set(e.event.eventTicker, nextEventOf(e, listed));
-    }
-  }
-  const byClose = (a: NextEvent, b: NextEvent): number => {
-    if (a.closeTs !== b.closeTs) {
-      if (a.closeTs === null) return 1;
-      if (b.closeTs === null) return -1;
-      return a.closeTs - b.closeTs;
-    }
-    return a.eventTicker < b.eventTicker ? -1 : a.eventTicker > b.eventTicker ? 1 : 0;
-  };
-  return { events: [...byTicker.values()].sort(byClose).slice(0, limit), skipped: wholeEventsSkipped(unopened) + wholeEventsSkipped(open) };
-}
 
 /**
  * An event's probability history: each market's mid, one point per `periodMinutes` slot of [fromTs, toTs), oldest first.

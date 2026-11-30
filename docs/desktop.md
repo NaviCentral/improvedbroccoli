@@ -177,7 +177,7 @@ The core runs in an Electron utility process. Main supervises it (`core-supervis
     first come, first served within a tier. So an order's checks never wait behind the panels' reads, however many events are open, and
     open tickets can't take the whole budget from the panels (the owner's choice, 2026-11-22).
 - **The ladder's reads** (phase 2, the event ladder; `events/ladder-reads.ts`, given to the data channel in `core-control.ts`): a
-  series' next events (`next-events`: two event lists, unopened and open, 4 events each) and an event's probability history
+  series' open and upcoming events for the series panel (`series-events`: two event lists, unopened and open) and an event's probability history
   (`event-history`: one or two candlestick reads), read from Kalshi through the REST client, looked up at each call, at the interactive
   priority (behind the order path's tier). They read only when the panel asks (it asks every 5 minutes while shown); there is no timer in
   the core. Before the client exists each is answered "the request failed". A cancel, or the channel closing, frees the request's place
@@ -225,12 +225,12 @@ The core runs in an Electron utility process. Main supervises it (`core-supervis
     made, as soon as the core answers. One held for 30 s (`HOLD_MS`) fails as `no-port` and is never sent later, so a write can't land
     long after the owner gave up on it.
   - **Each waits as long as its read needs, from when it is sent:** 8 s for a store's answer (the request client's default); 90 s for
-    a read that may go to Kalshi (any market lookup, since one the catalog lacks is read from Kalshi; the next events; the value
+    a read that may go to Kalshi (any market lookup, since one the catalog lacks is read from Kalshi; the value
     refresh: one Kalshi read can take about 82 s, five tries of 15 s with backoff); 180 s for an event's history (up to two reads, one
     after the other) and the track record (up to 100 reads for its outcomes, so this isn't a worst case). Then it fails as `timeout`.
   - **A cancel ends a request in the page,** which rejects as cancelled and drops a later reply. A read that was sent and is still waited
-    for is also cancelled on the core (the request client sends `cancel`). The reads that take the core's cancel (a market lookup, the
-    next events, an event's history, the track record) stop at their next step (a Kalshi read already under way may finish) and free
+    for is also cancelled on the core (the request client sends `cancel`). The reads that take the core's cancel (a market lookup, an
+    event's history, the track record) stop at their next step (a Kalshi read already under way may finish) and free
     their place among the 32 the core runs at once, so a track record left part way stops making Kalshi reads; the others (the followed series, the settings, the value refresh) finish there and
     their answer is dropped. A write (a follow, the owner's probabilities or method, the
     settings) is never cancelled on the core: one it has begun is finished there. A request that

@@ -240,7 +240,6 @@ describe('cancel', () => {
     const { requests, data } = setup();
     const reads = [
       data.getMarket('KXA-1', true),
-      data.getNextEvents('KXA', null, null, 3),
       data.getEventHistory('KXA', 'KXA-1', 60, 0, 100),
       data.refreshValue('KXA-1'),
       data.trackRecord('KXA'),
@@ -255,7 +254,7 @@ describe('cancel', () => {
     ];
     const calls = requests.calls;
     expect(calls.slice(0, reads.length).map((c) => [c.draft.type, c.signal instanceof AbortSignal])).toEqual(
-      ['market', 'next-events', 'event-history', 'value-refresh', 'track-record', 'followed-load', 'settings-load'].map((t) => [t, true]),
+      ['market', 'event-history', 'value-refresh', 'track-record', 'followed-load', 'settings-load'].map((t) => [t, true]),
     );
     expect(calls.slice(reads.length).map((c) => [c.draft.type, c.signal])).toEqual(
       ['followed-set', 'probabilities-set', 'probabilities-method', 'settings-save'].map((t) => [t, undefined]),
@@ -278,7 +277,6 @@ describe('waits', () => {
     const { requests, data } = setup();
     data.getMarket('KXA-1', false);
     data.getMarket('KXA-1', true);
-    data.getNextEvents('KXA', null, null, 3);
     data.getEventHistory('KXA', 'KXA-1', 60, 0, 100);
     data.refreshValue('KXA-1');
     data.trackRecord('KXA');
@@ -290,7 +288,6 @@ describe('waits', () => {
     expect(requests.calls.map((c) => [c.draft.type, c.waitMs])).toEqual([
       ['market', WAIT_MS.kalshi], // a catalog miss reads Kalshi even without a refresh
       ['market', WAIT_MS.kalshi],
-      ['next-events', WAIT_MS.kalshi],
       ['event-history', WAIT_MS.long],
       ['value-refresh', WAIT_MS.kalshi],
       ['track-record', WAIT_MS.long],
@@ -310,15 +307,13 @@ describe('waits', () => {
 describe('the requests and their replies', () => {
   it('sends each request with the fields given', () => {
     const { requests, data } = setup();
-    data.getNextEvents('KXA', 'KXA-1', 1700, 2);
     data.getEventHistory('KXA', 'KXA-1', 60, 10, 20);
     data.setOwnerProbabilities('KXA-1', [{ ticker: 'KXA-1-X', value: 500 }] as never);
     expect(requests.calls.map((c) => c.draft)).toStrictEqual([
-      { type: 'next-events', seriesTicker: 'KXA', excludeEventTicker: 'KXA-1', afterTs: 1700, limit: 2 },
       { type: 'event-history', seriesTicker: 'KXA', eventTicker: 'KXA-1', periodMinutes: 60, fromTs: 10, toTs: 20 },
       { type: 'probabilities-set', eventTicker: 'KXA-1', values: [{ ticker: 'KXA-1-X', value: 500 }] },
     ]);
-    expect(requests.calls.map((c) => c.expect)).toEqual(['next-events-result', 'event-history-result', 'probabilities-saved']);
+    expect(requests.calls.map((c) => c.expect)).toEqual(['event-history-result', 'probabilities-saved']);
   });
 
   it("keeps the reply's fields and its notice, and leaves the notice out when there is none", async () => {
@@ -338,13 +333,10 @@ describe('the requests and their replies', () => {
     const { requests, data } = setup();
     const t = data.trackRecord('KXA');
     const v = data.refreshValue('KXA-1');
-    const e = data.getNextEvents('KXA', null, null, 3);
     requests.calls[0]!.resolve({ type: 'track-record-result', id: 1, seriesTicker: 'KXA', snapshots: [], truncated: true, skipped: 2, outcomes: [], outcomesRead: 'partial' });
     requests.calls[1]!.resolve({ type: 'value-refreshed', id: 2, portfolio: 'read', positions: 'failed' });
-    requests.calls[2]!.resolve({ type: 'next-events-result', id: 3, seriesTicker: 'KXA', events: [], skipped: 1 });
     await expect(t.promise).resolves.toStrictEqual({ seriesTicker: 'KXA', snapshots: [], truncated: true, outcomes: [], outcomesRead: 'partial', skipped: 2 });
     await expect(v.promise).resolves.toStrictEqual({ portfolio: 'read', positions: 'failed' });
-    await expect(e.promise).resolves.toStrictEqual({ events: [], skipped: 1 });
   });
 
   it('passes the live event subscription to the request client as it is', () => {

@@ -1,5 +1,5 @@
 /**
- * The event ladder's reads in the core: the data channel's `next-events` and `event-history` requests, answered through the REST client
+ * The event ladder's reads in the core: the data channel's `event-history` request, answered through the REST client
  * (`ladderReads` in core-control.ts, built on `createLadderReads`). The live module, the REST client and the catalog are stand-ins; the
  * data channel and the ladder's reads are the real ones. Synthetic data only.
  */
@@ -7,7 +7,7 @@ import type { CoreToMain, CoreToUi } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCore, type ControlPort, type CoreDeps, type DataPort } from './core-control';
 import { fakeHub } from './events/fixtures';
-import { NEXT_EVENTS_READ_LIMIT, type LadderCandleBar } from './events/ladder-reads';
+import type { LadderCandleBar } from './events/ladder-reads';
 import { syntheticEvent, syntheticMarket } from './kalshi/fixtures';
 import { parseEventWithMarkets } from './kalshi/parse';
 import { Priority } from './kalshi/rate-limiter';
@@ -79,7 +79,6 @@ interface ListCall {
   seriesTicker: string;
   status: 'unopened' | 'open';
   limit: number;
-  minCloseTs?: number;
   priority: Priority | undefined;
 }
 interface CandleCall {
@@ -140,7 +139,7 @@ const BARS: LadderCandleBar[] = [{ endTs: T0 + 3600, yesBidClose: 4000, yesAskCl
 /** The REST client the core is given: only the ladder's two reads (recording what they were asked and at which priority), and what the core's start-up calls. */
 function restClient(): unknown {
   return {
-    eventsWithMarkets: async (q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number; minCloseTs?: number }, priority?: Priority, signal?: AbortSignal) => {
+    eventsWithMarkets: async (q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number }, priority?: Priority, signal?: AbortSignal) => {
       listCalls.push({ ...q, priority });
       if (signal) signals.push(signal);
       await gate();
@@ -217,7 +216,6 @@ function attach(): FakePort {
   return port;
 }
 
-const nextEventsRequest = (id: number = nextId++): Record<string, unknown> => ({ type: 'next-events', id, seriesTicker: SERIES, excludeEventTicker: null, afterTs: null, limit: 3 });
 const historyRequest = (id: number = nextId++): Record<string, unknown> => ({
   type: 'event-history',
   id,
@@ -229,26 +227,6 @@ const historyRequest = (id: number = nextId++): Record<string, unknown> => ({
 });
 
 describe('the event ladder in the core', () => {
-  it('answers next-events with next-events-result after a good init, reading both lists through the REST client at the interactive priority', async () => {
-    start();
-    await init();
-    const port = attach();
-    port.send(nextEventsRequest(1));
-    const reply = await port.reply(1);
-    expect(reply).toMatchObject({ type: 'next-events-result', id: 1, seriesTicker: SERIES, skipped: 0 });
-    // The earliest closing first, each listed as the list it came from.
-    const events = (reply as Extract<CoreToUi, { type: 'next-events-result' }>).events;
-    expect(events.map((e) => [e.eventTicker, e.listed])).toEqual([
-      [`${SERIES}-OPEN`, 'open'],
-      [`${SERIES}-SOON`, 'unopened'],
-      [`${SERIES}-LATER`, 'unopened'],
-    ]);
-    expect(listCalls.map((c) => c.status).sort()).toEqual(['open', 'unopened']);
-    for (const c of listCalls) expect(c).toMatchObject({ seriesTicker: SERIES, limit: NEXT_EVENTS_READ_LIMIT, priority: Priority.Interactive });
-    expect(candleCalls).toEqual([]);
-    expect(port.posted.filter((m) => m.type === 'error')).toEqual([]);
-  });
-
   it('answers event-history with event-history-result after a good init, reading the candles through the REST client at the interactive priority', async () => {
     start();
     await init();
@@ -279,47 +257,21 @@ describe('the event ladder in the core', () => {
     start();
     // A port that came before `init`: no REST client yet.
     const port = attach();
-    port.send(nextEventsRequest(1));
     port.send(historyRequest(2));
-    expect(await port.reply(1)).toEqual({ type: 'error', id: 1, message: 'the request failed' });
     expect(await port.reply(2)).toEqual({ type: 'error', id: 2, message: 'the request failed' });
     expect(listCalls).toEqual([]);
     expect(candleCalls).toEqual([]);
     expect(exit).not.toHaveBeenCalled();
     // The failure is logged by its class name only.
-    expect(logs).toContain('data-channel request failed: next-events: Error');
     expect(logs).toContain('data-channel request failed: event-history: Error');
     expect(logs.join('\n')).not.toContain('not chosen');
     // The same channel reads once the client has been built.
     await init();
-    port.send(nextEventsRequest(3));
     port.send(historyRequest(4));
-    expect(await port.reply(3)).toMatchObject({ type: 'next-events-result', id: 3 });
     expect(await port.reply(4)).toMatchObject({ type: 'event-history-result', id: 4 });
     // The core stands, and answers a ping.
     control.deliver({ type: 'ping', id: 9 });
     expect(control.posted.at(-1)).toEqual({ type: 'pong', id: 9 });
-  });
-
-  it('a cancel for a next-events request reaches both of its reads through the signal the client is given, the answer that comes after it is dropped, and the channel still answers the next request', async () => {
-    start();
-    await init();
-    const port = attach();
-    hold = true;
-    port.send(nextEventsRequest(1));
-    await until(() => listCalls.length === 2, 'both list reads to start');
-    expect(signals.map((s) => s.aborted)).toEqual([false, false]);
-    port.send({ type: 'cancel', id: 1 });
-    expect(signals.map((s) => s.aborted)).toEqual([true, true]); // the client saw it, so that it can cut its request and stop its retries
-    release();
-    await settle();
-    await settle();
-    // Nothing is said for a cancelled request: no result and no error.
-    expect(port.repliesFor(1)).toEqual([]);
-    // The same channel serves the next one.
-    port.send(nextEventsRequest(2));
-    expect(await port.reply(2)).toMatchObject({ type: 'next-events-result', id: 2 });
-    expect(port.repliesFor(1)).toEqual([]);
   });
 
   it('a cancel for an event-history request reaches its read: the read does not go on to ask again, and no answer is sent', async () => {

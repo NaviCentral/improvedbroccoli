@@ -239,10 +239,6 @@ describe('each rule of the $1 test, exactly', () => {
     for (const field of ['floor_strike', 'cap_strike', 'additional_metadata']) expect(payoutTest(BASE, [field])).toEqual({ result: unknown(field), diagnosticKey: field });
   });
 
-  it('ignores a live mark on a field that doesn\'t change the payout', () => {
-    expect(payoutTest(BASE, ['price_ranges']).result).toEqual(PAYS);
-  });
-
   it('names every unreadable field, sorted, and counts the market once under them all', () => {
     const t = payoutTest({ ...BASE, marketType: 'scalar', notionalValue: null, strikeType: '{"a":1}', customStrike: '["a"]' }, ['floor_strike', 'strike_type']);
     expect(t).toEqual({ result: unknown('custom_strike', 'floor_strike', 'notional_value', 'strike_type'), diagnosticKey: 'floor_strike,not-an-object,notional_value,strike_type' });

@@ -173,7 +173,7 @@ export interface FeedStats {
   received: Record<string, number>;
   /** Messages that could not be read or handled (including a callback that threw). */
   bad: number;
-  /** Lifecycle messages kept with a field that could not be read (`unreadable` on the message). */
+  /** Lifecycle messages kept with an unreadable strike field (`unreadable` on the message: `additional_metadata` or a strike). */
   unreadable: number;
   gaps: number;
   resyncs: number;

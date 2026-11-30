@@ -44,12 +44,11 @@ describe('unreadable marks', () => {
     subscribe();
     const seen: LiveMarketInfo[] = [];
     hub.onMarketChange('M1', (i) => seen.push(i));
-    hub.onData(meta({ unreadable: ['floor_strike'] }));
-    hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent', unreadable: ['price_ranges'] }));
-    expect(marks(hub)).toEqual(['floor_strike', 'price_ranges']);
+    hub.onData(meta({ unreadable: ['floor_strike', 'cap_strike'] }));
+    expect(marks(hub)).toEqual(['cap_strike', 'floor_strike']);
     hub.onData(meta({ floorStrike: '7' }));
-    expect(hub.marketInfo('M1')).toMatchObject({ strikes: { floorStrike: '7' }, unreadable: ['price_ranges'] });
-    hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent', priceRanges: [{ start: 0, end: 10000, step: 100 }] }));
+    expect(hub.marketInfo('M1')).toMatchObject({ strikes: { floorStrike: '7' }, unreadable: ['cap_strike'] });
+    hub.onData(meta({ capStrike: '9' }));
     expect(hub.marketInfo('M1')?.unreadable).toEqual([]);
     expect(seen.at(-1)?.unreadable).toEqual([]);
   });
@@ -57,15 +56,15 @@ describe('unreadable marks', () => {
   it('takes a field as supplied only from a message that carries it, and only when it was read', () => {
     const { hub, subscribe } = harness();
     subscribe();
-    hub.onData(lifecycle('created', { eventTicker: 'E1', unreadable: ['additional_metadata', 'price_ranges'] })); // no strikes read
-    // `metadata_updated` carries no `additional_metadata`, and `created`'s bands are absent here: neither mark goes.
+    hub.onData(lifecycle('created', { eventTicker: 'E1', unreadable: ['additional_metadata'] })); // no strikes read
+    // `metadata_updated` carries no `additional_metadata`: its mark doesn't go.
     hub.onData(meta({ strikeType: 'between', floorStrike: '1', capStrike: '2', customStrike: '{"a":1}' }));
-    expect(marks(hub)).toEqual(['additional_metadata', 'price_ranges']);
+    expect(marks(hub)).toEqual(['additional_metadata']);
     // A `custom_strike` cut short is held as text but named unreadable: it marks, and does not clear.
     hub.onData(meta({ customStrike: '{"a":"xx', unreadable: ['custom_strike'] }));
-    expect(marks(hub)).toEqual(['additional_metadata', 'custom_strike', 'price_ranges']);
-    // A `created` whose `additional_metadata` was read supplies it, and the strikes and bands it carries.
-    hub.onData(lifecycle('created', { eventTicker: 'E1', strikes: { ...strikes, customStrike: '{"a":1}' }, priceRanges: [{ start: 0, end: 10000, step: 100 }] }));
+    expect(marks(hub)).toEqual(['additional_metadata', 'custom_strike']);
+    // A `created` whose `additional_metadata` was read supplies it, and the strikes it carries.
+    hub.onData(lifecycle('created', { eventTicker: 'E1', strikes: { ...strikes, customStrike: '{"a":1}' } }));
     expect(marks(hub)).toEqual([]);
   });
 
@@ -79,17 +78,17 @@ describe('unreadable marks', () => {
     clock += 10_000;
     const asked = clock; // the event view asks Kalshi for the event
     clock += 500;
-    hub.onData(lifecycle('price_level_structure_updated', { unreadable: ['price_ranges'] })); // while the read is in flight
+    hub.onData(meta({ unreadable: ['custom_strike'] })); // while the read is in flight
     clock += 500;
     seen.length = 0;
-    hub.noteFreshRead('M1', ['floor_strike', 'price_ranges'], asked);
-    expect(marks(hub)).toEqual(['cap_strike', 'price_ranges']); // the cap wasn't read; the bands' mark may postdate the reply
+    hub.noteFreshRead('M1', ['floor_strike', 'custom_strike'], asked);
+    expect(marks(hub)).toEqual(['cap_strike', 'custom_strike']); // the cap wasn't read; the custom strike's mark may postdate the reply
     expect(seen).toHaveLength(1);
-    expect([...seen[0]!.unreadable].sort()).toEqual(['cap_strike', 'price_ranges']);
-    hub.noteFreshRead('M1', ['floor_strike', 'price_ranges'], asked); // nothing left to clear: no news
+    expect([...seen[0]!.unreadable].sort()).toEqual(['cap_strike', 'custom_strike']);
+    hub.noteFreshRead('M1', ['floor_strike', 'custom_strike'], asked); // nothing left to clear: no news
     expect(seen).toHaveLength(1);
     clock += 10_000;
-    hub.noteFreshRead('M1', ['cap_strike', 'price_ranges'], clock);
+    hub.noteFreshRead('M1', ['cap_strike', 'custom_strike'], clock);
     expect(marks(hub)).toEqual([]);
     expect(seen).toHaveLength(2);
     hub.noteFreshRead('UNSHOWN', ['cap_strike'], clock); // a market the hub holds nothing for
@@ -162,7 +161,7 @@ describe('unreadable marks', () => {
     clock += 60_000;
     seen.length = 0;
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      hub.noteFreshRead('M1', ['floor_strike', 'cap_strike', 'price_ranges'], bad);
+      hub.noteFreshRead('M1', ['floor_strike', 'cap_strike'], bad);
     }
     expect(marks(hub)).toEqual(['cap_strike', 'floor_strike']);
     expect(hub.marketInfo('M1')?.strikes.floorStrike).toBe('2'); // the live value is not dropped either
@@ -221,12 +220,12 @@ describe('unreadable marks', () => {
     subscribe(1, { bars: false });
     hub.onData(meta({ unreadable: ['floor_strike', 'strike_type'] }));
     hub.onData(meta({ unreadable: ['cap_strike'] }));
-    hub.onData(lifecycle('price_level_structure_updated', { unreadable: ['price_ranges'] }));
-    expect(marks(hub)).toEqual(['cap_strike', 'floor_strike', 'price_ranges', 'strike_type']);
+    hub.onData(meta({ unreadable: ['custom_strike'] }));
+    expect(marks(hub)).toEqual(['cap_strike', 'custom_strike', 'floor_strike', 'strike_type']);
     hub.onData(meta({ capStrike: '9' }));
-    expect(marks(hub)).toEqual(['floor_strike', 'price_ranges', 'strike_type']);
+    expect(marks(hub)).toEqual(['custom_strike', 'floor_strike', 'strike_type']);
     clock += 10_000;
-    hub.noteFreshRead('M1', ['price_ranges'], clock);
+    hub.noteFreshRead('M1', ['custom_strike'], clock);
     expect(marks(hub)).toEqual(['floor_strike', 'strike_type']);
     hub.onData(meta({ strikeType: 'between' }));
     expect(marks(hub)).toEqual(['floor_strike']);
@@ -282,60 +281,11 @@ describe('unreadable marks', () => {
     it('takes away the date of a value that a whole replacement took away, so a later read has nothing to report', () => {
       const { hub, seen } = setup();
       hub.onData(lifecycle('created', { eventTicker: 'E1', priceRanges: bands }));
-      hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: null, priceRanges: null })); // the bands are gone, and marked
-      expect(hub.marketInfo('M1')).toMatchObject({ priceRanges: null, unreadable: ['price_ranges'] });
+      hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: null, priceRanges: null })); // the bands are gone
+      expect(hub.marketInfo('M1')).toMatchObject({ priceRanges: null, unreadable: [] });
       const before = seen.length;
-      hub.noteFreshRead('M1', [], NOW + 20_000); // a read that gave no steps clears nothing
+      hub.noteFreshRead('M1', [], NOW + 20_000); // nothing dated is left to drop
       expect(seen).toHaveLength(before);
-      expect(marks(hub)).toEqual(['price_ranges']);
-    });
-
-    describe('a price structure update without readable steps', () => {
-      it('marks price_ranges unreadable, and drops the steps held, so the event view cannot fall back to an earlier read', () => {
-        const { hub } = setup();
-        hub.onData(lifecycle('created', { eventTicker: 'E1', priceRanges: bands }));
-        expect(marks(hub)).toEqual([]);
-        hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'tapered_deci_cent' })); // no price_ranges at all
-        expect(marks(hub)).toEqual(['price_ranges']);
-        expect(hub.marketInfo('M1')).toMatchObject({ priceLevelStructure: 'tapered_deci_cent', priceRanges: null, unreadable: ['price_ranges'] });
-      });
-
-      it('is cleared by a later update that carries readable steps, which are then the live ones', () => {
-        const { hub } = setup();
-        hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent' }));
-        expect(marks(hub)).toEqual(['price_ranges']);
-        hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent', priceRanges: bands }));
-        expect(marks(hub)).toEqual([]);
-        expect(hub.marketInfo('M1')?.priceRanges).toEqual(bands);
-      });
-
-      it('is cleared by a fresh read that gave steps and was asked for after the message, and not by one asked for before', () => {
-        const { hub, at } = setup();
-        at(10_000);
-        hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent' })); // marked at NOW + 10 s
-        hub.noteFreshRead('M1', ['price_ranges'], NOW + 15_000); // the cutoff is the mark's own time: the read may not reflect it
-        expect(marks(hub)).toEqual(['price_ranges']);
-        hub.noteFreshRead('M1', ['price_ranges'], NOW + 15_001);
-        expect(marks(hub)).toEqual([]);
-      });
-
-      it('is not cleared by a message that leaves the steps out', () => {
-        const { hub } = setup();
-        hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent' }));
-        hub.onData(meta({ floorStrike: '1' })); // a metadata update says nothing of the steps
-        hub.onData(lifecycle('close_date_updated', { closeTs: 1_900_000_000 }));
-        hub.onData(lifecycle('created', { eventTicker: 'E1', strikes })); // a created without steps
-        expect(marks(hub)).toEqual(['price_ranges']);
-      });
-
-      it('is not cleared by a message of another kind, even one that carries steps (only created and a structure update speak for them)', () => {
-        const { hub } = setup();
-        hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent' }));
-        // The parser reads steps on those two events only, so this is a message the hub is handed directly: it must still not take it as news of the steps.
-        hub.onData(lifecycle('metadata_updated', { strikes, priceRanges: bands }));
-        expect(marks(hub)).toEqual(['price_ranges']);
-        expect(hub.marketInfo('M1')).toMatchObject({ priceRanges: null, unreadable: ['price_ranges'] });
-      });
     });
 
     it('forgets the arrival times with the market, so a market that comes back has none left over', async () => {
@@ -356,15 +306,12 @@ describe('unreadable marks', () => {
       expect(seen).toHaveLength(before);
     });
 
-    it('clears no mark for a field that a message leaves out, the custom_strike and tick band marks included', () => {
+    it('clears no mark for a field that a message leaves out, the custom_strike mark included', () => {
       const { hub } = setup();
       hub.onData(meta({ unreadable: ['custom_strike'] }));
-      hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent', unreadable: ['price_ranges'] }));
       hub.onData(meta({ floorStrike: '1' })); // the custom strike left out
-      hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent' })); // the bands left out
-      expect(marks(hub)).toEqual(['custom_strike', 'price_ranges']);
+      expect(marks(hub)).toEqual(['custom_strike']);
       hub.onData(meta({ customStrike: '{"a":1}' }));
-      hub.onData(lifecycle('price_level_structure_updated', { priceLevelStructure: 'linear_cent', priceRanges: bands }));
       expect(marks(hub)).toEqual([]);
     });
   });

@@ -516,9 +516,8 @@ messages as the real one. The names below are improvedbroccoli's.*
   - the event grid's: an event's live view (pushed at once, the test's view or, when it has set none, the empty `reading` view, as the
     real core does; pushed at every change; refused with the real core's words when the test says), the value refresh, the owner's
     probabilities and method (recorded, refused while the owner's file isn't ready) and the followed series (limit 200);
-  - the ladder's: a series' next events (the event in view left out, only those closing after `afterTs`, earliest close first, cut to
-    `limit`) and an event's probability history (one point per slot, the last mid carried forward), from what the test sets, or the
-    real core's empty answers; a refusal once when the test asks;
+  - the ladder's: an event's probability history (one point per slot, the last mid carried forward), from what the test sets, or the
+    real core's empty answer; a refusal once when the test asks;
   - the track record's: a series' `track-record` request, answered at once with what the test set for the series (snapshots in the
     store's order, the newest 5,000 at most with `truncated`; settled outcomes only of events whose latest close is an hour past the
     core's clock; `skipped` and `failed` as the test says);
@@ -540,9 +539,8 @@ messages as the real one. The names below are improvedbroccoli's.*
   - an event's view is the test's (`eventView` builds a ready one with no pricing: the coverage unproven, the probability and every
     value figure withheld; `emptyEventView` builds the `reading`, `failed` and `not-found` ones); the owner's probabilities and method
     are recorded but change no view;
-  - the ladder's reads: the 5,000-slot cap on the history (with its second read and `incomplete`) and each list read's 4-event cap
-    are not played; an event closing exactly at `afterTs` is left out (the stand-in's reading of Kalshi's `min_close_ts`,
-    **unverified**); a $0 bid or $1 ask placeholder is not turned into none as the real core does (a script sets none itself);
+  - the ladder's history: the 5,000-slot cap (with its second read and `incomplete`) is not played; a $0 bid or $1 ask placeholder
+    is not turned into none as the real core does (a script sets none itself);
   - the track record's answer: the snapshots are answered as set, not read back through the snapshot format's parser, and the
     outcomes are the test's, not worked out from markets' results and settlement values;
   - every answer comes at once, so a cancel never meets one in flight.
@@ -586,9 +584,8 @@ side.
     books (an asymmetric book, so an inverted weight of money fails);
   - `cross-requests.test.ts`: the grid's other requests (the followed series, the value refresh, the owner's probabilities), their
     limits by value, and the replies' shapes and words, the refusals included;
-  - `cross-ladder.test.ts`: the real ladder reads over a stand-in Kalshi client beside the fake core given the same data: the next
-    events (order, limit, exclusion, `afterTs`, a null close, none), the history (the grid, the carried mid, one-sided and crossed
-    bars, bars out of range, both periods, none) and the refusals (a 404 with its code, a 429, no ladder service);
+  - `cross-ladder.test.ts`: the real history read over a stand-in Kalshi client beside the fake core given the same data: the grid,
+    the carried mid, one-sided and crossed bars, bars out of range, both periods, none, and the refusals (a 404 with its code, a 429);
   - `cross-track-record.test.ts`: the real reader over the real store (in a temporary folder, its rows written by the snapshot
     format's own `toRow`) and a stand-in Kalshi for the outcomes, beside the fake core given the same data: no snapshots, two
     horizons, unreadable rows (`skipped`), more than the 5,000 cap (`truncated`), outcomes that fail (`failed`) or stop at their page
@@ -624,8 +621,9 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
   border amber; a production status in a simulated window is unknown), the feed band for each state.
 - `event-grid.e2e.ts`: picking an event shows its rows; a refusal and the retry; a live change; a Mine value saved in tenths of a
   percent.
-- `ladder.e2e.ts`: a pick shows the event's rows in strike order with both sides; the next events' columns and a move to one; the
-  history's legend (until the candle chart replaces it); a refused read of each kind, the other read answered.
+- `ladder.e2e.ts`: opening a market gives its event a tab with a row per market in strike order and both sides (the NO side 100% less
+  the YES side); the market opened is the selected row, and a row click moves the selection and the candles; the two owner columns
+  (what is held, and what it pays if that market wins, less its cost).
 - `window-scroll.e2e.ts`: the page fits at 1920×1000 and at 1264×761, with a long ladder: the window never scrolls, the status line stays
   at the bottom and every part lies inside the window above it (Kenning's decision 50).
 - `ladder-trade.e2e.ts`: a plain click on a ladder or event grid price cell fills the ticket on that market (the cell's hover

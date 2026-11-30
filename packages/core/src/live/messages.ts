@@ -85,8 +85,8 @@ export type ServerMessage =
       strikes: Strikes | null;
       /**
        * The fields this message sent that could not be read (each is null above, and the message is kept): `additional_metadata`,
-       * `strike_type`, `floor_strike`, `cap_strike`, `custom_strike` (too long: its first 2,000 characters are kept) and
-       * `price_ranges`. A field named here is "unreadable", not "absent".
+       * `strike_type`, `floor_strike`, `cap_strike` and `custom_strike` (too long: its first 2,000 characters are kept). A field
+       * named here is "unreadable", not "absent".
        */
       unreadable: string[];
     }
@@ -315,7 +315,8 @@ export function parseServerMessage(text: string): ServerMessage {
         const event = str(msg?.event_type);
         if (sid === null || ticker === null || event === null) return { kind: 'bad', reason: 'lifecycle: fields' };
         // Only the fields Kalshi sends with an event are read, so an odd value in one it does not send there (a `determined` with an
-        // odd `additional_metadata`) costs nothing. One that is sent and can't be read is null and named in `unreadable`.
+        // odd `additional_metadata`) costs nothing. One that is sent and can't be read is null and named in `unreadable`, except
+        // `price_ranges`, which is then null and not named.
         const unreadable: string[] = [];
         // `additional_metadata` is read on `created` only: Kalshi documents no such field on `metadata_updated`, whose strikes come at the
         // top, so marking it there would leave a mark nothing could clear (the hub ignores it there too).
@@ -328,7 +329,7 @@ export function parseServerMessage(text: string): ServerMessage {
           try {
             priceRanges = bandsOf(msg?.price_ranges);
           } catch {
-            unreadable.push('price_ranges');
+            // Steps that can't be read are none (null), as absent ones are.
           }
         }
         return {

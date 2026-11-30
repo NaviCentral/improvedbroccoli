@@ -5,7 +5,6 @@ import {
   chartKind,
   emptyHeld,
   heldFor,
-  historyPeriod,
   historyRange,
   ladderCellsKey,
   distributionSourceText,
@@ -221,42 +220,28 @@ describe('the history request', () => {
   const HOUR = 3600;
   const DAY = 24 * HOUR;
   const mk = (openTs: number | null, closeTs: number | null) => ({ openTs, closeTs });
-  /** `n` markets that all open and close at the given times. */
-  const many = (n: number, openTs: number | null, closeTs: number | null) => Array.from({ length: n }, () => mk(openTs, closeTs));
 
-  it('is 1-minute for an event whose earliest close is within a day, hourly otherwise', () => {
-    expect(historyRange([mk(NOW - HOUR, NOW + DAY)], NOW)?.periodMinutes).toBe(1);
-    expect(historyRange([mk(NOW - HOUR, NOW + DAY + 1)], NOW)?.periodMinutes).toBe(60);
-    expect(historyRange([mk(NOW - HOUR, NOW + 10 * DAY), mk(NOW - HOUR, NOW + HOUR)], NOW)?.periodMinutes).toBe(1); // the earliest close counts
-    expect(historyRange([mk(NOW - HOUR, NOW - 60)], NOW)?.periodMinutes).toBe(1); // closed already
-    expect(historyRange([mk(NOW - HOUR, null)], NOW)?.periodMinutes).toBe(60);
-  });
-
-  it('starts at the earliest open time and ends now', () => {
-    expect(historyRange([mk(NOW - 3 * HOUR, NOW + 10 * DAY), mk(NOW - 5 * HOUR, NOW + 10 * DAY), mk(null, NOW + 10 * DAY)], NOW)).toEqual({ periodMinutes: 60, fromTs: NOW - 5 * HOUR, toTs: NOW });
+  it('reads with the period it is given, from the earliest open time to now', () => {
+    expect(historyRange([mk(NOW - 3 * HOUR, NOW + 10 * DAY), mk(NOW - 5 * HOUR, NOW + 10 * DAY), mk(null, NOW + 10 * DAY)], NOW, 60)).toEqual({ periodMinutes: 60, fromTs: NOW - 5 * HOUR, toTs: NOW });
+    expect(historyRange([mk(NOW - 3 * HOUR, NOW + HOUR)], NOW, 1)).toEqual({ periodMinutes: 1, fromTs: NOW - 3 * HOUR, toTs: NOW });
   });
 
   it('starts on the period grid, so the slot ends line up with the chart live slot', () => {
     // Opened at 12 minutes and 20 seconds past the hour: hourly slots start on the hour, one-minute slots on the minute.
     const open = NOW - 5 * HOUR + 12 * 60 + 20;
-    const hourly = historyRange([mk(open, NOW + 10 * DAY)], NOW)!;
-    expect(hourly.periodMinutes).toBe(60);
-    expect(hourly.fromTs).toBe(NOW - 5 * HOUR);
-    const minutes = historyRange([mk(open, NOW + HOUR)], NOW)!;
-    expect(minutes.periodMinutes).toBe(1);
-    expect(minutes.fromTs).toBe(NOW - 5 * HOUR + 12 * 60);
+    expect(historyRange([mk(open, NOW + 10 * DAY)], NOW, 60)!.fromTs).toBe(NOW - 5 * HOUR);
+    expect(historyRange([mk(open, NOW + HOUR)], NOW, 1)!.fromTs).toBe(NOW - 5 * HOUR + 12 * 60);
     // An end that is mid-period still ends on the whole second the clock gave.
-    expect(historyRange([mk(open, NOW + 10 * DAY)], NOW + 1000.5)!.toTs).toBe(NOW + 1000);
+    expect(historyRange([mk(open, NOW + 10 * DAY)], NOW + 1000.5, 60)!.toTs).toBe(NOW + 1000);
     for (const nowSec of [NOW + 17, NOW + 1234, NOW + 59.9]) {
-      const r = historyRange([mk(open, NOW + 10 * DAY)], nowSec)!;
-      expect(r.fromTs % 3600).toBe(0);
+      expect(historyRange([mk(open, NOW + 10 * DAY)], nowSec, 60)!.fromTs % 3600).toBe(0);
     }
   });
 
   it('never asks for more than 5000 slots: it starts at the first slot that keeps to that, on a period boundary', () => {
-    for (const [close, period] of [[NOW + HOUR, 1], [NOW + 10 * DAY, 60]] as const) {
+    for (const period of [1, 60] as const) {
       const slot = period * 60;
-      const r = historyRange([mk(NOW - 1000 * DAY, close)], NOW)!;
+      const r = historyRange([mk(NOW - 1000 * DAY, NOW + HOUR)], NOW, period)!;
       expect(r.periodMinutes).toBe(period);
       expect(r.fromTs % slot).toBe(0);
       expect(Math.ceil((r.toTs - r.fromTs) / slot)).toBeLessThanOrEqual(MAX_EVENT_HISTORY_SLOTS);
@@ -269,10 +254,9 @@ describe('the history request', () => {
     // `Math.floor` for the first slot would pass at a `now` on both grids (as NOW is): off the grid it asks for one slot too many.
     for (const nowSec of [NOW + 17, NOW + 1234.5, NOW + 3599, NOW + 61]) {
       for (const open of [null, NOW - 1000 * DAY, NOW - 3 * HOUR - 41]) {
-        for (const [close, period] of [[NOW + HOUR, 1], [NOW + 10 * DAY, 60]] as const) {
+        for (const period of [1, 60] as const) {
           const slot = period * 60;
-          const r = historyRange([mk(open, close)], nowSec)!;
-          expect(r.periodMinutes).toBe(period);
+          const r = historyRange([mk(open, NOW + HOUR)], nowSec, period)!;
           expect(r.fromTs % slot).toBe(0);
           expect(Math.ceil((r.toTs - r.fromTs) / slot)).toBeLessThanOrEqual(MAX_EVENT_HISTORY_SLOTS);
           expect(r.fromTs).toBeLessThan(r.toTs);
@@ -282,50 +266,25 @@ describe('the history request', () => {
   });
 
   it('takes the later of the open time and that first slot, so a market opened just now gets its own short range', () => {
-    expect(historyRange([mk(NOW - 60, NOW + HOUR)], NOW)).toEqual({ periodMinutes: 1, fromTs: NOW - 60, toTs: NOW });
+    expect(historyRange([mk(NOW - 60, NOW + HOUR)], NOW, 1)).toEqual({ periodMinutes: 1, fromTs: NOW - 60, toTs: NOW });
   });
 
   it('falls back to the 5000-slot start when no market has an open time', () => {
-    const r = historyRange([mk(null, NOW + 10 * DAY)], NOW)!;
+    const r = historyRange([mk(null, NOW + 10 * DAY)], NOW, 60)!;
     expect(Math.ceil((r.toTs - r.fromTs) / 3600)).toBeLessThanOrEqual(MAX_EVENT_HISTORY_SLOTS);
     expect(r.toTs - r.fromTs).toBeGreaterThan(4990 * 3600);
   });
 
-  it('uses hourly bars when 1-minute bars across all the markets would pass the 5000 Kalshi allows', () => {
-    // Six hours open and an hour to the close: 360 one-minute slots per market.
-    const open = NOW - 6 * HOUR;
-    expect(historyRange(many(13, open, NOW + HOUR), NOW)?.periodMinutes).toBe(1); // 4680 bars
-    expect(historyRange(many(14, open, NOW + HOUR), NOW)?.periodMinutes).toBe(60); // 5040 bars
-    // exactly at the cap (250 slots, 20 markets) is still fine; one market more is not
-    expect(historyRange(many(20, NOW - 250 * 60, NOW + HOUR), NOW)?.periodMinutes).toBe(1);
-    expect(historyRange(many(21, NOW - 250 * 60, NOW + HOUR), NOW)?.periodMinutes).toBe(60);
-  });
-
-  it('keeps the whole window when it falls back to hourly bars', () => {
-    const r = historyRange(many(14, NOW - 6 * HOUR, NOW + HOUR), NOW)!;
-    expect(r).toEqual({ periodMinutes: 60, fromTs: NOW - 6 * HOUR, toTs: NOW });
-  });
-
-  it('names its period by the same rule when there is nothing to read, so an unopened event closing within a day is a 1-minute one', () => {
-    expect(historyPeriod([mk(NOW + HOUR, NOW + 2 * HOUR)], NOW)).toBe(1);
-    expect(historyPeriod([mk(NOW + HOUR, NOW + 10 * DAY)], NOW)).toBe(60);
-    expect(historyPeriod([mk(NOW + HOUR, null)], NOW)).toBe(60);
-    expect(historyPeriod([], NOW)).toBe(60);
-    for (const markets of [many(14, NOW - 6 * HOUR, NOW + HOUR), [mk(NOW - HOUR, NOW + DAY)], [mk(NOW - HOUR, NOW + 10 * DAY)]]) {
-      expect(historyPeriod(markets, NOW)).toBe(historyRange(markets, NOW)!.periodMinutes);
-    }
-  });
-
   it('is nothing when there are no markets, or none has opened yet', () => {
-    expect(historyRange([], NOW)).toBeNull();
-    expect(historyRange([mk(NOW + HOUR, NOW + 2 * HOUR)], NOW)).toBeNull();
-    expect(historyRange([mk(NOW, NOW + 2 * HOUR)], NOW)).toBeNull();
+    expect(historyRange([], NOW, 60)).toBeNull();
+    expect(historyRange([mk(NOW + HOUR, NOW + 2 * HOUR)], NOW, 1)).toBeNull();
+    expect(historyRange([mk(NOW, NOW + 2 * HOUR)], NOW, 1)).toBeNull();
     // opened a few seconds ahead, inside the current period: not opened, whatever the grid says
-    expect(historyRange([mk(NOW + 10, NOW + 2 * HOUR)], NOW)).toBeNull();
+    expect(historyRange([mk(NOW + 10, NOW + 2 * HOUR)], NOW, 60)).toBeNull();
   });
 
   it('ends on a whole second', () => {
-    expect(historyRange([mk(NOW - HOUR, NOW + DAY)], NOW + 0.7)!.toTs).toBe(NOW);
+    expect(historyRange([mk(NOW - HOUR, NOW + DAY)], NOW + 0.7, 1)!.toTs).toBe(NOW);
   });
 });
 

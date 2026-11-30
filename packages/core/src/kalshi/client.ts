@@ -808,12 +808,11 @@ export class KalshiPublicClient {
   /**
    * A series' events with their markets in one request (`GET /events?series_ticker=…&with_nested_markets=true`).
    * With `unopened` or `open` Kalshi lists them in ascending `strike_date` (checked 2026-11-12), and they stay in that
-   * order. Not paged: `limit` is the most events returned, which is how the ladder keeps a 15-minute series' 48
-   * listed events to the next few. `minCloseTs` (Unix seconds) keeps the events with a market closing after it. Each
-   * event's markets are read as `eventWithMarkets` reads them (combos dropped, guessed ones counted in `skipped`); `skipped` counts what couldn't be read.
+   * order. Not paged: `limit` is the most events returned: the series panel's
+   * row cap, and the snapshot tracking's listing limit, whose full page counts as a series it couldn't fully list. Each event's markets are read as `eventWithMarkets` reads them (combos dropped, guessed ones counted in `skipped`); `skipped` counts what couldn't be read.
    */
   async eventsWithMarkets(
-    q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number; minCloseTs?: number },
+    q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number },
     priority: Priority = Priority.Interactive,
     /** A caller that stops waiting (see `get`). */
     signal?: AbortSignal,
@@ -823,11 +822,10 @@ export class KalshiPublicClient {
       status: q.status,
       limit: q.limit,
       with_nested_markets: 'true',
-      min_close_ts: q.minCloseTs,
     };
     const { events, skipped } = parseEventsWithMarkets(await this.get('/events', query, priority, undefined, { signal }), this.warn);
     // Each event's markets are screened as `eventWithMarkets` screens them, and the same count goes into the total, which
-    // is what the ladder's per-event subtraction expects (ladder-reads.ts, `wholeEventsSkipped`).
+    // is what the series panel's per-event subtraction expects (series-events.ts, `wholeEventsSkipped`).
     const screened = events.map(withoutCombos);
     return { events: screened, skipped: skipped + screened.reduce((n, e, i) => n + (e.skipped - events[i]!.skipped), 0) };
   }

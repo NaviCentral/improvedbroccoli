@@ -1,8 +1,7 @@
 /**
  * The fake core's event ladder side (KaDesk's decision 62): `event-history` (an event's probability history), the read the event tab's
  * outcomes chart makes. Not money path, never shipped, synthetic data only. Its answer follows the real core's: `DataChannel.runLadder`
- * (packages/core/src/data-channel.ts) through `eventHistory` in packages/core/src/events/ladder-reads.ts. The fake doesn't answer
- * `next-events` (nothing in the window asks it): such a request is answered "not in the fake core".
+ * (packages/core/src/data-channel.ts) through `eventHistory` in packages/core/src/events/ladder-reads.ts.
  *
  * A test sets what Kalshi would list: `core.ladder.setHistory(event, periodMinutes, markets)` (built with `historyMarket`). The fake
  * then applies the real core's rules:

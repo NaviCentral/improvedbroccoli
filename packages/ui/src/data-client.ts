@@ -7,11 +7,11 @@
  *   and the core answered the page's own `settings-load` with an error), so a panel that mounts before the port arrives still gets its
  *   answer. A request held for `HOLD_MS` without being sent fails with `no-port` and is never sent later.
  * - **Each request waits as long as its read needs** (`WAIT_MS`), counted from when it is sent, then fails with the request client's
- *   `timeout`: a store's answer, one read from Kalshi (a market, the next events, the value), or several Kalshi reads one after the other
+ *   `timeout`: a store's answer, one read from Kalshi (a market, the value), or several Kalshi reads one after the other
  *   (an event's history, the track record).
  * - **`cancel` ends a request in the page:** its promise rejects with `RequestCancelled`, and a reply that comes later is dropped. A
  *   read that was sent is cancelled on the core too (the request client sends `cancel`): the reads that take the core's cancel (a market
- *   lookup, the next events, an event's history, the track record) stop at their next step; the others finish there, and their answer is
+ *   lookup, an event's history, the track record) stop at their next step; the others finish there, and their answer is
  *   dropped. A write is not cancelled on the core: one the core has begun is finished there.
  * - **`onCoreReset`** tells a listener when the channel moves into `waiting` from another status, which is each new port after an
  *   earlier one (a restarted core): what a panel read from the old core may be old, and a request in flight on the old port failed with
@@ -31,7 +31,6 @@ import type {
   FairMethod,
   FollowedSeries,
   MarketInfo,
-  NextEvent,
   OwnerFill,
   OwnerProbability,
   PerpBar,
@@ -65,7 +64,7 @@ export interface Pending<T> {
 /**
  * How long each kind of request waits for its reply, counted from when it is sent. A store's answer is quick. One Kalshi read can take
  * about 82 s in the worst case (5 tries of 15 s with a pause between them), so `kalshi` (a market, which reads Kalshi on a catalog miss
- * even without a refresh, the next events, the value refresh) gets 90 s. `long` is for a request that reads Kalshi more than once one
+ * even without a refresh, the value refresh) gets 90 s. `long` is for a request that reads Kalshi more than once one
  * after the other: an event's history (up to two reads) and the track record (its outcomes in up to 100 requests).
  */
 export const WAIT_MS = { store: REQUEST_TIMEOUT_MS, kalshi: 90_000, long: 180_000 } as const;
@@ -134,11 +133,6 @@ export interface WorkspaceReply {
 export interface DataClient {
   /** One market by exact ticker; with `refresh`, its quote is brought up to date from Kalshi. */
   getMarket(ticker: string, refresh: boolean): Pending<{ market: MarketInfo; refreshed: boolean }>;
-  /**
-   * A series' next events for the event ladder: at most `limit`, the earliest closing first, without `excludeEventTicker`, and only
-   * events with a market closing after `afterTs` (null for no bound). `skipped` counts events Kalshi listed that couldn't be read.
-   */
-  getNextEvents(seriesTicker: string, excludeEventTicker: string | null, afterTs: number | null, limit: number): Pending<{ events: NextEvent[]; skipped: number }>;
   /** An event's probability history for the ladder's chart: each market's mid, one point per period slot in [fromTs, toTs). */
   getEventHistory(seriesTicker: string, eventTicker: string, periodMinutes: EventHistoryPeriod, fromTs: number, toTs: number): Pending<EventHistoryReply>;
   /** A market's candles for the chart: the bars that opened in [fromTs, toTs), oldest first (raw: `chart/bar-grid.ts` lays them on the grid). */
@@ -283,8 +277,6 @@ export function createDataClient(requests: DataRequests, channel: ChannelWatch, 
   return {
     getMarket: (ticker, refresh) =>
       map(send({ type: 'market', ticker, refresh }, 'market', WAIT_MS.kalshi, 'read'), (r) => ({ market: r.market, refreshed: r.refreshed })),
-    getNextEvents: (seriesTicker, excludeEventTicker, afterTs, limit) =>
-      map(send({ type: 'next-events', seriesTicker, excludeEventTicker, afterTs, limit }, 'next-events-result', WAIT_MS.kalshi, 'read'), (r) => ({ events: r.events, skipped: r.skipped })),
     getEventHistory: (seriesTicker, eventTicker, periodMinutes, fromTs, toTs) =>
       map(send({ type: 'event-history', seriesTicker, eventTicker, periodMinutes, fromTs, toTs }, 'event-history-result', WAIT_MS.long, 'read'), (r) => ({
         periodMinutes: r.periodMinutes,

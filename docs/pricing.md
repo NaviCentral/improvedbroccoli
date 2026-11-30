@@ -190,7 +190,6 @@ Against fair it needs a proven event; against Mine, any $1 market.
 
 - **One row per market, in strike order:** ascending by floor with the lower open tail first, then by cap with the upper open tail last; markets with no bounds come last, in the order they were read.
 - **Each row:** the YES bid and ask with their sizes, the NO bid and ask (the NO bid is 100% less the YES ask, the NO ask 100% less the YES bid), the last price, volume and open interest, and a probability headed after the event's source: **Ref.** for a threshold ladder's reference prices, else **Fair**. With no probabilities the column is blank and a note above the table says "No probabilities:" with the reason.
-- **The next events** of the series, as columns: at most 3, without the event in view, each once, in the core's order (earliest close first), each with its markets in strike order at their middle price (a dash when the book has no mid), and its close with its year when that isn't the current year. They are the events with a market closing after the event in view's earliest market close. Opening one selects its market with the highest middle price, or the first by strike when none has one.
 
 ### The mid price
 
@@ -200,7 +199,7 @@ Against fair it needs a proven event; against Mine, any $1 market.
 - **a lone ask of 10% or less** reads as half the ask;
 - **any other one-sided book has none:** a lone 99% ask is not a 49.5% price.
 
-The same rule holds in the core's bars, the screen's live point, the next events' columns and the market a column opens on. This mid is for display and the ladder; the fair-probability reference price above has its own rule for empty sides.
+The same rule holds in the core's bars and the screen's live point. This mid is for display and the ladder; the fair-probability reference price above has its own rule for empty sides.
 
 ### Reference prices and the distribution (`distribution-model.ts`)
 
@@ -222,7 +221,6 @@ The same rule holds in the core's bars, the screen's live point, the next events
 ### Reads
 
 - **The live view** as the grid's, with a refusal shown in the core's words and asked again every 5 seconds.
-- **The next events,** when the event first comes into view, every 5 minutes while the tab is visible, and again when the tab is shown if the last read is more than a minute old; cancelled on a change of event, a hidden tab, a new core or the tab closing. The last answers are kept by event and series (at most 20; a failure keeps the last answer and says it is stale), and dropped at a new core.
 
 ## The payoff preview (cut)
 

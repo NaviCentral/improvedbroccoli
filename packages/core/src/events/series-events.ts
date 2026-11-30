@@ -21,7 +21,7 @@ export interface SeriesEventsRead {
 /**
  * The events one list read couldn't read at all. `parseEventsWithMarkets` adds 1 per unreadable event AND each readable event's
  * unreadable markets into one `skipped` number, so the markets are taken back out: they are not events, and they would count again
- * for an event both reads list (and for the event in view, which is left out of the list). The readable events come back whole from
+ * for an event both reads list. The readable events come back whole from
  * the client (it drops combo markets, and adds the ones it only guessed to be combos to each event's `skipped` and to the total alike, so the subtraction cancels them), so their `skipped` is exactly what was added.
  */
 export function wholeEventsSkipped(read: { events: EventWithMarkets[]; skipped: number }): number {

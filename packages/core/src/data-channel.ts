@@ -80,7 +80,7 @@ export interface DataChannelOptions {
   live?: LiveService;
   /** Live data for whole events, if it exists. */
   events?: EventLiveService;
-  /** The event ladder's reads: a series' next events and an event's probability history. They need Kalshi, not storage. */
+  /** The event ladder's reads: an event's probability history, and a series' open and upcoming events for the series panel. They need Kalshi, not storage. */
   ladder?: LadderReadsService;
   /**
    * The perp reads (the chart phase; read-only): a market with its funding estimate, its candles, its book, and the search's perps. They need Kalshi,
@@ -246,7 +246,7 @@ function untilAborted<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** What a Kalshi 404 means for the request that met it, in our own fixed words. Market and candle requests (and anything else) keep the market wording. */
 function describeNotFound(requestType: string | undefined): string {
-  if (requestType === 'next-events' || requestType === 'series-events' || requestType === 'event-history') return 'Kalshi has no such series or event';
+  if (requestType === 'series-events' || requestType === 'event-history') return 'Kalshi has no such series or event';
   if (requestType === 'track-record') return 'Kalshi has no such series';
   return 'Kalshi has no such market or candles';
 }
@@ -631,7 +631,7 @@ export class DataChannel {
     }
     // The ladder's reads go to Kalshi and need no storage, so they don't wait for the services.
     // A series' panel (Kenning's decision 63) is read from Kalshi too, and the series' title comes from the catalog when it is up.
-    if (m.type === 'next-events' || m.type === 'series-events' || m.type === 'event-history') {
+    if (m.type === 'series-events' || m.type === 'event-history') {
       await this.runLadder(m, signal);
       return;
     }
@@ -795,16 +795,10 @@ export class DataChannel {
    * then, not when the read returns (a read waiting on Kalshi's retries could hold it for over a minute). A read that answers later is dropped. A failure is described with our own words
    * (`describeError`), never Kalshi's.
    */
-  private async runLadder(m: Extract<UiToCore, { type: 'next-events' | 'series-events' | 'event-history' }>, signal: AbortSignal): Promise<void> {
+  private async runLadder(m: Extract<UiToCore, { type: 'series-events' | 'event-history' }>, signal: AbortSignal): Promise<void> {
     const ladder = this.opts.ladder;
     if (!ladder || (m.type === 'series-events' && !ladder.seriesEvents)) {
       this.reply({ type: 'error', id: m.id, message: 'live data is not available' });
-      return;
-    }
-    if (m.type === 'next-events') {
-      const { events, skipped } = await untilAborted(ladder.nextEvents(m.seriesTicker, m.excludeEventTicker, m.afterTs, m.limit, signal), signal);
-      if (signal.aborted) return;
-      this.reply({ type: 'next-events-result', id: m.id, seriesTicker: m.seriesTicker, events, skipped });
       return;
     }
     if (m.type === 'series-events') {

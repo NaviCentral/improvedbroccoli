@@ -92,7 +92,7 @@ const WORD = /^[a-z][a-z_]*$/;
 const JSON_WORDS = new Set(['true', 'false', 'null']);
 /** Whether a kept field is a plain word Kalshi could have sent, not kept JSON text. Shared with readable.ts, so the two can't drift. */
 export const isWord = (text: string): boolean => WORD.test(text) && !JSON_WORDS.has(text);
-/** The live marks that make the result unknown (step 1). A mark on `price_ranges` isn't one: tick bands don't change the payout. */
+/** The live marks that make the result unknown (step 1). */
 const MARKED_FIELDS = ['strike_type', 'floor_strike', 'cap_strike', 'custom_strike', 'additional_metadata'];
 
 type Check = (v: unknown) => boolean;

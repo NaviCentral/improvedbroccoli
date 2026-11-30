@@ -195,21 +195,15 @@ export interface HistoryRange {
  * live slot does (an open time mid-period would put every slot end off the grid), but never earlier than the first slot that keeps the
  * read to `MAX_EVENT_HISTORY_SLOTS` (that slot is on the grid too, so the count holds however the core aligns its slots).
  *
- * The bars are 1-minute when the event's earliest close is within a day of `nowSec` (or has passed), hourly otherwise or when no market
- * has a close. Kalshi cuts an answer at 5,000 bars across all the markets, so when 1-minute bars for the whole range would be more than
- * that (slots times markets), the read uses hourly bars instead and keeps the whole window.
- *
- * `period` overrides that choice of bar size (the event tab's outcomes chart follows its candle chart's interval instead); the range's
- * rule is the same.
+ * `period` is the bar size, the event tab's outcomes chart's candle interval.
  */
-export function historyRange(markets: readonly Timed[], nowSec: number, period?: EventHistoryPeriod): HistoryRange | null {
+export function historyRange(markets: readonly Timed[], nowSec: number, period: EventHistoryPeriod): HistoryRange | null {
   if (markets.length === 0) return null;
   const toTs = Math.floor(nowSec);
   const open = earliest(markets.map((m) => m.openTs));
   if (open !== null && open >= toTs) return null;
-  const periodMinutes = period ?? historyPeriod(markets, nowSec);
-  const fromTs = historyStart(open, toTs, periodMinutes);
-  return fromTs < toTs ? { periodMinutes, fromTs, toTs } : null;
+  const fromTs = historyStart(open, toTs, period);
+  return fromTs < toTs ? { periodMinutes: period, fromTs, toTs } : null;
 }
 
 /** Where a read for `periodMinutes` starts: the open time moved back to the period's grid, but never before the first slot that keeps the read to the cap. */
@@ -217,18 +211,6 @@ function historyStart(open: number | null, toTs: number, periodMinutes: EventHis
   const slot = periodMinutes * 60;
   const capFrom = Math.ceil((toTs - MAX_EVENT_HISTORY_SLOTS * slot) / slot) * slot;
   return open === null ? capFrom : Math.max(Math.floor(open / slot) * slot, capFrom);
-}
-
-/**
- * The bar size `historyRange` reads with (see there for the rule). It is its own function so that the panel can name the period of an
- * event whose range is null (not opened yet, so nothing is read) by the same rule: one that closes within a day is a 1-minute event.
- */
-export function historyPeriod(markets: readonly Timed[], nowSec: number): EventHistoryPeriod {
-  const toTs = Math.floor(nowSec);
-  const close = earliest(markets.map((m) => m.closeTs));
-  if (close === null || close - toTs > 86_400) return 60;
-  const open = earliest(markets.map((m) => m.openTs));
-  return Math.ceil((toTs - historyStart(open, toTs, 1)) / 60) * markets.length > MAX_EVENT_HISTORY_SLOTS ? 60 : 1;
 }
 
 /** The chart's kind follows the event: stacked areas when its outcomes exclude one another, one line per market otherwise. */

@@ -10,7 +10,7 @@ export type ParseResult =
   /** `id` is set when the type and id were fine but the rest wasn't, so the sender can be told. */
   | { ok: false; reason: string; id?: number };
 
-const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'next-events', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
+const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'fills', 'band', 'value-refresh',
   'ticket-preview', 'ticket-place', 'ticket-take', 'ticket-cancel', 'ticket-amend', 'ticket-close', 'ticket-put-back', 'ticket-subscribe', 'ticket-unsubscribe',
   'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book'];
@@ -27,8 +27,7 @@ export const MAX_BOOK_LEVELS = 200;
 export const MAX_SEARCH_LENGTH = 200;
 /** The longest name (a watchlist's) the validator accepts. */
 export const MAX_NAME_LENGTH = 60;
-/** The most next events one request may ask for, and the most slots one event-history request may span (Kalshi stops an event's candles at 5,000 periods times markets). */
-export const MAX_NEXT_EVENTS = 3;
+/** The most slots one event-history request may span (Kalshi stops an event's candles at 5,000 periods times markets). */
 export const MAX_EVENT_HISTORY_SLOTS = 5000;
 /**
  * The perp reads (the chart phase): the most bars one perp-candles request may span (the chart asks for 400 at a time; at 15 minutes, 1,000 bars
@@ -375,16 +374,6 @@ export function parseUiMessage(data: unknown): ParseResult {
     }
     case 'event-unsubscribe':
       return { ok: true, message: { type, id } };
-    case 'next-events': {
-      // The series and the excluded event name requests to Kalshi, so both follow the ticker rules; the exclusion must be there, as null or a ticker.
-      // `afterTs` must be there too, as null (no lower bound) or whole Unix seconds: a missing one must not pass as "none".
-      const { seriesTicker, excludeEventTicker, afterTs, limit } = data;
-      if (typeof seriesTicker !== 'string' || !TICKER.test(seriesTicker)) return bad('next-events: bad seriesTicker');
-      if (excludeEventTicker !== null && (typeof excludeEventTicker !== 'string' || !TICKER.test(excludeEventTicker))) return bad('next-events: bad excludeEventTicker');
-      if (afterTs !== null && !isInt(afterTs, 0, MAX_TS)) return bad('next-events: bad afterTs');
-      if (!isInt(limit, 1, MAX_NEXT_EVENTS)) return bad('next-events: bad limit');
-      return { ok: true, message: { type, id, seriesTicker, excludeEventTicker, afterTs, limit } };
-    }
     case 'event-history': {
       const { seriesTicker, eventTicker, periodMinutes, fromTs, toTs } = data;
       if (typeof seriesTicker !== 'string' || !TICKER.test(seriesTicker)) return bad('event-history: bad seriesTicker');

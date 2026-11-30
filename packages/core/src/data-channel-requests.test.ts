@@ -335,7 +335,7 @@ describe('bad input', () => {
     expect(describeError(notFound)).toBe('Kalshi has no such market or candles');
     expect(describeError(notFound, 'market')).toBe('Kalshi has no such market or candles');
     expect(describeError(notFound, 'candles')).toBe('Kalshi has no such market or candles');
-    expect(describeError(notFound, 'next-events')).toBe('Kalshi has no such series or event');
+    expect(describeError(notFound, 'series-events')).toBe('Kalshi has no such series or event');
     expect(describeError(notFound, 'event-history')).toBe('Kalshi has no such series or event');
     expect(describeError(notFound, 'track-record')).toBe('Kalshi has no such series');
     expect(describeError(new RangeError('more than 200000 bars requested'))).toBe('more than 200000 bars requested');

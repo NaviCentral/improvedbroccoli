@@ -57,7 +57,7 @@ export interface SnapshotFileKeeper {
  */
 export interface SnapshotClient extends EventReadClient {
   eventsWithMarkets(
-    q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number; minCloseTs?: number },
+    q: { seriesTicker: string; status: 'unopened' | 'open'; limit: number },
     priority?: Priority,
   ): Promise<{ events: EventWithMarkets[]; skipped: number }>;
 }

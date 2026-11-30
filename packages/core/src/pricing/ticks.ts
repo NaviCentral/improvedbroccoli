@@ -20,8 +20,8 @@ const DOLLAR = 10_000;
 export type PriceValidity = 'valid' | 'invalid' | 'unknown';
 
 /**
- * The bands, or null when they are unknown: an empty list, a live message that named `price_ranges` as unreadable (pass null
- * for that), or a band that can't be used (a step that isn't a positive integer, or an end before its start).
+ * The bands, or null when they are unknown: an empty list, null (the market's steps aren't known, such as after a live message
+ * without readable ones), or a band that can't be used (a step that isn't a positive integer, or an end before its start).
  */
 function usableBands(bands: readonly PriceRange[] | null): readonly PriceRange[] | null {
   if (bands === null || bands.length === 0) return null;
@@ -34,7 +34,7 @@ function usableBands(bands: readonly PriceRange[] | null): readonly PriceRange[]
 
 /**
  * Whether a price ($0.0001 units) is valid: strictly between $0 and $1, and on some band's steps (start ≤ p ≤ end, with p − start
- * a whole multiple of the step). `bands` is the market's `priceRanges`, or null when a live message named `price_ranges`.
+ * a whole multiple of the step). `bands` is the market's `priceRanges`, or null when its steps aren't known.
  */
 export function priceValidity(price: number, bands: readonly PriceRange[] | null): PriceValidity {
   const known = usableBands(bands);

@@ -11,7 +11,7 @@ import type { EventMarket } from '../kalshi/types';
 import { isWord } from './payout';
 
 /** The fields a fresh read can supply, by the names the hub and the lifecycle messages use. The hub itself adds `additional_metadata` when the four strike fields are all here. */
-export type ReadableField = 'strike_type' | 'floor_strike' | 'cap_strike' | 'custom_strike' | 'price_ranges';
+export type ReadableField = 'strike_type' | 'floor_strike' | 'cap_strike' | 'custom_strike';
 
 /** The text of a JSON object (an array, a string, a number or text cut off isn't one). */
 function isObjectText(text: string): boolean {
@@ -27,9 +27,7 @@ function isObjectText(text: string): boolean {
  * The fields of a market from a fresh event read that came back readable, in the hub's field names:
  * - `strike_type`: null (none), or a plain lowercase word;
  * - `floor_strike`, `cap_strike`: null, or plain decimal text that `parseExactDecimal` reads (kept text never parses);
- * - `custom_strike`: null (none; `{}` is stored as null), or the text of a JSON object (cut-off text is kept text);
- * - `price_ranges`: present. The parser stores absent and unusable tick bands alike as an empty list, so an empty list is not
- *   readable; a list with a band skipped as unusable can't be told from a whole one.
+ * - `custom_strike`: null (none; `{}` is stored as null), or the text of a JSON object (cut-off text is kept text).
  */
 export function readableFields(market: EventMarket): ReadableField[] {
   const out: ReadableField[] = [];
@@ -38,6 +36,5 @@ export function readableFields(market: EventMarket): ReadableField[] {
   if (floorStrike === null || parseExactDecimal(floorStrike) !== null) out.push('floor_strike');
   if (capStrike === null || parseExactDecimal(capStrike) !== null) out.push('cap_strike');
   if (customStrike === null || isObjectText(customStrike)) out.push('custom_strike');
-  if (market.priceRanges.length > 0) out.push('price_ranges');
   return out;
 }

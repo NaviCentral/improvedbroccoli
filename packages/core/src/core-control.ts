@@ -69,7 +69,7 @@
  * (`ValueSettingsHolder`, given every settings set `init`'s read and the data channel's loads and saves bring) and the pricing's reads through the REST client (looked up at each call).
  * The data channel reads it, and the account reads for a `value-refresh`, at each request. The `keys` message tells the account reads the key changed. A failure to build it is one fixed
  * line and the channel then answers "live data is not available". It stops in the shutdown's synchronous step ahead of the hub, with the account reads' timers.
- * The event ladder's reads (`events/ladder-reads.ts`: a series' next events and an event's probability history) are built once, with the core (they hold no timers), and given to the data channel:
+ * The event ladder's reads (`events/ladder-reads.ts`: an event's probability history, and a series' open and upcoming events for the series panel) are built once, with the core (they hold no timers), and given to the data channel:
  * each goes to Kalshi through the REST client, looked up at each call, at the interactive priority (the owner is looking at the panel; the order path's own reads go ahead of it). Before the client
  * exists a read rejects with a fixed line and the channel answers its own words ("the request failed"). A cancel or the channel's close stops a read: its signal goes to the client, which cuts the request in flight and does not retry.
  * The track record (docs/track-record.md, "Wiring it into the core"): the snapshot tracking (`track/snapshot-wiring.ts`) is started once a run, after a good `init`

@@ -708,7 +708,7 @@ describe('an event with its markets', () => {
 describe("a series' events with their markets", () => {
   const q = { seriesTicker: 'KXTEST', status: 'unopened' as const, limit: 4 };
 
-  it('makes one request with the filters, at interactive priority, and leaves out min_close_ts when not given', async () => {
+  it('makes one request with the filters, at interactive priority, and never sends min_close_ts', async () => {
     const t = setup([{ body: { events: [], cursor: '' } }]);
     await t.client.eventsWithMarkets(q);
     expect(t.urls).toHaveLength(1);
@@ -721,14 +721,6 @@ describe("a series' events with their markets", () => {
       with_nested_markets: 'true',
     });
     expect(t.acquired[0]?.priority).toBe(Priority.Interactive);
-  });
-
-  it('sends min_close_ts when given', async () => {
-    const t = setup([{ body: { events: [] } }]);
-    await t.client.eventsWithMarkets({ ...q, status: 'open', minCloseTs: 1_800_000_000 });
-    const params = new URL(t.urls[0]!).searchParams;
-    expect(params.get('status')).toBe('open');
-    expect(params.get('min_close_ts')).toBe('1800000000');
   });
 
   it("keeps Kalshi's order, drops combos, and attaches each event's own markets", async () => {

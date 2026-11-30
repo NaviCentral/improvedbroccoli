@@ -32,8 +32,7 @@
  * `onMarketChange` give what the lifecycle messages and the fresh reads last said of a shown market's tick bands, strikes and times, with the fields
  * marked unreadable. A mark stays until a later message, or a fresh read the event view reports (`noteFreshRead`), supplies
  * that field readable: a message that says nothing of the field leaves it, so an old strike held under it still
- * reads as unknown. A `price_level_structure_updated` without readable steps marks `price_ranges` too, so the
- * event view doesn't fall back to the steps of an earlier read. The hub also notes when each strike, tick-band value and open or
+ * reads as unknown. The hub also notes when each strike, tick-band value and open or
  * close time arrived, and a fresh read drops those older than itself, so the newer REST row wins; the read's
  * own open and close times are held whether or not a message gave one, and a shown market the hub holds nothing for yet gets its
  * info from them.
@@ -236,8 +235,8 @@ function statusOf(m: Extract<ServerMessage, { kind: 'lifecycle' }>, previous: Li
 
 /**
  * The fields a lifecycle message supplied readable, by what Kalshi sends with its event type (messages.ts): the strikes on
- * `created` (inside `additional_metadata`) and on `metadata_updated` (at its top: Kalshi documents no `additional_metadata` there), and the tick
- * bands on `created` and `price_level_structure_updated`. Only a field the message sent and improvedbroccoli read counts: one it left out
+ * `created` (inside `additional_metadata`) and on `metadata_updated` (at its top: Kalshi documents no `additional_metadata` there).
+ * Only a field the message sent and improvedbroccoli read counts: one it left out
  * says nothing, as a strike left out of `metadata_updated` is unchanged.
  */
 function readableIn(m: Extract<FeedData, { kind: 'lifecycle' }>): string[] {
@@ -250,7 +249,6 @@ function readableIn(m: Extract<FeedData, { kind: 'lifecycle' }>): string[] {
     if (k.capStrike !== null) fields.push('cap_strike');
     if (k.customStrike !== null) fields.push('custom_strike');
   }
-  if ((m.event === 'created' || m.event === 'price_level_structure_updated') && m.priceRanges !== null) fields.push('price_ranges');
   return fields; // a `custom_strike` cut short is named in `unreadable`, which `noteInfo` sets after clearing these, so it stays marked
 }
 
@@ -347,7 +345,7 @@ export class LiveHub {
    * - **a live value that arrived before the cutoff is dropped** (a strike field, the tick bands), so the newer REST row wins; one
    *   that arrived at or after the cutoff stays, since the read may not reflect it;
    * - **a mark set before the cutoff is cleared** when the read gave its field readable (`readable`, named as the lifecycle
-   *   messages do: `strike_type`, `floor_strike`, `cap_strike`, `custom_strike`, `price_ranges`, `additional_metadata`); one set at
+   *   messages do: `strike_type`, `floor_strike`, `cap_strike`, `custom_strike`, `additional_metadata`); one set at
    *   or after the cutoff stays;
    * - **the `additional_metadata` mark is cleared** when all four strike fields came back readable, since REST gives the strikes
    *   directly;
@@ -901,7 +899,7 @@ export class LiveHub {
         info = { ...prev, closeTs: m.closeTs };
         break;
       case 'price_level_structure_updated':
-        // The new structure as a whole. With no readable steps (`priceRanges` null) the steps are gone and marked unreadable below.
+        // The new structure as a whole. With no readable steps (`priceRanges` null) the steps are gone.
         info = { ...prev, priceLevelStructure: m.priceLevelStructure, priceRanges: m.priceRanges };
         break;
       case 'metadata_updated': {
@@ -922,9 +920,6 @@ export class LiveHub {
     // Kalshi documents no `additional_metadata` on `metadata_updated` (its strikes are at the top), so one that can't be read there
     // costs nothing and is not marked: nothing on that message could ever clear the mark, but a fresh read of all four strikes.
     for (const field of m.unreadable) if (!(field === 'additional_metadata' && m.event === 'metadata_updated')) marks.set(field, at);
-    // A `price_level_structure_updated` with no readable steps replaced the structure Kalshi last gave: the earlier read's steps no
-    // longer hold, so `price_ranges` is marked until a later message or a fresh read supplies readable steps.
-    if (m.event === 'price_level_structure_updated' && m.priceRanges === null) marks.set('price_ranges', at);
     this.marks.set(m.ticker, marks);
     info.unreadable = [...marks.keys()];
     this.infos.set(m.ticker, info);

@@ -264,7 +264,7 @@ function functionalStrikeOf(raw: Raw, warn: Warn, what: string): string | null {
 
 /**
  * The tick bands. A band that can't be read (not an object, a start, end or step that isn't a usable price, or a step of 0 or
- * less) makes the whole list unknown: `[]` (reported), as the live path marks a whole `price_ranges` unreadable. The ticks
+ * less) makes the whole list unknown: `[]` (reported), as the live path makes a whole `price_ranges` none (null). The ticks
  * module reads `[]` as unknown, so no price is then judged valid; a list with a band left out would judge it by the rest.
  */
 function priceRanges(v: unknown, warn: Warn, what: string): PriceRange[] {

@@ -1,4 +1,4 @@
-import { type AccountReadState, type NextEvent, type TrackOutcome, type TrackSnapshot } from '@improvedbroccoli/protocol';
+import { type AccountReadState, type TrackOutcome, type TrackSnapshot } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { KalshiHttpError } from './kalshi/client';
 import type { AccountReads } from './value/account-reads';
@@ -15,10 +15,8 @@ useChannelFixture();
 
 describe('the event ladder requests', () => {
   type Ladder = NonNullable<ConstructorParameters<typeof DataChannel>[0]['ladder']>;
-  const NEXT = { type: 'next-events', id: 1, seriesTicker: 'KXSYNHIGH', excludeEventTicker: 'KXSYNHIGH-26NOV12', afterTs: 1_800_000_000, limit: 2 };
   const HISTORY = { type: 'event-history', id: 2, seriesTicker: 'KXSYNHIGH', eventTicker: 'KXSYNHIGH-26NOV12', periodMinutes: 60, fromTs: 3600, toTs: 7200 };
   const SERIES = { type: 'series-events', id: 3, seriesTicker: 'KXSYNHIGH' };
-  const nextEvent: NextEvent = { eventTicker: 'KXSYNHIGH-26NOV13', title: 'T', subTitle: null, listed: 'unopened', closeTs: 5, markets: [], skipped: 0 };
   const marketHistory = [{ ticker: 'KXSYNHIGH-26NOV12-A', points: [{ ts: 7200, mid: 0.5 }] }];
 
   /** A ladder that notes its calls, and holds each answer until the test lets it go. */
@@ -28,15 +26,8 @@ describe('the event ladder requests', () => {
     let release: () => void = () => undefined;
     let fail: Error | undefined;
     let held: Promise<void> | undefined;
-    const marks = { skipped: 0, incomplete: false };
+    const marks = { incomplete: false };
     const ladder: Ladder = {
-      nextEvents: async (...args) => {
-        calls.push(args.slice(0, 4));
-        signals.push(args[4]);
-        await held;
-        if (fail) throw fail;
-        return { events: [nextEvent], skipped: marks.skipped };
-      },
       seriesEvents: async (_series, signal) => (signals.push(signal), await held, fail ? Promise.reject(fail) : { events: [], truncated: true, skipped: 2 }),
       eventHistory: async (...args) => {
         calls.push(args.slice(0, 5));
@@ -63,29 +54,10 @@ describe('the event ladder requests', () => {
     const f = fakeLadder();
     f.failWith(new KalshiHttpError(404, '/x', 'not found: secret text'));
     const c = withLadder(f.ladder);
-    c.handle(NEXT);
+    c.handle(SERIES);
     c.handle(HISTORY);
-    expect(await reply(1)).toEqual({ type: 'error', id: 1, message: 'Kalshi has no such series or event', code: 'not-found' });
+    expect(await reply(3)).toEqual({ type: 'error', id: 3, message: 'Kalshi has no such series or event', code: 'not-found' });
     expect(await reply(2)).toEqual({ type: 'error', id: 2, message: 'Kalshi has no such series or event', code: 'not-found' });
-    await idle(c);
-  });
-
-  it('answers a next-events request with the next events, handing the service its fields', async () => {
-    const f = fakeLadder();
-    const c = withLadder(f.ladder);
-    c.handle(NEXT);
-    expect(await reply(1)).toEqual({ type: 'next-events-result', id: 1, seriesTicker: 'KXSYNHIGH', events: [nextEvent], skipped: 0 });
-    expect(f.calls).toEqual([['KXSYNHIGH', 'KXSYNHIGH-26NOV12', 1_800_000_000, 2]]);
-    await idle(c);
-  });
-
-  it('hands the service a null afterTs as null, and passes on how many events it could not read', async () => {
-    const f = fakeLadder();
-    f.marks.skipped = 3;
-    const c = withLadder(f.ladder);
-    c.handle({ ...NEXT, afterTs: null });
-    expect(await reply(1)).toMatchObject({ type: 'next-events-result', skipped: 3 });
-    expect(f.calls).toEqual([['KXSYNHIGH', 'KXSYNHIGH-26NOV12', null, 2]]);
     await idle(c);
   });
 
@@ -132,8 +104,8 @@ describe('the event ladder requests', () => {
   it('needs no storage: it answers before the core has its services', async () => {
     setServices(undefined);
     const c = withLadder(fakeLadder().ladder);
-    c.handle(NEXT);
-    expect(await reply(1)).toMatchObject({ type: 'next-events-result' });
+    c.handle(HISTORY);
+    expect(await reply(2)).toMatchObject({ type: 'event-history-result' });
     await idle(c);
   });
 
@@ -141,7 +113,7 @@ describe('the event ladder requests', () => {
     const f = fakeLadder();
     f.hold();
     const c = withLadder(f.ladder);
-    for (let id = 1; id <= MAX_ACTIVE_REQUESTS; id++) c.handle({ ...NEXT, id });
+    for (let id = 1; id <= MAX_ACTIVE_REQUESTS; id++) c.handle({ ...HISTORY, id });
     expect(c.inFlight).toBe(MAX_ACTIVE_REQUESTS);
     c.handle({ ...HISTORY, id: 100 });
     expect(sent).toEqual([{ type: 'error', id: 100, message: 'too many requests at once; try again shortly' }]);
@@ -155,7 +127,7 @@ describe('the event ladder requests', () => {
     const f = fakeLadder();
     f.hold();
     const c = withLadder(f.ladder);
-    c.handle(NEXT);
+    c.handle({ ...SERIES, id: 1 });
     c.handle({ ...HISTORY, id: 1 });
     expect(dropped).toEqual(['event-history: id 1 is already in use']);
     f.release();
@@ -166,36 +138,21 @@ describe('the event ladder requests', () => {
     const f = fakeLadder();
     f.hold();
     const c = withLadder(f.ladder);
-    c.handle(NEXT);
+    c.handle({ ...HISTORY, id: 1 });
     c.handle(HISTORY);
     c.handle({ type: 'cancel', id: 1 });
     expect(f.signals.map((s) => s.aborted)).toEqual([true, false]);
     f.release();
     await idle(c);
-    expect(sent.map((m) => ('id' in m ? m.id : null))).toEqual([2]); // only the history was answered
+    expect(sent.map((m) => ('id' in m ? m.id : null))).toEqual([2]); // only the one not cancelled was answered
   });
 
-  it('stops a history on cancel: the service is told through its signal', async () => {
+  it('frees the place of a cancelled request at once, while its read is still pending', async () => {
+    const id = 2;
     const f = fakeLadder();
     f.hold();
     const c = withLadder(f.ladder);
-    c.handle(NEXT);
-    c.handle(HISTORY);
-    c.handle({ type: 'cancel', id: 2 });
-    expect(f.signals.map((s) => s.aborted)).toEqual([false, true]);
-    f.release();
-    await idle(c);
-    expect(sent.map((m) => ('id' in m ? m.id : null))).toEqual([1]);
-  });
-
-  it.each([
-    ['next-events', 1],
-    ['event-history', 2],
-  ] as const)('frees the place of a cancelled %s request at once, while its read is still pending', async (_type, id) => {
-    const f = fakeLadder();
-    f.hold();
-    const c = withLadder(f.ladder);
-    for (let n = 1; n <= MAX_ACTIVE_REQUESTS; n++) c.handle(n % 2 === 1 ? { ...NEXT, id: n } : { ...HISTORY, id: n });
+    for (let n = 1; n <= MAX_ACTIVE_REQUESTS; n++) c.handle({ ...HISTORY, id: n });
     expect(c.inFlight).toBe(MAX_ACTIVE_REQUESTS);
     c.handle({ ...HISTORY, id: 100 });
     expect(sent).toEqual([{ type: 'error', id: 100, message: 'too many requests at once; try again shortly' }]);
@@ -226,7 +183,6 @@ describe('the event ladder requests', () => {
   });
 
   it.each([
-    ['next-events', NEXT],
     ['series-events', SERIES],
     ['event-history', HISTORY],
   ] as const)('sends no reply and logs no failure for a %s read that rejects with an AbortError after its cancel', async (_type, request) => {
@@ -255,7 +211,7 @@ describe('the event ladder requests', () => {
     const f = fakeLadder();
     f.hold();
     const c = withLadder(f.ladder);
-    c.handle(NEXT);
+    c.handle(HISTORY);
     c.close();
     expect(f.signals[0]!.aborted).toBe(true);
     f.release();
@@ -267,12 +223,12 @@ describe('the event ladder requests', () => {
     const f = fakeLadder();
     f.failWith(new KalshiHttpError(500, '/events', 'secret response body'));
     const c = withLadder(f.ladder);
-    c.handle(NEXT);
+    c.handle(SERIES);
     c.handle(HISTORY);
-    expect(await reply(1)).toEqual({ type: 'error', id: 1, message: 'Kalshi returned an error (500)' });
+    expect(await reply(3)).toEqual({ type: 'error', id: 3, message: 'Kalshi returned an error (500)' });
     expect(await reply(2)).toEqual({ type: 'error', id: 2, message: 'Kalshi returned an error (500)' });
     expect(JSON.stringify(sent)).not.toContain('secret');
-    expect(failures.sort()).toEqual(['event-history: KalshiHttpError', 'next-events: KalshiHttpError']);
+    expect(failures.sort()).toEqual(['event-history: KalshiHttpError', 'series-events: KalshiHttpError']);
     await idle(c);
   });
 
@@ -280,18 +236,16 @@ describe('the event ladder requests', () => {
     const f = fakeLadder();
     f.failWith(new Error('the body said: secret'));
     const c = withLadder(f.ladder);
-    c.handle(NEXT);
-    expect(await reply(1)).toEqual({ type: 'error', id: 1, message: 'the request failed' });
+    c.handle(HISTORY);
+    expect(await reply(2)).toEqual({ type: 'error', id: 2, message: 'the request failed' });
     await idle(c);
   });
 
   it('answers the error other live requests give when the service is missing', async () => {
     const c = withLadder(undefined);
-    c.handle(NEXT);
     c.handle(HISTORY);
     c.handle(SERIES);
     expect(sent).toEqual([
-      { type: 'error', id: 1, message: 'live data is not available' },
       { type: 'error', id: 2, message: 'live data is not available' },
       { type: 'error', id: 3, message: 'live data is not available' },
     ]);
@@ -301,7 +255,7 @@ describe('the event ladder requests', () => {
   it('answers a malformed request like any bad request, without calling the service', () => {
     const f = fakeLadder();
     const c = withLadder(f.ladder);
-    c.handle({ ...NEXT, limit: 4 });
+    c.handle({ ...HISTORY, id: 1, toTs: 3600 });
     c.handle({ ...HISTORY, id: 2, periodMinutes: 5 });
     expect(sent).toEqual([
       { type: 'error', id: 1, message: 'invalid request' },

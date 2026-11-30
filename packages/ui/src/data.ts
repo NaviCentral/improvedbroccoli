@@ -21,7 +21,6 @@ export const {
   getPerpCandles,
   getPerpBook,
   getOwnerFills,
-  getNextEvents,
   getEventHistory,
   followedLoad,
   followedSet,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES, TICKET_MAX_COUNT } from './index';
-import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_NAME_LENGTH, MAX_NEXT_EVENTS, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
+import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_NAME_LENGTH, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
 
 describe('isTicker', () => {
   it('takes a letter or digit first, then letters, digits, dots, underscores and hyphens, up to the limit', () => {
@@ -351,7 +351,6 @@ describe('the settings and band messages', () => {
 });
 
 describe('the event ladder messages', () => {
-  const next = { type: 'next-events', id: 3, seriesTicker: 'KXHIGHNY', excludeEventTicker: 'KXHIGHNY-26NOV12', afterTs: 1_000_000, limit: 3 };
   const history = { type: 'event-history', id: 4, seriesTicker: 'KXHIGHNY', eventTicker: 'KXHIGHNY-26NOV12', periodMinutes: 60, fromTs: 1_000_000, toTs: 1_036_000 };
   const longest = 'A' + 'a'.repeat(MAX_TICKER_LENGTH - 1);
 
@@ -379,39 +378,6 @@ describe('the event ladder messages', () => {
       expect(ok({ type, id: 5, seriesTicker: 'KXHIGHNY' })).toStrictEqual({ type, id: 5, seriesTicker: 'KXHIGHNY' });
       for (const seriesTicker of ['../x', '', 5, null, undefined]) expect(bad({ type, id: 5, seriesTicker })).toBe(`${type}: bad seriesTicker`);
     }
-  });
-
-  it('accepts a next-events request, with the exclusion a ticker or null', () => {
-    expect(ok(next)).toStrictEqual(next);
-    expect(ok({ ...next, excludeEventTicker: null, limit: 1 })).toStrictEqual({ ...next, excludeEventTicker: null, limit: 1 });
-  });
-
-  it('checks the limit of next events: an integer from 1 to 3', () => {
-    expect(MAX_NEXT_EVENTS).toBe(3);
-    for (const limit of [1, 2, 3]) expect(ok({ ...next, limit })).toMatchObject({ limit });
-    for (const limit of [0, 4, -1, 1.5, '2', null, undefined, NaN]) expect(bad({ ...next, limit })).toBe('next-events: bad limit');
-  });
-
-  it('needs afterTs to be there, as null or whole Unix seconds from 0 to the 2100 bound', () => {
-    for (const afterTs of [0, 1, 4_102_444_800]) expect(ok({ ...next, afterTs })).toMatchObject({ afterTs });
-    expect(ok({ ...next, afterTs: null })).toMatchObject({ afterTs: null });
-    for (const afterTs of [undefined, 1.5, -1, 4_102_444_801, '1000', NaN, Infinity, true]) expect(bad({ ...next, afterTs })).toBe('next-events: bad afterTs');
-    const { afterTs: _omitted, ...without } = next;
-    expect(bad(without)).toBe('next-events: bad afterTs');
-  });
-
-  it('checks the tickers of next events, and needs the exclusion to be there', () => {
-    expect(ok({ ...next, seriesTicker: longest })).toMatchObject({ seriesTicker: longest });
-    expect(ok({ ...next, excludeEventTicker: longest })).toMatchObject({ excludeEventTicker: longest });
-    for (const seriesTicker of [undefined, null, 5, '', 'a b', '-X', 'a'.repeat(MAX_TICKER_LENGTH + 1)]) expect(bad({ ...next, seriesTicker })).toBe('next-events: bad seriesTicker');
-    for (const excludeEventTicker of [undefined, 5, '', 'a b', '-X', 'a'.repeat(MAX_TICKER_LENGTH + 1)]) expect(bad({ ...next, excludeEventTicker })).toBe('next-events: bad excludeEventTicker');
-  });
-
-  it('keeps only the known fields of next events, and tells the caller which request was bad', () => {
-    expect(Object.keys(ok({ ...next, extra: 1, eventTicker: 'KX' }))).toEqual(['type', 'id', 'seriesTicker', 'excludeEventTicker', 'afterTs', 'limit']);
-    const r = parseUiMessage({ ...next, limit: 9 });
-    expect(r).toEqual({ ok: false, reason: 'next-events: bad limit', id: 3 });
-    expect(bad({ ...next, id: -1 })).toBe('next-events: bad id');
   });
 
   it('accepts an event-history request in either period', () => {

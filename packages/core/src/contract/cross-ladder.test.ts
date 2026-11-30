@@ -10,8 +10,7 @@ import { shapeDifference } from './shape';
 // The cross-check of the event ladder's history read (KaDesk's decision 62 point 4): `event-history`. The real `DataChannel` with the real
 // `createLadderReads` over a stand-in Kalshi client (what the event candlesticks return), beside the fake core (packages/fake-core,
 // `FakeLadder`) given the same data. Both are sent the same window messages; each pair of replies must have the same shape (shape.ts) and
-// the same values: the markets in order, the points. The fake core doesn't answer `next-events`; the real core's refusal of it without a
-// ladder service is still checked here. Synthetic data only.
+// the same values: the markets in order, the points. Synthetic data only.
 
 useChannelFixture();
 
@@ -31,7 +30,7 @@ interface Rig {
 function rig(): Rig {
   const kalshi: Rig['kalshi'] = { bars: {}, fail: null };
   const client: LadderClient = {
-    // The events list serves only the next events, which the fake core doesn't answer: nothing here asks for them.
+    // The events list serves only a series' panel, which nothing here asks for.
     eventsWithMarkets: async () => {
       if (kalshi.fail) throw kalshi.fail;
       return { events: [], skipped: 0 };
@@ -74,7 +73,6 @@ function expectSameShape(pair: string, real: unknown, fake: unknown): void {
   expect(shapeDifference(real, fake), `the pair "${pair}": real vs fake`).toBeUndefined();
 }
 
-const next = (over: Record<string, unknown> = {}) => ({ type: 'next-events', id: 1, seriesTicker: SERIES, excludeEventTicker: null, afterTs: null, limit: 3, ...over });
 
 const hist = (over: Record<string, unknown> = {}) => ({ type: 'event-history', id: 10, seriesTicker: SERIES, eventTicker: `${SERIES}-VIEW`, periodMinutes: 60, fromTs: T0, toTs: T0 + 5 * HOUR, ...over });
 
@@ -175,12 +173,5 @@ describe('a refusal, real core against the fake core', () => {
     expect(real).toEqual({ type: 'error', id: 22, message: 'Kalshi is rate limiting requests; try again shortly' });
     expect(fake).toEqual(real);
     await idle(r.channel);
-  });
-
-  it('a core with no ladder service refuses with `live data is not available`, the words the fake core\'s refusal can carry', async () => {
-    const c = new DataChannel({ send: (m) => sent.push(m), services: () => services, onDrop: (d) => dropped.push(d), onFailure: (f) => failures.push(f) });
-    c.handle(next({ id: 23 }));
-    expect(await reply(23)).toEqual({ type: 'error', id: 23, message: 'live data is not available' });
-    await idle(c);
   });
 });

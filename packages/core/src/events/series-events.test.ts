@@ -17,3 +17,11 @@ it('merges the two reads, orders the rows, picks the busiest market and says whe
   expect(read.events[1]).toMatchObject({ title: '', markets: 2, busiestTicker: 'E-B-Y', openTs: 90, closeTs: 300 });
   expect(read).toMatchObject({ truncated: true, skipped: 97 }); // 3 events and 97 skipped fill the open read's limit of 100
 });
+
+it("counts only whole events as skipped: every event's unreadable markets come back out, and a read never counts below 0", async () => {
+  const sk = (t: string, skipped: number) => ({ ...ev(t, [['A', 1, 10, 20]]), skipped });
+  // Unopened: 2 and 1 unreadable markets in two events and 1 unreadable event, 4 in all. Open: 3 unreadable markets the total lacks.
+  const lists = { unopened: { events: [sk('E-1', 2), sk('E-2', 1)], skipped: 4 }, open: { events: [sk('E-3', 3)], skipped: 0 } };
+  const client = { eventsWithMarkets: async (q: { status: 'unopened' | 'open' }) => lists[q.status] } as unknown as LadderClient;
+  expect(await seriesEvents(client, undefined, 'E', new AbortController().signal)).toMatchObject({ skipped: 1, truncated: false });
+});

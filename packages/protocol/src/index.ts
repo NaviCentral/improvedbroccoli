@@ -15,7 +15,7 @@
 
 export { LONE_ASK_CAP, LONE_BID_FLOOR, ladderMid } from './ladder-mid';
 export { barEnd, barOpen, derivedBucket, easternMidnightAtOrBefore, isDerived, nextEasternMidnight, sourcePeriod } from './period';
-export { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_NEXT_EVENTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
+export { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
 
 export { DERIVED_PERIODS, NATIVE_PERIODS, PERIODS, type DerivedPeriod, type NativePeriod, type Period } from './periods';
 import type { Period } from './periods';
@@ -883,14 +883,6 @@ export type UiToCore =
   | { type: 'event-subscribe'; id: number; eventTicker: string; record: boolean }
   | { type: 'event-unsubscribe'; id: number }
   /**
-   * A series' next events for the event ladder: Kalshi's not-yet-open and open events of the series (at most 4
-   * of each read, each with its markets' quotes, which Kalshi caches up to 15 s), without `excludeEventTicker`, the earliest closing
-   * first, at most `limit` (1 to 3). `afterTs` (Unix seconds, or null for none) is the event in view's earliest close: only events
-   * with a market closing after it are asked for (Kalshi's `min_close_ts`), so "next" means after the event in view.
-   * Answered with `next-events-result`.
-   */
-  | { type: 'next-events'; id: number; seriesTicker: string; excludeEventTicker: string | null; afterTs: number | null; limit: number }
-  /**
    * An event's probability history for the event ladder's chart: each market's mid from Kalshi's event candlesticks,
    * one point per `periodMinutes` slot in [fromTs, toTs), carried forward where Kalshi has no bar. Answered with `event-history-result`.
    */
@@ -1694,38 +1686,6 @@ export interface TrackOutcome {
 /** The bar periods the event ladder's chart asks for: 1-minute for an event closing within a day, hourly otherwise. */
 export type EventHistoryPeriod = 1 | 60;
 
-/**
- * One market of a next event, from the list read: prices in $0.0001 units, null when that side is empty (Kalshi's
- * empty-book placeholders, a $0 bid or a $1 ask, are read as empty).
- */
-export interface NextEventMarket {
-  ticker: string;
-  /** Kalshi's `yes_sub_title`: the outcome's name. */
-  label: string;
-  /** Kalshi's status word (`initialized` before the market opens). */
-  status: string;
-  yesBid: number | null;
-  yesAsk: number | null;
-  /** The market's own strike bounds, as on `EventGridMarket` (the columns follow the ladder's strike order). */
-  strikeLo: number | null;
-  strikeHi: number | null;
-}
-
-/** A series' next event, as the event ladder shows it beside the event in view. */
-export interface NextEvent {
-  eventTicker: string;
-  title: string | null;
-  subTitle: string | null;
-  /** The list it came from: not yet open, or open. */
-  listed: 'unopened' | 'open';
-  /** The earliest close among its markets, Unix seconds; null when no market has one. */
-  closeTs: number | null;
-  /** In the read's order. */
-  markets: NextEventMarket[];
-  /** Markets of the event that couldn't be read. */
-  skipped: number;
-}
-
 /** One point of a market's probability history: the end of its slot (Unix seconds) and the mid, from 0 to 1; null before the first bar with both sides. */
 export interface EventHistoryPoint {
   ts: number;
@@ -1965,11 +1925,6 @@ export type CoreToUi =
   | { type: 'feed'; state: FeedState; detail: string }
   /** The whole view of a live event subscription (`event-subscribe`), at most 4 a second. */
   | { type: 'event-live'; id: number; view: EventLiveView }
-  /**
-   * A series' next events (`next-events`), the earliest closing first. `skipped`: whole events Kalshi listed that couldn't be read;
-   * an event's own unreadable markets are on its `NextEvent.skipped`. An unreadable event that both reads list counts twice.
-   */
-  | { type: 'next-events-result'; id: number; seriesTicker: string; events: NextEvent[]; skipped: number }
   /**
    * An event's probability history (`event-history`), one entry per market Kalshi returned, in its order. `incomplete`: some bars
    * couldn't be read, or Kalshi's answer couldn't be told whole, so the history may have holes.

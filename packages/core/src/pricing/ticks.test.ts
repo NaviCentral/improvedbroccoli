@@ -37,7 +37,7 @@ describe('priceValidity', () => {
     expect(priceValidity(price, bands)).toBe(expected);
   });
 
-  it('judges no price valid when the bands are unknown: an empty list, or a live message that named price_ranges', () => {
+  it('judges no price valid when the bands are unknown: an empty list, or none known (null)', () => {
     expect(priceValidity(4300, [])).toBe('unknown');
     expect(priceValidity(4300, null)).toBe('unknown');
   });
