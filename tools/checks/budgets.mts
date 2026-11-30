@@ -72,7 +72,8 @@ export const MONEY_PATH = [
 export const TEST_LINE_CEILINGS: Readonly<Record<string, number>> = {
   // Raised by 50 each on 2026-11-24 for the UI/UX refinement (Kenning's decision 54), and frozen again at its end (2026-11-25) at their size then.
   // Raised by 23 on 2026-11-25 for opening Kalshi's yearly file (the records phase's step 4; the owner allowed up to 30).
-  'apps/desktop': 7988,
+  // Raised by 53 on 2026-11-30 for the key setup deleting the one-off key (improvedbroccoli's decision 29; the owner's 22a).
+  'apps/desktop': 8041,
   // Raised by 52 on 2026-11-25 for the series panel's reads (Kenning's decision 63; the owner allowed up to 80).
   // Raised by 500 on 2026-11-27 for the chart phase's perp reads (fluffyfiesta's decision 24), and by 120 the same day for the perp cross-check and the
   // perps client's refusals (fluffyfiesta's decision 25); frozen again at the phase's gate (2026-11-27) at its size then.
@@ -80,7 +81,8 @@ export const TEST_LINE_CEILINGS: Readonly<Record<string, number>> = {
   // Raised by 2 on 2026-11-25 for the fake order-group API's key lists (Kenning's decision 62; the owner's approval).
   // Raised by 150 on 2026-11-27 for the chart phase's perp answers (fluffyfiesta's decision 24); frozen again at its gate (2026-11-27) at its size then.
   'packages/fake-core': 4495,
-  'packages/kalshi-keys': 2031,
+  // Raised by 90 on 2026-11-30 for the key setup deleting the one-off key (improvedbroccoli's decision 29; the owner's 22a).
+  'packages/kalshi-keys': 2121,
   'packages/kalshi-sign': 195,
   // Raised by 66 on 2026-11-24 for the Research section's Playwright script (Kenning's decision 49), and by 300 for the UI/UX refinement
   // (Kenning's decision 54), frozen again at its end (2026-11-25) at its size then.
