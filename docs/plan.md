@@ -56,77 +56,84 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 | Phase | Gate |
 |---|---|
 | **The import** (2026-11-29, at the owner's word) | Against the simulated Kalshi: the carried typecheck, unit tests, Playwright suite, docs links, stand-alone check and mutation scripts' static check pass, and the pre-push hook lets the first push through. No order reaches Kalshi |
-| **Cut-over** (started by the owner on 2026-11-30; its gate complete that day; in detail below) | Before it: improvedbroccoli's records start at 2026-01-01 (decision 7), the recorder keeps a watched instrument's trades and book snapshots for a rolling hour (decisions 18 and 21), and the raw recorder keeps seven days of files (decision 21). In production, with improvedbroccoli's own new key pair, fluffyfiesta running beside it: a far post-only order placed and cancelled; the kill switch cancelling improvedbroccoli's resting orders and leaving fluffyfiesta's; a 1-contract round trip from the chart |
-| **The perps money path**, the primary use (decisions 12, 14 and 15) | In production, at the minimum quantity on isolated margin: a position opened from the chart with a Kalshi-held stop, the stop changed to a trailing one, the kill switch cancelling a resting perps order and leaving the stop, and the position closed. Its limits are the owner's decision at the phase's start (fluffyfiesta's decision 10) |
+| **Cut-over** (2026-11-30, complete that day; its record is [cutover.md](cutover.md)) | Before it: improvedbroccoli's records start at 2026-01-01 (decision 7), the recorder keeps a watched instrument's trades and book snapshots for a rolling hour (decisions 18 and 21), and the raw recorder keeps seven days of files (decision 21). In production, with improvedbroccoli's own new key pair, fluffyfiesta running beside it: a far post-only order placed and cancelled; the kill switch cancelling improvedbroccoli's resting orders and leaving fluffyfiesta's; a 1-contract round trip from the chart |
+| **The perps money path**, the primary use (decisions 12, 14 and 15; started by the owner on 2026-11-30; in detail below) | In production, at the minimum quantity on isolated margin: a position opened from the chart with a Kalshi-held stop, the stop changed to a trailing one, the kill switch cancelling a resting perps order and leaving the stop, and the position closed. Its limits are the owner's decision at the phase's start (fluffyfiesta's decision 10) |
 | **The server** (decision 16) | In production, from a client on another PC, through the box: a minimum-size perps position opened and closed; with the client's link cut, the box stops trading and the position's stop stays on Kalshi |
 | **The chart-first window** | The owner opens and closes a minimum-size perps position from the popped-out window on the second screen, with the main window open |
 | **Parity**, one slice at a time, indicators first (decision 20; [parity.md](parity.md) maps them, preliminary) | The owner tries each slice and approves |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
 
-### The cut-over, in detail (started by the owner on 2026-11-30)
+### The perps money path, in detail (started by the owner on 2026-11-30)
 
-What it proves: improvedbroccoli trades on its own keys, beside fluffyfiesta, with the carried money path. Its gate is the Cut-over row
-above. Each step is its own commit or commits. A money-path step gets the review the table under "Testing and process" sets, and the
-owner approves each commit on a guarded path.
+What it proves: improvedbroccoli opens, protects and closes a perps position on Kalshi from the chart, under the perps safety rules
+(decision 15). Its gate is the row above. Each step is its own commit or commits. The order path, the gateway and the kill switch get the
+money path's review (the table under "Testing and process"), and the owner approves each commit on a guarded path. The facts it rests on
+are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps and record are in [cutover.md](cutover.md).
 
-1. **Records from 2026 only** (decisions 7 and 25). The records backfill (`packages/core/src/ledger/backfill.ts`) reads every fill from the
-   account's first, and the market records those fills name. It reads nothing from before 2026-01-01 instead, at the records' own year
-   boundary: the clock `records-year.ts` uses, checked first (US Eastern: 2026-01-01T05:00:00Z). The hourly records reader
-   (`account-records.ts`) is bounded at the same start (decision 25): with an empty ledger it would read every settlement and credit since
-   the account opened, and its other four lists in full. The fill catch-up (`fill-catchup.ts`) is bounded at the same start too
-   (decision 25, the owner's 3a): after a backfill and before its first stored mark, it would read from the local midnight of the
-   earliest fill's day, which can be in 2025. This is the money path (the ledger):
-   behaviour tests for the boundary, a fresh-eyes review at xhigh, mutation entries, and the owner's approval. *Done (2026-11-30):
-   `ledger/records-start.ts`, two fresh-eyes reviews, `tools/mutation/mutate-records-start.py` (16 entries, all caught).*
-2. **The recorders keep little** (decisions 18 and 21). A watched instrument's trades and book snapshots are kept for a rolling
-   60 minutes, and the raw feed's files for seven days, public and private, one day's file deleted at a time. Main's own raw recorder of
-   the kill switch's order-group calls is left out (the owner's 5a, 2026-11-30): it isn't the feed, and it is on the kill switch's path.
-   These are guarded (the storage, the recorders): unit tests, a batched review, and the owner's approval of each commit. *Done
-   (2026-11-30): the recorder's `DEFAULT_RETENTION` is the rolling hour, cleaned up every minute; the raw recorder keeps seven days. The
-   snapshot-thinning code and the settings file's three day fields stay, unused (the owner's 7a).*
-3. **The workstation for the checks.** It's the PC that holds improvedbroccoli's keys and runs the production checks, set up by
-   [workstation-setup.md](workstation-setup.md). The keys are bound to the PC that made them (Electron's `safeStorage`), so they're made
-   on it. *Decided (decision 24): the next workstation, Windows 11 x64, which becomes the primary workstation. It is tara (decision 26),
-   set up on 2026-11-30.*
-4. **The run sheet,** in [cutover.md](cutover.md), as improvedbroccoli's own section, before fluffyfiesta's history. It holds:
-   - real open markets from Kalshi's public data, each with a fallback;
-   - each check's exact orders and its worst case;
-   - the headroom;
-   - fluffyfiesta's far resting order for check B.
+1. **The facts the safety rules rest on, settled first** (decision 15). Kalshi's docs (read 2026-11-30) leave these open:
+   - **How an API order opens an isolated position.** Isolated positions sit in each market's isolated subaccount (64 to 4095), but an
+     order's `subaccount` is documented for 0 to 63 only, and nothing on an order names the margin mode.
+   - **Whether a gap can lose more than an isolated position's margin.** The docs say nothing of an insurance fund, auto-deleveraging or
+     socialized loss.
+   - **Whether a margin order group's trigger, or a cancel, also removes a position's exit trigger.** The kill switch must leave the stops.
+   - **Whether margin is on for the account** (`GET /margin/enabled`; Kalshi rolls it out member by member), and the account's perps tier
+     and fees.
+   - **How cash reaches the margin balance:** the API's event-contract-to-margin transfer is "not yet available".
 
-   The owner approves it before the day. *Done (2026-11-30): the markets read that day at 05:46 UTC and again
-   at 16:37 UTC, a worst case of $0.47 in all.*
-5. **On the day:**
-   - **The keys:** a one-off full-access key made on Kalshi's site sets up "improvedbroccoli read" and "improvedbroccoli trading" in the
-     app, and the owner then deletes it on the site.
-   - **Before trading:** improvedbroccoli's own order groups on shards 0, 2 and 3; the re-arm; production orders on, and the caps lifted
-     for the run.
-   - **The checks:**
-     - A: a far post-only order placed and cancelled.
-     - B: one far order of improvedbroccoli's and one of fluffyfiesta's rest; improvedbroccoli's kill switch cancels its own and leaves
-       fluffyfiesta's; then the re-arm.
-     - C: a 1-contract round trip from the chart.
-   - **Afterwards:** the caps restored and production orders off; fluffyfiesta's far order cancelled in fluffyfiesta.
+   They are settled by the docs where they speak, the owner's look at Kalshi's site, and, where needed, the owner's question to Kalshi's
+   support or a read-only production check. A fact that breaks a safety rule goes back to the owner before anything is built on it.
+2. **The owner's limits** (fluffyfiesta's decision 10; decision 15): the markets, each position's size and its loss to its stop, the
+   positions open at once, the day's loss, and the cash on the margin balance. Recorded in the decision log.
+3. **Signed margin reads and the margin feed.**
+   - Reads, signed with the read key: positions, balance, risk, orders, fills, order groups and exit triggers.
+   - The margin WebSocket's private `fill`, `user_orders` and `order_group_updates`. It has no positions channel, so positions are read
+     again over REST after each fill and each reconnect.
+   - Its public channels, for the chart's live bar.
+   - This is the money path: unit and replay tests against a simulated Kalshi margin.
+4. **The perps order client:**
+   - orders: create (limit only: `bid` or `ask`, `client_order_id`, `self_trade_prevention_type`, a time in force), amend, decrease and
+     cancel;
+   - the isolated exit trigger: set, read and delete, bracket or trailing;
+   - margin order groups.
 
-   *Run by the owner on 2026-11-30. The gate was accepted without the kill switch leaving fluffyfiesta's order and the round trip's
-   Close tried in production (decision 27), and no production check involves fluffyfiesta from now on.*
-6. **The gate's record:** the results and log evidence only, in [cutover.md](cutover.md), and a checkpoint before the gate (CLAUDE.md).
-   *Done (2026-11-30): [cutover.md](cutover.md), "The run of 2026-11-30", and [checkpoints.md](checkpoints.md).*
-7. **A `failed` transfer ends the move** (decision 28), before improvedbroccoli next moves cash. This is the money path (funding):
-   behaviour tests, the simulated Kalshi's failed path, mutation entries, a fresh-eyes review at xhigh, and the owner's approval. No
-   production check can show it. *Done (2026-11-30), with the floor's 60 s hold after a failed move (the owner's 18a) and the waiting
-   order refused as Kalshi's refusal (19a).*
-8. **The key setup deletes the one-off key** (decision 29). Guarded (the keys): tests, a fresh-eyes review, the owner's approval, and
-   its production check, a key setup on tara with a new one-off key. *Done (2026-11-30); against the simulated Kalshi the throwaway
-   key is kept. Its production check passed that day: a full-access key may delete itself ([cutover.md](cutover.md), "Step 8's
-   production check").*
+   The money key signs. Perps writes have their own rate-limit bucket.
+5. **The perps gateway:**
+   - the owner's limits;
+   - isolated margin only;
+   - **no entry without a Kalshi-held stop:** the entry and its stop are one intent, and the stop is set as soon as Kalshi allows it (on
+     the position once it exists, or pending on its entry: settled in step 1);
+   - never-flip;
+   - the latch, the lock and production orders off stop every perps order, as they stop event orders.
 
-After steps 7 and 8 the cut-over's gate is complete (the owner, 2026-11-30). *Complete (2026-11-30).*
+   Mutation tests.
+6. **The kill switch for perps:**
+   - improvedbroccoli's own margin order groups, triggered with the event ones;
+   - a sweep of its own resting perps orders;
+   - the exit triggers left in place.
+
+   **Closing every position** is a separate command the owner presses (decision 15). Kalshi's account-wide cancel-all is not used: it
+   would cancel another app's margin orders too.
+7. **The ledger for perps:** fills, fees and funding payments from the records' start (decision 7), and positions, for the P&L the
+   account panel shows.
+8. **From the chart:** a long or short position tool ([parity.md](parity.md)) and its actions:
+   - entry, stop and target lines, sent as one intent (a pure module with its own tests);
+   - the stop changed to a trailing one;
+   - the position's Close.
+
+   Playwright against the fake core.
+9. **The production checks (the gate):** at the minimum quantity, on isolated margin:
+   - a position opened from the chart with a Kalshi-held stop;
+   - the stop changed to a trailing one;
+   - the kill switch cancelling a resting perps order and leaving the stop;
+   - the position closed.
+
+   Each check comes with its exact orders and worst case, approved by the owner.
 
 ## What the owner does by hand
 
 - Starts each phase.
 - Sets up improvedbroccoli's read key and money key at the cut-over.
+- Moves cash to the margin balance, by hand on Kalshi's site while the API can't (the perps phase, step 1).
 - Approves each production check with its exact orders and worst-case cost.
 - Approves every commit on a guarded path.
 

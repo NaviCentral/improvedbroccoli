@@ -716,3 +716,51 @@ Read on docs.kalshi.com (https://docs.kalshi.com/perps_openapi.yaml, https://doc
 - **Unverified:** how an order chooses isolated margin.
 - **Unverified:** the perps fee schedule; it is read with the signed `GET /margin/fee_tiers` and `/margin/fee_tier_rates` (rates as decimal fractions).
 - **Unverified:** whether the account's equities perps are approved (`stock_perps_application_required`).
+
+### Perpetuals: orders, exit triggers and the account (read 2026-11-30)
+
+Read on docs.kalshi.com on 2026-11-30, at the perps phase's start: `perps_openapi.yaml`, `perps_asyncapi.yaml`, https://docs.kalshi.com/margin.md,
+the margin WebSocket pages, the order-group and API-key pages and the changelog. Nothing here was tried in production.
+
+- **An order:** `POST /margin/orders`. It requires `client_order_id`, `side` (`bid` or `ask`), `count` (a fixed-point string, 0 to 2
+  decimals), `price` (a dollar string per contract, 2 to 4 decimals), `time_in_force` (`fill_or_kill`, `good_till_canceled` or
+  `immediate_or_cancel`) and `self_trade_prevention_type` (`taker_at_cross` or `maker`), and names the market by `ticker` or `market_id`.
+  Optional: `post_only`, `reduce_only` (only with IOC or FOK), `cancel_order_on_pause`, `subaccount`, `order_group_id`, `expiration_time`
+  and `market_version` (a mismatch is `409` `market_version_mismatch`). There is no order type: every order is a limit order. Amend is
+  `POST /margin/orders/{id}/amend` (`side`, `price` and `count` required), decrease is `.../decrease` (`reduce_by` or `reduce_to`), cancel
+  is `DELETE /margin/orders/{id}`, each with a `subaccount` query. There is no batch. [docs: `perps_openapi.yaml`, margin.md]
+- **Isolated margin:** a position's subaccount is 0 (the primary account, cross), 1 to 63 (numbered subaccounts, cross) or 64 to 4095
+  ("a market's isolated subaccount"); `subaccount_type` is `cross`, `isolated`, `auto_rebalance`, `managed_isolated` or `swaps`. Reads of
+  positions include isolated ones only when `subaccount` is left out. **Unverified: how an API order opens an isolated position.** An
+  order's `subaccount` is documented for 0 to 63 only, and nothing on an order names the margin mode. There is no call that sets
+  leverage. [docs: `perps_openapi.yaml`]
+- **The isolated exit trigger:** `PUT`, `GET` and `DELETE /margin/isolated/positions/{ticker}/exit_trigger`, one trigger per kind, each
+  closing the whole position. `status` is `pending_on_entry`, `active`, `filled`, `failed`, `canceled` or `unknown`, with a
+  `status_reason` (`user_canceled`, `position_closed`, `entry_not_filled`, `order_rejected`, `position_flipped`, `market_deactivated`). A
+  trailing trigger's answer carries `watermark_price` and `effective_stop_price`. Refusals: `400` `take_profit_already_breached` and
+  `stop_loss_already_breached` (the mark more than 2% past the price), `stop_loss_past_liquidation`, and, on an isolated position,
+  `close_order_blocks_exit_trigger` (a resting order that would close the position blocks a new trigger). The cross route also takes
+  `count`, `anchor_order_id` and `client_trigger_id`. [docs: `perps_openapi.yaml`, margin.md]
+- **The account:** `GET /margin/positions` (`position` signed, `entry_price`, `unrealized_pnl`, `margin_used`, `fees`); `GET
+  /margin/balance` per subaccount (`available_balance` only with `compute_available_balance=true`, which costs 50 tokens, not 5); `GET
+  /margin/risk` (`estimated_liquidation_price`, `position_leverage`, `account_leverage`); `GET /margin/enabled`. A liquidation is an order
+  with `order_reason` `liquidation`; a fired exit trigger's is `take_profit_stop_loss`. **Unverified: whether a loss can exceed an isolated
+  position's margin.** The docs say nothing of an insurance fund, auto-deleveraging or socialized loss. [docs: `perps_openapi.yaml`, margin.md]
+- **Order groups on margin:** `/margin/order_groups` create (`contracts_limit`, a rolling 15 s), list, read, delete (it cancels the
+  group's orders), `trigger` (cancels them and blocks new ones until a reset), `reset` and `limit`. A group may hold orders on any perps
+  market. **Unverified: whether a trigger or a cancel also removes a position's exit trigger.** [docs: `perps_openapi.yaml`, order_groups.md]
+- **Cancel-all:** `DELETE /margin/orders` cancels every resting margin order of the member (of one subaccount when `subaccount` is
+  given), and "newly placed orders may also be cancelled" for a while after: it would reach another app's margin orders. [docs:
+  `perps_openapi.yaml`]
+- **The margin feed's private channels** are `fill`, `user_orders` and `order_group_updates`. There is no positions channel ("Re-fetch them
+  from `GET /trade-api/v2/margin/positions` and `GET /trade-api/v2/margin/balance`") and no exit-trigger channel. `fill` and `user_order`
+  carry no `seq`. Their `order_source` is `user` or `system`; why a `system` order was placed is the REST order's `order_reason`. A
+  `user_order`'s `last_update_reason` includes `MarginCancel`, `HaltCancel`, `CloseCancel`, `ReduceOnlyCancel` and
+  `SettlementBoundsCancel`. [docs: `perps_asyncapi.yaml`, margin.md]
+- **Cash to the margin balance:** the event-contract-to-margin transfer (`intra_exchange_instance_transfer` with `margined`) "is **not yet
+  available** (enabled with the production rollout)". Transfers out of margin, and between margin subaccounts, are refused (`403`
+  `permission_denied`) from shortly before each settlement or funding run until it is processed. [docs: margin.md]
+- **Decimal order entry** reaches metals, energy, index and the remaining equities perps on 2026-12-10, and crypto perps on 2026-12-17.
+  [docs: changelog, the entry dated 2026-11-27]
+- **Scopes:** `write::trade` covers perps orders, order groups and exit triggers; `write::transfer` the transfers; `read` every read.
+  [docs: api_keys.md]
