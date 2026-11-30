@@ -6,12 +6,12 @@ What to install and do on the primary workstation to develop, check and run impr
 
 ## The machine
 
-- **One development PC.** improvedbroccoli is developed, checked and run only on the primary workstation, hostname Kusanagi, and the owner trades from it (Kenning's decisions 10, 25 and 29). The first repo folder is `C:\Users\stebe\dev\improvedbroccoli`.
+- **The primary workstation** is the next workstation, Windows 11 x64, from its setup on (decision 24): improvedbroccoli is developed, checked and run there, its keys are made there, and the owner trades from it (Kenning's decisions 10, 25 and 29). Until then it's Kusanagi, where the repo was imported (`C:\Users\stebe\dev\improvedbroccoli`), as a development PC only. At the new PC's setup, note its hostname here.
 - **The screen** is at least 1920×1080 at 100% scaling (Kenning's decision 10). The page is laid out for it.
-- **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7). This PC stays the only development PC.
+- **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7).
 - **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
 - **Claude Code's memory** (`%USERPROFILE%\.claude\projects\...\memory`) is per folder and per PC. What Claude needs in every session is in CLAUDE.md and these docs.
-- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set them up again.
+- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set them up again. The move to the next workstation (decision 24) copies nothing: improvedbroccoli has no keys, ledger or owner's files of its own yet.
 - **Files that aren't in git.** `.claude/settings.local.json` holds this PC's own Claude Code permissions.
 
 ## Tools
@@ -135,4 +135,4 @@ Otherwise Electron runs as plain Node. A script that starts Electron for you may
 
 **During a packaged run,** leave the mouse and keyboard alone, don't lock the screen, and run no agents. Some steps make real clicks and key presses. The PC mustn't go to sleep, and if you're connected by Remote Desktop, a minimised or disconnected window makes the real-click steps fail.
 
-**Every check that places a real order** runs only in the app on this PC, uses 1 contract or a far post-only order, and has the owner's go each time (Kenning's decisions 25 and 26).
+**Every check that places a real order** runs only in the app on the primary workstation, uses 1 contract or a far post-only order, and has the owner's go each time (Kenning's decisions 25 and 26).

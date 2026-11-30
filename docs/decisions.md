@@ -254,3 +254,23 @@ previously considered and tested".
 
     Why: the owner. News shows what moved a market; the model's analysis is what the owner doesn't want. With no model there's no model
     key, running cost or prompt for the data boundary to guard.
+
+## The primary workstation moves (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, choosing "a. The next workstation, if it runs Windows 11 x64 and you'll trade from it until
+the box exists" for the PC that holds improvedbroccoli's keys and runs the cut-over's production checks: "a".
+
+24. **The next workstation becomes the primary workstation.** It runs Windows 11 x64. From its setup on:
+    - development, the packaged checks and every production check run there, the cut-over's included (its step 3);
+    - improvedbroccoli's keys are made there, since they're bound to the PC that makes them;
+    - the owner trades from there until the box takes over (decision 16).
+
+    Its hostname is noted in [workstation-setup.md](workstation-setup.md) at its setup.
+    - **Kusanagi,** the PC the import was made on, stays a development PC until the move. Nothing of improvedbroccoli's runs in
+      production on it, and no key of improvedbroccoli's is made there. Nothing needs copying: improvedbroccoli has no keys, ledger or
+      owner's files of its own yet.
+    - **fluffyfiesta:** wherever it runs on the same PC as improvedbroccoli, decision 6's separation holds there. The cut-over's check B
+      needs one far order of fluffyfiesta's resting, which can be placed from whichever PC fluffyfiesta runs on, since both apps share the
+      one Kalshi account (decision 5).
+
+    Why: the owner, a. The keys are made once, where the owner will trade, and the production checks need Windows, which it runs.

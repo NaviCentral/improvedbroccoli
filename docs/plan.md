@@ -48,7 +48,7 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 - Synthetic options (decision 11): no packages, and the payoff preview itself is cut (decision 19).
 - Trading unattended (decision 16): the box records around the clock but trades only while a client holds a live session. Kalshi-held
   stops are what protects a position while nobody watches (decision 15).
-- The money path on any platform but Windows 11 x64: it runs on this PC, then on the box. Clients on other platforms come with the server
+- The money path on any platform but Windows 11 x64: it runs on the primary workstation (decision 24), then on the box. Clients on other platforms come with the server
   (decision 16).
 
 ## Phases
@@ -79,7 +79,7 @@ owner approves each commit on a guarded path.
    storage, the recorders): unit tests, a batched review, and the owner's approval of each commit.
 3. **The workstation for the checks.** It's the PC that holds improvedbroccoli's keys and runs the production checks, set up by
    [workstation-setup.md](workstation-setup.md). The keys are bound to the PC that made them (Electron's `safeStorage`), so they're made
-   on it. *Open with the owner since 2026-11-30, with the project moving to another workstation.*
+   on it. *Decided (decision 24): the next workstation, Windows 11 x64, which becomes the primary workstation.*
 4. **The run sheet,** in [cutover.md](cutover.md), as improvedbroccoli's own section, before fluffyfiesta's history. It holds:
    - real open markets from Kalshi's public data, each with a fallback;
    - each check's exact orders and its worst case;
