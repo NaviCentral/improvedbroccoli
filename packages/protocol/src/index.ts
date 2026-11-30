@@ -243,7 +243,8 @@ export interface ImprovedbroccoliBridge {
 }
 
 /**
- * The records backfill's state (docs/ledger.md, "As built (the backfill, the records phase's step 2)"): every fill Kalshi has read into the ledger, and the result of
+ * The records backfill's state (docs/ledger.md, "As built (the backfill, the records phase's step 2)"): every fill Kalshi has from the records' start (2026-01-01
+ * 00:00 US Eastern, decision 7) read into the ledger, and the result of
  * each market traded that has no settlement record. Kept by the core for its run (a core restart starts at `idle`).
  */
 export interface RecordsBackfillState {

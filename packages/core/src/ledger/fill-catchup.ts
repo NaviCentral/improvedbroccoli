@@ -14,14 +14,18 @@
  * **What a round reads** (KaDesk's decision 48 point 3):
  *  1. From the mark (the start of the last round that succeeded) less `marginMs`. The first round of a run takes the mark the ledger
  *     stored (in Kalshi's time, see below); with none stored, it starts from the local midnight of the day of the earliest time the
- *     ledger holds (or of now, when it holds nothing; never later than now), less `marginMs`.
+ *     ledger holds (or of now, when it holds nothing; never later than now), less `marginMs`. Never from before the records' start
+ *     (2026-01-01 00:00 US Eastern; decisions 7 and 25, records-start.ts): `min_ts` is at least one second before it. After a records
+ *     backfill and before a mark is stored, the earliest time held can be early in 2026, and its local midnight in 2025.
  *  2. Every page of `GET /portfolio/fills` from there (`min_ts` in Unix seconds, every subaccount, 1000 a page) until the cursor is
  *     empty. A failed page, a cursor that comes again, or more pages than `maxPages` fails the round.
  *  3. Then Kalshi's cutoff for fills (`GET /historical/cutoff`, `trades_created_ts`): a read without it fails the round; when the start
  *     is before it, every page of `GET /historical/fills` the same way. The live list comes first and the cutoff after it, so a fill that
  *     moves to the historical tier meanwhile is still read.
  *  4. Each fill goes to the ledger as source `rest`, with the fill's own JSON, unless this round has read the same `tradeId` with the
- *     same JSON already (across both lists); a copy with different JSON goes too, and the ledger counts the disagreement. The ledger keeps
+ *     same JSON already (across both lists), or it is timed before the records' start (not recorded, counted or handed over, and not a
+ *     failure; a fill without a usable time is unreadable, as in point 5); a copy with different JSON goes too, and the ledger counts the
+ *     disagreement. The ledger keeps
  *     the first copy of a fill (KaDesk's decision 48 point 4); this module never rewrites one.
  *  5. A page with an item that could not be read (`skipped`) still has its readable fills recorded, and the round counts as failed: the
  *     next round reads it all again, and the mark stays where it was.
@@ -54,6 +58,7 @@
 import type { PrivateFill } from '../live/private-messages';
 import type { FillReader, FillsQuery, FillsRead, RestFill } from '../kalshi/orders';
 import { pcLocalMidnight } from './order-reconciler';
+import { RECORDS_START_MIN_TS, RECORDS_START_MS } from './records-start';
 import type { LedgerFillInput } from './types';
 
 export const FILL_FIRST_DELAY_MS = 30_000;
@@ -430,7 +435,7 @@ export class FillCatchUp {
   private async gather(s: Start, g: Gathered): Promise<Result> {
     const from = await this.startOfRead(s);
     if (from === undefined || this.stopped) return this.stopped ? 'stopped' : 'failed';
-    const minTs = Math.max(0, Math.floor(from / 1000));
+    const minTs = Math.max(RECORDS_START_MIN_TS, Math.floor(from / 1000)); // never from before the records' start (decision 25)
     const live = await this.readPages((cursor) => this.o.fills.getFills(query(minTs, cursor)), g);
     if (live !== 'ok') return live;
     const cutoff = await this.o.fills.historicalCutoff();
@@ -547,6 +552,15 @@ export class FillCatchUp {
       g.unreadable = true;
       return;
     }
+    // A fill without a usable time can't be placed either side of the records' start: unreadable, so the round fails and reads it again
+    // (a parsed REST fill always has one). The exact cut at the start (decisions 7 and 25): a fill timed before it is not recorded, counted
+    // or handed over. That is the rule, not a problem: the round still succeeds.
+    const t = item.fill.tsMs;
+    if (typeof t !== 'number' || !Number.isFinite(t)) {
+      g.unreadable = true;
+      return;
+    }
+    if (t < RECORDS_START_MS) return;
     let raws = g.seen.get(id);
     if (raws?.has(raw)) return;
     if (raws === undefined) {

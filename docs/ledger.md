@@ -53,7 +53,9 @@ beside the feed's, so a fill the feed missed is recorded.
   `Date` header, step 9c-i). Within a run, a PC clock that steps forward can't move the next start past what was read. The mark is kept in the ledger's `meta`
   table (`fill_catchup_mark_ms`), written only once every fill its round handed over has been written, so a start reads from it. With
   none stored, the first round reads from the ledger's first day: the local midnight of the earliest fill or order event it holds, or
-  of today when it holds neither. A round begun before Kalshi's clock is measured keeps its mark for the run only.
+  of today when it holds neither. A round begun before Kalshi's clock is measured keeps its mark for the run only. It never reads from
+  before the records' start, 2026-01-01 00:00 US Eastern (`min_ts` at least one second before it), and records no fill Kalshi returns
+  that is timed before it, with no line: decision 25 (`ledger/records-start.ts`).
 - **How a fill is stored:** parsed into the feed's shape (`fills-map.ts`, the same rules as the feed's parser) and recorded with source
   `rest` (KaDesk's decision 48 point 4). REST gives no client order ID and no position after the fill, so those stay empty, and the fill is tied
   to its order by Kalshi's order ID. Its `raw` is the item re-serialised (`JSON.stringify` of the item as parsed), not the page's text
@@ -124,8 +126,9 @@ The rules:
 - **The reader.** It runs hourly, the first round a minute after start.
   - **Subaccounts:** those the fills name (later copies included) plus every subaccount Kalshi lists (`GET /portfolio/subaccounts/balances`). If the listing fails, the fills' subaccounts only are read, with a line.
   - **Each list is collected in full, then written oldest first,** so a round cut short never moves the window past unread items.
-  - **The window:** settlements and credits are read from the latest kept time minus 7 days. Deposits, withdrawals and the two transfer lists have no time filter and are read in full each round. A list is read to at most 200 pages a round (about 200,000 items, far past one account's needs); a newest-first list longer than that could leave its oldest items outside the next round's window, which the line about more pages would show.
-  - **Odd items:** a record time before 1970 is left out. An item missing its usual identity is kept under a hash of its text (`hash:<sha256>`), with a line. A record the store refuses is counted as unreadable and the list goes on.
+  - **The window:** settlements and credits are read from the latest kept time minus 7 days, and never from before the records' start, 2026-01-01 00:00 US Eastern (decisions 7 and 25; `ledger/records-start.ts`): with nothing kept, from one second before it. Deposits, withdrawals and the two transfer lists have no time filter at Kalshi and are read in full each round. A list is read to at most 200 pages a round (about 200,000 items, far past one account's needs); a newest-first list longer than that could leave its oldest items outside the next round's window, which the line about more pages would show.
+  - **The records' start:** an item of any list timed before it is left out, with no line (it is the rule, and the lists read in full would say it every hour). An item with no record time is kept, as before, since it can't be placed either side of the start and Kalshi may not serve it again; the year's figures count it as unreadable.
+  - **Odd items:** a record time before 1970, and a `created_ts` of 0 (Go's zero value for a whole number), is left off the record, and the record is kept. An item missing its usual identity is kept under a hash of its text (`hash:<sha256>`), with a line. A record the store refuses is counted as unreadable and the list goes on.
   - **Lines** (fixed; none holds an ID, ticker, price, count or Kalshi's text; the list is named in place of `<list>`):
     - `ledger: account records read (<n> new, <m> changed)`
     - `ledger: could not read <list> from Kalshi; trying again next hour`
@@ -216,8 +219,12 @@ Records section's figures come next; Kenning's plan, "The records phase, in deta
 owner's word (the Records section's button; Kenning's plan, "The records phase, in detail"). The code is `packages/core/src/ledger/backfill.ts`
 (the run) and `backfill-deps.ts` (its reads and writes).
 
-- **The fills.** Every fill Kalshi has, from its live tier and then its historical one, all subaccounts at once (no subaccount is named,
-  so Kalshi returns each one's), each tier read from the very beginning. Each page is recorded as the fill catch-up records a fill (source
+- **The fills.** Every fill Kalshi has from the records' start, 2026-01-01 00:00 US Eastern (decision 7; `ledger/records-start.ts`), from
+  its live tier and then its historical one, all subaccounts at once (no subaccount is named, so Kalshi returns each one's), each tier read
+  from one second before the start (`min_ts`). A fill timed before the start that Kalshi returns anyway is dropped from its page: not
+  recorded, not counted, and its market not read. The fill catch-up is bounded at the same start, with the same exact cut: after a
+  backfill and before its first stored mark it would read from the local midnight of the earliest fill's day, which on a PC west of US
+  Eastern can be in 2025 ("As built (step 10a-i)", above). Each page is recorded as the fill catch-up records a fill (source
   `rest`, Kalshi's item as its raw text), and the store decides whether it is a repeat, an extra or a conflict ("As built (step 10a-i)",
   above). After each page, and again before the market list, the run waits for the ledger's write queue to empty, so a long history can't
   pile up in memory. A page that can't be read, a ledger that can't keep one or one whose queue doesn't empty in time fails the run; a page

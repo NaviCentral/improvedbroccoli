@@ -6,7 +6,7 @@ import { accountTab, expect, test } from './fixtures';
 const state = (over: Partial<RecordsBackfillState>): RecordsBackfillState => ({
   status: 'idle', step: '', fillsRead: 0, fillsAdded: 0, marketsToRead: 0, marketsRead: 0, resultsAdded: 0, marketsSkipped: 0, marketsFailed: 0, fillsUnreadable: 0, resultsFromClose: 0, startedAtMs: null, endedAtMs: null, error: null, ...over,
 });
-const IDLE = 'Reads every fill Kalshi has, and the results of markets you traded, into the ledger. Only reads from Kalshi.';
+const IDLE = 'Reads every fill from 1 January 2026 on, and the results of markets you traded, into the ledger. Only reads from Kalshi.';
 
 test('the idle line shows on opening the Account tab; a failed start says the read can’t start', async ({ page, desk }) => {
   await page.goto('/');

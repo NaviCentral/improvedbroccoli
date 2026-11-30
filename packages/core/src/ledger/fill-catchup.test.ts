@@ -14,6 +14,7 @@ import {
   FillCatchUp,
   type FillCatchUpOptions,
 } from './fill-catchup';
+import { RECORDS_START_MIN_TS, RECORDS_START_MS } from './records-start';
 import type { LedgerFillInput } from './types';
 
 // The fill catch-up's rounds against a fake fill reader, a fake ledger and fake timers: everything here is synthetic.
@@ -204,10 +205,36 @@ describe('the first round', () => {
     expect(FILL_MARGIN_MS).toBe(600_000);
   });
 
-  it('never gives a negative minTs: a start before 1970 reads from 0', async () => {
+  it("never reads from before the records' start: a start before it (even before 1970) reads from one second before it", async () => {
     const r = rig({ localMidnight: () => 100_000 });
     await firstRound(r);
-    expect(r.live).toEqual([{ minTs: 0, limit: FILL_PAGE_LIMIT }]);
+    expect(r.live).toEqual([{ minTs: RECORDS_START_MIN_TS, limit: FILL_PAGE_LIMIT }]);
+  });
+
+  it("after a backfill and before any stored mark, an early-2026 fill whose local midnight is in 2025 still reads from the records' start, both tiers", async () => {
+    // The earliest fill held is 01:00 US Eastern on 2026-01-01; on a Mountain clock its day began at 00:00 MST on 2025-12-31 (07:00 UTC).
+    const HOUR = 3_600_000;
+    const r = rig({ localMidnight: () => RECORDS_START_MS - 22 * HOUR });
+    expect(new Date(RECORDS_START_MS - 22 * HOUR).toISOString()).toBe('2025-12-31T07:00:00.000Z');
+    r.earliest.fn.mockResolvedValue(RECORDS_START_MS + HOUR);
+    r.cutoffs.push({ kind: 'ok', ordersUpdatedMs: NOW, tradesCreatedMs: NOW }); // the start is before the cutoff: the older tier is read too
+    await firstRound(r);
+    expect(r.live).toEqual([{ minTs: RECORDS_START_MIN_TS, limit: FILL_PAGE_LIMIT }]);
+    expect(r.hist).toEqual([{ minTs: RECORDS_START_MIN_TS, limit: FILL_PAGE_LIMIT }]);
+  });
+
+  it("records, counts and hands over no fill timed before the records' start that Kalshi returns anyway, and the round still succeeds", async () => {
+    const handed: string[] = [];
+    const r = rig({ onFirstRound: (fills) => handed.push(...fills.map((f) => f.tradeId)) });
+    const at = (id: string, tsMs: number): RestFill => {
+      const f = rf(id);
+      return { ...f, fill: { ...f.fill, tsMs } };
+    };
+    r.liveReads.push({ kind: 'ok', fills: [at('before', RECORDS_START_MS - 1), at('at', RECORDS_START_MS), at('epoch', 0), at('later', NOW - 5000)], cursor: '', skipped: 0 });
+    await firstRound(r);
+    expect(r.recorded.map((x) => x.fill.tradeId)).toEqual(['at', 'later']);
+    expect(handed).toEqual(['at', 'later']);
+    expect(r.lines).toEqual([CHECKED(2)]);
   });
 
   it('starts from now when the ledger holds nothing', async () => {
@@ -527,6 +554,19 @@ describe('a page with items that could not be read', () => {
     await vi.advanceTimersByTimeAsync(FILL_RETRY_MS);
     expect(r.live.length).toBe(3);
     expect(r.c.stats().lastOkMs).toBe(NOW + FILL_FIRST_DELAY_MS + FILL_RETRY_MS); // the retry read clean
+  });
+
+  it("a fill without a usable time can't be placed either side of the records' start: not recorded, and the round fails so it is read again", async () => {
+    const r = rig();
+    const noTime = (id: string, tsMs: unknown): RestFill => {
+      const f = rf(id);
+      return { ...f, fill: { ...f.fill, tsMs } as RestFill['fill'] };
+    };
+    r.liveReads.push({ kind: 'ok', fills: [noTime('nan', Number.NaN), noTime('text', '1780000000000'), rf('A')], cursor: '', skipped: 0 });
+    await firstRound(r);
+    expect(r.recorded.map((i) => i.fill.tradeId)).toEqual(['A']);
+    expect(r.lines).toEqual([UNREADABLE]);
+    expect(r.c.stats()).toMatchObject({ rounds: 1, failed: 1, lastOkMs: undefined });
   });
 
   it('a skipped count on the last page of the historical list fails the round too', async () => {

@@ -273,7 +273,7 @@ what the page does.
   both ways, the credits, the subtraders, the rows not compared and the lots that need a look. They're asked for again when a read of
   the history this page saw running ends.
   Then "Read my history from Kalshi" runs the
-  records backfill (every fill Kalshi has and the results of markets traded, into the ledger; [ledger.md](ledger.md), "As built (the
+  records backfill (every fill Kalshi has from 1 January 2026 on, decision 7, and the results of markets traded, into the ledger; [ledger.md](ledger.md), "As built (the
   backfill…)"), with its step and counts on a line below, polled each second while it runs, and Cancel. "Export the ledger…": the whole ledger to
   CSV, Excel or both, in a folder the owner picks, named yyyy-mm-dd by default ([ledger.md](ledger.md), "As built (the ledger
   export, Kenning's decision 66)"). The records phase's other parts join it there.

@@ -4,14 +4,24 @@ import type { Market } from '../kalshi/types';
 import type { PrivateFill } from '../live/private-messages';
 import { createRecordsBackfill, type BackfillDeps } from './backfill';
 import { FILL_MAX_PAGES, FILL_PAGE_LIMIT } from './fill-catchup';
+import { RECORDS_START_MIN_TS, RECORDS_START_MS } from './records-start';
 
 // The records backfill against fake deps: everything here is synthetic.
 
 const NOW = 1_800_000_000_000;
+/** A fill's time well inside the records (2026-05-28), unless a test gives its own. */
+const IN_2026 = 1_780_000_000_000;
 
-const rest = (id: string, ticker?: string): RestFill => ({
-  fill: (ticker === undefined ? { tradeId: id } : { tradeId: id, ticker }) as PrivateFill,
+const rest = (id: string, ticker?: string, tsMs: number | null = IN_2026): RestFill => ({
+  fill: { tradeId: id, ...(ticker === undefined ? {} : { ticker }), ...(tsMs === null ? {} : { tsMs }) } as PrivateFill,
   raw: `{"trade_id":"${id}"}`,
+});
+/** A page of fills each with its own time: `[id, ticker, tsMs]`. */
+const pageAt = (items: [string, string, number | null][], cursor = ''): FillsRead => ({
+  kind: 'ok',
+  fills: items.map(([id, ticker, tsMs]) => rest(id, ticker, tsMs)),
+  cursor,
+  skipped: 0,
 });
 const page = (ids: string[], cursor = '', skipped = 0): FillsRead => ({ kind: 'ok', fills: ids.map((id) => rest(id)), cursor, skipped });
 /** A page whose fills each name a market: `id@TICKER`. */
@@ -36,7 +46,7 @@ interface Rig {
   signals: AbortSignal[];
 }
 
-/** The reader's pages: the live tier's, then the older tier's, each read once from the beginning. */
+/** The reader's pages: the live tier's, then the older tier's, each read once from the records' start. */
 function rig(over: Partial<BackfillDeps> = {}, live: FillsRead[] = [page([])], old: FillsRead[] = [page([])]): Rig {
   const calls: string[] = [];
   const recorded: string[][] = [];
@@ -92,7 +102,7 @@ function gate<T = void>(): { promise: Promise<T>; open: (v: T) => void } {
 }
 
 describe('the records backfill', () => {
-  it('reads each tier once from the very beginning, with no subaccount, in order, and counts what it read and what was new', async () => {
+  it("reads each tier once from the records' start, with no subaccount, in order, and counts what it read and what was new", async () => {
     const r = rig({}, [page(['a', 'b'], 'c1'), page(['c'])], [page(['e', 'f'])]);
     const b = createRecordsBackfill(r.deps);
     expect(b.state().status).toBe('idle');
@@ -101,7 +111,7 @@ describe('the records backfill', () => {
     expect(b.state().step).toBe('Reading fills from Kalshi…');
     expect(b.state().startedAtMs).toBe(NOW);
     await finished(b);
-    expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:none`, `live:c1:${FILL_PAGE_LIMIT}:none`, `old::${FILL_PAGE_LIMIT}:none`]);
+    expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`, `live:c1:${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`, `old::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`]);
     expect(r.recorded).toEqual([['a', 'b'], ['c'], ['e', 'f']]);
     expect(b.state()).toMatchObject({
       status: 'done',
@@ -199,20 +209,20 @@ describe('the records backfill', () => {
     };
     const b = createRecordsBackfill(r.deps);
     b.start();
-    await vi.waitFor(() => expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:none`, 'record', 'drained']));
+    await vi.waitFor(() => expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`, 'record', 'drained']));
     await new Promise((res) => setTimeout(res, 20));
-    expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:none`, 'record', 'drained']); // the second page isn't asked for while the queue is full
+    expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`, 'record', 'drained']); // the second page isn't asked for while the queue is full
     expect(b.state().status).toBe('running');
     g.open(true);
     await finished(b);
     expect(r.calls).toEqual([
-      `live::${FILL_PAGE_LIMIT}:none`,
+      `live::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`,
       'record',
       'drained',
-      `live:c1:${FILL_PAGE_LIMIT}:none`,
+      `live:c1:${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`,
       'record',
       'drained',
-      `old::${FILL_PAGE_LIMIT}:none`,
+      `old::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`,
       'drained', // before the market list, whatever the last page was
       'tickers',
     ]);
@@ -225,7 +235,7 @@ describe('the records backfill', () => {
     a.start();
     await finished(a);
     expect(a.state()).toMatchObject({ status: 'failed', error: E_DRAINED, step: '', endedAtMs: NOW, fillsRead: 1 });
-    expect(afterPage.calls).toEqual([`live::${FILL_PAGE_LIMIT}:none`]); // no second page
+    expect(afterPage.calls).toEqual([`live::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`]); // no second page
 
     let n = 0;
     const beforeTickers = rig({ drained: async () => ++n < 1, tickers: async () => { throw new Error('not reached'); } });
@@ -410,8 +420,43 @@ describe('the records backfill', () => {
     const b = createRecordsBackfill(r.deps);
     b.start();
     await finished(b);
-    expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:none`, `old::${FILL_PAGE_LIMIT}:none`, 'market:A', 'market:C']);
+    expect(r.calls).toEqual([`live::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`, `old::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`, 'market:A', 'market:C']);
     expect(b.state()).toMatchObject({ marketsToRead: 2, marketsRead: 2, resultsAdded: 1, marketsSkipped: 0 });
+  });
+
+  it("asks every page of both tiers from one second before the records' start (2026-01-01 00:00 US Eastern), never from the beginning", async () => {
+    const r = rig({}, [page(['a'], 'c1'), page(['b'], 'c2'), page(['c'])], [page(['d'], 'o1'), page(['e'])]);
+    const b = createRecordsBackfill(r.deps);
+    b.start();
+    await finished(b);
+    const asked = r.calls.filter((c) => c.startsWith('live:') || c.startsWith('old:'));
+    expect(asked).toHaveLength(5);
+    for (const c of asked) expect(c.endsWith(`:${RECORDS_START_MIN_TS}`)).toBe(true);
+    expect(RECORDS_START_MIN_TS).toBe(RECORDS_START_MS / 1000 - 1);
+  });
+
+  it("records no fill timed before the records' start that Kalshi returns anyway, counts none of them and reads none of their markets", async () => {
+    const r = rig(
+      {},
+      [pageAt([['before', 'OLD', RECORDS_START_MS - 1], ['at', 'AT', RECORDS_START_MS], ['epoch', 'ZERO', 0]], 'c1'), pageAt([['after', 'NEW', RECORDS_START_MS + 1]])],
+      [pageAt([['older', 'OLDER', RECORDS_START_MS - 86_400_000], ['untimed', 'NOTIME', null]])],
+    );
+    const b = createRecordsBackfill(r.deps);
+    b.start();
+    await finished(b);
+    expect(r.recorded).toEqual([['at'], ['after']]); // the older tier's page held nothing from 2026: nothing is handed over
+    expect(r.calls.filter((c) => c.startsWith('market:')).sort()).toEqual(['market:AT', 'market:NEW']);
+    expect(b.state()).toMatchObject({ status: 'done', fillsRead: 2, fillsUnreadable: 1, marketsToRead: 2 }); // the untimed fill counts as unreadable
+  });
+
+  it("goes on past a page that held only fills from before the records' start", async () => {
+    const r = rig({}, [pageAt([['old', 'OLD', RECORDS_START_MS - 1]], 'c1'), pageAt([['new', 'NEW', RECORDS_START_MS]])]);
+    const b = createRecordsBackfill(r.deps);
+    b.start();
+    await finished(b);
+    expect(r.calls.filter((c) => c.startsWith('live:'))).toEqual([`live::${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`, `live:c1:${FILL_PAGE_LIMIT}:${RECORDS_START_MIN_TS}`]);
+    expect(r.recorded).toEqual([['new']]);
+    expect(b.state()).toMatchObject({ status: 'done', fillsRead: 1 });
   });
 
   it("fails the run in plain words when a page cannot be read, with nothing of Kalshi's text, and says so for each way a page goes wrong", async () => {

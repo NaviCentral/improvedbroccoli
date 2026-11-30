@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReadAuth } from '../kalshi/client';
 import { AccountRecords, type AccountRecordsOptions, type RecordsClient, type RecordsLedger, type RecordsPageLike } from './account-records';
+import { RECORDS_START_MIN_TS, RECORDS_START_MS } from './records-start';
 import type { AddRecordResult, LedgerRecordInput, RecordKind } from './types';
 
 // The account-records reader against a fake client, a fake ledger and fake timers: everything here is synthetic.
@@ -275,36 +276,45 @@ describe('AccountRecords reading', () => {
     expect(ledger.added.map((a) => a.key)).toEqual(['i1', 'i2']);
   });
 
-  it('reads settlements and credits from the latest kept time minus the margin, and leaves minTs out when there is none', async () => {
+  it("reads settlements and credits from the latest kept time minus the margin, and from the records' start when there is none", async () => {
     ledger.subaccounts = [0, 1];
-    ledger.latest = { 'settlement:0': 1_700_000_000_500, credit: 1_600_000_000_000 };
+    ledger.latest = { 'settlement:0': 1_780_000_000_500, credit: 1_775_000_000_000 };
     await make({ marginMs: 7 * 24 * HOUR }).runNow();
     const q = (list: string) => client.queries.find((x) => x.list === list)!.q;
-    expect(q('settlements:0').minTs).toBe(Math.floor((1_700_000_000_500 - 7 * 24 * HOUR) / 1000));
-    expect('minTs' in q('settlements:1')).toBe(false);
-    expect(q('credits').minTs).toBe(Math.floor((1_600_000_000_000 - 7 * 24 * HOUR) / 1000));
+    expect(q('settlements:0').minTs).toBe(Math.floor((1_780_000_000_500 - 7 * 24 * HOUR) / 1000));
+    expect(q('settlements:1').minTs).toBe(RECORDS_START_MIN_TS);
+    expect(q('credits').minTs).toBe(Math.floor((1_775_000_000_000 - 7 * 24 * HOUR) / 1000));
     expect('minTs' in q('deposits')).toBe(false);
   });
 
   it('reads from a week before the latest kept time by default', async () => {
-    ledger.latest = { 'settlement:0': 1_700_000_000_000, credit: 1_700_000_000_000 };
+    ledger.latest = { 'settlement:0': 1_780_000_000_000, credit: 1_780_000_000_000 };
     await make().runNow();
-    const expected = (1_700_000_000_000 - 7 * 24 * HOUR) / 1000;
+    const expected = (1_780_000_000_000 - 7 * 24 * HOUR) / 1000;
     expect(client.queries.find((x) => x.list === 'settlements:0')!.q.minTs).toBe(expected);
     expect(client.queries.find((x) => x.list === 'credits')!.q.minTs).toBe(expected);
   });
 
-  it('leaves minTs out of the credits call when no credit is kept', async () => {
+  it("reads credits and settlements from one second before the records' start when nothing is kept, never from the beginning", async () => {
     await make().runNow();
-    expect('minTs' in client.queries.find((x) => x.list === 'credits')!.q).toBe(false);
-    expect('minTs' in client.queries.find((x) => x.list === 'settlements:0')!.q).toBe(false);
+    expect(client.queries.find((x) => x.list === 'credits')!.q.minTs).toBe(RECORDS_START_MIN_TS);
+    expect(client.queries.find((x) => x.list === 'settlements:0')!.q.minTs).toBe(RECORDS_START_MIN_TS);
+    expect(RECORDS_START_MIN_TS).toBe(RECORDS_START_MS / 1000 - 1);
   });
 
-  it('never sends a minTs below 0', async () => {
-    ledger.latest = { 'settlement:0': 1000, credit: 5 };
+  it("never sends a minTs before the records' start: a kept time whose margin reaches past it reads from the start", async () => {
+    ledger.latest = { 'settlement:0': RECORDS_START_MS + 2 * 24 * HOUR, credit: 5 };
     await make({ marginMs: 7 * 24 * HOUR }).runNow();
-    expect(client.queries.find((x) => x.list === 'settlements:0')!.q.minTs).toBe(0);
-    expect(client.queries.find((x) => x.list === 'credits')!.q.minTs).toBe(0);
+    expect(client.queries.find((x) => x.list === 'settlements:0')!.q.minTs).toBe(RECORDS_START_MIN_TS);
+    expect(client.queries.find((x) => x.list === 'credits')!.q.minTs).toBe(RECORDS_START_MIN_TS);
+  });
+
+  it("reads from the margin once the margin no longer reaches the records' start", async () => {
+    const latest = RECORDS_START_MS + 7 * 24 * HOUR + 1000; // the margin ends one second after the start
+    ledger.latest = { 'settlement:0': latest, credit: latest };
+    await make({ marginMs: 7 * 24 * HOUR }).runNow();
+    expect(client.queries.find((x) => x.list === 'settlements:0')!.q.minTs).toBe(RECORDS_START_MS / 1000 + 1);
+    expect(client.queries.find((x) => x.list === 'credits')!.q.minTs).toBe(RECORDS_START_MS / 1000 + 1);
   });
 
   it('follows the cursor to the last page', async () => {
@@ -371,14 +381,14 @@ describe('AccountRecords records', () => {
   });
 
   it('turns a deposit and a withdrawal into records, with created_ts in seconds', async () => {
-    const dep = { id: 'dep-1', status: 'pending', created_ts: 1_700_000_123, note: MARK };
-    const wd = { id: 'wd-1', status: 'applied', created_ts: 1_700_000_456, note: MARK };
+    const dep = { id: 'dep-1', status: 'pending', created_ts: 1_780_000_123, note: MARK };
+    const wd = { id: 'wd-1', status: 'applied', created_ts: 1_780_000_456, note: MARK };
     client.deposits = [{ items: [dep], cursor: '' }];
     client.withdrawals = [{ items: [wd], cursor: '' }];
     await make().runNow();
     expect(ledger.added).toEqual([
-      { kind: 'deposit', key: 'dep-1', recordTimeMs: 1_700_000_123_000, receivedAtMs: clock, raw: JSON.stringify(dep) },
-      { kind: 'withdrawal', key: 'wd-1', recordTimeMs: 1_700_000_456_000, receivedAtMs: clock, raw: JSON.stringify(wd) },
+      { kind: 'deposit', key: 'dep-1', recordTimeMs: 1_780_000_123_000, receivedAtMs: clock, raw: JSON.stringify(dep) },
+      { kind: 'withdrawal', key: 'wd-1', recordTimeMs: 1_780_000_456_000, receivedAtMs: clock, raw: JSON.stringify(wd) },
     ]);
   });
 
@@ -399,14 +409,51 @@ describe('AccountRecords records', () => {
     expect(ledger.added.every((a) => !('recordTimeMs' in a))).toBe(true);
   });
 
-  it('keeps a record time of exactly 0 (the epoch) on every kind', async () => {
-    client.settlements[0] = [{ items: [settlement('E', '1970-01-01T00:00:00Z')], cursor: '' }];
-    client.deposits = [{ items: [{ id: 'e', created_ts: 0 }], cursor: '' }];
-    client.credits = [{ items: [{ credit_id: 'e', created_time: '1970-01-01T00:00:00Z' }], cursor: '' }];
-    client.subTransfers = [{ items: [{ transfer_id: 'e', created_ts: 0 }], cursor: '' }];
+  it("keeps a record time of exactly the records' start on every kind", async () => {
+    const iso = new Date(RECORDS_START_MS).toISOString();
+    const sec = RECORDS_START_MS / 1000;
+    client.settlements[0] = [{ items: [settlement('E', iso)], cursor: '' }];
+    client.deposits = [{ items: [{ id: 'e', created_ts: sec }], cursor: '' }];
+    client.withdrawals = [{ items: [{ id: 'e', created_ts: sec }], cursor: '' }];
+    client.credits = [{ items: [{ credit_id: 'e', created_time: iso }], cursor: '' }];
+    client.subTransfers = [{ items: [{ transfer_id: 'e', created_ts: sec }], cursor: '' }];
+    client.intTransfers = [{ items: [{ transfer_id: 'e', created_ts: sec }], cursor: '' }];
     await make().runNow();
-    expect(ledger.added).toHaveLength(4);
-    for (const a of ledger.added) expect(a.recordTimeMs).toBe(0);
+    expect(ledger.added).toHaveLength(6);
+    for (const a of ledger.added) expect(a.recordTimeMs).toBe(RECORDS_START_MS);
+  });
+
+  it("leaves out an item timed before the records' start in every list, the epoch included, and says nothing of it", async () => {
+    const iso = new Date(RECORDS_START_MS - 1).toISOString();
+    const sec = RECORDS_START_MS / 1000 - 1;
+    client.settlements[0] = [{ items: [settlement('OLD', iso), settlement('EPOCH', '1970-01-01T00:00:00Z'), settlement('NEW')], cursor: '' }];
+    client.deposits = [{ items: [{ id: 'd-old', created_ts: sec }, { id: 'd-new', created_ts: 1_780_000_000 }], cursor: '' }];
+    client.withdrawals = [{ items: [{ id: 'w-old', created_ts: sec }, { id: 'w-new', created_ts: 1_780_000_000 }], cursor: '' }];
+    client.credits = [{ items: [{ credit_id: 'c-old', created_time: iso }, { credit_id: 'c-new', created_time: '2026-02-01T00:00:00Z' }], cursor: '' }];
+    client.subTransfers = [{ items: [{ transfer_id: 's-old', created_ts: sec }, { transfer_id: 's-new', created_ts: 1_780_000_000 }], cursor: '' }];
+    client.intTransfers = [{ items: [{ transfer_id: 'i-old', created_ts: sec }, { transfer_id: 'i-new', created_ts: 1_780_000_000 }], cursor: '' }];
+    await make().runNow();
+    expect(ledger.added.map((a) => `${a.kind}:${a.key}`)).toEqual([
+      'settlement:0|NEW|2026-03-01T12:00:00Z',
+      'deposit:d-new',
+      'withdrawal:w-new',
+      'credit:c-new',
+      'subaccount-transfer:s-new',
+      'internal-transfer:i-new',
+    ]);
+    expect(lines).toEqual(['ledger: account records read (6 new, 0 changed)']);
+  });
+
+  it("keeps an item with no record time, which can't be placed either side of the records' start", async () => {
+    client.deposits = [
+      { items: [{ id: 'no-time' }, { id: 'bad-time', created_ts: -5 }, { id: 'zero-int', created_ts: 0 }, { id: 'old', created_ts: RECORDS_START_MS / 1000 - 1 }], cursor: '' },
+    ];
+    client.subTransfers = [{ items: [{ transfer_id: 'zero-int', created_ts: 0 }], cursor: '' }];
+    client.credits = [{ items: [{ credit_id: 'go-zero', created_time: '0001-01-01T00:00:00Z' }], cursor: '' }];
+    await make().runNow();
+    // created_ts 0 is Go's zero value for an int, so no time, not 1970
+    expect(ledger.added.map((a) => `${a.kind}:${a.key}`)).toEqual(['deposit:no-time', 'deposit:bad-time', 'deposit:zero-int', 'credit:go-zero', 'subaccount-transfer:zero-int']);
+    expect(ledger.added.every((a) => !('recordTimeMs' in a))).toBe(true);
   });
 
   it('turns a credit into a record', async () => {
@@ -419,14 +466,14 @@ describe('AccountRecords records', () => {
   });
 
   it('turns a subaccount transfer and an internal transfer into records, with created_ts in seconds', async () => {
-    const sub = { transfer_id: 'st-1', from_subaccount: 0, to_subaccount: 1, created_ts: 1_700_000_111, note: MARK };
-    const int = { transfer_id: 'it-1', status: 'pending', created_ts: 1_700_000_222, note: MARK };
+    const sub = { transfer_id: 'st-1', from_subaccount: 0, to_subaccount: 1, created_ts: 1_780_000_111, note: MARK };
+    const int = { transfer_id: 'it-1', status: 'pending', created_ts: 1_780_000_222, note: MARK };
     client.subTransfers = [{ items: [sub], cursor: '' }];
     client.intTransfers = [{ items: [int], cursor: '' }];
     await make().runNow();
     expect(ledger.added).toEqual([
-      { kind: 'subaccount-transfer', key: 'st-1', recordTimeMs: 1_700_000_111_000, receivedAtMs: clock, raw: JSON.stringify(sub) },
-      { kind: 'internal-transfer', key: 'it-1', recordTimeMs: 1_700_000_222_000, receivedAtMs: clock, raw: JSON.stringify(int) },
+      { kind: 'subaccount-transfer', key: 'st-1', recordTimeMs: 1_780_000_111_000, receivedAtMs: clock, raw: JSON.stringify(sub) },
+      { kind: 'internal-transfer', key: 'it-1', recordTimeMs: 1_780_000_222_000, receivedAtMs: clock, raw: JSON.stringify(int) },
     ]);
   });
 
@@ -525,9 +572,9 @@ describe('AccountRecords items without their usual identity', () => {
   });
 
   it('keeps the record time of an item that has one even without its identity', async () => {
-    client.deposits = [{ items: [{ created_ts: 1_700_000_000, note: MARK }], cursor: '' }];
+    client.deposits = [{ items: [{ created_ts: 1_780_000_000, note: MARK }], cursor: '' }];
     await make().runNow();
-    expect(ledger.added[0]!.recordTimeMs).toBe(1_700_000_000_000);
+    expect(ledger.added[0]!.recordTimeMs).toBe(1_780_000_000_000);
     expect(ledger.added[0]!.key.startsWith('hash:')).toBe(true);
   });
 
@@ -601,8 +648,8 @@ describe('AccountRecords subaccounts', () => {
 describe('AccountRecords write order and collection', () => {
   it('writes newest-first pages oldest first by record time, untimed items after the timed ones in their order', async () => {
     client.deposits = [
-      { items: [{ id: 'd5', created_ts: 1_700_000_500 }, { id: 'u1' }, { id: 'd4', created_ts: 1_700_000_400 }], cursor: 'p1' },
-      { items: [{ id: 'u2' }, { id: 'd2', created_ts: 1_700_000_200 }, { id: 'd1', created_ts: 1_700_000_100 }], cursor: '' },
+      { items: [{ id: 'd5', created_ts: 1_780_000_500 }, { id: 'u1' }, { id: 'd4', created_ts: 1_780_000_400 }], cursor: 'p1' },
+      { items: [{ id: 'u2' }, { id: 'd2', created_ts: 1_780_000_200 }, { id: 'd1', created_ts: 1_780_000_100 }], cursor: '' },
     ];
     await make().runNow();
     expect(ledger.added.map((a) => a.key)).toEqual(['d1', 'd2', 'd4', 'd5', 'u1', 'u2']);
@@ -618,7 +665,7 @@ describe('AccountRecords write order and collection', () => {
   });
 
   it('writes nothing of a list when a later page fails to be fetched', async () => {
-    client.deposits = [{ items: [{ id: 'd1', created_ts: 1_700_000_100 }], cursor: 'p1' }, new Error('network')];
+    client.deposits = [{ items: [{ id: 'd1', created_ts: 1_780_000_100 }], cursor: 'p1' }, new Error('network')];
     client.withdrawals = [{ items: [{ id: 'w1' }], cursor: '' }];
     await make().runNow();
     expect(ledger.added.map((a) => a.key)).toEqual(['w1']);

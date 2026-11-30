@@ -1,9 +1,13 @@
 /**
  * The records backfill (the records phase's step 2; docs/ledger.md, "As built (the backfill, the records phase's step 2)"). On the owner's word it
- * reads, from Kalshi, everything the lots need that the ledger may lack, from the account's first fill on:
- *  1. Every fill Kalshi has, the live tier (`GET /portfolio/fills`) and then the historical one (`GET /historical/fills`), each read once
- *     from the very beginning (no `min_ts`, and no subaccount: Kalshi returns every subaccount's fills when none is named), a page at a time
- *     (`FILL_PAGE_LIMIT`) through the fill catch-up's reader. Each page goes to `record`, which records the fills as the fill catch-up does
+ * reads, from Kalshi, everything the lots need that the ledger may lack, from the records' start on (2026-01-01 00:00 US Eastern; decision 7,
+ * records-start.ts):
+ *  1. Every fill Kalshi has from the records' start, the live tier (`GET /portfolio/fills`) and then the historical one (`GET /historical/fills`),
+ *     each read once from the start (`min_ts` one second before it, `RECORDS_START_MIN_TS`, and no subaccount: Kalshi returns every subaccount's
+ *     fills when none is named), a page at a time (`FILL_PAGE_LIMIT`) through the fill catch-up's reader. A fill timed before the start that Kalshi
+ *     returns anyway is dropped from its page before anything else sees it: it is not recorded, not counted and its market is not read (one
+ *     without a usable time is counted in `fillsUnreadable`, as an item that couldn't be parsed is). Each
+ *     page's remaining fills go to `record`, which records the fills as the fill catch-up does
  *     (source `rest`; a repeat is skipped) and says how many were new; then the run waits for the ledger's write queue to empty (`drained`:
  *     backpressure, so a long history can't pile up in memory). A page that can't be read, a cursor that comes again, more pages than
  *     `FILL_MAX_PAGES`, a ledger that can't keep a page, or one that doesn't empty its queue in time fails the run. A page with items that
@@ -33,6 +37,7 @@ import type { RecordsBackfillState } from '@improvedbroccoli/protocol';
 import type { FillReader, FillsRead, RestFill } from '../kalshi/orders';
 import type { Market } from '../kalshi/types';
 import { FILL_MAX_PAGES, FILL_PAGE_LIMIT } from './fill-catchup';
+import { RECORDS_START_MIN_TS, RECORDS_START_MS } from './records-start';
 
 export interface BackfillDeps {
   /** Kalshi's fills (the fill catch-up's reader): live and historical tiers. */
@@ -167,7 +172,7 @@ export function createRecordsBackfill(deps: BackfillDeps): RecordsBackfill {
       alive(token);
       let read: FillsRead;
       try {
-        const q = cursor === undefined ? { limit: FILL_PAGE_LIMIT } : { limit: FILL_PAGE_LIMIT, cursor };
+        const q = cursor === undefined ? { minTs: RECORDS_START_MIN_TS, limit: FILL_PAGE_LIMIT } : { minTs: RECORDS_START_MIN_TS, limit: FILL_PAGE_LIMIT, cursor };
         read = await (older ? deps.fills.getHistoricalFills(q) : deps.fills.getFills(q));
       } catch {
         alive(token);
@@ -175,8 +180,18 @@ export function createRecordsBackfill(deps: BackfillDeps): RecordsBackfill {
       }
       alive(token);
       if (read.kind !== 'ok' || !Array.isArray(read.fills) || typeof read.cursor !== 'string') throw new Failed(E_FILLS);
-      const fills = read.fills;
-      const unreadable = typeof read.skipped === 'number' && Number.isFinite(read.skipped) && read.skipped > 0 ? read.skipped : 0;
+      // The exact cut at the records' start (decision 7). A fill without a usable time can't be placed either side of it, so it is counted
+      // as unreadable, like an item that couldn't be parsed (a parsed REST fill always has a time).
+      let untimed = 0;
+      const fills = read.fills.filter((f) => {
+        const t = f.fill?.tsMs;
+        if (typeof t !== 'number' || !Number.isFinite(t)) {
+          untimed += 1;
+          return false;
+        }
+        return t >= RECORDS_START_MS;
+      });
+      const unreadable = (typeof read.skipped === 'number' && Number.isFinite(read.skipped) && read.skipped > 0 ? read.skipped : 0) + untimed;
       if (fills.length > 0) {
         let added: number;
         try {

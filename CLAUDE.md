@@ -7,9 +7,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 **Status (2026-11-30):**
 - The import is in: fluffyfiesta's tree, renamed improvedbroccoli, its decision citations marked as fluffyfiesta's, and the clashes with
   fluffyfiesta on Kusanagi, the PC it was made on, fixed (decision 6).
-- **The cut-over is under way,** started by the owner on 2026-11-30 ([docs/plan.md](docs/plan.md), "The cut-over, in detail"). Next: its
-  step 1, the records from 2026 only, which bounds the hourly records reader too (decision 25). improvedbroccoli has no keys yet, and no
-  order has reached Kalshi from it.
+- **The cut-over is under way,** started by the owner on 2026-11-30 ([docs/plan.md](docs/plan.md), "The cut-over, in detail"). Its step 1,
+  the records from 2026 only (decisions 7 and 25), is done (2026-11-30). Next: its step 2, the recorders keep little (decisions 18 and
+  21). improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

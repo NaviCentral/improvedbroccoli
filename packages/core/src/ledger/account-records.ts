@@ -2,8 +2,14 @@
  * The hourly reader of the account's other records (step 6b; docs/ledger.md; KaDesk's decisions 22 and 23): settlements, deposits, withdrawals,
  * credits, subaccount transfers and internal (exchange-instance) transfers, copied from Kalshi into the trade ledger, each stored
  * exactly as received (its JSON). The round reads them in that order. Settlements and credits are read from the latest kept time minus a
- * margin; the other lists, the two transfer lists included, have no time filter and are read in full each round. A transfer's status
+ * margin, and never from before the records' start (records-start.ts: `min_ts` is at least one second before it, and with nothing kept it is
+ * that); the other lists, the two transfer lists included, have no time filter at Kalshi and are read in full each round. A transfer's status
  * moves on (pending, then complete), so a changed version of one is normal and says nothing.
+ *
+ * **The records' start** (2026-01-01 00:00 US Eastern; decisions 7 and 25). An item of any list whose record time is before it is left out:
+ * not written, not counted and not said, since it is the rule and not a problem (the lists read in full would say it every hour). An item
+ * with no record time (none, one that doesn't parse, or Go's zero time) can't be placed either side of the start and is kept as before, so a
+ * record Kalshi may not serve again is never lost for want of a time; the year's figures count such a record as unreadable.
  *
  * Kalshi serves a settlement's detail only from its live tier, so a settlement not read in time is lost for good. So nothing is skipped
  * and nothing is skipped silently:
@@ -20,6 +26,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { ReadAuth } from '../kalshi/client';
+import { RECORDS_START_MIN_TS, RECORDS_START_MS } from './records-start';
 import type { LedgerRecordInput, AddRecordResult, RecordKind } from './types';
 
 /** A page of one of Kalshi's lists: its items as received, and the cursor of the next page ('' on the last). */
@@ -60,7 +67,7 @@ export interface AccountRecordsOptions {
   everyMs?: number;
   /** After start. */
   firstDelayMs?: number;
-  /** Settlements and credits are read from the latest kept record time minus this. */
+  /** Settlements and credits are read from the latest kept record time minus this (never from before the records' start). */
   marginMs?: number;
   /** Pages per list per round. */
   maxPages?: number;
@@ -92,8 +99,9 @@ function parseTime(v: unknown): number | undefined {
   return Number.isFinite(t) ? t : undefined;
 }
 
+/** Seconds as milliseconds; undefined for anything but a positive safe integer (0 is Go's zero value for an int: no time, as `ts` is for fills). */
 function secondsToMs(v: unknown): number | undefined {
-  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && Number.isSafeInteger(v * 1000) ? v * 1000 : undefined;
+  return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && Number.isSafeInteger(v * 1000) ? v * 1000 : undefined;
 }
 
 export class AccountRecords {
@@ -218,7 +226,7 @@ export class AccountRecords {
         await this.readPages(
           gen,
           'settlements',
-          (cursor) => this.o.client.settlementsPage(auth, { subaccount, ...(minTs !== undefined ? { minTs } : {}), cursor }),
+          (cursor) => this.o.client.settlementsPage(auth, { subaccount, minTs, cursor }),
           (item) => buildInput(item, settlementSpec(subaccount), this.now()),
           counts,
           tally,
@@ -240,7 +248,7 @@ export class AccountRecords {
       await this.readPages(
         gen,
         'credits',
-        (cursor) => this.o.client.creditHistoryPage(auth, { ...(minTs !== undefined ? { minTs } : {}), cursor }),
+        (cursor) => this.o.client.creditHistoryPage(auth, { minTs, cursor }),
         (item) => buildInput(item, CREDIT_SPEC, this.now()),
         counts,
         tally,
@@ -294,7 +302,8 @@ export class AccountRecords {
   }
 
   /**
-   * Collects a list's pages in full (up to `maxPages`), then writes its items oldest first by record time (items without one keep their
+   * Collects a list's pages in full (up to `maxPages`), leaving out each item timed before the records' start (an untimed one stays), then
+   * writes its items oldest first by record time (items without one keep their
    * order, after the timed ones), adding what could not be read and what was kept under a hash to `tally`. A failure while collecting
    * writes nothing (nothing is counted either); a failure of a write throws, with what was written kept. Throws on a client or ledger
    * failure (the caller says it).
@@ -319,8 +328,9 @@ export class AccountRecords {
       const result = await fetchPage(cursor);
       for (const item of result.items) {
         const b = safely(() => toInput(item));
-        if (b) built.push(b);
-        else unreadable++;
+        if (!b) unreadable++;
+        else if (b.input.recordTimeMs === undefined || b.input.recordTimeMs >= RECORDS_START_MS) built.push(b);
+        // else: timed before the records' start (decision 7), left out
       }
       if (!nonEmptyString(result.cursor)) break;
       cursor = result.cursor;
@@ -352,9 +362,10 @@ export class AccountRecords {
     }
   }
 
-  private minTs(latestMs: number | undefined): number | undefined {
-    if (latestMs === undefined || !Number.isFinite(latestMs)) return undefined;
-    return Math.max(0, Math.floor((latestMs - this.marginMs) / 1000));
+  /** Unix seconds: the latest kept time less the margin, but never before the records' start, and the start itself when nothing is kept. */
+  private minTs(latestMs: number | undefined): number {
+    if (latestMs === undefined || !Number.isFinite(latestMs)) return RECORDS_START_MIN_TS;
+    return Math.max(RECORDS_START_MIN_TS, Math.floor((latestMs - this.marginMs) / 1000));
   }
 }
 
