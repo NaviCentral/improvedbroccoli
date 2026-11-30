@@ -5,7 +5,7 @@ Kenning's follow as history, under the note that marks them.
 
 ## improvedbroccoli's cut-over: for the owner's approval
 
-**Drafted on 2026-11-30, for the owner's approval** with its exact orders and worst-case cost (CLAUDE.md, "Production only"). It is
+**Drafted on 2026-11-30 and its markets read again that day at 16:37 UTC, for the owner's approval** with its exact orders and worst-case cost (CLAUDE.md, "Production only"). It is
 the cut-over's steps 4 and 5 ([plan.md](plan.md), "The cut-over, in detail"), and its gate is the plan's "Cut-over" row. It runs on
 tara (decision 26), in improvedbroccoli, with fluffyfiesta running on Kusanagi beside it on the same Kalshi account (decision 5).
 Every order is 1 contract, and every market is on exchange index 0, so no cash moves between shards.
@@ -21,30 +21,33 @@ results and log evidence only.
 
 ### The markets
 
-Read from Kalshi's public market data on 2026-11-30 at 05:46 UTC: each market, its order book, its series' fees and its last 1,000
-trades. All four are open (`active`), on exchange index 0, in whole cents (`linear_cent`), and their series charge
-`quadratic_with_maker_fees`, so a resting order that fills pays a maker's fee too. The figures below count 2¢ of fee for every order
-that could fill.
+Read from Kalshi's public market data on 2026-11-30 at 05:46 UTC, and again at 16:37 UTC: each market, its order book, its series'
+fees and its last 1,000 trades. The figures below are the 16:37 read's. All four are still open (`active`), on exchange index 0, in
+whole cents (`linear_cent`), and their series charge `quadratic_with_maker_fees`, so a resting order that fills pays a maker's fee too.
+The figures below count 2¢ of fee for every order that could fill.
 
 - **`FAR` = `KXNHL-27-MIN`,** "Will Minnesota Wild win the 2026-27 Stanley Cup® Finals?" (event `KXNHL-27`; closes 2029-06-30).
-  - Its book at the read: YES bid 11¢, ask 12¢; 33 trades in 24 hours.
+  - Its book: YES bid 11¢, ask 12¢, as at 05:46; 28 trades in 24 hours.
   - The far bids (`gateway/far-prices.ts`): the first at the midpoint less 10¢, rounded up to a whole cent, then a cent apart, each at
     least 1¢ behind the best bid. Here 2¢ and 3¢. improvedbroccoli's far bid is the second, **3¢**, and fluffyfiesta's in check B the
-    first, **2¢**, so the two can be told apart on Kalshi's site. Both rest behind every bid from 4¢ up (more than 56,000 contracts at 8¢
-    to 11¢ alone).
+    first, **2¢**, so the two can be told apart on Kalshi's site. Both rest behind every bid from 4¢ up (more than 580,000 contracts at
+    8¢ to 11¢ alone).
   - Its shape for far orders: a best bid of 5¢ or more and a spread of 12¢ or less.
-- **Fallback `FAR2` = `KXNHL-27-COL`,** "Will Colorado Avalanche win the 2026-27 Stanley Cup® Finals?" (the same event). 10¢ / 11¢ at the
-  read; improvedbroccoli's far bid **2¢**, fluffyfiesta's **1¢**.
+- **Fallback `FAR2` = `KXNHL-27-COL`,** "Will Colorado Avalanche win the 2026-27 Stanley Cup® Finals?" (the same event). 10¢ / 11¢ at both
+  reads; improvedbroccoli's far bid **2¢**, fluffyfiesta's **1¢**.
 - **`TRIP` = `KXNFLMVP-27-BPUR`,** "Will Brock Purdy win the MVP?" (event `KXNFLMVP-27`; closes 2028-02-12).
-  - Its book at the read: YES bid 20¢ (361 contracts), then 19¢ (260); YES ask 21¢.
-  - Busy, with a short queue at its bid: 24 trades in the hour before the read, 10 of them sells into the YES bid (932 contracts); 704
+  - Its book: YES bid 22¢ (594 contracts), then 21¢ (619); YES ask 23¢. It was 20¢ / 21¢ at 05:46, and has traded between 21¢ and 23¢
+    since 11:00 UTC.
+  - Busy, with a short queue at its bid: 20 trades in the hour before the read, 4 of them sells into the YES bid (323 contracts); 668
     trades in 24 hours. fluffyfiesta's own chart round trip ran on it on 2026-11-29 ([orders-check-2.md](orders-check-2.md)).
-  - Its price moves while San Francisco plays: **run check C when no 49ers game is on.**
-- **Fallback `TRIP2` = `KXNHL-27-CAR`,** "Will Carolina Hurricanes win the 2026-27 Stanley Cup® Finals?" (event `KXNHL-27`). 18¢ (25
-  contracts) / 19¢ at the read. Quieter: 137 trades in 24 hours, none in the hour before the read, so its fill may take longer.
+  - Its price moves while San Francisco plays: **run check C when no 49ers game is on.** Their next game is on Sunday, 6 December, at
+    10:00 a.m. PT (18:00 UTC), at the New York Giants (from web search results, not read on the NFL's own page).
+- **Fallback `TRIP2` = `KXNHL-27-CAR`,** "Will Carolina Hurricanes win the 2026-27 Stanley Cup® Finals?" (event `KXNHL-27`). 17¢ (229
+  contracts, then more than 500,000 at 16¢) / 18¢; it was 18¢ / 19¢ at 05:46. Quieter: 144 trades in 24 hours, 2 in the hour before the
+  read, so its fill may take longer.
 
 **All four are read again on the day, just before the run:** open, the book in shape, index 0. A market that has closed or moved out of
-shape takes its fallback. The prices below are those of the read; the far prices and the round trip's limits are worked out again from
+shape takes its fallback. The prices below are those of the 16:37 read; the far prices and the round trip's limits are worked out again from
 the book on the day, and a worst case that rises is approved again. Any other market needs the owner's approval first.
 
 ### Before the day
@@ -124,28 +127,28 @@ for a seller, and closes by the position's Close, which takes at once. As fluffy
    **Post-only**: a chart click places with the ticket's count and toggle.
 2. **Arm One-click:** in the Candles section's toolbar, the One-click chip's tooltip reads "One-click is off: …". Press it: the chip's word
    turns red, and the status line shows a red ONE-CLICK marker.
-3. **The open:** click once just under the lower dashed line (the best bid, 20% at the read), within a cent of it. If the chart says
-   "Inside the spread…", click a little lower. The ticket says `Placed: …`, and a line appears a cent under the bid (19%), with a ✕.
-   Press on that line (not its ✕), drag it up until it sits between the two dashed lines, and release: `Moved.`, and the line sits at the
-   bid's dashed line (20%). If it fills at 19¢ before the drag, skip the drag.
+3. **The open:** click once just under the lower dashed line (the best bid, 22% at the 16:37 read), within a cent of it. If the chart
+   says "Inside the spread…", click a little lower. The ticket says `Placed: …`, and a line appears a cent under the bid (21%), with a
+   ✕. Press on that line (not its ✕), drag it up until it sits between the two dashed lines, and release: `Moved.`, and the line sits at
+   the bid's dashed line (22%). If it fills at 21¢ before the drag, skip the drag.
 4. **Wait for a fill,** up to 30 minutes. If the bid moves up first, drag the line up between the dashed lines again, **never above
-   22%**. When it fills, the order's line goes and a position line appears, with a Close box; the lines are `private feed: a fill` and
+   24%**. When it fills, the order's line goes and a position line appears, with a Close box; the lines are `private feed: a fill` and
    `ledger: a fill recorded`. If nothing has filled after 30 minutes, press its ✕ (`Cancelled.`) and report: the round trip then waits
    for another try.
 5. **The close:** hold the position more than 15 s (the order group's window), then press the position line's **Close** box once.
    Nothing asks. The ticket says `Closed and filled.`, the line `close: the close filled the whole position` shows, and the position line
    goes; no position on Kalshi's site. The close: sell 1 YES, reduce-only, immediate-or-cancel, at a limit 3 ticks under the best bid.
 
-- The orders: buy 1 YES at 19¢, post-only, by the click; Kalshi's amend to the best bid (20¢, no higher than 22¢); the Close.
-- Worst case: the buy at 22¢ lost entirely if the price fell to nothing before the Close, plus two 2¢ fees: **$0.26**. If the Close
-  filled nothing, the position stays, and $0.24 is at risk until it is closed; report it. `TRIP2`: the bid 18¢ and never above 20¢,
-  **$0.24**.
+- The orders: buy 1 YES at 21¢, post-only, by the click; Kalshi's amend to the best bid (22¢, no higher than 24¢); the Close.
+- Worst case: the buy at 24¢ lost entirely if the price fell to nothing before the Close, plus two 2¢ fees: **$0.28** ($0.26 at the
+  05:46 read, when the bid was 20¢ and the limit 22¢). If the Close filled nothing, the position stays, and $0.26 is at risk until it is
+  closed; report it. `TRIP2`: the bid 17¢ and never above 19¢, **$0.23**.
 - Expected: the 1¢ spread plus a maker's and a taker's fee, about $0.05.
 
 ### Headroom (CLAUDE.md, "Headroom")
 
 - **The caps are lifted for the run** (the CAPS chip, for 24 hours): the gateway skips the market, event, open-orders and daily caps,
-  and the order groups' limit is raised to 100 contracts. The run stays inside them anyway: $0.45 at worst against the day's $10; at
+  and the order groups' limit is raised to 100 contracts. The run stays inside them anyway: $0.47 at worst against the day's $10; at
   most 2 orders rest at once (check B), against 3 open orders and 3 contracts a market. They are lifted because the caps count both
   apps' orders and positions (decision 5), and fluffyfiesta's may be there too. While they're lifted one order may be up to 100
   contracts, so **look at the ticket's count before each Send**.
@@ -160,8 +163,8 @@ for a seller, and closes by the position's Close, which takes at once. As fluffy
 
 ### The worst case in all
 
-Check A $0.05 + check B $0.14 + check C $0.26 = **$0.45**, within the day's cap of $10. With every fallback it is less: $0.04 + $0.11 +
-$0.24 = $0.39. The expected cost is about $0.05: the round trip's spread and fees. The far orders are cancelled unfilled.
+Check A $0.05 + check B $0.14 + check C $0.28 = **$0.47**, within the day's cap of $10 ($0.45 at the 05:46 read). With every fallback it
+is less: $0.04 + $0.11 + $0.23 = $0.38. The expected cost is about $0.05: the round trip's spread and fees. The far orders are cancelled unfilled.
 
 ### Afterwards
 

@@ -94,8 +94,8 @@ owner approves each commit on a guarded path.
    - the headroom;
    - fluffyfiesta's far resting order for check B.
 
-   The owner approves it before the day. *Drafted (2026-11-30), for the owner's approval: the markets read that day at 05:46 UTC, a
-   worst case of $0.45 in all.*
+   The owner approves it before the day. *Drafted (2026-11-30), for the owner's approval: the markets read that day at 05:46 UTC and
+   again at 16:37 UTC, a worst case of $0.47 in all.*
 5. **On the day:**
    - **The keys:** a one-off full-access key made on Kalshi's site sets up "improvedbroccoli read" and "improvedbroccoli trading" in the
      app, and the owner then deletes it on the site.
