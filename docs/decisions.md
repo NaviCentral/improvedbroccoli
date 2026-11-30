@@ -321,3 +321,35 @@ more tests that involve fluffy".
 
     Why: the owner, in the words above. The checks so far showed improvedbroccoli's money path working as fluffyfiesta's does, and tying
     a check to the other app costs a second PC and a second app's run each time.
+
+## Two fixes before the cut-over's gate is complete (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat: "9a, 13b after those fixes, consider the cut-over gate complete", then, on the points
+put to them for 9a and 13b: "14a, 15a, 17a".
+
+28. **A transfer Kalshi reports `failed` ends the move,** in a commit of its own before improvedbroccoli next moves cash (the owner's
+    9a). From 2026-12-03 Kalshi can answer a move between shards with `status: failed`: refused after it was requested, its amount back
+    on the source shard ([kalshi-facts.md](kalshi-facts.md); its API reference lists `pending`, `complete` and `failed`, read
+    2026-11-30). The carried funding code reads only the first two, so a failed move was never ended, and stayed counted as cash
+    leaving its shard.
+    - **A failed move is ended in a state of its own, `failed`,** never sent again, and no longer counted as leaving its shard. An order
+      waiting on it is refused, as after a lost move.
+    - **It counts toward the day's maximum of moved cash,** as a lost move does (the owner's 14a), so a Kalshi that keeps failing gets
+      at most the day's maximum in tries.
+    - **Funding tries again,** as after a lost move (the owner's 15a): the floor plans a new move the next time it looks, within the
+      day's maximum.
+    - **A failed transfer in Kalshi's list is read,** whichever app made it, so a lookup that meets one can still be complete.
+    - **No production check** can show it: Kalshi can't be made to fail a transfer on purpose. The simulated Kalshi's failed path and
+      the tests stand in.
+
+    Why: the owner, 9a, 14a and 15a. A failed move left in flight would keep its amount counted against its shard and hold the shard's
+    top-up; counting it toward the day bounds the retries a failing Kalshi can draw.
+29. **The key setup deletes the one-off key itself,** as its last step, once the new keys are verified and stored (the owner's 13b). It
+    deletes it with the one-off key's own signature (Kalshi's `DELETE /api_keys/{id}` needs the `write` scope, which a full-access
+    key has; whether a key may delete itself is unverified in Kalshi's docs, read 2026-11-30). If Kalshi refuses, the page says so and
+    asks the owner to delete it on Kalshi's site, as before.
+    - **Its production check** (the owner's 17a): a key setup on tara with a new one-off key, once built. It replaces the two keys,
+      deleting the old ones after the owner confirms, and deletes the one-off key. No order, no cost.
+
+    Why: the owner, 13b and 17a. At the cut-over the one-off key, the account's most powerful key, was left on Kalshi after the setup:
+    a step left to memory can be missed.

@@ -11,8 +11,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   made on tara, and has placed, moved and cancelled orders in production. The owner accepted its gate without two parts tried in
   production: the kill switch leaving fluffyfiesta's order, and the chart round trip's Close (decision 27). **At the gate:** the owner
   starts the next phase, the perps money path.
-- **Open with the owner:** Kalshi's `failed` transfer status from 2026-12-03 ([docs/open-items.md](docs/open-items.md)); and whether
-  the key setup should delete the one-off key itself (it leaves it on Kalshi for the owner to delete).
+- **Before the gate is complete** (the owner, 2026-11-30): the plan's cut-over steps 7 and 8, a `failed` transfer ending the move
+  (decision 28) and the key setup deleting the one-off key (decision 29). Then the cut-over's gate is complete, and the owner starts
+  the next phase.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

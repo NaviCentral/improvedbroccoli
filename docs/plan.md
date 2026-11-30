@@ -112,6 +112,13 @@ owner approves each commit on a guarded path.
    Close tried in production (decision 27), and no production check involves fluffyfiesta from now on.*
 6. **The gate's record:** the results and log evidence only, in [cutover.md](cutover.md), and a checkpoint before the gate (CLAUDE.md).
    *Done (2026-11-30): [cutover.md](cutover.md), "The run of 2026-11-30", and [checkpoints.md](checkpoints.md).*
+7. **A `failed` transfer ends the move** (decision 28), before improvedbroccoli next moves cash. This is the money path (funding):
+   behaviour tests, the simulated Kalshi's failed path, mutation entries, a fresh-eyes review at xhigh, and the owner's approval. No
+   production check can show it.
+8. **The key setup deletes the one-off key** (decision 29). Guarded (the keys): tests, a fresh-eyes review, the owner's approval, and
+   its production check, a key setup on tara with a new one-off key.
+
+After steps 7 and 8 the cut-over's gate is complete (the owner, 2026-11-30).
 
 ## What the owner does by hand
 
