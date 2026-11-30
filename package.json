@@ -10,7 +10,7 @@
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "typecheck": "tsc -p packages/protocol && tsc -p packages/kalshi-sign && tsc -p packages/kalshi-keys && tsc -p packages/core && tsc -p packages/ui && tsc -p packages/fake-core && tsc -p packages/e2e && tsc -p apps/desktop && tsc -p tools/checks && tsc -p tools/import && tsc -p tools/import/tsconfig.test.json",
+    "typecheck": "tsc -p packages/protocol && tsc -p packages/kalshi-sign && tsc -p packages/kalshi-keys && tsc -p packages/core && tsc -p packages/ui && tsc -p packages/fake-core && tsc -p packages/e2e && tsc -p apps/desktop && tsc -p tools/checks",
     "start": "pnpm --filter @improvedbroccoli/desktop start",
     "start:plain": "pnpm --filter @improvedbroccoli/desktop start:plain",
     "test": "vitest run",

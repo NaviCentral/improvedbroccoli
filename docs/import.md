@@ -85,6 +85,8 @@ area and reviewed by area.
 | **KaDesk's screen parts** | The event grid, the ladder, the payoff cards and risk graph, the ticket, the account panel, the market picker | Carried; cut loose from Dockview and link groups as page sections |
 | **KVoo** | Knowledge only: the Kalshi research notes, the package and fill-policy design, the pricing spec, the news design, the chart lessons, the open items | Written into the docs below |
 
+**The import tool** (`tools/import`), which fluffyfiesta's and Kenning's cut-overs ran, was deleted on 2026-11-30 (the owner's 36a): improvedbroccoli never runs it (decision 7), and it is in git history.
+
 **Left behind** (the plan's list): KaDesk's Dockview layout, link groups, saved workspaces and panel menu; its retired subaccount
 steps (setup and return); its parked replay of a recorded session (the replay tests on synthetic sequences stay); KVoo's chart
 shell and its TradingView map.

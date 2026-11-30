@@ -38,7 +38,6 @@ apps/desktop/src/main.ts
 apps/desktop/src/main-raw-recorder*
 # Main's log file: its flush is on the quit path and must never hold the kill switch, the hotkey or the exit back
 apps/desktop/src/log-file*
-apps/desktop/src/snapshot-horizons-switch*
 apps/desktop/src/tray*
 apps/desktop/src/hotkey*
 
@@ -53,8 +52,6 @@ packages/core/src/funding/**
 
 # Stores, the recorder and the ledger
 packages/core/src/storage/**
-# The cut-over's one-off data import (Kenning's decisions 8 and 43): it copies the ledger and the recordings
-tools/import/**
 packages/core/src/**/*-store.ts
 # It decides whether the recorder's clean-up may delete recordings.
 packages/core/src/settings-apply.ts
