@@ -1,8 +1,7 @@
 // An event's outcomes together in the tab's Candles section (docs/plan.md, "The chart, read-only, in detail", step 3;
 // packages/ui/src/event-tab/OutcomesChart.tsx), against the fake core: the section's heading offers the selected market's candles or
 // all the outcomes, "All outcomes" draws every market's mid from the fake core's event history at the slots that follow the candle
-// chart's interval (1-minute under an hour, hourly from an hour up), the ladder still has no chart of its own, and a single-market
-// event offers no choice. Synthetic tickers only; no sleeps (waiting assertions and `desk.flush()`). Reads are counted as "at least one":
+// chart's interval (1-minute under an hour, hourly from an hour up), and a single-market event offers no choice. Synthetic tickers only; no sleeps (waiting assertions and `desk.flush()`). Reads are counted as "at least one":
 // the dev page's StrictMode mounts each effect twice, and the first read is cancelled.
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView, historyMarket } from '@improvedbroccoli/fake-core';
@@ -80,9 +79,6 @@ test('the Candles section shows all the outcomes from the event history at the c
   const minuteReads = historyReads(desk);
   expect(minuteReads.length).toBeGreaterThanOrEqual(1);
   for (const m of minuteReads) expect([m.seriesTicker, m.eventTicker, m.periodMinutes]).toEqual([SERIES, EVENT, 1]);
-  // The ladder still has no chart of its own: the Candles section is the chart.
-  await expect(tabPart(page, EVENT, 'outcomes').getByTestId('ladder-chart')).toHaveCount(0);
-  await expect(tabPart(page, EVENT, 'outcomes').getByRole('region', { name: 'Probability chart' })).toHaveCount(0);
 
   // Back to the market, at 1h: then All outcomes reads hourly slots.
   await candles(page).getByTestId('candles-show-market').click();

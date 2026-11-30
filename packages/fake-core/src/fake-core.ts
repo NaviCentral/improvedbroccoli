@@ -120,7 +120,7 @@ export class FakeCore {
   readonly trading: FakeTrading;
   /** The event grid's side: the views a test sets (`events.set`, `events.clear`), the event subscriptions, the value refresh, the owner's probabilities, and the followed series (fake-events.ts). */
   readonly events: FakeEvents;
-  /** The event ladder's side: a series' next events and an event's probability history, set by a test (`ladder.setNextEvents`, `ladder.setHistory`) and answered as the real core answers them (fake-ladder.ts). */
+  /** The event ladder's side: an event's probability history, set by a test (`ladder.setHistory`) and answered as the real core answers it (fake-ladder.ts). */
   readonly ladder: FakeLadder;
   /** The Track record panel's side: what a series' `track-record` request is answered with, set by a test (`trackRecord.set`, `trackRecord.clear`), answered as the real core answers it (fake-track-record.ts). */
   readonly trackRecord: FakeTrackRecord;
@@ -322,7 +322,6 @@ export class FakeCore {
     this.received.push(m);
     switch (m.type) {
       case 'cancel': // everything is answered at once, so nothing is ever in flight
-      case 'status-unsubscribe':
         return;
       case 'live-unsubscribe':
         this.lives.delete(m.id);

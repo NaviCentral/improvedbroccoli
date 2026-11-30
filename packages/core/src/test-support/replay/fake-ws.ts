@@ -7,9 +7,6 @@
  * factory call: use `openSoon()`, or open later.
  */
 import { EventEmitter } from 'node:events';
-import type WebSocket from 'ws';
-import type { WsFactory } from '../../live/ws-factory';
-import type { Stream } from './sequence-format';
 
 export class FakeWs extends EventEmitter {
   static readonly CONNECTING = 0;
@@ -110,16 +107,4 @@ export class FakeWs extends EventEmitter {
     this.readyState = FakeWs.CLOSED;
     this.emit('close', code, Buffer.alloc(0));
   }
-}
-
-/**
- * For both feeds' `socketFactory`: makes a `FakeWs` for each connection the feed starts and tells `onOpen` (the player decides when it
- * opens: it must not emit from inside the call, see the top of this file), with the stream its address belongs to.
- */
-export function fakeWsFactory(onOpen: (ws: FakeWs, stream: Stream) => void, streamOf: (address: string) => Stream): WsFactory {
-  return (address, options) => {
-    const ws = new FakeWs(address, options);
-    onOpen(ws, streamOf(address));
-    return ws as unknown as WebSocket;
-  };
 }

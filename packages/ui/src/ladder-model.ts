@@ -1,20 +1,19 @@
 /**
- * The event ladder's logic: the rows of the event in view with their NO prices and probabilities, the next events as compact columns,
- * what the probability chart is asked for, and the guard that keeps an answer for an event no longer in view from ever showing. No
- * React here, so it is tested in Node; `LadderPanel.tsx` draws it.
+ * The event ladder's logic: the rows of the event in view with their NO prices and probabilities, what the outcomes chart's history
+ * read asks for, and the guard that keeps an answer for an event no longer in view from ever showing. No React here, so it is tested
+ * in Node; `LadderPanel.tsx` draws it.
  *
  * Prices arrive in $0.0001 units, so a dollar is 10000 and a NO price is 10000 minus the YES price it is the other side of.
  */
-import { MAX_EVENT_HISTORY_SLOTS, MAX_NEXT_EVENTS, ladderMid, type EventDistribution, type EventGridMarket, type EventHistoryPeriod, type EventLiveView, type EventProbabilitySource, type FairMethod, type NextEvent } from '@improvedbroccoli/protocol';
+import { MAX_EVENT_HISTORY_SLOTS, ladderMid, type EventDistribution, type EventGridMarket, type EventHistoryPeriod, type EventProbabilitySource, type FairMethod } from '@improvedbroccoli/protocol';
 import { priceText } from './book-format';
 import { METHOD_LABELS, probabilityHeading } from './owner-probabilities-model';
-import { NONE, probabilityCellText, probabilityHeadNote, reasonPhrase, rowCells, type GridRowCells, type GridSource } from './event-grid-model';
-import { zoneOf, type TimeZoneSetting } from './time-format';
+import { probabilityCellText, probabilityHeadNote, reasonPhrase, rowCells, type GridRowCells } from './event-grid-model';
 
 /** A dollar, in the $0.0001 units prices come in. */
 export const DOLLAR = 10_000;
 
-/** How often the next events and the history are read again while the ladder is open. */
+/** How often a polled read (the outcomes chart's history) is made again while it is in view. */
 export const REFRESH_MS = 5 * 60 * 1000;
 
 /** A key that comes back into view re-reads only when its last read (answer or failure) is older than this, so coming back to it must not call Kalshi each time. */
@@ -30,9 +29,6 @@ export const noPrice = (yes: number | null): number | null => (yes === null ? nu
  * the core's history uses too, so the chart's live point agrees with its bars (the owner's rule of 2026-11-22). In $0.0001 units.
  */
 export const midOf = ladderMid;
-
-/** A middle as the percentage text of every price; no middle is the usual dash. */
-export const midText = (bid: number | null, ask: number | null): string => priceText(midOf(bid, ask));
 
 /** One market's live middle for the chart: from 0 to 1, or null when it has no middle (see `midOf`). */
 export interface LiveMid {
@@ -175,88 +171,6 @@ export function probabilitySourceNote(source: EventProbabilitySource, distributi
   return 'No probabilities for this event.';
 }
 
-// ---- The next events ---------------------------------------------------------------------------------------------------------
-
-/**
- * Which next events to show: not the event in view (the core is asked to leave it out, and this keeps it out if it didn't), each
- * event once (the two lists the core reads can overlap), in the core's order (earliest close first), at most `limit`.
- */
-export function nextEventsToShow(events: readonly NextEvent[], eventInView: string | undefined, limit: number = MAX_NEXT_EVENTS): NextEvent[] {
-  const seen = new Set<string>();
-  const out: NextEvent[] = [];
-  for (const e of events) {
-    if (e.eventTicker === eventInView || seen.has(e.eventTicker)) continue;
-    seen.add(e.eventTicker);
-    out.push(e);
-    if (out.length >= limit) break;
-  }
-  return out;
-}
-
-/**
- * A close time short, in the app's time zone setting: "Nov 12, 3:30 PM", and with the year ("Mar 19, 2028, 6:33 PM") when it differs
- * from the current year in that zone. `nowMs` is the current time, a parameter so tests can pin it.
- */
-export function closeText(closeTs: number | null, zone: TimeZoneSetting = 'local', nowMs: number = Date.now()): string {
-  if (closeTs === null) return NONE;
-  const timeZone = zoneOf(zone);
-  const at = new Date(closeTs * 1000);
-  const yearIn = (d: Date): string => d.toLocaleString('en-US', { timeZone, year: 'numeric' });
-  const sameYear = yearIn(at) === yearIn(new Date(nowMs));
-  return at.toLocaleString('en-US', { timeZone, ...(sameYear ? {} : { year: 'numeric' as const }), month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
-export interface NextEventColumn {
-  eventTicker: string;
-  /** The sub-title, else the title, else the ticker. */
-  heading: string;
-  closes: string;
-  /** Listed but not yet open: the column says so. */
-  notYetOpen: boolean;
-  markets: { ticker: string; label: string; mid: string }[];
-  /** How many of the event's markets Kalshi listed that improvedbroccoli couldn't read (a hover note). */
-  skipped: number;
-}
-
-export function nextEventColumn(e: NextEvent, zone: TimeZoneSetting = 'local', nowMs: number = Date.now()): NextEventColumn {
-  return {
-    eventTicker: e.eventTicker,
-    heading: e.subTitle || e.title || e.eventTicker,
-    closes: closeText(e.closeTs, zone, nowMs),
-    notYetOpen: e.listed === 'unopened',
-    // In the strike order of the rows, so a column reads the same way down as the table does.
-    markets: orderMarkets(e.markets).map((m) => ({ ticker: m.ticker, label: m.label || m.ticker, mid: midText(m.yesBid, m.yesAsk) })),
-    skipped: e.skipped,
-  };
-}
-
-/**
- * The market to select when an event is opened from a next-event column: the one with the highest middle (by `midOf`; a tie goes to
- * the first by strike), or the first by strike when none has a middle. Undefined for an event with no markets.
- */
-export function favouriteMarket(markets: readonly NextEvent['markets'][number][]): string | undefined {
-  const ordered = orderMarkets(markets);
-  let best: { ticker: string; mid: number } | undefined;
-  for (const m of ordered) {
-    const mid = midOf(m.yesBid, m.yesAsk);
-    if (mid !== null && (best === undefined || mid > best.mid)) best = { ticker: m.ticker, mid };
-  }
-  return best?.ticker ?? ordered[0]?.ticker;
-}
-
-/**
- * What clicking a next event does: the view's event becomes that event, with its favourite market selected. An event with no markets
- * has none to select, so the selection is cleared.
- */
-export function chooseEvent(next: Pick<NextEvent, 'eventTicker' | 'markets'>): GridSource {
-  return { event: next.eventTicker, selected: favouriteMarket(next.markets) };
-}
-
-/** What the next-events read is asked to come after: the event in view's earliest market close, or null when none has one. */
-export function afterTsOf(markets: readonly Pick<EventGridMarket, 'closeTs'>[]): number | null {
-  return earliest(markets.map((m) => m.closeTs));
-}
-
 // ---- The history request -----------------------------------------------------------------------------------------------------
 
 /** The part of a market the request is planned from. */
@@ -319,20 +233,6 @@ export function historyPeriod(markets: readonly Timed[], nowSec: number): EventH
 
 /** The chart's kind follows the event: stacked areas when its outcomes exclude one another, one line per market otherwise. */
 export const chartKind = (mutuallyExclusive: boolean | null): 'stacked' | 'lines' => (mutuallyExclusive === true ? 'stacked' : 'lines');
-
-/**
- * What the history and next-event reads are keyed by: the event and its series, once the push has said both for this event. Without
- * a key (nothing read yet, the push for another event, an event Kalshi doesn't have) nothing is asked.
- */
-export function readKey(view: Pick<EventLiveView, 'eventTicker' | 'seriesTicker' | 'state'> | undefined, event: string | undefined): string | undefined {
-  if (!view || event === undefined || view.eventTicker !== event || view.state === 'not-found' || !view.seriesTicker) return undefined;
-  return `${event}|${view.seriesTicker}`;
-}
-
-/** What the history read is keyed by: as `readKey`, and nothing for an event with no markets, which has no history to ask for (the next events still use `readKey`). */
-export function historyKey(view: Pick<EventLiveView, 'eventTicker' | 'seriesTicker' | 'state' | 'markets'> | undefined, event: string | undefined): string | undefined {
-  return view && view.markets.length === 0 ? undefined : readKey(view, event);
-}
 
 /** When a read for `key` last ended, as an answer or as a failure (a read cancelled by a key change, an unmount or a reset is neither, and is not recorded). */
 export interface LastRead {

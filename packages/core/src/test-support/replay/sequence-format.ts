@@ -1,20 +1,18 @@
 /**
  * The replay tests' sequence format (test support, not shipped): a JSONL file of lines in the raw recorder's line shape (docs/raw-feed.md)
- * plus test-only kinds (`act`, `expect`, `note`, and `s`, the stream a line belongs to). Synthetic data only. Phase 2 replays real
- * recordings with the same player.
+ * plus test-only kinds (`act`, `expect`, `note`, and `s`, the stream a line belongs to). Synthetic data only.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export type Stream = 'public' | 'private';
 export type Line =
-  | { t: number; k: 'start' | 'stop'; [x: string]: unknown } // ignored
-  | { t: number; k: 'open'; s: Stream; c: number } // the feed's socket opens
-  | { t: number; k: 'close'; s: Stream; c: number; code?: number } // Kalshi closes it
+  | { t: number; k: 'start'; note?: string } // ignored
+  | { t: number; k: 'stop' } // where the run ends
+  | { t: number; k: 'close'; s: Stream; c: number; code?: number } // Kalshi closes the feed's socket
   | { t: number; k: 'ping'; s: Stream; c: number }
   | { t: number; k: 'in'; s: Stream; c: number; m: string } // a frame Kalshi sends (`m` may hold `{{sid:<channel>}}`)
   | { t: number; k: 'out'; s: Stream; c: number; m: string; optional?: boolean } // a command the feed must send next (compared as JSON, `id` ignored)
-  | { t: number; k: 'gap'; [x: string]: unknown } // ignored
   | {
       t: number;
       k: 'rest';
@@ -59,18 +57,10 @@ const T: Field = { type: 'number' };
 const S: Field = { type: STREAMS };
 const C: Field = { type: 'int' };
 
-/**
- * The kinds whose fields are all known: a field not in their spec is an error (a misspelt `optinal` must not pass as nothing). `start`, `stop`,
- * `gap` and `open` are left out: a recording's own lines of those kinds carry extra fields.
- */
-const STRICT = new Set(['act', 'expect', 'rest', 'in', 'out', 'ping', 'close', 'note']);
-
-/** The fields each kind of line has (beyond `k`); for a kind not in STRICT a field not listed is not checked (a recording's extra fields pass). */
+/** The fields each kind of line has (beyond `k`): a field not in its kind's spec is an error (a misspelt `optinal` must not pass as nothing). */
 const SPEC: Record<string, Record<string, Field>> = {
-  start: { t: T },
+  start: { t: T, note: { type: 'string', optional: true } },
   stop: { t: T },
-  gap: { t: T },
-  open: { t: T, s: S, c: C },
   close: { t: T, s: S, c: C, code: { type: 'int', optional: true } },
   ping: { t: T, s: S, c: C },
   in: { t: T, s: S, c: C, m: { type: 'string' } },
@@ -132,7 +122,7 @@ function typeError(value: unknown, type: FieldType): string | undefined {
   return undefined;
 }
 
-/** Parses a JSONL file: blank lines skipped; an unknown `k`, a field of the wrong type or (on the kinds in STRICT) an unknown field throws naming the line number. */
+/** Parses a JSONL file: blank lines skipped; an unknown `k`, a field of the wrong type or an unknown field throws naming the line number. */
 export function loadSequence(file: string): Line[] {
   const name = path.basename(file);
   const out: Line[] = [];
@@ -152,10 +142,8 @@ export function loadSequence(file: string): Line[] {
     if (typeof k !== 'string') throw new Error(`${where}: no kind (k)`);
     const spec = Object.hasOwn(SPEC, k) ? SPEC[k] : undefined;
     if (!spec) throw new Error(`${where}: unknown kind "${k}"`);
-    if (STRICT.has(k)) {
-      for (const field of Object.keys(line)) {
-        if (field !== 'k' && !Object.hasOwn(spec, field)) throw new Error(`${where}: unknown field "${field}" on "${k}" lines`);
-      }
+    for (const field of Object.keys(line)) {
+      if (field !== 'k' && !Object.hasOwn(spec, field)) throw new Error(`${where}: unknown field "${field}" on "${k}" lines`);
     }
     for (const [field, f] of Object.entries(spec)) {
       const v = line[field];

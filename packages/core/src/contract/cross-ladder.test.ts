@@ -1,20 +1,17 @@
-import { FakeCore, historyMarket, nextEvent } from '@improvedbroccoli/fake-core/core';
+import { FakeCore, historyMarket } from '@improvedbroccoli/fake-core/core';
 import { ladderMid, type CoreToUi } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { DataChannel, type DataChannelOptions } from '../data-channel';
 import { dropped, failures, idle, NOW, reply, sent, services, useChannelFixture } from '../data-channel-test-support';
 import { createLadderReads, type LadderCandleBar, type LadderClient } from '../events/ladder-reads';
-import { syntheticEvent, syntheticMarket } from '../kalshi/fixtures';
 import { KalshiHttpError } from '../kalshi/client';
-import { parseEventWithMarkets } from '../kalshi/parse';
-import type { EventWithMarkets } from '../kalshi/types';
 import { shapeDifference } from './shape';
 
-// The cross-check of the event ladder's two reads (KaDesk's decision 62 point 4): `next-events` and `event-history`. The real `DataChannel` with the
-// real `createLadderReads` over a stand-in Kalshi client (what the events list and the event candlesticks return, parsed as the real client
-// parses them), beside the fake core (packages/fake-core, `FakeLadder`) given the same data. Both are sent the same window messages;
-// each pair of replies must have the same shape (shape.ts) and the same values: the events' tickers in order, their fields, the points.
-// Synthetic data only.
+// The cross-check of the event ladder's history read (KaDesk's decision 62 point 4): `event-history`. The real `DataChannel` with the real
+// `createLadderReads` over a stand-in Kalshi client (what the event candlesticks return), beside the fake core (packages/fake-core,
+// `FakeLadder`) given the same data. Both are sent the same window messages; each pair of replies must have the same shape (shape.ts) and
+// the same values: the markets in order, the points. The fake core doesn't answer `next-events`; the real core's refusal of it without a
+// ladder service is still checked here. Synthetic data only.
 
 useChannelFixture();
 
@@ -22,78 +19,22 @@ const SERIES = 'KXSYNLADDER';
 const T0 = 1_800_000_000; // on the hour
 const HOUR = 3600;
 
-const iso = (ts: number): string => new Date(ts * 1000).toISOString().replace('.000Z', 'Z');
-
-interface Spec {
-  /** The event's ticker suffix. */
-  t: string;
-  closeTs: number | null;
-  listed: 'unopened' | 'open';
-  bid?: string;
-  ask?: string;
-}
-
-/** The Kalshi side of one event: two markets, as the events list returns them. */
-function kalshiEvent(s: Spec): EventWithMarkets {
-  const ticker = `${SERIES}-${s.t}`;
-  return parseEventWithMarkets({
-    event: syntheticEvent({ event_ticker: ticker, series_ticker: SERIES, title: `Title of ${ticker}`, sub_title: 'On a day' }),
-    markets: ['A', 'B'].map((k) =>
-      syntheticMarket({
-        ticker: `${ticker}-${k}`,
-        event_ticker: ticker,
-        yes_sub_title: `Outcome ${k}`,
-        status: 'active',
-        yes_bid_dollars: s.bid ?? '0.4000',
-        yes_ask_dollars: s.ask ?? '0.4600',
-        ...(s.closeTs === null ? { close_time: null } : { close_time: iso(s.closeTs) }),
-        strike_type: 'between',
-        floor_strike: k === 'A' ? 10 : 20,
-        cap_strike: k === 'A' ? 20 : 30,
-      }),
-    ),
-  });
-}
-
-/** The same event for the fake core, written out by hand (not read back from the real core's answer). */
-function fakeEvent(s: Spec) {
-  const ticker = `${SERIES}-${s.t}`;
-  // The real core reads Kalshi's empty-side placeholders (a $0 bid, a $1 ask) as empty, so the fake's spec says null for them.
-  const bidRaw = Math.round(Number(s.bid ?? '0.4000') * 10_000);
-  const askRaw = Math.round(Number(s.ask ?? '0.4600') * 10_000);
-  const bid = bidRaw === 0 ? null : bidRaw;
-  const ask = askRaw === 10_000 ? null : askRaw;
-  return nextEvent({
-    eventTicker: ticker,
-    title: `Title of ${ticker}`,
-    subTitle: 'On a day',
-    listed: s.listed,
-    closeTs: s.closeTs,
-    markets: [
-      { ticker: `${ticker}-A`, label: 'Outcome A', status: 'active', yesBid: bid, yesAsk: ask, strikeLo: 10, strikeHi: 20 },
-      { ticker: `${ticker}-B`, label: 'Outcome B', status: 'active', yesBid: bid, yesAsk: ask, strikeLo: 20, strikeHi: 30 },
-    ],
-  });
-}
-
 interface Rig {
   channel: DataChannel;
   fake: { core: FakeCore; out: CoreToUi[] };
-  /** The lists the stand-in Kalshi returns, and what it throws. */
-  kalshi: { events: Spec[]; bars: Record<string, LadderCandleBar[]>; fail: Error | null; calls: Array<{ status: string; minCloseTs?: number }> };
+  /** The bars the stand-in Kalshi returns, and what it throws. */
+  kalshi: { bars: Record<string, LadderCandleBar[]>; fail: Error | null };
   /** The same message to both cores, and the real core's reply and the fake core's. */
   both(message: { id: number } & Record<string, unknown>): Promise<{ real: CoreToUi; fake: CoreToUi }>;
 }
 
 function rig(): Rig {
-  const kalshi: Rig['kalshi'] = { events: [], bars: {}, fail: null, calls: [] };
+  const kalshi: Rig['kalshi'] = { bars: {}, fail: null };
   const client: LadderClient = {
-    eventsWithMarkets: async (q) => {
-      kalshi.calls.push({ status: q.status, ...(q.minCloseTs === undefined ? {} : { minCloseTs: q.minCloseTs }) });
+    // The events list serves only the next events, which the fake core doesn't answer: nothing here asks for them.
+    eventsWithMarkets: async () => {
       if (kalshi.fail) throw kalshi.fail;
-      // Kalshi's filters: the list's status, and (when asked) a market closing after `min_close_ts`.
-      const listed = kalshi.events.filter((s) => s.listed === q.status && (q.minCloseTs === undefined || (s.closeTs !== null && s.closeTs > q.minCloseTs)));
-      return { events: listed.map(kalshiEvent), skipped: 0 };
+      return { events: [], skipped: 0 };
     },
     eventCandles: async (_series, eventTicker) => {
       if (kalshi.fail) throw kalshi.fail;
@@ -133,73 +74,7 @@ function expectSameShape(pair: string, real: unknown, fake: unknown): void {
   expect(shapeDifference(real, fake), `the pair "${pair}": real vs fake`).toBeUndefined();
 }
 
-const EVENTS: Spec[] = [
-  { t: 'LATE', closeTs: T0 + 3 * HOUR, listed: 'unopened' },
-  { t: 'VIEW', closeTs: T0 + HOUR, listed: 'open' },
-  { t: 'NOCLOSE', closeTs: null, listed: 'unopened', bid: '0.0000', ask: '1.0000' },
-  { t: 'SOON', closeTs: T0 + 2 * HOUR, listed: 'open', bid: '0.1000', ask: '0.1200' },
-  { t: 'TIE', closeTs: T0 + 2 * HOUR, listed: 'unopened' },
-];
-
-function setUp(r: Rig): void {
-  r.kalshi.events = EVENTS;
-  r.fake.core.ladder.setNextEvents(SERIES, EVENTS.map(fakeEvent));
-}
-
 const next = (over: Record<string, unknown> = {}) => ({ type: 'next-events', id: 1, seriesTicker: SERIES, excludeEventTicker: null, afterTs: null, limit: 3, ...over });
-
-describe('next-events, real core against the fake core', () => {
-  it('the events, earliest close first with a null close last and ties by ticker: alike in shape and in every value', async () => {
-    const r = rig();
-    setUp(r);
-    const { real, fake } = await r.both(next({ limit: 3 }));
-    expectSameShape('next-events', real, fake);
-    expect(real).toMatchObject({ type: 'next-events-result', id: 1, seriesTicker: SERIES, skipped: 0 });
-    // The order, by the rule: the earliest close, then a tie by ticker, the null close last.
-    expect((real as { events: Array<{ eventTicker: string }> }).events.map((e) => e.eventTicker)).toEqual([`${SERIES}-VIEW`, `${SERIES}-SOON`, `${SERIES}-TIE`]);
-    expect(fake).toEqual(real);
-    await idle(r.channel);
-  });
-
-  it('the limit, the event in view left out, and a null close last, alike', async () => {
-    const r = rig();
-    setUp(r);
-    for (const [id, over] of [
-      [2, { limit: 1 }],
-      [3, { excludeEventTicker: `${SERIES}-VIEW`, limit: 3 }],
-      [4, { limit: 3, excludeEventTicker: `${SERIES}-VIEW`, afterTs: T0 + 2 * HOUR }],
-      [5, { limit: 3, afterTs: 0, excludeEventTicker: `${SERIES}-SOON` }],
-    ] as const) {
-      const { real, fake } = await r.both(next({ id, ...over }));
-      expectSameShape(`next-events ${id}`, real, fake);
-      expect(fake, `next-events ${id}`).toEqual(real);
-    }
-    // With afterTs the stand-in Kalshi drops the event with no close (no market closes after it), as the fake does.
-    const all = await r.both(next({ id: 6, limit: 3, afterTs: 0 }));
-    expect(all.fake).toEqual(all.real);
-    expect((all.real as { events: Array<{ eventTicker: string }> }).events.map((e) => e.eventTicker)).toEqual([`${SERIES}-VIEW`, `${SERIES}-SOON`, `${SERIES}-TIE`]);
-    await idle(r.channel);
-  });
-
-  it('the null close comes last in both', async () => {
-    const r = rig();
-    r.kalshi.events = EVENTS.filter((e) => e.t === 'NOCLOSE' || e.t === 'LATE');
-    r.fake.core.ladder.setNextEvents(SERIES, r.kalshi.events.map(fakeEvent));
-    const { real, fake } = await r.both(next());
-    expect((real as { events: Array<{ eventTicker: string }> }).events.map((e) => e.eventTicker)).toEqual([`${SERIES}-LATE`, `${SERIES}-NOCLOSE`]);
-    expect(fake).toEqual(real);
-    await idle(r.channel);
-  });
-
-  it('a series Kalshi lists nothing for: no events, skipped 0, the same reply', async () => {
-    const r = rig();
-    const { real, fake } = await r.both(next());
-    expectSameShape('next-events (none)', real, fake);
-    expect(real).toEqual({ type: 'next-events-result', id: 1, seriesTicker: SERIES, events: [], skipped: 0 });
-    expect(fake).toEqual(real);
-    await idle(r.channel);
-  });
-});
 
 const hist = (over: Record<string, unknown> = {}) => ({ type: 'event-history', id: 10, seriesTicker: SERIES, eventTicker: `${SERIES}-VIEW`, periodMinutes: 60, fromTs: T0, toTs: T0 + 5 * HOUR, ...over });
 
@@ -282,13 +157,9 @@ describe('event-history, real core against the fake core', () => {
 });
 
 describe('a refusal, real core against the fake core', () => {
-  it('a Kalshi 404 on either read is `Kalshi has no such series or event` with the not-found code: the fake core\'s refusal has the same form', async () => {
+  it('a Kalshi 404 on the history read is `Kalshi has no such series or event` with the not-found code: the fake core\'s refusal has the same form', async () => {
     const r = rig();
     r.kalshi.fail = new KalshiHttpError(404, '/events', 'not found');
-    r.fake.core.ladder.failNext = { message: 'Kalshi has no such series or event', code: 'not-found' };
-    const first = await r.both(next({ id: 20 }));
-    expect(first.real).toEqual({ type: 'error', id: 20, message: 'Kalshi has no such series or event', code: 'not-found' });
-    expect(first.fake).toEqual(first.real);
     r.fake.core.ladder.failNext = { message: 'Kalshi has no such series or event', code: 'not-found' };
     const second = await r.both(hist({ id: 21 }));
     expect(second.real).toEqual({ type: 'error', id: 21, message: 'Kalshi has no such series or event', code: 'not-found' });
@@ -300,7 +171,7 @@ describe('a refusal, real core against the fake core', () => {
     const r = rig();
     r.kalshi.fail = new KalshiHttpError(429, '/events', 'slow down');
     r.fake.core.ladder.failNext = 'Kalshi is rate limiting requests; try again shortly';
-    const { real, fake } = await r.both(next({ id: 22 }));
+    const { real, fake } = await r.both(hist({ id: 22 }));
     expect(real).toEqual({ type: 'error', id: 22, message: 'Kalshi is rate limiting requests; try again shortly' });
     expect(fake).toEqual(real);
     await idle(r.channel);
@@ -311,15 +182,5 @@ describe('a refusal, real core against the fake core', () => {
     c.handle(next({ id: 23 }));
     expect(await reply(23)).toEqual({ type: 'error', id: 23, message: 'live data is not available' });
     await idle(c);
-  });
-
-  it('the fake core records the same request the real one was sent', async () => {
-    const r = rig();
-    setUp(r);
-    const m = next({ id: 30, excludeEventTicker: `${SERIES}-VIEW`, afterTs: T0 });
-    await r.both(m);
-    expect(r.fake.core.received).toEqual([m]);
-    expect(r.kalshi.calls.map((c) => c.minCloseTs)).toEqual([T0, T0]);
-    await idle(r.channel);
   });
 });

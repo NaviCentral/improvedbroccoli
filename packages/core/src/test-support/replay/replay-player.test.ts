@@ -296,12 +296,10 @@ describe('ReplayPlayer: sockets', () => {
     expect(player.failures[0]).toContain('{{sid:ticker}}');
   });
 
-  it('knows the stream at creation when streamOf says, and without autoSubscribe an open line opens the socket at its t', async () => {
+  it('knows the stream at creation when streamOf says, and plays ping, in and close lines on that socket at their t', async () => {
     const player = new ReplayPlayer({
-      autoSubscribe: false,
       streamOf: (address) => (address.includes('/private') ? 'private' : 'public'),
       lines: [
-        { t: T0 + 100, k: 'open', s: 'private', c: 1 },
         { t: T0 + 150, k: 'ping', s: 'private', c: 1 },
         { t: T0 + 160, k: 'in', s: 'private', c: 1, m: 'hello' },
         { t: T0 + 200, k: 'close', s: 'private', c: 1, code: 1001 },
@@ -315,10 +313,8 @@ describe('ReplayPlayer: sockets', () => {
     ws.on('ping', () => events.push(`ping@${Date.now() - T0}`));
     ws.on('message', (d: Buffer) => events.push(`message:${d.toString()}@${Date.now() - T0}`));
     ws.on('close', (code: number) => events.push(`close:${code}@${Date.now() - T0}`));
-    await flush();
-    expect(ws.readyState).toBe(FakeWs.CONNECTING);
     await player.run({ owner: noOwner, inspect: noInspect });
-    expect(events).toEqual(['open@100', 'ping@150', 'message:hello@160', 'close:1001@200']);
+    expect(events).toEqual(['open@0', 'ping@150', 'message:hello@160', 'close:1001@200']);
     expect(player.failures).toHaveLength(2);
     expect(player.failures[0]).toContain('the socket is not open');
     expect(player.failures[1]).toContain('no public socket with connection number 7');
@@ -517,11 +513,10 @@ describe('ReplayPlayer: run', () => {
     expect(player.failures).toEqual([]);
   });
 
-  it('does not play start, gap, note, rest or stop lines (a stop only says where the run ends)', async () => {
+  it('does not play start, note, rest or stop lines (a stop only says where the run ends)', async () => {
     const player = new ReplayPlayer({
       lines: [
-        { t: T0, k: 'start', env: 'production' },
-        { t: T0 + 1, k: 'gap', reason: 'seq' },
+        { t: T0, k: 'start', note: 'synthetic' },
         { k: 'note', text: 'hello' },
         { t: T0 + 2, k: 'note', text: 'hello' },
         rest(3, { optional: true }),

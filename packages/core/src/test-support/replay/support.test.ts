@@ -6,10 +6,10 @@ import type { PrivateFill } from '../../live/private-messages';
 import { useTempDir } from '../temp-dir';
 import { until } from '../wait';
 import { FakeControl, FakePort } from './fake-control';
-import { FakeWs, fakeWsFactory } from './fake-ws';
+import { FakeWs } from './fake-ws';
 import { makeLedgerService } from './ledger-in-thread';
 import { testKeys } from './keys';
-import { loadSequence, type Line, type Stream } from './sequence-format';
+import { loadSequence, type Line } from './sequence-format';
 
 const tmp = useTempDir('improvedbroccoli-replay-support-');
 
@@ -23,13 +23,11 @@ const GOOD = [
   '{"t":0,"k":"start","note":"x"}',
   '{"t":0,"k":"note","text":"a first note"}',
   '',
-  '{"t":1,"k":"open","s":"public","c":1}',
   '{"t":2,"k":"in","s":"public","c":1,"m":"{\\"type\\":\\"subscribed\\",\\"msg\\":{\\"sid\\":{{sid:ticker}}}}"}',
   '{"t":3,"k":"out","s":"private","c":1,"m":"{}","optional":true}',
   '   ',
   '{"t":4,"k":"ping","s":"private","c":1}',
   '{"t":5,"k":"close","s":"public","c":1,"code":1006}',
-  '{"t":6,"k":"gap","sid":1}',
   '{"t":7,"k":"rest","method":"POST","path":"/trade-api/v2/portfolio/orders","req":"{}","status":201,"ms":40,"m":"{}","exact":false,"repeat":true}',
   '{"t":8,"k":"rest","method":"GET","path":"/x","status":0,"ms":0,"err":"network"}',
   '{"t":9,"k":"act","do":"place","as":"a","intent":{"ticker":"KXTEST-26JAN01-A"},"orderKey":"KEY-A"}',
@@ -41,12 +39,12 @@ const GOOD = [
 describe('loadSequence', () => {
   it('reads a good file, skipping blank lines and keeping each line as written', () => {
     const lines = loadSequence(sequence(GOOD));
-    expect(lines).toHaveLength(14);
-    expect(lines.map((l) => l.k)).toEqual(['start', 'note', 'open', 'in', 'out', 'ping', 'close', 'gap', 'rest', 'rest', 'act', 'expect', 'note', 'stop']);
+    expect(lines).toHaveLength(12);
+    expect(lines.map((l) => l.k)).toEqual(['start', 'note', 'in', 'out', 'ping', 'close', 'rest', 'rest', 'act', 'expect', 'note', 'stop']);
     expect(lines[0]).toEqual({ t: 0, k: 'start', note: 'x' });
-    expect(lines[4]).toEqual({ t: 3, k: 'out', s: 'private', c: 1, m: '{}', optional: true });
-    expect(lines[10]).toEqual({ t: 9, k: 'act', do: 'place', as: 'a', intent: { ticker: 'KXTEST-26JAN01-A' }, orderKey: 'KEY-A' });
-    expect(lines[12]).toEqual({ k: 'note', text: 'no time' });
+    expect(lines[3]).toEqual({ t: 3, k: 'out', s: 'private', c: 1, m: '{}', optional: true });
+    expect(lines[8]).toEqual({ t: 9, k: 'act', do: 'place', as: 'a', intent: { ticker: 'KXTEST-26JAN01-A' }, orderKey: 'KEY-A' });
+    expect(lines[10]).toEqual({ k: 'note', text: 'no time' });
   });
 
   it('reads a file with Windows line endings and a missing last newline', () => {
@@ -68,10 +66,10 @@ describe('loadSequence', () => {
     ['a line with no kind', '{"t":1}', /line 3: no kind/],
     ['an unknown kind', '{"t":1,"k":"teleport"}', /line 3: unknown kind "teleport"/],
     ['a kind that names an inherited property', '{"t":1,"k":"constructor"}', /line 3: unknown kind "constructor"/],
-    ['a missing t', '{"k":"open","s":"public","c":1}', /line 3: "t" is missing/],
-    ['a t that is a string', '{"t":"1","k":"open","s":"public","c":1}', /line 3: "t" must be a number/],
-    ['an unknown stream', '{"t":1,"k":"open","s":"both","c":1}', /line 3: "s" must be one of public, private/],
-    ['a connection that is not whole', '{"t":1,"k":"open","s":"public","c":1.5}', /line 3: "c" must be a whole number/],
+    ['a missing t', '{"k":"ping","s":"public","c":1}', /line 3: "t" is missing/],
+    ['a t that is a string', '{"t":"1","k":"ping","s":"public","c":1}', /line 3: "t" must be a number/],
+    ['an unknown stream', '{"t":1,"k":"ping","s":"both","c":1}', /line 3: "s" must be one of public, private/],
+    ['a connection that is not whole', '{"t":1,"k":"ping","s":"public","c":1.5}', /line 3: "c" must be a whole number/],
     ['a missing frame', '{"t":1,"k":"in","s":"public","c":1}', /line 3: "m" is missing/],
     ['an optional flag that is not a boolean', '{"t":1,"k":"out","s":"public","c":1,"m":"{}","optional":"yes"}', /line 3: "optional" must be true or false/],
     ['a close code that is a string', '{"t":1,"k":"close","s":"public","c":1,"code":"1000"}', /line 3: "code" must be a whole number/],
@@ -94,22 +92,15 @@ describe('loadSequence', () => {
     ['a ping with an extra field', '{"t":1,"k":"ping","s":"public","c":1,"id":1}', /line 3: unknown field "id" on "ping" lines/],
     ['a close with an extra field', '{"t":1,"k":"close","s":"public","c":1,"reason":"x"}', /line 3: unknown field "reason" on "close" lines/],
     ['a note with an extra field', '{"t":1,"k":"note","text":"a","by":"me"}', /line 3: unknown field "by" on "note" lines/],
-  ];
+    ['a start with an extra field', '{"t":1,"k":"start","env":"production"}', /line 3: unknown field "env" on "start" lines/],
+    ['a stop with an extra field', '{"t":1,"k":"stop","why":"end"}', /line 3: unknown field "why" on "stop" lines/],  ];
   it.each(bad)('throws naming the line for %s', (_what, row, pattern) => {
     expect(() => loadSequence(sequence(['{"t":0,"k":"start"}', '', row, '{"t":9,"k":"stop"}']))).toThrow(pattern);
   });
 
-  it('still lets start, stop, gap and open lines carry fields of their own (a recording has them), and knows the not-named expectation', () => {
-    const lines = loadSequence(
-      sequence([
-        '{"t":0,"k":"start","env":"production","version":3}',
-        '{"t":1,"k":"gap","sid":1,"from":4,"to":9}',
-        '{"t":2,"k":"open","s":"public","c":1,"url":"x"}',
-        '{"t":3,"k":"expect","what":"not-named","method":"POST","text":"d1d1d1d1"}',
-        '{"t":4,"k":"stop","why":"end"}',
-      ]),
-    );
-    expect(lines.map((l) => l.k)).toEqual(['start', 'gap', 'open', 'expect', 'stop']);
+  it('knows the not-named expectation', () => {
+    const lines = loadSequence(sequence(['{"t":3,"k":"expect","what":"not-named","method":"POST","text":"d1d1d1d1"}']));
+    expect(lines).toEqual([{ t: 3, k: 'expect', what: 'not-named', method: 'POST', text: 'd1d1d1d1' }]);
   });
 
   it('names the file and counts blank lines in the line number', () => {
@@ -249,25 +240,6 @@ describe('FakeWs', () => {
     ws.refuse(401);
     expect(seen).toEqual([401]);
     expect(ws.readyState).toBe(FakeWs.CLOSED);
-  });
-
-  it('the factory makes a socket for each call, with the address and options, and tells onOpen its stream', () => {
-    const made: Array<[FakeWs, Stream]> = [];
-    const factory = fakeWsFactory(
-      (ws, stream) => made.push([ws, stream]),
-      (address) => (address.endsWith('/private') ? 'private' : 'public'),
-    );
-    const options = { headers: { h: 'v' }, handshakeTimeout: 1, perMessageDeflate: false, maxPayload: 2 };
-    const one = factory('wss://example.test/public', options) as unknown as FakeWs;
-    const two = factory('wss://example.test/private', options) as unknown as FakeWs;
-    expect(one).toBeInstanceOf(FakeWs);
-    expect(made.map(([ws, s]) => [ws === one || ws === two, s])).toEqual([
-      [true, 'public'],
-      [true, 'private'],
-    ]);
-    expect(one.address).toBe('wss://example.test/public');
-    expect(one.options).toBe(options);
-    expect(one).not.toBe(two);
   });
 });
 

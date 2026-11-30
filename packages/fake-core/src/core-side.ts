@@ -7,8 +7,8 @@ export { FakeEvents, EVENTS_UNAVAILABLE, MAX_FOLLOWED_SERIES, MAX_LIVE_SUBSCRIPT
 export type { FakeEventsOptions, OwnerFileState } from './fake-events';
 export { FAKE_EVENT_READ_AT, emptyEventView, eventMarket, eventView } from './event-view';
 export type { EventMarketSpec } from './event-view';
-export { FakeLadder, historyMarket, nextEvent, nextEventMarket } from './fake-ladder';
-export type { FakeLadderOptions, HistoryBar, HistoryMarketSpec, LadderFailure, NextEventMarketSpec, NextEventSpec } from './fake-ladder';
+export { FakeLadder, historyMarket } from './fake-ladder';
+export type { FakeLadderOptions, HistoryBar, HistoryMarketSpec, LadderFailure } from './fake-ladder';
 export { FAKE_COIN_PERP, FAKE_FX_PERP, FAKE_SHARE_PERP, FakePerps, NO_SUCH_PERP, PERP_READ_FAILED, PERP_READ_REFUSED } from './fake-perps';
 export type { FakePerpsOptions, PerpRead, PerpReadKind } from './fake-perps';
 export { FakeTrackRecord, TRACK_RECORD_UNAVAILABLE, TRACK_SETTLE_MARGIN_SEC, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot, trackSnapshotMarket } from './fake-track-record';

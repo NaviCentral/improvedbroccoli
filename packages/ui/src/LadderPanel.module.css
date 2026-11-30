@@ -1,11 +1,10 @@
 /*
- * The event ladder (LadderPanel.tsx): the search box in the toolbar; then, in one scrolling area, the event's rows on the
- * left with the next events as compact columns on the right, and below them the probability chart and the distribution. The shared
- * styles (controls/) give the toolbar, the rows, the cells and the text roles; this file gives the panel's frame and its grids.
+ * The event ladder (LadderPanel.tsx), an event tab's Outcomes section: in one scrolling area, the event's rows, and below them the
+ * distribution. The shared styles (controls/) give the rows, the cells and the text roles; this file gives the panel's frame and its grids.
  */
 .panel {
-  /* The least width the table needs: the columns' own minimums added up (see .columns). Below it the table scrolls; the next events never take its room. */
-  --ladder-table-min: 588px;
+  /* The least width the table needs: the columns' own minimums added up (see .columns). Below it the table scrolls. */
+  --ladder-table-min: 732px;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -23,7 +22,7 @@
   overflow: auto;
 }
 
-/* The event on the left; the next events on the right, or under it when the table and the columns don't fit side by side. */
+/* The event in view. */
 .top {
   display: flex;
   flex-wrap: wrap;
@@ -31,8 +30,8 @@
   align-items: flex-start;
 }
 
-/* It never shrinks below the table's width, so that when there is no room beside it the next events wrap below instead of squeezing it
-   (which cut off the last columns). Only a panel narrower than the table itself scrolls it sideways. */
+/* It never shrinks below the table's width, so the last columns are never cut off. Only a panel narrower than the table itself scrolls
+   it sideways. */
 .event {
   flex: 1 0 var(--ladder-table-min);
   min-width: 0;
@@ -57,12 +56,6 @@
   white-space: nowrap;
 }
 
-.title {
-  overflow: hidden;
-  font-size: var(--improvedbroccoli-text-size);
-  text-overflow: ellipsis;
-}
-
 .sums {
   display: inline-flex;
   align-items: baseline;
@@ -81,12 +74,14 @@
   min-width: var(--ladder-table-min);
 }
 
-/* The columns: the outcome; the YES bid, its size, the YES ask and its size; the NO bid and ask; last; volume; open interest; and
-   the probability. The outcome gives way (it cuts its text short with an ellipsis); the rest are fixed. The size columns hold
-   "14,117" (Kenning's decision 53, item 7), and nothing else is cut short: the cells' side padding is 4px here, and the headings are 10px. */
+/* The columns: the outcome; the YES bid, its size, the YES ask and its size; the NO bid and ask; last; volume; open interest; the
+   probability; then the owner's position, and "P&L if it wins". The outcome gives way (it cuts its text short with an ellipsis); the
+   rest are fixed. The size columns hold "14,117" (Kenning's decision 53, item 7), and nothing else is cut short: the cells' side
+   padding is 4px here, and the headings are 10px. The 13 columns add up to 732px, which fits the Outcomes section (1.3fr of 1920px,
+   about 750px). */
 .columns {
   display: grid;
-  grid-template-columns: minmax(72px, 1fr) 52px 50px 52px 50px 52px 52px 48px 56px 60px 44px;
+  grid-template-columns: minmax(72px, 1fr) 52px 50px 52px 50px 52px 52px 48px 56px 60px 44px 68px 76px;
   align-items: center;
 }
 
@@ -98,16 +93,6 @@
 .headRow > span {
   font-size: 10px;
   letter-spacing: 0.02em;
-}
-
-/* In a tab, two more columns after the probability: the owner's position, and "P&L if it wins". The 13 columns add up to 732px,
-   which fits the Outcomes section (1.3fr of 1920px, about 750px). */
-.withOwner {
-  grid-template-columns: minmax(72px, 1fr) 52px 50px 52px 50px 52px 52px 48px 56px 60px 44px 68px 76px;
-}
-
-.tabPanel {
-  --ladder-table-min: 732px;
 }
 
 .headRow {
@@ -143,117 +128,20 @@
   padding: 12px 8px;
 }
 
-/* The next events: a heading, then up to three columns side by side. */
-.next {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.nextHeading {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--improvedbroccoli-border);
-}
-
-.nextColumns {
-  display: flex;
-  gap: 8px;
-  padding: 8px;
-  overflow-x: auto;
-}
-
-/* A column is one button: it moves the ladder to its event. */
-.nextColumn {
-  display: flex;
-  flex: 0 0 144px;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px;
-  border: 1px solid var(--improvedbroccoli-border);
-  border-radius: var(--improvedbroccoli-radius);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.nextColumn:hover {
-  background: var(--improvedbroccoli-bg-hover);
-}
-
-.nextColumn:focus-visible {
-  outline: 2px solid var(--improvedbroccoli-focus-ring);
-  outline-offset: 1px;
-}
-
-.nextTitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nextMarket {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.nextLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The chart and the distribution, side by side, or one above the other when the panel is narrow. */
+/* The distribution, under the table: it has the rest of the section's height (the chart in it fills it), and never less than a strip
+   that can be read; a taller table scrolls the section instead. */
 .lower {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 0 8px 12px;
-}
-
-/* In a tab the distribution has the rest of the section's height under the table (the chart in it fills it), and never less than a
-   strip that can be read; a taller table scrolls the section instead. */
-.tabPanel .lower {
   flex: 1 1 0;
   flex-wrap: nowrap;
+  gap: 12px;
   min-height: 120px;
-  padding-bottom: 8px;
+  padding: 0 8px 8px;
 }
 
-.tabPanel .distribution {
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-.chart,
 .distribution {
   position: relative;
+  flex: 1 1 0;
   min-width: 0;
-}
-
-.chart {
-  display: flex;
-  flex-direction: column;
-  flex: 2 1 420px;
-  height: 260px;
-}
-
-/* The chart takes what the note below it leaves, so the note never sits over the time axis. */
-.chartBody {
-  position: relative;
-  flex: 1 1 0;
   min-height: 0;
-}
-
-.distribution {
-  flex: 1 1 280px;
-  min-height: 260px;
-}
-
-.chartNote {
-  flex: none;
-  padding: 2px 10px 0;
 }

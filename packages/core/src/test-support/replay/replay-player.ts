@@ -13,12 +13,12 @@
  *    failure and a rejection, and the line stays unconsumed. A `repeat` line is consumed by its first request and then answers every
  *    further matching request too (a line after it for the same method and path is never reached). A request is aborted by its
  *    `signal` as a real one would be.
- *  - Sockets: `socketFactory` (for both feeds' `socketFactory`) makes a `FakeWs` per connection. With `autoSubscribe` (the default) the
- *    socket opens at once (a microtask later) and the player answers what the feed sends as Kalshi does: `subscribe` with
+ *  - Sockets: `socketFactory` (for both feeds' `socketFactory`) makes a `FakeWs` per connection. It
+ *    opens at once (a microtask later) and the player answers what the feed sends as Kalshi does: `subscribe` with
  *    `{"id":N,"type":"subscribed","msg":{"channel":C,"sid":S}}` (a sid per channel, assigned from 1 in the order of first use on that
  *    connection, as Kalshi assigns them per connection, and kept for its life), `update_subscription` with an `ok` (nothing for
  *    `get_snapshot`, which Kalshi answers with the book's snapshot: the sequence says so) and `unsubscribe` with `unsubscribed`; in `in`
- *    lines (and `out` lines) `{{sid:<channel>}}` becomes that channel's sid on the line's own connection. Without it, an `open` line opens the oldest socket not yet opened.
+ *    lines (and `out` lines) `{{sid:<channel>}}` becomes that channel's sid on the line's own connection.
  *  - Which stream a socket is: with `streamOf` (address to stream) at its creation; without it, from the first command it sends (a
  *    `subscribe` of `fill`, `user_orders` or `order_group_updates` is the private stream, anything else the public one), because both
  *    feeds are given the same address. Connection numbers `c` count from 1 per stream in the order the streams were told. A line
@@ -27,10 +27,10 @@
  *    ignored): a command that is not the next one is a failure (an `optional` line may be skipped). Once a socket has no `out` line left,
  *    its further commands are not checked.
  *
- * `run` plays the lines in `t` order (ties in file order): `open`, `close`, `ping` and `in` act on the sockets; `act` hands the line to
+ * `run` plays the lines in `t` order (ties in file order): `close`, `ping` and `in` act on the sockets; `act` hands the line to
  * `owner` WITHOUT waiting for it (an act's answer may need the clock to move on: it is stored under its `as` when it ends; one that is
  * still not done 10 s of fake clock after the last line is a failure; a throw is a failure); `expect` is handed to `inspect` (a returned text is a failure). `start`,
- * `gap`, `note` and the `rest` lines are not played (a `rest` line is answered when its request comes). The last `stop` line is not played
+ * `note` and the `rest` lines are not played (a `rest` line is answered when its request comes). The last `stop` line is not played
  * either, but its `t` is where the run ends: the clock runs on to it and settles (the real side quiet) before `run` returns, so what the core
  * does until then is part of the sequence. A `stop` earlier than the last line's t changes nothing.
  *
@@ -53,8 +53,6 @@ type OutLine = Extract<Line, { k: 'out' }>;
 
 export interface PlayerOptions {
   lines: Line[];
-  /** Default true (synthetic sequences): sockets open at once and the feed's commands are answered. */
-  autoSubscribe?: boolean;
   /** Which stream an address is; without it a socket's stream is read from its first command. */
   streamOf?: (address: string) => Stream | undefined;
   /**
@@ -79,7 +77,6 @@ interface Sock {
   ws: FakeWs;
   stream: Stream | undefined;
   c: number | undefined;
-  opened: boolean;
   /** The sid of each channel this connection subscribed to (Kalshi assigns sids per connection, from 1, in the order of first use). */
   sids: Map<string, number>;
 }
@@ -183,7 +180,6 @@ export class ReplayPlayer {
   readonly results = new Map<string, unknown>();
 
   private readonly lines: Line[];
-  private readonly autoSubscribe: boolean;
   private readonly streamOf: ((address: string) => Stream | undefined) | undefined;
   private readonly quiesce: (() => Promise<void>) | undefined;
   private readonly restLines: RestLine[];
@@ -195,7 +191,6 @@ export class ReplayPlayer {
 
   constructor(o: PlayerOptions) {
     this.lines = [...o.lines];
-    this.autoSubscribe = o.autoSubscribe ?? true;
     this.streamOf = o.streamOf;
     this.quiesce = o.quiesce;
     this.restLines = this.lines.filter((l): l is RestLine => l.k === 'rest');
@@ -271,27 +266,19 @@ export class ReplayPlayer {
   /** See the top of this file. */
   readonly socketFactory: WsFactory = (address, options) => {
     const ws = new FakeWs(address, options);
-    const sock: Sock = { ws, stream: undefined, c: undefined, opened: false, sids: new Map() };
+    const sock: Sock = { ws, stream: undefined, c: undefined, sids: new Map() };
     const stream = this.streamOf?.(address);
     if (stream !== undefined) this.classify(sock, stream);
     this.sockets.push(sock);
     ws.onSend = (text) => this.onSend(sock, text);
-    if (this.autoSubscribe) {
-      sock.opened = true;
-      ws.openSoon();
-    }
+    ws.openSoon();
     return ws as unknown as WebSocket;
   };
 
-  private classify(sock: Sock, stream: Stream, c?: number): void {
+  private classify(sock: Sock, stream: Stream): void {
     sock.stream = stream;
-    if (c !== undefined) {
-      sock.c = c;
-      this.counts[stream] = Math.max(this.counts[stream], c);
-    } else {
-      this.counts[stream] += 1;
-      sock.c = this.counts[stream];
-    }
+    this.counts[stream] += 1;
+    sock.c = this.counts[stream];
   }
 
   private socketFor(stream: Stream, c: number): Sock | undefined {
@@ -313,7 +300,7 @@ export class ReplayPlayer {
       this.classify(sock, channels.some((c) => typeof c === 'string' && PRIVATE_CHANNELS.has(c)) ? 'private' : 'public');
     }
     this.checkOut(sock, text);
-    if (this.autoSubscribe && cmd) this.autoAnswer(sock, cmd);
+    if (cmd) this.autoAnswer(sock, cmd);
   }
 
   private checkOut(sock: Sock, text: string): void {
@@ -444,11 +431,7 @@ export class ReplayPlayer {
   }): Promise<void> {
     const order = this.lines
       .map((line, i) => ({ line, i }))
-      .filter(({ line }) => {
-        if (typeof line.t !== 'number') return false;
-        if (line.k === 'open') return !this.autoSubscribe;
-        return line.k === 'close' || line.k === 'ping' || line.k === 'in' || line.k === 'act' || line.k === 'expect';
-      })
+      .filter(({ line }) => typeof line.t === 'number' && (line.k === 'close' || line.k === 'ping' || line.k === 'in' || line.k === 'act' || line.k === 'expect'))
       .sort((a, b) => (a.line.t ?? 0) - (b.line.t ?? 0) || a.i - b.i)
       .map(({ line }) => line);
     const inflight: { line: ActLine; done: boolean }[] = [];
@@ -456,17 +439,6 @@ export class ReplayPlayer {
     for (const line of order) {
       await this.advanceTo(line.t ?? 0);
       switch (line.k) {
-        case 'open': {
-          const sock = this.sockets.find((s) => !s.opened && (s.stream === undefined || s.stream === line.s));
-          if (!sock) {
-            this.failures.push(`${describeLine(line)}: the feed has no socket waiting to open`);
-            break;
-          }
-          if (sock.stream === undefined) this.classify(sock, line.s, line.c);
-          sock.opened = true;
-          sock.ws.open();
-          break;
-        }
         case 'close':
         case 'ping':
         case 'in': {

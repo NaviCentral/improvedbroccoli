@@ -554,8 +554,7 @@ messages as the real one. The names below are improvedbroccoli's.*
   - a silent core, a new port (the core restarted), and the core's state;
   - an event's view (`core.events.set` and `clear`, with `eventView`, `emptyEventView` and `eventMarket` to build one), a refused event
     subscription (`refuseEvents`), the value refresh's answer and the owner's file's state;
-  - the ladder's answers (`core.ladder.setNextEvents` and `setHistory`, with `failNext` for a refusal, of either read or only of the
-    `kind` named);
+  - the ladder's answers (`core.ladder.setHistory`, with `failNext` for a refusal);
   - the track record's answers (`core.trackRecord.set` and `clear`, with `failNext` for a refusal, using `TRACK_RECORD_UNAVAILABLE`
     and `TRACK_STORAGE_DOWN` as the real words).
   - Its `received` list shows what the page sent. `desk.flush()` waits until everything the fake core sent has reached the page and

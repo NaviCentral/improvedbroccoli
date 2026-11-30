@@ -1,8 +1,7 @@
-// The Outcomes section of an event tab when the event is a bracket or a threshold (packages/ui/src/LadderPanel.tsx in tab mode,
-// docs/pricing.md and docs/screen.md, "Event types"), against the fake core (KaDesk's decision 62): the rows in strike order with the NO
-// side, the market opened selected and a click moving the selection, the owner's position and "P&L if it wins", and what the tab leaves
-// out of the ladder (its probability-history chart, which the candle chart replaces, and its next events). Synthetic tickers only; no
-// sleeps (waiting assertions and `desk.flush()`).
+// The Outcomes section of an event tab when the event is a bracket or a threshold (packages/ui/src/LadderPanel.tsx, docs/pricing.md and
+// docs/screen.md, "Event types"), against the fake core (KaDesk's decision 62): the rows in strike order with the NO side, the market
+// opened selected and a click moving the selection, and the owner's position and "P&L if it wins". Synthetic tickers only; no sleeps
+// (waiting assertions and `desk.flush()`).
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
@@ -75,7 +74,6 @@ test('opening a market of the event gives it a tab: a row per market in strike o
   await expect(cell(page, M_HIGH, 'noBid')).toHaveText('81%');
   await expect(cell(page, M_HIGH, 'noAsk')).toHaveText('85%');
 
-  await expect(outcomes(page).getByTestId('ladder-title')).toHaveCount(0); // the tab's header gives the title once
   await expect(tabPart(page, EVENT, 'header')).toContainText(`Fake event ${EVENT}`);
   await desk.flush();
   expect(eventSubscribes(desk)).toHaveLength(1);
@@ -110,18 +108,4 @@ test('the ladder\'s two owner columns show what is held in each market and what 
   // Nothing held in Mid: the dash in both.
   await expect(cell(page, M_MID, 'ownerPosition')).toHaveText('–');
   await expect(cell(page, M_MID, 'ownerIfWins')).toHaveText('–');
-});
-
-test('the tab\'s ladder has no probability chart and no next events, and reads no history: the candle chart is the chart', async ({ page, desk }) => {
-  setUpEvent(desk);
-  await open(page, desk);
-  await expect(rows(page)).toHaveCount(3);
-
-  await expect(outcomes(page).getByRole('region', { name: 'Probability chart' })).toHaveCount(0);
-  await expect(outcomes(page).getByTestId('ladder-next')).toHaveCount(0);
-  await expect(outcomes(page).getByTestId('ladder-next-note')).toHaveCount(0);
-  await desk.flush();
-  expect(desk.core.received.filter((m) => m.type === 'event-history' || m.type === 'next-events')).toHaveLength(0);
-  // The Candles section is there, with the market opened.
-  await expect(tabPart(page, EVENT, 'candles').getByTestId('candle-chart')).toBeVisible();
 });

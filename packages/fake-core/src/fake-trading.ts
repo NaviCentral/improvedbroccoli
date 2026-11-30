@@ -161,8 +161,6 @@ export class FakeTrading {
   nextTake: TicketTakeResult | null = null;
   /** Likewise for the next ticket-cancel (the order stays unless it is 'canceled'). */
   nextCancel: TicketCancelResult | null = null;
-  /** Likewise for the next ticket-amend (the order moves only if it is 'amended'). */
-  nextAmend: TicketAmendResult | null = null;
   /** When set, every preview answers it. */
   previewOverride: TicketPreview | null = null;
   /** Those lists are null in the account view (and the ticket state's position is null when `positions` is set). */
@@ -593,10 +591,8 @@ export class FakeTrading {
    * judge its new cost. A moved order keeps its key and counts at its largest cost, as the ledger counts an amended order.
    */
   private amend(id: number, orderKey: string, yesPrice: number, count: number): void {
-    const scripted = this.nextAmend;
-    this.nextAmend = null;
     const c = this.open.find((x) => x.orderKey === orderKey);
-    const result: TicketAmendResult = scripted ?? this.amendAnswer(c, yesPrice, count);
+    const result: TicketAmendResult = this.amendAnswer(c, yesPrice, count);
     this.o.push({ type: 'ticket-amend-result', id, result });
     if (result.kind !== 'amended' || c === undefined) return;
     c.cost = Math.max(c.cost, costOf(yesIntent(c, yesPrice, count)));

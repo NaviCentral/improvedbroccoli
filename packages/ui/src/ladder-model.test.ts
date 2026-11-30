@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_EVENT_HISTORY_SLOTS, MAX_NEXT_EVENTS, type EventDistribution, type EventGridMarket, type NextEvent, type NextEventMarket, type SideValues } from '@improvedbroccoli/protocol';
+import { MAX_EVENT_HISTORY_SLOTS, type EventDistribution, type EventGridMarket, type SideValues } from '@improvedbroccoli/protocol';
 import { reasonPhrase } from './event-grid-model';
 import {
-  afterTsOf,
   chartKind,
-  chooseEvent,
-  closeText,
   emptyHeld,
-  favouriteMarket,
   heldFor,
-  historyKey,
   historyPeriod,
   historyRange,
   ladderCellsKey,
@@ -20,15 +15,11 @@ import {
   landed,
   liveMids,
   midOf,
-  midText,
-  nextEventColumn,
-  nextEventsToShow,
   noPrice,
   orderMarkets,
   probabilityNote,
   probabilitySourceNote,
   readDue,
-  readKey,
   SHOW_REREAD_MS,
 } from './ladder-model';
 import { marketOf } from './test-support/model-fixtures';
@@ -39,15 +30,6 @@ const NO_VALUE: EventGridMarket['value'] = { fair: { yes: NO_SIDE, no: NO_SIDE }
 
 /** A market with every number present; tests null the ones they need. */
 const market = (ticker: string, over: Partial<EventGridMarket> = {}): EventGridMarket => marketOf(ticker, { probability: 0.42, value: NO_VALUE }, over);
-
-/** A market of a next event, from its list read. */
-function nm(ticker: string, over: Partial<NextEventMarket> = {}): NextEventMarket {
-  return { ticker, label: `Outcome ${ticker}`, status: 'active', yesBid: 4100, yesAsk: 4300, strikeLo: null, strikeHi: null, ...over };
-}
-
-function next(ticker: string, over: Partial<NextEvent> = {}): NextEvent {
-  return { eventTicker: ticker, title: `Title ${ticker}`, subTitle: null, listed: 'open', closeTs: 1_800_000_000, markets: [], skipped: 0, ...over };
-}
 
 describe('the NO prices', () => {
   it.each([
@@ -92,14 +74,6 @@ describe('the middles', () => {
     [4500, 4300, null],
   ])('of %s and %s is %s', (bid, ask, mid) => {
     expect(midOf(bid, ask)).toBe(mid);
-  });
-
-  it('are shown as the usual percentages, and a dash without one', () => {
-    expect(midText(4100, 4300)).toBe('42%');
-    expect(midText(4100, 4200)).toBe('41.5%');
-    expect(midText(null, 4200)).toBe('–');
-    expect(midText(null, null)).toBe('–');
-    expect(midText(4500, 4300)).toBe('–');
   });
 
   it("go to the chart from 0 to 1 by the same rule, under the market's label (its ticker without one)", () => {
@@ -234,154 +208,6 @@ describe('the order of the rows', () => {
   });
 });
 
-describe('which next events show', () => {
-  const ids = (es: NextEvent[]) => es.map((e) => e.eventTicker);
-
-  it('are at most three, in the core order', () => {
-    expect(ids(nextEventsToShow([next('A'), next('B'), next('C'), next('D'), next('E')], 'X'))).toEqual(['A', 'B', 'C']);
-    expect(ids(nextEventsToShow([next('A')], 'X'))).toEqual(['A']);
-    expect(nextEventsToShow([], 'X')).toEqual([]);
-  });
-
-  it('leave out the event in view, which then lets a fourth in', () => {
-    expect(ids(nextEventsToShow([next('A'), next('X'), next('B'), next('C'), next('D')], 'X'))).toEqual(['A', 'B', 'C']);
-  });
-
-  it('show an event once, though the two lists it came from both gave it', () => {
-    expect(ids(nextEventsToShow([next('A', { listed: 'open' }), next('A', { listed: 'unopened' }), next('B')], undefined))).toEqual(['A', 'B']);
-  });
-
-  it('honours a smaller limit', () => {
-    expect(ids(nextEventsToShow([next('A'), next('B')], undefined, 1))).toEqual(['A']);
-  });
-});
-
-describe('a next event as a column', () => {
-  it('is headed by its sub-title, else its title, else its ticker', () => {
-    expect(nextEventColumn(next('A', { subTitle: 'Nov 13', title: 'High' })).heading).toBe('Nov 13');
-    expect(nextEventColumn(next('A', { subTitle: '', title: 'High' })).heading).toBe('High');
-    expect(nextEventColumn(next('A', { subTitle: null, title: null })).heading).toBe('A');
-  });
-
-  it('says "not yet open" only for an event listed as unopened', () => {
-    expect(nextEventColumn(next('A', { listed: 'unopened' })).notYetOpen).toBe(true);
-    expect(nextEventColumn(next('A', { listed: 'open' })).notYetOpen).toBe(false);
-  });
-
-  it("shows each market's label with its middle by the one rule, and a dash (not 0%) for a market with no middle", () => {
-    const col = nextEventColumn(
-      next('A', {
-        markets: [
-          nm('A-1', { label: 'Above 70', strikeLo: 70 }),
-          nm('A-2', { label: 'Above 80', status: 'initialized', yesBid: null, yesAsk: 900, strikeLo: 80 }),
-          nm('A-3', { label: '', status: 'initialized', yesBid: null, yesAsk: null, strikeLo: 90 }),
-        ],
-      }),
-    );
-    expect(col.markets).toEqual([
-      { ticker: 'A-1', label: 'Above 70', mid: '42%' },
-      { ticker: 'A-2', label: 'Above 80', mid: '4.5%' },
-      { ticker: 'A-3', label: 'A-3', mid: '–' },
-    ]);
-  });
-
-  it('shows a not-yet-open event whose markets have no price as dashes', () => {
-    const col = nextEventColumn(next('A', { listed: 'unopened', markets: [nm('A-1', { yesBid: null, yesAsk: null, status: 'initialized' })] }));
-    expect(col.notYetOpen).toBe(true);
-    expect(col.markets.map((m) => m.mid)).toEqual(['–']);
-  });
-
-  it("lists the markets in the ladder's strike order, not the read's", () => {
-    const col = nextEventColumn(next('A', { markets: [nm('HI', { strikeLo: 90 }), nm('TAIL', { strikeLo: 100, strikeHi: null }), nm('LOW', { strikeLo: null, strikeHi: 70 }), nm('MID', { strikeLo: 80 })] }));
-    expect(col.markets.map((m) => m.ticker)).toEqual(['LOW', 'MID', 'HI', 'TAIL']);
-  });
-
-  // A fixed "now": 2027-06-01 12:00 UTC.
-  const NOW = Date.UTC(2027, 5, 1, 12, 0);
-
-  it('shows a close time, or a dash for none', () => {
-    expect(closeText(null, 'local', NOW)).toBe('–');
-    const shown = closeText(1_800_000_000, 'local', NOW);
-    expect(shown).toMatch(/\d/);
-    expect(shown).not.toBe('–');
-    expect(nextEventColumn(next('A', { closeTs: null }), 'local', NOW).closes).toBe('–');
-  });
-
-  it("shows a close time in the app's time zone setting, not the machine's", () => {
-    // 2027-01-15 17:30 UTC: 12:30 PM in New York (EST), whatever zone the machine is in. The same year as now, so no year.
-    const ts = Date.UTC(2027, 0, 15, 17, 30) / 1000;
-    expect(closeText(ts, 'utc', NOW)).toBe('Jan 15, 5:30 PM');
-    expect(closeText(ts, 'eastern', NOW)).toBe('Jan 15, 12:30 PM');
-    expect(nextEventColumn(next('A', { closeTs: ts }), 'eastern', NOW).closes).toBe('Jan 15, 12:30 PM');
-  });
-
-  it('shows the year when the close is in another year than now, in the chosen zone', () => {
-    const ts = Date.UTC(2028, 2, 19, 22, 33) / 1000;
-    expect(closeText(ts, 'utc', NOW)).toBe('Mar 19, 2028, 10:33 PM');
-    expect(nextEventColumn(next('A', { closeTs: ts }), 'utc', NOW).closes).toBe('Mar 19, 2028, 10:33 PM');
-    // An earlier year too.
-    expect(closeText(Date.UTC(2026, 11, 31, 20, 0) / 1000, 'utc', NOW)).toBe('Dec 31, 2026, 8:00 PM');
-  });
-
-  it("compares the years in the chosen zone: New Year's Eve in New York is already next year in UTC", () => {
-    const ts = Date.UTC(2028, 0, 1, 3, 0) / 1000; // Dec 31, 2027 10:00 PM in New York
-    const now = Date.UTC(2027, 5, 1, 12, 0);
-    expect(closeText(ts, 'eastern', now)).toBe('Dec 31, 10:00 PM');
-    expect(closeText(ts, 'utc', now)).toBe('Jan 1, 2028, 3:00 AM');
-  });
-});
-
-describe('opening a next event', () => {
-  const event = (markets: NextEventMarket[]) => next('KXNEXT-1', { markets });
-
-  describe('picks its favourite market', () => {
-    it('as the one with the highest middle', () => {
-      expect(favouriteMarket([nm('A', { yesBid: 1000, yesAsk: 1200 }), nm('B', { yesBid: 6000, yesAsk: 6200 }), nm('C', { yesBid: 3000, yesAsk: 3200 })])).toBe('B');
-    });
-
-    it('using the one middle rule: a book with an empty side, both empty, or crossed has no middle and never wins', () => {
-      // B's 70% bid alone has no middle; A's two sides give 55%. A lone 98% bid pins the price at 99%, and wins.
-      expect(favouriteMarket([nm('A', { yesBid: 5400, yesAsk: 5600 }), nm('B', { yesBid: 9800, yesAsk: null })])).toBe('B');
-      expect(favouriteMarket([nm('A', { yesBid: 5400, yesAsk: 5600 }), nm('B', { yesBid: 7000, yesAsk: null })])).toBe('A');
-      expect(favouriteMarket([nm('A', { yesBid: 100, yesAsk: 300 }), nm('B', { yesBid: null, yesAsk: 9900 })])).toBe('A');
-      expect(favouriteMarket([nm('A', { yesBid: null, yesAsk: null }), nm('B', { yesBid: 100, yesAsk: 300 })])).toBe('B');
-      expect(favouriteMarket([nm('A', { yesBid: 6000, yesAsk: 5000 }), nm('B', { yesBid: 100, yesAsk: 300 })])).toBe('B'); // a crossed book has no middle
-    });
-
-    it('with a tie going to the first by strike, whatever the order of the read', () => {
-      const tied = [nm('HI', { strikeLo: 90 }), nm('LO', { strikeLo: 70 }), nm('MID', { strikeLo: 80 })];
-      expect(favouriteMarket(tied)).toBe('LO');
-    });
-
-    it('else the first by strike when none has a middle', () => {
-      expect(favouriteMarket([nm('HI', { strikeLo: 90, yesBid: null, yesAsk: null }), nm('LO', { strikeLo: 70, yesBid: null, yesAsk: null })])).toBe('LO');
-    });
-
-    it('and none for an event without markets', () => {
-      expect(favouriteMarket([])).toBeUndefined();
-    });
-  });
-
-  it("sets the view's own event and favourite market", () => {
-    expect(chooseEvent(event([nm('KXNEXT-1-A', { yesBid: 1000, yesAsk: 1200 }), nm('KXNEXT-1-B', { yesBid: 6000, yesAsk: 6200 })]))).toEqual({
-      event: 'KXNEXT-1',
-      selected: 'KXNEXT-1-B',
-    });
-  });
-
-  it('leaves no market to select in an event that has none', () => {
-    expect(chooseEvent(event([]))).toEqual({ event: 'KXNEXT-1', selected: undefined });
-  });
-});
-
-describe('what the next events come after', () => {
-  it("is the event in view's earliest market close, or none when no market has one", () => {
-    expect(afterTsOf([{ closeTs: 300 }, { closeTs: 100 }, { closeTs: null }])).toBe(100);
-    expect(afterTsOf([{ closeTs: null }])).toBeNull();
-    expect(afterTsOf([])).toBeNull();
-  });
-});
-
 describe('the chart kind', () => {
   it('is stacked areas when the event is mutually exclusive, and lines otherwise, whatever the probability source', () => {
     expect(chartKind(true)).toBe('stacked');
@@ -503,33 +329,6 @@ describe('the history request', () => {
   });
 });
 
-describe('when the reads are made', () => {
-  const view = (over: Partial<{ eventTicker: string; seriesTicker: string | null; state: 'reading' | 'ready' | 'failed' | 'not-found' }> = {}) => ({ eventTicker: 'KXA-1', seriesTicker: 'KXA', state: 'ready' as const, ...over });
-
-  it('are keyed by the event and its series once the push for this event has said both', () => {
-    expect(readKey(view(), 'KXA-1')).toBe('KXA-1|KXA');
-    expect(readKey(view({ state: 'failed' }), 'KXA-1')).toBe('KXA-1|KXA'); // it knows its series, and the core is trying again
-  });
-
-  it('asks for no history of an event with no markets, though it still reads its next events', () => {
-    const empty = { ...view(), markets: [] };
-    expect(historyKey({ ...empty }, 'KXA-1')).toBeUndefined();
-    expect(readKey(empty, 'KXA-1')).toBe('KXA-1|KXA');
-    expect(historyKey({ ...view(), markets: [market('A')] }, 'KXA-1')).toBe('KXA-1|KXA');
-    expect(historyKey(undefined, 'KXA-1')).toBeUndefined();
-  });
-
-  it.each([
-    ['no push yet', undefined, 'KXA-1'],
-    ['a push for another event', view({ eventTicker: 'KXB-1' }), 'KXA-1'],
-    ['no event in view', view(), undefined],
-    ['no series known', view({ seriesTicker: null }), 'KXA-1'],
-    ['an event Kalshi does not have', view({ state: 'not-found' }), 'KXA-1'],
-  ])('are not made with %s', (_name, v, event) => {
-    expect(readKey(v, event)).toBeUndefined();
-  });
-});
-
 describe('a read when a key comes back into view', () => {
   it('is made for a key never answered, or a new one, whatever the time', () => {
     expect(readDue(undefined, 'A', 1000)).toBe(true);
@@ -547,13 +346,6 @@ describe('a read when a key comes back into view', () => {
     const failedAt = 5000;
     expect(readDue({ key: 'A', at: failedAt }, 'A', failedAt + 1000)).toBe(false);
     expect(readDue({ key: 'A', at: failedAt }, 'A', failedAt + SHOW_REREAD_MS + 1)).toBe(true);
-  });
-});
-
-describe('the limits', () => {
-  it('show at most the protocol limit of next events', () => {
-    const many = Array.from({ length: MAX_NEXT_EVENTS + 2 }, (_, i) => next(`E${i}`));
-    expect(nextEventsToShow(many, undefined)).toHaveLength(MAX_NEXT_EVENTS);
   });
 });
 
