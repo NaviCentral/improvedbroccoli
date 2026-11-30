@@ -1,0 +1,66 @@
+/*
+ * Tables and lists of rows: TradingView's watchlist look. Small type, headings in grey capitals that stay at the top, and a row
+ * lit under the pointer. Numbers are right-aligned (`num`); Trebuchet MS's digits are all one width, so they line up by themselves.
+ * The tables built on TanStack Table use these styles.
+ */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-heading);
+  font-weight: normal;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.row:hover {
+  background: var(--fluffyfiesta-bg-hover);
+}
+
+/* This rule must stay after `.row:hover`, so that a selected row keeps its selected fill under the pointer and the selection stays
+   visible: both rules set `background` on the same element, so the later one replaces the earlier; nothing stacks. */
+.row[data-selected],
+.selected {
+  background: var(--fluffyfiesta-bg-selected);
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.cell {
+  overflow: hidden;
+  padding: 4px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right;
+}
+
+.up {
+  color: var(--fluffyfiesta-up-text);
+}
+
+.down {
+  color: var(--fluffyfiesta-down-text);
+}
+
+.empty {
+  padding: 12px 8px;
+  color: var(--fluffyfiesta-text-secondary);
+}

@@ -1,0 +1,104 @@
+/* The toolbar's search-history button (the clock left of the search field) and the list it opens, newest first. */
+.root {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+
+.panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  width: 420px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px 0;
+  border: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  box-shadow: var(--fluffyfiesta-shadow-popup);
+}
+
+.empty {
+  padding: 8px 12px;
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 0;
+}
+
+.open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title status'
+    'ticker status';
+  align-items: baseline;
+  column-gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--fluffyfiesta-bg-hover);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.title {
+  grid-area: title;
+  color: var(--fluffyfiesta-text-value);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticker {
+  grid-area: ticker;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fluffyfiesta-text-muted);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.status {
+  grid-area: status;
+  align-self: center;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+  white-space: nowrap;
+}
+
+/* Sticky at the panel's foot, on the panel's own background, so a long list doesn't scroll it away. The panel's bottom padding is
+   pulled in (negative margin) so nothing shows through under the footer. */
+.footer {
+  position: sticky;
+  bottom: -6px;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: 4px 0 -6px;
+  padding: 4px 8px 6px;
+  border-top: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+}

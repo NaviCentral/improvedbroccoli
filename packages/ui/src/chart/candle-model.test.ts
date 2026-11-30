@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { fitRange, formatScalePercent, formatScaleTicks } from './candle-model';
+
+describe('the price scale labels', () => {
+  it('leaves a tick below 0% or above 100% blank and labels the rest in percent', () => {
+    expect(formatScaleTicks([-25, -0.001, 0, 12.5, 42, 100, 100.001, 101])).toEqual(['', '0%', '0%', '12.5%', '42%', '100%', '100%', '']);
+    expect(formatScaleTicks([-25, 101])).toEqual(['', '']);
+  });
+
+  it('keeps the crosshair and last-price label as they were', () => {
+    expect(formatScalePercent(42)).toBe('42%');
+    expect(formatScalePercent(-25)).toBe('−25%');
+  });
+});
+
+/** A range to two decimals, so float noise does not matter. */
+const to2 = (r: { min: number; max: number } | null) => r && { min: +r.min.toFixed(2), max: +r.max.toFixed(2) };
+
+describe('the fitted price axis', () => {
+  it('covers the bars and the live price with room, and not less than the least span', () => {
+    expect(to2(fitRange({ min: 20, max: 40 }, 45))).toEqual({ min: 17.5, max: 47.5 });
+    expect(to2(fitRange({ min: 30, max: 30 }, 30))).toEqual({ min: 27.6, max: 32.4 });
+    expect(to2(fitRange(null, 12))).toEqual({ min: 9.6, max: 14.4 });
+    expect(fitRange(null, null)).toBeNull();
+    expect(to2(fitRange({ min: 20, max: 40 }, 30, [45]))).toEqual({ min: 17.5, max: 47.5 }); // a fill off the bars is kept in view
+  });
+
+  it('slides along 0% and 100% instead of crossing them', () => {
+    expect(to2(fitRange({ min: 1, max: 2 }, 1.5))).toEqual({ min: 0, max: 4.8 });
+    expect(to2(fitRange({ min: 97, max: 99 }, 98))).toEqual({ min: 95.2, max: 100 });
+  });
+});

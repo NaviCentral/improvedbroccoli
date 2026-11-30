@@ -1,0 +1,552 @@
+/**
+ * The page above the status line (docs/screen.md; Kenning's decision 50): the toolbar, the tab strip and the tab host. The host holds the pinned Account tab
+ * and one event tab per open event, all mounted so their drafts and feeds survive, the hidden ones told `active: false` (rule 5). The
+ * workspace model (workspace/workspace-model.ts) decides every tab rule; this wires it to the field, the strip, the keys and the dialogs.
+ * A series picked in the search or the favorites opens the series panel over the strip and the host, the toolbar left free; following a
+ * series has its own watch beside the favorites' (Kenning's decision 63). A perp's tab (the chart phase) reads through the data client's perp
+ * reads while it is in view; hidden, it stays mounted and reads nothing, and its interval is kept with the tab.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MAX_WORKSPACE_TABS, type SeriesEventRow, type SeriesRef } from '@fluffyfiesta/protocol';
+import { dropPayoffDraft } from '../payoff-drafts';
+import { AccountTab, type AccountTabProps } from '../account-tab/AccountTab';
+import { forgetAlertTab, reportFavoriteStatus, setActiveTab } from '../alerts/alerts-store';
+import { useAppSettings } from '../app-settings';
+import { liveClient } from '../channel';
+import { ConfirmDialog } from '../controls/Dialog';
+import { WindowEnvironment } from '../controls/WindowEnvironment';
+import { getMarket, getPerpBook, getPerpCandles, getPerpMarket } from '../data';
+import type { Timers } from '../data-port';
+import { EventTab } from '../event-tab/EventTab';
+import { lookEventStatus } from '../favorites/event-status';
+import { createFavoritesWatch, favoriteChangeText, type FavoritesWatch } from '../favorites/favorites-watch';
+import { useHeldByEvent } from '../favorites/held-by-event';
+import { createSeriesWatch, lookSeriesOpenEvents, seriesNewEventText } from '../favorites/series-watch';
+import type { PickerRow } from '../market-search';
+import { PerpTab, type PerpTabData } from '../perp/PerpTab';
+import { SeriesPanel } from '../series/SeriesPanel';
+import { SettingsDialog } from '../settings/SettingsDialog';
+import {
+  byIndex,
+  clearHistory,
+  close,
+  enterLabel,
+  forgetOpened,
+  isFavorite,
+  isSeriesFollowed,
+  pick,
+  recordOpened,
+  removeFavorites,
+  removeFavoritesByStatus,
+  removeFollowedSeries,
+  reopen,
+  select,
+  setFavoriteStatuses,
+  setFavoritesOnly,
+  setFavoritesSort,
+  setSeriesSeen,
+  setSeriesSort,
+  setTabState,
+  step,
+  toggleFavorite,
+  toggleSeriesFollow,
+  type PickMode,
+  type PickTarget,
+} from '../workspace/workspace-model';
+import { keyAction } from './keyboard';
+import s from './PageShell.module.css';
+import { forgetTab, reportTabName, stakeOf } from './tab-registry';
+import { TabStrip } from './TabStrip';
+import { Toolbar } from './Toolbar';
+import { useWorkspace } from './use-workspace';
+
+export interface PageShellProps {
+  /** What the Account tab shows of the window's status (the key panel, the core and the channel); the shell adds the Open. */
+  account: Omit<AccountTabProps, 'onOpen'>;
+  /** The feed says LIVE: the field's results are greyed when it doesn't. */
+  feedLive: boolean;
+}
+
+type Confirm =
+  | { kind: 'close'; tabId: string; ticker: string; stake: string }
+  | { kind: 'make-room'; closeId: string; closeTicker: string; target: PickTarget; title: string };
+
+/** What a perp tab reads through: the data client's perp reads. */
+const perpData: PerpTabData = { getMarket: getPerpMarket, getCandles: getPerpCandles, getBook: getPerpBook };
+
+/** A tab's ticker in the page's words: its event's, or its perp's. */
+const tabTicker = (t: { eventTicker: string | null; perpTicker: string | null } | undefined): string => t?.eventTicker ?? t?.perpTicker ?? '';
+const targetTicker = (p: PickTarget): string => ('perpTicker' in p ? p.perpTicker : p.eventTicker);
+
+const shellTimers: Timers = {
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+/** An event's status and title from the local catalog (Kenning's decision 58). */
+const lookStatus = (eventTicker: string) => lookEventStatus(liveClient, eventTicker);
+
+export function PageShell({ account, feedLive }: PageShellProps) {
+  const w = useWorkspace();
+  const { ws } = w;
+  // The contracts held per event, for the sort by contracts held and the held marks (Kenning's decision 63).
+  const held = useHeldByEvent();
+  const { replaceDefault } = useAppSettings().settings;
+  const mode: PickMode = replaceDefault === 'new' ? 'new' : 'replace';
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  // The series panel's series (Kenning's decision 63), and its layer, whose top is the tab strip's.
+  const [series, setSeries] = useState<SeriesRef | null>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLInputElement>(null);
+  const mounted = useRef(true);
+  // Set on each mount, not only at creation: React's development mode mounts, unmounts and mounts again, and a flag left false by that
+  // first unmount would drop every pick.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // What a tab owns goes with it: the registry's reports and the alerts' marks, for every tab that is no longer open.
+  const known = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const now = new Set(ws.tabs.map((t) => t.id));
+    for (const id of known.current) {
+      if (!now.has(id)) {
+        forgetTab(id);
+        forgetAlertTab(id);
+        dropPayoffDraft(id);
+      }
+    }
+    known.current = now;
+  }, [ws.tabs]);
+
+  // The tab in view is the one whose alerts leave no mark.
+  useEffect(() => {
+    setActiveTab(ws.activeId);
+    return () => setActiveTab(null);
+  }, [ws.activeId]);
+
+  // A note about a pick that opened nothing fades.
+  useEffect(() => {
+    if (note === null) return;
+    const id = setTimeout(() => setNote(null), 8000);
+    return () => clearTimeout(id);
+  }, [note]);
+
+  /**
+   * Rules 1 to 4 and 7's cap, for an event whose ticker is known or a perp. An event opened, or gone to, tops the search history
+   * (Kenning's decision 58); a perp is not an event and stays out of it.
+   */
+  const placeTarget = useCallback(
+    (target: PickTarget, override: boolean, as: PickMode, title = ''): void => {
+      const r = pick(w.get(), target, as, override, stakeOf);
+      if (r.outcome.kind === 'offer-close') {
+        const closing = w.get().tabs.find((t) => t.id === (r.outcome as { closeId: string }).closeId);
+        setConfirm({ kind: 'make-room', closeId: r.outcome.closeId, closeTicker: tabTicker(closing), target, title });
+      } else if (r.outcome.kind === 'full') {
+        setNote(`All ${MAX_WORKSPACE_TABS} tabs have something at stake, so nothing opened. Close one first.`);
+      } else {
+        setNote(null);
+        w.set('perpTicker' in target ? r.ws : recordOpened(r.ws, { eventTicker: target.eventTicker, title }));
+      }
+    },
+    [w],
+  );
+  const place = useCallback(
+    (eventTicker: string, market: string | null, override: boolean, as: PickMode, title = ''): void => placeTarget({ eventTicker, market }, override, as, title),
+    [placeTarget],
+  );
+
+  /** A perp picked in the field: its open tab comes forward, or the tab in view is replaced, or a new one opens, as for an event. */
+  const openPerp = useCallback(
+    (ticker: string, override: boolean): void => {
+      if (!w.ready) {
+        setNote('Still reading your tabs');
+        return;
+      }
+      placeTarget({ perpTicker: ticker }, override, mode);
+    },
+    [w, placeTarget, mode],
+  );
+
+  /**
+   * A market picked in the field or opened from the Account tab: its event is read, then the model decides. An event's row (`eventRow`)
+   * picks no market when that event's tab is already open, so the tab keeps its selection; otherwise it opens on the row's busiest market.
+   */
+  const openMarket = useCallback(
+    (ticker: string, override: boolean, eventRow = false): void => {
+      if (!w.ready) {
+        setNote('Still reading your tabs');
+        return;
+      }
+      setNote(null);
+      getMarket(ticker, false).promise.then(
+        ({ market }) => {
+          if (!mounted.current) return;
+          const open = w.get().tabs.some((t) => t.kind === 'event' && t.eventTicker === market.eventTicker);
+          place(market.eventTicker, eventRow && open ? null : ticker, override, mode, market.eventTitle ?? '');
+        },
+        () => {
+          if (mounted.current) setNote(`Couldn't read ${ticker}.`);
+        },
+      );
+    },
+    [w, place, mode],
+  );
+
+  /** An event from the search history or the favorites (Kenning's decision 58): its open tab comes forward with its selection; a new tab opens on
+   *  the event's busiest market, as a search's event row does. */
+  const openEvent = useCallback(
+    (eventTicker: string, override: boolean): void => {
+      if (!w.ready) {
+        setNote('Still reading your tabs');
+        return;
+      }
+      const now = w.get();
+      const ref = [...now.history, ...now.favorites].find((e) => e.eventTicker === eventTicker);
+      const title = ref?.title ?? '';
+      // An open tab comes forward with its own selection.
+      if (now.tabs.some((t) => t.kind === 'event' && t.eventTicker === eventTicker)) {
+        place(eventTicker, null, override, mode, title);
+        return;
+      }
+      // A new tab opens on the event's busiest market, as a search's event row does: with none selected its chart drew nothing (the
+      // owner, 2026-11-25). The catalog's search lists the event's markets busiest first; if it can't answer, the tab opens with none.
+      setNote(null);
+      liveClient.request({ type: 'search', text: eventTicker, limit: 100 }, 'search-result').then(
+        (reply) => {
+          if (!mounted.current) return;
+          const busiest = reply.hits.find((h) => h.eventTicker === eventTicker);
+          place(eventTicker, busiest?.ticker ?? null, override, mode, title || (busiest?.eventTitle ?? ''));
+        },
+        () => {
+          if (mounted.current) place(eventTicker, null, override, mode, title);
+        },
+      );
+    },
+    [w, place, mode],
+  );
+
+  // The favorites' statuses, from the catalog each minute (Kenning's decision 58): a change is a quiet alert and a mark on the star button.
+  const [unseen, setUnseen] = useState(0);
+  // Each favorite's close from the watch's latest look, for its "closes" text and the sort by close (Kenning's decision 63).
+  const [closes, setCloses] = useState<ReadonlyMap<string, number | null>>(() => new Map());
+  const watch = useRef<FavoritesWatch | null>(null);
+  const { get: getWs, set: setWs, ready } = w;
+  useEffect(() => {
+    if (!ready) return undefined;
+    const fw = createFavoritesWatch({
+      favorites: () => getWs().favorites,
+      look: lookStatus,
+      apply: (seen) => {
+        const r = setFavoriteStatuses(getWs(), seen);
+        if (r.ws !== getWs()) setWs(r.ws);
+        if (mounted.current) {
+          setCloses((prev) => {
+            let next: Map<string, number | null> | null = null;
+            for (const [ticker, look] of seen) {
+              if (prev.has(ticker) && prev.get(ticker) === look.closeTs) continue;
+              next ??= new Map(prev);
+              next.set(ticker, look.closeTs);
+            }
+            return next ?? prev;
+          });
+        }
+        return r.changes;
+      },
+      onChange: (change) => {
+        reportFavoriteStatus(favoriteChangeText(change));
+        if (mounted.current) setUnseen((n) => n + 1);
+      },
+      timers: shellTimers,
+    });
+    watch.current = fw;
+    fw.start();
+    return () => {
+      fw.stop();
+      if (watch.current === fw) watch.current = null;
+    };
+  }, [ready, getWs, setWs]);
+
+  // Followed series' open events, from the catalog each minute (Kenning's decision 63): a new one is a quiet alert and a mark on the star button.
+  const seriesWatch = useRef<ReturnType<typeof createSeriesWatch> | null>(null);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const sw = createSeriesWatch({
+      series: () => getWs().favoriteSeries,
+      look: (t) => lookSeriesOpenEvents(liveClient, t),
+      apply: (seen) => {
+        const r = setSeriesSeen(getWs(), seen);
+        if (r.ws !== getWs()) setWs(r.ws);
+        return r.changes;
+      },
+      onChange: (c) => {
+        reportFavoriteStatus(seriesNewEventText(c));
+        if (mounted.current) setUnseen((n) => n + 1);
+      },
+      timers: shellTimers,
+    });
+    seriesWatch.current = sw;
+    sw.start();
+    return () => {
+      sw.stop();
+      if (seriesWatch.current === sw) seriesWatch.current = null;
+    };
+  }, [ready, getWs, setWs]);
+
+  /** The panel's Follow: follows or unfollows the series; at 20 a new one is refused with a note. */
+  const toggleSeries = useCallback(
+    (ref: SeriesRef, title: string): void => {
+      const r = toggleSeriesFollow(w.get(), { seriesTicker: ref.seriesTicker, title });
+      if (r.outcome === 'full') {
+        setNote('20 series followed already: remove one first.');
+        return;
+      }
+      w.set(r.ws);
+      if (r.outcome === 'added') seriesWatch.current?.poke();
+    },
+    [w],
+  );
+
+  /** An event row of the panel: the panel closes; an open tab comes forward with its selection, a new one opens on the row's busiest market. */
+  const openSeriesEvent = useCallback(
+    (row: SeriesEventRow, override: boolean): void => {
+      setSeries(null);
+      if (!w.ready) {
+        setNote('Still reading your tabs');
+        return;
+      }
+      setNote(null);
+      const open = w.get().tabs.some((t) => t.kind === 'event' && t.eventTicker === row.eventTicker);
+      place(row.eventTicker, open ? null : row.busiestTicker, override, mode, row.title);
+    },
+    [w, place, mode],
+  );
+
+  // The panel's layer starts where the tab strip does, so it covers the strip and the host and leaves the toolbar (and the field) free.
+  // While it is open the strip and the host are inert, so focus can't reach the ticket's buttons underneath; the strip is TabStrip's own
+  // element, so its attribute is set here. The top is set again when the window resizes.
+  const panelOpen = series !== null;
+  useLayoutEffect(() => {
+    if (!panelOpen) return undefined;
+    const strip = shellRef.current?.querySelector('[data-testid="tab-strip"]');
+    const setTop = (): void => {
+      const layer = layerRef.current;
+      if (layer) layer.style.top = `${strip instanceof HTMLElement ? strip.offsetTop : 0}px`;
+    };
+    setTop();
+    if (strip instanceof HTMLElement) strip.inert = true;
+    window.addEventListener('resize', setTop);
+    return () => {
+      window.removeEventListener('resize', setTop);
+      if (strip instanceof HTMLElement) strip.inert = false;
+    };
+  }, [panelOpen]);
+
+  /** The tab header's star: stars or unstars the event; at 50 a new one is refused with a note. */
+  const toggleStar = useCallback(
+    (eventTicker: string, title: string): void => {
+      const r = toggleFavorite(w.get(), { eventTicker, title });
+      if (r.outcome === 'full') {
+        setNote('50 favorites already: remove one first.');
+        return;
+      }
+      w.set(r.ws);
+      if (r.outcome === 'added') watch.current?.poke();
+    },
+    [w],
+  );
+
+  const closeNow = useCallback(
+    (tabId: string): void => {
+      w.set(close(w.get(), tabId));
+    },
+    [w],
+  );
+
+  /** Rule 10: closing a tab with something at stake asks once, naming it. */
+  const closeTab = useCallback(
+    (tabId: string): void => {
+      const tab = w.get().tabs.find((t) => t.id === tabId);
+      if (!tab || tab.kind === 'account') return;
+      const stake = stakeOf(tabId);
+      if (stake === null) closeNow(tabId);
+      else setConfirm({ kind: 'close', tabId, ticker: tabTicker(tab), stake });
+    },
+    [w, closeNow],
+  );
+
+  // Rule 11's window keys. They place no order. While a dialog is open they wait, and while the series panel is open all but the field's.
+  const handlers = useRef({ closeTab, dialog: false, panel: false });
+  handlers.current = { closeTab, dialog: confirm !== null || settingsOpen, panel: series !== null };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const a = keyAction(e);
+      if (a === null || handlers.current.dialog) return;
+      // The series panel covers the tabs, so only the field's focus key still works; the panel handles its own Escape.
+      if (handlers.current.panel && a.kind !== 'focus-field') return;
+      e.preventDefault();
+      if (a.kind === 'focus-field') {
+        fieldRef.current?.focus();
+        fieldRef.current?.select();
+      } else if (a.kind === 'step') w.set(step(w.get(), a.dir));
+      else if (a.kind === 'go') w.set(byIndex(w.get(), a.n));
+      else if (a.kind === 'reopen') w.set(reopen(w.get()));
+      else if (a.kind === 'close') handlers.current.closeTab(w.get().activeId);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [w]);
+
+  const hint = (row: PickerRow | null, override: boolean): string =>
+    enterLabel(ws, row?.kind === 'perp' ? { perpTicker: row.ticker } : { eventTicker: row?.event ?? '' }, mode, override, stakeOf);
+
+  return (
+    <WindowEnvironment>
+      <div ref={shellRef} className={s.shell} data-testid="page-shell">
+        <Toolbar
+          hint={hint}
+          onPick={(ticker, override, eventRow) => {
+            setSeries(null);
+            openMarket(ticker, override, eventRow);
+          }}
+          onSeries={setSeries}
+          onPerp={(ticker, override) => {
+            setSeries(null);
+            openPerp(ticker, override);
+          }}
+          ready={w.ready}
+          fieldRef={fieldRef}
+          note={note}
+          feedLive={feedLive}
+          onOpenSettings={() => setSettingsOpen(true)}
+          history={{
+            entries: ws.history,
+            look: lookStatus,
+            onOpen: (t, override) => {
+              setSeries(null);
+              openEvent(t, override);
+            },
+            onForget: (t) => w.set(forgetOpened(w.get(), t)),
+            onClear: () => w.set(clearHistory(w.get())),
+          }}
+          favorites={{
+            favorites: ws.favorites,
+            unseen,
+            onSeen: () => setUnseen(0),
+            onOpen: (t, override) => {
+              setSeries(null);
+              openEvent(t, override);
+            },
+            onRemove: (tickers) => w.set(removeFavorites(w.get(), tickers)),
+            onRemoveByStatus: (statuses) => w.set(removeFavoritesByStatus(w.get(), statuses)),
+            series: ws.favoriteSeries,
+            onOpenSeries: setSeries,
+            onRemoveSeries: (t) => w.set(removeFollowedSeries(w.get(), t)),
+            sort: ws.favoritesSort,
+            onSort: (sort) => w.set(setFavoritesSort(w.get(), sort)),
+            only: ws.favoritesOnly,
+            onOnly: (only) => w.set(setFavoritesOnly(w.get(), only)),
+            closes,
+            held,
+          }}
+        />
+        <TabStrip tabs={ws.tabs} activeId={ws.activeId} onSelect={(id) => w.set(select(w.get(), id))} onClose={closeTab} />
+        <div className={s.host} inert={panelOpen}>
+          {ws.tabs.map((t) => {
+            const active = t.id === ws.activeId;
+            return (
+              <div key={t.id} className={s.pane} hidden={!active} data-tab-id={t.id} data-tab-active={active ? '' : undefined}>
+                {t.kind === 'account' ? (
+                  <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} />
+                ) : t.kind === 'perp' ? (
+                  <PerpTab
+                    ticker={t.perpTicker as string}
+                    interval={t.interval}
+                    onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
+                    shown={active}
+                    data={perpData}
+                    onTitle={(title) => reportTabName(t.id, title, [])}
+                  />
+                ) : (
+                  <EventTab
+                    tabId={t.id}
+                    eventTicker={t.eventTicker as string}
+                    selectedMarket={t.selectedMarket}
+                    view={t.view}
+                    interval={t.interval}
+                    active={active}
+                    onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
+                    starred={isFavorite(ws, t.eventTicker as string)}
+                    onToggleStar={(title) => toggleStar(t.eventTicker as string, title)}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {series !== null ? (
+          <div ref={layerRef} className={s.seriesLayer} data-testid="series-layer">
+            <SeriesPanel
+              key={series.seriesTicker}
+              series={series}
+              followed={isSeriesFollowed(ws, series.seriesTicker)}
+              onToggleFollow={(title) => toggleSeries(series, title)}
+              isStarred={(t) => isFavorite(ws, t)}
+              onToggleStar={toggleStar}
+              onOpenEvent={openSeriesEvent}
+              onClose={() => setSeries(null)}
+              sort={ws.seriesSort}
+              onSort={(sort) => w.set(setSeriesSort(w.get(), sort))}
+              held={held}
+            />
+          </div>
+        ) : null}
+        <SettingsDialog
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          onShowAccountTab={() => {
+            setSettingsOpen(false);
+            setSeries(null);
+            w.set(select(w.get(), 'account'));
+          }}
+        />
+        {confirm?.kind === 'close' ? (
+          <ConfirmDialog
+            title={`Close ${confirm.ticker}?`}
+            message={`${confirm.ticker} has ${confirm.stake}. Closing the tab cancels nothing: whatever is on Kalshi stays there.`}
+            confirmLabel="Close tab"
+            danger
+            onConfirm={() => {
+              closeNow(confirm.tabId);
+              setConfirm(null);
+            }}
+            onCancel={() => setConfirm(null)}
+          />
+        ) : null}
+        {confirm?.kind === 'make-room' ? (
+          <ConfirmDialog
+            title="Close a tab to make room?"
+            message={`${MAX_WORKSPACE_TABS} tabs are open. Close ${confirm.closeTicker}, the one you looked at longest ago with nothing at stake, and open ${targetTicker(confirm.target)}?`}
+            confirmLabel={`Close ${confirm.closeTicker}`}
+            onConfirm={() => {
+              const c = confirm;
+              setConfirm(null);
+              // Only if it is still free: closing a tab with something at stake is rule 10's question, not this one's.
+              if (stakeOf(c.closeId) === null) {
+                w.set(close(w.get(), c.closeId));
+                placeTarget(c.target, false, 'new', c.title);
+              } else setNote(`${c.closeTicker} has something at stake now, so nothing was closed.`);
+            }}
+            onCancel={() => setConfirm(null)}
+          />
+        ) : null}
+      </div>
+    </WindowEnvironment>
+  );
+}

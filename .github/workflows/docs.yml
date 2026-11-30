@@ -1,0 +1,29 @@
+# The docs link check, on every push: each relative link and #anchor in the repo's Markdown
+# files must lead to a file and a heading that exist. Every push, not only Markdown ones, so that
+# renaming or deleting a file a doc links to is caught.
+name: Docs
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    name: Docs links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check links
+        run: python3 -I tools/docs/check-links.py

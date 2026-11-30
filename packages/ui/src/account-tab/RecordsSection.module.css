@@ -1,0 +1,30 @@
+/* The Records section: a heading in capitals and its buttons, in the status column's style. */
+.section {
+  display: grid;
+  gap: 8px;
+}
+
+.heading {
+  margin: 0;
+  color: var(--fluffyfiesta-text-heading);
+  font-size: var(--fluffyfiesta-text-size-heading);
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.backfill {
+  display: grid;
+  gap: 4px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.line {
+  margin: 0;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+}

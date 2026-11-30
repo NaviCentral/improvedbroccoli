@@ -1,0 +1,169 @@
+# Guarded paths (KaDesk's decisions 7 point 2, and 12 points 3 and 5).
+#
+# A commit that changes a path matched here needs the owner's approval first, and carries an "Owner-approved:" trailer saying
+# where it was given; tools/checks/guarded.mts refuses one without it, in the pre-push hook and in CI. Guarded code also gets
+# the fresh-eyes review and the mutation tests that plan.md's "Testing and process" sets.
+#
+# One glob a line: ** crosses folders, * and ? don't; case is ignored. The money path is guarded both by its planned folders
+# and by name wherever its files land, so a new file is guarded from its first commit; a guarded file whose name and folder
+# match nothing here is added in the commit that creates it.
+
+# This list, the checks, the pre-push hook and the Guards workflow, so none of them can be weakened without approval
+guarded-paths.txt
+tools/checks/**
+.githooks/**
+.github/workflows/guards.yml
+
+# The working rules and the decision log (KaDesk's decision 12, point 3). A commit that records a decision the owner has just made
+# cites it in its Owner-approved line.
+CLAUDE.md
+docs/decisions.md
+
+# The order gateway, the caps, and the code that feeds them (cost, fee and money arithmetic, and the request rate)
+packages/core/src/gateway/**
+packages/core/src/money.ts
+packages/core/src/pricing/fees.ts
+packages/core/src/data-channel.ts
+packages/core/src/kalshi/client.ts
+packages/core/src/kalshi/rate-limiter.ts
+
+# The order group, the kill switch and its latch, the tray and hotkey, and reconciliation
+packages/core/src/order-group/**
+packages/core/src/kill-switch/**
+packages/core/src/reconcile/**
+apps/desktop/src/kill-switch*
+apps/desktop/src/latch*
+apps/desktop/src/main.ts
+# Main's raw recorder of the kill switch's order-group calls (KaDesk's decision 65 point 2): it must never hold the kill switch back
+apps/desktop/src/main-raw-recorder*
+# Main's log file: its flush is on the quit path and must never hold the kill switch, the hotkey or the exit back
+apps/desktop/src/log-file*
+apps/desktop/src/snapshot-horizons-switch*
+apps/desktop/src/tray*
+apps/desktop/src/hotkey*
+
+# Keys and the funding manager
+packages/kalshi-sign/**
+packages/kalshi-keys/**
+packages/core/src/key-*
+apps/desktop/src/key-*
+apps/desktop/src/electron-keys*
+apps/desktop/src/funding*
+packages/core/src/funding/**
+
+# Stores, the recorder and the ledger
+packages/core/src/storage/**
+# The cut-over's one-off data import (Kenning's decisions 8 and 43): it copies the ledger and the recordings
+tools/import/**
+packages/core/src/**/*-store.ts
+# It decides whether the recorder's clean-up may delete recordings.
+packages/core/src/settings-apply.ts
+packages/core/src/live/recorder*
+packages/core/src/live/feed.ts
+packages/core/src/live/order-book.ts
+packages/core/src/pause-watch.ts
+packages/core/src/ledger/**
+# The track record's snapshots, which Kalshi can't give back (KaDesk's decision 64 point 2): the file that writes them, the format that decides
+# what counts as a readable snapshot and builds the rows both copies hold, and the wiring whose save, retry and flush decide whether a
+# snapshot reaches both copies (the owner's choices, 2026-11-22)
+packages/core/src/track/snapshot-file.ts
+packages/core/src/track/snapshot-format.ts
+packages/core/src/track/snapshot-wiring.ts
+
+# The core's control channel: it decides every store's folder (KaDesk's decisions 16 and 18) and carries the read key, the feed, the
+# recorders and the kill switch's latch (the owner's choice, 2026-11-17)
+packages/core/src/core-control.ts
+packages/core/src/core-main.ts
+# The live feed's wiring in the core: the storage it records into, the address that receives the signed headers, the read key,
+# and the feed with its recorders (the owner's choice, 2026-11-17)
+packages/core/src/storage-wiring.ts
+packages/core/src/kalshi-wiring.ts
+packages/core/src/read-signer.ts
+packages/core/src/live-wiring.ts
+# The REST client's rate and address for the run, and the catalog and candles feeding storage (the owner's choice, 2026-11-17)
+packages/core/src/rest-wiring.ts
+packages/core/src/catalog-wiring.ts
+
+# The packaged build's protections: the fuses, the page's policy, the window and navigation guards, the start-up refusals and the
+# core's environment (the owner's choice, 2026-11-17)
+apps/desktop/forge.config.ts
+packages/ui/index.html
+apps/desktop/src/window-lifecycle.ts
+apps/desktop/src/url-guard.ts
+apps/desktop/src/core-env.ts
+
+# The account-wide orders and positions panel (step 14, the owner's choices of 2026-11-21): its view in the core, and its Cancel and the
+# client that carries it in the window
+packages/core/src/account/**
+packages/ui/src/account/**
+
+# The order ticket and its summary, and the page's request client, which decides what a lost or refused order request means
+# (unknown, or not sent) and how long an order request is waited for (KaDesk's decision 47, ticket-ii's review)
+packages/ui/src/ticket/**
+packages/ui/src/request-client.ts
+
+# Orders from the chart (decision 29 point 17): the files that turn a click, a drag or a cross on the chart into an order, and the
+# One-click marker that shows it armed
+packages/ui/src/chart/CandleChart.tsx
+packages/ui/src/chart/owner-lines.ts
+packages/ui/src/chart/order-handles.ts
+packages/ui/src/OneClickMarker.tsx
+packages/ui/src/event-tab/EventTab.tsx
+
+# The money path's new files (the owner's approval of the money-path plan, 2026-11-17 ('1-8 as recommended'), and KaDesk's decision 12 point 3's
+# rule that money-path code is guarded): the order intents and replies, the trading and private-feed code, the orders endpoints, the
+# positions, fills, balance and portfolio reads, the kill switch's latch (already listed above, repeated so this block stands on its own),
+# and the files the plan names (the trading lock, the priority writer, the audit log, the error alarm, the clock offset, the balance ceiling)
+packages/protocol/**
+packages/core/src/**/trading-*
+packages/core/src/**/trading-*/**
+packages/core/src/live/private-*
+packages/core/src/live/private-*/**
+packages/core/src/kalshi/orders*
+packages/core/src/kalshi/orders*/**
+packages/core/src/kalshi/positions*
+packages/core/src/kalshi/fills*
+packages/core/src/kalshi/balance*
+packages/core/src/kalshi/portfolio*
+packages/core/src/kalshi/subaccount*
+packages/core/src/kalshi/netting*
+apps/desktop/src/latch*
+apps/desktop/src/kill-switch*
+apps/desktop/src/trading-*
+apps/desktop/src/tray/**
+apps/desktop/src/hotkey/**
+**/*trading-lock*
+**/*trading-lock*/**
+**/*production-orders*
+**/*production-orders*/**
+**/*priority-writer*
+**/*audit-log*
+**/*error-alarm*
+**/*clock-offset*
+**/*balance-ceiling*
+
+# By name, wherever the money path's files land (a file, or a folder of that name)
+**/*gateway*
+**/*gateway*/**
+**/*ticket*
+**/*ticket*/**
+**/*kill-switch*
+**/*killswitch*
+**/*kill-switch*/**
+**/*latch*
+**/*recorder*
+**/*ledger*
+**/*audit*
+**/*ledger*/**
+**/*funding*
+**/*funding*/**
+**/*order-group*
+**/*ordergroup*
+**/*order-group*/**
+**/*reconcil*
+**/*reconcil*/**
+**/*caps*
+**/*caps*/**
+
+# Part C (KaDesk's decision 50's as-built note): the real click that turns production orders on, in a separate packaged build (always simulated).
+tools/checks/packaged/part-c.mts

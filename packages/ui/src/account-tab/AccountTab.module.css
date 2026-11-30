@@ -1,0 +1,51 @@
+/* The Account tab: three sections side by side, each scrolling inside itself; the tab never scrolls. The status column is narrow: the account gets the width. */
+.tab {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow: clip;
+  grid-template-columns: 340px minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.section {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--fluffyfiesta-bg);
+}
+
+/* A section of its own content: the section stays put (its zoom button with it, Kenning's decision 56) and its inner box scrolls. */
+.own {
+  display: flex;
+  flex-direction: column;
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.status .scroll {
+  gap: 10px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+}

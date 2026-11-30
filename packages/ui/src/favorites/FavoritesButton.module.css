@@ -1,0 +1,238 @@
+/* The toolbar's favorites star and the list it opens (Kenning's decision 58): the events the owner starred, each with its status. */
+.root {
+  position: relative;
+  display: inline-block;
+}
+
+.star {
+  position: relative;
+}
+
+/* A dot on the star: some favorite changed status since the list was last opened. */
+.mark {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--fluffyfiesta-radius-pill);
+  background: var(--fluffyfiesta-accent);
+}
+
+.panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  /* As wide as its longest line (the owner, 2026-11-25), within bounds: a title past the widest ends in an ellipsis. It opens leftward
+     from the star. The scroll bar's room is kept, so a list long enough to scroll doesn't cut its lines short. */
+  width: max-content;
+  min-width: 420px;
+  max-width: min(900px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 6px 0;
+  border: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  box-shadow: var(--fluffyfiesta-shadow-popup);
+}
+
+.empty {
+  padding: 8px 12px;
+  color: var(--fluffyfiesta-text-muted);
+}
+
+/* Sticky at the panel's top, on the panel's own background; the panel's top padding is pulled in so nothing shows above it. */
+.count {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin-top: -6px;
+  padding: 8px 12px 6px;
+  background: var(--fluffyfiesta-bg);
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.heading {
+  padding: 6px 12px 2px;
+  font-size: var(--fluffyfiesta-text-size-small);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 2px 12px;
+}
+
+.row:hover {
+  background: var(--fluffyfiesta-bg-hover);
+}
+
+.tick {
+  margin: 0;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.title {
+  max-width: 100%;
+  color: var(--fluffyfiesta-text-value);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticker {
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.status {
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-secondary);
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--fluffyfiesta-text-muted);
+  opacity: 0.8;
+}
+
+/* Sticky at the panel's foot, on the panel's own background; the panel's bottom padding is pulled in so nothing shows under it. */
+.footer {
+  position: sticky;
+  bottom: -6px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 -6px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+}
+
+/* The sort choice and the Show choice under the count, on the panel's background. */
+.sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 0 12px 4px;
+}
+
+/* "Show:" and its chips, in the look of the sort choice. */
+.show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.showLabel {
+  margin-right: 2px;
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-muted);
+}
+
+/* An event row's closing time, held contracts and status, after the title, right-aligned. */
+.fact {
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-secondary);
+  white-space: nowrap;
+}
+
+/* The events' rows (the owner, 2026-11-25): one grid for the whole list, each row a subgrid of it, so the ticker, the close and the
+   held contracts sit in columns aligned down the list, without borders. Line 1: the title (across those three columns and the spare
+   one) and the status; line 2: the ticker, the close, the held contracts. The spare width goes to the column after the held contracts,
+   so the three stay together at the left however wide the panel grows. The tick box and the ✕ span both lines. */
+.eventList {
+  display: grid;
+  grid-template-columns: auto max-content max-content max-content minmax(0, 1fr) max-content auto;
+  column-gap: 12px;
+}
+
+.eventRow {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: auto auto;
+  /* A little air between the title's line and the ticker's (the owner, 2026-11-25). */
+  row-gap: 3px;
+  align-items: baseline;
+  padding: 2px 8px 4px 12px;
+}
+
+.eventRow:hover {
+  background: var(--fluffyfiesta-bg-hover);
+}
+
+.eventTick {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: center;
+}
+
+.eventOpen {
+  grid-column: 2 / 6;
+  grid-row: 1;
+  padding-bottom: 0;
+}
+
+.eventStatus {
+  grid-column: 6;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.eventTicker {
+  grid-column: 2;
+  grid-row: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventCloses {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.eventHeld {
+  grid-column: 4;
+  grid-row: 2;
+}
+
+.eventRemove {
+  grid-column: 7;
+  grid-row: 1 / 3;
+  align-self: center;
+}

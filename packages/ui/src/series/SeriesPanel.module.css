@@ -1,0 +1,162 @@
+/* A series' panel (Kenning's decision 63), looking as a zoomed section does (section-zoom.module.css): the root fills its positioned parent (the area
+   below the toolbar); a dimmed backdrop, and the panel lifted at about 90% of the area. */
+.root {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.panel {
+  position: absolute;
+  inset: 5%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  outline: 1px solid var(--fluffyfiesta-border);
+}
+
+.panel:focus-visible {
+  outline: 1px solid var(--fluffyfiesta-border);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+}
+
+.name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fluffyfiesta-text-size-title);
+  color: var(--fluffyfiesta-text-heading);
+}
+
+.ticker {
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.follow {
+  flex-shrink: 0;
+}
+
+.close {
+  flex-shrink: 0;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.failed {
+  color: var(--fluffyfiesta-status-error);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 190px 110px minmax(100px, auto) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 12px 4px 16px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+}
+
+.row:hover {
+  background: var(--fluffyfiesta-bg-hover);
+}
+
+.open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowTitle {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fluffyfiesta-text-value);
+}
+
+.open:hover .rowTitle {
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.subTitle {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.status,
+.when,
+.markets,
+.held {
+  font-size: var(--fluffyfiesta-text-size-medium);
+  white-space: nowrap;
+}
+
+.when {
+  color: var(--fluffyfiesta-text-value);
+}
+
+.markets {
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.held {
+  color: var(--fluffyfiesta-text-value);
+}

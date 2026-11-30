@@ -1,0 +1,115 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: var(--fluffyfiesta-control-height);
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--fluffyfiesta-radius);
+  background: transparent;
+  color: var(--fluffyfiesta-text);
+  font: inherit;
+  font-size: var(--fluffyfiesta-text-size);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--fluffyfiesta-bg-hover);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+/* Pressed: held down, switched on, or its menu open. */
+.button:active:not(:disabled),
+.button[data-pressed],
+.button[aria-expanded='true'] {
+  background: var(--fluffyfiesta-bg-pressed);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.button:disabled {
+  color: var(--fluffyfiesta-text-muted);
+  cursor: default;
+}
+
+.small {
+  height: var(--fluffyfiesta-control-height-small);
+  padding: 0 8px;
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.icon {
+  width: var(--fluffyfiesta-control-height);
+  padding: 0;
+}
+
+.icon.small {
+  width: var(--fluffyfiesta-control-height-small);
+}
+
+.chip {
+  height: var(--fluffyfiesta-control-height-small);
+  padding: 0 8px;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.primary,
+.danger,
+.secondary {
+  min-width: 72px;
+  padding: 0 16px;
+}
+
+.primary {
+  background: var(--fluffyfiesta-accent);
+  color: var(--fluffyfiesta-text-on-color);
+}
+
+.primary:hover:not(:disabled),
+.primary:active:not(:disabled) {
+  background: var(--fluffyfiesta-accent-hover);
+  color: var(--fluffyfiesta-text-on-color);
+}
+
+/* Dark text on the red: 5.4:1, where white is only 3.9:1. Under the pointer the red lightens rather than darkens, since the dark text
+   would fall to 4.1:1 on a darker red; it is 6.3:1 on the lighter one. */
+.danger {
+  background: var(--fluffyfiesta-danger);
+  color: var(--fluffyfiesta-text-on-light);
+}
+
+.danger:hover:not(:disabled),
+.danger:active:not(:disabled) {
+  background: color-mix(in srgb, var(--fluffyfiesta-danger) 85%, white);
+  color: var(--fluffyfiesta-text-on-light);
+}
+
+.primary:disabled,
+.danger:disabled {
+  background: var(--fluffyfiesta-bg-control);
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.secondary {
+  background: var(--fluffyfiesta-bg-control);
+}
+
+.secondary:hover:not(:disabled),
+.secondary:active:not(:disabled) {
+  background: var(--fluffyfiesta-border-strong);
+}
+
+/* A filled button's keyboard ring (base.css) is the link blue and is drawn outside the button, past a gap: inside, it
+   would vanish into the accent of a primary button (1.8:1) and barely show on the red (1.4:1); on the grey it would pass (4.7:1), but
+   all three keep one rule. Outside, it is 5.7:1 against the dialog's grey and 7.5:1 against the panels' black. */
+.primary:focus-visible,
+.danger:focus-visible,
+.secondary:focus-visible {
+  outline-offset: 2px;
+}

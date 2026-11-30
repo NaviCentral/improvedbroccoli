@@ -1,0 +1,131 @@
+"""Mutation checks for the gateway's error alarm and its trading lock, a guarded path (the order gateway's stops): each entry changes one thing, and the named tests must then fail.
+
+Step 13b: the $30 cash ceiling and the balance's age look are gone (KaDesk\'s decision 60), and so are their entries.
+`place` looks at the latch, the alarm and the lock twice with the same lines, so the entries that aim at one of the two use `nth` and `chain` (a change of the nth of two
+places, and several changes in a row), which keeps the passages free of the comments between the lines.
+
+Covers packages/core/src/gateway/error-alarm.ts (the whole module; test: error-alarm.test.ts) and, in packages/core/src/gateway/gateway.ts, step 9c-iii's
+code: `lockSet` and check 3 (the trading lock, below), the alarm (`monoNow`, `alarm`, `alarmWasOn`,
+`noteFailure`, `alarmOn`: its on and off lines), the alarm's place after the latch and again before the commit,
+the alarm in `mayStillSend`, and the two places a failed request is noted (`createFailed` after the send, `cancelFailed` after a cancel)
+(tests: gateway-alarm.test.ts for the alarm, gateway-cap-production.test.ts for the injected clock with production mocked open). The trading
+lock is check 3 (`lockSet`, the look after the alarm, the look again before the commit, and `!lockSet()` in `mayStillSend`; test: gateway-lock.test.ts). The rest of
+`place` is mutate-gateway-checks.py's and mutate-gateway-state.py's. The rules are error-alarm.ts's header, gateway.ts's header (checks 1 to 3),
+docs/order-entry.md ("Kalshi's errors and the clock") and KaDesk's decisions 21 point 4 and 43 points 2 to 4.
+What the entries aim at:
+- the trading lock: `lockSet` (a plain `!== false`: `=== true` lets an answer that is not told through, `=== false` turns it round; a throw counted as not set;
+  never or always set), check 3 (removed; made before the latch, before the alarm, after the group, or after the first read; its reason: latched, no-order-group
+  or error-alarm), the look right before the commit (removed; before the latch, before the alarm, after the group; its reason), and `!lockSet()` in
+  `mayStillSend` (dropped, inverted). The alarm's entries below keep the lock where it stands, so they move only what they name;
+- the alarm's values (`ALARM_FAILURES`, 5: tried at 4 and 6; `ALARM_WINDOW_MS`, 60 s: tried at 30 s and 120 s);
+- which outcomes are failed requests, for a create and for a cancel: unknown counted, status 0 (nothing was sent) not counted, any other refusal counted
+  (a refusal of status 500 and over, or of status 0 only, is not all of them), a placed or canceled order not counted, and a cancel's `not-found` not counted;
+- `note`: the time pushed, the latest five kept (4, 6, none dropped, the newest dropped instead of the oldest, the time put at the front), a time that is
+  not a finite number never kept (the test dropped, inverted, or only NaN refused);
+- `on`: `>=` against `>` at the count, `<` against `<=` at the window, the oldest of the five (not the newest), the age's sign, the count and the window
+  each dropped or joined with `||`, always on and always off, the clock not read, a clock that is not a finite number counted as on (the test dropped,
+  the answer turned round, inverted, or only NaN);
+- the gateway's hooks: a failure noted after a create and after a cancel, only a failure noted (every outcome noted, only unknown noted, a refusal before
+  sending noted, a cancel's `not-found` noted), the alarm's `note` called, the injected clock used, a clock that throws (at a failure: swallowed; at a look: counted as on),
+  the on line said once as the alarm turns on and the off line once as it is found off (every time, or never), the state cleared when it goes off, and the
+  on line judged from `before = alarm.on()` before the note (dropped, taken after the note, always off or on, or the remembered state);
+- the alarm's place in `place`: after the latch and before the group, again after the latch before the group's second look (each removed, each before the
+  latch, the first one after the group, each giving the latched reason), and cancels still going while the alarm is on (a cancel refused);
+- the alarm in `mayStillSend` (right before the create is signed): dropped, inverted.
+
+Not entries, on purpose (no test could see a difference, or each of two guards covers the other):
+- `o.alarmNow ?? ((): number => performance.now())` with `Date.now` in place of `performance.now`: both clocks read the same time under any test, and the tests give the
+  alarm their own clock (`alarmNow`), whose being used is an entry;
+- `oldest !== undefined &&` in `on`: with `ALARM_FAILURES` times kept the first is always there (the count test is an entry);
+- `cancelFailed(outcome)` as `createFailed(outcome)` in `cancel`: the two functions give the same answer for a cancel's outcomes.
+
+An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
+
+Cut to the money path by Kenning's decision 22: 8 entries, one per rule that guards money.
+"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
+from _mutlib import main, sub, NL
+
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+EA = 'packages/core/src/gateway/error-alarm.ts'
+G = 'packages/core/src/gateway/gateway.ts'
+TE = 'packages/core/src/gateway/error-alarm.test.ts'
+TA = 'packages/core/src/gateway/gateway-alarm.test.ts'
+TL = 'packages/core/src/gateway/gateway-lock.test.ts'
+
+
+def L(*lines):
+    """The lines joined with a line break."""
+    return NL.join(lines)
+
+
+def nth(old, new, n, total=2):
+    """A change of the `n`th of `total` places that `old` is found (the first and the second look of `place` have the same lines); stops if it is found any other number of times."""
+    def f(text):
+        c = text.count(old)
+        if c != total:
+            raise ValueError(f'pattern found {c} times, not {total}: {old[:60]!r}')
+        i = -1
+        for _ in range(n):
+            i = text.index(old, i + 1)
+        return text[:i] + new + text[i + len(old):]
+    return f
+
+
+# ---- error-alarm.ts
+
+# ---- gateway.ts: the alarm's state and its lines
+ON_CATCH = L("    } catch {", "      return true;", "    }", "    if (alarmWasOn && !on) {")
+
+# ---- gateway.ts: the alarm's places in `place`
+ALARM = "    if (alarmOn()) return { refused: 'error-alarm' };"
+# step 9e-i: the group's looks have a branch for an immediate close; these aim at the passage after the whole look (the first look's refusal sits in an else)
+LOCK = "    if (lockSet()) return { refused: 'locked' };"
+# `place` looks at the latch, the alarm and the lock twice with the same lines (the first look and the one right before the commit): `nth(..., 1)` and `nth(..., 2)` aim at one of them
+# `mayStillSend` in `sendOnce` is a multi-line arrow now (step 9e-i): each entry aims at the line of its own check
+MAY_LOCK = "          !lockSet() &&" + NL
+LOCK_SET = "      return o.tradingLocked() !== false;"
+LOCK_SET_CATCH = L(LOCK_SET, "    } catch {", "      return true;")
+
+M = [
+ # ---- error-alarm.ts: the values
+
+ # ---- error-alarm.ts: which outcomes are failed requests
+
+ # ---- error-alarm.ts: note
+ # survivor? a clock that gives a different time at each read is needed to tell the time tested from the time kept
+
+ # ---- error-alarm.ts: on
+ ('on: 5 failures are not enough', EA, "this.times.length >= ALARM_FAILURES", "this.times.length > ALARM_FAILURES", [TE, TA]),
+
+ # ---- gateway.ts: the alarm's hooks, a failed request noted
+ ('hooks: a clock that throws at a look counts as off', G, ON_CATCH, ON_CATCH.replace("return true;", "return false;"), [TA]),
+
+ # ---- gateway.ts: the on line and the off line
+
+ # ---- gateway.ts: the alarm in `place`
+ ('place: the alarm is not looked at after the latch', G, None, nth(ALARM + NL, "", 1), [TA]),
+
+ # ---- gateway.ts: the alarm when the send is about to be signed
+
+ # ---- gateway.ts: no cash ceiling (KaDesk's decision 60): a production gateway with a large balance is placed, nothing reads a balance or a balance's age
+ # (no entries: the ceiling's code is gone; gateway-cap-production.test.ts's tests of its absence stand for it)
+
+ # ---- gateway.ts: the trading lock (check 3), step 9c-iii
+ ('lock: only a plain true counts as locked (an answer that is not told is not)', G, LOCK_SET, "      return o.tradingLocked() === true;", [TL]),
+ ('lock: a lock that throws counts as not set', G, LOCK_SET_CATCH, LOCK_SET_CATCH.replace("return true;", "return false;"), [TL]),
+ ('lock: check 3 is removed', G, None, nth(LOCK + NL, "", 1), [TL]),
+ ('lock: the look before the commit is removed', G, None, nth(LOCK + NL, "", 2), [TL]),
+ ('lock: the lock is not asked right before the create is signed', G, MAY_LOCK, "", [TL]),
+]
+
+GROUPS = {
+    'on': 'when it is on: 5 failures, the oldest of them less than 60 s old, `>=` and `<` exactly',
+    'hooks': 'the gateway\'s hooks: a failure noted after a create and a cancel, the injected clock, a clock that throws, the on line and the off line once each',
+    'place': 'the alarm after the latch and again before the commit, and cancels still going',
+    'lock': 'the trading lock (check 3): `lockSet` (anything but a plain false, and a throw, is set), its place after the alarm and before the group, the look before the commit, `mayStillSend`, the reason',
+}
+
+if __name__ == '__main__':
+    main(M, groups=GROUPS)

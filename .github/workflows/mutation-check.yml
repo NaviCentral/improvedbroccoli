@@ -1,0 +1,37 @@
+# The static check over the mutation scripts, on every push that changes the code they mutate
+# (packages/, apps/) or the scripts themselves (tools/mutation/). It reads each script's entries
+# and applies them to the source text without writing anything or running a test, so a passage
+# or a test file that no longer exists is caught before a mutation run is wasted on it. It needs
+# only Python and the checkout: no install, no secrets. The mutation runs themselves stay on a
+# workstation. Actions are pinned by commit SHA, the tag in a comment.
+name: Mutation check
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'packages/**'
+      - 'apps/**'
+      - 'tools/mutation/**'
+      - '.github/workflows/mutation-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Mutation scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the mutation scripts
+        run: python3 -I tools/mutation/check.py

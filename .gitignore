@@ -1,0 +1,48 @@
+# Dependencies and build output
+node_modules/
+.vite/
+out/
+dist/
+*.tsbuildinfo
+
+# The data boundary (CLAUDE.md): production data never enters the repo. The database,
+# recordings and data logs live in the app's data folder, but guard against strays anyway.
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite-journal
+*.sqlite3-journal
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.bak-*
+/recordings/
+/logs/
+*.log
+
+# Keys and secrets (never committed, never shown to AI tools)
+*.pem
+*.key
+*.p8
+*.enc
+*.bin
+*.der
+*.p12
+*.pfx
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+__pycache__/
+
+# vitest reports written on CI, and Playwright's (the UI tests, KaDesk's decision 62)
+test-results/
+.vitest/
+playwright-report/

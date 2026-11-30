@@ -1,0 +1,38 @@
+{"t":1795112460000,"k":"start","note":"synthetic sequence 00: the core's start-up against a scripted fake Kalshi; nothing is placed"}
+{"t":1795112460000,"k":"note","text":"Both feeds connect by themselves (auto-subscribe: the player answers each subscribe as Kalshi does). Kalshi pings both every 10 s, as it does; a socket with no ping for 30 s is dropped by the feed."}
+{"t":1795112460050,"k":"note","text":"the exchange status (the pause marker's read at start; the same read answers each further minute)"}
+{"t":1795112460050,"k":"rest","method":"GET","path":"/trade-api/v2/exchange/status","status":200,"ms":50,"m":"{\"exchange_active\":true,\"trading_active\":true,\"exchange_index_statuses\":[{\"exchange_index\":0,\"exchange_active\":true,\"trading_active\":true}]}","repeat":true}
+{"t":1795112460040,"k":"note","text":"the held group, read once at the start (the read key; the harness gives main's group as `groups`): Kalshi answers 200 and the group's limit is 2 contracts, the old limit, so the keeper sets it to 3 (KaDesk's decision 63): this is the one sequence that shows the raise; the others read or make the group at 3"}
+{"t":1795112460040,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/order_groups/c0c0c0c0-0000-4000-8000-0000000000c0?subaccount=0","exact":true,"status":200,"ms":40,"m":"{\"is_auto_cancel_enabled\":true,\"orders\":[],\"contracts_limit_fp\":\"2.00\"}"}
+{"t":1795112460100,"k":"note","text":"the limit is set to 3 contracts (PUT, whole contracts, in the trading account); Kalshi answers 200 and the feed says limit_updated"}
+{"t":1795112460100,"k":"rest","method":"PUT","path":"/trade-api/v2/portfolio/order_groups/c0c0c0c0-0000-4000-8000-0000000000c0/limit?subaccount=0&exchange_index=0","exact":true,"req":"{\"contracts_limit\":3}","status":200,"ms":60,"m":"{}"}
+{"t":1795112461000,"k":"in","s":"private","c":1,"m":"{\"type\":\"order_group_updates\",\"sid\":{{sid:order_group_updates}},\"seq\":1,\"msg\":{\"event_type\":\"limit_updated\",\"order_group_id\":\"c0c0c0c0-0000-4000-8000-0000000000c0\",\"contracts_limit_fp\":\"3.00\",\"ts_ms\":1795112461000}}"}
+{"t":1795112490080,"k":"note","text":"the order check (the reconciler reads the day's orders, 30 s after the start: none yet)"}
+{"t":1795112490080,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/orders","status":200,"ms":80,"m":"{\"orders\":[],\"cursor\":\"\"}"}
+{"t":1795112490140,"k":"note","text":"Kalshi's historical cutoff (the fill catch-up reads it after the live fills; long ago, so nothing is read from the historical tier)"}
+{"t":1795112490140,"k":"rest","method":"GET","path":"/trade-api/v2/historical/cutoff","status":200,"ms":60,"m":"{\"market_settled_ts\":\"2026-09-01T00:00:00Z\",\"trades_created_ts\":\"2026-09-01T00:00:00Z\",\"orders_updated_ts\":\"2026-09-01T00:00:00Z\"}","repeat":true}
+{"t":1795112490100,"k":"note","text":"the fill catch-up (its first round, which the core makes at about 60 s on the fake clock: no fills yet)"}
+{"t":1795112490100,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/fills","status":200,"ms":100,"m":"{\"fills\":[],\"cursor\":\"\"}"}
+{"t":1795112470000,"k":"ping","s":"public","c":1}
+{"t":1795112470000,"k":"ping","s":"private","c":1}
+{"t":1795112480000,"k":"ping","s":"public","c":1}
+{"t":1795112480000,"k":"ping","s":"private","c":1}
+{"t":1795112490000,"k":"ping","s":"public","c":1}
+{"t":1795112490000,"k":"ping","s":"private","c":1}
+{"t":1795112500000,"k":"ping","s":"public","c":1}
+{"t":1795112500000,"k":"ping","s":"private","c":1}
+{"t":1795112510000,"k":"ping","s":"public","c":1}
+{"t":1795112510000,"k":"ping","s":"private","c":1}
+{"t":1795112520000,"k":"ping","s":"public","c":1}
+{"t":1795112520000,"k":"ping","s":"private","c":1}
+{"t":1795112530000,"k":"ping","s":"public","c":1}
+{"t":1795112530000,"k":"ping","s":"private","c":1}
+{"t":1795112533000,"k":"expect","what":"said","text":"ledger: ready"}
+{"t":1795112533000,"k":"expect","what":"said","text":"order group: the limit of the group main holds is not 3 contracts while the caps hold; it is set to 3","count":1}
+{"t":1795112533000,"k":"expect","what":"said","text":"order group: the limit is set to 3 contracts (the caps hold)","count":1}
+{"t":1795112533000,"k":"expect","what":"said","text":"ledger: today's orders on Kalshi are checked","count":1}
+{"t":1795112533000,"k":"expect","what":"said","text":"ledger: Kalshi's fills are checked (0 read)","count":1}
+{"t":1795112533000,"k":"expect","what":"requested","method":"PUT","path":"/trade-api/v2/portfolio/order_groups/c0c0c0c0-0000-4000-8000-0000000000c0/limit?subaccount=0&exchange_index=0","count":1,"match":{"contracts_limit":3}}
+{"t":1795112533000,"k":"expect","what":"not-requested","method":"POST","path":"/trade-api/v2/portfolio/order_groups/create"}
+{"t":1795112533000,"k":"expect","what":"not-requested","method":"POST","path":"/trade-api/v2/portfolio/events/orders"}
+{"t":1795112540000,"k":"stop"}

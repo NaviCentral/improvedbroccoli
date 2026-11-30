@@ -1,0 +1,179 @@
+/* The tab strip: one row, the tabs side by side (each shrinks and clips its event's words, or its ticker, before the strip wraps), the ▾
+   at the right. A label's market part ("· 49° to 50°", or the ticker's "-T3.6") is kept whole: only the event's part is clipped. */
+.strip {
+  position: relative;
+  z-index: 15;
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 32px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-medium);
+}
+
+.tab {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border-right: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 2px solid transparent;
+}
+
+.tab:hover {
+  background: var(--fluffyfiesta-bg-hover);
+}
+
+.tab.active {
+  border-bottom-color: var(--fluffyfiesta-accent);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.name {
+  display: flex;
+  min-width: 0;
+}
+
+.ticker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
+/* The market's own label ("· 49° to 50°"): kept whole unless it is long. */
+.tail {
+  flex: none;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* The ticker, for the accessible name only (it starts with it, so a script finds a tab by its ticker); not seen. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.position,
+.pnl {
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.mark {
+  color: var(--fluffyfiesta-accent);
+}
+
+.markBad {
+  color: var(--fluffyfiesta-down-text);
+  font-weight: 700;
+}
+
+.markWarn {
+  color: var(--fluffyfiesta-warning);
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--fluffyfiesta-text-secondary);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.menuRoot {
+  position: relative;
+  display: flex;
+}
+
+.menuButton {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--fluffyfiesta-text);
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  background: var(--fluffyfiesta-bg-hover);
+}
+
+.menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--fluffyfiesta-bg-popup);
+  box-shadow: var(--fluffyfiesta-shadow-popup);
+}
+
+.menuSearch {
+  margin-bottom: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--fluffyfiesta-border-control);
+  background: var(--fluffyfiesta-bg-control);
+  color: var(--fluffyfiesta-text-strong);
+  font: inherit;
+}
+
+.menuItem {
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: var(--fluffyfiesta-bg-popup-hover);
+}
+
+.menuItem.active {
+  color: var(--fluffyfiesta-text-strong);
+  font-weight: 700;
+}
+
+.menuNone {
+  padding: 5px 8px;
+  color: var(--fluffyfiesta-text-secondary);
+}

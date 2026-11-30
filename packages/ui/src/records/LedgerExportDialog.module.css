@@ -1,0 +1,67 @@
+/* The ledger export dialog: a label column and the controls beside it. */
+.form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 12px;
+  align-items: start;
+}
+
+.label {
+  min-height: var(--fluffyfiesta-control-height);
+  display: flex;
+  align-items: center;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.formats {
+  min-height: var(--fluffyfiesta-control-height);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.nameCell {
+  display: grid;
+  gap: 4px;
+}
+
+.files {
+  min-height: 18px;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+  overflow-wrap: anywhere;
+}
+
+.count {
+  margin-top: 12px;
+  color: var(--fluffyfiesta-text);
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  min-height: 18px;
+  margin-top: 6px;
+  color: var(--fluffyfiesta-warning);
+  font-size: var(--fluffyfiesta-text-size-small);
+  overflow-wrap: anywhere;
+}
+
+.result {
+  margin: 0 0 12px;
+  color: var(--fluffyfiesta-text);
+  overflow-wrap: anywhere;
+}

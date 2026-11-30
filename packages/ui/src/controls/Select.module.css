@@ -1,0 +1,56 @@
+.root {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.control {
+  display: inline-flex;
+  min-width: 0;
+}
+
+/* The closed select is a pill, like the text box. */
+.trigger {
+  justify-content: space-between;
+  min-width: 96px;
+  max-width: 100%;
+  padding: 0 8px 0 12px;
+  border-radius: var(--fluffyfiesta-radius-pill);
+  background: var(--fluffyfiesta-bg-control);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.trigger:hover:not(:disabled),
+.trigger[aria-expanded='true'] {
+  background: var(--fluffyfiesta-border-strong);
+}
+
+/* The focus ring (base.css, the link blue) is drawn outside the pill, past a gap, as on a filled button, so it shows
+   against the surface and not the fill: inside, it would be 4.7:1 against the pill's grey, and 3.4:1 against the lighter grey of a lit
+   pill (the accent it was before was 2.7:1 and 1.9:1). */
+.trigger:focus-visible {
+  outline-offset: 2px;
+}
+
+.value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.indicator {
+  display: inline-flex;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+/* The arrow brightens while the pill is lit, where the grey would be under 4.5:1 on it. */
+.trigger:hover:not(:disabled) .indicator,
+.trigger[aria-expanded='true'] .indicator {
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.indicator[data-state='open'] {
+  transform: rotate(180deg);
+}
+
+.list {
+  min-width: var(--reference-width, 96px);
+}

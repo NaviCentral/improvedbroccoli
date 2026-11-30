@@ -1,0 +1,405 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "series": "KXHIGHAUS",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIAUS, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIAUS and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHCHI",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMDW, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMDW and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHDEN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIDEN, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIDEN and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHLAX",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLILAX, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLILAX and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHMIA",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMIA, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMIA and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHNY",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLINYC, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLINYC and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHPHIL",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIPHL, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIPHL and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTATL",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIATL, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIATL and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTBOS",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIBOS, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIBOS and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTDAL",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIDFW, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIDFW and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTDC",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIDCA, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIDCA and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTEWR",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIEWR, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIEWR and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTHOU",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIHOU, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIHOU and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTLV",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLILAS, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLILAS and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTMIN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMSP, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMSP and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTNOLA",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMSY, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMSY and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTOKC",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIOKC, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIOKC and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTPHX",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIPHX, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIPHX and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTSAN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISAN, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISAN and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTSATX",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISAT, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISAT and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTSDF",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISDF, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISDF and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTSEA",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISEA, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISEA and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTSFO",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISFO, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISFO and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXHIGHTTTN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLITTN, whose daily maximum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLITTN and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTATL",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIATL, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIATL and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTAUS",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIAUS, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIAUS and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTBOS",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIBOS, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIBOS and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTCHI",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMDW, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMDW and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTDAL",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIDFW, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIDFW and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTDC",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIDCA, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIDCA and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTDEN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIDEN, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIDEN and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTEWR",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIEWR, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIEWR and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTHOU",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIHOU, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIHOU and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTLAX",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLILAX, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLILAX and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTLV",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLILAS, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLILAS and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTMIA",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMIA, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMIA and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTMIN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMSP, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMSP and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTNOLA",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIMSY, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIMSY and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTNYC",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLINYC, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLINYC and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTOKC",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIOKC, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIOKC and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTPHIL",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIPHL, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIPHL and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTPHX",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLIPHX, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLIPHX and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTSAN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISAN, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISAN and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTSATX",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISAT, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISAT and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTSDF",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISDF, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISDF and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTSEA",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISEA, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISEA and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTSFO",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLISFO, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLISFO and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXLOWTTTN",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Contract terms GLOBALTEMPERATURE (the series' contract_terms_url): resolution at the full precision reported by the Source Agency (The Weather Company, then the National Weather Service). The market rules name the station's NWS Climatological Report (Daily), CLITTN, whose daily minimum is in whole degrees Fahrenheit.",
+      "checked": "2026-11-11",
+      "note": "Observed 2026-11-11: the open markets' rules name the NWS climate report CLITTN and °F, and their strikes are whole degrees. Settled values were whole degrees for every series except the five with a label-valued event. The report itself was not read here, and The Weather Company's precision is inferred from the contract terms; the past-results check tests the grid on each event."
+    },
+    {
+      "series": "KXBTC",
+      "resolution": "0.01",
+      "unit": "USD",
+      "source": "Contract terms BTC (the series' contract_terms_url, assets.kalshi.com/contract_terms/BTC.pdf): the Underlying is the spot price of one Bitcoin in U.S. dollars, a simple average of the CF Bitcoin Real-Time Index (BRTI) for the 60 seconds before <time>; <price> levels at consecutive increments of 0.01; a range includes both its ends.",
+      "checked": "2026-11-26",
+      "note": "The terms don't say the average is rounded. Observed 2026-11-26: every settled value of the newest 10 events (GET /markets, status settled) has two decimals (61336.31), one value an event, and the markets' custom_strike is {\"round_digits\": \"2\"}. The past-results check tests the grid on each proof."
+    },
+    {
+      "series": "KXETH",
+      "resolution": "0.01",
+      "unit": "USD",
+      "source": "Contract terms ETH (the series' contract_terms_url, assets.kalshi.com/contract_terms/ETH.pdf): the Underlying is the spot price of one Ether in U.S. dollars, a simple average of the CF Ethereum Real-Time Index (ERTI) for the 60 seconds before <time>; <price> levels at consecutive increments of 0.01; a range includes both its ends.",
+      "checked": "2026-11-26",
+      "note": "The terms don't say the average is rounded. Observed 2026-11-26: every settled value of the newest 10 events (GET /markets, status settled) has two decimals (1698.90), one value an event, and the markets' custom_strike is {\"round_digits\": \"2\"}. The past-results check tests the grid on each proof."
+    }
+  ]
+}

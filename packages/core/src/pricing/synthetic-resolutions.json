@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "series": "KXSYNHIGH",
+      "resolution": "1",
+      "unit": "°F",
+      "source": "Invented for the synthetic set (kalshi/synthetic-events.ts): a daily high in whole degrees, with brackets on whole degrees",
+      "checked": "2026-11-11"
+    },
+    {
+      "series": "KXSYNCOIN",
+      "resolution": "0.01",
+      "unit": "USD",
+      "source": "Invented for the synthetic set (kalshi/synthetic-events.ts): a price in cents (round_digits 2), with bounds a cent under round numbers",
+      "checked": "2026-11-11"
+    }
+  ]
+}

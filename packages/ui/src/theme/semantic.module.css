@@ -1,0 +1,33 @@
+/* The owner's colour scheme (2026-11-25): text that means something, in its colour. Gain and loss follow the up/down palette setting.
+   Each class is doubled (.gain.gain) so it outranks a component's own single-class colour on the same element, whatever order the
+   stylesheets load in. */
+.gain.gain {
+  color: var(--fluffyfiesta-up-text);
+}
+.loss.loss {
+  color: var(--fluffyfiesta-down-text);
+}
+.yes.yes {
+  color: var(--fluffyfiesta-yes-text);
+}
+.no.no {
+  color: var(--fluffyfiesta-no-text);
+}
+.open.open {
+  color: var(--fluffyfiesta-status-open);
+}
+.warn.warn {
+  color: var(--fluffyfiesta-status-warn);
+}
+.ended.ended {
+  color: var(--fluffyfiesta-status-ended);
+}
+.error.error {
+  color: var(--fluffyfiesta-status-error);
+}
+.value.value {
+  color: var(--fluffyfiesta-text-value);
+}
+.heading.heading {
+  color: var(--fluffyfiesta-text-heading);
+}

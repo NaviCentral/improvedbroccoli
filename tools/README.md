@@ -1,0 +1,20 @@
+# Tools
+
+The checks and tooling that keep fluffyfiesta's process honest. Each runs from the repo's root.
+
+| Tool | What it does | Run by |
+| --- | --- | --- |
+| `checks/standalone.mts` | Fails if code or configuration names any of the three older projects fluffyfiesta comes from (decision 4, carrying KaDesk's decision 9), except in a history citation of their decision logs ("Kenning's D53"). `docs/` and the root's Markdown may cite them as history and aren't scanned; everything else is, each file's path as well as its contents, and a git submodule or a file it can't read fails. | `pnpm check:standalone`, the pre-push hook, CI (Guards) |
+| `checks/guarded.mts` | Fails if a commit changes a path in [`guarded-paths.txt`](../guarded-paths.txt) (the money path, the working rules and these checks) without an `Owner-approved:` trailer (KaDesk's decisions 7 and 12). Merges, renames, unusual names and force pushes are covered, and patterns ignore case. | `pnpm check:guarded`, the pre-push hook, CI (Guards) |
+| `checks/budgets.mts` | Reports Kenning's decision 23's test budgets: outside the money path, each package's test lines against its source lines, and the unit tests' time. Reported only until the non-money tests are pruned; `--enforce` makes a breach fail. | `pnpm check:budgets`, the pre-push hook |
+| `docs/check-links.py` | Fails if a relative link or `#anchor` in a Markdown file leads nowhere. | `pnpm check:links`, the pre-push hook, CI (Docs) |
+| `mutation/check.py` | The static check over the mutation scripts: applies each entry to the source text without writing or running anything. | `pnpm check:mutation`, CI (Mutation check) |
+| `mutation/_mutlib.py` | The mutation runner the `mutate-*.py` scripts use. Its safety copies live outside the repo. | The scripts, in worktrees only (CLAUDE.md) |
+| `import/data-import.mts` | The cut-over's one-off copy of the older app's production data (ledger, market data, snapshots, raw recordings) into fluffyfiesta's folder, checked by counts, totals and hashes; refuses when fluffyfiesta's folder already holds data (Kenning's decisions 8 and 43). Guarded. | Once, by the owner, at the cut-over (docs/cutover.md, step 2) |
+| `mutation/worktrees.py` | Makes and removes the git worktrees that mutation runs use, one per runner. | By hand, before a mutation run |
+
+**The pre-push hook** (`.githooks/pre-push`) runs the typecheck, the unit tests (timed), the docs link check, the stand-alone check, the mutation scripts' static check, the test budgets (reported) and the guarded-paths check on the commits being pushed. `pnpm install` turns it on by setting `core.hooksPath`; pushing past it with `--no-verify` needs the owner's say.
+
+**The packaged set** (`checks/packaged/`, KaDesk's decision 50) drives the real packaged app (`pnpm --filter @fluffyfiesta/desktop package` builds it) with the DevTools protocol and, for what needs real input, PowerShell helpers in `packaged/ps/` (a guarded real click, the window-close message, native boxes, the tray, the hotkey). `pnpm check:packaged` runs part a (simulated production: the simulated Kalshi, in a throwaway profile under `%TEMP%`, about 3 minutes); part c (the production turn-on rehearsal) needs `--exe <a separate build>`. Neither places a real order: the production checks the cut-over needs are written separately, each approved by the owner (Kenning's decisions 25 and 26). `--list` and `--help` launch nothing. It needs a quiet machine: leave the mouse and keyboard alone and run no agent meanwhile, since the steps click and press keys in fluffyfiesta's windows. Logs and `summary.json` go to `%TEMP%\fluffyfiesta-checks` (`FLUFFYFIESTA_CHECK_OUT` changes it).
+
+**Mutation scripts** (`mutation/mutate-*.py`) cover the money path only, at most 300 entries in all (Kenning's decision 22): the gateway's refusals and limits, never-flip, the kill switch and latch, and order-group trips, with none for keys, stores, recorders or wiring. They run before each gate and when the gateway changes, in worktrees. The static check fails if it finds none, so a moved or renamed script can't make it pass by default.

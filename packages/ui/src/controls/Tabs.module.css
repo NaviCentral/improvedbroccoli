@@ -1,0 +1,77 @@
+/* Vertical tabs (Tabs.tsx). The names sit on the dialog's grey (--fluffyfiesta-bg-popup, #222222). Contrast, from the tokens (WCAG):
+   - a name at rest, --fluffyfiesta-text on #222222: 8.0:1;
+   - under the pointer, --fluffyfiesta-text-strong on --fluffyfiesta-bg-popup-hover (#303030): 12.5:1;
+   - the chosen one, --fluffyfiesta-text-strong on the accent's 22% tint over the grey (#243053): 12.3:1, and the bar at its left edge, in
+     --fluffyfiesta-text-link (#5b9cf6, the focus ring's colour too), is 5.7:1 against the grey and 4.6:1 against the tint, over the 3:1 a
+     graphic needs on both sides (the accent itself was 3.3:1 and 2.6:1, short on the tint);
+   - the keyboard ring, --fluffyfiesta-focus-ring, is 5.7:1 on the grey, 4.7:1 on the hover fill and 4.6:1 on the chosen one's. It is drawn
+     inside the name (base.css's offset), and the name's overflow isn't clipped, so the whole ring shows. */
+.root {
+  display: flex;
+  gap: 16px;
+  /* A fixed height, so a short tab doesn't shrink the dialog and a long one scrolls in its panel instead of growing it. It gives way to
+     a short window, as the dialog's box would otherwise scroll as a whole. It is 4 px taller than it was for the panel's new top
+     padding, so the room for the settings is the same, and it leaves 8 px of slack in the window (it left 1). */
+  height: min(384px, calc(100vh - 171px));
+  min-height: 200px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 160px;
+  gap: 2px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding-right: 12px;
+  border-right: 1px solid var(--fluffyfiesta-border);
+}
+
+.trigger {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--fluffyfiesta-control-height);
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--fluffyfiesta-radius);
+  background: transparent;
+  color: var(--fluffyfiesta-text);
+  font: inherit;
+  font-size: var(--fluffyfiesta-text-size);
+  text-align: left;
+  cursor: pointer;
+}
+
+.trigger:hover {
+  background: var(--fluffyfiesta-bg-popup-hover);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.trigger[data-selected] {
+  background: var(--fluffyfiesta-bg-selected);
+  color: var(--fluffyfiesta-text-strong);
+  font-weight: 600;
+}
+
+/* The link blue's bar down the chosen name's left edge: the highlight doesn't rest on colour and weight alone. */
+.trigger[data-selected]::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--fluffyfiesta-text-link);
+}
+
+.panel {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+  /* Room for the controls' focus rings, which reach outside their boxes (the check box's 3 px, the select's about 4 px), as the
+     scrolling area would clip them at its left and top. */
+  padding: 4px 4px 0 4px;
+}

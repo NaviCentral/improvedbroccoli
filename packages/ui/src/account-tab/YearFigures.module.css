@@ -1,0 +1,85 @@
+/* The year's figures in the Records section: a 308 px column, so the table is small, fixed and never scrolls sideways. */
+.block {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.line {
+  margin: 0;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+  overflow-wrap: anywhere;
+}
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--fluffyfiesta-text-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 2px 0 2px 4px;
+  text-align: right;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  color: var(--fluffyfiesta-text-heading);
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+}
+
+.table tr > :first-child {
+  width: 72px;
+  padding-left: 0;
+  text-align: left;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.table td {
+  color: var(--fluffyfiesta-text-value);
+}
+
+.interest {
+  display: grid;
+  gap: 4px;
+}
+
+.input {
+  flex: 1 1 auto;
+  width: 0;
+}
+
+.problems {
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.problems summary {
+  cursor: pointer;
+}
+
+.problems ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}

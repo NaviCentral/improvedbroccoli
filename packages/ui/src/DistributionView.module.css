@@ -1,0 +1,156 @@
+/* The distribution under the ladder: a header line of what the numbers are and what they say, then the plot, which fills what is left. */
+.root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 10px;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.summary > span + span::before {
+  content: '·';
+  margin-right: 14px;
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.lead {
+  color: var(--fluffyfiesta-text-strong);
+  font-weight: 600;
+}
+
+.summary b {
+  color: var(--fluffyfiesta-text-strong);
+  font-weight: 600;
+}
+
+.chip {
+  padding: 1px 8px;
+  border: 1px solid var(--fluffyfiesta-border-strong);
+  border-radius: var(--fluffyfiesta-radius-pill);
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-heading);
+}
+
+.muted {
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.note {
+  padding: 0 10px 2px;
+  color: var(--fluffyfiesta-text-muted);
+}
+
+.none {
+  padding: 8px 10px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+/* What the plot fills; it is measured to size the SVG. */
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.grid {
+  stroke: var(--fluffyfiesta-chart-grid);
+  stroke-width: 1;
+}
+
+.axis {
+  stroke: var(--fluffyfiesta-border-strong);
+  stroke-width: 1;
+}
+
+.axisText {
+  fill: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-heading);
+}
+
+/* The middle 68%: a tint of the accent, behind everything. */
+.band {
+  fill: color-mix(in srgb, var(--fluffyfiesta-accent) 16%, transparent);
+}
+
+.curve {
+  fill: none;
+  stroke: var(--fluffyfiesta-text-secondary);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.median {
+  stroke: var(--fluffyfiesta-text-strong);
+  stroke-width: 1.5;
+}
+
+/* The heading's keys to the median line and the band. */
+.keyMedian,
+.keyBand {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 5px;
+  height: 10px;
+}
+
+.keyMedian {
+  width: 0;
+  border-left: 2px solid var(--fluffyfiesta-text-strong);
+}
+
+.keyBand {
+  width: 14px;
+  background: color-mix(in srgb, var(--fluffyfiesta-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fluffyfiesta-accent) 40%, transparent);
+}
+
+.mean {
+  stroke: var(--fluffyfiesta-warning);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.meanDiamond {
+  fill: var(--fluffyfiesta-warning);
+}
+
+.dot {
+  fill: var(--fluffyfiesta-accent);
+}
+
+/* A quantile in an open tail is only known to be somewhere beyond the edge: hollow, not a measured place. */
+.dotTail {
+  fill: none;
+  stroke: var(--fluffyfiesta-text-secondary);
+  stroke-width: 1.25;
+}
+
+.tailText {
+  fill: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-heading);
+}

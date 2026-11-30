@@ -1,0 +1,131 @@
+/* The colour control. The swatch: a checkerboard under the colour, so a translucent colour shows as one. */
+.swatch {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: var(--fluffyfiesta-control-height);
+  height: var(--fluffyfiesta-control-height);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--fluffyfiesta-border-control);
+  border-radius: var(--fluffyfiesta-radius);
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #b2b5be 25%, transparent 25%, transparent 75%, #b2b5be 75%),
+    linear-gradient(45deg, #b2b5be 25%, transparent 25%, transparent 75%, #b2b5be 75%);
+  background-position:
+    0 0,
+    5px 5px;
+  background-size: 10px 10px;
+  cursor: pointer;
+}
+
+.swatch:hover:not(:disabled),
+.swatch[aria-expanded='true'] {
+  border-color: var(--fluffyfiesta-border-control-hover);
+}
+
+.swatch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The focus ring (base.css) outside the edge, past a gap, so it shows against the surface. */
+.swatch:focus-visible {
+  outline-offset: 2px;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+}
+
+/* The z-index is copied by Ark UI to the element that positions it: the menus' level, above dialogs. */
+.positioner {
+  z-index: var(--fluffyfiesta-z-popup);
+}
+
+.popover {
+  z-index: var(--fluffyfiesta-z-popup);
+  box-sizing: border-box;
+  /* The ten columns of swatches (218 px) plus the padding (20 px) and the border (2 px), so the rows below line up with the grid. */
+  width: 240px;
+  padding: 10px;
+  border: 1px solid var(--fluffyfiesta-border);
+  border-radius: var(--fluffyfiesta-radius);
+  background: var(--fluffyfiesta-bg-popup);
+  box-shadow: var(--fluffyfiesta-shadow-popup);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-medium);
+  outline: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(10, 20px);
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.cell {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--fluffyfiesta-border);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.cell:hover {
+  border-color: var(--fluffyfiesta-text-strong);
+}
+
+/* The swatch of the current colour: a ring in the text colour with a gap, drawn inside the cell's box so the grid does not move. */
+.cell[aria-checked='true'] {
+  border-color: var(--fluffyfiesta-text-strong);
+  box-shadow:
+    inset 0 0 0 1px var(--fluffyfiesta-bg-popup),
+    inset 0 0 0 2px var(--fluffyfiesta-text-strong);
+}
+
+.cell:focus-visible {
+  outline-offset: 1px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.rowLabel {
+  flex: 0 0 52px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--fluffyfiesta-accent);
+  cursor: pointer;
+}
+
+.percent {
+  flex: 0 0 36px;
+  color: var(--fluffyfiesta-text-strong);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Only the layout: the look is the shared text box's (TextInput), with its focus ring and red edge. */
+.hex {
+  flex: 1 1 auto;
+  min-width: 0;
+}

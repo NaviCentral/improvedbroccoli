@@ -1,0 +1,31 @@
+{
+  "name": "fluffyfiesta",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Private, single-user trading workstation for Kalshi",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=24.22.0 <25"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "typecheck": "tsc -p packages/protocol && tsc -p packages/kalshi-sign && tsc -p packages/kalshi-keys && tsc -p packages/core && tsc -p packages/ui && tsc -p packages/fake-core && tsc -p packages/e2e && tsc -p apps/desktop && tsc -p tools/checks && tsc -p tools/import && tsc -p tools/import/tsconfig.test.json",
+    "start": "pnpm --filter @fluffyfiesta/desktop start",
+    "start:plain": "pnpm --filter @fluffyfiesta/desktop start:plain",
+    "test": "vitest run",
+    "test:ui": "playwright test -c packages/e2e",
+    "check:links": "python -I tools/docs/check-links.py",
+    "check:standalone": "node tools/checks/standalone.mts",
+    "check:guarded": "node tools/checks/guarded.mts",
+    "check:budgets": "node tools/checks/budgets.mts",
+    "check:mutation": "python -I tools/mutation/check.py",
+    "check:packaged": "node tools/checks/packaged/run.mts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@types/node": "24.10.1",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  }
+}

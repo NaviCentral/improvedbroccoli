@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "entries": [
+    { "type": "baseball_team", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "basketball_player", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "basketball_team", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "boxing_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "company", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "darts_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "esports_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "football_player", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "football_team", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "golf_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "hockey_player", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "hockey_team", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "musician", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "soccer_team", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "table_tennis_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "tennis_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "tennis_doubles_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" },
+    { "type": "ufc_competitor", "checked": "2026-11-11", "source": "the only key of live markets' custom_strike, Kalshi's public API" }
+  ]
+}

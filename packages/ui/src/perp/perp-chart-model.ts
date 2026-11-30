@@ -1,0 +1,153 @@
+/**
+ * The perp chart's points (docs/plan.md, "The chart, read-only, in detail", step 4). Pure, so it is tested in Node.
+ *
+ * The same grid rules as the event chart (`chart/bar-grid.ts`, docs/screen.md "The chart's lessons"):
+ *
+ * - **Lesson 1:** times are whole seconds and strictly ascend; bars in one slot are one point (the earlier open, the later close, both
+ *   ranges, volumes added; the same bar twice takes the larger volume).
+ * - **Lesson 2:** a slot with no bar, or a bar with no trades (`price: null`), has no candle: a whitespace point, so time stays
+ *   proportional. The daily grid is 00:00 UTC of each New York date (`slotTime`), 24 hours apart whatever the clock change.
+ * - **Lesson 3, for perps:** a price is a whole, positive number of micro-dollars; anything else is no price, never a candle or a
+ *   line at $0.
+ * - **The values are the underlying's price** (`perp-price.ts`), so the chart reads as the asset does; the crosshair line gives the
+ *   price per contract too (`crosshairText`).
+ * - **The bid and the ask** are each bar's closing bid and ask, an empty side absent; `chart/quote-lines.ts` turns them into the lines'
+ *   points, carried across a quiet slot and with a gap for an absent side. A bar with nothing else to show (no trade, no volume, both
+ *   sides empty) is marked `bar`, as `chart/bar-grid.ts` marks one, so the lines stop at it instead of carrying over it.
+ * - **History on scroll** is `chart/chart-history.ts` (its window, its one-at-a-time and its retries). A perp's open is not known, and
+ *   Kalshi serves no candles for a closed stretch (a night, a weekend), so an empty reply is a quiet stretch held as blank slots, and
+ *   history ends only once empty replies in a row cover `QUIET_HISTORY_END_SEC` (`answeredPerpHistory`). `mergePerpBars` is its merge
+ *   for perp bars, and the merge of the latest candles read every 30 s.
+ * - **The latest candles** (`latestWindow`) reach back to what is held, at most the first read's 400 bars; a longer hide reads afresh
+ *   (`chart-history.ts`'s `reloadWindow`).
+ * - **What is put in the series again** (`redrawFrom`): the tail, the slots of the latest candles' window, or everything when the
+ *   market's numbers changed.
+ *
+ * The points have the event chart's shape (`ChartPoint`), so `quote-lines.ts`, `tailFrom` and the fit's rules apply as they are.
+ */
+import type { ChartInterval, PerpBar } from '@fluffyfiesta/protocol';
+import { barSlot, join, MAX_POINTS, nextSlot, slotTime, type ChartPoint } from '../chart/bar-grid';
+import { lookback, tailFrom } from '../chart/candle-model';
+import { answeredHistory, reloadWindow, type CandleWindow, type HistoryState } from '../chart/chart-history';
+import { underlyingPrice, type PerpPriceSpec } from './perp-price';
+
+/** The latest candles are read again this often while the tab is shown. */
+export const CANDLES_POLL_MS = 30_000;
+/** The latest candles' read covers this many bars back from now (the bar just closed, and room for a late one). */
+export const LATEST_BARS = 3;
+
+type Candle = NonNullable<ChartPoint['candle']>;
+
+function candleOf(bar: PerpBar, spec: PerpPriceSpec): Candle | undefined {
+  const p = bar.price;
+  if (!p) return undefined;
+  const o = underlyingPrice(p.open, spec);
+  const h = underlyingPrice(p.high, spec);
+  const l = underlyingPrice(p.low, spec);
+  const c = underlyingPrice(p.close, spec);
+  if (o === null || h === null || l === null || c === null) return undefined;
+  return { open: o, high: Math.max(o, h, l, c), low: Math.min(o, h, l, c), close: c };
+}
+
+function pointOf(bar: PerpBar, slot: number, spec: PerpPriceSpec): ChartPoint {
+  const volume = Number.isFinite(bar.volume) && bar.volume > 0 ? bar.volume / 100 : 0;
+  const candle = candleOf(bar, spec);
+  const bid = underlyingPrice(bar.bid?.close, spec);
+  const ask = underlyingPrice(bar.ask?.close, spec);
+  const nothing = !candle && volume === 0 && bid === null && ask === null;
+  return { time: slot, ...(candle ? { candle } : {}), volume, ...(bid === null ? {} : { bid }), ...(ask === null ? {} : { ask }), ...(nothing ? { bar: true as const } : {}) };
+}
+
+/**
+ * The bars on the interval's grid for [fromTs, toTs) (Unix seconds): one point per slot from the slot holding `fromTs` to the slot
+ * holding the last second before `toTs`, strictly ascending, at most `MAX_POINTS` (the newest kept). Bars outside are left out.
+ */
+export function toPerpPoints(bars: readonly PerpBar[], interval: ChartInterval, spec: PerpPriceSpec, fromTs: number, toTs: number): ChartPoint[] {
+  if (!Number.isFinite(fromTs) || !Number.isFinite(toTs) || toTs <= fromTs) return [];
+  const slots: number[] = [];
+  const last = slotTime(toTs - 1, interval);
+  for (let s = slotTime(fromTs, interval); s <= last; s = nextSlot(s, interval)) {
+    slots.push(s);
+    if (slots.length > MAX_POINTS) slots.shift();
+  }
+  const bySlot = new Map<number, { point: ChartPoint; time: number }>();
+  const valid = bars.filter((b) => Number.isFinite(b.startMs)).sort((a, b) => a.startMs - b.startMs);
+  for (const bar of valid) {
+    const time = Math.floor(bar.startMs / 1000);
+    const slot = barSlot(time, interval);
+    const point = pointOf(bar, slot, spec);
+    const held = bySlot.get(slot);
+    bySlot.set(slot, { point: held ? join(held.point, point, held.time === time) : point, time });
+  }
+  return slots.map((time) => bySlot.get(time)?.point ?? { time, volume: 0 });
+}
+
+/**
+ * `incoming` (a read of `w`, Unix seconds) merged into `held`: held bars that start inside `[w.fromTs, w.toTs)` give way to it, the rest
+ * are kept, and two bars starting in the same second are one, the incoming one winning. Ascending by start; neither input is changed.
+ */
+export function mergePerpBars(held: readonly PerpBar[], incoming: readonly PerpBar[], w: CandleWindow): PerpBar[] {
+  const bySecond = new Map<number, PerpBar>();
+  const put = (b: PerpBar) => {
+    if (Number.isFinite(b.startMs)) bySecond.set(Math.floor(b.startMs / 1000), b);
+  };
+  for (const b of held) {
+    const t = b.startMs / 1000;
+    if (!(t >= w.fromTs && t < w.toTs)) put(b);
+  }
+  for (const b of incoming) put(b);
+  return [...bySecond.values()].sort((a, b) => a.startMs - b.startMs);
+}
+
+/** Empty history replies in a row that cover this long (Unix seconds) end history: longer than a weekend and a holiday together. */
+export const QUIET_HISTORY_END_SEC = 5 * 86_400;
+
+/**
+ * The reply to the history window `w` (`chart-history.ts`'s `answeredHistory`, which reads only the bars' times), with `quietSec`, how
+ * long the empty replies just before it covered. A reply with bars is merged and starts the count again. An empty one is a quiet or
+ * closed stretch (Kalshi serves no candles while a perp is closed): it is held as blank slots and the next window goes on before it,
+ * until the empty replies in a row cover `QUIET_HISTORY_END_SEC`, which ends history (a perp's open is not known). A reply to a window
+ * that is not the one pending changes nothing.
+ */
+export function answeredPerpHistory(state: HistoryState, w: CandleWindow, bars: readonly PerpBar[], quietSec: number): { state: HistoryState; merge: boolean; quietSec: number } {
+  const p = state.pending;
+  if (!p || p.fromTs !== w.fromTs || p.toTs !== w.toTs) return { state, merge: false, quietSec };
+  const r = answeredHistory(state, w, bars.map((b) => ({ time: b.startMs / 1000 })), null);
+  if (r.merge) return { ...r, quietSec: 0 };
+  const quiet = quietSec + (w.toTs - w.fromTs);
+  return quiet < QUIET_HISTORY_END_SEC ? { state: { ...r.state, done: false }, merge: true, quietSec: quiet } : { ...r, quietSec: quiet };
+}
+
+/**
+ * The latest candles' window up to now (whole seconds): the last `LATEST_BARS` bars held read again (Kalshi may serve one late), reaching
+ * back to what is held (`held`) when the tab was hidden for longer. Null when that is further back than the first read's lookback
+ * (`reloadWindow`, what is held counting up to those last bars): the bars between would be missing and look quiet, so the chart drops
+ * what it holds and reads afresh, as a first read.
+ */
+export function latestWindow(interval: ChartInterval, nowSec: number, held: CandleWindow): CandleWindow | null {
+  const w = lookback(interval, nowSec);
+  const fromTs = Math.min(w.toTs, Math.floor(held.toTs)) - LATEST_BARS * interval * 60;
+  return reloadWindow({ fromTs: held.fromTs, toTs: fromTs }, w).restart ? null : { fromTs, toTs: w.toTs };
+}
+
+/** What changed since the series was last put in: the latest candles read from `fromTs`, every price (`'all'`), or the newest points. */
+export type Redraw = { fromTs: number } | 'all' | 'tail';
+
+/**
+ * Where `next` goes into the series from (`update` calls from that index on, older points updated in place, those before it kept), or
+ * null to set all of it again:
+ * - **`'tail'`:** from the old last point, when the points before it kept their times (`tailFrom`).
+ * - **The latest candles from `fromTs`:** from the slot holding `fromTs` when it is earlier, so a bar that Kalshi served late, in a slot
+ *   before the last, is drawn; null when the window starts before the first point.
+ * - **`'all'`:** the market's numbers changed (a corporate action changing the contract size or multiplier moves every price).
+ */
+export function redrawFrom(prev: readonly ChartPoint[], next: readonly ChartPoint[], interval: ChartInterval, redraw: Redraw): number | null {
+  if (redraw === 'all') return null;
+  const tail = tailFrom(prev, next, 'yes', 'yes');
+  if (tail === null || redraw === 'tail') return tail;
+  const slot = slotTime(redraw.fromTs, interval);
+  if (slot < next[0]!.time) return null;
+  let from = tail;
+  while (from > 0 && next[from - 1]!.time >= slot) from--;
+  return from;
+}

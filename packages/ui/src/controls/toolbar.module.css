@@ -1,0 +1,44 @@
+/*
+ * A panel's toolbar: TradingView's flat strip of controls along the top of an area, on the panel's own black, with a line under
+ * it. Put `Button`s, `Menu`s and `Select`s in it; `group` keeps a few together, `divider` separates groups, `spacer` pushes what follows
+ * to the right, and `note` is a line of small grey text.
+ */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size);
+}
+
+.group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.divider {
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 1px;
+  margin: 6px 4px;
+  background: var(--fluffyfiesta-border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.note {
+  overflow: hidden;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

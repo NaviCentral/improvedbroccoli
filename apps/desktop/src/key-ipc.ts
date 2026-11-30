@@ -1,0 +1,116 @@
+/**
+ * The logic of the key IPC handlers, the file picker's checks and the safety notice, with Electron's parts passed in, so
+ * it is tested in Node (`electron-keys.ts` wires the real ones). Every handler checks its sender first and its argument
+ * next; none returns a secret; and anything unexpected (a dialog on a destroyed window, `openExternal` rejecting) answers
+ * a fixed phrase or nothing, never the error's own text, which may name a path.
+ */
+import { isPlausibleKeyId } from '@fluffyfiesta/kalshi-keys';
+import type { KeysOutcome, KeyStatus } from '@fluffyfiesta/protocol';
+import { KeyInputError, type KeyService } from './key-service';
+
+export const MAX_KEY_FILE_BYTES = 16 * 1024;
+/**
+ * Kalshi's page with the "Verify location" section: the account's profile page since 2026-11-09, the API keys page before.
+ * Carried over from the older project; not verified in fluffyfiesta yet.
+ */
+export const ATTESTATION_PAGE = 'https://kalshi.com/account/profile';
+
+export const NOT_ALLOWED: KeysOutcome = { ok: false, message: 'that request was not allowed' };
+export const NOT_A_KEY_ID: KeysOutcome = { ok: false, message: 'that does not look like a Kalshi key ID' };
+export const SETUP_FAILED: KeysOutcome = { ok: false, message: 'the key setup failed unexpectedly' };
+export const REMOVE_FAILED: KeysOutcome = { ok: false, message: 'the keys could not be removed' };
+
+// ---- The handlers -----------------------------------------------------------------------------------
+
+export interface KeyHandlerDeps<E> {
+  /** `ipcMain.handle`. */
+  handle: (channel: string, listener: (event: E, ...args: unknown[]) => unknown) => void;
+  service: Pick<KeyService, 'status' | 'bootstrap' | 'remove' | 'loaded'>;
+  /** The sender check (see `isTrustedMainEvent` in `url-guard.ts`). */
+  isTrusted: (event: E) => boolean;
+  /** `shell.openExternal`. */
+  openExternal: (url: string) => Promise<void>;
+  /** One fixed line per unexpected failure (never the error's text). */
+  log?: (line: string) => void;
+}
+
+/** Registers the four handlers behind `window.fluffyfiesta.keys`. */
+export function registerKeyHandlers<E>({ handle, service, isTrusted, openExternal, log }: KeyHandlerDeps<E>): void {
+  /** Registers a handler; an unexpected throw answers `fallback`, and only the channel is logged. */
+  const guarded = <T>(channel: string, fallback: T, run: (e: E, ...args: unknown[]) => T | Promise<T>): void =>
+    handle(channel, async (e, ...args) => {
+      try {
+        return await run(e, ...args);
+      } catch {
+        try {
+          log?.(`${channel} failed unexpectedly`);
+        } catch {
+          // a logger that throws must not change the answer
+        }
+        return fallback;
+      }
+    });
+
+  // Until the first read of the saved keys has finished, `status()` is only the empty default: answering it would show "No keys
+  // on this computer" while keys may exist. `null` makes the page show KEY STATUS UNKNOWN; the broadcast after the first read
+  // updates it (docs/desktop.md, "Keys").
+  guarded<KeyStatus | null>('fluffyfiesta:keys:status', null, (e) => (isTrusted(e) && service.loaded ? service.status() : null));
+
+  guarded<KeysOutcome>('fluffyfiesta:keys:bootstrap', SETUP_FAILED, async (e, keyId) => {
+    if (!isTrusted(e)) return NOT_ALLOWED;
+    if (typeof keyId !== 'string' || !isPlausibleKeyId(keyId.trim())) return NOT_A_KEY_ID; // before any file dialog opens
+    return service.bootstrap(keyId);
+  });
+
+  guarded<KeysOutcome>('fluffyfiesta:keys:remove', REMOVE_FAILED, async (e) => (isTrusted(e) ? service.remove() : NOT_ALLOWED));
+
+  guarded<void>('fluffyfiesta:keys:open-attestation', undefined, async (e) => {
+    if (isTrusted(e)) await openExternal(ATTESTATION_PAGE); // a fixed https address, never one the page chose
+  });
+}
+
+// ---- The file picker --------------------------------------------------------------------------------
+
+export interface PickerDeps {
+  /** Shows the native dialog. */
+  showDialog: () => Promise<{ canceled: boolean; filePaths: string[] }>;
+  stat: (file: string) => Promise<{ isFile(): boolean; size: number }>;
+  readFile: (file: string) => Promise<string>;
+}
+
+/**
+ * Asks for a file and reads it (small text files only). Null if cancelled. Failures are `KeyInputError`s with fixed
+ * phrases: the system's own message names the path, so it is never shown.
+ */
+export async function chooseKeyFile({ showDialog, stat, readFile }: PickerDeps): Promise<string | null> {
+  const result = await showDialog();
+  const chosen = result.filePaths[0];
+  if (result.canceled || !chosen) return null;
+  try {
+    const info = await stat(chosen);
+    if (!info.isFile() || info.size > MAX_KEY_FILE_BYTES) throw new KeyInputError('that is not a private-key file');
+    const text = await readFile(chosen);
+    if (Buffer.byteLength(text, 'utf8') > MAX_KEY_FILE_BYTES) throw new KeyInputError('that is not a private-key file'); // grew after the check
+    return text;
+  } catch (err) {
+    if (err instanceof KeyInputError) throw err;
+    throw new KeyInputError('that file could not be read');
+  }
+}
+
+// ---- The safety notice ------------------------------------------------------------------------------
+
+export interface NotificationLike {
+  isSupported(): boolean;
+  create(options: { title: string; body: string }): { show(): void };
+}
+
+/** Shows a notification and says whether it did. When none can be shown, logs one fixed line (no title or body). */
+export function showSafetyNotice(n: NotificationLike, log: (line: string) => void, title: string, body: string): boolean {
+  if (!n.isSupported()) {
+    log('a safety notification could not be shown (notifications are not supported here)');
+    return false;
+  }
+  n.create({ title, body }).show();
+  return true;
+}

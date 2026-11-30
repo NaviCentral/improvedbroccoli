@@ -1,0 +1,42 @@
+/* The page above the status line: the toolbar, the tab strip and the tab host, which takes the rest. The window never scrolls: the host clips,
+   and each section inside a tab scrolls inside itself. A hidden tab stays mounted (display: none keeps its state and feeds). */
+.shell {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  background: var(--fluffyfiesta-bg-gap);
+}
+
+.host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: clip;
+}
+
+.pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.pane[hidden] {
+  display: none;
+}
+
+/* The series panel's layer (Kenning's decision 63): from the tab strip's top to the shell's bottom, above the strip (z 15) and below the toolbar
+   (z 20), whose field and pop-ups stay usable. Its top is set from the strip's position when the panel opens. */
+.seriesLayer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 18;
+}

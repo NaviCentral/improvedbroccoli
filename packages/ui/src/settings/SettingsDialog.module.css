@@ -1,0 +1,42 @@
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.name {
+  color: var(--fluffyfiesta-text-secondary);
+  padding-top: 6px;
+}
+
+.what {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.note {
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.problem {
+  color: var(--fluffyfiesta-warning);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.input {
+  width: 140px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+}

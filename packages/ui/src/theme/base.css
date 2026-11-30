@@ -1,0 +1,41 @@
+/*
+ * The page's base: TradingView's font and colours for every element that sets none of its own.
+ */
+:root {
+  color-scheme: dark;
+  background: var(--fluffyfiesta-bg-gap);
+  color: var(--fluffyfiesta-text);
+  font-family: var(--fluffyfiesta-font);
+  font-size: var(--fluffyfiesta-text-size);
+  /* Trebuchet MS's own digits are all one width; these two features would swap in proportional or old-style ones. */
+  font-feature-settings: 'pnum' 0, 'onum' 0;
+  scrollbar-color: var(--fluffyfiesta-grey-500) transparent;
+  scrollbar-width: thin;
+}
+
+body {
+  margin: 0;
+}
+
+/* Controls take the page's type, not the browser's own. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--fluffyfiesta-accent) 45%, transparent);
+}
+
+/* A visible ring for the keyboard only: the link blue, 2 px. It is drawn inside the element, so a flat
+   button keeps all of it where its container clips (a section's edge, a watchlist's chip); there it is 7.5:1 against the sections' black (the
+   accent it was before is only 4.3:1). A control with a fill of its own (a dialog's buttons, the text box, a select) draws it outside
+   instead, past a gap, so it shows against the surface rather than the fill (Button, TextInput and Select's modules); the check box
+   draws its own (Checkbox.module.css). */
+:focus-visible {
+  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline-offset: -2px;
+}

@@ -1,0 +1,186 @@
+/* A perp tab, chart-first: the header line across the top, the chart taking most of the tab and the book beside it. As the event tab
+   (event-tab/EventTab.module.css): it fills the area the shell gives it and never grows past it, and each area scrolls inside itself.
+
+     header header
+     chart  book   */
+.tab {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow: clip;
+  background: var(--fluffyfiesta-bg-gap);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'header header'
+    'chart book';
+}
+
+.header {
+  grid-area: header;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  min-width: 0;
+  padding: 6px 10px;
+  background: var(--fluffyfiesta-bg);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.title {
+  color: var(--fluffyfiesta-text-strong);
+  font-size: var(--fluffyfiesta-text-size);
+  font-weight: bold;
+}
+
+.ticker,
+.label,
+.perContract,
+.note {
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.fact {
+  color: var(--fluffyfiesta-text);
+}
+
+.value {
+  color: var(--fluffyfiesta-text);
+}
+
+.note {
+  font-style: italic;
+}
+
+/* An area: a body that never grows past its grid area (min-height and min-width 0). */
+.section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--fluffyfiesta-bg);
+}
+
+.chartArea {
+  grid-area: chart;
+}
+
+.bookArea {
+  grid-area: book;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bookArea > .section {
+  flex: 1;
+}
+
+.heading {
+  flex: none;
+  margin: 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+  color: var(--fluffyfiesta-text-heading);
+  font-size: var(--fluffyfiesta-text-size-heading);
+  font-weight: normal;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The chart: a toolbar of intervals and the Bid/Ask chip over the plot, as the event chart (chart/CandleChart.module.css). */
+.chart {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+/* What the chart fills; it is measured to size the chart (a hidden tab measures 0 and the chart waits). */
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.host {
+  position: absolute;
+  inset: 0;
+}
+
+/*
+ * A line over the chart: loading, or the bars could not be read. Above the chart's own canvases, which the library stacks at z-index 1 and 2:
+ * without its own z-index this line painted under them and was never seen.
+ */
+.status {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  z-index: 4;
+  color: var(--fluffyfiesta-text-secondary);
+  pointer-events: none;
+}
+
+/* The crosshair's price as the underlying's and per contract, at the plot's top right. */
+.legend {
+  position: absolute;
+  top: 8px;
+  right: 80px; /* left of the price axis (72 px at least) */
+  z-index: 3;
+  color: var(--fluffyfiesta-text-secondary);
+  pointer-events: none;
+}
+
+/* A book row's price cell carries its depth bar behind the text, from the right. */
+.depthCell {
+  position: relative;
+}
+
+.depthBid,
+.depthAsk {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.depthBid {
+  background: color-mix(in srgb, var(--fluffyfiesta-up-text) 18%, transparent);
+}
+
+.depthAsk {
+  background: color-mix(in srgb, var(--fluffyfiesta-down-text) 18%, transparent);
+}
+
+.depthText {
+  position: relative;
+}
+
+.spread {
+  border-top: 1px solid var(--fluffyfiesta-border);
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+  color: var(--fluffyfiesta-text-secondary);
+  text-align: center;
+}

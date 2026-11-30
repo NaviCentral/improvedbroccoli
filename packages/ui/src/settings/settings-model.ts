@@ -1,0 +1,48 @@
+/** What the settings dialog does with the owner's typing: the bankroll and the Kelly fraction, and the grid's columns. No React. */
+import { SETTINGS_LIMITS } from '@fluffyfiesta/protocol';
+
+const MONEY_UNITS_PER_DOLLAR = 1_000_000;
+
+/** The bankroll box's text for the saved value: dollars, or empty for Kalshi's portfolio value. */
+export function bankrollText(bankroll: number | null): string {
+  return bankroll === null ? '' : String(bankroll / MONEY_UNITS_PER_DOLLAR);
+}
+
+/** The typed bankroll in dollars: null for empty (Kalshi's portfolio value), a number of money units, or the problem in words. */
+export function parseBankroll(text: string): { ok: true; value: number | null } | { ok: false; problem: string } {
+  const t = text.trim().replace(/^\$/, '').replace(/,/g, '');
+  if (t === '') return { ok: true, value: null };
+  if (!/^\d+(\.\d{1,6})?$/.test(t)) return { ok: false, problem: 'Type dollars, like 2500, or leave it empty.' };
+  const value = Math.round(Number(t) * MONEY_UNITS_PER_DOLLAR);
+  const { min, max } = SETTINGS_LIMITS.bankroll;
+  if (value < min || value > max) return { ok: false, problem: `From $${min / MONEY_UNITS_PER_DOLLAR} to $${(max / MONEY_UNITS_PER_DOLLAR).toLocaleString('en-US')}.` };
+  return { ok: true, value };
+}
+
+/** The Kelly box's text: the fraction as a percent ("25" for 0.25). */
+export const kellyText = (fraction: number): string => String(Math.round(fraction * 10_000) / 100);
+
+/** The typed Kelly share, in percent, as the fraction the core keeps, or the problem in words. */
+export function parseKelly(text: string): { ok: true; value: number } | { ok: false; problem: string } {
+  const t = text.trim().replace(/%$/, '');
+  const { min, max } = SETTINGS_LIMITS.kellyFraction;
+  const bad = { ok: false, problem: `From ${min * 100} to ${max * 100} percent.` } as const;
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return bad;
+  const value = Math.round(Number(t) * 100) / 10_000;
+  return value >= min && value <= max ? { ok: true, value } : bad;
+}
+
+/** The columns shown for a saved list: null is all of them. The outcome column is always on. */
+export function shownColumns(saved: readonly string[] | null, all: readonly string[]): ReadonlySet<string> {
+  return new Set(saved === null ? all : all.filter((id) => id === 'outcome' || saved.includes(id)));
+}
+
+/** The list to save after one column is ticked or cleared: null when every column is on again. */
+export function toggledColumns(saved: readonly string[] | null, all: readonly string[], id: string, on: boolean): string[] | null {
+  const next = new Set(shownColumns(saved, all));
+  if (on) next.add(id);
+  else next.delete(id);
+  next.add('outcome');
+  const list = all.filter((c) => next.has(c));
+  return list.length === all.length ? null : list;
+}

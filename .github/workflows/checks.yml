@@ -1,0 +1,154 @@
+# The typecheck, the unit tests and the window's Playwright tests, on every push that changes more than Markdown or
+# the docs workflow. They run as three parallel jobs. The packaged checks and the mutation runs stay on a
+# workstation. The tests use synthetic data only and the live ones skip without their flag, so
+# no secrets are used (the data boundary in CLAUDE.md). Actions are pinned by commit SHA, the tag
+# in a comment.
+name: Checks
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - '**/*.md'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  typecheck:
+    name: Typecheck
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Corepack first, so that setup-node's pnpm cache can run `pnpm store path`; the
+      # packageManager field in package.json names the pnpm version.
+      - name: Enable pnpm through Corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          check-latest: true
+          cache: pnpm
+
+      # Again, for the Node that setup-node just installed.
+      - name: Enable pnpm through Corepack (Node 24)
+        run: corepack enable
+
+      # --ignore-scripts skips the download of Electron's binary (no check starts Electron) and
+      # the "prepare" script, which only turns on the local pre-push hook.
+      - name: Install
+        timeout-minutes: 8
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck
+        timeout-minutes: 5
+        run: pnpm typecheck
+
+  test:
+    name: Unit tests
+    runs-on: windows-latest
+    # The install's 8 minutes and the tests' 14, with the setup: the job never cuts a step short of its own limit.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Enable pnpm through Corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          check-latest: true
+          cache: pnpm
+
+      - name: Enable pnpm through Corepack (Node 24)
+        run: corepack enable
+
+      - name: Install
+        timeout-minutes: 8
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # vitest.config.mts writes test-results/junit.xml when CI is set. The suite takes 5 to 6.5 minutes on this runner (2026-11-19), so 8
+      # minutes let a slow runner time it out (twice that day); 14 leaves room as it grows.
+      - name: Unit tests
+        timeout-minutes: 14
+        run: pnpm test
+
+      - name: Upload the test report
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The window's tests (KaDesk's decision 62): Playwright's headless Chromium loads the renderer's dev server, with the fake core
+  # standing in for the core and the preload. Synthetic data only; no Electron binary is needed.
+  ui-tests:
+    name: UI tests (Playwright)
+    runs-on: windows-latest
+    # The install's 8 minutes, the browser's 5 and the tests' 14, with the setup: the job never cuts a step short of its own limit.
+    timeout-minutes: 31
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Enable pnpm through Corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          check-latest: true
+          cache: pnpm
+
+      - name: Enable pnpm through Corepack (Node 24)
+        run: corepack enable
+
+      - name: Install
+        timeout-minutes: 8
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Install Chromium
+        timeout-minutes: 5
+        run: pnpm exec playwright install --only-shell chromium
+
+      # The suite took 6 to 8 minutes on this runner (2026-11-26 and 27), so 8 minutes timed it out on most runs, with about 30 tests
+      # left; 14 leaves room as it grows, as for the unit tests.
+      - name: UI tests
+        timeout-minutes: 14
+        env:
+          CI: 'true'
+        run: pnpm test:ui
+
+      - name: Upload the UI test report
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-test-report
+          path: |
+            packages/e2e/playwright-report/
+            packages/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The mutation scripts' static check is a workflow of its own, mutation-check.yml; the
+  # stand-alone and guarded-paths checks are guards.yml.

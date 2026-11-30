@@ -1,0 +1,387 @@
+/*
+ * The event grid (EventGridPanel.tsx): the search box in the toolbar, the event's header (its title, the book % and the
+ * arbitrage flag), then a row for every market as a table whose columns line up under their headings. The shared styles (controls/)
+ * give the toolbar, the rows, the cells and the text roles; this file gives the panel's frame, the header and the table's grid. Nothing
+ * here moves or flashes.
+ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+/* The event's title on one line, and its book % and arbitrage flag on the next. */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+}
+
+.titleLine,
+.factsLine {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.factsLine {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  column-gap: 16px;
+}
+
+.title {
+  overflow: hidden;
+  font-size: var(--fluffyfiesta-text-size);
+  text-overflow: ellipsis;
+}
+
+.sums {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.sum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A flagged arbitrage: the badge, then the side and its profit. */
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The rows scroll both ways: across only when the panel is narrower than the columns need (about 1,320 px with the value columns). At
+   1,920 px the whole grid fits. A grid at 0.70 (980 px) shows the columns through Kelly (964 px) and scrolls across to volume, open
+   interest, weight of money, flow and the status. */
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The columns' own minimums added up: 96 + 68 + 56 + 56 + 68 + 56 + 72 + 76 + (72 + 76 + 68 + 200 for the value columns) + 72 + 76 + 52 + 76
+   + 84 = 1,324 (when every column shows; `grid-columns.ts` adds up the shown ones and sets this with `--grid-tracks`). Keep them in step, or the last column is cut off at the edge instead of the table scrolling. */
+.rows {
+  min-width: 1324px;
+}
+
+/* The columns: the outcome; the bid's size, the bid, the ask and the ask's size; last; the fair (or reference) probability; the
+   owner's own; the value columns (the side to buy, its expected value per contract and in percent, and its Kelly size); volume; open interest; weight of money; net taker flow; and the status. The outcome and the status give way (each cuts its text short with an ellipsis) so the status stays in
+   view; the Kelly column flexes between its minimum and maximum (`minmax`), and the rest are fixed. */
+.columns {
+  display: grid;
+  grid-template-columns: var(--grid-tracks, minmax(96px, 1fr) 68px 56px 56px 68px 56px 72px 76px 72px 76px 68px minmax(200px, 240px) 72px 76px 52px 76px minmax(84px, 132px));
+  align-items: center;
+}
+
+/* In a tab, two more columns after the status: the owner's position, and "P&L if it wins". */
+.withOwner {
+  grid-template-columns: var(--grid-tracks, minmax(96px, 1fr) 68px 56px 56px 68px 56px 72px 76px 72px 76px 68px minmax(200px, 240px) 72px 76px 52px 76px minmax(84px, 132px) 84px 96px);
+}
+
+/* The headings stay at the top of the table as it scrolls. Each fills the row's height, so the line under them is one line. */
+.headRow {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-items: stretch;
+}
+
+/* A heading is a button that sorts by its column: it keeps the heading's own look. */
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.sortNum {
+  flex-direction: row-reverse;
+}
+
+.sort:focus-visible {
+  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline-offset: 1px;
+}
+
+.row {
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+  cursor: pointer;
+}
+
+/* A priced Bid or Ask: a click fills the ticket, and a Shift+click adds a leg to the Payoff. */
+.addsCell {
+  cursor: pointer;
+  user-select: none; /* a Shift+click would extend a text selection */
+}
+
+.addsCell:hover {
+  /* Stronger than the row's own hover (--fluffyfiesta-bg-hover), and the price underlined, so the cell shows it takes a click. */
+  background: var(--fluffyfiesta-bg-pressed);
+  text-decoration: underline;
+}
+
+/* The outcome, then the mark of a market that doesn't pay $1. */
+.outcome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.label {
+  color: var(--fluffyfiesta-text-value);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mark {
+  height: 16px;
+  padding: 0 4px;
+}
+
+/* "If none of these": the outcome's cell, then why the event isn't proven, across the other columns. */
+.noneRow {
+  cursor: default;
+  font-style: italic;
+}
+
+.noneNote {
+  grid-column: 2 / -1;
+}
+
+/* A line in place of (or above) the rows: pick an event, it is being read, or it couldn't be. */
+.note {
+  padding: 12px 8px;
+}
+
+/* The method menu in the header, with its note beside it. */
+.method {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The "Mine" cell holds a text box. It is the smallest the shared box goes and sits flush in the cell, so a row is no taller than
+   the others; it shows its edge only under the pointer or the focus, like the rest of the grid's quiet cells. Its focus ring is drawn
+   inside the box (below), since the cell's 1 px of padding would leave a ring drawn outside to the sticky header and the scroll edge
+   on the first and last rows. */
+.mineCell {
+  overflow: visible;
+  padding: 1px 4px;
+}
+
+.mineCell .mineInput {
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--fluffyfiesta-radius);
+  background: transparent;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mineCell .mineInput:hover:not(:disabled):not([aria-invalid='true']),
+.mineCell .mineInput:focus {
+  background: var(--fluffyfiesta-bg-control);
+}
+
+/* The shared box's ring is outside it (TextInput.module.css); here it is inside the box's own 1 px edge, so the edge still shows outside
+   the ring: the warning edge of a flagged value, the red one of an invalid value, and the accent edge of the focus away from the pointer
+   (under it the shared hover edge wins, as in every text box; at -2px the ring covered the
+   edge). The ring is 2 px wide, 1 to 3 px in from the box's outer edge: 4 px clear of the text
+   at the sides (the 1 px edge and 6 px of padding) and clear of the digits above and below (about 6 px from the edge in the 22 px
+   height). A focused box always has its focus fill, and the ring is 4.7:1 on it. Each edge is at least 3.2:1 on the row outside it
+   (the accent 3.2:1 on the hovered row, 3.6:1 on the selected one and 4.3:1 on black; the warning colour 7.0:1 or more; the red 4.0:1
+   or more): the edge shows against the row and the ring against the fill, though against each other they are only 1.2 to 1.8:1. The
+   selector outranks the shared `.input:focus-visible`. */
+.mineCell .mineInput:focus-visible {
+  outline-offset: -3px;
+}
+
+/* A value typed but not saved, in a box that no longer has the focus (a blur the owner didn't cause doesn't save it): a dashed edge says
+   so. The shared box's edge is transparent at rest, so the colour is set here too: the secondary grey is 6.2:1 on black,
+   4.7:1 on the hovered row and 5.3:1 on the selected row, and 3.9:1 on the box's own hover fill (opaque, so the same under the
+   pointer on any row). The extra :not()s lift it above the shared hover edge (the same specificity otherwise), and a flagged value
+   keeps its warning edge, dashed (the colour is left to the flag rules below); an invalid or disabled box never has this state. */
+.mineCell .mineInput[data-state='editing']:not(:focus):not(:disabled) {
+  border-style: dashed;
+}
+
+.mineCell .mineInput[data-state='editing']:not(:focus):not(:disabled):not([data-flag]) {
+  border-color: var(--fluffyfiesta-text-secondary);
+}
+
+/* A save that is out: the value is shown, softened, until the core has it. The main text colour (the box's normal text is the strong
+   one, 12.5:1 on its fill) is still 6.7:1 on the focus and hover fill, where every save runs, and 8.0:1 or more on every other fill
+   the box has (the hovered row; black is 10.6:1 and the selected row 9.0:1). The secondary grey was 3.9:1 there. */
+.mineInput[data-state='saving'] {
+  color: var(--fluffyfiesta-text);
+}
+
+/* A value the ladder's order check marks. The row says it is marked (its title says why); the edge is the warning colour. */
+.mineCell .mineInput[data-flag] {
+  border-color: var(--fluffyfiesta-warning);
+}
+
+/* The shared hover edge, `.input:hover:not(:disabled):not([aria-invalid='true'])` (0,4,0), outranks the flag rule above (0,3,0), so under
+   the pointer a flagged box lost its warning edge, and a flagged unsaved box showed its dashed edge in the hover grey (1.4:1).
+   This rule (0,6,0) takes it back, in the same states as the shared one (not disabled, not invalid), so an invalid box keeps
+   its red edge (the invalid rule below is later, and equal at (0,3,0) to the flag rule, so it already won when both are set; an
+   editing box is never invalid, since the state is 'invalid' before 'editing'). The focus edge `.input:focus` (0,2,0) never beat the
+   flag rule, so a flagged box with the focus already showed the warning edge. The dashes come from the editing rule above, which
+   hover doesn't touch. The warning colour is 5.9:1 on the box's hover fill. */
+.mineCell .mineInput[data-flag]:hover:not(:disabled):not([aria-invalid='true']) {
+  border-color: var(--fluffyfiesta-warning);
+}
+
+.mineCell .mineInput[aria-invalid='true'] {
+  border-color: var(--fluffyfiesta-danger);
+}
+
+/* Under the rows: the sum and the scaling, the ladder's note, and what went wrong. It stays in view as the rows scroll. */
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--fluffyfiesta-border);
+}
+
+.sumLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+}
+
+/* Scale to 100% while saves are out: it looks disabled but still takes a click, which waits for them (EventGridPanel's `scaleClick`). */
+.sumLine .scale[data-waiting],
+.sumLine .scale[data-waiting]:hover {
+  background: none;
+  color: var(--fluffyfiesta-text-muted);
+  cursor: default;
+}
+
+/* The Kelly cell: its words (cut short with an ellipsis when long, the full text in the hover and in the popover), then the popover's button.
+   The column's 200 px minimum leaves 164 px for the words (200 less 8 and 4 of padding, the 20 px button and the 4 px gap): the longest usual
+   one, "48.31 · $20.15 · book-limited", is about 158 px at this size. A longer size, such as "1,234.56 · $493.82 ·
+   book-limited", is cut, with the full text in the hover and the popover. */
+.kellyCell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.kellyText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.detailAnchor {
+  display: inline-flex;
+  flex: none;
+}
+
+.detailButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fluffyfiesta-radius);
+  background: none;
+  color: var(--fluffyfiesta-text-secondary);
+  cursor: pointer;
+}
+
+.detailButton:hover,
+.detailButton[aria-expanded='true'] {
+  background: var(--fluffyfiesta-bg-control);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+.detailButton:focus-visible {
+  outline: 2px solid var(--fluffyfiesta-focus-ring);
+  outline-offset: -2px;
+}
+
+/* The popover: both sides side by side. Its z-index is copied by Ark UI to the element that positions it, above the page's other layers. */
+.detail {
+  z-index: var(--fluffyfiesta-z-popup);
+  box-sizing: border-box;
+  max-width: min(560px, 96vw);
+  padding: 10px 12px;
+  border: 1px solid var(--fluffyfiesta-border);
+  border-radius: var(--fluffyfiesta-radius);
+  background: var(--fluffyfiesta-bg-popup);
+  box-shadow: var(--fluffyfiesta-shadow-popup);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+  outline: none;
+}
+
+.detailTitle {
+  margin-bottom: 8px;
+  font-size: var(--fluffyfiesta-text-size);
+}
+
+.detailSides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.detailSide {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.detailSideHead {
+  margin-bottom: 2px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+}
+
+.detailRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detailValue {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.detailNote {
+  margin-top: 8px;
+  line-height: 1.4;
+}

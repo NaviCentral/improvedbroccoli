@@ -1,0 +1,232 @@
+/*
+ * The Track record panel (TrackRecordPanel.tsx) and its figures (TrackRecordFigures.tsx): the toolbar from the shared styles, then one
+ * scrolling area of figures, each with its title and the number of events it rests on. Colours come only from the tokens.
+ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding-bottom: 12px;
+  overflow: auto;
+}
+
+.series {
+  font-size: var(--fluffyfiesta-text-size);
+  white-space: nowrap;
+}
+
+.state,
+.stateReady {
+  padding: 6px 10px 0;
+}
+
+.stateReady {
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.empty {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.note {
+  padding: 0 10px;
+}
+
+.figures {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Two figures side by side, one under the other when the panel is narrow. */
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.pair > .figure {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+}
+
+.figureHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.figureTitle {
+  color: var(--fluffyfiesta-text-strong);
+  font-size: var(--fluffyfiesta-text-size);
+}
+
+/* How many events the figure rests on. */
+.count {
+  color: var(--fluffyfiesta-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend,
+.muted {
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.summary b {
+  color: var(--fluffyfiesta-text-strong);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.score b {
+  color: var(--fluffyfiesta-text-strong);
+  font-size: var(--fluffyfiesta-text-size-title);
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreName {
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-heading);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.countList {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--fluffyfiesta-text);
+  line-height: 1.5;
+}
+
+/* What the plots fill: measured to size the SVG. */
+.rangeHost,
+.plotHost {
+  position: relative;
+  width: 100%;
+}
+
+.svg {
+  display: block;
+  overflow: hidden;
+}
+
+.grid {
+  stroke: var(--fluffyfiesta-chart-grid);
+  stroke-width: 1;
+}
+
+.axis {
+  stroke: var(--fluffyfiesta-border-strong);
+  stroke-width: 1;
+}
+
+.axisText,
+.rowLabel {
+  fill: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-heading);
+}
+
+.rowLabel {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The middle 68% of a forecast: a tint of the accent, with the median marked. */
+.band {
+  fill: color-mix(in srgb, var(--fluffyfiesta-accent) 30%, transparent);
+}
+
+.medianMark {
+  stroke: var(--fluffyfiesta-text-strong);
+  stroke-width: 1.5;
+}
+
+/* An open end is the edge of a tail, not a measured place. */
+.openEnd {
+  stroke: var(--fluffyfiesta-text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+
+.dotInside {
+  fill: var(--fluffyfiesta-success);
+}
+
+.dotOutside {
+  fill: var(--fluffyfiesta-danger);
+}
+
+.dotUnknown {
+  fill: var(--fluffyfiesta-warning);
+}
+
+.bar {
+  fill: var(--fluffyfiesta-accent);
+}
+
+/* The level the bars would all have if the forecast were right. */
+.expected {
+  stroke: var(--fluffyfiesta-text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.diagonal {
+  stroke: var(--fluffyfiesta-text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.reliabilityLine {
+  stroke: var(--fluffyfiesta-accent);
+  stroke-width: 1.25;
+}
+
+.reliabilityDot {
+  fill: var(--fluffyfiesta-accent);
+  stroke: var(--fluffyfiesta-bg);
+  stroke-width: 1;
+}

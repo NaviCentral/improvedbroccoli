@@ -1,0 +1,13 @@
+/* The sort choice at the top of a list: a quiet label and small chips in a row. */
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.label {
+  margin-right: 2px;
+  font-size: var(--fluffyfiesta-text-size-small);
+  color: var(--fluffyfiesta-text-muted);
+}

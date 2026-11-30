@@ -1,0 +1,137 @@
+/* The list of a menu or a select. Its z-index is copied by Ark UI to the element that positions it, above the page's own layers. */
+.list {
+  z-index: var(--fluffyfiesta-z-popup);
+  box-sizing: border-box;
+  min-width: 180px;
+  max-height: min(440px, var(--available-height, 440px));
+  overflow-y: auto;
+  padding: 4px 0;
+  border: 1px solid var(--fluffyfiesta-border);
+  border-radius: var(--fluffyfiesta-radius);
+  background: var(--fluffyfiesta-bg-popup);
+  box-shadow: var(--fluffyfiesta-shadow-popup);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size);
+  outline: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 14px 0 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.item[data-highlighted] {
+  background: var(--fluffyfiesta-bg-popup-hover);
+  color: var(--fluffyfiesta-text-strong);
+}
+
+/* A list used from the keyboard (`data-keys`, keyboard-bar.ts) also marks the item the keys are on with a 2 px bar in the ring colour, as
+   an inset shadow so the item's size and layout do not change; under the pointer the fill alone shows, as in TradingView. The fill
+   alone is 1.2:1 against the list, so it was the only sign of where the keys are. The ring (#5b9cf6) on the highlight fill
+   (--fluffyfiesta-bg-popup-hover, grey-600 #303030) is 4.7:1. A disabled item is not chosen, so it gets no bar. */
+.list[data-keys] .item[data-highlighted]:not(:disabled):not([data-disabled]) {
+  box-shadow: inset 2px 0 0 var(--fluffyfiesta-focus-ring);
+}
+
+.item:disabled,
+.item[data-disabled] {
+  color: var(--fluffyfiesta-text-muted);
+  cursor: default;
+}
+
+.item:disabled[data-highlighted] {
+  background: transparent;
+}
+
+/* The column for a check mark, kept on every item so the labels line up. */
+.check {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+}
+
+.label {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shortcut {
+  margin-left: 24px;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+/* On the lit item's lighter grey the secondary grey is only 3.9:1, so there the keys take the ordinary text colour (6.6:1). */
+.item[data-highlighted] .shortcut {
+  color: var(--fluffyfiesta-text);
+}
+
+/* The arrow of an item that opens a submenu. */
+.more {
+  margin-left: 16px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+/* A disabled item's keys and arrow are greyed with it. */
+.item:disabled .shortcut,
+.item:disabled .more,
+.item[data-disabled] .shortcut,
+.item[data-disabled] .more {
+  color: inherit;
+}
+
+/* The wrapper of a right-click surface that was given no class of its own: no box, so it changes no layout. */
+.surface {
+  display: contents;
+}
+
+/* A group's label (read with its items by a screen reader) and a message line look the same. */
+.heading {
+  padding: 8px 14px 4px 32px;
+  color: var(--fluffyfiesta-text-secondary);
+  font-size: var(--fluffyfiesta-text-size-heading);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* A heading that is a sentence: sentence case, wrapped to at most 320 px, so a long warning never widens the list past the window. */
+.note {
+  box-sizing: border-box;
+  max-width: 320px;
+  padding: 8px 14px 4px 32px;
+  color: var(--fluffyfiesta-warning);
+  font-size: var(--fluffyfiesta-text-size-small);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--fluffyfiesta-border);
+}
+
+.chevron {
+  margin-left: -2px;
+  color: var(--fluffyfiesta-text-secondary);
+}

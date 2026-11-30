@@ -1,0 +1,44 @@
+#!/bin/sh
+# fluffyfiesta's pre-push check (Kenning's decision 23, carrying KaDesk's decision 12, point 5): nothing leaves this PC unless the typecheck,
+# the unit tests, the docs link check, the stand-alone check (KaDesk's decision 9), the mutation scripts'
+# static check (the owner's choice, 2026-11-22: a passage a commit moved fails before the push,
+# not in CI) the guarded-paths check (KaDesk's decision 7, point 2) and the test budgets (Kenning's decisions 23 and 47: the unit
+# tests under a minute, each package's non-money test lines within its budget) pass. CI runs the same checks, but the
+# budgets, again after the push.
+#
+# pnpm install turns it on (the "prepare" script sets core.hooksPath to .githooks). Pushing past
+# it with --no-verify needs the owner's say.
+set -e
+
+zero=0000000000000000000000000000000000000000
+ranges=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a remote branch: nothing to check
+  if [ "$remote_sha" = "$zero" ]; then
+    ranges="$ranges $zero..$local_sha" # a new branch: its commits not on origin/main
+  else
+    ranges="$ranges $remote_sha..$local_sha"
+  fi
+done
+
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then py=python3; else py=python; fi
+
+echo "pre-push: typecheck"
+pnpm -s typecheck
+echo "pre-push: unit tests"
+test_start=$(date +%s)
+pnpm -s test
+test_seconds=$(( $(date +%s) - test_start ))
+echo "pre-push: docs links"
+"$py" -I tools/docs/check-links.py
+echo "pre-push: stand-alone check"
+node tools/checks/standalone.mts
+echo "pre-push: mutation scripts' static check"
+"$py" -I tools/mutation/check.py
+echo "pre-push: test budgets (enforced, Kenning's decisions 23 and 47)"
+node tools/checks/budgets.mts --enforce --test-seconds "$test_seconds"
+for range in $ranges; do
+  echo "pre-push: guarded paths in $range"
+  node tools/checks/guarded.mts "$range"
+done
+echo "pre-push: all checks passed"

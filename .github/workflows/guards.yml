@@ -1,0 +1,47 @@
+# fluffyfiesta's own guards, on every push: the stand-alone check (KaDesk's decision 9: code and configuration
+# never name the older projects fluffyfiesta comes from) and the guarded-paths check (KaDesk's decisions 7
+# and 12: a commit that changes a guarded path carries the owner's approval as a trailer). Both
+# are plain Node scripts, so there's no install and no secrets. Actions are pinned by commit SHA,
+# the tag in a comment.
+name: Guards
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancelled: each run checks only its own push's commits, so a cancelled run would leave a push unchecked.
+concurrency:
+  group: guards-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  guards:
+    name: Stand-alone and guarded paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the guarded check reads the pushed commits and origin/main
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          check-latest: true
+
+      - name: Stand-alone check
+        run: node tools/checks/standalone.mts
+
+      # A push's range is before..after; a new branch reports a "before" of forty zeros, which
+      # the check reads as the commits not on origin/main. A manual run checks the last commit.
+      - name: Guarded paths
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ -n "$BEFORE" ]; then node tools/checks/guarded.mts "$BEFORE..$AFTER"; else node tools/checks/guarded.mts "$AFTER"; fi

@@ -1,0 +1,43 @@
+{"t":1795112460000,"k":"start","note":"synthetic sequence 08: an order placed elsewhere shows up on the private feed; Kalshi's read of it answers 404 first, then finds it"}
+{"t":1795112460000,"k":"note","text":"Grounded in ledger/order-tracker.ts (a step for an order the store does not hold ends 'not-committed' and goes to onNotCommitted) and ledger/order-reconciler.ts (onLacked: the order is read by its Kalshi order ID; a read that finds nothing, with no creation time in the feed's update to add it from, is tried again at the next round, 5 s later; an order found is added under kalshi:<order ID>, source kalshi, never fluffyfiesta's, and the feed's own step is written after the read's). The ledger's fill catch-up (ledger/fill-catchup.ts) and the account's orders read are where an outside order is seen."}
+{"t":1795112460000,"k":"note","text":"Each answer's t is when its request is made (the Date header it carries is Kalshi's clock), so no status or user_data_timestamp line repeats."}
+{"t":1795112460050,"k":"rest","method":"GET","path":"/trade-api/v2/exchange/status","status":200,"ms":50,"m":"{\"exchange_active\":true,\"trading_active\":true,\"exchange_index_statuses\":[{\"exchange_index\":0,\"exchange_active\":true,\"trading_active\":true}]}"}
+{"t":1795112460120,"k":"note","text":"the order group (made once, because main holds none: a limit of 3 contracts)"}
+{"t":1795112460120,"k":"rest","method":"POST","path":"/trade-api/v2/portfolio/order_groups/create","req":"{\"contracts_limit\":3,\"subaccount\":0,\"exchange_index\":0}","status":201,"ms":120,"m":"{\"order_group_id\":\"c0c0c0c0-0000-4000-8000-0000000000c1\"}"}
+{"t":1795112490080,"k":"note","text":"the order check (the reconciler reads the day's orders, 30 s after the start: none yet), then Kalshi's historical cutoff (long ago)"}
+{"t":1795112490080,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/orders","status":200,"ms":80,"m":"{\"orders\":[],\"cursor\":\"\"}"}
+{"t":1795112490100,"k":"rest","method":"GET","path":"/trade-api/v2/historical/cutoff","status":200,"ms":60,"m":"{\"market_settled_ts\":\"2026-09-01T00:00:00Z\",\"trades_created_ts\":\"2026-09-01T00:00:00Z\",\"orders_updated_ts\":\"2026-09-01T00:00:00Z\"}"}
+{"t":1795112491000,"k":"note","text":"31 s: the owner places a bid on Kalshi's own site (no client order ID, another market); the private feed reports it resting, with no creation time. fluffyfiesta does not hold it, so it reads it by its order ID: Kalshi's read does not have it yet (404)"}
+{"t":1795112491000,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/orders/d1d1d1d1-0000-4000-8000-0000000000c1","status":404,"ms":0,"m":"{\"error\":{\"code\":\"not_found\",\"message\":\"order not found\"}}"}
+{"t":1795112496000,"k":"note","text":"36 s: the next round reads it again (5 s later) and Kalshi finds it, created at 18:21:30; the order is priced (the market, its event, the series and the fee changes) and added to the day as placed elsewhere"}
+{"t":1795112496000,"k":"rest","method":"GET","path":"/trade-api/v2/portfolio/orders/d1d1d1d1-0000-4000-8000-0000000000c1","status":200,"ms":0,"m":"{\"order\":{\"order_id\":\"d1d1d1d1-0000-4000-8000-0000000000c1\",\"client_order_id\":\"\",\"ticker\":\"KXTEST-26NOV20-B70\",\"book_side\":\"bid\",\"status\":\"resting\",\"yes_price_dollars\":\"0.3000\",\"fill_count_fp\":\"0.00\",\"remaining_count_fp\":\"1.00\",\"initial_count_fp\":\"1.00\",\"created_time\":\"2026-11-19T18:21:30Z\"}}"}
+{"t":1795112496000,"k":"rest","method":"GET","path":"/trade-api/v2/markets/KXTEST-26NOV20-B70","status":200,"ms":0,"m":"{\"market\":{\"ticker\":\"KXTEST-26NOV20-B70\",\"event_ticker\":\"KXTEST-26NOV20\",\"status\":\"active\",\"exchange_index\":0,\"market_type\":\"binary\",\"price_ranges\":[{\"start\":\"0.0000\",\"end\":\"1.0000\",\"step\":\"0.0100\"}],\"yes_bid_dollars\":\"0.3000\",\"yes_ask_dollars\":\"0.4000\",\"last_price_dollars\":\"0.3500\"}}"}
+{"t":1795112496000,"k":"rest","method":"GET","path":"/trade-api/v2/events/KXTEST-26NOV20","status":200,"ms":0,"m":"{\"event\":{\"event_ticker\":\"KXTEST-26NOV20\",\"series_ticker\":\"KXTEST\",\"title\":\"A synthetic event\",\"mutually_exclusive\":false,\"markets\":[{\"ticker\":\"KXTEST-26NOV20-B70\",\"event_ticker\":\"KXTEST-26NOV20\",\"status\":\"active\",\"exchange_index\":0,\"market_type\":\"binary\",\"price_ranges\":[{\"start\":\"0.0000\",\"end\":\"1.0000\",\"step\":\"0.0100\"}]}]}}"}
+{"t":1795112496000,"k":"rest","method":"GET","path":"/trade-api/v2/series/KXTEST","status":200,"ms":0,"m":"{\"series\":{\"ticker\":\"KXTEST\",\"title\":\"A synthetic series\",\"category\":\"Test\",\"frequency\":\"daily\",\"fee_type\":\"quadratic\",\"fee_multiplier\":0.07,\"tags\":[]}}"}
+{"t":1795112496000,"k":"rest","method":"GET","path":"/trade-api/v2/series/fee_changes","status":200,"ms":0,"m":"{\"series_fee_change_arr\":[]}"}
+{"t":1795112496000,"k":"rest","method":"GET","path":"/trade-api/v2/events/fee_changes","status":200,"ms":0,"m":"{\"event_fee_changes\":[],\"cursor\":\"\"}"}
+{"t":1795112470000,"k":"ping","s":"public","c":1}
+{"t":1795112470000,"k":"ping","s":"private","c":1}
+{"t":1795112480000,"k":"ping","s":"public","c":1}
+{"t":1795112480000,"k":"ping","s":"private","c":1}
+{"t":1795112490000,"k":"ping","s":"public","c":1}
+{"t":1795112490000,"k":"ping","s":"private","c":1}
+{"t":1795112500000,"k":"ping","s":"public","c":1}
+{"t":1795112500000,"k":"ping","s":"private","c":1}
+{"t":1795112491000,"k":"in","s":"private","c":1,"m":"{\"type\":\"user_order\",\"sid\":{{sid:user_orders}},\"msg\":{\"order_id\":\"d1d1d1d1-0000-4000-8000-0000000000c1\",\"ticker\":\"KXTEST-26NOV20-B70\",\"status\":\"resting\",\"book_side\":\"bid\",\"yes_price_dollars\":\"0.3000\",\"fill_count_fp\":\"0.00\",\"remaining_count_fp\":\"1.00\",\"initial_count_fp\":\"1.00\"}}"}
+{"t":1795112493000,"k":"expect","what":"requested","method":"GET","path":"/trade-api/v2/portfolio/orders/d1d1d1d1-0000-4000-8000-0000000000c1","count":1}
+{"t":1795112493000,"k":"expect","what":"order","key":"kalshi:d1d1d1d1-0000-4000-8000-0000000000c1","state":"absent"}
+{"t":1795112493000,"k":"expect","what":"said","text":"an order placed elsewhere could not be read from Kalshi yet; trying again","count":1}
+{"t":1795112493000,"k":"expect","what":"said","text":"an order placed elsewhere is added to the day","count":0}
+{"t":1795112500000,"k":"expect","what":"requested","method":"GET","path":"/trade-api/v2/portfolio/orders/d1d1d1d1-0000-4000-8000-0000000000c1","count":2}
+{"t":1795112500000,"k":"expect","what":"order","key":"kalshi:d1d1d1d1-0000-4000-8000-0000000000c1","state":"accepted","match":{"source":"kalshi","orderId":"d1d1d1d1-0000-4000-8000-0000000000c1","ticker":"KXTEST-26NOV20-B70"}}
+{"t":1795112500000,"k":"expect","what":"said","text":"an order placed elsewhere is added to the day","count":1}
+{"t":1795112500000,"k":"expect","what":"said","text":"an order placed elsewhere could not be read from Kalshi yet; trying again","count":1}
+{"t":1795112500000,"k":"expect","what":"said","text":"an order update came for an order keyed like fluffyfiesta's","count":0}
+{"t":1795112500000,"k":"expect","what":"not-requested","method":"POST","path":"/trade-api/v2/portfolio/events/orders"}
+{"t":1795112500000,"k":"expect","what":"not-requested","method":"DELETE","path":"/trade-api/v2/portfolio/events/orders/batched"}
+{"t":1795112500000,"k":"expect","what":"not-requested","method":"DELETE","path":"/trade-api/v2/portfolio/events/orders/d1d1d1d1-0000-4000-8000-0000000000c1"}
+{"t":1795112500000,"k":"expect","what":"not-named","method":"POST","text":"d1d1d1d1-0000-4000-8000-0000000000c1"}
+{"t":1795112500000,"k":"expect","what":"not-named","method":"PUT","text":"d1d1d1d1-0000-4000-8000-0000000000c1"}
+{"t":1795112500000,"k":"expect","what":"not-named","method":"DELETE","text":"d1d1d1d1-0000-4000-8000-0000000000c1"}
+{"t":1795112501000,"k":"stop"}

@@ -1,0 +1,144 @@
+# improvedbroccoli: working notes for Claude Code
+
+improvedbroccoli is a private, single-user Kalshi workstation (Electron + TypeScript + React, Windows 11 x64) aiming at TradingView parity,
+for event contracts and perpetuals, on fluffyfiesta's money path. It is a fork of fluffyfiesta (`NaviCentral/fluffyfiesta`), whose tree it
+imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluffyfiesta goes on separately (decision 1).
+
+**Status (2026-11-29):**
+- The import is in: fluffyfiesta's tree, renamed improvedbroccoli, its decision citations marked as fluffyfiesta's, and the clashes with
+  fluffyfiesta on this PC fixed (decision 6).
+- improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
+- **No phase is under way.** The cut-over waits for the owner to start it ([docs/plan.md](docs/plan.md)).
+- The guarded-paths list (`guarded-paths.txt`), the pre-push hook (`.githooks/pre-push`, which `pnpm install` turns on) and the checks named
+  below are in place.
+
+## Resume here
+
+1. **The plan is [docs/plan.md](docs/plan.md).** It details only the current phase; later phases get one line each. A decision that changes
+   direction deletes the plan items it makes obsolete, in the same commit.
+2. **[docs/decisions.md](docs/decisions.md) is the decision log.** The docs in `docs/` are the source of truth: where anything (Claude's memory
+   included) disagrees with them, the docs win, and where the plan and the log differ, the log wins.
+3. **Citations.**
+   - A bare "decision N" is improvedbroccoli's.
+   - History keeps its owner: "fluffyfiesta's decision 29", "Kenning's D46", "KaDesk's D53", "KVoo's D56".
+   - fluffyfiesta's decisions bind the carried code where it cites them, until one of improvedbroccoli's replaces them (decision 10).
+   - Docs carried from fluffyfiesta that record its runs and checks are its history, and say so at their top.
+4. **improvedbroccoli stands alone** (decision 8).
+   - After the import, never a package, tool, file, process or doc link from KVoo, KaDesk, Kenning or fluffyfiesta in code or
+     configuration. Docs may cite them as history.
+   - Reading their repos to understand carried code is fine.
+   - A money-path fix found in either app is carried to the other by hand, as its own reviewed, owner-approved commit that names the other
+     repo's commit as history.
+5. **The owner starts each phase.** Approving a plan isn't a start. At a gate or the end of a phase: stop, report, wait.
+
+## Production only
+
+- **improvedbroccoli talks only to Kalshi's production API,** even in development. Kalshi's demo isn't a faithful mirror. Tests, CI and the
+  import's gate use the simulated Kalshi.
+- **Two apps share the account** (decision 5):
+  - fluffyfiesta trades on the same Kalshi account, with its own keys.
+  - Each app's kill switch cancels only its own orders.
+  - The caps are shared: each app counts the other's orders and positions, so the limits hold for the two together.
+  - A production check says what fluffyfiesta is holding or resting when that matters to the check.
+- **Order-placing checks run only in the app on this PC,** with the smallest size the market allows or far resting orders, under the day's cap.
+- **Each production check is approved by the owner** with its exact orders and worst-case cost, then run by the owner, or by Claude at the
+  owner's word. Its command carries a real, open production ticker that fits the check, found in Kalshi's public market data, with a fallback
+  named; never a placeholder.
+- **Headroom:** before a check that sends or cancels orders or moves cash, every limit it could hit is temporarily well above what it needs, so
+  it never stops part-way for a new approval. A limit that can't be raised is named in the run sheet.
+- **No order reaches Kalshi before improvedbroccoli's cut-over.**
+
+## Process
+
+- **Ask the owner first for:**
+  - scope creep (beyond the plan's current phase);
+  - a blocking review fix that touches money, or any fix done otherwise than the review recommended;
+  - commits that change a guarded path (`guarded-paths.txt`), each with an `Owner-approved:` trailer saying where the owner approved it, plus its
+    production check where it touches the money path;
+  - changes to these rules, the plan's scope or the decision log (recording the owner's own decisions excepted, citing them in the trailer);
+  - decisions touching money: P&L, sizing, fees, orders, caps, margin, leverage, and any lever removed from the order path;
+  - each production check, with its exact orders and worst-case cost.
+- **Everything else goes ahead without asking:**
+  - the next piece of work in the current phase;
+  - decisions within the plan, recorded in the log when expensive to reverse;
+  - every review fix as the review recommends;
+  - reviews, checks and doc updates;
+  - commits off guarded paths, to `main` and pushed once the pre-push hook passes.
+
+  Report what was decided and done.
+- **Never push past the hook with `--no-verify`** without the owner's say. A red `main` gets the fix or a revert next.
+- **Reviews follow risk** (the plan's "Testing and process" table):
+  - The money path gets fresh-eyes review at `effort: xhigh`, unit and replay tests against the simulated Kalshi, mutation tests, production
+    checks and the owner's approval of each commit.
+  - Everything else gets Playwright against the fake core, and a batched fresh-eyes review daily or every 10 commits.
+- **Tests go where money is.** The money path gets a behaviour test for every decision, limit and fail-closed branch. Everything else gets tests
+  of what the owner would notice, and a rare-case test only as the regression test for a bug actually seen. Raising a test budget is the
+  owner's decision.
+- **Logic stays out of the views.** Bars, timeframes, indicators, drawings, layouts and the turning of a chart action into an order intent are
+  pure modules with their own tests; a component draws what they return.
+- **Tooling and test infrastructure need a named use** (who runs it, and when) before they're built. Customization stays global.
+- **Dependencies.** A new one is put to the owner with its facts: whether the stack already covers it, its size, its maintenance, its advisories
+  and its license. Versions are pinned exactly. An upgrade is one dependency per commit.
+- **After a refactor or a cut:** list the code it left unused, and ask the owner before deleting anything that wasn't part of the planned
+  change.
+- **Checkpoints to try by hand.** Whenever something becomes usable for the first time, at each batched review and before each gate, write one in
+  `docs/checkpoints.md`, newest first, and in the chat. Each has:
+  - what changed, in plain words;
+  - numbered steps, with exact commands and what each should show;
+  - what isn't done or is known broken.
+- **Screen choices are explained in commit messages;** the decision log holds only what's expensive to reverse.
+- **Commits by Claude end with the `Co-Authored-By` line the harness provides.**
+
+## Briefing agents
+
+- **Split work across parallel subagents by file,** so no two edit the same file. Each brief names the agent's own files and the files others are
+  editing, and spells out any interface that must match. Check the combined result before reporting.
+- **Every agent finishes in under 5 minutes.** Split further to fit.
+- **Fresh-eyes reviewers** are new, non-fork agents given the diff or files and the relevant docs, never your conclusions. Their brief says:
+  check each finding against the callers, guards and tests that reach the changed code; zero findings is a valid result; label a defect that
+  was already there apart from one the change introduces.
+- **Every brief says in so many words:**
+  - never copy the repo or files elsewhere;
+  - never create junctions or symbolic links;
+  - don't run any mutation script;
+  - don't load the machine;
+  - run tests with `pnpm -s test <file>`;
+  - finish in under 5 minutes.
+- **Only one agent at a time runs Playwright.** No agents during a packaged run.
+
+## Working with the owner
+
+- **Present decisions as numbered options with a recommendation.** Every numbered decision or finding gets its own one-sentence "Why:" line. The
+  owner usually answers per item.
+- **Record every decision that's expensive to reverse in `docs/decisions.md`** (dated, with the reasoning), and update the other docs to match.
+- **Verify external facts** (Kalshi's API, libraries) against primary sources, docs.kalshi.com especially (index: docs.kalshi.com/llms.txt; the
+  perps specs are `perps_openapi.yaml` and `perps_asyncapi.yaml`). Mark anything unverified. kalshi.com's marketing pages often return HTTP 429;
+  don't retry them.
+
+## Data boundary, which applies to Claude itself
+
+- **Allowed:** reading code, docs, synthetic data, Kalshi's public market data, and the output of tests and checks run against Kalshi.
+- **Don't read or upload in bulk:** improvedbroccoli's, fluffyfiesta's or Kenning's databases, recordings or data logs.
+- **Never:** private keys, key IDs together with signatures or auth headers, encrypted key files, key-generation responses, and any copy of them
+  in a file or the environment. Redact them in all output.
+- **No production data in the repo, CI or any hosted service.** Committed test data is synthetic.
+- **The owner's account data never enters a model prompt.**
+- **Logging** records events and errors, not data contents.
+- **If the boundary starts hampering debugging, raise it with the owner.**
+
+## Machine and repo
+
+- **This PC is the primary workstation:** development, the packaged checks and every production check run here, and the owner trades from
+  here. Before writing in the repo, `git fetch` and check `git status -sb` against the remote.
+- **fluffyfiesta runs on this PC too** (decision 6). improvedbroccoli keeps its own:
+  - data and keys folder, `%APPDATA%\improvedbroccoli`;
+  - environment-variable prefix, `IMPROVEDBROCCOLI_`;
+  - Playwright port, 5299;
+  - mutation worktree folder;
+  - kill-switch hotkey, **Ctrl+Alt+Shift+J**.
+
+  Never point either app at the other's folder or settings.
+- **GitHub:** `NaviCentral/improvedbroccoli`, the same name as the local folder; `gh` is signed in as NaviCentral. The repo is public (decision
+  4).
+- **Commit identity, always** (fluffyfiesta's decision 14): `NaviCentral` / `351657433+NaviCentral@users.noreply.github.com`, set per repo. Run
+  `git config user.email` before any commit; this PC's global setting is a personal address.

@@ -1,0 +1,84 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--fluffyfiesta-z-dialog);
+  background: var(--fluffyfiesta-backdrop);
+}
+
+.positioner {
+  position: fixed;
+  inset: 0;
+  z-index: var(--fluffyfiesta-z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.box {
+  box-sizing: border-box;
+  min-width: min(360px, 100%);
+  max-width: min(480px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 20px 24px;
+  border: 1px solid var(--fluffyfiesta-border);
+  border-radius: var(--fluffyfiesta-radius-dialog);
+  background: var(--fluffyfiesta-bg-popup);
+  box-shadow: var(--fluffyfiesta-shadow-popup);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size);
+  outline: none;
+}
+
+.wide {
+  width: min(640px, 100%);
+  max-width: min(640px, 100%);
+  min-width: 0;
+}
+
+/* The tabs dialog (Tabs.tsx): room for the column of names and the settings beside it. */
+.tabs {
+  width: min(760px, 100%);
+  max-width: min(760px, 100%);
+  min-width: 0;
+}
+
+.title {
+  margin: 0 0 16px;
+  color: var(--fluffyfiesta-text-strong);
+  font-size: var(--fluffyfiesta-text-size-title);
+  font-weight: 600;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* The prompt's parts, also for other dialogs' forms. */
+.label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.field {
+  width: 100%;
+}
+
+.problem {
+  min-height: 18px;
+  margin-top: 6px;
+  color: var(--fluffyfiesta-warning);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+.message {
+  margin: 0;
+  line-height: 1.5;
+}

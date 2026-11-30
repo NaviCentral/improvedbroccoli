@@ -1,0 +1,55 @@
+/* The toolbar: the field and its Enter label at the left, the summary and the buttons at the right. The field's result list drops
+   over the strip and the page (the picker positions it), so nothing here clips it. */
+.toolbar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--fluffyfiesta-border);
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.summary {
+  white-space: nowrap;
+  color: var(--fluffyfiesta-text-secondary);
+}
+
+.note {
+  color: var(--fluffyfiesta-warning);
+  white-space: nowrap;
+}
+
+/* The field's search: the field and its Enter label, and the popup under them (the count line above the rows, never over them). */
+.search { position: relative; display: flex; align-items: center; gap: 8px; }
+.field { box-sizing: border-box; width: 360px; padding: 4px 8px; font-size: 14px; }
+.enterLabel { font-size: 13px; opacity: 0.85; white-space: nowrap; }
+.popup { position: absolute; top: 100%; left: 0; z-index: 30; width: 560px; }
+.popupOn { background: var(--fluffyfiesta-bg-popup, #222); border: 1px solid var(--fluffyfiesta-border, #444); }
+.count { padding: 2px 8px; font-size: 13px; opacity: 0.85; }
+.count:empty { display: none; }
+.countWarn { color: var(--fluffyfiesta-warning); }
+.list { list-style: none; margin: 0; padding: 0; max-height: 440px; overflow-y: auto; }
+.stale { opacity: 0.5; }
+.eventRow, .marketRow { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.eventRow { padding: 6px 8px 2px; border-top: 1px solid var(--fluffyfiesta-border, #444); }
+.eventRow:first-child { border-top: none; }
+.marketRow { padding: 1px 8px 1px 22px; font-size: 13px; }
+.hot { background: var(--fluffyfiesta-bg-highlight, #2a3a55); }
+.eventName { font-size: 14px; font-weight: 700; }
+.marketLabel { flex: 1 1 auto; }
+.faint { font-size: 12px; opacity: 0.6; }
+.status { font-size: 12px; opacity: 0.8; }
+.eventRow .status { margin-left: auto; }
+.seriesWords { margin-left: auto; }
+.dim { opacity: 0.45; }

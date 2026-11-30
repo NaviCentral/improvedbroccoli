@@ -1,0 +1,59 @@
+/* The candle chart: a toolbar of intervals, the Bid/Ask chip, the YES/NO view and the price axis's choice over the chart, on the panel's black. */
+.root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+  font-size: var(--fluffyfiesta-text-size-small);
+}
+
+/* What the chart fills; it is measured to size the chart (a hidden tab measures 0 and the chart waits). */
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.host {
+  position: absolute;
+  inset: 0;
+}
+
+/*
+ * A line over the chart: no market, the bars are loading, or they could not be read; and the order note beneath it. Above the chart's own canvases,
+ * which the library stacks at z-index 1 and 2: without its own z-index this box painted under them, hidden behind the bars. It starts clear of the
+ * handles' column at the plot's left edge (order-handles.ts: x 2 to 16), and wraps before the price axis on the right.
+ */
+.status {
+  position: absolute;
+  top: 8px;
+  left: 20px;
+  max-width: calc(100% - 90px);
+  z-index: 4;
+  color: var(--fluffyfiesta-text-secondary);
+  pointer-events: none;
+}
+
+/* A refused chart action's note (plan step 6): on the panel's black, so it reads over the bars and the lines. */
+.orderNote {
+  margin-top: 2px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--fluffyfiesta-bg);
+  color: var(--fluffyfiesta-text);
+}
+
+/* The owner's lines in words, for the accessible name only (the canvas draws them); not seen. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

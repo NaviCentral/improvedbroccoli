@@ -1,0 +1,1090 @@
+# Checkpoints
+
+fluffyfiesta's checkpoints (CLAUDE.md, "Checkpoints to try by hand") come first, newest first. Kenning's follow as
+history, under their own heading.
+
+### 2026-11-29: an order's line is easier to grab (the owner's note on the gate's run)
+
+**What changed** ([order-entry.md](order-entry.md), "As built (step 6)"; [screen.md](screen.md), the drag):
+- **A wider reach.** With One-click armed, a press within 8 px of an order's line grabs it (it was 4 px). A press that misses the line by a
+  little now still grabs it, where it used to be a click that placed a new order beside the line.
+- **A thicker line.** fluffyfiesta's own order lines are 2 px thick, and so is the dashed line that shows where a drag would put the order.
+  Orders placed elsewhere and the position stay 1 px.
+- **A cursor that says what a press would do:**
+  - up and down arrows within reach of a line you can drag;
+  - not-allowed within reach of a line you can't (the position, an order placed elsewhere, a line merging several orders, or any line while
+    the account view is out of date) and where two boxes overlap;
+  - a hand over a ✕ or Close box.
+- **How it was checked:** unit tests of the reach, the grab and the cursor; the chart's Playwright scripts, including a press 6 px off a line
+  that drags it and places nothing; a fresh-eyes review at xhigh.
+
+**Steps.** These need One-click armed, so production orders on and a resting order of yours. That makes this a production check: it
+needs your approval of its exact order and worst case first, like part 2's D2 to D4.
+1. Place a far resting order from the chart, as in part 2's D2. Its line is visibly thicker than before.
+2. Move the pointer slowly toward the line from above. A few pixels before it reaches the line, the cursor turns into up and down arrows.
+3. Press there, not on the line itself, and drag. The dashed line follows the pointer. Release: "Moved.".
+4. Hover over the position line, if you hold one: the cursor shows not-allowed. Hover over a ✕: a hand.
+5. Cancel the order with its ✕.
+
+**Not done or known.**
+- On a short chart with the full 0–100% axis, 8 px can be several cents. Armed, a click that near a line grabs it rather than placing; zoom
+  in, or click farther from the line.
+
+### 2026-11-28: orders from the chart (steps 5 and 6 built)
+
+**Tried by the owner** on 2026-11-28: all six steps work ("looks good now"). Step 4 first looked broken: the owner had clicked between
+the chart's historical bid and ask lines, below the bid at that moment. `42b7694` then drew the market now across the chart, and the
+ticket-fill note.
+
+**What changed** ([order-entry.md](order-entry.md), "As built (step 5): moving a resting order" and "As built (step 6): orders from the
+chart"; decisions 29 points 1 and 2, and 30):
+- **Moving an order.** A resting order of fluffyfiesta's can be moved by Kalshi's amend: a new price, or a smaller size, never larger, keeping its
+  key and order ID. A move that would trade at once is refused. Its price is the YES price, with no side.
+- **The chart.** A click on the event chart's plot buys below the market (YES at that price) or above it (NO at 100% less), rounded to whole
+  cents away from the market. A click inside the spread is refused with a note.
+  - **Unarmed,** a click only fills the ticket.
+  - **Armed** (the chart toolbar's One-click chip; a red ONE-CLICK marker in the status line), a click places at once, but only after a clean
+    preview that says it would not fill at once; a drag of an order's line moves it; the position's Close closes.
+  - **A line's ✕,** at the plot's left edge, cancels its orders, armed or not. A handle acts on release, and two overlapping handles act on none.
+- **The ladder and the grid** place on a price-cell click while armed, and fill the ticket otherwise. The 900 ms click guard is gone.
+- **What disarms One-click.** Any stop disarms it and blocks arming: the kill switch (at the press), the latch, a tripped or unchecked order
+  group, the trading lock, production orders off, the core not ready, or any of these unknown. Clearing a stop never re-arms it, and a
+  restart starts disarmed.
+- **Moved orders are shown where they rest:** the account view and the ticket show each own order at the price and size Kalshi lists it
+  resting.
+- **How it was checked:**
+  - Fresh-eyes reviews at xhigh. Their findings were fixed as they recommended, including the owner-approved blocking fixes to the handles
+    (decision 29 point 2's review).
+  - The unit tests, and replay sequence 13 (a bid moved up a cent, then cancelled).
+  - 345 mutation entries, all caught.
+  - The Playwright suite, with `chart-orders.e2e.ts`.
+
+**Steps.** These are in PowerShell at `c:\Users\stebe\dev\fluffyfiesta` and take about 5 minutes. Nothing here places an order: production
+orders stay off, which also keeps One-click from arming.
+1. `pnpm start`. If the status line says PRODUCTION ORDERS ON, click it to turn production orders off.
+2. Open an event market with a live book. In the Candles section's toolbar, the **One-click** chip is greyed out, and its tooltip names the
+   stop ("production orders are off"). There is no ONE-CLICK marker in the status line.
+3. Two dashed lines run across the chart, in the bid's and the ask's colours, with their prices on the axis: the market now (the live book's
+   best bid and ask). A click is judged against these, not against the blue and orange lines, which are the bid's and the ask's history.
+   Click below the lower dashed line. The ticket fills with buy YES at that price, rounded down to a whole cent, and the chart says "Ticket
+   set: buy YES at …¢; nothing sent.". Click above the upper dashed line: the ticket fills with buy NO at 100% less that price, rounded the
+   other way.
+4. Click between the two dashed lines (on a 1¢ spread, a narrow band). The chart shows "Inside the spread: click below the bid or above the
+   ask." and the ticket doesn't change.
+5. In the Outcomes ladder or grid, click a price cell. The ticket fills at once: there is no pause, as there was with the old click guard.
+   Hover over a cell: its tooltip says the click sets the ticket and sends nothing.
+6. If you hold a resting order there (from the account panel), its line on the chart has a small ✕ box at the plot's **left** edge.
+   Don't press it unless you mean to cancel that order: a ✕ cancels whether One-click is armed or not.
+
+**Not done or known.**
+- Arming One-click, placing from the chart, the drag-to-move and the chart's Close all need production orders on, so they come with the
+  phase gate's production check (plan step 7, part 2: [orders-check-2.md](orders-check-2.md)): a 1-contract round trip placed and closed
+  from the chart, and a far resting order dragged to a new price and cancelled. Until then they are proven against the simulated Kalshi and the fake core only.
+- Kalshi keeping the order ID and the client order ID across an amend, and an amended post-only order staying post-only, are unverified until
+  that check ([kalshi-facts.md](kalshi-facts.md), "Amend V2").
+
+### 2026-11-27: post-only is a toggle in the ticket (step 4 built)
+
+**What changed** ([order-entry.md](order-entry.md), "`post_only` and orders that fill at once"; decisions 15 cut 4, 26 point 4, 28
+point 4): the ticket has a **Post-only** checkbox just before Send, off by default, held per tab and never saved. With it off, a resting
+order that crosses the book fills at once at up to your price; the summary says so before Send. With it on, such an order is held
+back as before. Takes and Closes never go post-only, and the orders a Close puts back always do. Checked by two fresh-eyes reviews at
+xhigh (clean after their minor fixes), the unit tests, a replay of a crossing order with post-only off, 326 mutation entries all
+caught, and 313 Playwright scripts.
+
+**Steps** (in PowerShell at `c:\Users\stebe\dev\fluffyfiesta`, about 5 minutes; nothing here places an order):
+
+1. `pnpm start`. If the status line says PRODUCTION ORDERS ON, click it to turn production orders off.
+2. Open an event market. The ticket shows **Post-only**, unticked, just before Send.
+3. Type a buy price above the best ask. The summary adds "This order would fill at once, all or part, at your price or better,
+   paying the taker’s fee; any part not filled rests at your price.", and Send stays on.
+4. Tick **Post-only**. The summary warns that it would be refused, and Send is off. Untick it: Send is on again.
+5. Tick it, then pick another market in the same event: it stays ticked. Open another event in a new tab: its Post-only is
+   unticked. Close a tab and press Ctrl+Shift+T: the reopened ticket's Post-only is unticked.
+6. With production orders off, press Send once: "Not placed: production orders are switched off." Nothing is sent.
+
+**Not done or known.**
+- Moving a resting order by amend and orders from a chart click are the next steps.
+- That Kalshi takes an order with `post_only` left out as not post-only rests on its docs; production has only ever taken
+  post-only orders, so the cut's production check confirms it. *(Confirmed by that check on 2026-11-28, [orders-check.md](orders-check.md), C4.)*
+
+### 2026-11-27: orders from the chart, steps 1 to 3 built
+
+**What changed** ([order-entry.md](order-entry.md), "The slippage limit" and "Native confirmations: gone"; decisions 15, 26 to 28):
+- **Production orders stay on across restarts** once turned on (cut 6), and shard funding waits at start for the check of a group
+  tripped while closed (decision 27 point 1).
+- **One press sends a take or a Close** (cut 1): no "Take now / Keep" or "Close now / Keep".
+- **A take or a Close goes at a limit 3 steps of the market's own price grid through the best price** (cut 3). The Take button says
+  so before the press, and the fill text states the limit sent.
+- **A resting order has no price band** (a book that can't be read still refuses it), and **no order asks a native question** (cut 2).
+- **The event chart draws your resting orders and position** as price lines.
+- Checked by fresh-eyes reviews at xhigh (all clean after their minor fixes), 18,596 unit tests, 309 Playwright scripts against
+  the fake core, 321 mutation entries all caught, and the packaged set's part C (the saved setting across restarts, 81 of 81).
+
+**Steps** (in PowerShell at `c:\Users\stebe\dev\fluffyfiesta`, about 10 minutes; nothing here places an order):
+
+1. `pnpm start`. A saved "on" now carries across restarts, so look at the status line first: if it says PRODUCTION ORDERS ON,
+   click it to turn production orders off. It says PRODUCTION ORDERS OFF.
+2. **The chart:** open an event market where you hold a position or have a resting order. Your resting orders are thin lines at
+   their prices, labelled with side and count (those placed on Kalshi's site dotted, "· elsewhere"). Your position is a dashed
+   grey line at its average price, labelled "Position 2 NO @ 30¢" or the like.
+3. **The take's label:** in the ticket, the Take button reads "Take: buy YES at 50¢, at most 53¢" (the book's own prices; "at
+   least" for a sell). Under it are the cost and fee at that limit.
+4. **No band:** type a resting price far from the market. The summary has no "Price band" line, and Send is held only by a price
+   that would cross the book or by the caps.
+5. **One press:** with production orders off, press Take once. It shows "Not taken: production orders are switched off" at once,
+   with no second step. Nothing is sent.
+6. **The Close:** if you hold a position, the Close button reads "Close the whole position". One press, with production orders
+   off, is refused the same way.
+7. **Funding:** the Account tab's funding line says "Funding stopped (production orders off)".
+
+**Not done or known.**
+- Post-only as a toggle (cut 4), moving a resting order by amend, and orders from a chart click are the phase's next steps.
+- The production checks for these cuts are not run yet: their run sheet comes for your approval, order by order.
+- With production orders on at start, the funding line reads "Funding waiting for the start-up check" for the first 30 s or so.
+
+### 2026-11-27: the chart, read-only, passed its gate
+
+**The gate passed:** the owner tried the screen in the app and approved it ("yes, it looks good"). At the gate the owner asked
+for the bid and ask lines to be easier to see and to be switched off: they are drawn over the candles in colours of their own,
+with a Bid/Ask chip to hide them, remembered for every chart. The test ceilings raised for the phase (decisions 24 and 25) are
+frozen at their sizes: the core's at 74,814 lines, the fake core's at 4,495. Orders from the chart are next, at the owner's go.
+
+The entry as written before the gate:
+
+
+**What changed.** The chart is where an event market or a perp is read ([screen.md](screen.md), "The candle chart" and "The perp
+tab"). Nothing on the order path changed.
+- **An event market's chart** loads older history as you scroll it back, draws the bid and the ask as two thin lines with the trade
+  candles, and, from the Candles heading's "All outcomes", shows every outcome of the event together.
+- **A perp** opens from the toolbar's search in a tab of its own, chart-first: candles at 1m to 1d with the bid and ask and history on
+  scroll, its price as the underlying's, the marks, the index, funding and leverage above it, and its book beside it. Read from
+  Kalshi's public margin data, polled while the tab is shown.
+- Checked by 299 Playwright scripts against the fake core and the unit tests, and by fresh-eyes reviews (the guarded perp wiring, and
+  the phase's batched review, whose findings are all fixed).
+
+**Steps** (in PowerShell at `c:\Users\stebe\dev\fluffyfiesta`, about 10 minutes; this is the phase's gate):
+
+1. `pnpm start`: the window shows TRADING and PRODUCTION ORDERS OFF. Leave production orders off: nothing here places an order.
+2. **An event market:** type an event's ticker in the toolbar's field (one with several outcomes, such as a bracket or a threshold
+   event) and press Enter. Its Candles section draws candles, with the bid in the up colour and the ask in the down colour as thin lines.
+3. **Timeframes:** click 1m, 5m, 15m, 1h, 4h and 1d in turn: each redraws.
+4. **Scroll back:** drag the chart to the right, or turn the mouse wheel over it: older bars load at the left, and the view stays where
+   you put it.
+5. **The outcomes together:** click "All outcomes" on the Candles heading: each market's price over time, stacked for a bracket event
+   or one line per market for a threshold event. Click "This market" to go back.
+6. **A perp:** type `BTC` (or another underlying) in the toolbar's field: the perps come after the events, each "perp · <asset class>".
+   Pick one: its tab opens, labelled with its title and ticker. The header shows the mark, the index, funding with the time to the
+   next, and leverage; the chart draws in the underlying's price; the book shows the asks above the spread and the bids below.
+7. **Its timeframes and history:** click its intervals, and drag its chart back: older candles load.
+8. **It stays:** close the perp tab and press Ctrl+Shift+T: it comes back on its interval. Quit and start again: it is still there.
+
+**Not done or known broken.**
+- **Perps are read by polling** (the market every 5 s, the book every 2 s, candles every 30 s): the margin feed's signed handshake is
+  unverified, so the live feed waits.
+- **The owner's fills** on an event chart are drawn from the first read's range only, not in scrolled-back history.
+- **The bid and ask are carried across minutes with no bar,** on the inference that no bar means an unchanged quote (unverified).
+- **Implied-value candles** for numeric events, and orders from the chart, are later phases.
+- **Tests left out for want of budget,** and four margin reads with no caller yet: in the report for your decision.
+
+### 2026-11-27: the cut-over
+
+**What changed.** fluffyfiesta is the app that trades. Its gate passed in production ([cutover.md](cutover.md), "The run of
+2026-11-27"): far bids on shards 0, 2 and 3 placed and cancelled; the kill switch over the three order groups, with Kalshi confirming
+each trigger and reset; and a 1-contract round trip closed with the one-action Close. Kenning's ledger and recordings are in
+fluffyfiesta, with each older-app order's stored source rewritten to fluffyfiesta's (decision 22), so the 2026 records' runs are
+fluffyfiesta's now. fluffyfiesta has its own keys, and Kenning's are deleted: Kenning is retired, its folder kept as the backup.
+
+**Steps** (in PowerShell at `c:\Users\stebe\dev\fluffyfiesta`, about 5 minutes):
+
+1. `git log --oneline -1` shows "The cut-over passed (2026-11-27)".
+2. On Kalshi's API keys page: "fluffyfiesta read" and "fluffyfiesta trading" are listed, and no key of Kenning's.
+3. `pnpm start` (in a new terminal, with no floor setting): the window shows TRADING and PRODUCTION ORDERS OFF. With production orders
+   off, funding moves nothing.
+4. The Account tab's Records, "Tax year 2026": the year's figures, now from the ledger Kenning kept and fluffyfiesta carries on.
+5. Quit fluffyfiesta from the tray.
+
+**Not done or known broken.**
+- **The chart, read-only, is next,** at your go.
+- **With production orders on, the $10 floors on shards 2 and 3 are back:** fluffyfiesta tops each up from shard 0's free cash when it
+  is $1 or more under (Kenning's D42); the cash stays in your account.
+- **An empty order group stays on Kalshi** on shard 2, from the start's first try ([kalshi-facts.md](kalshi-facts.md), "Order groups").
+- **CLAUDE.md's status line** still says the cut-over is next: a guarded file, so its update waits for your word.
+- **The records' runs keep their dates:** the December dry run once Kalshi's November statement is out, fluffyfiesta running over New
+  Year's Eve, and the final run from 2027-01-01.
+
+### 2026-11-27: the seed's gate
+
+**What changed.** The seed is done, and its gate passed on the final tree (`ab38653`), against the simulated Kalshi, with no order
+reaching Kalshi:
+- **The carried tests:** 18,917 unit tests (40 s) and 287 Playwright tests pass.
+- **The packaged set:** part A, 79 of 79, in 34 s on a fresh build (the fuses, a fresh profile, the strict page policy, the app ID,
+  the kill switch from the tray and from the hotkey with a re-arm each, a key setup, removal and replacement, and a clean quit).
+- **The money path's mutation run:** 33 scripts, 307 entries, all caught (four worktrees, about 3 minutes).
+
+The seed brought: Kenning's tree at `7a756b1`, imported verbatim; its decision citations marked as Kenning's; the rename to
+fluffyfiesta (packages, the data folder `%APPDATA%\fluffyfiesta`, the keys "fluffyfiesta read" and "fluffyfiesta trading", the app ID,
+the variables); the docs carried as fluffyfiesta's, Kenning's records as history, and the perps facts in
+[kalshi-facts.md](kalshi-facts.md); the research cut (decision 7); the stand-alone check extended to Kenning; decisions 18 to 22.
+
+**Steps** (in PowerShell at `c:\Users\stebe\dev\fluffyfiesta`, about 10 minutes):
+
+1. `git log --oneline -1` shows "The seed's gate passed (2026-11-27)" (this entry's commit).
+2. `pnpm test` ends with "Tests 18917 passed | 4 skipped" in under a minute.
+3. `pnpm test:ui` ends with "287 passed" (about 5 minutes).
+4. `pnpm --filter @fluffyfiesta/desktop package`, then `node tools/checks/packaged/run.mts` (leave the mouse and keyboard alone for
+   about a minute): it ends with "79 passed, 0 failed" and "All passed".
+5. `pnpm check:mutation` ends with "33 scripts, 307 entries: 0 problem(s)".
+6. `$env:FLUFFYFIESTA_SYNTHETIC = '1'; pnpm start`: fluffyfiesta opens against the simulated Kalshi. Open an event: its page has no
+   Research section; Strategy sits under the outcomes and This event under the book and the ticket. Settings has no Research field.
+
+**Not done or known broken.**
+- **The cut-over is next, at your go:** new keys, the production checks, and Kenning's ledger imported with each order's stored source
+  rewritten (decision 22). The import tool still reads its source folder from an argument and is retargeted then.
+- **Code the cut left unused** is deleted at your word (2026-11-27), except the lockfile's optional `@opentelemetry/api`, which
+  pnpm keeps as vitest's optional peer.
+- **307 mutation entries,** above Kenning's cap of 300 "whenever possible" (decision 21), as carried.
+- **Six code comments still cite plan sections fluffyfiesta's plan doesn't have** (in the protocol, the records requests and section,
+  and the key setup); the nine in the ledger now cite docs/ledger.md.
+
+## Kenning's checkpoints (carried as history)
+
+*Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo).*
+
+Steps the owner tries by hand (decision 7, carrying KaDesk's D7 point 8), newest first. A checkpoint is written at each batched
+review, whenever something becomes usable for the first time, and before each gate. Each says what changed in plain words, gives
+numbered steps with the exact commands and what each should show (about 10 minutes, against the simulated Kalshi or the fake core,
+never production unless it's a production check the owner approved with its orders and worst-case cost, decision 26), and lists
+what isn't done or is known to be broken. KaDesk's checkpoints stay in KaDesk's repo.
+
+### 2026-11-27: the benchmark's live research, built (decision 71, arm B)
+
+**What changed.** `node tools/research/claude-benchmark.mts live` lists coming events of the approved series (from Kalshi's public
+data) for you to pick. At each pick's forecast time it notes Kalshi's quotes on this PC and asks Claude Haiku 5.5, Sonnet 5.5 and
+Opus 5.5 to research the event on the web (Kalshi's, Polymarket's, PredictIt's and Manifold's sites blocked) and submit a forecast;
+once the events have settled, `collect` scores them beside Kalshi's price at that moment and Friday's block made nearest it
+(Kenning's plan, "Benchmarking Claude against Friday, in detail", "Built (arm B)"). Also today: a crypto block asked before its
+event opens now holds the markets nearest Friday's own price (Friday updated to `c0567f6`), and the replay leaves out blocks with no
+market quoted.
+
+**Try it** (about 10 minutes of your time; the tool then runs until the last pick's forecast is sent; it spends real money on your
+Anthropic account, $5 reserved an event while it runs and likely well under that spent, and places no order):
+
+1. With Kenning open, in PowerShell at `c:\Users\stebe\dev\Kenning`: `node tools/research/claude-benchmark.mts live`. It lists up to 6
+   coming closes a series, numbered, each with its close and when its forecast would be sent: "now", or for an hourly crypto event 15
+   minutes after it opens.
+2. Pick a small first sample: say one 5 PM ET crypto event (KXBTCD's, KXETHD's, KXBTC's or KXETH's, forecast "now"), the next hourly
+   KXBTCD event and tomorrow's KXHIGHNY event. Type their numbers, such as `1,4,9`.
+3. It checks the prompts hold no Kalshi text and shows what each event reserves and what's spent of the $25 cap. Answer `y`, then
+   type your Anthropic API key at the hidden prompt.
+4. As each forecast is sent, open that event's tab in Kenning, so Friday makes a block for `collect` to pair. Each model's line shows
+   its outcome, its searches and fetches and its cost. If a line reads `errored (the API answered 400: ...)` on every model, paste it
+   to Claude: the tool has already tried the other request shapes.
+5. Once the events have settled (crypto minutes after its close, a daily high the morning after):
+   `node tools/research/claude-benchmark.mts collect <the run file it named>`. It needs no key. Paste the summary: the scores per
+   category, Friday paired with how many events, and per model the average searches, fetches, tokens and cost a forecast.
+
+**Not done.** The docs don't settle whether Haiku 5.5 takes the web tools' newer versions: the tool tries them first and falls back
+on a refusal, and the summary says which each model used. A first sample this small says nothing about which forecaster is better; it
+sets the cost of a larger one. Each model's conversation is held to its budget (Haiku $0.50, Sonnet $1.50, Opus $3); Ctrl+C stops the
+run and keeps what was sent, and an event cut off mid-way keeps its $5 reserved as spent.
+
+### 2026-11-27: the Claude benchmark's replay, built (decision 71)
+
+**What changed.** A tool that asks Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5 to forecast the events Friday has already researched and
+Kalshi has settled, and scores them beside Friday's code and Kalshi's price (Kenning's plan, "Benchmarking Claude against Friday, in
+detail", "Built"). Each model gets the same facts Friday's code had, Kalshi's removed, as of when Friday made the block; code prices each
+market from the forecast; nothing reaches a block, a suggestion or an order. This first try is the handful the plan asks for: two events a
+category, to see what a reply costs before the full run.
+
+**Try it** (about 10 minutes, on this PC; it spends real money on your Anthropic account, at most about $1 here, and places no order):
+
+1. In PowerShell at `c:\Users\stebe\dev\Kenning`: `node tools/research/claude-benchmark.mts replay --handful`. Kenning can be running:
+   the research store is only read. It lists, per category, how many settled events it found and why others were left out (weather and
+   crypto should have some; economics has none settled before December).
+2. Answer `y` to count the tokens, and type your Anthropic API key at the hidden prompt (the one you used for the Haiku comparison). It
+   checks the requests hold no Kalshi text, then shows the inputs' cost, the worst case (every reply at its 12,000-token limit) and what
+   is spent so far of the $25 cap.
+3. Answer `y` to send. It waits for the three batches (a handful usually takes minutes; up to an hour is normal). Ctrl+C is safe: then
+   `node tools/research/claude-benchmark.mts collect <the run file it named>` finishes it.
+4. The summary: per category, each forecaster's Brier score and log loss (lower is better), each model minus Friday and minus Kalshi's
+   price with its ± spread, the 90% ranges held, the refusals, each model's average tokens a reply and what was spent. Paste it to Claude:
+   it has totals only. The average output tokens set the full run's cost.
+
+**Not done.** Arm B, the live research with web search, comes after this measurement. Two blocks a category say nothing about which
+forecaster is better: the full replay (20 a category) waits for weather and economics to have settled events enough, from mid-December.
+
+### 2026-11-27: Bitcoin's and Ether's range events proven, so their figures show
+
+**What changed.** A range event (one market per price band, KXBTC and KXETH) shows its fair chances, the payoff preview and the
+Strategy section's cards only once Kenning proves its bands cover every possible settled value exactly once. That needs the series'
+resolution, how finely the value is reported. The resolutions file now gives KXBTC and KXETH $0.01: the contract terms don't say the
+60-second average is rounded, but every settled value of their newest 10 events is to the cent, and the proof checks that on the past
+results it reads once a run ([kalshi-facts.md](kalshi-facts.md), "The value's resolution"). Before trusting the cent, the proof reads the series' past
+results. It read one page of 200 settled markets (and one older page), which on events of 188 to 300 markets reached 2 to 4 events
+of the 10 it needs. It now follows Kalshi's pages until it has 10 events, up to 20 pages: about 10 for KXBTC and 15 for KXETH, once
+per series per run, in the background. A series of a few markets an event, such as the temperature series, still reads one page.
+
+**Try it** (about 2 minutes, in your usual run of Kenning: viewing only, no orders). The simulated Kalshi has no proven range event
+to try it on: its second set, which has one (`KXSYNCOIN`), is served only to tests, since nothing reads the `KENNING_SYNTHETIC_EVENTS`
+switch its comments name, and none of the default set's series has a resolution (corrected 2026-11-27; this step first sent the owner
+to `KXSYNCOIN-DAY`, which the search doesn't find).
+
+1. Open `KXBTC-26NOV2717` (fallback: the next hourly KXBTC event, or `KXETH-26NOV2717`). For a few seconds, while the past results
+   come in, the Strategy section may say "Not supported"; then the fair chances and the cards show.
+2. On a range event "above" and "below" take one leg per band. The 5 PM event has $500 bands (50 markets), so every card prices:
+   "above" from $62,000 was 24 legs (seen 2026-11-27). An hourly event (`KXBTC-26NOV27HH`) has $100 bands (188 markets): there the
+   default "above" and "below" targets, about 94 bands, are more than a payoff's 40 legs, so those two cards show "more legs than the
+   preview takes (40)" where the best and worst case would be, and their narrowing rows price the narrower targets from 40 bands
+   down. A one-leg "above $X" is KXBTCD's market.
+
+**Not done.** Other range series (the S&P 500, CPI and so on) still need their entries ([open-items.md](open-items.md)).
+
+### 2026-11-26: research's crypto unit, built (decision 70)
+
+**What changed.** Friday can now research Kalshi's Bitcoin and Ether markets, hourly and at 5 PM, above a strike or in a range
+(Kenning's research.md, "As built (the crypto unit)"). Code rebuilds a stand-in for CF Benchmarks' index from five exchanges'
+public prices (Coinbase, Kraken, Bitstamp, Gemini, Crypto.com; Bullish refuses this country and LMAX Digital's book isn't public),
+measures the volatility from Bitstamp's candles, and reads Deribit's implied volatility from Coinbase's copy for a second column,
+"Implied". It keeps a record of Kalshi's settled value at each hour's close against each exchange's price, which corrects each one's
+offset and measures the stand-in's own error. Every source waits for your approval with its terms (five are terms risks). The model
+proposes each series' mapping from Kalshi's rules, checked against code's table and against the rules' own words. Code makes the
+chances (uncalibrated). Nothing here places or changes an order.
+
+**Steps** (about 15 minutes; step 2 by Claude at your word; the rest by you):
+
+1. **Kenning's side against the fake core:** `pnpm -s test:ui research-crypto.e2e.ts`. 1 passed: the proposed mapping's lines (Index,
+   Asset: Bitcoin, Rounding: to the cent), approving it, then the chances, the "Implied" column and dollar values such as $60,455.38.
+2. **Update Friday** (Claude, at your word): `powershell -File deploy\friday\update.ps1` on this PC. It ends with the service answering
+   `401` on `/v1/health`.
+3. **The extraction test, twice** (you, on Friday's screen, signed in as Strata's account):
+   `& "C:\Program Files\KenningResearch\node\node.exe" "C:\Program Files\KenningResearch\service.mjs" extraction-test`, twice. Each
+   ends `PASS: …` with its report. The jobs are `research-jobs-11` (14 crypto mapping items and 3 context items join the set): until
+   two passes stand, the model proposes no mapping and writes no context.
+4. **The Haiku comparison** (you, on this PC): `node tools/research/haiku-compare.mts <the first report, copied from Friday>`, with the
+   Anthropic API key at its hidden prompt (a few cents). Friday's run no more than 3 points below Haiku on the critical fields.
+5. **Bitcoin above a strike** (you): `pnpm start` at `c:\Users\stebe\dev\Kenning` (or the installed app). Type `KXBTCD` in the toolbar's
+   field: the series panel lists its open events; pick the next hour's. Research lists the sources waiting: read each one's terms and
+   approve Coinbase, Kraken, Bitstamp, Gemini, Crypto.com and Deribit's volatility index (all but Bitstamp are terms risks: a second
+   click each; at least three exchanges are needed). Kalshi's data is already approved. Refresh: the mapping for `KXBTCD` is proposed:
+   "Index: CF Benchmarks' Bitcoin Real-Time Index (BRTI)", "Asset: Bitcoin", how the value is made (the simple average of the sixty
+   seconds before the close), how the markets read, "Rounding: to the cent", "Settles on: CF Benchmarks", and the rules' sentence
+   quoted. Approve it if it matches Kalshi's rules. Refresh: about 60 markets around the money, each with its chance and range, the
+   "Implied" column beside them, "uncalibrated", the method "Stand-in $… from 5 venues, spread …% to the close", and the facts naming
+   each exchange's mid price. The first asks are graded thin (a short volatility history and no record yet), so no suggestions.
+6. **Ether in a range:** type `KXETH`, pick the next hour's event; approve its mapping ("Index: CF Benchmarks' Ethereum Real-Time Index
+   (ERTI)", markets "between the two strikes, both included"); Refresh: chances on the ranges, the edge markets included.
+7. **After an hour's close:** Refresh again: the facts gain "A settled value" and each exchange's "price in the minute before a close";
+   after two days of volatility history the grade rises to moderate and suggestions can appear.
+
+**Not done or known limits.**
+- The record's report for the gate (the stand-in's error, the ranges held, the paper record): built the same day, run on Friday with
+  `& "C:\Program Files\KenningResearch\node\node.exe" "C:\Program Files\KenningResearch\service.mjs" record-report` (it needs no
+  key, so Claude can run it over SSH at your word); the blocks made before that update carry no 90% range.
+- The chances are uncalibrated until the record scores them; the volatility cap and the held level are the first things to change if
+  the 90% ranges hold too rarely (Kenning's research.md, "To watch in the record").
+- The 15-minute markets, the monthly and yearly highs and lows, other coins and the crypto news feeds aren't built.
+
+### 2026-11-26: the Form 8949 export (the records phase's step 5)
+
+**What changed.** "Export Form 8949…" in the Records section writes the year's Form 8949 rows to CSV, Excel or both ([ledger.md](ledger.md),
+"As built (the Form 8949 export, the records phase's step 5)"; decision 67): each row rounded to the cent, dates mm/dd/yyyy, box C then
+box F, then the totals. It uses the ledger export's dialog; nothing is sent to Kalshi.
+
+**Steps** (in Kenning on this PC, with your own ledger; no orders; about 10 minutes):
+
+1. Close Kenning if it's running, then at `c:\Users\stebe\dev\Kenning`: `pnpm start`. Account tab, Records, "Tax year 2026".
+2. Click "Export Form 8949…": the dialog is headed "Export Form 8949 for 2026", the name is `form-8949-2026`, both formats are ticked,
+   and the line reads "N rows for 2026" (N should be the year's "Lots" total in the table above), with a count of the year's problems
+   after it if there are any (they're the ones in the year's list).
+3. Export. The done line names `form-8949-2026.csv` and `form-8949-2026.xlsx`; "Show in folder" opens Explorer on them.
+4. Open the Excel file: the header kept in view, one row per lot (box C first), mm/dd/yyyy dates, the money as numbers to two decimals,
+   then a blank row and three bold totals (box C, box F, in all).
+5. The total row's (h) gain or loss should be within a few cents of the year's "Gain or loss" total on the page (the export sums the
+   rows' cents; the page's figure is exact). Its (d) and (e) likewise against the page's proceeds and cost basis.
+6. Open the CSV in a text editor: the same rows, comma-separated.
+7. Choose 2025 and export: the dialog is headed for 2025 and named `form-8949-2025` (it may have few or no rows).
+8. Tell me: the row count from step 2, whether the totals in step 5 are within a few cents, and anything that looks wrong (no figures).
+
+**The run of 2026-11-26** (the owner's; verdicts only): the export's totals right against the page; checked again after the records
+cleanup (decision 68: the Records requests in one module), with the year's figures, the check and the export all answering as before.
+Complete.
+
+**Not done or known limits.**
+- The records phase's runs: the December dry run (the backfill, the check and this export), the year's end, and the final run in January.
+- No tax advice: the files are data for you and your tax preparer.
+
+### 2026-11-25: the check against Kalshi's file (the records phase's step 4)
+
+**What changed.** The Records section can check a year's lots against Kalshi's yearly transactions CSV ([ledger.md](ledger.md), "As
+built (the check against Kalshi's file, the records phase's step 4)"). Main opens the file, the core reads it and matches each of
+Kalshi's rows to one of Kenning's lots; nothing is written, and nothing from the file is logged or kept.
+1. "Check against Kalshi's file…" at the end of the year's figures: an Open dialog for a .csv file (20 MB at most).
+2. The result: the file's rows for the year and the last day it covers (the end of the month of its latest close, since Kalshi updates
+   its statement on the first of each month), the counts (matched, different, only Kalshi's, only Kenning's), the totals both ways
+   with whether they agree within $0.01, the credits with what Kalshi's Tax Info page should show, Kalshi's subtrader IDs and the
+   subaccounts they matched, the rows not compared, and the lots that need a look (with what differs).
+
+**Steps** (in Kenning on this PC, with your own file from Kalshi's site; no orders; about 10 minutes):
+
+1. On kalshi.com, under Account, the Tax Info page: download the 2026 transactions file (the CSV). Keep it on this PC.
+2. Close Kenning if it's running, then at `c:\Users\stebe\dev\Kenning`: `pnpm start`. Account tab, Records, "Tax year 2026".
+3. Click "Check against Kalshi's file…", choose the file. The line shows "Checking <name>…", then the result.
+4. The first line: "<name>: N rows for 2026, through 2026-10-31." (October, since November's statement comes on December 1st), and how
+   many of Kenning's lots closed after it aren't compared (your November trades).
+5. The counts line: matched, different, only Kalshi's, only Kenning's. A first run may show differences: they're what the dry run is
+   for.
+6. The totals: Kalshi's and Kenning's P&L with fees, before fees, and the fees, and whether they agree within $0.01. Compare
+   "Kalshi's Tax Info page should show …" with that page's figure.
+7. The subtrader line(s): which subaccount Kalshi's rows matched (0, if you've only used the main account).
+8. Open "N lots need a look", if it's there. Tell me how many of each kind (different, only Kalshi's, only Kenning's) and, for the
+   different ones, which figures differ (entry or exit price, open or close fee, P&L, opened or closed time) and roughly by how much
+   (for example "close fee, by about $0.0001", or "closed, by a few seconds"), without tickers.
+9. Open "N rows couldn't be compared", if it's there: the reasons, without the values.
+10. Tell me the counts from steps 4 to 9 (counts and kinds only, no rows).
+
+**The run of 2026-11-25** (the owner's, against Kalshi's 2026 file downloaded that day; counts only): 29 rows for 2026, through
+2026-11-30 (the file held November's closes), every row read; 29 matched, none different, none only Kalshi's or only Kenning's; the
+totals agree within $0.01; two subtraders, 28 rows matched to subaccount 0 and 1 row to subaccount 1. The
+two subtrader IDs shared their first 8 characters, so the page now shows the first 8 and the last 4 (the whole ID on hover).
+
+**Not done or known limits.**
+- The Form 8949 export is next (the records phase's step 5).
+- Unverified until this run: whether Kalshi's times carry fractions of a second, whether a settled lot's close time is the settlement
+  time Kenning holds, and how Kalshi orders fills with the same time.
+- Matched lots are counted, not listed.
+
+### 2026-11-25: the year's figures (the records phase's step 3)
+
+**What changed.** The Records section shows a tax year's figures, worked out from the whole ledger each time ([ledger.md](ledger.md),
+"As built (the year's figures, the records phase's step 3)"). Nothing is sent to Kalshi; the one thing written is the interest you type in.
+1. "Tax year" (2026 first) with Refresh, and a table: lots, proceeds, cost basis and gain or loss, for short term (C), long term (F) and the
+   total. Gains and losses are in the up and down colours.
+2. Lines under it: the gain before fees, the fees, the credits and rewards (only applied credits are added; pending or failed ones are
+   counted beside them), the lots still open, and that deposits, withdrawals and transfers aren't counted.
+3. The interest from Kalshi's 1099-INT: type it in and Save. It's kept in the ledger, and each save is a new version.
+4. What the lots couldn't square in the whole history, if anything, in a list that opens.
+
+**Steps** (in Kenning on this PC, against your own ledger; no orders, about 10 minutes):
+
+1. Close Kenning if it's running, then at `c:\Users\stebe\dev\Kenning`: `pnpm start`. Open the Account tab. The Records section starts with
+   "Tax year 2026", the table and the lines under it. Note roughly how long "Working out the year's figures…" shows (the core reads the
+   whole ledger each time).
+2. The total row's "Lots" is the number of 2026 Form 8949 rows (a lot closed in parts is several). Compare the 2026 "Gain or loss" total with
+   Kalshi's Tax Info page for 2026 (it runs through the end of October until December 1st's update). They won't match exactly yet: Kalshi's
+   figure includes credits, and November's trades aren't in it. The check against Kalshi's file comes next.
+3. "Gain or loss before fees" less "Fees" equals the total's "Gain or loss".
+4. The credits line: its total and how many are applied. If Kalshi shows rewards on your account, they should be here.
+5. "Still open": the lots behind what you hold now (a position bought in several fills is several lots; 2026 is the current year).
+6. Open the list under the lines, if there is one ("N things the lots couldn't square"). Tell me how many, and which kinds of sentence
+   appear (for example "couldn't be read", "appears twice", "Kalshi settled … the lots held …", "still open after the market settled"),
+   without the tickers or IDs.
+7. If you held anything in 2025, choose 2025 in the list: its figures show, and "Still open at the year's end" counts what you held over
+   New Year.
+8. Back on 2026, type 1.23 in the interest box and Save: "Typed in on <today>." Then clear the box and Save: "Not typed in yet." (The real
+   figure goes in when Kalshi's 1099-INT arrives.) Type 1.234 and Save: the line asks for dollars and cents, and nothing is saved.
+9. Click "Read my history from Kalshi": when it finishes, the figures are worked out again (the status line shows "Working out the year's
+   figures…" for a moment).
+10. Tell me the counts from steps 2, 4, 5 and 6 (counts only), the time from step 1, and anything that looks wrong.
+
+**Not done or known limits.**
+- The Form 8949 export and the check against Kalshi's transactions file are the next steps.
+- The page shows money to the cent; hover over a figure with more than cents for the exact one. How the Form 8949 export rounds is
+  decided with it.
+- Kalshi's Tax Info figure includes credits; the check adds them before comparing (decision 65 point 4).
+
+### 2026-11-25: the records backfill (the records phase's step 2)
+
+**What changed.** The ledger can read your whole history from Kalshi ([ledger.md](ledger.md), "As built (the backfill, the records
+phase's step 2)"). It only reads from Kalshi and only adds to the ledger; no order is placed and no row already there changes.
+1. "Read my history from Kalshi" in the Account tab's Records section: every fill Kalshi has (both its tiers, all subaccounts, back to
+   the first), recorded as the fill catch-up records one; then, for each market you traded with no settlement record, the market's result.
+2. A line below the button shows the step while it runs (polled each second), with Cancel; then the counts.
+
+**Steps** (in Kenning on this PC; a read of your own production data, no orders; the run takes a few minutes, mostly one read per market):
+
+1. Close Kenning if it's running, then at `c:\Users\stebe\dev\Kenning`: `pnpm start`. In the Account tab's Records section: "Read my
+   history from Kalshi" and the line "Reads every fill Kalshi has, and the results of markets you traded, into the ledger. Only reads from
+   Kalshi."
+2. Click it. The line moves through "Reading fills from Kalshi: N so far…", "Reading fills from Kalshi's older records: N so far…" and
+   "Reading market results: X of Y"; Cancel shows; the button greys.
+3. When it ends: "Read N fills (M new) and K market results (S not settled yet or not found), at HH:MM." M is the fills from before the
+   ledger began (your trading before KaDesk). Extra sentences appear only if there are fills Kalshi sent that couldn't be read, market
+   reads that failed (read again for those) or results dated from a market's close.
+4. Click it again: the fills are all known now ("0 new") and no market is read twice.
+5. "Export the ledger…" and open the file: your fills now start with your first trade on Kalshi, and there are more settlements. (The
+   lots, the report and the check against Kalshi's file come in the next steps.)
+6. Tell me the counts from step 3 (only the counts), and whether any extra sentence appeared.
+
+**Not done or known limits.**
+- The lots, the Form 8949 rows and the summary aren't on the page yet (steps 3 to 5 of the records phase).
+- A market still open has no result yet; it's counted as not settled and read again by a later run.
+- If Kalshi can't be reached, five failed market reads in a row stop the run; read again later.
+
+### 2026-11-25: the ledger export (decision 66)
+
+**What changed.** The whole ledger can be exported at any time from the Account tab ([ledger.md](ledger.md), "As built (the ledger
+export, Kenning's decision 66)"). Nothing changes what an order does; the files stay on this PC.
+1. A Records section at the end of the Account tab's status column, with "Export the ledger…".
+2. The dialog: CSV and Excel boxes (at least one stays ticked), the folder (the last used, else Documents; Browse…), the name as
+   today's date, the row count. An existing file asks before it's replaced; afterwards "Show in folder".
+3. One table of every fill, settlement, credit, deposit, withdrawal and transfer, oldest first, with its time in Eastern and UTC.
+
+**Steps** (about 10 minutes, in Kenning on this PC; no step places an order):
+
+1. With Kenning closed, at `c:\Users\stebe\dev\Kenning`: `pnpm start`. Open the Account tab: "Records" is at the end of the status
+   column, with "Export the ledger…".
+2. Click it. Both formats are ticked, the folder is your Documents folder, the name is today's date, and the files line reads
+   "→ <date>.csv, <date>.xlsx"; the count line gives the ledger's rows and their first and last dates.
+3. Untick CSV: the Excel box greys (one must stay). Tick CSV again. Click Browse…, pick a folder of your own (say a new
+   `Documents\Kenning exports`): it shows in the Folder line.
+4. Click Export: "Exported N rows: <date>.csv, <date>.xlsx". Click "Show in folder": Explorer opens on the CSV.
+5. Open the .xlsx in Excel: one sheet, "Ledger", a bold header row, your fills, settlements and other records oldest first; Count,
+   Price, Amount and Fee are numbers. Open the .csv in Excel: the same table.
+6. In the sheet, check a sale you remember: its Side is the side you sold, at your price. Fills Kenning read back from Kalshi (not
+   heard live) show the note "buy or sale not recorded; …" with Action blank; settlements have Fee blank and "trade fees already paid …"
+   in the note.
+7. Export again with the same name: it asks "Replace <date>.csv and <date>.xlsx?"; Back returns to the form; Export then Replace
+   writes them again.
+8. Type a name with a colon (`a:b`): Export greys, with a line saying why. Close the dialog.
+9. Close Kenning and export again after a restart: the folder is the one you used last.
+
+**Not done or known limits.**
+- Fills read back from Kalshi's REST API carry no buy or sale; they're flagged in the note until the records phase's lots work it out.
+- At most 100,000 rows (the Excel writer holds the app while it works, about 3 s at that size).
+- Nothing from the files reaches Claude: say how the export looked, never paste rows.
+
+### 2026-11-25: a series panel and following a series (decision 63)
+
+**What changed.** A series can be opened and followed from the search (Kenning's plan, "A series panel and following a series, in
+detail"; [screen.md](screen.md), "As built"). Display, one read of Kalshi's public events when a panel opens, and the workspace file:
+nothing changes what an order does.
+1. Typing a series' ticker (`KXHIGHNY`, any case) shows the series as the first row of the results; Enter opens its panel over the page:
+   its open events, then its upcoming ones, read from Kalshi, each with its status, when it closes or opens, and its number of markets.
+2. A click on a row opens that event on its busiest market (a Ctrl+click the other way) and closes the panel; the star on a row makes
+   the event a favorite.
+3. "Follow the series" puts it in the favorites, below the events, with how many of its events are open; a click there reopens its panel.
+   A new event of it opening is a quiet alert and a dot on the star button (looked at each minute in the catalog, which is up to 15
+   minutes behind Kalshi).
+4. Both lists sort (decision 63 point 5): Added or Kalshi's order, Name, Closes (soonest first; favorite rows show "closes …") and
+   Held (most contracts first; a held event shows "YES 3", "NO 2" or "YES 2 · NO 2"). Each choice is kept.
+
+**Steps** (about 10 minutes, in Kenning on this PC; no step places an order):
+
+1. With Kenning closed, at `c:\Users\stebe\dev\Kenning`: `pnpm start`.
+2. Type `kxhighny` in the search field. The first row is the series ("series · its events"), and beside the field: "Enter shows the
+   series' events". Press Enter: the panel covers the page under the toolbar, headed by New York's daily high series, listing
+   `KXHIGHNY-26NOV25` and `KXHIGHNY-26NOV26`, each "open" with "closes …" and its markets (Kalshi lists no upcoming one for this series
+   today).
+3. Click `KXHIGHNY-26NOV26`'s name: the panel closes and its tab opens on its busiest market, with the chart drawn.
+4. Type `KXBTC15M` and press Enter: one open event, then the upcoming ones ("opens …", a quarter of an hour apart), and a line saying the
+   list may be incomplete (Kalshi lists more than 100 ahead). Press Esc: the panel closes.
+5. Open `KXHIGHNY`'s panel again. Click "Follow the series": its star fills. Click a row's star: it fills. Close the panel with ✕.
+6. Open the favorites (the star button beside the alerts): "Series" lists `KXHIGHNY` with "looking…", then "2 open" (or however many are
+   open) within a minute; the starred event is listed under "Events". Click the series' name: its panel opens, "Follow the series" filled.
+7. In the favorites, tick `KXHIGHNY` and click "Remove selected": it goes, and in its panel "Follow the series" is empty again. Follow it
+   once more for step 12.
+8. Close Kenning and start it again: the followed series and the starred event are kept.
+9. Star `KXCPI-26NOV` and `KXFEDDECISION-26DEC` too (from their tabs), and any event you hold contracts in (the Account tab lists your
+   positions). In the favorites, "Sort:" sits at the top with Added pressed. Closes: the soonest-closing event first, each row with
+   "closes …". Name: by title. Held: the event you hold first, with its contracts per side ("YES 3", say), the others after.
+10. In `KXBTC15M`'s panel: Closes and Name reorder the rows; Kalshi's order puts them back. Leave Held chosen in the favorites and
+    Name in the panel, restart Kenning: both choices are kept.
+11. In the favorites, the events come first and the series after. "Show: Series · Events" sits beside Sort, both pressed. Click
+    Events: only the series are left, and clicking Series then does nothing (the last group shown). Click Events again: both are back.
+    Click Series and restart Kenning: only the events show, Series still off.
+12. Later (no need to wait now): when Kalshi opens `KXHIGHNY-26NOV27` and the catalog's next sync sees it (within 15 minutes), Alerts holds
+    a quiet "… is open, new in …" and the star button a dot until you open the list.
+
+**Not done or known limits.**
+- A followed series' open events come from the catalog, up to 15 minutes behind the panel, so an event seen open in the panel can
+  still alert as new shortly after following.
+- An event whose markets pause and reopen alerts again; a series with 200 or more open events raises no alert.
+- The panel reads at most 100 open and 100 upcoming events.
+
+### 2026-11-25: search history and favorites (decision 58)
+
+**What changed.** Two additions to the toolbar (Kenning's plan, "Search history and favorites, in detail"; [screen.md](screen.md),
+"As built"). Display and the workspace file only: nothing changes what an order does.
+1. A clock button left of the search field lists the last 20 events you opened, newest first, with title, ticker and status. A click
+   opens one (a Ctrl+click or a middle-click the other way); ✕ forgets one; "Clear history" empties it.
+2. A star after the title in an event tab's header makes the event a favorite. A star button beside the alerts lists them (50 at most)
+   with each one's status; ✕, tick boxes with "Remove selected", "Remove all closed" and "Remove all settled".
+3. Statuses come from Kenning's catalog (synced from Kalshi every 15 minutes), looked at each minute; a change is a quiet alert and a dot
+   on the star button. Both lists are kept with your tabs.
+Also today: a Ctrl+click on a search result opens the other way (`2481d63`), and economics blocks list FRED without its key (`c1027db`).
+
+**Steps** (about 10 minutes, in Kenning on this PC; no step places an order):
+
+1. With Kenning closed, at `c:\Users\stebe\dev\Kenning`: `pnpm start`. Left of the search field: a clock button; beside the alerts: a
+   star button.
+2. Open `KXCPI-26NOV`, then `KXU3-26NOV`, from the field. Click the clock: `KXU3-26NOV` first, then `KXCPI-26NOV`, each with its title
+   and "open".
+3. Click the `KXCPI-26NOV` row: it comes back (in the tab in view, with Replace). Ctrl+click the `KXU3-26NOV` row: it opens in a new tab.
+4. ✕ on one row: it goes. "Clear history": "No events opened yet." Open an event again: it's listed.
+5. On `KXCPI-26NOV`'s tab, click the star after the title: it fills. Click the star button in the toolbar: `KXCPI-26NOV` is listed,
+   "looking…" and then "open" within a few seconds.
+6. Open and star `KXFEDDECISION-26DEC` too. In the favorites list, tick it and click "Remove selected": it goes, and the star on its
+   tab empties. "Remove all closed" and "Remove all settled" are greyed while every favorite is open.
+7. Open and star `KXHIGHNY-26NOV25` (New York's high today; it closes at 23:00 your time). After the close and the catalog's next sync
+   (within 15 minutes), with Kenning running or at its next start: Alerts holds a quiet "… is now closed (was open)", the star button has
+   a dot until you open the list, and the list says "closed". "Remove all closed" then takes it off.
+8. Close Kenning and start it again: the history and the favorites are kept.
+
+**Not done or known limits.**
+- A status is as fresh as the catalog's last sync (every 15 minutes), not the live feed.
+- The history lists only events opened since this change; an event opened before it isn't there.
+- A history row's status is looked up each time the list opens; nothing raises an alert for the history.
+
+### 2026-11-25: research's economics cut, built (decision 57)
+
+**What changed.** Friday can now research Kalshi's CPI, jobs and Fed events as it does New York's daily high (Kenning's research.md,
+"As built (the economics cut)"). Code reads seven sources, each waiting for your approval with its terms (three are recorded risks:
+the Chicago Fed's "not for private gain", the Atlanta Fed's "personal and educational purposes only", Forex Factory's unread terms).
+The model proposes each series' mapping from Kalshi's rules, checked against code's table. Code makes the chances (uncalibrated).
+The Fed's markets show two estimates side by side: the Atlanta Fed tracker's, and "Bills". Rows graded thin show their chance with no
+suggestion. Nothing here places or changes an order.
+
+**Steps** (about 15 minutes; steps 1 and 2, and the restart after step 3, by Claude at your word; the rest by you):
+
+1. **Update Friday** (Claude, at your word): `powershell -File deploy\friday\update.ps1` on this PC. It ends with the service answering
+   `401` on `/v1/health`.
+2. **The contact address** (Claude, over `ssh friday`, after step 1): `"contact"` in `C:\Program Files\KenningResearch\config.json` (kept
+   by every update) set to the address you chose, then the task restarted (`schtasks /End` and `/Run` on
+   "Kenning research (start at boot)"). The service starts (`401` again).
+3. **FRED's key** (you, on Friday's own screen, signed in as Strata's account, PowerShell not elevated; not over SSH, which can't
+   unseal the keys): paste this line, then type the key at the hidden prompt:
+   `$s = Read-Host "FRED key" -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) | & "C:\Program Files\KenningResearch\node\node.exe" "C:\Program Files\KenningResearch\service.mjs" store-secret fred-key } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }`
+   It says the secret is stored; a malformed key is refused without being shown. Then Claude restarts the task as in step 2.
+4. **The extraction test, twice** (you, on Friday's screen as in step 3):
+   `& "C:\Program Files\KenningResearch\node\node.exe" "C:\Program Files\KenningResearch\service.mjs" extraction-test`, twice. Each
+   ends `PASS: …` with its report. The jobs are `research-jobs-10`: until two passes stand, the model proposes no mapping and writes no
+   context.
+5. **The Haiku comparison** (you, on this PC): `node tools/research/haiku-compare.mts <the first report, copied from Friday>`, with the
+   Anthropic API key at its hidden prompt (a few cents). Friday's run no more than 3 points below Haiku on the critical fields.
+6. **Kenning** (you): `pnpm start` at `c:\Users\stebe\dev\Kenning` (or the installed app). Type `KXCPI-26NOV` in the toolbar's field
+   and pick it. Research lists the sources waiting: approve the Cleveland Fed and FRED after reading their terms (Kalshi's data is
+   already approved). Refresh: the mapping for `KXCPI` is proposed: "CPI-U all items, one-month change", BLS's CPI release, seasonally
+   adjusted, one decimal, "the single-decimal value BLS publishes", with the rules' words quoted. Approve it if it matches Kalshi's
+   rules. Refresh: each market's chance and range, "uncalibrated", the method "Cleveland Fed nowcast …, spread from N past misses",
+   and the sources with FRED's notice and the Cleveland Fed's credit beneath.
+7. **Jobs:** `KXU3-26NOV`: approve the Chicago Fed (a terms risk: a second click) and Forex Factory (also a risk) or refuse it (U-3
+   runs without it); approve the mapping; Refresh: chances centred on the Chicago Fed's forecast, graded thin with no suggestion until
+   its history is long enough. Fallback: `KXPAYROLLS-26NOV` (needs Forex Factory's consensus).
+8. **The Fed:** `KXFEDDECISION-26DEC` (the meeting of 2026-12-09): approve the Fed Board and the Atlanta Fed (a risk); approve the
+   mapping; Refresh: five outcomes, each with the tracker's chance and, in the "Bills" column, the bills' chance. Fallback: `KXFED-26DEC`.
+
+**Not done or known limits.**
+- The track record isn't scoring economics yet, so every chance is uncalibrated.
+- Payrolls has no consensus log until Forex Factory has been read for some weeks, so its spread uses the no-change forecast's misses
+  (wider, thin, no suggestion).
+- The Fed's tracker estimate is thin when its window starts more than 7 days after the meeting (it then spans a later meeting).
+- BLS's API is in the table but nothing reads it yet. *(Since decision 60, 2026-11-25: it cross-checks FRED's newest first print.)*
+- The Chicago Fed forecast's history began in 2025-09: 14 months, enough to size U-3's spread but thin.
+
+### 2026-11-24: the UI/UX refinement, all ten items (decision 53)
+
+**What changed.** The screens you trade from, as you picked them from the review of 2026-11-24 (Kenning's plan, "The UI/UX
+refinement, in detail"; [screen.md](screen.md), "As built", "The refinement"). Display only: nothing changes what an order does.
+1. The page zooms to fill the window (about 133% on yours); Ctrl+= and Ctrl+- step it, Ctrl+0 fits again, and it's remembered.
+2. The event's header says its title once; the Outcomes heading doesn't repeat it.
+3. Tabs are named in words ("High temp New York City, Nov 25 · 49° to 50°").
+4. Research leads with the chances and the suggestion; an approved mapping and the sources fold into a line; "uncalibrated" once.
+5. The distribution fills its space, with its labels in the heading (no overlaps) and plainer words.
+6. The candle chart's axis fits the market (a 3¢ market is no longer a flat line); "0–100%" is one click away, beside YES/NO.
+7. The book fills its section with as many levels as fit; depth sizes are whole contracts ("14,117", "<1", "123k").
+8. Strategy says "Best case" and "Worst case".
+9. The Account tab opens with Cash and Portfolio value, then positions by name with the bid, value and unrealised P&L (at the best
+   bid, decision 54), and orders by name; Cancel is unchanged.
+10. Search lists events, each with its markets in words beneath.
+Also: the event's chart and Strategy no longer blank with "missed a message" while the feed is live (the lifecycle fix, 338a8cc).
+
+**Steps** (about 10 minutes, in Kenning on this PC; no step places an order; step 9 is the Account commit's approved check):
+
+1. With Kenning closed, at `c:\Users\stebe\dev\Kenning`: `pnpm start`. The page fills the window; the text is larger than before.
+2. Press Ctrl+- twice: the page shrinks in steps. Ctrl+0: it fills the window again. Close and restart later: your choice is kept.
+3. Type `new york high` in the toolbar's field: one row per event (its words, ticker and status), its markets beneath in words; the
+   count line sits above the rows. Pick an event row: its tab opens; its label reads in words.
+4. On that tab: the header says the title once. The Outcomes table fits without scrolling sideways; sizes are whole numbers.
+5. The distribution under the table fills the rest of the section; its heading reads "Market-implied … median … expected range …";
+   nothing overlaps in the plot. Leave it a few minutes: it no longer blanks with "missed a message" while the status line says LIVE.
+6. The candle chart: a cheap market's candles fill the chart's height. Click "0–100%": the whole scale; click "Fit": back.
+7. The book fills its section, best levels on the spread. Strategy's cards say "Best case" and "Worst case".
+8. Research: the chances and the suggestion come first; "Mapping approved ▸" and "N sources ▸" open on a click.
+9. The Account tab: Cash and Portfolio value at the top, with their age. Compare them with Kalshi's site (Portfolio). Compare one
+   position's value (contracts × the bid on your side) and P&L with the site's. Should one differ, say which and by how much.
+10. Search for the event again and pick its row with its tab open: the tab comes forward and keeps the market you had selected.
+
+**Not done or known:**
+- The figures need the core's balance read: a second or two after the Account tab first opens they show "—", then the amounts.
+- Search still takes about half a second on the full catalog (it did before); matching the event's title too was left out for speed.
+- A position beyond the first 40 shows no value; names beyond the first 60 show their ticker.
+- The test budgets were raised for this phase (decision 54) and are frozen again when it ends.
+
+### 2026-11-24: research's first cut, built and tried against the fake core
+
+**What changed.** Kenning has its research service and a Research section on each event's page (Kenning's research.md, "As built
+(the first cut)"; decision 48). Weather's daily highs are the first category. Nothing is installed on Friday yet, and no block has
+been made from real data.
+- **The service** (`apps/research`, for Friday): an HTTP door behind a service key; fetching through a fixed source table, with address
+  checks, politeness and a health tracker; the weather collector and estimate (always marked uncalibrated); the model's three jobs with
+  code checking each answer; and the extraction test. Every source, Kalshi's public data included, waits for your approval in Kenning.
+- **Kalshi's real rules:** on 2026-11-24 all 24 daily-high series settle "according to The Weather Company" on the high at the station
+  whose climate-report code they name ([kalshi-facts.md](kalshi-facts.md)). The mapping's checks now take that form (the estimate
+  still reads the NWS report, which TWC's figure equalled on 410 of 411 station-days), and 24 of the extraction test's plain mapping
+  items are in it. All 48 rules texts read that day pass the checks with a correct answer.
+- **Kenning's side:** a research client process that alone holds Friday's address and key, ⚙'s Research (Friday) settings, the Research
+  section (the mapping and sources to approve, the chances and ranges, the context, the suggestions, the sources), and a note to Friday
+  of each order placed from a tab (an exit is noted as "none", decision 49).
+- **The setup package** (`deploy/friday`): `build.mts` builds the bundle with a pinned Node; `setup.ps1` installs it on Friday;
+  `update.ps1` updates it at your word.
+
+**Steps** (about 10 minutes, on this PC; nothing reaches Friday or Kalshi):
+
+1. The service's and the client's unit tests: `pnpm -s test apps/research packages/research-client` at `c:\Users\stebe\dev\Kenning`.
+   All pass.
+2. The mapping's checks on Kalshi's form: `pnpm -s test apps/research/src/model/jobs.test.ts`. All pass, among them "passes Kalshi's
+   form" and eight "refuses Kalshi's form with ..." (among them a minimum temperature, a low with the high set aside, a dew point,
+   The Weather Company as a reference only, two settlement sources, a company of a like name and a place that isn't the code's station).
+3. The Research section against the fake core: `pnpm -s test:ui research.e2e.ts`. 4 passed: the block (uncalibrated, a chance and
+   range, the context, a source, a suggestion), approving a proposed mapping, a category with no estimate, and answers held back
+   while an ask is on its way.
+4. In PowerShell: `$env:KENNING_SYNTHETIC = '1'; pnpm start`. Type `KXSYNBUSY`, pick `KXSYNBUSY-TODAY-T50`. The tab's Research section
+   says Friday isn't set up in Kenning (Settings: Research).
+5. Click ⚙. Under Research (Friday), type the address `http://127.0.0.1:8091` and the key `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+   (43 a's, a made-up key; the simulated run keeps its own folder, so your real settings aren't touched). Save: "Saved." and "Key set".
+6. Close ⚙ and click Refresh in the Research section: "Friday couldn't be reached" (nothing listens there).
+7. Back in ⚙, click "Remove key and address" twice: "Cleared." and "No key". Close the window, then `Remove-Item Env:KENNING_SYNTHETIC`.
+8. Build the setup package: `node deploy/friday/build.mts`. It downloads Node v24.22.3 (or uses its cached copy), says its hash matches
+   the pin, and ends with "bundle ready: ...\deploy\friday\out\bundle". Don't copy it to Friday yet: that's the gate's first step.
+
+**Not done or known broken.**
+- **The gate** isn't run: the service installed on Friday, the sources and a weather mapping approved in Kenning, the extraction test
+  passed twice on Friday (plus the Haiku comparison here), and a weather event's block on its page with sources, context and an
+  estimate marked uncalibrated.
+- **Strata's identity** in Friday's config is a placeholder until setup reads it from Strata and you confirm it; until then the service
+  refuses the model.
+- **The packaged set** hasn't been run with the new research client process.
+- **The estimate is uncalibrated** and stays marked so until the scores phase has a record to judge it by (decision 36).
+
+### 2026-11-23: the page of tabs, built and tried against the simulated Kalshi
+
+**What changed.** The window is now one tab per event ([screen.md](screen.md), "As built"), and it replaces the seed's grid of seven
+sections. Nothing in it has been tried in production.
+- **The page:** a toolbar with one market field (its label says what Enter does), a strip of tabs (the pinned Account tab, then up to
+  10 event tabs), and one page per event: the outcomes (the ladder, the grid or a one-row table), the candles, the book, the ticket, the
+  strategy, a research placeholder and This event. Hidden tabs stay mounted, so a typed ticket or legs survive a switch. The open tabs
+  come back after a restart.
+- **The candle chart** (new, on Lightweight Charts): six intervals, a YES/NO view, and your fills as markers at their price.
+- **The take order** (decision 46): a Take button beside Send that buys at the best ask or sells at the best bid at once, behind its own
+  "Take now / Keep" step. Built and tested against the fake core only; its production check ([take-check.md](take-check.md)) is still
+  to be approved.
+- **Each tab's label** shows its contracts and its P&L marked at the price you could close at now; **the toolbar** counts open orders and
+  the day's cost against its cap; **alerts** mark tabs (● activity, ! interrupting, ⚠ stale feed), and fills, refusals, trips and stale
+  feeds beep and flash the taskbar; **⚙** holds the global settings; the track record moved to the Account tab.
+- **Review fixes:** each part of a tab reports what it has at stake in its own slot (an account update could clear the ticket's), a stale
+  P&L shows "—", settings can't be saved before they're read, and a position closed by a settlement is a quiet mark. A take that filled
+  nothing stops counting as open at once; one with fills once the feed has delivered them (decision 46, amended a third time).
+
+**Steps** (about 10 minutes, against the simulated Kalshi; no order reaches Kalshi):
+
+1. The page's unit tests: `pnpm -s test packages/ui` at `c:\Users\stebe\dev\Kenning`. All pass.
+2. The take's core tests: `pnpm -s test packages/core/src/ticket/ticket-take-end.test.ts packages/core/src/gateway`. All pass: a take
+   that fills in full, in part or not at all ends its order in the store at once, and a take is never resent.
+3. In PowerShell at `c:\Users\stebe\dev\Kenning`: `$env:KENNING_SYNTHETIC = '1'; pnpm start`. The window opens maximized, with the
+   SIMULATED KALSHI band and the Account tab (status, account, track record). The field's label reads "↵ new tab".
+4. Type `KXSYNBUSY` in the toolbar field and pick `KXSYNBUSY-TODAY-T50`. A tab for `KXSYNBUSY-TODAY` opens with the ladder of five
+   strikes, the candles of T50, its book and its ticket. Click 1h, then 1d: the candles redraw. Click NO: every candle flips.
+5. Click another strike's row in the ladder: the chart, the book and the ticket follow it. Click a price in the ladder: the ticket fills
+   with it, and a click on the ticket in the next second does nothing.
+6. Type `KXSYNQUIET` and press Ctrl+Enter: a second tab opens (Ctrl+Enter does the opposite of the label for one pick). Ctrl+1 shows the
+   Account tab, Ctrl+Tab goes on to the next tab.
+7. Type a price in the second tab's ticket, then Ctrl+W: it asks once, naming the typed ticket. Close it, then Ctrl+Shift+T: the tab comes
+   back, without the typed ticket.
+8. Click ⚙: the settings open. Set "A pick in the field" to "Open a new tab": the field's label reads "↵ new tab".
+9. Close the window and run step 3's command again: the open tabs come back, in order, with their markets and intervals.
+10. Clear the setting before any real run: `Remove-Item Env:KENNING_SYNTHETIC`.
+
+**Not done or known broken.**
+- **The take's production check** isn't approved or run. Whether Kalshi accepts the order group on an immediate-or-cancel order, and
+  whether it counts such a fill against the group, are unverified until then ([order-entry.md](order-entry.md)).
+- **The page phase's gate** (a production trade from a tab's ladder, with candles on screen and a second tab showing its mark; the
+  packaged set under 5 minutes) isn't run. Part A of the packaged set passes on the new page (79 of 79, in 29 s); part C hasn't been run
+  since the page changed.
+- **Research** is a placeholder until the research phase, and packages (in This event and the alerts) come with the synthetic options
+  phase. The fair-probability method is shown in ⚙, not set there: the core keeps it per event.
+- **The take has 2 mutation entries,** not the 5 planned, to stay within the cap of 300 (the owner accepted the 2).
+
+### 2026-11-23: shard funding, built and tried against the simulated Kalshi
+
+**What changed.** Kenning can now move cash between shards 0, 2 and 3 itself (decision 42, D44), and the trading key has a new, safer
+fallback. Both are built and tested against the simulated Kalshi; nothing has been tried in production, and funding stays off until you
+set up the keys again with the money key.
+- **Funding:** a floor of $10 on shards 2 and 3 topped up as needed, and an order that its shard can't pay for waits (up to 10 s) while
+  Kenning moves the shortfall, then goes only if the shard shows the cash; a move that is refused, over a limit or too slow leaves the
+  order unsent with the reason on the ticket. Limits: $25 a move, $100 a day, shards 0, 2 and 3 only, and every move waits for the
+  production-orders setting. The latch, the trading lock and a missing money key stop every move. The account section has a funding line.
+- **The trading key's cancels-only use:** a trading key whose saved scopes go beyond the trading list, or whose fingerprint doesn't match,
+  is used for cancels only (D44): cancels, the kill switch's sweep and the never-flip guard still work, and every new order is refused
+  `cancels-only`.
+- **Review fixes** (D44): cash leaving a source shard is counted, the cash view counts Kenning's own orders and moves since it was read,
+  the read load is cut, and the floor never tops a shard up twice.
+
+**Steps** (about 10 minutes, no order reaches Kalshi):
+
+1. The funding unit tests: `pnpm -s test packages/core/src/funding` at `c:\Users\stebe\dev\Kenning`. All pass (nine files: the limits,
+   the journal, the transfer client, the cash view, the mover, the plan, the watch, the floor and the assembled object).
+2. The gateway's funding and cancels-only tests: `pnpm -s test packages/core/src/gateway/gateway-funding.test.ts
+   packages/core/src/gateway/gateway-cancels-only.test.ts`. All pass: an order on a short shard waits for its move and is re-checked, a
+   refused, late or over-limit move leaves it unsent, a closing-only order skips funding, and a cancels-only key sends no new order.
+3. The funding line in the page: `pnpm -s test:ui funding.e2e.ts` (nothing else running; Playwright uses the dev server's port). It passes: the
+   line shows the shards' cash and what was moved today, then "Funding stopped (latched)", then "Funding off: ...", then no line at all.
+4. Start Kenning as it is today: `pnpm start` at `c:\Users\stebe\dev\Kenning`, with the trade-only key you have now. In the account section
+   the funding line reads "Funding off: Kenning's key can't move cash between shards, or the account isn't the primary one (set up the
+   keys again to turn it on)". Orders work as before (the ticket's checks, the PRODUCTION ORDERS OFF band until you turn them on from the
+   tray), and no cash moves.
+
+**Not done or known broken.**
+- **The key rotation and the production check F1 to F4** (the floor's first top-up and its timing, an order on a short shard, a move that
+  takes too long, and the stops) are not done. They are approved (decision 45; [funding-check.md](funding-check.md), with a shard-2
+  market and its fallback) and run by you (decision 26); until the rotation funding is off in every real run.
+- **F3b's wait** (how long an order waits for its move) starts at 10 s and is to be chosen from F2's measured latency.
+- **The ticket's waiting sentence isn't built:** while an order waits for its move only the funding line says so ("moving cash for an
+  order"); the ticket shows its refusals (`funding-short`, `funding-timeout`, `funding-source`, `funding-limit`, `funding-off`) but not the wait.
+- **The one-action Close with a cancels-only key** cancels the far-side orders before it refuses the close (the Close's cancels are allowed
+  with that key, and its sell is not).
+- **Whether Kalshi's `balance` subtracts resting orders, when a move's source is debited and how long a move takes** are unverified until F2
+  and F3a ([kalshi-facts.md](kalshi-facts.md), "Exchange indexes").
+
+### 2026-11-23: the log file for CMTrace
+
+**What changed.** Every line main prints to its terminal, main's own and the core's, also goes to a daily file,
+`%LOCALAPPDATA%\Kenning\logs\kenning-YYYY-MM-DD.log`, in CMTrace's line format: the time, the part that wrote it (main or core) and a
+severity (errors red, refusals and warnings yellow). Event lines only, never account data; files older than 30 days are deleted. A
+simulated run writes nothing. The file never holds anything up: the kill switch, the hotkey, quitting and the core never wait on it.
+The core's lines reach main as messages (its own output stays on its console), so the core can't stall on main.
+
+**Steps** (about 5 minutes):
+
+1. Start Kenning as usual (`pnpm start` at `c:\Users\stebe\dev\Kenning`).
+2. Open `%LOCALAPPDATA%\Kenning\logs\kenning-<today>.log` in CMTrace: the start-up lines show with component `main` or `core`, the same text
+   as the terminal; `latch at start: not latched` is plain, not yellow.
+3. Press the kill switch and re-arm (no order resting): the `kill switch pressed`, trigger and reset lines appear in CMTrace as they happen,
+   the latch line yellow.
+4. Quit Kenning: the last lines of the run (the shutdown) are in the file.
+
+**Not done or known broken.**
+- **The very last `[main] exiting` line** may not reach the file: writing it would mean waiting on the file at the exit.
+- **Uncaught exceptions and direct writes to standard output** aren't in the file; only `console.log`, `error`, `warn` and `info` are.
+
+### 2026-11-23: the cut-over
+
+**What changed.** Kenning is the app you trade from (decision 8). KaDesk is closed down, its data imported, its keys deleted on Kalshi's
+site. Kenning holds its own keys and a group on each of shards 0, 2 and 3, and passed every check of the cut-over's gate in production:
+far orders on three shards; the kill switch tripping all three groups, confirmed by Kalshi, and the re-arm resetting them; Kalshi's read
+finding the groups on shards 2 and 3; and a real round trip closed with the one-action Close, recorded in the ledger
+([cutover.md](cutover.md), "The run of 2026-11-23").
+
+**Steps** (about 5 minutes, no orders):
+
+1. `pnpm start` in a terminal at `c:\Users\stebe\dev\Kenning`: the window shows PRODUCTION, TRADING and LIVE, and starts not latched (the
+   latch file now exists). The terminal shows `order group: Kalshi still has the group main holds` for index 0, 2 and 3.
+2. Production orders start off: the band says PRODUCTION ORDERS OFF until you turn them on from the tray.
+3. The account section shows your positions and today's ended orders as Kalshi lists them.
+
+**Not done or known broken.**
+- **The ticket can't buy at the ask:** it sends only resting post-only orders; only the Close fills at once. A decision for the page
+  phase's ticket. (Superseded 2026-11-27 by decision 15's cut 4; the take, Kenning's decision 46, had already filled at once from the ticket.)
+- **Cash on shards 2 and 3 is moved by hand** until the shard-funding step (decision 42), next.
+- **Logs go only to the terminal;** a log file for CMTrace is proposed.
+- **A group on shard 2 or 3 that a read can't find is still kept, never replaced** (decision 39); check C showed reads do find them, so
+  that rule can change (a change brought to you; [open-items.md](open-items.md)). Changed later the same day: decision 39's amendment.
+
+### 2026-11-23: the seed's gate
+
+**What changed.** The seed is done, and its gate passed on the final tree (`2fe3bad`), against the simulated Kalshi, with no order
+reaching Kalshi:
+- **The carried tests:** 17,332 unit tests and 174 Playwright tests pass.
+- **The packaged set:** part A, 75 of 75, in 25 s on a fresh build (the bands, all seven sections, the kill switch from the button and the
+  hotkey with a re-arm each, a key setup, removal and replacement, and a clean quit).
+- **The money path's mutation run:** 31 scripts, 299 entries, all caught.
+
+The seed brought: the import and the rename; decisions 38 to 43; the cuts (the production-orders constant, the mutation scripts, the
+subaccount steps, the demo environment, Dockview); one order group per exchange index; the cut-over's run sheet and data import tool;
+and the `ws` security update.
+
+**Steps** (in a terminal at `c:\Users\stebe\dev\Kenning`, about 10 minutes):
+
+1. `git log --oneline -1` shows "The seed's gate passed (2026-11-23)" (this entry's commit), and the one before it "The ws security update:
+   8.23.0".
+2. `pnpm test` ends with "Tests 17332 passed | 4 skipped" in under a minute.
+3. `pnpm test:ui` ends with "174 passed".
+4. `pnpm --filter @kenning/desktop package`, then `node tools/checks/packaged/run.mts` (leave the mouse and keyboard alone for about a
+   minute): it ends with "All passed" and "75 passed, 0 failed".
+5. `pnpm check:mutation` ends with "31 scripts, 299 entries: 0 problem(s)".
+
+**Not done or known broken.**
+- **The cut-over is next** ([cutover.md](cutover.md), approved, decision 43). Before it, your part: $2 on each of shards 2 and 3 on
+  Kalshi's Exchange Indexes page, the one-off full-access key ready, and no position held in the gate's markets.
+- **The non-money tests aren't trimmed to the budgets yet:** the hook reports them through the page phase and enforces them from its gate
+  (decision 23).
+- **The packaged checks run at the window's default 1280×800**, not 1920×1000 ([open-items.md](open-items.md)), to settle before the page
+  phase's gate.
+
+### 2026-11-23: the cut-over's data import tool
+
+**What changed.** The one-off tool that brings KaDesk's production data into Kenning at the cut-over (decisions 8 and 43;
+`tools/import/data-import.mts`, run by you once, in step 2 of [cutover.md](cutover.md)).
+- **What it copies:** KaDesk's ledger, its market data (with the track record's snapshots and the recorded depth), the snapshots file and
+  the raw recordings. None of your state files (your choice), no keys, latch, lock, settings or backups.
+- **How:** each database is copied whole and consistently through a staging copy, never opened in KaDesk's folder, which is never
+  written to. Everything is built beside Kenning's folder and moved into place only when every check is equal: counts, sums, a digest of
+  every ledger row, the schema, and each file's size and hash.
+- **When it refuses:** Kenning already has production data, the source has no ledger, a file is from another environment or a newer
+  version, a database wasn't closed cleanly, or a source file changes during the run (KaDesk still running).
+
+**Steps** (in a terminal at `c:\Users\stebe\dev\Kenning`, about 5 minutes):
+
+1. `git log --oneline -1` shows "The cut-over's data import tool (decisions 8 and 43)".
+2. `pnpm -s test tools/import/data-import.test.mts` ends with "41 passed": every refusal, a full import on synthetic data with every check
+   equal, and KaDesk's side left byte for byte as it was.
+3. Optional, a rehearsal on your real data: quit KaDesk (tray: Quit), then
+   `node tools/import/data-import.mts --from "$env:APPDATA\KaDesk" --dry-run`. It lists ledger.db, marketdata.db, snapshots.jsonl and the
+   raw files, and ends with `import: dry run, N files would be copied`. It writes nothing in either folder (it checks the databases on a
+   temporary copy it deletes). The numbers are yours to read.
+
+**Not done or known broken.**
+- **The real import waits for the cut-over** (step 2 of the run sheet), after KaDesk's kill switch and quit, and before Kenning's first
+  start in production.
+- **A staging folder whose removal fails** is named on screen and in the report rather than tested; Windows wouldn't refuse a delete on cue
+  in a test.
+
+### 2026-11-23: one order group per exchange index
+
+**What changed.** Kenning keeps an order group on each of Kalshi's exchange shards 0, 2 and 3, each at 3 contracts in any 15 seconds
+(decisions 6, 18 and 39).
+- **Every resting order carries the group of its own market's shard,** so markets on shards 2 and 3 (crypto and commodities; tennis,
+  baseball and basketball) take resting orders. A market that doesn't say its shard, or one on shard 1 (combos), is refused.
+- **Every group call names its shard,** and main keeps each group's shard beside its ID (the latch file's version 2), so the kill switch
+  triggers, and the re-arm resets, every group on its own shard. The signature covers the path, never the shard.
+- **Any group's trip stops every new order at once.**
+- **Kalshi's cash refusals read in plain words** (decision 40). You keep cash on shards 2 and 3 yourself, on Kalshi's Exchange Indexes page.
+
+**Steps** (in a terminal at `c:\Users\stebe\dev\Kenning`, about 5 minutes):
+
+1. `git log --oneline -1` shows "One order group per exchange index (decisions 6, 18, 39 and 40)".
+2. `pnpm test` ends with "Tests 17291 passed | 4 skipped" in under a minute.
+3. `pnpm -s test packages/core/src/test-support/replay/order-replay-11.test.ts` ends with "1 passed": the core makes a group on shards 0
+   and 3, and each resting order carries its own market's group.
+4. `pnpm -s test apps/desktop/src/order-group-calls.test.ts apps/desktop/src/key-service.test.ts` ends with "217 passed": the trigger and
+   the reset name the group's shard, the signature leaves it out, and a shard that isn't known is never counted done.
+5. `pnpm check:mutation` ends with "31 scripts, 299 entries: 0 problem(s)" (the run before this commit caught all 299).
+6. `pnpm test:ui` ends with "174 passed".
+
+**Not done or known broken.**
+- **Nothing has been tried against Kalshi.** The production check decision 39 waits on ([open-items.md](open-items.md)) comes at the
+  cut-over: whether a read with no shard finds a group on shard 2 or 3, and whether a trigger reaches a group on shard 2. Until then a group
+  on shard 2 or 3 that a read can't find is kept, never replaced.
+- **Fund shards 2 and 3 before trading there** (decision 40): Kalshi refuses an order on a shard without cash.
+- **Still to come in the seed:** the `ws` update (2026-11-26), the packaged set, and the gate.
+
+### 2026-11-23: the fixed page (the Dockview cut)
+
+**What changed.** The window's movable panels are gone (decision 41).
+- **Gone:** Dockview, the "+" panel menu, the tabs, the colour link groups and the saved layouts. Nothing about the page is saved across
+  a restart; an old `workspaces.json` is left on disk and never read.
+- **The page:** below the bands, a fixed grid of seven sections, always visible, each scrolling inside itself; the window never scrolls.
+  Top left, the market (ticker box, book and ticket); in the middle, the event grid over the payoff preview; on the right, the ladder.
+  Along the bottom: the keys and status, the track record and the account.
+- **Each view has its own market search,** and the views no longer follow each other.
+- **The one link left:** a Shift+click on a price in the grid or the ladder adds a leg to the payoff preview, which moves to that event.
+  A plain click fills the ticket, as before.
+
+**Steps** (in a terminal at `c:\Users\stebe\dev\Kenning`, about 10 minutes):
+
+1. `git log --oneline -1` shows "The Dockview cut: a fixed page of seven sections (decision 41)".
+2. `pnpm test` ends with "Tests 17161 passed | 4 skipped" in under a minute.
+3. `git grep -n -i dockview -- packages apps tools pnpm-lock.yaml pnpm-workspace.yaml` prints nothing.
+4. `pnpm test:ui` ends with "174 passed".
+5. `pnpm test:ui window-scroll.e2e.ts --headed` opens a browser twice for a few seconds, at 1920×1000 and at 1264×761: the bands on
+   top and the seven sections below, with a 40-row ladder scrolling inside its own section. It ends with "2 passed".
+
+**Not done or known broken.**
+- **The ticket's Send button can sit below the market section's fold** at 1920×1000 when every band shows, so that section scrolls to
+  reach it. The page phase replaces this grid with the page screen.md describes.
+- **The packaged checks run at the window's default 1280×800,** not at the 1920×1000 the plan names ([open-items.md](open-items.md),
+  "The window"). Found in this cut's review; not changed.
+- **Still to come in the seed:** one order group per exchange index (decisions 6 and 39, to you before it's committed), the `ws` update
+  (2026-11-26), the packaged set, and the gate.
+
+### 2026-11-23: production only
+
+**What changed.** The demo environment's code is gone (decision 28): Kenning knows one environment, production, and tests use the
+simulated Kalshi.
+- **Gone:** the environment file and switch, the DEMO band, demo's $100 cap (the day's cap is $10 in every run), and every demo check.
+- **The packaged set:** part B (a real demo order) is gone too. Part A now runs as simulated production.
+- **Still refused at run time:** a demo address (`kalshi.co`) and an environment that isn't production.
+- **Kept for the cut-over's import:** the production folders and file names, and the ledger's acceptance of KaDesk's demo rows.
+
+**Steps** (in a terminal at `c:\Users\stebe\dev\Kenning`, about 5 minutes):
+
+1. `git log --oneline -1` shows "The demo cut: production only (decision 28)".
+2. `pnpm test` ends with "Tests 17381 passed | 4 skipped" in under a minute.
+3. `git grep -n -E "DEMO_DAILY_CAP|switchEnvironment|environment\.json|KENNING_DEMO_|gateway-demo-" -- packages apps tools` prints
+   nothing.
+4. `pnpm test:ui` ends with "178 passed": every window test runs in production, with the red PRODUCTION band.
+5. `pnpm check:mutation` still ends with "29 scripts, 293 entries: 0 problem(s)".
+
+**Not done or known broken.**
+- **The app hasn't been started since the cut.** The packaged set's part A (simulated production) runs before the gate. Until Kenning
+  has its keys (the cut-over's step 4), start it only against the simulated Kalshi.
+- **Still to come in the seed:** the Dockview cut, one order group per exchange index (decision 6, to the owner), the `ws` update
+  (2026-11-26), the packaged set, and the gate.
+
+### 2026-11-23: the constant, the mutation cut and the subaccount steps
+
+**What changed.** Three changes since the import, each reviewed fresh-eyes:
+- **The production-orders constant is gone** (decision 38). Production orders go only while your tray setting is on, and it starts off
+  in every run. The app behaves as before, since the constant was on.
+- **The mutation scripts cover the money path only** (decision 22): 29 scripts, 293 entries, all caught in the last run. That run
+  takes about 4 minutes in two worktrees.
+- **KaDesk's retired subaccount steps are gone:** no setup or return step in the Keys panel, the quit box, the IPC or main. The key
+  setup, removal and trading account are as before; with no subaccount named, Kenning trades in the primary account.
+
+**Steps** (in a terminal at `c:\Users\stebe\dev\Kenning`, about 5 minutes):
+
+1. `git log --oneline -4` shows "The subaccount steps are cut", "The mutation cut: 293 entries on the money path (decision 22)" and
+   "Decision 38: the production-orders constant is removed" on top.
+2. `pnpm test` ends with "Tests 19772 passed | 5 skipped" in under a minute.
+3. `pnpm check:mutation` ends with "29 scripts, 293 entries: 0 problem(s)".
+4. `git grep -n -i -E "PRODUCTION_ORDERS_ENABLED|setupStep|returnStep" -- packages apps` prints nothing.
+5. `pnpm test:ui markers.e2e.ts bands.e2e.ts` ends with "67 passed": the page's production-orders marker follows your setting alone.
+
+**Not done or known broken.**
+- **Still to cut:** the demo environment's code (decision 28) and Dockview with its link groups and saved workspaces. **Don't start
+  the app yet** (`pnpm start`): the demo environment is still in.
+- **Still to come in the seed:** one order group per exchange index (decision 6, to the owner), the `ws` update (2026-11-26), the
+  packaged set against the simulated Kalshi, and the gate.
+- **CI runs again** while the repo is public (your temporary fix for GitHub billing).
+
+### 2026-11-23: the seed's import
+
+**What changed.** Kenning's repo exists (`NaviCentral/Kenning`, private). Its first commit is KaDesk's code at `c5186a8`, byte for
+byte; the next two mark KaDesk's decision citations as history and rename everything to Kenning. The docs are Kenning's own
+([import.md](import.md) says where each came from). Nothing runs differently from KaDesk yet: the demo environment's code, Dockview
+and the subaccount steps are still in, and are cut next.
+
+**Steps** (in a terminal at `c:\Users\stebe\dev\Kenning`, about 5 minutes):
+
+1. `git log --oneline` shows three commits, starting with "The import: KaDesk's tree at c5186a8 (tag kenning-import), verbatim".
+2. `git rev-parse 1333645^{tree}` and `git -C c:/Users/stebe/dev/KaDesk rev-parse kenning-import^{tree}` print the same hash
+   (`342ce73…`): the import is KaDesk's tree, byte for byte.
+3. `pnpm install --frozen-lockfile --prefer-offline` ends with "Done", and `node_modules/@kenning` holds the eight packages.
+4. `pnpm typecheck` prints nothing past its command line.
+5. `pnpm test` ends with "Tests 20459 passed | 5 skipped" in under a minute.
+6. `pnpm check:links`, `pnpm check:standalone` and `pnpm check:mutation` each end with "0 broken link(s)" or "0 problem(s)".
+
+**Not done or known broken.**
+- **CI doesn't run:** GitHub refused to start the jobs on 2026-11-23 ("recent account payments have failed or your spending limit
+  needs to be increased"). The pre-push hook runs the same checks locally.
+- **Don't start the app yet** (`pnpm start`): it still carries KaDesk's demo environment and subaccount steps until the cuts land.

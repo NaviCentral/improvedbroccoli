@@ -1,0 +1,31 @@
+/* A zoomed section (Kenning's decision 56). Its positioned ancestor is the tab's pane (shell/PageShell.module.css `.pane`: absolute, inset 0), so the
+   section and the backdrop fill that pane and no more: the toolbar, the tab strip and the status line stay clear. The tab's own grid must
+   stay unpositioned, or it would become their containing block and clip them. */
+.zoomable {
+  position: relative;
+}
+
+/* Doubled, to beat the section's own one-class rules whatever order the stylesheets load in. A positioned grid child leaves its cell empty
+   and takes the pane as its box (grid-area has no effect on it). */
+.zoomed.zoomed {
+  position: absolute;
+  inset: 5%;
+  z-index: 11;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  outline: 1px solid var(--fluffyfiesta-border);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+/* At the section's top right, over the heading's right end (the heading leaves room), above what the section holds. */
+.button {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  z-index: 2;
+}

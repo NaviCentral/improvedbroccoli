@@ -1,0 +1,455 @@
+/**
+ * The workspace's tabs, as a pure model: the pinned Account tab, the event tabs and the perp tabs (the chart phase), the rules for a pick
+ * (docs/screen.md, rules 1 to 4, 7's cap, 10 and 11), the closed stack and the keyboard's moves. A perp tab is keyed by its perp's ticker and
+ * keeps its interval; it is picked, replaced, closed, reopened and counted in the cap as an event tab is. No React, no I/O: the page keeps a
+ * `WorkspaceState` and saves `toSaved`.
+ */
+import {
+  MAX_EVENT_TITLE_LENGTH,
+  MAX_FAVORITE_SERIES,
+  MAX_SERIES_SEEN,
+  MAX_WORKSPACE_FAVORITES,
+  MAX_WORKSPACE_HISTORY,
+  MAX_WORKSPACE_TABS,
+  type ChartInterval,
+  type FavoriteStatus,
+  type FavoritesOnly,
+  type FavoritesSort,
+  type SeriesPanelSort,
+  type SeriesRef,
+  type Workspace,
+  type WorkspaceEventRef,
+  type WorkspaceFavorite,
+  type WorkspaceFavoriteSeries,
+  type WorkspaceTab,
+} from '@fluffyfiesta/protocol';
+
+export interface Tab {
+  id: string;
+  kind: 'account' | 'event' | 'perp';
+  /** An event tab's event; null for the Account tab and a perp tab. */
+  eventTicker: string | null;
+  /** A perp tab's perp; null for the Account tab and an event tab. */
+  perpTicker: string | null;
+  selectedMarket: string | null;
+  view: 'yes' | 'no';
+  interval: ChartInterval;
+  lastViewedSeq: number;
+}
+export interface WorkspaceState {
+  tabs: Tab[];
+  activeId: string;
+  /** Newest last, at most MAX_CLOSED, one per event. */
+  closed: Tab[];
+  seq: number;
+  /** The events opened, newest first, at most 20 (Kenning's decision 58). */
+  history: WorkspaceEventRef[];
+  /** The starred events, newest first, at most 50 (Kenning's decision 58). */
+  favorites: WorkspaceFavorite[];
+  /** The series followed, newest first, at most 20 (Kenning's decision 63). */
+  favoriteSeries: WorkspaceFavoriteSeries[];
+  /** The favorites list's order (Kenning's decision 63, point 5); 'added' when never chosen. */
+  favoritesSort: FavoritesSort;
+  /** The series panel's order (Kenning's decision 63, point 5); 'kalshi' when never chosen. */
+  seriesSort: SeriesPanelSort;
+  /** The favorites list's one group shown (Kenning's decision 63, point 6); null when both are. */
+  favoritesOnly: FavoritesOnly | null;
+}
+export type PickMode = 'replace' | 'new';
+/** What a pick opens: an event, with the market to select (null: none), or a perp. */
+export type PickTarget = { eventTicker: string; market: string | null } | { perpTicker: string };
+export type PickOutcome =
+  | { kind: 'went-to'; tabId: string }
+  | { kind: 'replaced'; tabId: string }
+  | { kind: 'opened'; tabId: string }
+  /** At the cap: offer to close this tab (the least recently viewed with nothing at stake). */
+  | { kind: 'offer-close'; closeId: string }
+  /** At the cap and every tab has something at stake. */
+  | { kind: 'full' };
+
+export const MAX_EVENT_TABS = MAX_WORKSPACE_TABS;
+const MAX_CLOSED = 10;
+const ACCOUNT_ID = 'account';
+const DEFAULT_INTERVAL: ChartInterval = 15;
+const DEFAULT_FAVORITES_SORT: FavoritesSort = 'added';
+const DEFAULT_SERIES_SORT: SeriesPanelSort = 'kalshi';
+
+type AtStake = (tabId: string) => string | null;
+
+const accountTab = (): Tab => ({
+  id: ACCOUNT_ID,
+  kind: 'account',
+  eventTicker: null,
+  perpTicker: null,
+  selectedMarket: null,
+  view: 'yes',
+  interval: DEFAULT_INTERVAL,
+  lastViewedSeq: 0,
+});
+
+/** A new event tab; takes the next seq for both its id and its viewed stamp. */
+function makeEventTab(seq: number, init: { eventTicker: string; selectedMarket: string | null; view?: 'yes' | 'no'; interval?: ChartInterval }): Tab {
+  return {
+    id: `t${seq}`,
+    kind: 'event',
+    eventTicker: init.eventTicker,
+    perpTicker: null,
+    selectedMarket: init.selectedMarket,
+    view: init.view ?? 'yes',
+    interval: init.interval ?? DEFAULT_INTERVAL,
+    lastViewedSeq: seq,
+  };
+}
+
+/** A new perp tab; takes the next seq for both its id and its viewed stamp. */
+function makePerpTab(seq: number, init: { ticker: string; interval?: ChartInterval }): Tab {
+  return {
+    id: `t${seq}`,
+    kind: 'perp',
+    eventTicker: null,
+    perpTicker: init.ticker,
+    selectedMarket: null,
+    view: 'yes',
+    interval: init.interval ?? DEFAULT_INTERVAL,
+    lastViewedSeq: seq,
+  };
+}
+
+/** What makes a tab one of a kind: its event, or its perp (an event and a perp never share a key, whatever their tickers). */
+const keyOf = (t: Pick<Tab, 'kind' | 'eventTicker' | 'perpTicker'>): string => (t.kind === 'perp' ? `perp:${t.perpTicker}` : t.kind === 'event' ? `event:${t.eventTicker}` : 'account');
+const savedKey = (t: WorkspaceTab): string => (t.kind === 'perp' ? `perp:${t.ticker}` : `event:${t.eventTicker}`);
+const targetKey = (p: { eventTicker: string } | { perpTicker: string }): string => ('perpTicker' in p ? `perp:${p.perpTicker}` : `event:${p.eventTicker}`);
+
+/**
+ * The Account tab first, then the saved event and perp tabs in their order (one per event or perp, at most the cap); a saved `active`
+ * points into the saved tabs, and one that points at no tab kept leaves the Account tab in view.
+ */
+export function initialWorkspace(saved: Workspace | null): WorkspaceState {
+  const tabs: Tab[] = [accountTab()];
+  let seq = 0;
+  /** Each saved tab's key to the tab it opened as. */
+  const byKey = new Map<string, Tab>();
+  const all = saved?.tabs ?? [];
+  for (const t of all) {
+    if (tabs.length > MAX_EVENT_TABS) break;
+    const key = savedKey(t);
+    if (byKey.has(key)) continue;
+    seq += 1;
+    const tab = t.kind === 'perp' ? makePerpTab(seq, { ticker: t.ticker, interval: t.interval }) : makeEventTab(seq, t);
+    byKey.set(key, tab);
+    tabs.push(tab);
+  }
+  let activeId = ACCOUNT_ID;
+  const given = saved?.active;
+  const chosen = typeof given === 'number' && Number.isInteger(given) && given >= 0 && given < all.length ? byKey.get(savedKey(all[given]!)) : undefined;
+  if (chosen) {
+    seq += 1;
+    chosen.lastViewedSeq = seq;
+    activeId = chosen.id;
+  }
+  return {
+    tabs,
+    activeId,
+    closed: [],
+    seq,
+    history: (saved?.history ?? []).slice(0, MAX_WORKSPACE_HISTORY).map((e) => ({ ...e })),
+    favorites: (saved?.favorites ?? []).slice(0, MAX_WORKSPACE_FAVORITES).map((f) => ({ ...f })),
+    favoriteSeries: (saved?.favoriteSeries ?? []).slice(0, MAX_FAVORITE_SERIES).map((f) => ({ ...f, seen: f.seen === null ? null : [...f.seen] })),
+    favoritesSort: saved?.favoritesSort ?? DEFAULT_FAVORITES_SORT,
+    seriesSort: saved?.seriesSort ?? DEFAULT_SERIES_SORT,
+    favoritesOnly: saved?.favoritesOnly ?? null,
+  };
+}
+
+/** The event and perp tabs in order (the Account tab is never saved), and the one in view among them (null: the Account tab). */
+export function toSaved(ws: WorkspaceState): Workspace {
+  const open = openTabs(ws);
+  const idx = open.findIndex((t) => t.id === ws.activeId);
+  return {
+    version: 1,
+    tabs: open.map(
+      (t): WorkspaceTab =>
+        t.kind === 'perp'
+          ? { kind: 'perp', ticker: t.perpTicker as string, interval: t.interval }
+          : { eventTicker: t.eventTicker as string, selectedMarket: t.selectedMarket, view: t.view, interval: t.interval },
+    ),
+    active: idx < 0 ? null : idx,
+    // Absent when empty, as in a file from before Kenning's decision 58.
+    ...(ws.history.length > 0 ? { history: ws.history.map((e) => ({ ...e })) } : {}),
+    ...(ws.favorites.length > 0 ? { favorites: ws.favorites.map((f) => ({ ...f })) } : {}),
+    ...(ws.favoriteSeries.length > 0 ? { favoriteSeries: ws.favoriteSeries.map((f) => ({ ...f, seen: f.seen === null ? null : [...f.seen] })) } : {}),
+    // Absent for the defaults, so a file without them stays the same.
+    ...(ws.favoritesSort !== DEFAULT_FAVORITES_SORT ? { favoritesSort: ws.favoritesSort } : {}),
+    ...(ws.seriesSort !== DEFAULT_SERIES_SORT ? { seriesSort: ws.seriesSort } : {}),
+    ...(ws.favoritesOnly !== null ? { favoritesOnly: ws.favoritesOnly } : {}),
+  };
+}
+
+// ---- the search history and the favorites (Kenning's decision 58) ---------------------------------------------------------------------
+
+/** A title as the workspace keeps it: printable, at most MAX_EVENT_TITLE_LENGTH. */
+const keptTitle = (title: string): string => title.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, MAX_EVENT_TITLE_LENGTH);
+
+/** The event was opened (a pick from the search, the history or the favorites, or an open from the Account tab): it moves to the top of
+ *  the history, which keeps 20. A blank title keeps the one the history already had. */
+export function recordOpened(ws: WorkspaceState, ref: WorkspaceEventRef): WorkspaceState {
+  const before = ws.history.find((e) => e.eventTicker === ref.eventTicker);
+  const title = keptTitle(ref.title) || before?.title || '';
+  if (ws.history[0]?.eventTicker === ref.eventTicker && ws.history[0].title === title) return ws;
+  const rest = ws.history.filter((e) => e.eventTicker !== ref.eventTicker);
+  return { ...ws, history: [{ eventTicker: ref.eventTicker, title }, ...rest].slice(0, MAX_WORKSPACE_HISTORY) };
+}
+
+/** One event out of the history. */
+export function forgetOpened(ws: WorkspaceState, eventTicker: string): WorkspaceState {
+  return ws.history.some((e) => e.eventTicker === eventTicker) ? { ...ws, history: ws.history.filter((e) => e.eventTicker !== eventTicker) } : ws;
+}
+
+export function clearHistory(ws: WorkspaceState): WorkspaceState {
+  return ws.history.length === 0 ? ws : { ...ws, history: [] };
+}
+
+export const isFavorite = (ws: WorkspaceState, eventTicker: string): boolean => ws.favorites.some((f) => f.eventTicker === eventTicker);
+
+export type FavoriteToggle = 'added' | 'removed' | 'full';
+
+/** Stars the event (at the top, its status not yet looked at) or unstars it; at 50, a new one is refused ('full', nothing changes). */
+export function toggleFavorite(ws: WorkspaceState, ref: WorkspaceEventRef): { ws: WorkspaceState; outcome: FavoriteToggle } {
+  if (isFavorite(ws, ref.eventTicker)) return { ws: removeFavorites(ws, [ref.eventTicker]), outcome: 'removed' };
+  if (ws.favorites.length >= MAX_WORKSPACE_FAVORITES) return { ws, outcome: 'full' };
+  return { ws: { ...ws, favorites: [{ eventTicker: ref.eventTicker, title: keptTitle(ref.title), status: null }, ...ws.favorites] }, outcome: 'added' };
+}
+
+/** These events out of the favorites (a ✕, or the ticked ones). */
+export function removeFavorites(ws: WorkspaceState, eventTickers: readonly string[]): WorkspaceState {
+  const gone = new Set(eventTickers);
+  const favorites = ws.favorites.filter((f) => !gone.has(f.eventTicker));
+  return favorites.length === ws.favorites.length ? ws : { ...ws, favorites };
+}
+
+/** "Remove all closed" takes ['closed', 'settled']; "Remove all settled" takes ['settled']. A favorite not yet looked at stays. */
+export function removeFavoritesByStatus(ws: WorkspaceState, statuses: readonly FavoriteStatus[]): WorkspaceState {
+  return removeFavorites(ws, ws.favorites.filter((f) => f.status !== null && statuses.includes(f.status)).map((f) => f.eventTicker));
+}
+
+export interface FavoriteChange {
+  eventTicker: string;
+  title: string;
+  from: FavoriteStatus;
+  to: FavoriteStatus;
+}
+
+/** The statuses just looked at, for the favorites still starred (one unstarred meanwhile is left out). A change from a status already
+ *  seen is returned, for its quiet alert; a first look is not. 'unknown' (the catalog had none of its markets: a sync under way, say)
+ *  never replaces a status already seen and never alerts (review, 2026-11-25). A blank title is filled from the look. */
+export function setFavoriteStatuses(
+  ws: WorkspaceState,
+  seen: ReadonlyMap<string, { status: FavoriteStatus; title: string }>,
+): { ws: WorkspaceState; changes: FavoriteChange[] } {
+  const changes: FavoriteChange[] = [];
+  let changed = false;
+  const favorites = ws.favorites.map((f) => {
+    const look = seen.get(f.eventTicker);
+    if (!look) return f;
+    const title = f.title || keptTitle(look.title);
+    const status = look.status === 'unknown' && f.status !== null ? f.status : look.status;
+    if (status === f.status && title === f.title) return f;
+    changed = true;
+    if (f.status !== null && f.status !== 'unknown' && status !== f.status) changes.push({ eventTicker: f.eventTicker, title, from: f.status, to: status });
+    return { ...f, title, status };
+  });
+  return { ws: changed ? { ...ws, favorites } : ws, changes };
+}
+
+// ---- the series followed (Kenning's decision 63) --------------------------------------------------------------------------------------
+
+export const isSeriesFollowed = (ws: WorkspaceState, seriesTicker: string): boolean => ws.favoriteSeries.some((f) => f.seriesTicker === seriesTicker);
+
+export type SeriesToggle = 'added' | 'removed' | 'full';
+
+/** Follows the series (newest first, `seen` null) or unfollows it; at 20 a new one is refused ('full', nothing changes). */
+export function toggleSeriesFollow(ws: WorkspaceState, ref: SeriesRef): { ws: WorkspaceState; outcome: SeriesToggle } {
+  if (isSeriesFollowed(ws, ref.seriesTicker)) return { ws: removeFollowedSeries(ws, [ref.seriesTicker]), outcome: 'removed' };
+  if (ws.favoriteSeries.length >= MAX_FAVORITE_SERIES) return { ws, outcome: 'full' };
+  return {
+    ws: { ...ws, favoriteSeries: [{ seriesTicker: ref.seriesTicker, title: keptTitle(ref.title), seen: null }, ...ws.favoriteSeries] },
+    outcome: 'added',
+  };
+}
+
+/** These series unfollowed (a ✕, or the ticked ones). */
+export function removeFollowedSeries(ws: WorkspaceState, seriesTickers: readonly string[]): WorkspaceState {
+  const gone = new Set(seriesTickers);
+  const favoriteSeries = ws.favoriteSeries.filter((f) => !gone.has(f.seriesTicker));
+  return favoriteSeries.length === ws.favoriteSeries.length ? ws : { ...ws, favoriteSeries };
+}
+
+/** The new open events of a followed series in one round (in the look's order), for one quiet alert. */
+export interface SeriesNewEvent {
+  seriesTicker: string;
+  seriesTitle: string;
+  events: WorkspaceEventRef[];
+}
+
+/** The open events just looked at, for the series still followed (one unfollowed meanwhile is left out): each one's `seen` becomes the
+ *  looked-at tickers (at most MAX_SERIES_SEEN); the events not in a `seen` that was already a list are one change for the series, for its
+ *  quiet alert; a first look (seen null) records them without one, and so does a look at the cap (MAX_SERIES_SEEN events or more: the
+ *  catalog's answer was cut by ticker, so an event entering the window isn't necessarily new). The same workspace object comes back when nothing changed. */
+export function setSeriesSeen(
+  ws: WorkspaceState,
+  looks: ReadonlyMap<string, readonly WorkspaceEventRef[]>,
+): { ws: WorkspaceState; changes: SeriesNewEvent[] } {
+  const changes: SeriesNewEvent[] = [];
+  let changed = false;
+  const favoriteSeries = ws.favoriteSeries.map((f) => {
+    const look = looks.get(f.seriesTicker);
+    if (!look) return f;
+    const events = look.slice(0, MAX_SERIES_SEEN);
+    const seen = events.map((e) => e.eventTicker);
+    if (f.seen !== null) {
+      const before = new Set(f.seen);
+      const fresh = events.filter((e) => !before.has(e.eventTicker)).map((e) => ({ eventTicker: e.eventTicker, title: e.title }));
+      if (fresh.length > 0 && look.length < MAX_SERIES_SEEN) changes.push({ seriesTicker: f.seriesTicker, seriesTitle: f.title, events: fresh });
+      if (seen.length === f.seen.length && seen.every((t, i) => t === f.seen![i])) return f;
+    }
+    changed = true;
+    return { ...f, seen };
+  });
+  return { ws: changed ? { ...ws, favoriteSeries } : ws, changes };
+}
+
+// ---- the lists' sorts (Kenning's decision 63, point 5) --------------------------------------------------------------------------------
+
+export function setFavoritesSort(ws: WorkspaceState, sort: FavoritesSort): WorkspaceState {
+  return ws.favoritesSort === sort ? ws : { ...ws, favoritesSort: sort };
+}
+
+export function setSeriesSort(ws: WorkspaceState, sort: SeriesPanelSort): WorkspaceState {
+  return ws.seriesSort === sort ? ws : { ...ws, seriesSort: sort };
+}
+
+/** The favorites list's one group shown, or null for both (Kenning's decision 63, point 6). */
+export function setFavoritesOnly(ws: WorkspaceState, only: FavoritesOnly | null): WorkspaceState {
+  return ws.favoritesOnly === only ? ws : { ...ws, favoritesOnly: only };
+}
+
+/** The tabs the cap counts: every event and perp tab. */
+function openTabs(ws: WorkspaceState): Tab[] {
+  return ws.tabs.filter((t) => t.kind !== 'account');
+}
+const activeTab = (ws: WorkspaceState): Tab | undefined => ws.tabs.find((t) => t.id === ws.activeId);
+const openTabFor = (ws: WorkspaceState, key: string): Tab | undefined => ws.tabs.find((t) => t.kind !== 'account' && keyOf(t) === key);
+
+/** The mode for this pick: the override inverts it. */
+const effectiveMode = (mode: PickMode, override: boolean): PickMode => (override ? (mode === 'replace' ? 'new' : 'replace') : mode);
+
+/** What Enter will do (rule 3), for an event or a perp. */
+export function enterLabel(ws: WorkspaceState, pick: { eventTicker: string } | { perpTicker: string }, mode: PickMode, override: boolean, atStake: AtStake): string {
+  if (openTabFor(ws, targetKey(pick))) return '↵ goes to open tab';
+  if (effectiveMode(mode, override) === 'new') return '↵ new tab';
+  const active = activeTab(ws);
+  if (!active || active.kind === 'account') return '↵ new tab';
+  const stake = atStake(active.id);
+  return stake === null ? '↵ replaces tab' : `↵ new tab (this tab has ${stake})`;
+}
+
+/** A new tab for the target, with the next seq. */
+const tabFor = (seq: number, p: PickTarget, interval?: ChartInterval): Tab =>
+  'perpTicker' in p ? makePerpTab(seq, { ticker: p.perpTicker, ...(interval !== undefined ? { interval } : {}) }) : makeEventTab(seq, { eventTicker: p.eventTicker, selectedMarket: p.market, ...(interval !== undefined ? { interval } : {}) });
+
+/** Rules 1 to 4 and 7's cap, for an event or a perp: an event and a perp tab are replaced, opened and counted alike. */
+export function pick(ws: WorkspaceState, p: PickTarget, mode: PickMode, override: boolean, atStake: AtStake): { ws: WorkspaceState; outcome: PickOutcome } {
+  // Rule 2: an open event (or perp) comes forward, an event with the picked market selected.
+  const open = openTabFor(ws, targetKey(p));
+  if (open) {
+    const seq = ws.seq + 1;
+    const market = 'perpTicker' in p ? null : p.market;
+    const tabs = ws.tabs.map((t) => (t.id === open.id ? { ...t, lastViewedSeq: seq, selectedMarket: market ?? t.selectedMarket } : t));
+    return { ws: { ...ws, tabs, activeId: open.id, seq }, outcome: { kind: 'went-to', tabId: open.id } };
+  }
+
+  // Rules 3 and 4: replace the active event or perp tab, unless it has something at stake.
+  const active = activeTab(ws);
+  if (effectiveMode(mode, override) === 'replace' && active && active.kind !== 'account' && atStake(active.id) === null) {
+    // A new id: what a tab owns (its ticket, its payoff legs) is keyed by it and must not carry the old event's state.
+    const seq = ws.seq + 1;
+    const fresh = tabFor(seq, p, active.interval);
+    const tabs = ws.tabs.map((t) => (t.id === active.id ? fresh : t));
+    return { ws: { ...ws, tabs, activeId: fresh.id, seq }, outcome: { kind: 'replaced', tabId: fresh.id } };
+  }
+
+  // A new tab, within the cap (event and perp tabs together).
+  const counted = openTabs(ws);
+  if (counted.length >= MAX_EVENT_TABS) {
+    const free = counted.filter((t) => atStake(t.id) === null).sort((a, b) => a.lastViewedSeq - b.lastViewedSeq)[0];
+    return { ws, outcome: free ? { kind: 'offer-close', closeId: free.id } : { kind: 'full' } };
+  }
+  const seq = ws.seq + 1;
+  const tab = tabFor(seq, p);
+  return { ws: { ...ws, tabs: [...ws.tabs, tab], activeId: tab.id, seq }, outcome: { kind: 'opened', tabId: tab.id } };
+}
+
+export function select(ws: WorkspaceState, tabId: string): WorkspaceState {
+  if (!ws.tabs.some((t) => t.id === tabId)) return ws;
+  const seq = ws.seq + 1;
+  return { ...ws, tabs: ws.tabs.map((t) => (t.id === tabId ? { ...t, lastViewedSeq: seq } : t)), activeId: tabId, seq };
+}
+
+/** Closes an event or perp tab and keeps it on the closed stack; the tab to its right (else left) comes into view if it was the one in view. */
+export function close(ws: WorkspaceState, tabId: string): WorkspaceState {
+  const i = ws.tabs.findIndex((t) => t.id === tabId);
+  const tab = ws.tabs[i];
+  if (!tab || tab.kind === 'account') return ws;
+  const tabs = ws.tabs.filter((t) => t.id !== tabId);
+  const closed = [...ws.closed.filter((t) => keyOf(t) !== keyOf(tab)), tab].slice(-MAX_CLOSED);
+  const next: WorkspaceState = { ...ws, tabs, closed };
+  if (ws.activeId !== tabId) return next;
+  return select(next, (tabs[i] ?? tabs[i - 1]!).id);
+}
+
+/** Ctrl+Shift+T: the newest closed tab comes back with its market, view and interval (a perp's with its interval; nothing typed). At the cap nothing changes and it stays on the stack. */
+export function reopen(ws: WorkspaceState): WorkspaceState {
+  const last = ws.closed[ws.closed.length - 1];
+  if (!last) return ws;
+  const rest = ws.closed.slice(0, -1);
+  const open = openTabFor(ws, keyOf(last));
+  if (open) return select({ ...ws, closed: rest }, open.id);
+  if (openTabs(ws).length >= MAX_EVENT_TABS) return ws;
+  const seq = ws.seq + 1;
+  const tab =
+    last.kind === 'perp'
+      ? makePerpTab(seq, { ticker: last.perpTicker as string, interval: last.interval })
+      : makeEventTab(seq, {
+          eventTicker: last.eventTicker as string,
+          selectedMarket: last.selectedMarket,
+          view: last.view,
+          interval: last.interval,
+        });
+  return { ...ws, tabs: [...ws.tabs, tab], activeId: tab.id, closed: rest, seq };
+}
+
+/** Ctrl+Tab and Ctrl+Shift+Tab: the next or previous tab in order, wrapping. */
+export function step(ws: WorkspaceState, dir: 1 | -1): WorkspaceState {
+  const i = ws.tabs.findIndex((t) => t.id === ws.activeId);
+  const n = ws.tabs.length;
+  return select(ws, ws.tabs[(((i < 0 ? 0 : i) + dir) % n + n) % n]!.id);
+}
+
+/** Ctrl+1 is the Account tab, Ctrl+2 to 8 the event and perp tabs in order, Ctrl+9 the last tab. */
+export function byIndex(ws: WorkspaceState, n: number): WorkspaceState {
+  if (!Number.isInteger(n) || n < 1 || n > 9) return ws;
+  const tab = n === 9 ? ws.tabs[ws.tabs.length - 1] : ws.tabs[n - 1];
+  return tab ? select(ws, tab.id) : ws;
+}
+
+/** An event tab's market, view or interval; a perp tab takes only its interval from the patch. */
+export function setTabState(ws: WorkspaceState, tabId: string, patch: Partial<Pick<Tab, 'selectedMarket' | 'view' | 'interval'>>): WorkspaceState {
+  return {
+    ...ws,
+    tabs: ws.tabs.map((t) => {
+      if (t.id !== tabId) return t;
+      if (t.kind === 'event') return { ...t, ...patch };
+      return t.kind === 'perp' && patch.interval !== undefined ? { ...t, interval: patch.interval } : t;
+    }),
+  };
+}

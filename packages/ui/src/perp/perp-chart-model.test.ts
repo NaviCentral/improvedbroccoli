@@ -1,0 +1,104 @@
+import type { PerpBar, PerpBarOhlc } from '@fluffyfiesta/protocol';
+import { describe, expect, it } from 'vitest';
+import { askedHistory, startHistory } from '../chart/chart-history';
+import { quoteLine } from '../chart/quote-lines';
+import { answeredPerpHistory, latestWindow, mergePerpBars, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints } from './perp-chart-model';
+import { perpPriceSpec } from './perp-price';
+
+const BTC = perpPriceSpec({ contractSize: 100, underlyingMultiplier: 1_000_000, tickSize: 100 })!;
+const utc = (s: string): number => Date.parse(s) / 1000;
+const T0 = utc('2026-06-10T14:00:00Z');
+const flat = (p: number): PerpBarOhlc => ({ open: p, high: p, low: p, close: p });
+
+/** A 1-minute bar at `t` (seconds): trades at `price` (null: none), the closing bid and ask (null: an empty side), in micro-dollars. */
+function bar(t: number, price: PerpBarOhlc | null, bid: number | null, ask: number | null, volume = 100, minutes = 1): PerpBar {
+  return { startMs: t * 1000, endMs: (t + minutes * 60) * 1000, price, bid: bid === null ? null : flat(bid), ask: ask === null ? null : flat(ask), volume };
+}
+
+describe('the perp chart points', () => {
+  it('lays bars on the grid in the underlying’s price, a quiet slot or a bar with no trades a whitespace point', () => {
+    const bars = [
+      bar(T0, { open: 5_960_000, high: 5_970_000, low: 5_950_000, close: 5_965_000 }, 5_964_000, 5_966_000, 250),
+      bar(T0 + 120, null, 5_961_000, null, 0), // no trades, and no ask
+      bar(T0 + 180, flat(5_962_000), 0, 5_963_000), // a $0 bid is no bid
+    ];
+    const points = toPerpPoints(bars, 1, BTC, T0, T0 + 240);
+    expect(points).toEqual([
+      { time: T0, candle: { open: 59_600, high: 59_700, low: 59_500, close: 59_650 }, volume: 2.5, bid: 59_640, ask: 59_660 },
+      { time: T0 + 60, volume: 0 },
+      { time: T0 + 120, volume: 0, bid: 59_610 },
+      { time: T0 + 180, candle: { open: 59_620, high: 59_620, low: 59_620, close: 59_620 }, volume: 1, ask: 59_630 },
+    ]);
+    // The quiet slot carries each side on; the bar after it with no ask stops the ask.
+    expect(quoteLine(points, 'bid').map((q) => q.value ?? null)).toEqual([59_640, 59_640, 59_610, null]);
+    expect(quoteLine(points, 'ask').slice(0, 2)).toEqual([{ time: T0, value: 59_660 }, { time: T0 + 60, value: 59_660, gapAfter: true }]);
+  });
+
+  it('marks a bar with no trade, no volume and both sides empty as a bar, so the lines stop at it rather than carry over it', () => {
+    const bars = [bar(T0, flat(5_960_000), 5_959_000, 5_961_000), bar(T0 + 60, null, 0, null, 0)]; // a $0 bid is no bid
+    const points = toPerpPoints(bars, 1, BTC, T0, T0 + 180);
+    expect(points.slice(1)).toEqual([{ time: T0 + 60, volume: 0, bar: true }, { time: T0 + 120, volume: 0 }]);
+    expect(quoteLine(points, 'bid').map((q) => q.value ?? null)).toEqual([59_590, null, null]);
+    expect(quoteLine(points, 'ask')[0]).toEqual({ time: T0, value: 59_610, gapAfter: true });
+  });
+
+  it('joins two bars in one slot: the first open, the last close, both ranges, the volumes added, the later quotes', () => {
+    const bars = [bar(T0 + 60, flat(5_960_000), 5_959_000, 5_961_000, 100), bar(T0 + 120, { open: 5_970_000, high: 5_990_000, low: 5_940_000, close: 5_980_000 }, 5_979_000, null, 300)];
+    expect(toPerpPoints(bars, 5, BTC, T0, T0 + 300)).toEqual([{ time: T0, candle: { open: 59_600, high: 59_900, low: 59_400, close: 59_800 }, volume: 4, bid: 59_790 }]);
+  });
+
+  it('puts daily bars on New York dates, 24 hours apart across the clock change', () => {
+    // Daily bars stamped end minus 24 hours, ending at New York midnight: Nov 1, 2026 is the day the clocks go back.
+    const ends = ['2026-11-01T04:00:00Z', '2026-11-02T05:00:00Z', '2026-11-03T05:00:00Z'].map(utc);
+    const bars = ends.map((end) => bar(end - 86_400, flat(5_960_000), null, null, 100, 1440));
+    const points = toPerpPoints(bars, 1440, BTC, ends[0]! - 86_400, ends[2]!);
+    expect(points.map((p) => p.time)).toEqual([utc('2026-10-31T00:00:00Z'), utc('2026-11-01T00:00:00Z'), utc('2026-11-02T00:00:00Z')]);
+    expect(points.every((p) => p.candle?.close === 59_600)).toBe(true);
+  });
+
+  it('merges a read into what is held: its window replaced, the rest kept, the incoming bar winning a second', () => {
+    const held = [bar(T0, flat(1), null, null), bar(T0 + 60, flat(2), null, null), bar(T0 + 120, flat(3), null, null), bar(T0 + 180, flat(4), null, null)];
+    const incoming = [bar(T0 + 60, flat(20), null, null)];
+    const merged = mergePerpBars(held, incoming, { fromTs: T0 + 60, toTs: T0 + 180 });
+    expect(merged.map((b) => b.price?.close)).toEqual([1, 20, 4]);
+    const heldTo = (toTs: number) => ({ fromTs: toTs - 400 * 300, toTs });
+    expect(latestWindow(5, T0 + 0.5, heldTo(T0))).toEqual({ fromTs: T0 - 900, toTs: T0 });
+    expect(latestWindow(5, T0, heldTo(T0 - 3600))).toEqual({ fromTs: T0 - 4500, toTs: T0 }); // hidden an hour: back to what is held
+    expect(latestWindow(5, T0, heldTo(T0 - 397 * 300))).toEqual({ fromTs: T0 - 400 * 300, toTs: T0 }); // as far as the first read's 400 bars
+    expect(latestWindow(5, T0, heldTo(T0 - 397 * 300 - 1))).toBeNull(); // further: read afresh, not a hole that looks quiet
+  });
+
+  it('after a read of the latest candles, redraws from the window’s first slot, so a late bar in the slot before last is drawn', () => {
+    // Held up to T0+300; the bar of T0+180 (the slot before last) was not served yet at that read.
+    const held = [bar(T0, flat(5_960_000), null, null), bar(T0 + 60, flat(5_960_000), null, null), bar(T0 + 120, flat(5_960_000), null, null), bar(T0 + 240, flat(5_960_000), null, null)];
+    const prev = toPerpPoints(held, 1, BTC, T0, T0 + 300);
+    const w = latestWindow(1, T0 + 330, { fromTs: T0, toTs: T0 + 300 })!;
+    expect(w).toEqual({ fromTs: T0 + 120, toTs: T0 + 330 });
+    const late = [bar(T0 + 120, flat(5_960_000), null, null), bar(T0 + 180, flat(5_970_000), null, null), bar(T0 + 240, flat(5_960_000), null, null)];
+    const next = toPerpPoints(mergePerpBars(held, late, w), 1, BTC, T0, w.toTs);
+    expect([prev[3]!.candle, next[3]!.candle?.close]).toEqual([undefined, 59_700]);
+    expect(redrawFrom(prev, next, 1, 'tail')).toBe(4); // the old last point only: the late bar would be dropped
+    expect(redrawFrom(prev, next, 1, { fromTs: w.fromTs })).toBe(2);
+    expect(redrawFrom(prev, next, 1, { fromTs: T0 + 290 })).toBe(4); // a window inside the last slot: the tail
+    expect(redrawFrom(prev, next, 1, { fromTs: T0 - 60 })).toBeNull(); // before the first point: all again
+    expect(redrawFrom(prev, next, 1, 'all')).toBeNull(); // the market's numbers changed: every price moves
+  });
+
+  it('holds an empty history reply as a quiet stretch (Kalshi serves no candles while a perp is closed) until 5 days of them in a row end it', () => {
+    const w = (i: number) => ({ fromTs: T0 - (i + 1) * 24_000, toTs: T0 - i * 24_000 }); // 400 one-minute bars each
+    const asked = (i: number) => askedHistory(startHistory('KXTOYSHAREPERP|1'), w(i));
+    expect(answeredPerpHistory(asked(0), w(0), [], 0)).toEqual({ state: { ...asked(0), pending: null }, merge: true, quietSec: 24_000 });
+    // Bars start the count again; a reply to a window not pending changes nothing.
+    expect(answeredPerpHistory(asked(1), w(1), [bar(T0 - 25_000, flat(1), null, null)], 200_000)).toMatchObject({ merge: true, quietSec: 0 });
+    expect(answeredPerpHistory(asked(1), { fromTs: 0, toTs: 1 }, [], 200_000)).toEqual({ state: asked(1), merge: false, quietSec: 200_000 });
+    // The 18th empty window in a row reaches 5 days: history ends.
+    let quiet = 0;
+    for (let i = 0; i < 17; i++) {
+      const r = answeredPerpHistory(asked(i), w(i), [], quiet);
+      expect([r.merge, r.state.done]).toEqual([true, false]);
+      quiet = r.quietSec;
+    }
+    expect(quiet + 24_000).toBe(QUIET_HISTORY_END_SEC);
+    expect(answeredPerpHistory(asked(17), w(17), [], quiet)).toEqual({ state: { ...asked(17), pending: null, done: true }, merge: false, quietSec: QUIET_HISTORY_END_SEC });
+  });
+});

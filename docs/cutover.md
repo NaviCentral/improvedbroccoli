@@ -1,0 +1,302 @@
+# The cut-over: the run sheet
+
+fluffyfiesta's cut-over comes first. Kenning's own cut-over from KaDesk (2026-11-23) follows as history, under its own heading.
+
+## fluffyfiesta's cut-over: approved by the owner on 2026-11-27 (decision 23)
+
+**Approved by the owner on 2026-11-27 (decision 23)** with its exact orders and worst-case cost (CLAUDE.md, "Production only"). The
+cut-over is decision 8, with decisions 6, 20 and 22; its gate is the plan's "Cut-over" row under Phases. The markets were chosen from
+Kalshi's public market data on 2026-11-27 and are looked at again on the day (open, the book in shape, the shard), with the fallback used
+if one has closed or moved out of shape; any other replacement needs the owner's approval first. The owner checks on Kalshi's site that no
+position is held in any of them before the first order. Every order is 1 contract.
+
+fluffyfiesta runs from a terminal at `c:\Users\stebe\dev\fluffyfiesta` with `pnpm start`, so main's and the core's lines show; the steps
+quote the lines to look for. It talks only to production. The run's amounts are the check's own; the owner's balances stay on the owner's
+screen and out of this file.
+
+### Before the day
+
+1. **The seed's gate passed** (2026-11-27, [checkpoints.md](checkpoints.md)), and the import's rewrite of each order's stored source
+   (decision 22) is built, reviewed and pushed.
+2. **Kenning stays closed** (decision 20). On Kalshi's site nothing rests, and no position is held in the gate's markets; anything of
+   Kenning's still resting is cancelled there by the owner.
+3. **A one-off full-access key** for fluffyfiesta's key setup, made on Kalshi's site, its file kept by the owner (KaDesk's decision 20).
+   It is deleted on the site once the setup is done.
+4. **Before 22:00 UTC on 2026-11-30** (5 pm in New York), when check A's shard-2 market closes. Later than that, a shard-2 replacement
+   is brought for approval.
+
+### On the day
+
+1. **Kenning's data is imported,** before fluffyfiesta is ever started in production, with Kenning closed (decisions 6 and 22;
+   `tools/import/data-import.mts`). In PowerShell at `c:\Users\stebe\dev\fluffyfiesta`:
+   - `node tools/import/data-import.mts --from "$env:APPDATA\Kenning" --dry-run` runs every refusal check and lists what it would copy,
+     writing nothing in either folder;
+   - `node tools/import/data-import.mts --from "$env:APPDATA\Kenning"` copies Kenning's `data\production\` (the ledger, the market data,
+     the snapshots file and the raw recordings) into fluffyfiesta's, with each order's stored source rewritten to fluffyfiesta's, and
+     ends with `import: done, N files, M checks equal, 0 skipped`.
+   - It refuses, copying nothing, if fluffyfiesta's folder already holds data, Kenning's has no ledger, a file is from another
+     environment or a newer version, a database wasn't closed cleanly, an order's stored source is a value it doesn't know, or an order
+     that becomes fluffyfiesta's has a key fluffyfiesta couldn't have made (not a lower-case UUID). Kenning's
+     folder is never written to, and stays as the backup. The report (`%APPDATA%\fluffyfiesta\data\import-report.json`) holds counts,
+     sums and hashes: the owner's to read, never an AI tool's. The owner tells Claude only its last line.
+2. **fluffyfiesta starts in production:** `$env:FLUFFYFIESTA_FUNDING_FLOOR_MICRO = '0'; pnpm start`. The setting takes the cash floor
+   of shards 2 and 3 to nothing for this run, so nothing is moved to top them up (see Headroom); the start logs `funding: a lowered
+   floor is in force`. With no latch file yet, it starts LATCHED.
+3. **fluffyfiesta's keys:** the Account tab's Keys, Set up keys, with the one-off key. The page says "Keys set up."; the band says
+   TRADING, with PRODUCTION ORDERS OFF. Kalshi lists "fluffyfiesta read" and "fluffyfiesta trading" (the money key: trade and
+   transfer). The owner deletes the one-off key on Kalshi's site.
+4. **Its order groups:** the core makes one on each of shards 0, 2 and 3: `order group: a group is made (a limit of 3 contracts); main is
+   to save it (index 0)`, and the same for `(index 2)` and `(index 3)`; then `order group: main saved the group; orders may carry it`
+   for each.
+5. **Re-arm,** after looking at the account: the LATCHED chip's Re-arm, and its confirmation. The lines: `re-arm: checking that none of
+   fluffyfiesta's orders rests`, `re-arm: none of fluffyfiesta's orders rests`, `re-arm: resetting 3 order group(s)`, `re-arm: 3 order
+   group(s) reset`, `re-arm: done`, and LATCHED is gone. It refuses, still latched, while any order of fluffyfiesta's rests on Kalshi,
+   which since the import includes Kenning's (decision 22): "Before the day" step 2 sees to that.
+6. **The ledger catches up** from Kalshi's fills since Kenning last ran, by itself ([ledger.md](ledger.md), "As built (step 10a-i):
+   the fill catch-up").
+7. **Production orders on and the caps lifted,** in the status line: click PRODUCTION ORDERS OFF, then "Turn production orders on" in
+   its box: PRODUCTION ORDERS ON. Then click CAPS, then "Lift the caps" in its box: the chip reads CAPS LIFTED until a time 24 hours on,
+   and the lines are `caps: lifted`, then `order group: the limit is raised to 100 contracts (the caps are lifted) (index 0)`, and the
+   same for `(index 2)` and `(index 3)`.
+
+### The gate
+
+**Check A, the far orders** (the plan's "far post-only orders on index 0 and on another index, each cancelled at once"). For each market
+below, in the ticket: a 1-contract YES bid, post-only, at its far price: the book's midpoint less 10¢, rounded up to a whole cent, and at
+least 1¢ behind the best bid (`gateway/far-prices.ts`: it rests behind the book's own orders and is unlikely to fill). Send: `Placed:`,
+and the order is on Kalshi's site. Then its Cancel: `Cancelled.`, and it's gone from the site.
+
+| Shard | Market (2026-11-27: bid / ask) | Far bid | Fallback (bid / ask; far bid) | Worst case if it filled before the cancel |
+|---|---|---|---|---|
+| 0 | `KXNHL-27-CAR` (17¢ / 18¢) | 8¢ | `KXNHL-27-MIN` (12¢ / 13¢; 3¢) | 8¢ plus a fee of at most 1¢: **$0.09** |
+| 2 | `KXCOPPERMON-26NOV3017-T5.61` (46¢ / 50¢; closes 11-30) | 38¢ | `KXCOPPERMON-26NOV3017-T5.67` (26¢ / 30¢; 18¢) | 38¢ plus 1¢: **$0.39** |
+| 3 | `KXWNBA-27-LV` (16¢ / 22¢) | 9¢ | `KXWNBA-27-ATL` (12¢ / 16¢; 4¢) | 9¢ plus 1¢: **$0.10** |
+
+On the day each far price is worked out again from the book then; a moved book moves it, and the worst case is approved again if the
+total rises. A filled far order is a 1-contract position, closed with the one-action Close; its worst case already counts it as lost.
+If shard 2's or shard 3's cash can't pay for its bid, fluffyfiesta moves the shortfall from another shard first (`gateway: an order waits
+for cash to be moved to its shard`, then `gateway: cash was moved for an order; it is checked again`); the cash stays in the account.
+
+**Check B, the kill switch over the three order groups** (the plan's resting orders cancelled by the kill switch and the order group's
+trip; Kenning's decision 27's trip test).
+1. The same three far bids as check A, placed again and left resting: all three show on Kalshi's site.
+2. Press KILL SWITCH. The window shows LATCHED. The lines:
+   - `order group triggers: 3 confirmed, 0 to retry` and `every order group is triggered; the trigger is no longer pending`, and **no**
+     line `order group trigger: Kalshi no longer has the group; counted as confirmed` (that line would mean a trigger was answered "not
+     found");
+   - `private feed: an order group update (triggered)` three times (Kalshi reporting each group tripped);
+   - the sweep's end, `kill switch: sweep: nothing of fluffyfiesta's rests`, and all three orders gone from Kalshi's site.
+3. Re-arm, after looking at the account: the LATCHED chip's Re-arm and its confirmation, the re-arm's lines as in "On the day" step 5
+   ending `re-arm: done`, `private feed: an order group update (reset)` three times, and LATCHED gone.
+4. One more far bid on shard 3 (check A's row): `Placed:` (the reset group takes orders again), then Cancel: `Cancelled.`.
+
+Worst case: the three bids as in check A ($0.58), plus the shard-3 bid ($0.10): **$0.68**.
+
+**Check C, the round trip** (the plan's "a 1-contract round trip"). On `KXNCAAF-27-WAKE` (shard 0; 4¢ / 5¢ on 2026-11-27, about
+500,000 contracts at each best level): in the ticket, buy YES, 1 contract; the button reads `Take: buy YES at 5¢ (at most)`. Take,
+then Take now (Take alone sends nothing): it fills at once. Hold the position more than 15 s (the order group's window), then the one-action Close and Close now:
+`Closed and filled.`, and no position on Kalshi's site. Fallback: `KXNHL-27-COL` (shard 0; 10¢ / 11¢).
+
+Worst case: the buy at 5¢ lost entirely if the price fell to nothing within the hold, plus two taker fees of at most 1¢: **$0.07** (the
+fallback: 11¢ plus 2¢, $0.13). Expected: the 1¢ spread plus the two fees, about $0.03.
+
+### Headroom (CLAUDE.md, "Headroom")
+
+- **The day's order-cost cap ($10):** the run counts at most $1.33. Lifted anyway with the rest of the caps, restored after.
+- **The per-order cap (1 contract):** every order is 1 contract. While the caps are lifted one order may be up to 100, so the ticket's
+  count is looked at before each Send.
+- **The market and event caps (3) and the open-orders cap (3):** check B rests three orders at once, which meets the open-orders cap:
+  lifted by the 24-hour lift (the CAPS chip), during which the gateway skips the market, event, open-orders and daily caps; restored
+  after.
+- **The order groups' limit (3 contracts in 15 s):** the round trip's two fills are more than 15 s apart, but a far bid filling beside
+  them could meet it: raised to 100 by the lift. The caps aren't restored within 15 s of a fill.
+- **Funding:** no floor for this run (`FLUFFYFIESTA_FUNDING_FLOOR_MICRO = 0`, and the lift does the same), so no top-up moves cash; an
+  order its shard can't pay for gets only its shortfall moved, well under $25 a move and $100 a day.
+- **Not lifted:** never-flip, the live-feed and clock guards, the take's extra press, the 5-second identical-order rule (check B's bids
+  repeat check A's well after 5 s) and Kalshi's own rate limits. The run sends nothing they would refuse.
+
+### The worst case in all
+
+$0.58 (check A) + $0.68 (check B) + $0.07 (check C) = **$1.33**, within the day's cap of $10. With the round trip's fallback: $1.39 (the
+far bids' fallbacks cost less). The expected cost is about $0.03: the round trip's spread and fees.
+
+### Afterwards
+
+- **The caps restored,** at least 15 s after the last fill: a click on the CAPS LIFTED chip restores them at once (`caps: restored`).
+  **Production orders off:** a click on the PRODUCTION ORDERS ON chip (`production orders: off`). The ledger holds the round trip's two
+  fills with their fees (and any far bid that filled).
+- **The floor setting cleared:** quit fluffyfiesta, then `Remove-Item Env:FLUFFYFIESTA_FUNDING_FLOOR_MICRO` (or close that terminal),
+  so the next start keeps the $10 floors on shards 2 and 3.
+- **Kenning retired:** the owner deletes Kenning's keys on Kalshi's site ("Kenning read" and "Kenning trading", and Friday's research
+  key if it is still there). Kenning's folder stays as the backup, and Kenning isn't started again.
+- **The run is recorded** in this section, under a heading of its own after this list, as results and log evidence only: the owner's
+  trades, prices and amounts are account data and stay out of the repo.
+
+### The run of 2026-11-27: passed
+
+Run by the owner from a terminal at `c:\Users\stebe\dev\fluffyfiesta`, guided step by step, the log read by Claude (fixed phrases and
+counts). Recorded as results and log evidence only: the owner's trades, prices, amounts and the import's figures are account data and
+stay out of the repo.
+
+- **Before the day:** the seed's gate passed and the import's rewrite was built and reviewed; Kenning closed with nothing resting and no
+  position in the run's markets (the owner, on Kalshi's site); the one-off key made. The markets were looked at again on the day: every
+  book was as approved, so the far prices and the worst case stood.
+- **The import:** the dry run copied nothing and refused nothing; the import ended `import: done, 22 files, 96 checks equal, 0 skipped`,
+  with each older-app order's stored source rewritten to fluffyfiesta's and every check after the rewrite equal (decision 22).
+- **The start and the keys:** `funding: a lowered floor is in force`, started latched (no saved latch), then the key setup made
+  "fluffyfiesta read" and "fluffyfiesta trading"; the one-off key was deleted on the site. The core made a group on each of shards 0, 2
+  and 3, and main triggered each while latched. **Shard 2's first group read back `404` at once and was replaced**
+  (`order group: the group main holds is not in the trading account; another is made (index 2)`), so a first group on index 2 stays on
+  Kalshi, empty ([kalshi-facts.md](kalshi-facts.md), "Order groups"). `funding: the floor is kept`: no cash moved. The sweep found
+  nothing resting; the ledger's checks of today's orders and of Kalshi's fills added nothing.
+- **The re-arm and the lift:** production orders were turned on first; the CAPS chip stayed grey until the re-arm, as the chip is
+  offered only when not latched (the sheet's order: re-arm, then the lift). The re-arm found nothing resting, `re-arm: 3 order group(s)
+  reset`, the feed confirming each; then `caps: lifted`, and each group's limit raised to 100.
+- **Check A, passed:** a far post-only bid on each of shards 0, 2 and 3, each `an order was placed` with the feed's `resting`, then each
+  `an order was canceled` with the feed's `canceled`. They were placed one after another and then cancelled, so the three rested
+  together for about a minute (the open-orders cap was lifted). No cash moved.
+- **Check B, passed:** the three bids resting; the kill switch pressed from its button: latched, the lift ended by the latch,
+  `kill switch: sweep: 3 of fluffyfiesta's orders cancelled`, `order group triggers: 3 confirmed, 0 to retry`, the feed reporting
+  `triggered` for index 2, 0 and 3, and no "not found"; then `kill switch: sweep: nothing of fluffyfiesta's rests`. The re-arm found
+  nothing resting and reset the three groups (the feed's `reset` three times), each limit back to 3. A new bid on shard 3 rested and was
+  cancelled. The caps were lifted again for check C.
+- **Check C, passed:** the take filled at once (`private feed: a fill`, `ledger: a fill recorded`); held 21 s; the one-action Close
+  filled (`close: the close filled the whole position`), its fill recorded.
+- **Afterwards:** the caps restored (`caps: restored (owner)`, 14.8 s after the close's fill: one fill in the window, under the limit,
+  and no group tripped), production orders off, fluffyfiesta quit and the floor setting cleared, and Kenning's keys deleted on Kalshi's
+  site by the owner. **Kenning is retired;** its folder stays as the backup.
+
+## Kenning's cut-over (carried as history)
+
+*Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo), except the one-off full-access key's "decision 20", which is KaDesk's D20.*
+
+**Approved by the owner on 2026-11-23 (decision 43),** with its exact orders and worst-case cost (decision 26). The plan's cut-over is decision 8 (Kenning's plan, "The cut-over"); its gate is the plan's "Cut-over" row
+under Phases. The markets were chosen from Kalshi's public market data on 2026-11-23 and are checked again on the day (open, prices,
+shard), with the fallback used if one has closed or moved out of shape. The owner checks on Kalshi's site that no position is held in
+any of them before the first order.
+
+Kenning runs from a terminal at `c:\Users\stebe\dev\Kenning` with `pnpm start`, so main's and the core's lines show; the steps quote the
+lines to look for. Kenning talks only to production (decision 24), and every order is 1 contract.
+
+### Before the day
+
+1. **The seed's gate passes** against the simulated Kalshi (the carried tests, the packaged set, the mutation run; the `ws` update is in since 2026-11-23).
+2. **Cash on shards 2 and 3:** $2 on each, moved from shard 0 on Kalshi's Exchange Indexes page (decision 40; decision 42's mover comes
+   after the cut-over). The far orders below need their collateral on their own shard.
+3. **A one-off full-access key** for Kenning's key setup, made on Kalshi's site, its file kept by the owner (decision 20). It is deleted on
+   the site once the setup is done.
+
+### On the day
+
+#### The cut-over (decision 8)
+
+1. **KaDesk is closed down.** The owner presses KaDesk's kill switch: it latches, triggers its order group (Kalshi cancels everything
+   resting in it and refuses new orders in it) and sweeps KaDesk's own orders. The owner checks on Kalshi's site that nothing rests, then
+   quits KaDesk, latched. KaDesk's order group is left there, tripped and empty (decision 43).
+2. **KaDesk's data is imported,** before Kenning is ever started in production, with KaDesk quit (decision 43; `tools/import/data-import.mts`).
+   In PowerShell at `c:\Users\stebe\dev\Kenning`:
+   - `node tools/import/data-import.mts --from "$env:APPDATA\KaDesk" --dry-run` lists what it would copy and runs every refusal check,
+     writing nothing in either folder, and ends with `import: dry run, N files would be copied`;
+   - `node tools/import/data-import.mts --from "$env:APPDATA\KaDesk"` copies KaDesk's `data\production\` ledger, market data (with the
+     track-record snapshots and the recorded depth), snapshots file and raw recordings into Kenning's (none of the owner's state files:
+     the owner's choice, 2026-11-23, since nothing in them came from outside demo and testing), and
+     ends with `import: done, N files, M checks equal, 0 skipped`. Each database is copied whole and consistently from a staging copy and
+     compared table by table (counts, the fees, prices and counts summed, a digest of every ledger row, and the schema); each other file by
+     size and hash. Everything is built in `data\production.importing` and moved into place only when every check is equal, and the run
+     stops if a source file changes meanwhile (KaDesk still running). A killed run leaves `production.importing`, which the next run names
+     and refuses until it's deleted; every run names any staging copy an earlier run left in the temporary folder, to be deleted (it holds
+     a copy of the ledger).
+   - It refuses, copying nothing, if Kenning's `data\production\` already holds a file, the source has no ledger, a source file is from
+     another environment or a newer version, or a database wasn't closed cleanly (a rollback journal beside it: start and quit KaDesk once,
+     then try again); a check that differs removes what it copied and names the check. KaDesk's folder is never written to, and stays as the
+     backup. The report, also saved as `%APPDATA%\Kenning\data\import-report.json`, holds counts, sums and hashes: the owner's to read,
+     never an AI tool's.
+3. **Kenning's keys:** a key setup in production with the one-off key. The window says TRADING, with PRODUCTION ORDERS OFF. The owner
+   deletes the one-off key on Kalshi's site.
+4. **Kenning's order groups:** the core makes one on each of shards 0, 2 and 3 by itself. The lines: `order group: a group is made (a
+   limit of 3 contracts); main is to save it (index 0)`, and the same for `(index 2)` and `(index 3)`; then `order group: main saved the
+   group; orders may carry it` for each.
+5. **The ledger catches up** from Kalshi.
+6. **Production orders on:** from the tray, "Production orders: turn on…", and its native box. The window shows PRODUCTION ORDERS ON.
+
+#### The gate
+
+**Check A, the far orders** (the plan's "far post-only orders on index 0 and on another index, each cancelled at once"). For each market
+below, in the ticket: a 1-contract YES bid, post-only, at the price band's low edge rounded up to a whole cent, which the ticket's summary
+shows (KaDesk's decision 52 point 3: far from the market, inside the band). Send: `Placed:`, and the order is on Kalshi's site. Then
+its Cancel: `Cancelled.`, and it's gone from the site.
+
+| Shard | Market (2026-11-23: bid / ask) | Fallback | Worst case if it filled before the cancel |
+|---|---|---|---|
+| 0 | `KXBTCMINY-27JAN01-55000.00` (46¢ / 47¢) | `KXNBA-27-OKC` (13¢ / 14¢) | its price, at most the best bid (46¢), plus a fee of at most 1¢: **$0.47** |
+| 3 | `KXWNBA-27-GS` (19¢ / 24¢) | `KXWNBA-27-LV` (16¢ / 21¢) | at most 19¢ plus 1¢: **$0.20** |
+| 2 | `KXGOLDMON-26NOV3017-T3643.99` (49¢ / 54¢; closes 11-30) | `KXGOLDMON-26NOV3017-T3603.99` (61¢ / 64¢) | at most 49¢ plus 1¢: **$0.50** (the fallback: $0.62) |
+
+A filled far order is a 1-contract position, closed with the one-action Close; the worst case above already counts it as lost.
+
+**Check B, the kill switch over three groups** (the plan's "orders resting in at least two order groups, cancelled by the kill switch,
+with Kalshi confirming and the re-arm resetting the groups"; decision 39's trigger on shards 2 and 3; and decision 27's trip test, decision 43).
+1. The same three far bids as check A, placed again and left resting: all three show on Kalshi's site.
+2. Press KILL SWITCH. The window shows LATCHED. The lines:
+   - `every order group is triggered; the trigger is no longer pending`, and **no** line `order group trigger: Kalshi no longer has the
+     group; counted as confirmed` (that line would mean a trigger was answered "not found");
+   - `private feed: an order group update (triggered)` three times (Kalshi reporting each group tripped);
+   - the sweep's line, and all three orders gone from Kalshi's site (cancelled by the trigger or the sweep, whichever came first).
+3. Re-arm, after looking at the account: `re-arm: done`, `private feed: an order group update (reset)` three times, and LATCHED gone.
+4. One more far bid on shard 3 (check A's row): `Placed:` (the reset group takes orders again), then Cancel: `Cancelled.`.
+
+Worst case: the three bids as in check A ($1.17), plus the shard-3 bid ($0.20): **$1.37**.
+
+**Check C, the read across shards** (decision 39; no order). Quit Kenning and start it again. For each of shards 2 and 3, the start
+check reads the held group without naming a shard. Note which line shows:
+- `order group: Kalshi still has the group main holds (index 2)`: the read finds it, so a group on shards 2 and 3 can be replaced like
+  one on shard 0 once this is recorded (a change brought to the owner);
+- `order group: the check of the group main holds found no group, and its exchange index is not 0; the group is kept (the read takes no
+  index) (index 2)`: the read doesn't find it, and the group stays kept, as decision 39 has it.
+
+The result goes into [kalshi-facts.md](kalshi-facts.md) as [production]. Cost: none.
+
+**Check D, the round trip** (the plan's "a 1-contract round trip closed more than 15 seconds later"). On `KXNBA-27-NYK` (shard 0;
+6¢ / 7¢ on 2026-11-23, with hundreds of thousands of contracts on each side): a 1-contract YES buy at the ask, which fills at once (inside
+the at-once band, with the extra press). Once `Placed:` and filled, wait more than 15 s, then Close and Close now: `Closed and filled.`,
+and the position is flat on Kalshi's site. Fallback: `KXNBA-27-BOS` (8¢ / 9¢).
+
+Worst case: the buy at the ask (7¢; the fallback 9¢) lost entirely if the price fell to nothing within the 15 s, plus two fees of at most
+1¢: **$0.09** (the fallback $0.11). Expected: the spread, 1¢, plus the two fees.
+
+**Afterwards:** production orders off from the tray; the ledger holds the round trip's two fills with their fees (and any far order that
+filled). Once the gate passes, the owner deletes KaDesk's keys on Kalshi's site (decision 8, step 7).
+
+### The worst case in all
+
+$0.47 + $0.20 + $0.50 (check A) + $1.37 (check B) + $0.09 (check D) = **$2.63**, within the day's cost cap of $10. With every fallback:
+$3.04. The expected cost is about $0.05: the round trip's spread and fees.
+
+### The owner's answers (2026-11-23, decision 43)
+
+1. The orders and worst cases above are approved; a replacement market needs the owner's approval first.
+2. Check B is decision 27's trip test.
+3. KaDesk's order group is left in place, tripped and empty.
+4. The data import tool is built on 2026-11-24.
+
+### The run of 2026-11-23: passed
+
+Run by the owner, guided step by step, three days before the planned date. Recorded here as results and log evidence only: the owner's
+trades, prices and amounts are account data and stay out of the repo.
+
+- **Before the day:** the seed's gate passed; the owner moved cash onto shards 2 and 3 on Kalshi's site, made the one-off key, and checked
+  no position was held. The worst case was re-approved at $2.69 at the day's prices (decision 43's rule).
+- **The cut-over:** KaDesk's kill switch tripped its group and it quit; the import ended `import: done, 6 files, 48 checks equal, 0
+  skipped`; Kenning's key setup made its two keys; the core made a group on each of shards 0, 2 and 3; the ledger caught up; Kenning
+  started latched (no latch file yet) and was re-armed, its three resets answering `done`; production orders on.
+- **Check A, passed:** a far post-only bid on each of shards 0, 3 and 2, each `accepted` and cancelled.
+- **Check B, passed:** three bids resting; the kill switch latched; the sweep cancelled all three; `order group trigger: done` three
+  times and `order group triggers: 3 confirmed, 0 to retry`, with no "not found"; Kalshi's feed reported `triggered` for index 3, 2 and 0;
+  the re-arm found nothing resting, `order group reset: done` three times, and the feed reported `reset` three times; a new bid on
+  shard 3 was accepted and cancelled. This is decision 27's trip test and decision 39's trigger on shards 2 and 3.
+- **Check C, passed:** after a restart, `order group: Kalshi still has the group main holds` for index 0, 3 and 2: a read naming no shard
+  finds a group on shards 2 and 3.
+- **Check D, passed, on a replacement market the owner chose** (the ticket can't buy at the ask, so a bid inside a wider spread was used,
+  decision 43's rule): a 1-contract buy filled, was held more than 15 s, and the one-action Close filled the whole position; every fill
+  logged `ledger: a fill recorded`. A leftover resting bid also filled before it could be cancelled, and was closed the same way.
+- **Afterwards:** production orders off and KaDesk's keys deleted on Kalshi's site, by the owner.

@@ -1,0 +1,20 @@
+/* The follow toggle: its button, the core's reason beside it when it refused, and the note about a damaged file. */
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.refusal {
+  overflow: hidden;
+  font-size: var(--fluffyfiesta-text-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The damaged-file note must be read in full, so it wraps instead of being cut off. */
+.notice {
+  max-width: 36em;
+  font-size: var(--fluffyfiesta-text-size-small);
+}
