@@ -228,7 +228,7 @@ account data and stay out of the repo.
 - **Seen in the log, for the perps phase:** `perps: margin market: "volume_notional_value_dollars" is not a usable number`, four times
   ([open-items.md](open-items.md)).
 
-### Step 8's production check: the key setup deletes the one-off key (decision 29), for the owner's approval
+### Step 8's production check: the key setup deletes the one-off key (decision 29): passed on 2026-11-30
 
 **What it shows:** against Kalshi, a key setup on tara replaces improvedbroccoli's two keys, deletes the old two after the owner
 confirms, and then deletes the one-off full-access key it was given, signed by that key itself. Whether Kalshi lets a key delete itself
@@ -252,6 +252,19 @@ owner, after the run). A new one-off full-access key is made on Kalshi's site, i
 
 **Afterwards:** the result goes under this heading as results and log evidence only, and Kalshi's answer becomes a fact in
 [kalshi-facts.md](kalshi-facts.md).
+
+**The run of 2026-11-30: passed.** Approved with step 8's commit (the owner's 21) and run by the owner on tara. The owner: "new key
+installed, 2 new keys on kalshi created, one-off full key deleted automatically". So, against Kalshi:
+- the setup made and stored "improvedbroccoli read" and "improvedbroccoli trading";
+- **a full-access key may delete itself:** the setup's last call, `DELETE /api_keys/{id}` signed by the one-off key, was answered as
+  done, and the key is gone from Kalshi's API keys page.
+
+The log (fixed phrases): no `key setup: the full-access key may still be on Kalshi` line. The new keys reached the core at 12:05:40 US
+Mountain (`live feed live: connected`, `private feed live: connected, the account channels are subscribed`, `kill switch: sweep:
+nothing of improvedbroccoli's rests`). Before the setup, from the start at 12:05:08, Kalshi refused the read key stored at the cut-over
+(`live feed auth-failed: Kalshi did not accept the read key`, `orders: order group-get: read failed (401, unauthorized, Kalshi's code
+authentication_error)`), most likely because the old keys had already been deleted on Kalshi's site. The order groups stayed in use, and
+LATCHED and PRODUCTION ORDERS OFF held throughout, so nothing could be sent.
 
 ---
 

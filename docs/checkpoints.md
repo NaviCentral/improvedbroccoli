@@ -5,6 +5,27 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-11-30: the cut-over's gate is complete
+
+**What changed** since the checkpoint below:
+- **A cash move Kalshi fails ends there** (decision 28): it isn't sent again, it counts against the day's $100, an order waiting on it
+  is refused with "Kalshi refused moving cash to this market's exchange shard", and the floor tops up nothing for a minute after it.
+- **The key setup deletes the full-access key itself** (decision 29), as its last step, against Kalshi; it was tried in production.
+  If it can't confirm the delete, the page says the key may still be on Kalshi.
+
+**Try it** (production; nothing is sent while LATCHED and PRODUCTION ORDERS OFF):
+1. In a new PowerShell window at `c:\Users\stebe\dev\improvedbroccoli`: `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction
+   SilentlyContinue; $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`. No SIMULATED KALSHI band; LATCHED and
+   PRODUCTION ORDERS OFF; the window logs `live feed live: connected` within a few seconds, and no `auth-failed` line.
+2. The Account tab's Keys: the intro ends "then deletes the full-access key on Kalshi, so use one made for this."
+3. Close improvedbroccoli, then the PowerShell window.
+
+**Not done, or known:**
+- Not tried in production: the kill switch leaving another app's order, and the chart round trip's Close (decision 27); a transfer
+  Kalshi fails (it can't be made to on purpose).
+- A key change's result line may vanish if the key status changes soon after ([open-items.md](open-items.md), unverified).
+- The first order groups made on index 2 and 3 at the cut-over stay on Kalshi, empty.
+
 ### 2026-11-30: improvedbroccoli trades in production on its own keys (the cut-over)
 
 **What changed:**

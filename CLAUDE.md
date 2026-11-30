@@ -7,14 +7,12 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 **Status (2026-11-30):**
 - The import is in: fluffyfiesta's tree, renamed improvedbroccoli, its decision citations marked as fluffyfiesta's, and the clashes with
   fluffyfiesta on Kusanagi, the PC it was made on, fixed (decision 6).
-- **The cut-over has run** (2026-11-30; [docs/cutover.md](docs/cutover.md), "The run of 2026-11-30"). improvedbroccoli has its own keys,
-  made on tara, and has placed, moved and cancelled orders in production. The owner accepted its gate without two parts tried in
-  production: the kill switch leaving fluffyfiesta's order, and the chart round trip's Close (decision 27). **At the gate:** the owner
-  starts the next phase, the perps money path.
-- **Before the gate is complete** (the owner, 2026-11-30): step 8's production check, a key setup on tara with a new one-off key
-  ([docs/cutover.md](docs/cutover.md), "Step 8's production check"). The plan's cut-over steps 7 and 8 are built: a `failed` transfer
-  ends the move (decision 28), and the key setup deletes the one-off key (decision 29). Then the cut-over's gate is complete, and the
-  owner starts the next phase.
+- **The cut-over is complete** (2026-11-30; [docs/cutover.md](docs/cutover.md)). improvedbroccoli has its own keys, made on tara, and
+  has placed, moved and cancelled orders in production. The owner accepted its gate without two parts tried in production: the kill
+  switch leaving fluffyfiesta's order, and the chart round trip's Close (decision 27). Two fixes came before it closed: a `failed`
+  transfer ends the move (decision 28), and the key setup deletes the one-off key itself (decision 29; its production check passed).
+- **At the gate:** the owner starts the next phase, the perps money path (decisions 12, 14 and 15). Its limits are the owner's decision
+  at its start.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
