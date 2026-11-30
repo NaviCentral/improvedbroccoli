@@ -11,9 +11,10 @@
  * watchlist flags Record (at most 25, `RecordingPins`) in the market-data store. It is built at the start, so it hears the feed from the
  * first call. `storageReady` starts it (the storage writer is up), but its writes are not gated on that start (`scheduleFlush` does not
  * check it): until the writer is up they are rejected and retried, it buffers within its bounds and marks the gaps. The feed's callbacks go to it before they go to the hub, so a later part
- * failing never costs it a trade or a book change. It is built with `retentionUntilConfigured` and no retention, and `onSettings` gives
- * it the snapshot interval only: nothing is deleted until the owner decides how long recordings are kept (docs/import.md, "Wiring
- * rules"), and as a second guard the store it writes through refuses `runRetentionStep` outright (`RETENTION_NOT_ALLOWED`). Its store and the feed are for the same environment: the run's, which is also the one the storage's file records and
+ * failing never costs it a trade or a book change. Its clean-up keeps the rolling hour of trades and book snapshots the owner decided
+ * (decisions 18 and 21; `DEFAULT_RETENTION`), every minute; `onSettings` gives it the snapshot interval only, so no setting changes what
+ * is kept (the carried rule that nothing was deleted until the owner decided, docs/import.md "Wiring rules", is met by those decisions).
+ * Its store and the feed are for the same environment: the run's, which is also the one the storage's file records and
  * refuses to be opened as another (KaDesk's decision 16).
  *
  * The read key (`setReadKey`) is loaded at once (`loadReadKey`) and only the result is kept; the message is never held.
@@ -146,7 +147,7 @@ export interface LiveWiring {
   stopSync(): void;
   /** The storage writer is up (sent at every writer `ready`): the derived recorder starts; idempotent. */
   storageReady(): void;
-  /** The settings were loaded or saved (the data channel's onSettings): the recorder takes its snapshot interval from them, never a retention. */
+  /** The settings were loaded or saved (the data channel's onSettings): the recorder takes its snapshot interval from them; what it keeps is no setting (decisions 18 and 21). */
   onSettings(settings: AppSettings, notice?: 'restored-from-backup' | 'started-empty'): void;
   /** The markets recorded because of a watchlist flag (the data channel's onRecorded, and once at start): pinned so the feed watches them. */
   onRecorded(tickers: string[]): void;
@@ -180,12 +181,6 @@ export const PRIVATE_KEY_HAND_OVER_FAILED = 'the read key could not be handed to
 
 const ORDER_WORDS: readonly string[] = ['resting', 'canceled', 'executed', 'unknown'];
 const GROUP_WORDS: readonly string[] = ['created', 'triggered', 'reset', 'deleted', 'limit_updated'];
-
-/**
- * What the recorder's store says when it is asked to delete recordings: nothing may be deleted until the owner decides how long they are
- * kept (KaDesk's decision 16, docs/import.md "Wiring rules"). The recorder is built without a retention, so it should never ask; this is the second guard.
- */
-export const RETENTION_NOT_ALLOWED = 'recordings are not deleted until the owner decides how long they are kept';
 
 /** The storage calls the derived recorder makes (the names of `RecorderStore`). */
 const RECORDER_METHODS = [
@@ -549,11 +544,6 @@ export function startLive(o: {
     // Each call goes to the storage as it is at that moment; while the storage is down the call rejects, and a call that throws is made a rejection.
     const store: Record<string, unknown> = {};
     for (const name of RECORDER_METHODS) {
-      if (name === 'runRetentionStep') {
-        // Never passed on: nothing deletes recordings until the owner decides how long they are kept.
-        store[name] = () => Promise.reject(new Error(RETENTION_NOT_ALLOWED));
-        continue;
-      }
       store[name] = (...args: unknown[]): Promise<unknown> => {
         try {
           return Promise.resolve(api[name]!(...args));
@@ -564,8 +554,7 @@ export function startLive(o: {
     }
     liveRecorder = new Recorder({
       store: store as unknown as RecorderStore,
-      // No retention, and none until the owner decides how long recordings are kept: nothing is deleted before that (KaDesk's decision 16).
-      retentionUntilConfigured: true,
+      // The clean-up keeps the recorder's default, the rolling hour of decisions 18 and 21.
       book: (ticker) => {
         const b = feed.bookOf(ticker, Number.MAX_SAFE_INTEGER);
         return b ? { bids: b.bids, asks: b.asks } : undefined;
@@ -587,7 +576,7 @@ export function startLive(o: {
   }
 
   function onSettings(settings: AppSettings, notice?: 'restored-from-backup' | 'started-empty'): void {
-    // Only the snapshot interval, and never a retention, whatever `recorderSettings` works out (KaDesk's decision 16). Settings the file lost or
+    // Only the snapshot interval: what the clean-up keeps is no setting (decisions 18 and 21). Settings the file lost or
     // restored from a backup (a notice) give none, and neither does an interval that is not a positive number (a damaged file).
     let every: number | undefined;
     try {

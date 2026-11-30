@@ -1,32 +1,25 @@
 /**
- * How the owner's saved settings reach the recorder, as two small pieces that can be tested without a running core.
+ * How the owner's saved settings reach the recorder and the event views, as small pieces that can be tested without a running core.
  *
- * The recorder's daily clean-up DELETES recordings, so it must never run on numbers the owner did not choose: it waits until it has
- * been given the saved settings (`Recorder`'s `retentionUntilConfigured`), and these pieces make sure it is given them when they can
- * be read, and not given what the file lost.
+ * The recorder takes only its snapshot interval from the settings. What its clean-up keeps is the owner's decision itself, the rolling hour
+ * of decisions 18 and 21 (`DEFAULT_RETENTION`), and no setting changes it: the file's `tradesDays`, `snapshotFullDays` and
+ * `snapshotThinDays` stay in its format with no reader.
  */
 import { DEFAULT_SETTINGS, type AppSettings } from '@improvedbroccoli/protocol';
-import type { RetentionPolicy } from './storage/recorder-store';
 import type { SettingsSnapshot } from './settings-store';
 
 export interface RecorderSettings {
   snapshotEveryMs: number;
-  retention: RetentionPolicy;
 }
 
 /**
  * What the recorder is told for these settings, or undefined for none. Settings that the file lost (`started-empty`: it was damaged
  * and no backup could be read) are the defaults and not the owner's choice; settings restored from a backup (`restored-from-backup`)
- * are the version before the owner's last save, which may keep less than the last one did. Neither is applied: the clean-up, which
- * deletes recordings, keeps waiting until the owner saves settings (improvedbroccoli's settings dialog, when it's built, is to offer "Keep
- * these settings"; until then the clean-up stays held, which is the safe way round).
+ * are the version before the owner's last save. Neither is applied: the recorder keeps the interval it has.
  */
 export function recorderSettings(settings: AppSettings, notice?: SettingsSnapshot['notice']): RecorderSettings | undefined {
   if (notice !== undefined) return undefined;
-  return {
-    snapshotEveryMs: settings.snapshotIntervalSec * 1000,
-    retention: { tradesDays: settings.tradesDays, snapshotFullDays: settings.snapshotFullDays, snapshotThinDays: settings.snapshotThinDays },
-  };
+  return { snapshotEveryMs: settings.snapshotIntervalSec * 1000 };
 }
 
 /** The pause before the next try after `failures` failed ones: 1 s, 2 s, 4 s ... up to 30 s. */
@@ -82,7 +75,7 @@ export function valueSettings(settings: AppSettings): ValueSettings {
  * the owner's, so the event views withhold the figures that depend on them. The first `apply` therefore always tells the listeners, even
  * when the numbers equal the defaults, because the read state changed.
  *
- * Unlike the recorder's numbers these are applied whatever the notice says: nothing is deleted on them, and the settings dialog shows the
+ * Unlike the recorder's snapshot interval these are applied whatever the notice says: the settings dialog shows the
  * same set (lost or restored from a backup), so the grid should agree with what the dialog shows.
  */
 export class ValueSettingsHolder {

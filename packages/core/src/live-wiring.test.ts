@@ -12,7 +12,6 @@ import {
   PRIVATE_FEED_FAILED,
   PRIVATE_KEY_HAND_OVER_FAILED,
   READ_KEY_HAND_OVER_FAILED,
-  RETENTION_NOT_ALLOWED,
   startLive,
   type LiveWiring,
   type PrivateEvent,
@@ -1688,12 +1687,12 @@ describe('the derived recorder: what is built', () => {
     expect(spy.hubs[0]!.options.isRecording(TICKER)).toBe(false);
   });
 
-  it('builds one with a store, not started, and with the retention held back: retentionUntilConfigured and no retention', () => {
+  it("builds one with a store, not started, on the recorder's own retention (the rolling hour of decisions 18 and 21): none is passed", () => {
     harness({ storeApi: fakeStore().api });
     expect(spy.recorders).toHaveLength(1);
     expect(lastRec().started).toBe(0);
-    expect(lastRec().options.retentionUntilConfigured).toBe(true);
     expect('retention' in lastRec().options).toBe(false);
+    expect('retentionUntilConfigured' in lastRec().options).toBe(false);
     expect(lastRec().configured).toEqual([]); // nothing is configured at construction either
   });
 
@@ -1712,25 +1711,24 @@ describe('the derived recorder: what is built', () => {
     expect(lastRec().options.now).toBeUndefined();
   });
 
-  it('gives the recorder the store\'s eight calls that write or read, each reaching the storage with its arguments and giving its answer back', async () => {
+  it('gives the recorder the store\'s nine calls that write, read or clean up, each reaching the storage with its arguments and giving its answer back', async () => {
     const fs = fakeStore();
     harness({ storeApi: fs.api });
     const store = lastRec().options.store as Record<string, (...a: unknown[]) => Promise<unknown>>;
-    const passed = RECORDER_METHODS.filter((name) => name !== 'runRetentionStep');
+    const passed = [...RECORDER_METHODS];
     for (const name of passed) await expect(store[name]!(name, 1)).resolves.toBe(`${name}-result`);
     expect(fs.calls).toEqual(passed.map((name) => [name, [name, 1]]));
     expect(Object.keys(store).sort()).toEqual([...RECORDER_METHODS].sort()); // only what the recorder needs, nothing more
     expect(store.getTrades).toBeUndefined();
   });
 
-  it('refuses the clean-up in a fixed phrase and never lets it reach the storage: nothing is deleted until the owner decides', async () => {
+  it('lets the clean-up reach the storage with the policy it is given: the owner has decided what is kept (decisions 18 and 21)', async () => {
     const fs = fakeStore();
     harness({ storeApi: fs.api });
     const store = lastRec().options.store as Record<string, (...a: unknown[]) => Promise<unknown>>;
-    let promise: Promise<unknown> | undefined;
-    expect(() => (promise = store.runRetentionStep!(1_700_000_000, { tradesDays: 1, snapshotFullDays: 1, snapshotThinDays: 1 }, 5000, 0))).not.toThrow();
-    await expect(promise).rejects.toThrow(RETENTION_NOT_ALLOWED);
-    expect(fs.calls.filter(([name]) => name === 'runRetentionStep')).toEqual([]);
+    const policy = { tradesSec: 3600, snapshotFullSec: 3600, snapshotThinSec: 3600 };
+    await expect(store.runRetentionStep!(1_780_000_000, policy, 5000, 0)).resolves.toBe('runRetentionStep-result');
+    expect(fs.calls.filter(([name]) => name === 'runRetentionStep')).toEqual([['runRetentionStep', [1_780_000_000, policy, 5000, 0]]]);
   });
 
   it('makes a storage that is down, or throws, or lacks the call, a rejection and never a throw', async () => {
@@ -1813,7 +1811,7 @@ describe('the derived recorder: starting and its settings', () => {
     expect(lastRec().started).toBe(0);
   });
 
-  it('takes the snapshot interval from the settings, in milliseconds, and nothing else: never a retention', () => {
+  it('takes the snapshot interval from the settings, in milliseconds, and nothing else: what is kept is no setting', () => {
     const h = harness({ storeApi: fakeStore().api });
     h.wiring.onSettings({ ...DEFAULT_SETTINGS, snapshotIntervalSec: 30, tradesDays: 7, snapshotFullDays: 1, snapshotThinDays: 2 });
     expect(lastRec().configured).toEqual([{ snapshotEveryMs: 30_000 }]);

@@ -51,7 +51,7 @@ function build() {
   recorder = new Recorder({
     store: store as unknown as RecorderStore,
     flushMs: 5,
-    retentionUntilConfigured: true,
+    retentionFirstDelayMs: 3_600_000, // no clean-up within these tests (its store refuses one)
     book: () => undefined,
     bookStatus: () => 'reliable', // the book is in step, so a watched book opens its span (no snapshot: `book` has none)
     onChange: (t) => hub!.onRecording(t),

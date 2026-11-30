@@ -75,21 +75,19 @@ export interface RecorderOptions {
   maxBufferedTrades?: number;
   /** The same for book snapshots. Default 500. */
   maxBufferedSnapshots?: number;
+  /** What the clean-up keeps: by default the rolling hour of decisions 18 and 21 (`DEFAULT_RETENTION`). Tests give others. */
   retention?: RetentionPolicy;
-  /**
-   * The clean-up deletes recordings, so it must not run on numbers the owner did not choose: with this set, and no `retention`, it
-   * waits (looking again as often as its first delay) until `configure` has given it the retention to keep (improvedbroccoli has no settings for it yet).
-   */
-  retentionUntilConfigured?: boolean;
   /**
    * A trades span begins when the feed says Kalshi has CONFIRMED the market's trade subscription (`onTradesConfirmed`) or a trade has
    * arrived, not when the market is wanted or the socket opens: what happens before is a gap, and a span there would claim it was
    * recorded. Default true; false only for tests where a span begins when the market is wanted.
    */
   confirmTrades?: boolean;
-  /** The first clean-up, and then how often. Defaults 60 s and 24 h. */
+  /** The first clean-up, and then how often. Defaults 60 s and 60 s: the hour kept is a rolling one (decision 18). */
   retentionFirstDelayMs?: number;
   retentionEveryMs?: number;
+  /** How often at most the clean-up says what it deleted (the counts since its last line), and folds the log into the file. Default 1 h. */
+  retentionLineEveryMs?: number;
 }
 
 export interface RecorderStats {
@@ -179,8 +177,13 @@ export class Recorder {
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   private retentionTimer: ReturnType<typeof setTimeout> | undefined;
   private snapshotEveryMs: number;
-  private retention: RetentionPolicy | undefined;
-  private waitingForSettings = false;
+  private readonly retention: RetentionPolicy;
+  /** What the clean-up has deleted since its last line, and when that line was said (undefined: not yet). */
+  private readonly deletedSinceLine = { trades: 0, snapshots: 0, thinned: 0, spans: 0 };
+  private lastRetentionLineMs: number | undefined;
+  /** The last clean-up failed, or was skipped for the clock: its line is said once, until a clean-up goes through again. */
+  private retentionFailed = false;
+  private retentionSkipped = false;
   private lastTick = 0;
   private lastTouch = 0;
   private lastFailureLog = 0;
@@ -192,7 +195,7 @@ export class Recorder {
     this.o = options;
     this.now = options.now ?? Date.now;
     this.snapshotEveryMs = options.snapshotEveryMs ?? 60_000;
-    this.retention = options.retention ?? (options.retentionUntilConfigured ? undefined : DEFAULT_RETENTION);
+    this.retention = options.retention ?? DEFAULT_RETENTION;
   }
 
   private get sec(): number {
@@ -220,10 +223,9 @@ export class Recorder {
     return { ...this.counters, tradesBuffered: this.trades.length, spansOpen: this.spans.size };
   }
 
-  /** The settings the owner can change while improvedbroccoli runs: how often a book snapshot is taken, and what the clean-up keeps. */
-  configure(settings: { snapshotEveryMs?: number; retention?: RetentionPolicy }): void {
+  /** The setting the owner can change while improvedbroccoli runs: how often a book snapshot is taken. What the clean-up keeps is fixed (decisions 18 and 21). */
+  configure(settings: { snapshotEveryMs?: number }): void {
     if (settings.snapshotEveryMs !== undefined) this.snapshotEveryMs = settings.snapshotEveryMs;
-    if (settings.retention !== undefined) this.retention = settings.retention;
   }
 
   /** Starts the clock. Nothing is written until the spans the last run left open have been closed. */
@@ -720,33 +722,24 @@ export class Recorder {
   private scheduleRetention(delayMs: number): void {
     if (this.stopped) return;
     this.retentionTimer = setTimeout(() => {
-      if (!this.retention) {
-        // No retention has been given yet: nothing is deleted on a guess.
-        if (!this.waitingForSettings) this.log('recorder: the clean-up is waiting for the settings');
-        this.waitingForSettings = true;
-        this.scheduleRetention(this.o.retentionFirstDelayMs ?? 60_000);
-        return;
-      }
-      this.waitingForSettings = false;
-      void this.runRetention().finally(() => this.scheduleRetention(this.o.retentionEveryMs ?? 86_400_000));
+      void this.runRetention().finally(() => this.scheduleRetention(this.o.retentionEveryMs ?? 60_000));
     }, delayMs);
     this.retentionTimer.unref?.();
   }
 
-  /** The clean-up: bounded steps, with pauses between them so the recorder's own writes are never held up for long. */
+  /**
+   * The clean-up, every minute: bounded steps, with pauses between them so the recorder's own writes are never held up for long. What it
+   * deleted is said at most once an hour (the counts since the last line), with the log folded into the file then; a failure, and a skip for
+   * the clock, are said once until a clean-up goes through again.
+   */
   async runRetention(): Promise<void> {
-    if (!this.retention) return; // see `retentionUntilConfigured`
-    const total = { trades: 0, snapshots: 0, thinned: 0, spans: 0 };
+    const total = this.deletedSinceLine;
     try {
+      let skipped = false;
       for (let i = 0; i < 5000 && !this.stopped; i++) {
-        // The policy is read at every step: a change made during a run (longer or shorter) is the very next step's (`configure` replaces the whole object).
-        const retention = this.retention;
-        if (!retention) return;
-        const r = await this.o.store.runRetentionStep(this.sec, retention, 5000, this.startSec);
-        if (r.skipped === 'clock') {
-          this.log('recorder: clean-up skipped: nothing stored before this start is newer than 30 days before the clock (a clock set ahead, or a month without a start)');
-          return;
-        }
+        // Under the clock guard the store keeps what was stored before this start and still cleans up this run's own rows.
+        const r = await this.o.store.runRetentionStep(this.sec, this.retention, 5000, this.startSec);
+        if (r.skipped === 'clock') skipped = true;
         total.trades += r.tradesDeleted;
         total.snapshots += r.snapshotsDeleted;
         total.thinned += r.snapshotsThinned;
@@ -754,14 +747,28 @@ export class Recorder {
         if (!r.more) break;
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
+      if (skipped && !this.retentionSkipped) this.log('recorder: clean-up keeps what was stored before this start: none of it is newer than 30 days before the clock');
+      this.retentionSkipped = skipped;
+      this.retentionFailed = false;
+      const at = this.now();
+      const every = this.o.retentionLineEveryMs ?? 3_600_000;
+      // A clock set back since the last line makes the next one due at once, so the line and the log's folding-in don't stop for as long.
+      if (this.lastRetentionLineMs !== undefined && at >= this.lastRetentionLineMs && at - this.lastRetentionLineMs < every) return;
+      this.lastRetentionLineMs = at;
       const cp = await this.o.store.checkpointWal();
       const file = await this.o.store.fileStats();
       this.log(
         `recorder: clean-up deleted ${total.trades} trades, ${total.snapshots} old and ${total.thinned} thinned snapshots, ${total.spans} spans; ` +
           `file ${(file.bytes / 1e6).toFixed(1)} MB (${(file.freeBytes / 1e6).toFixed(1)} MB free)${cp.complete ? '' : ', the log could not be folded in yet'}`,
       );
+      total.trades = 0;
+      total.snapshots = 0;
+      total.thinned = 0;
+      total.spans = 0;
     } catch {
-      if (!this.stopping) this.log('recorder: the clean-up failed and will run again later'); // a quit that cut it short is not a failure
+      // A quit that cut it short is not a failure.
+      if (!this.stopping && !this.retentionFailed) this.log('recorder: the clean-up failed and will run again later');
+      if (!this.stopping) this.retentionFailed = true;
     }
   }
 

@@ -1009,9 +1009,12 @@ export type UiToCore =
 export interface AppSettings {
   /** Seconds between the order-book snapshots of a recorded market. */
   snapshotIntervalSec: number;
-  /** Trades are kept this many days. */
+  /**
+   * No reader since 2026-11-30: the recorder keeps a rolling hour of trades and book snapshots whatever these say (decisions 18 and 21). They
+   * stay in the file's format. Before, trades were kept this many days.
+   */
   tradesDays: number;
-  /** Book snapshots are all kept this many days, then one an hour until `snapshotThinDays`, then deleted. */
+  /** No reader (see `tradesDays`). Before: book snapshots were all kept this many days, then one an hour until `snapshotThinDays`. */
   snapshotFullDays: number;
   snapshotThinDays: number;
   /**

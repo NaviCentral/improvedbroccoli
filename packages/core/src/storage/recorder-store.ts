@@ -222,15 +222,20 @@ export function getSpans(db: DatabaseSync, ticker: string, lo: number, hi: numbe
 // ---- Retention and compaction ---------------------------------------
 
 export interface RetentionPolicy {
-  /** Trades older than this many days are deleted. */
-  tradesDays: number;
-  /** Book snapshots newer than this many days are all kept. */
-  snapshotFullDays: number;
-  /** Between `snapshotFullDays` and this, one snapshot per market per hour is kept; older ones are deleted. */
-  snapshotThinDays: number;
+  /** Trades older than this many seconds are deleted. */
+  tradesSec: number;
+  /** Book snapshots newer than this many seconds are all kept. */
+  snapshotFullSec: number;
+  /** Between `snapshotFullSec` and this, one snapshot per market per hour is kept; older ones are deleted. Equal to it, nothing is thinned. */
+  snapshotThinSec: number;
 }
 
-export const DEFAULT_RETENTION: RetentionPolicy = { tradesDays: 365, snapshotFullDays: 14, snapshotThinDays: 180 };
+/**
+ * A watched instrument's trades and book snapshots are kept for a rolling 60 minutes, all of them, and nothing is thinned (decisions 18 and
+ * 21, which replaced the carried 365 days of trades and 14 days of snapshots in full, thinned to 180). Past the hour, Kalshi's 1-minute candles
+ * stand for the trades.
+ */
+export const DEFAULT_RETENTION: RetentionPolicy = { tradesSec: 3600, snapshotFullSec: 3600, snapshotThinSec: 3600 };
 
 export interface RetentionResult {
   tradesDeleted: number;
@@ -258,14 +263,16 @@ const THINNED_THROUGH = 'recorder.thinnedThrough';
  * snapshots (the oldest not yet done, remembered in `meta`), so a long clean-up is a series of short transactions and never
  * blocks the recorder's writes for long, however much has piled up.
  *
- * It does nothing when the newest thing stored (before `knownBefore`, when given) is more than 30 days older than the clock: a clock
- * set a month or more ahead would otherwise delete data irreversibly. A smaller error cannot be told from a pause.
+ * When the newest thing stored (before `knownBefore`, when given) is more than 30 days older than the clock, it keeps everything stored
+ * before `knownBefore` (`skipped: 'clock'`): a clock set a month or more ahead would otherwise delete that data irreversibly. A smaller
+ * error cannot be told from a pause. What was stored after `knownBefore` (this run's, stamped by the same clock) is still cleaned up, so
+ * a run that starts after a long pause doesn't keep everything it records; without `knownBefore` nothing is deleted then.
  */
 export function runRetentionStep(db: DatabaseSync, nowSec: number, policy: RetentionPolicy = DEFAULT_RETENTION, limit = 5000, knownBefore?: number): RetentionResult {
   const lim = Math.min(Math.max(1, Math.trunc(limit)), MAX_BATCH);
-  const tradesCut = nowSec - policy.tradesDays * DAY;
-  const fullCut = nowSec - policy.snapshotFullDays * DAY;
-  const thinCut = nowSec - policy.snapshotThinDays * DAY;
+  const tradesCut = nowSec - policy.tradesSec;
+  const fullCut = nowSec - policy.snapshotFullSec;
+  const thinCut = nowSec - policy.snapshotThinSec;
   return transaction(db, () => {
     // The clock is judged by data that existed BEFORE `knownBefore` (the recorder passes the second it started): what this run has
     // recorded is stamped by the very clock under suspicion, so it must not vouch for it.
@@ -279,7 +286,25 @@ export function runRetentionStep(db: DatabaseSync, nowSec: number, policy: Reten
       )
       .get(upTo) as { newest: number | null };
     if (newest.newest !== null && nowSec - newest.newest > CLOCK_GUARD_DAYS * DAY) {
-      return { tradesDeleted: 0, snapshotsThinned: 0, snapshotsDeleted: 0, spansDeleted: 0, skipped: 'clock', more: false };
+      if (knownBefore === undefined) {
+        return { tradesDeleted: 0, snapshotsThinned: 0, snapshotsDeleted: 0, spansDeleted: 0, skipped: 'clock', more: false };
+      }
+      // Only this run's rows (after `knownBefore`), and no thinning: what was stored before the start is kept.
+      const t = Number(
+        db.prepare('DELETE FROM trades WHERE rowid IN (SELECT rowid FROM trades WHERE ts < ? AND ts > ? LIMIT ?)').run(tradesCut, knownBefore, lim).changes,
+      );
+      const b = Number(
+        db.prepare('DELETE FROM book_snapshots WHERE id IN (SELECT id FROM book_snapshots WHERE ts < ? AND ts > ? LIMIT ?)').run(thinCut, knownBefore, lim).changes,
+      );
+      const sp = Number(
+        db
+          .prepare(
+            `DELETE FROM spans WHERE id IN (
+               SELECT id FROM spans WHERE end_ts IS NOT NULL AND start_ts > ? AND end_ts < (CASE kind WHEN 'trades' THEN ? ELSE ? END) LIMIT ?)`,
+          )
+          .run(knownBefore, tradesCut, thinCut, lim).changes,
+      );
+      return { tradesDeleted: t, snapshotsThinned: 0, snapshotsDeleted: b, spansDeleted: sp, skipped: 'clock', more: t >= lim || b >= lim || sp >= lim };
     }
     const tradesDeleted = Number(
       db.prepare('DELETE FROM trades WHERE rowid IN (SELECT rowid FROM trades WHERE ts < ? LIMIT ?)').run(tradesCut, lim).changes,

@@ -2,7 +2,14 @@ import { readdir, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MARKETDATA_MIGRATIONS, MarketDataStore } from './store';
-import { DEFAULT_RETENTION, decodeBook, encodeBook, type TradeRow } from './recorder-store';
+import { DEFAULT_RETENTION, decodeBook, encodeBook, type RetentionPolicy, type TradeRow } from './recorder-store';
+
+/**
+ * The carried long policy (365 days of trades, 14 days of snapshots in full, thinned to 180), which the thinning and the clock guard were written
+ * for. The default is now the rolling hour of decisions 18 and 21, which thins nothing (its own tests, "the rolling hour"); these tests keep
+ * the general machinery checked on the long one.
+ */
+const LONG: RetentionPolicy = { tradesSec: 365 * 86_400, snapshotFullSec: 14 * 86_400, snapshotThinSec: 180 * 86_400 };
 import { migrate, userVersion } from './migrations';
 import { useTempDir } from '../test-support/temp-dir';
 
@@ -193,7 +200,7 @@ describe('retention', () => {
   function stepsUntilDone(s: MarketDataStore, now: number, limit = 5000): { snapshotsDeleted: number; snapshotsThinned: number; tradesDeleted: number; spansDeleted: number; steps: number } {
     const t = { snapshotsDeleted: 0, snapshotsThinned: 0, tradesDeleted: 0, spansDeleted: 0, steps: 0 };
     for (;;) {
-      const r = s.runRetentionStep(now, DEFAULT_RETENTION, limit);
+      const r = s.runRetentionStep(now, LONG, limit);
       t.steps += 1;
       t.snapshotsDeleted += r.snapshotsDeleted;
       t.snapshotsThinned += r.snapshotsThinned;
@@ -207,7 +214,7 @@ describe('retention', () => {
   it('deletes trades older than the limit and keeps the rest', async () => {
     const s = await writer();
     s.putTrades([trade(1, { ts: NOW - 366 * DAY }), trade(2, { ts: NOW - 364 * DAY }), trade(3, { ts: NOW })]);
-    const r = s.runRetentionStep(NOW);
+    const r = s.runRetentionStep(NOW, LONG);
     expect(r.tradesDeleted).toBe(1);
     expect(s.getTrades('KX-A', 0, NOW + 1, 10).map((t) => t.tradeId)).toEqual(['t2', 't3']);
   });
@@ -241,7 +248,7 @@ describe('retention', () => {
     let steps = 0;
     let total = 0;
     for (;;) {
-      const r = s.runRetentionStep(NOW, DEFAULT_RETENTION, 10);
+      const r = s.runRetentionStep(NOW, LONG, 10);
       steps += 1;
       total += r.tradesDeleted;
       if (!r.more) break;
@@ -282,6 +289,93 @@ describe('retention', () => {
   });
 });
 
+describe('the rolling hour (decisions 18 and 21): the default', () => {
+  const NOW = 1_780_000_000;
+  const b = { bids: [{ price: 4100, qty: 1 }], asks: [] };
+  /** Runs the default policy's steps until it says there is no more. */
+  function clean(s: MarketDataStore, now: number): void {
+    for (let i = 0; i < 50; i++) if (!s.runRetentionStep(now).more) return;
+    throw new Error('retention never finished');
+  }
+
+  it('is every trade and every book snapshot of the last 60 minutes, with nothing thinned', () => {
+    expect(DEFAULT_RETENTION).toEqual({ tradesSec: 3600, snapshotFullSec: 3600, snapshotThinSec: 3600 });
+  });
+
+  it('deletes trades and snapshots older than the hour, keeps the hour itself, and thins none: two in one hour of one market both stay', async () => {
+    const s = await writer();
+    s.putTrades([trade(1, { ts: NOW - 3601 }), trade(2, { ts: NOW - 3600 }), trade(3, { ts: NOW - 60 })]);
+    s.putBookSnapshots([
+      { ticker: 'KX-A', ts: NOW - 7200, ...b },
+      { ticker: 'KX-A', ts: NOW - 3601, ...b },
+      { ticker: 'KX-A', ts: NOW - 3600, ...b },
+      { ticker: 'KX-A', ts: NOW - 1800, ...b },
+      { ticker: 'KX-A', ts: NOW - 1790, ...b },
+      { ticker: 'KX-A', ts: NOW - 10, ...b },
+    ]);
+    clean(s, NOW);
+    expect(s.getTrades('KX-A', 0, NOW + 1, 10).map((t) => t.tradeId)).toEqual(['t2', 't3']);
+    expect(s.getBookSnapshots('KX-A', 0, NOW + 1, 100).map((x) => x.ts)).toEqual([NOW - 3600, NOW - 1800, NOW - 1790, NOW - 10]);
+  });
+
+  it('a minute later, the minute that has aged past the hour goes too: the hour rolls', async () => {
+    const s = await writer();
+    s.putTrades([trade(1, { ts: NOW - 3590 }), trade(2, { ts: NOW - 3530 }), trade(3, { ts: NOW - 60 })]);
+    clean(s, NOW);
+    expect(s.getTrades('KX-A', 0, NOW + 1, 10).map((t) => t.tradeId)).toEqual(['t1', 't2', 't3']);
+    clean(s, NOW + 60);
+    expect(s.getTrades('KX-A', 0, NOW + 61, 10).map((t) => t.tradeId)).toEqual(['t2', 't3']);
+  });
+
+  it("under the clock guard, keeps everything stored before this start and still rolls this run's own rows (a run after a long pause)", async () => {
+    const s = await writer();
+    const started = NOW - 7200; // this run began two hours ago; before it, nothing newer than 40 days
+    s.putTrades([trade(1, { ts: NOW - 40 * 86_400 }), trade(2, { ts: NOW - 3700 }), trade(3, { ts: NOW - 60 })]);
+    s.putBookSnapshots([{ ticker: 'KX-A', ts: NOW - 40 * 86_400, ...b }, { ticker: 'KX-A', ts: NOW - 3700, ...b }, { ticker: 'KX-A', ts: NOW - 60, ...b }]);
+    const ids = s.openSpans([
+      { ticker: 'KX-OLD', kind: 'trades', ts: NOW - 41 * 86_400 },
+      { ticker: 'KX-RUN', kind: 'trades', ts: started + 10 },
+    ]);
+    s.closeSpans([
+      { id: ids[0]!, ts: NOW - 40 * 86_400, reason: 'unwatched' },
+      { id: ids[1]!, ts: NOW - 3700, reason: 'unwatched' },
+    ]);
+    const r = s.runRetentionStep(NOW, DEFAULT_RETENTION, 5000, started);
+    expect(r).toMatchObject({ skipped: 'clock', tradesDeleted: 1, snapshotsDeleted: 1, spansDeleted: 1, snapshotsThinned: 0, more: false });
+    expect(s.getTrades('KX-A', 0, NOW + 1, 10).map((t) => t.tradeId)).toEqual(['t1', 't3']);
+    expect(s.getBookSnapshots('KX-A', 0, NOW + 1, 10).map((x) => x.ts)).toEqual([NOW - 40 * 86_400, NOW - 60]);
+    expect(s.getSpans('KX-OLD', 0, NOW)).toHaveLength(1);
+    expect(s.getSpans('KX-RUN', 0, NOW)).toEqual([]);
+  });
+
+  it('under the clock guard with no start given, deletes nothing at all', async () => {
+    const s = await writer();
+    s.putTrades([trade(1, { ts: NOW - 40 * 86_400 })]);
+    expect(s.runRetentionStep(NOW + 3600)).toMatchObject({ skipped: 'clock', tradesDeleted: 0 });
+    expect(s.getTrades('KX-A', 0, NOW + 1, 10)).toHaveLength(1);
+  });
+
+  it('drops a closed span that ended before the hour, of either kind, and keeps an open one or one inside it', async () => {
+    const s = await writer();
+    s.putTrades([trade(900, { ticker: 'KX-ANCHOR', ts: NOW - 5 })]);
+    const ids = s.openSpans([
+      { ticker: 'KX-A', kind: 'trades', ts: NOW - 9000 },
+      { ticker: 'KX-A', kind: 'book', ts: NOW - 9000 },
+      { ticker: 'KX-B', kind: 'trades', ts: NOW - 9000 }, // left open
+      { ticker: 'KX-C', kind: 'book', ts: NOW - 4000 },
+    ]);
+    s.closeSpans([
+      { id: ids[0]!, ts: NOW - 3700, reason: 'unwatched' },
+      { id: ids[1]!, ts: NOW - 3700, reason: 'unwatched' },
+      { id: ids[3]!, ts: NOW - 1000, reason: 'unwatched' },
+    ]);
+    clean(s, NOW);
+    expect(s.getSpans('KX-A', 0, NOW)).toEqual([]);
+    expect(s.getSpans('KX-B', 0, NOW)).toHaveLength(1);
+    expect(s.getSpans('KX-C', 0, NOW)).toHaveLength(1);
+  });
+});
+
 describe('retention in day steps, and the clock guard', () => {
   const DAY = 86_400;
   const NOW = 1_000 * DAY;
@@ -294,12 +388,12 @@ describe('retention in day steps, and the clock guard', () => {
     const rows = [];
     for (const d of [100, 99, 98]) for (let k = 0; k < 4; k++) rows.push({ ticker: 'KX-A', ts: hour(d, 5) + k * 600, ...b }); // four in one hour, three days
     s.putBookSnapshots(rows);
-    const r1 = s.runRetentionStep(NOW);
+    const r1 = s.runRetentionStep(NOW, LONG);
     expect(r1).toMatchObject({ snapshotsThinned: 3, more: true }); // the first day only
     expect(s.getBookSnapshots('KX-A', 0, NOW, 100)).toHaveLength(12 - 3);
-    const r2 = s.runRetentionStep(NOW);
+    const r2 = s.runRetentionStep(NOW, LONG);
     expect(r2).toMatchObject({ snapshotsThinned: 3, more: true });
-    const r3 = s.runRetentionStep(NOW);
+    const r3 = s.runRetentionStep(NOW, LONG);
     expect(r3).toMatchObject({ snapshotsThinned: 3 });
     expect(s.getBookSnapshots('KX-A', 0, NOW, 100)).toHaveLength(3);
     // and a day once done is not looked at again
@@ -309,7 +403,7 @@ describe('retention in day steps, and the clock guard', () => {
   function stepsUntilDoneSimple(s: MarketDataStore): number {
     let thinned = 0;
     for (let i = 0; i < 400; i++) {
-      const r = s.runRetentionStep(NOW);
+      const r = s.runRetentionStep(NOW, LONG);
       thinned += r.snapshotsThinned;
       if (!r.more) break;
     }
@@ -319,7 +413,7 @@ describe('retention in day steps, and the clock guard', () => {
   it('skips over empty days: a file with nothing to thin is done in one step, not one per day', async () => {
     const s = await writer();
     s.putBookSnapshots([{ ticker: 'KX-A', ts: NOW - 1000, ...b }]); // recent: nothing in the thinning band
-    expect(s.runRetentionStep(NOW)).toMatchObject({ more: false, snapshotsThinned: 0 });
+    expect(s.runRetentionStep(NOW, LONG)).toMatchObject({ more: false, snapshotsThinned: 0 });
   });
 
   it('a snapshot that ages into the thinning band later is thinned then, not missed', async () => {
@@ -330,7 +424,7 @@ describe('retention in day steps, and the clock guard', () => {
     const later = NOW + 8 * DAY; // now 18 days old
     let thinned = 0;
     for (let i = 0; i < 400; i++) {
-      const r = s.runRetentionStep(later);
+      const r = s.runRetentionStep(later, LONG);
       thinned += r.snapshotsThinned;
       if (!r.more) break;
     }
@@ -342,7 +436,7 @@ describe('retention in day steps, and the clock guard', () => {
     const s = await writer();
     s.putTrades([trade(1, { ts: NOW - 500 * DAY }), trade(2, { ts: NOW - 40 * DAY })]);
     s.putBookSnapshots([{ ticker: 'KX-A', ts: NOW - 450 * DAY, ...b }]);
-    const r = s.runRetentionStep(NOW);
+    const r = s.runRetentionStep(NOW, LONG);
     expect(r).toMatchObject({ skipped: 'clock', tradesDeleted: 0, snapshotsDeleted: 0, more: false });
     expect(s.getTrades('KX-A', 0, NOW, 10)).toHaveLength(2);
     expect(s.getBookSnapshots('KX-A', 0, NOW, 10)).toHaveLength(1);
@@ -356,16 +450,16 @@ describe('retention in day steps, and the clock guard', () => {
     s.touchSpans([id!], wrong + 30); // ...and kept alive
     s.putBookSnapshots([{ ticker: 'KX-A', ts: wrong + 5, ...b }]);
     s.putTrades([trade(3, { ticker: 'KX-C', ts: wrong + 10 })]); // and a trade stamped after the start
-    expect(s.runRetentionStep(wrong + 60, undefined, undefined, wrong)).toMatchObject({ skipped: 'clock', tradesDeleted: 0 });
+    expect(s.runRetentionStep(wrong + 60, LONG, undefined, wrong)).toMatchObject({ skipped: 'clock', tradesDeleted: 0 });
     expect(s.getTrades('KX-A', 0, wrong, 10)).toHaveLength(2);
     // without the start time, this run's own data would have passed the guard
-    expect(s.runRetentionStep(wrong + 60)).not.toMatchObject({ skipped: 'clock' });
+    expect(s.runRetentionStep(wrong + 60, LONG)).not.toMatchObject({ skipped: 'clock' });
   });
 
   it('with the clock right, data from before the start counts (retention runs as usual)', async () => {
     const s = await writer();
     s.putTrades([trade(1, { ts: NOW - 500 * DAY }), trade(2, { ts: NOW - 3 * DAY })]);
-    expect(s.runRetentionStep(NOW, undefined, undefined, NOW - 1)).toMatchObject({ tradesDeleted: 1 });
+    expect(s.runRetentionStep(NOW, LONG, undefined, NOW - 1)).toMatchObject({ tradesDeleted: 1 });
   });
 
   it('a clock BEHIND the data deletes and thins nothing', async () => {
@@ -373,7 +467,7 @@ describe('retention in day steps, and the clock guard', () => {
     s.putTrades([trade(1, { ts: NOW - 100 * DAY }), trade(2, { ts: NOW })]);
     s.putBookSnapshots([0, 1, 2].map((k) => ({ ticker: 'KX-A', ts: NOW - 20 * DAY + k * 60, ...b })));
     const behind = NOW - 100 * DAY;
-    const r = s.runRetentionStep(behind);
+    const r = s.runRetentionStep(behind, LONG);
     expect(r).toMatchObject({ tradesDeleted: 0, snapshotsThinned: 0, snapshotsDeleted: 0 });
     expect(s.getTrades('KX-A', 0, NOW + 1, 10)).toHaveLength(2);
     expect(s.getBookSnapshots('KX-A', 0, NOW, 10)).toHaveLength(3);
@@ -384,28 +478,28 @@ describe('retention in day steps, and the clock guard', () => {
     s.putTrades([trade(1, { ts: NOW - 500 * DAY })]);
     const [id] = s.openSpans([{ ticker: 'KX-B', kind: 'trades', ts: NOW - 20 * DAY }]);
     s.touchSpans([id!], NOW - 10 * DAY);
-    expect(s.runRetentionStep(NOW)).toMatchObject({ tradesDeleted: 1 });
+    expect(s.runRetentionStep(NOW, LONG)).toMatchObject({ tradesDeleted: 1 });
   });
 
   it('just inside 30 days it runs, just outside it does not', async () => {
     const s = await writer();
     s.putTrades([trade(1, { ts: NOW - 500 * DAY }), trade(2, { ts: NOW - 31 * DAY })]);
-    expect(s.runRetentionStep(NOW)).toMatchObject({ skipped: 'clock' });
-    expect(s.runRetentionStep(NOW - 2 * DAY)).toMatchObject({ tradesDeleted: 1 });
+    expect(s.runRetentionStep(NOW, LONG)).toMatchObject({ skipped: 'clock' });
+    expect(s.runRetentionStep(NOW - 2 * DAY, LONG)).toMatchObject({ tradesDeleted: 1 });
   });
 
   it('a thinning cursor left AHEAD by a clock that was set forward does not suppress thinning once the clock is right again', async () => {
     const s = await writer();
     s.putTrades([trade(900, { ticker: 'KX-ANCHOR', ts: NOW - 5 })]);
     // The clock was 25 days ahead for a step: with nothing in its band, the step stores its cursor 25 days ahead of the true limit.
-    s.runRetentionStep(NOW + 25 * DAY);
+    s.runRetentionStep(NOW + 25 * DAY, LONG);
     // The clock is right again. Four snapshots recorded a day later, in one hour, are in the band by NOW + 20 days.
     const t = Math.floor((NOW + DAY) / 3600) * 3600;
     s.putBookSnapshots([0, 1, 2, 3].map((k) => ({ ticker: 'KX-A', ts: t + k * 600, ...b })));
     const later = NOW + 20 * DAY;
     let thinned = 0;
     for (let i = 0; i < 400; i++) {
-      const r = s.runRetentionStep(later);
+      const r = s.runRetentionStep(later, LONG);
       thinned += r.snapshotsThinned;
       if (!r.more) break;
     }
@@ -415,14 +509,14 @@ describe('retention in day steps, and the clock guard', () => {
   it('runs as soon as something recent has been recorded (the old data is then really old, not a wrong clock)', async () => {
     const s = await writer();
     s.putTrades([trade(1, { ts: NOW - 500 * DAY }), trade(2, { ts: NOW - 5 })]);
-    expect(s.runRetentionStep(NOW)).toMatchObject({ tradesDeleted: 1 });
+    expect(s.runRetentionStep(NOW, LONG)).toMatchObject({ tradesDeleted: 1 });
     expect(s.getTrades('KX-A', 0, NOW, 10).map((t) => t.tradeId)).toEqual(['t2']);
   });
 
   it('an empty file is not "a wrong clock"', async () => {
     const s = await writer();
-    expect(s.runRetentionStep(NOW)).toMatchObject({ more: false });
-    expect(s.runRetentionStep(NOW).skipped).toBeUndefined();
+    expect(s.runRetentionStep(NOW, LONG)).toMatchObject({ more: false });
+    expect(s.runRetentionStep(NOW, LONG).skipped).toBeUndefined();
   });
 });
 

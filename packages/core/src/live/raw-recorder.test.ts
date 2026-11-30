@@ -28,6 +28,9 @@ function fakeFs(initial: Record<string, string> = {}) {
     /** When set, every append (or mkdir, for `mkdirGate`) waits for it before doing anything. */
     gate: undefined as Promise<void> | undefined,
     mkdirGate: undefined as Promise<void> | undefined,
+    /** The files deleted, in order, and a switch to make deletes fail. */
+    unlinked: [] as string[],
+    failUnlink: false,
   };
   const fs: RawFs = {
     async mkdir(dir) {
@@ -58,6 +61,12 @@ function fakeFs(initial: Record<string, string> = {}) {
       const buf = Buffer.from(text, 'utf8');
       if (buf.length === 0) return undefined;
       return { text: buf.subarray(Math.max(0, buf.length - maxBytes)).toString('utf8'), truncated: buf.length > maxBytes };
+    },
+    async unlink(f) {
+      if (st.failAll || st.failUnlink) throw new Error('in use');
+      if (!st.files.has(f)) throw new Error('missing');
+      st.unlinked.push(f);
+      st.files.delete(f);
     },
   };
   return { st, fs };
@@ -848,12 +857,128 @@ describe('RawRecorder', () => {
     });
   });
 
+  describe('seven days kept, rolling (decision 21)', () => {
+    const DAY = 86_400_000;
+    const old = (day: string, stream = 'public', text = '{"t":1,"k":"stop"}\n'): [string, string] => [file(day, stream), text];
+    /** Lets the clean-up that `start` or a tick began run to its end. */
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+
+    it("at the start, deletes this stream's day files more than 7 days before today, oldest first, and touches nothing else", async () => {
+      // today is 2026-11-17: 2026-11-10 is 7 days before and stays; 2026-11-09 and older go
+      fake = fakeFs(Object.fromEntries([
+        old('2026-11-16'), old('2026-11-10'), old('2026-11-09'), old('2026-11-01'),
+        old('2026-11-01', 'private'), [path.join(RAW, '2026-11-01.main.jsonl'), 'x\n'], [path.join(RAW, 'notes.txt'), 'x\n'],
+        [path.join(RAW, '2026-02-30.public.jsonl'), 'x\n'], [path.join(RAW, '2026-11-01.public.jsonl.bak'), 'x\n'],
+      ]));
+      const r = make();
+      await r.start();
+      await settle();
+      expect(fake.st.unlinked).toEqual([file('2026-11-01'), file('2026-11-09')]);
+      expect([...fake.st.files.keys()].sort()).toEqual([
+        path.join(RAW, '2026-02-30.public.jsonl'), path.join(RAW, '2026-11-01.main.jsonl'), file('2026-11-01', 'private'),
+        path.join(RAW, '2026-11-01.public.jsonl.bak'), file('2026-11-10'), file('2026-11-16'), file('2026-11-17'), path.join(RAW, 'notes.txt'),
+      ].sort());
+      expect(logs).toContain('raw recorder: 2 public day file(s) older than 7 days deleted');
+      await r.stop();
+    });
+
+    it("the private stream's recorder deletes only private day files", async () => {
+      fake = fakeFs(Object.fromEntries([old('2026-11-01'), old('2026-11-01', 'private'), old('2026-11-16', 'private')]));
+      const r = make({ stream: 'private' });
+      await r.start();
+      await settle();
+      expect(fake.st.unlinked).toEqual([file('2026-11-01', 'private')]);
+      await r.stop();
+    });
+
+    it('when the UTC day changes, the next tick deletes the file that has just aged past the seven days', async () => {
+      fake = fakeFs(Object.fromEntries([old('2026-11-10'), old('2026-11-11')]));
+      const r = make({ flushMs: 1000 });
+      await r.start();
+      await settle();
+      expect(fake.st.unlinked).toEqual([]);
+      clock = DAY2; // 2026-11-18 00:00:01
+      await vi.advanceTimersByTimeAsync(1000);
+      await settle();
+      expect(fake.st.unlinked).toEqual([file('2026-11-10')]);
+      await vi.advanceTimersByTimeAsync(5000); // the same day: no other clean-up
+      expect(fake.st.unlinked).toEqual([file('2026-11-10')]);
+      await r.stop();
+    });
+
+    it('keeps the files from before this start while none is within 8 days of the clock, says so once, and still rolls its own', async () => {
+      fake = fakeFs(Object.fromEntries([old('2026-11-08'), old('2026-10-01')])); // 9 and 47 days before 2026-11-17
+      const r = make({ flushMs: 1000 });
+      await r.start();
+      await settle();
+      expect(fake.st.unlinked).toEqual([]);
+      for (let d = 1; d <= 8; d++) {
+        clock = DAY1 + d * DAY; // a week and a day later, the start's own file (2026-11-17) is more than 7 days old
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+      }
+      expect(fake.st.unlinked).toEqual([file('2026-11-17')]); // this run's own, by the same clock; the two from before the start stay
+      expect(fake.st.files.has(file('2026-11-08'))).toBe(true);
+      expect(fake.st.files.has(file('2026-10-01'))).toBe(true);
+      expect(logs.filter((l) => l === 'raw recorder: public day files from before this start kept: none is within 8 days of the clock')).toHaveLength(1);
+      await r.stop();
+    });
+
+    it('a file from 8 days before vouches for the clock: the older ones go', async () => {
+      fake = fakeFs(Object.fromEntries([old('2026-11-09'), old('2026-10-01')])); // 8 and 47 days before
+      const r = make();
+      await r.start();
+      await settle();
+      expect(fake.st.unlinked).toEqual([file('2026-10-01'), file('2026-11-09')]);
+      expect(logs.some((l) => l.includes('from before this start kept'))).toBe(false);
+      await r.stop();
+    });
+
+    it('its lines fit the log of 120 characters', () => {
+      expect('raw recorder: private day files from before this start kept: none is within 8 days of the clock'.length).toBeLessThanOrEqual(120);
+      expect('raw recorder: an old private day file could not be deleted; trying again in an hour'.length).toBeLessThanOrEqual(120);
+    });
+
+    it('a delete that fails is said once and tried again an hour later, not at every tick', async () => {
+      fake = fakeFs(Object.fromEntries([old('2026-11-16'), old('2026-11-01')]));
+      fake.st.failUnlink = true;
+      const r = make({ flushMs: 1000 });
+      await r.start();
+      await settle();
+      const failed = () => logs.filter((l) => l === 'raw recorder: an old public day file could not be deleted; trying again in an hour').length;
+      expect(failed()).toBe(1);
+      clock += 30 * 60_000;
+      await vi.advanceTimersByTimeAsync(5000);
+      await settle();
+      expect(failed()).toBe(1);
+      expect(fake.st.files.has(file('2026-11-01'))).toBe(true);
+      fake.st.failUnlink = false;
+      clock += 31 * 60_000; // past the hour
+      await vi.advanceTimersByTimeAsync(1000);
+      await settle();
+      expect(fake.st.unlinked).toEqual([file('2026-11-01')]);
+      expect(failed()).toBe(1);
+      await r.stop();
+    });
+
+    it('keeps another number of days when told to', async () => {
+      fake = fakeFs(Object.fromEntries([old('2026-11-14'), old('2026-11-13')]));
+      const r = make({ keepDays: 3 });
+      await r.start();
+      await settle();
+      expect(fake.st.unlinked).toEqual([file('2026-11-13')]);
+      await r.stop();
+    });
+  });
+
   describe('never throwing', () => {
     it('frame, event and the timer never surface a throwing fs or clock', async () => {
       const boom = (): never => {
         throw new Error('boom');
       };
-      const bad: RawFs = { mkdir: boom, appendFile: boom, readdir: boom, readTail: boom };
+      const bad: RawFs = { mkdir: boom, appendFile: boom, readdir: boom, readTail: boom, unlink: boom };
       const r = new RawRecorder({ root: ROOT, environment: 'production', stream: 'public', now: () => clock, fs: bad, log: boom, flushMs: 10 });
       await expect(r.start()).resolves.toBeUndefined();
       expect(() => {

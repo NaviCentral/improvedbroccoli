@@ -229,7 +229,7 @@ describe('the worker boundary and the clean-up', () => {
     // Something the clean-up does delete, so the step is known to have run.
     // (A recent trade too: the step does nothing when the newest data is a month older than the clock.)
     const trade = (tradeId: string, ts: number) => ({ ticker: 'KXA-1-T50', tradeId, ts, tsMs: null, yesPrice: 4000, count: 1, takerSide: null });
-    s.putTrades([trade('old', NOW - 400 * DAY), trade('recent', NOW - DAY)]);
+    s.putTrades([trade('old', NOW - 400 * DAY), trade('recent', NOW - 60)]); // the recent one inside the hour the clean-up keeps
     s.insertSnapshots([row('KXA-0', 'KXA', 60, NOW - 800 * DAY), row('KXA-1', 'KXA', 60, NOW - 2 * DAY)]);
     let deleted = 0;
     for (let i = 0; i < 100; i++) {

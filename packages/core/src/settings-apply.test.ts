@@ -7,9 +7,9 @@ import type { SettingsSnapshot } from './settings-store';
 const changed: AppSettings = { snapshotIntervalSec: 30, tradesDays: 90, snapshotFullDays: 7, snapshotThinDays: 60, renderer: 'always', upDownColors: 'blue-orange', bankroll: 5_000_000_000, kellyFraction: 0.5, spreadThreshold: 500, referenceSize: 1000, interestRate: 0.05, gridColumns: ['price', 'value'], valueAgainst: 'mine', replaceDefault: 'new', alertSounds: false };
 
 describe('what the recorder is given', () => {
-  it('turns seconds into milliseconds and keeps the days as days', () => {
-    expect(recorderSettings(changed)).toEqual({ snapshotEveryMs: 30_000, retention: { tradesDays: 90, snapshotFullDays: 7, snapshotThinDays: 60 } });
-    expect(recorderSettings(DEFAULT_SETTINGS)).toEqual({ snapshotEveryMs: 60_000, retention: { tradesDays: 365, snapshotFullDays: 14, snapshotThinDays: 180 } });
+  it('turns seconds into milliseconds, and gives no retention: what is kept is no setting', () => {
+    expect(recorderSettings(changed)).toEqual({ snapshotEveryMs: 30_000 }); // the file's day settings have no reader (decisions 18 and 21)
+    expect(recorderSettings(DEFAULT_SETTINGS)).toEqual({ snapshotEveryMs: 60_000 });
   });
 
   it('gives nothing for settings the file lost (the defaults, not the owner choice) or restored from a backup (the version before their last save)', () => {

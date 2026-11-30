@@ -81,7 +81,9 @@ owner approves each commit on a guarded path.
 2. **The recorders keep little** (decisions 18 and 21). A watched instrument's trades and book snapshots are kept for a rolling
    60 minutes, and the raw feed's files for seven days, public and private, one day's file deleted at a time. Main's own raw recorder of
    the kill switch's order-group calls is left out (the owner's 5a, 2026-11-30): it isn't the feed, and it is on the kill switch's path.
-   These are guarded (the storage, the recorders): unit tests, a batched review, and the owner's approval of each commit.
+   These are guarded (the storage, the recorders): unit tests, a batched review, and the owner's approval of each commit. *Done
+   (2026-11-30): the recorder's `DEFAULT_RETENTION` is the rolling hour, cleaned up every minute; the raw recorder keeps seven days. The
+   snapshot-thinning code and the settings file's three day fields stay, unused (the owner's 7a).*
 3. **The workstation for the checks.** It's the PC that holds improvedbroccoli's keys and runs the production checks, set up by
    [workstation-setup.md](workstation-setup.md). The keys are bound to the PC that made them (Electron's `safeStorage`), so they're made
    on it. *Decided (decision 24): the next workstation, Windows 11 x64, which becomes the primary workstation. It is tara (decision 26),

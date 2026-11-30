@@ -728,22 +728,20 @@ describe('settings that change while it runs', () => {
     expect(st.snapshots.length).toBeGreaterThan(before);
   });
 
-  it('the next clean-up keeps what it is told to (the default until then)', async () => {
+  it('the clean-up keeps the rolling hour of decisions 18 and 21 by default: every trade and snapshot of the last 60 minutes, none thinned', async () => {
     const { rec, st } = setup();
     rec.start();
     await flush(61_000);
-    expect(st.policies.at(-1)).toEqual({ tradesDays: 365, snapshotFullDays: 14, snapshotThinDays: 180 });
-    rec.configure({ retention: { tradesDays: 30, snapshotFullDays: 3, snapshotThinDays: 20 } });
-    await flush(86_400_000);
-    expect(st.policies.at(-1)).toEqual({ tradesDays: 30, snapshotFullDays: 3, snapshotThinDays: 20 });
+    expect(st.policies.at(-1)).toEqual({ tradesSec: 3600, snapshotFullSec: 3600, snapshotThinSec: 3600 });
   });
 
-  it('a configure with one setting leaves the other as it was', async () => {
-    const { rec, st } = setup({ retention: { tradesDays: 10, snapshotFullDays: 2, snapshotThinDays: 5 } });
+  it('a configure of the snapshot interval leaves what is kept as it was built, and a stray retention in it is ignored', async () => {
+    const { rec, st } = setup({ retention: { tradesSec: 10, snapshotFullSec: 2, snapshotThinSec: 5 } });
     rec.start();
     rec.configure({ snapshotEveryMs: 15_000 });
+    rec.configure({ retention: { tradesSec: 1, snapshotFullSec: 1, snapshotThinSec: 1 } } as unknown as { snapshotEveryMs?: number });
     await flush(61_000);
-    expect(st.policies.at(-1)).toEqual({ tradesDays: 10, snapshotFullDays: 2, snapshotThinDays: 5 });
+    expect(st.policies.at(-1)).toEqual({ tradesSec: 10, snapshotFullSec: 2, snapshotThinSec: 5 });
   });
 });
 
@@ -835,54 +833,23 @@ describe('confirmed trade subscriptions', () => {
   });
 });
 
-describe('a clean-up that waits for the owner settings', () => {
-  it('deletes nothing, however long it waits, until it has been given its settings', async () => {
-    const { rec, st, logs } = setup({ retentionUntilConfigured: true });
+describe('a clean-up that needs no settings (decisions 18 and 21)', () => {
+  it('runs a minute after the start with no settings given, on the rolling hour, and says nothing of waiting', async () => {
+    const { rec, st, logs } = setup();
     rec.start();
-    await flush(61_000);
-    await flush(3 * 86_400_000);
+    await flush(59_000);
     expect(st.retentionCalls).toBe(0);
-    expect(logs.filter((l) => l.includes('waiting for the settings'))).toHaveLength(1); // said once
-    await rec.runRetention(); // not even when asked directly
-    expect(st.retentionCalls).toBe(0);
-  });
-
-  it('runs within a minute once it has them, with the owner numbers and not the defaults', async () => {
-    const { rec, st } = setup({ retentionUntilConfigured: true });
-    rec.start();
-    await flush(61_000);
-    rec.configure({ retention: { tradesDays: 3650, snapshotFullDays: 365, snapshotThinDays: 3650 } });
-    await flush(61_000);
+    await flush(2000);
     expect(st.retentionCalls).toBe(1);
-    expect(st.policies).toEqual([{ tradesDays: 3650, snapshotFullDays: 365, snapshotThinDays: 3650 }]);
+    expect(st.policies).toEqual([{ tradesSec: 3600, snapshotFullSec: 3600, snapshotThinSec: 3600 }]);
+    expect(logs.some((l) => l.includes('waiting for the settings'))).toBe(false);
   });
 
-  it('takes a change made during a run at its very next step, a longer retention as well as a shorter', async () => {
-    const { rec, st } = setup({ retentionUntilConfigured: true });
-    st.retention = [{ more: true }, { more: true }, { more: false }];
-    rec.start();
-    rec.configure({ retention: { tradesDays: 30, snapshotFullDays: 3, snapshotThinDays: 20 } });
-    await flush(60_100); // the first step (at 60 s) runs on the 30-day policy; the next is a pause away
-    expect(st.policies).toEqual([{ tradesDays: 30, snapshotFullDays: 3, snapshotThinDays: 20 }]);
-    rec.configure({ retention: { tradesDays: 3650, snapshotFullDays: 365, snapshotThinDays: 3650 } }); // longer, in the middle of the run
-    await flush(1000);
-    expect(st.policies.slice(1).every((p) => (p as { tradesDays: number }).tradesDays === 3650)).toBe(true);
-    expect(st.policies.length).toBe(3);
-  });
-
-  it('is not released by a configure that gives only the snapshot interval', async () => {
-    const { rec, st } = setup({ retentionUntilConfigured: true });
-    rec.start();
-    rec.configure({ snapshotEveryMs: 15_000 });
-    await flush(180_000);
-    expect(st.retentionCalls).toBe(0);
-  });
-
-  it('runs as before, on the policy it was built with, when it is not made to wait', async () => {
-    const { rec, st } = setup({ retention: { tradesDays: 10, snapshotFullDays: 2, snapshotThinDays: 5 } });
+  it('runs on the policy it was built with, when given one', async () => {
+    const { rec, st } = setup({ retention: { tradesSec: 10, snapshotFullSec: 2, snapshotThinSec: 5 } });
     rec.start();
     await flush(61_000);
-    expect(st.policies).toEqual([{ tradesDays: 10, snapshotFullDays: 2, snapshotThinDays: 5 }]);
+    expect(st.policies).toEqual([{ tradesSec: 10, snapshotFullSec: 2, snapshotThinSec: 5 }]);
   });
 });
 
@@ -915,13 +882,68 @@ describe('retention', () => {
     expect(st.retentionCalls).toBe(1);
   });
 
-  it('runs again a day later', async () => {
+  it('runs again every minute, so the hour kept is a rolling one', async () => {
     const { rec, st } = setup();
     rec.start();
     await flush(61_000);
     expect(st.retentionCalls).toBe(1);
-    await flush(86_400_000);
+    await flush(60_000);
     expect(st.retentionCalls).toBe(2);
+    await flush(60_000);
+    expect(st.retentionCalls).toBe(3);
+  });
+
+  it('says what it deleted at most once an hour, with the counts since its last line, and folds the log in only then', async () => {
+    const { rec, st, logs } = setup();
+    const lines = () => logs.filter((l) => l.includes('clean-up deleted'));
+    rec.start();
+    await flush(61_000); // the first clean-up says its line
+    expect(lines()).toHaveLength(1);
+    expect(st.checkpoints).toBe(1);
+    await flush(59 * 60_000); // 59 more clean-ups, each deleting, and no line
+    expect(st.retentionCalls).toBe(60);
+    expect(lines()).toHaveLength(1);
+    expect(st.checkpoints).toBe(1);
+    await flush(60_000); // the clean-up an hour after the line says the next one: the counts of the 60 since
+    expect(lines()).toHaveLength(2);
+    expect(lines()[1]).toMatch(/deleted 180 trades, 60 old and 120 thinned snapshots, 0 spans; file 5\.0 MB/);
+    expect(st.checkpoints).toBe(2);
+  });
+
+  it('a clock set back since the last line makes the next one due at once, so the line and the folding-in do not stop for a day', async () => {
+    const { rec, st, logs } = setup();
+    const lines = () => logs.filter((l) => l.includes('clean-up deleted'));
+    rec.start();
+    await flush(61_000);
+    expect(lines()).toHaveLength(1);
+    vi.setSystemTime(Date.now() - 86_400_000); // set back a day
+    await flush(60_000);
+    expect(lines()).toHaveLength(2);
+    expect(st.checkpoints).toBe(2);
+  });
+
+  it('a skip for the clock is said once while it lasts', async () => {
+    const { rec, st, logs } = setup();
+    st.retention = [{ skipped: 'clock' }, { skipped: 'clock' }, { skipped: 'clock' }];
+    rec.start();
+    await flush(4 * 60_000);
+    expect(st.retentionCalls).toBeGreaterThanOrEqual(3);
+    expect(logs.filter((l) => l.includes('clean-up keeps what was stored before this start'))).toHaveLength(1);
+  });
+
+  it('a clean-up that keeps failing is said once until one goes through, then once again for a new failure', async () => {
+    const { rec, st, logs } = setup();
+    const failed = () => logs.filter((l) => l.includes('clean-up failed')).length;
+    rec.start();
+    st.down = true;
+    await flush(4 * 60_000); // several failed clean-ups
+    expect(failed()).toBe(1);
+    st.down = false;
+    await flush(60_000); // one goes through
+    st.down = true;
+    await flush(60_000);
+    expect(failed()).toBe(2);
+    st.down = false;
   });
 
   it('a failing clean-up is reported once and does not stop the recorder', async () => {
@@ -1380,7 +1402,7 @@ describe('a log that throws', () => {
   };
 
   it('does not stop the recorder recording, and no flush, timer or quit rejects or throws', async () => {
-    const { rec, st } = setup({ log: boom, retentionUntilConfigured: true });
+    const { rec, st } = setup({ log: boom });
     st.dangling = 2; // the first write logs about the crashed run's spans
     rec.start();
     rec.onFeedState('live');
@@ -1389,7 +1411,7 @@ describe('a log that throws', () => {
     await flush();
     expect(st.trades.map((t) => t.tradeId)).toEqual(['t1']);
     expect(rec.stats().writeFailures).toBe(0); // the throwing log did not fail the write
-    await flush(60_000); // "the clean-up is waiting for the settings" is logged from a timer
+    await flush(60_000); // the clean-up's line is logged from a timer
     st.down = true;
     rec.onTrade(trade(2));
     await flush(5000); // the failed write is logged inside the flush
@@ -1410,12 +1432,12 @@ describe('a log that throws', () => {
     });
     st.retention.push({ skipped: 'clock' });
     await rec.runRetention();
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('clean-up skipped');
-    expect(st.checkpoints).toBe(0); // a skipped clean-up goes no further
-    await rec.runRetention();
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(2); // the guard's line, then the first clean-up's own
+    expect(lines[0]).toContain('clean-up keeps what was stored before this start');
     expect(lines[1]).toContain('clean-up deleted');
+    expect(st.checkpoints).toBe(1);
+    await rec.runRetention(); // within the hour: no line, and the throwing log stopped nothing
+    expect(lines).toHaveLength(2);
     expect(st.checkpoints).toBe(1);
   });
 
@@ -1658,13 +1680,18 @@ describe('writing', () => {
 });
 
 describe('the clean-up', () => {
-  it('says why a clean-up did nothing when the clock does not fit the data, and does not fold the log in', async () => {
+  it("says when the clock does not fit what was stored before the start, which is kept, and still counts this run's own clean-up", async () => {
     const { rec, st, logs } = setup();
     st.retention = [{ skipped: 'clock' }];
     rec.start();
     await flush(61_000);
-    expect(logs.some((l) => l.includes('clean-up skipped'))).toBe(true);
-    expect(st.checkpoints).toBe(0);
+    expect(logs.filter((l) => l.includes('clean-up keeps what was stored before this start'))).toHaveLength(1);
+    expect(logs.some((l) => /clean-up deleted 3 trades, 1 old and 2 thinned snapshots/.test(l))).toBe(true); // the store's counts, kept by it
+    expect(st.checkpoints).toBe(1);
+  });
+
+  it("the skip line fits the log's 120 characters", () => {
+    expect('recorder: clean-up keeps what was stored before this start: none of it is newer than 30 days before the clock'.length).toBeLessThanOrEqual(120);
   });
 
   it('a quit that cuts the clean-up short is not reported as a failure; the same failure without a quit is', async () => {

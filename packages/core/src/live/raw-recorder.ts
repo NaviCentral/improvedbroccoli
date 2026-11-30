@@ -10,8 +10,17 @@
  * lines queued; past a bound (lines or bytes) the oldest are dropped, counted, and written as a `dropped` gap once writing works
  * again. Nothing here throws into its caller after construction, and the log gets counts and fixed phrases only: never a frame's
  * contents or a path.
+ *
+ * **Seven days are kept, rolling** (decision 21, which replaced KaDesk's decision 17's "kept forever"): at its start, and again whenever the
+ * UTC day changes, the recorder deletes its own stream's day files whose day is more than `keepDays` (7) days before today's, one file at a
+ * time, so every line is kept at least seven days. Only names of exactly this stream's form (`YYYY-MM-DD.<stream>.jsonl`, a real date) are
+ * touched: the other stream's, main's (`.main.jsonl`) and anything else are left alone. The clock guard: while nothing of this stream from
+ * before this start is within `keepDays` + 1 days of the clock's today, the files from before this start are kept, since a clock set that far
+ * ahead at a start would delete them all (this run's own files are named by the clock under suspicion, so they don't vouch for it); this
+ * run's own files are still cleaned up, so a run after a long pause doesn't keep everything it writes. The guard doesn't stop a smaller error,
+ * or a jump ahead later in a run once the older files are gone. A clean-up that fails is tried again an hour later.
  */
-import { appendFile, mkdir, open, readdir } from 'node:fs/promises';
+import { appendFile, mkdir, open, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { RestLine } from '../kalshi/rest-recorder';
 import type { RawEvent, RawFrame } from './feed';
@@ -30,6 +39,8 @@ export interface RawFs {
    * undefined for an empty file.
    */
   readTail(file: string, maxBytes: number): Promise<{ text: string; truncated: boolean } | undefined>;
+  /** Deletes a file: a day's file older than the days kept. */
+  unlink(file: string): Promise<void>;
 }
 
 export interface RawRecorderOptions {
@@ -53,6 +64,8 @@ export interface RawRecorderOptions {
   fs?: RawFs;
   /** A line for the log: counts and fixed phrases only. */
   log?: (line: string) => void;
+  /** A day's file is deleted once its UTC day is more than this many days before today's. Default 7 (decision 21). */
+  keepDays?: number;
 }
 
 export interface RawRecorderStats {
@@ -69,6 +82,10 @@ export interface RawRecorderStats {
 /** How much of the end of the previous file `start` reads to find its last line. */
 const TAIL_BYTES = 64 * 1024;
 const DAY_MS = 86_400_000;
+/** The days kept by default: every line at least seven days (decision 21). */
+export const RAW_KEEP_DAYS = 7;
+/** After a clean-up that failed, the next try. */
+const PRUNE_RETRY_MS = 3_600_000;
 /** The latest time with a four-digit year, 9999-12-31T23:59:59.999Z. Times outside 0..MAX_T are replaced by the clock's. */
 const MAX_T = 253_402_300_799_999;
 
@@ -76,6 +93,7 @@ export const nodeRawFs: RawFs = {
   mkdir: (dir, options) => mkdir(dir, options),
   appendFile: (file, data) => appendFile(file, data, 'utf8'),
   readdir: (dir) => readdir(dir),
+  unlink: (file) => unlink(file),
   async readTail(file, maxBytes) {
     const fh = await open(file, 'r');
     try {
@@ -167,6 +185,15 @@ export class RawRecorder {
   private dropped = 0;
   private failures = 0;
 
+  private readonly keepDays: number;
+  /** The UTC day (days since the epoch) of this start, the day the last clean-up of old files was for, and when a failed one is tried again. */
+  private startDay = Number.NaN;
+  private prunedDay = Number.NaN;
+  private pruneRetryAtMs = Number.POSITIVE_INFINITY;
+  private pruning: Promise<void> | undefined;
+  private pruneFailing = false;
+  private pruneSkipped = false;
+
   /** The UTC day last used for a file name: its start and end (ms) and the path. */
   private dayStart = Number.NaN;
   private dayEnd = Number.NaN;
@@ -189,6 +216,8 @@ export class RawRecorder {
     this.maxAppend = Math.max(1, options.maxAppendBytes ?? 4 * 1024 * 1024);
     this.fs = options.fs ?? nodeRawFs;
     this.logFn = options.log;
+    const keep = options.keepDays ?? RAW_KEEP_DAYS;
+    this.keepDays = Number.isSafeInteger(keep) && keep >= 1 ? keep : RAW_KEEP_DAYS;
   }
 
   /**
@@ -207,6 +236,7 @@ export class RawRecorder {
   private async doStart(): Promise<void> {
     const head: Entry[] = [];
     const t = this.safeNow();
+    this.startDay = Math.floor(t / DAY_MS);
     let folderOk = false;
     try {
       await this.fs.mkdir(this.rawDir, { recursive: true });
@@ -230,10 +260,12 @@ export class RawRecorder {
     if (!this.stopped) {
       this.timer = setInterval(() => {
         if (this.running === undefined) void this.flush();
+        this.maybePrune();
       }, this.flushMs);
       this.timer.unref();
     }
     await this.flush();
+    if (folderOk) this.maybePrune();
   }
 
   /** Queues a frame received or a command sent. Never throws. */
@@ -493,6 +525,78 @@ export class RawRecorder {
       return { from: last === undefined ? undefined : (last.t as number) };
     }
     return undefined;
+  }
+
+  /** Starts a clean-up of old day files when today's has not had one (or a failed one is due again), unless one runs. Never throws. */
+  private maybePrune(): void {
+    if (this.stopped || this.pruning !== undefined || !Number.isFinite(this.startDay)) return;
+    const now = this.safeNow();
+    const today = Math.floor(now / DAY_MS);
+    if (today === this.prunedDay && now < this.pruneRetryAtMs) return;
+    this.prunedDay = today;
+    this.pruneRetryAtMs = Number.POSITIVE_INFINITY;
+    const run = this.prune(today).then(
+      (ok) => {
+        if (!ok) this.pruneRetryAtMs = now + PRUNE_RETRY_MS;
+      },
+      () => {
+        this.pruneRetryAtMs = now + PRUNE_RETRY_MS;
+      },
+    );
+    this.pruning = run.finally(() => {
+      this.pruning = undefined;
+    });
+  }
+
+  /**
+   * Deletes this stream's day files more than `keepDays` before `today` (UTC days since the epoch), oldest first, one at a time. False when
+   * the folder couldn't be read or a delete failed (said once until a clean-up goes through). Nothing is deleted under the clock guard.
+   */
+  private async prune(today: number): Promise<boolean> {
+    let names: string[];
+    try {
+      names = await this.fs.readdir(this.rawDir);
+    } catch {
+      return this.pruneFailed();
+    }
+    const suffix = `.${this.stream}.jsonl`;
+    const files: { name: string; day: number }[] = [];
+    for (const name of names) {
+      if (typeof name !== 'string' || name.length !== 10 + suffix.length || !name.endsWith(suffix)) continue;
+      const ymd = name.slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) continue;
+      const ms = Date.parse(`${ymd}T00:00:00.000Z`);
+      if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== ymd) continue; // not a real date
+      files.push({ name, day: ms / DAY_MS });
+    }
+    let newestBefore = Number.NEGATIVE_INFINITY;
+    for (const f of files) if (f.day < this.startDay && f.day > newestBefore) newestBefore = f.day;
+    // The clock guard (see the header): the files from before this start are kept, this run's own still roll.
+    const guarded = Number.isFinite(newestBefore) && today - newestBefore > this.keepDays + 1;
+    if (guarded && !this.pruneSkipped) this.log(`raw recorder: ${this.stream} day files from before this start kept: none is within ${this.keepDays + 1} days of the clock`);
+    this.pruneSkipped = guarded;
+    const old = files.filter((f) => f.day < today - this.keepDays && (!guarded || f.day >= this.startDay)).sort((a, b) => a.day - b.day);
+    let deleted = 0;
+    let failed = false;
+    for (const f of old) {
+      if (this.stopped) break;
+      try {
+        await this.fs.unlink(path.join(this.rawDir, f.name));
+        deleted += 1;
+      } catch {
+        failed = true;
+      }
+    }
+    if (deleted > 0) this.log(`raw recorder: ${deleted} ${this.stream} day file(s) older than ${this.keepDays} days deleted`);
+    if (failed) return this.pruneFailed();
+    this.pruneFailing = false;
+    return true;
+  }
+
+  private pruneFailed(): false {
+    if (!this.pruneFailing) this.log(`raw recorder: an old ${this.stream} day file could not be deleted; trying again in an hour`);
+    this.pruneFailing = true;
+    return false;
   }
 
   /** Never rejects. */

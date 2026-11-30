@@ -97,7 +97,8 @@ brings in about 3 KB a second, and about 7.5 KB a second at its busiest minute, 
   estimate, not measured)*. That's tens of MB an hour for a busy watchlist, far inside an SSD's endurance.
 - **The carried recorders keep far more.** The recorder keeps a watched market's trades for 365 days and a book snapshot each minute
   (`DEFAULT_RETENTION`). The raw recorder keeps every frame forever, its order-book deltas included, until a week of real use has
-  been measured ([raw-feed.md](raw-feed.md)). Those, not an hour of trades, decide the disk use.
+  been measured ([raw-feed.md](raw-feed.md)). Those, not an hour of trades, decide the disk use. *(Since the cut-over's step 2,
+  2026-11-30: the recorder keeps a rolling hour of trades and snapshots, and the raw recorder seven days; decisions 18 and 21.)*
 - **Perps' trades can come without the margin feed.** Polling `GET /margin/trades` costs 10 tokens a page of up to 1,000 trades, and
   the Bitcoin perp's hour took 9 pages. The feed's `trade` channel is the live path once its signed handshake is verified.
 
