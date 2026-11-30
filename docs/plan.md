@@ -60,7 +60,7 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 | **The perps money path**, the primary use (decisions 12, 14 and 15) | In production, at the minimum quantity on isolated margin: a position opened from the chart with a Kalshi-held stop, the stop changed to a trailing one, the kill switch cancelling a resting perps order and leaving the stop, and the position closed. Its limits are the owner's decision at the phase's start (fluffyfiesta's decision 10) |
 | **The server** (decision 16) | In production, from a client on another PC, through the box: a minimum-size perps position opened and closed; with the client's link cut, the box stops trading and the position's stop stays on Kalshi |
 | **The chart-first window** | The owner opens and closes a minimum-size perps position from the popped-out window on the second screen, with the main window open |
-| **Parity**, one slice at a time | The owner tries each slice and approves |
+| **Parity**, one slice at a time ([parity.md](parity.md) maps them, preliminary) | The owner tries each slice and approves |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news |
 
 ## What the owner does by hand
