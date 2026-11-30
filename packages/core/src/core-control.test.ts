@@ -950,6 +950,7 @@ function start(over: Partial<CoreDeps> = {}): void {
     // `rest-wiring.ts` have their own tests, and this file checks only how the core wires them.
     createKalshiRest: fakeCatalog.createRest,
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
+    createMarginFeed: () => ({ setKey: () => undefined, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
     startCatalog: fakeCatalog.start,
     // Neither the real order client nor its write queue runs here: their own tests cover them.
     createOrderClient: fakeOrders.createClient,
@@ -1190,6 +1191,48 @@ describe('the perps account check (decision 32)', () => {
     await until(() => asked.length === 6, 'the second run');
     control.deliver({ type: 'shutdown' });
     await until(() => control.count('shutdown-complete') === 1, 'the answer');
+  });
+  it('builds no margin feed in a simulated run, which would reach Kalshi with the read key', async () => {
+    let feeds = 0;
+    let perpReads = 0;
+    start({
+      createPerpsRest: () => ((perpReads += 1), { client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }),
+      createMarginFeed: (() => ((feeds += 1), { setKey: () => undefined, stop: () => undefined })) as never,
+    });
+    init({ synthetic: true });
+    await until(() => perpReads === 1, 'the perp reads, built on the simulated Kalshi');
+    control.deliver({ type: 'keys', read: { keyId: KEY_ID, pem: PEM } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(feeds).toBe(0);
+    control.deliver({ type: 'shutdown' });
+    await until(() => control.count('shutdown-complete') === 1, 'the answer');
+  });
+
+  it('gives the margin feed the read key and each later one, logs only fixed phrases from it, and stops it at the shutdown', async () => {
+    const keys: Array<string | null> = [];
+    let stops = 0;
+    let opts: Record<string, any> = {};
+    start({
+      createMarginFeed: ((o: Record<string, any>) => {
+        opts = o;
+        return { setKey: (k: { keyId: string } | null) => void keys.push(k?.keyId ?? null), stop: () => void (stops += 1) };
+      }) as never,
+    });
+    init();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(keys).toEqual([null]); // built at the start, before any key: it waits
+    control.deliver({ type: 'keys', read: { keyId: KEY_ID, pem: PEM } });
+    control.deliver({ type: 'keys', read: null });
+    expect(keys).toEqual([null, KEY_ID, null]);
+    opts.onFill({ ticker: 'SECRETTICKER' }, 'SECRET raw');
+    opts.onOrder({ ticker: 'SECRETTICKER' });
+    opts.onState('live', 'connected, the account channels are subscribed');
+    expect(logs).toContain('perps feed: a fill');
+    expect(logs).toContain('perps feed live: connected, the account channels are subscribed');
+    expect(logs.filter((l) => l.includes('SECRET'))).toEqual([]);
+    control.deliver({ type: 'shutdown' });
+    await until(() => control.count('shutdown-complete') === 1, 'the answer');
+    expect(stops).toBe(1);
   });
 });
 

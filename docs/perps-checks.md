@@ -8,7 +8,8 @@ out of the repo.
 ## Check R: the margin account's signed reads (read-only), for the owner's approval
 
 **What it shows** (decision 32's first check): with improvedbroccoli's read key, Kalshi answers the margin account's signed reads, and
-whether margin is on for the account, its perps API tier, and whether decision 30's two markets have fee rates. **Read-only: no order,
+whether margin is on for the account, its perps API tier, and whether decision 30's two markets have fee rates. It also shows whether
+the margin feed's handshake is signed for the right path (`/trade-api/ws/v2/margin`, the general rule's; no page of Kalshi's gives it). **Read-only: no order,
 no transfer, no cash moved. The worst case is $0.**
 
 **Before:** the step's commit is pushed, and tara's copy is at it. improvedbroccoli's keys are set up on tara (they were, at the
@@ -23,9 +24,14 @@ cut-over's step 8 check).
    - `perps: fee rates are read for KXBTCPERP and KXETHPERP`, or `perps: no fee rate for <market>`.
 
    A read that failed says `... could not be read` instead.
+
+   And the margin feed: `perps feed live: connected, the account channels are subscribed`. If it says `perps feed auth-failed: ...`
+   instead, Kalshi refused its handshake: most likely the signed path is wrong, and the feed is built on another before any order.
+   If neither comes within a minute, only `perps feed connecting: ...`, the connection was refused another way or dropped: report that
+   too.
 3. Close improvedbroccoli, then the PowerShell window.
 
-**What to report back:** whether margin is on or off, and whether the fee line names both markets. Claude reads the window's log file for
+**What to report back:** whether margin is on or off, whether the fee line names both markets, and whether the perps feed went live. Claude reads the window's log file for
 the fixed `perps:` lines only.
 
 **Afterwards:** the result goes under this heading. If margin is off, the phase stops there and goes back to the owner: nothing can be

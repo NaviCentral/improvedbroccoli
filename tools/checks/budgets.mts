@@ -80,8 +80,9 @@ export const TEST_LINE_CEILINGS: Readonly<Record<string, number>> = {
   // Raised by 500 on 2026-11-27 for the chart phase's perp reads (fluffyfiesta's decision 24), and by 120 the same day for the perp cross-check and the
   // perps client's refusals (fluffyfiesta's decision 25); frozen again at the phase's gate (2026-11-27) at its size then. Lowered on 2026-11-30
   // to its size after the Strategy cut and the test survey's cuts, with the perps money path counted as money (the owner's 38a), and again the
-  // same day after the next-events chain went (the owner's 39a).
-  'packages/core': 69418,
+  // same day after the next-events chain went (the owner's 39a). Raised by 48 the same day for the margin feed's wiring tests in the core's
+  // control file, which hold money-path rules but are not counted as money path (the owner's 42a).
+  'packages/core': 69466,
   // Raised by 2 on 2026-11-25 for the fake order-group API's key lists (Kenning's decision 62; the owner's approval).
   // Raised by 150 on 2026-11-27 for the chart phase's perp answers (fluffyfiesta's decision 24); frozen again at its gate (2026-11-27) at its size then.
   // Lowered on 2026-11-30 to its size after the Strategy cut and the test survey's cuts (the owner's 38a).

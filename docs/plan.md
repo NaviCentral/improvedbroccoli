@@ -91,7 +91,10 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
 
    *The account's signed reads are built (2026-11-30): whether margin is on, the perps API tier, fee rates, balance and positions
    (`kalshi/margin-account.ts`), and the account check that logs the first three when the read key arrives (`perps/account-check.ts`).
-   Its read-only production check is [perps-checks.md](perps-checks.md), check R. The margin feed comes next.*
+   Its read-only production check is [perps-checks.md](perps-checks.md), check R. The margin feed's private side is built too
+   (`live/private-margin-feed.ts`, the event feed's machinery with the margin host, signed path and readers), logging fixed phrases
+   until the order path reads it; check R shows whether its unverified signed path is right. Its public side, for the chart's live
+   bar, comes with the chart's work.*
 4. **The perps order client:**
    - orders: create (limit only: `bid` or `ask`, `client_order_id`, `self_trade_prevention_type`, a time in force), amend, decrease and
      cancel;

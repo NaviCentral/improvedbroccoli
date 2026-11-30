@@ -220,6 +220,7 @@ function start(over: Partial<CoreDeps> = {}): void {
     startStorage: () => ({ service: { api: {} } as never, stop: async () => undefined }),
     createKalshiRest: () => ({ client: restClient() as never, limiter: {} as never }),
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
+    createMarginFeed: () => ({ setKey: () => undefined, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
     startCatalog: () => ({ services: () => undefined, marketReads: () => undefined, status: { subscribe: () => () => undefined }, storageReady: () => undefined, stopSync: () => undefined, stop: async () => undefined }) as never,
     createOrderClient: () => {
       throw new Error('no order client in these tests');

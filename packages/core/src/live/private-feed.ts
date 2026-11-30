@@ -35,7 +35,7 @@ import type { KalshiEnvironment, Signer } from '@improvedbroccoli/kalshi-sign';
 import { addressVerdict, authHeaders, FEED_SCHEMES } from '@improvedbroccoli/kalshi-sign';
 import WebSocket from 'ws';
 import type { RawEvent, RawFrame } from './feed';
-import { parsePrivateMessage, type PrivateFill, type PrivateGroupUpdate, type PrivateMessage, type PrivateOrderUpdate } from './private-messages';
+import { parsePrivateMessage, type PrivateFill, type PrivateFrame, type PrivateGroupUpdate, type PrivateOrderUpdate } from './private-messages';
 import type { WsFactory } from './ws-factory';
 
 export type PrivateChannel = 'fill' | 'user_orders' | 'order_group_updates';
@@ -56,8 +56,12 @@ const MAX_ERROR_CODES = 30;
 const MAX_STREAK = 5;
 const SUBSCRIBING = 'subscribing to the account channels';
 
-export interface PrivateFeedOptions {
+export interface PrivateFeedOptions<F = PrivateFill, O = PrivateOrderUpdate, G = PrivateGroupUpdate> {
   environment: KalshiEnvironment;
+  /** The path the handshake is signed for. Default the event feed's, `/trade-api/ws/v2`; the margin feed's is its own (margin-private-feed.ts). */
+  signedPath?: string;
+  /** Reads one frame. Default the event feed's (`parsePrivateMessage`); the margin feed gives its own readers (margin-private-messages.ts). */
+  parse?: (text: string) => PrivateFrame<F, O, G>;
   /** The same rules as `FeedOptions.url`: a string is checked at construction (a refused one throws), a function's address at every attempt (a refused one stops the feed). */
   url: string | (() => string);
   now?: () => number;
@@ -66,9 +70,9 @@ export interface PrivateFeedOptions {
   random?: () => number;
   onState?: (state: PrivateFeedState, detail: string) => void;
   /** A fill on the current subscription or a late one (a past sid of this session). `raw` is the whole frame's text exactly as Kalshi sent it (before parsing), for the ledger to keep beside the parsed fields. It holds account data: it must never reach a log line, a diagnostic, a count's label or an error message. */
-  onFill?: (fill: PrivateFill, raw: string) => void;
-  onOrder?: (order: PrivateOrderUpdate) => void;
-  onGroup?: (update: PrivateGroupUpdate) => void;
+  onFill?: (fill: F, raw: string) => void;
+  onOrder?: (order: O) => void;
+  onGroup?: (update: G) => void;
   /** Kalshi confirmed this channel's subscription (`subscribed`, or `ok` with a sid): its messages flow from here. Fired at every confirmation, the first of the feed's life included, and again after a subscription lost and made again within a session. Nothing before it is replayed: the caller reads orders and fills (and order groups) over REST after this. */
   onStreamStart?: (info: { channel: PrivateChannel }) => void;
   /** A message of the account's may have been missed: one that could not be read (`channel` from the parser's `what`, undefined when not known), a message of an unused type on one of this session's subscriptions, one for a subscription this session never confirmed for its channel, a gap or step back in the order-group sequence, or a channel error (an `unsubscribed` naming no subscription of this session, or an error other than 10, 25, 8 or 9 naming a confirmed one: `channel` undefined when no subscription is named). The caller reads over REST after this. */
@@ -146,8 +150,10 @@ interface Session {
   timers: Set<ReturnType<typeof setTimeout>>;
 }
 
-export class PrivateFeed {
-  private readonly o: PrivateFeedOptions;
+export class PrivateFeed<F = PrivateFill, O = PrivateOrderUpdate, G = PrivateGroupUpdate> {
+  private readonly o: PrivateFeedOptions<F, O, G>;
+  private readonly signedPath: string;
+  private readonly parse: (text: string) => PrivateFrame<F, O, G>;
   private readonly environment: KalshiEnvironment;
   private readonly now: () => number;
   private readonly signNow: () => number;
@@ -169,7 +175,7 @@ export class PrivateFeed {
   private readonly logTimes = new Map<string, number>();
   private readonly counters: PrivateFeedStats = { received: {}, bad: 0, ignored: 0, unknownSid: 0, late: 0, gaps: 0, duplicates: 0, reconnects: 0, commandTimeouts: 0, resubscribes: 0, errors: {} };
 
-  constructor(o: PrivateFeedOptions) {
+  constructor(o: PrivateFeedOptions<F, O, G>) {
     if (o?.environment !== 'production') throw new Error('the private feed needs its environment: production');
     if (typeof o.url === 'string' && !this.allowed(o.url, o.environment)) throw new Error(`a ${o.environment} private feed can't use that address`);
     this.o = o;
@@ -177,6 +183,9 @@ export class PrivateFeed {
     this.now = o.now ?? Date.now;
     this.signNow = o.signNow ?? this.now;
     this.random = o.random ?? Math.random;
+    this.signedPath = o.signedPath ?? WS_PATH;
+    // Without `parse`, the frames are the event feed's, which is what F, O and G default to.
+    this.parse = o.parse ?? (parsePrivateMessage as unknown as (text: string) => PrivateFrame<F, O, G>);
   }
 
   // ---- public ---------------------------------------------------------------------------
@@ -339,7 +348,7 @@ export class PrivateFeed {
     try {
       if (address === undefined) throw new Error('no address');
       // Fresh headers for every attempt: the timestamp is part of what is signed.
-      const headers: Record<string, string> = { ...authHeaders(this.key.signer, this.key.keyId, 'GET', WS_PATH, this.signNow()) };
+      const headers: Record<string, string> = { ...authHeaders(this.key.signer, this.key.keyId, 'GET', this.signedPath, this.signNow()) };
       const socketOptions = { headers, handshakeTimeout: 15_000, perMessageDeflate: false, maxPayload: MAX_PAYLOAD };
       socket = this.o.socketFactory ? this.o.socketFactory(address, socketOptions) : new WebSocket(address, socketOptions);
     } catch {
@@ -395,7 +404,7 @@ export class PrivateFeed {
           this.guard(() => this.o.onRaw?.(frame))();
         }
         session.lastRx = this.now();
-        if (!session.refused) this.handle(session, parsePrivateMessage(text), text);
+        if (!session.refused) this.handle(session, this.parse(text), text);
       }),
     );
     socket.on(
@@ -619,7 +628,7 @@ export class PrivateFeed {
 
   // ---- messages ----------------------------------------------------------------------------
 
-  private handle(s: Session, m: PrivateMessage, raw: string): void {
+  private handle(s: Session, m: PrivateFrame<F, O, G>, raw: string): void {
     this.counters.received[m.kind] = (this.counters.received[m.kind] ?? 0) + 1;
     switch (m.kind) {
       case 'bad':

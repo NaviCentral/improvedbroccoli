@@ -136,6 +136,7 @@ import { createKalshiRest, createPerpsRest, orderTransport, ORDER_READ_TOKENS_PE
 import { createMarginAccount } from './kalshi/margin-account';
 import { createMarginClient } from './kalshi/margin-client';
 import { createPerpsAccountCheck, type PerpsAccountCheck } from './perps/account-check';
+import { createMarginPrivateFeed, type MarginPrivateFeed } from './live/private-margin-feed';
 import { createPerpService, type PerpService } from './perp-service';
 import { ClockOffset, measuring } from './kalshi/clock-offset';
 import { recordingFetch, type RestLine } from './kalshi/rest-recorder';
@@ -466,6 +467,8 @@ export interface CoreDeps {
   createKalshiRest?: typeof createKalshiRest;
   /** Tests give a stand-in for the perps REST client's builder (default: the real one, `rest-wiring.ts`), so no test reads Kalshi's perps. */
   createPerpsRest?: typeof createPerpsRest;
+  /** Builds the margin private feed (default: `createMarginPrivateFeed`); a test seam, as the perps REST client's builder is. */
+  createMarginFeed?: typeof createMarginPrivateFeed;
   /** Tests give a stand-in for the catalog's start (default: the real one, `catalog-wiring.ts`). */
   startCatalog?: typeof startCatalog;
   /** Tests give stand-ins for the order client's builder and its writer (defaults: the real ones, in `kalshi/`). */
@@ -654,6 +657,17 @@ export function startCore(deps: CoreDeps): void {
   const perpsOpen = (): PerpService | undefined => (shuttingDown ? undefined : perpService);
   // The perps account check (the perps phase's step 2, decision 32): built with the perp reads, on their client; it reads at each keys message.
   let perpsAccountCheck: PerpsAccountCheck | undefined;
+  // The margin private feed (the perps phase's step 3): the account's perps fills, orders and order groups. Real runs only (the simulated Kalshi has no
+  // margin feed). Until the perps order path reads them, it logs fixed phrases only: its state, and that a fill or an order update came.
+  let marginFeed: MarginPrivateFeed | undefined;
+  /** Gives the margin feed the read key held now (none: it stops and waits). Never throws. */
+  const marginFeedKeys = (): void => {
+    try {
+      marginFeed?.setKey(accountKeys?.read() ?? null);
+    } catch {
+      log('perps feed: the read key could not be given to it');
+    }
+  };
   // The margin parser's warnings are fixed phrases (a record and a field, never a value): the first few are logged, the rest only counted.
   let perpWarnings = 0;
   const perpWarning = (line: string): void => {
@@ -2452,8 +2466,28 @@ export function startCore(deps: CoreDeps): void {
         // Signed with the read key held at each run; the keys may have come before this was built, so it runs once now.
         perpsAccountCheck = createPerpsAccountCheck({ account: createMarginAccount(rest.client), auth: () => accountKeys?.read(), log });
         perpsAccountCheck.keysChanged();
+        // Never in a simulated run: it would open a production connection with the owner's read key.
+        if (!synthetic) startMarginFeed();
       } catch {
         log('the perp reads could not be set up');
+      }
+    };
+    /** Builds the margin feed (a real run only) and gives it the read key held now. A failure is its own fixed line; the perp reads stay up. */
+    const startMarginFeed = (): void => {
+      try {
+        marginFeed = (deps.createMarginFeed ?? createMarginPrivateFeed)({
+          environment,
+          signNow: () => kalshiClock.signNow(),
+          log: (line) => log(`perps feed: ${safeText(line, 200)}`),
+          onState: (state, detail) => log(`perps feed ${state}: ${safeText(detail, 200)}`),
+          onFill: () => log('perps feed: a fill'),
+          onOrder: () => log('perps feed: an order update'),
+          onGroup: () => log('perps feed: an order group update'),
+          onMissed: ({ why }) => log(`perps feed: a message may have been missed (${why})`),
+        });
+        marginFeedKeys();
+      } catch {
+        log('perps feed: it could not be set up');
       }
     };
     if (!synthetic) {
@@ -3190,6 +3224,11 @@ export function startCore(deps: CoreDeps): void {
       log('the pause marker could not be stopped');
     }
     perpsAccountCheck?.stop();
+    try {
+      marginFeed?.stop();
+    } catch {
+      log('perps feed: it could not be stopped');
+    }
     // The quit's wait (KaDesk's decision 45 point 6): with the latch set and a sweep under way, the sweep gets up to QUIT_WAIT_MS before the synchronous step
     // stops the gateway and the order writer. Without either, or for any quit but the owner's, the shutdown begins at once (not a tick later). Every call gets the same answer.
     return (shutdownPromise ??= reason === 'user' && quitWaitsForSweep() ? waitForSweepAtQuit().then(() => shutdownCore()) : shutdownCore());
@@ -3234,6 +3273,7 @@ export function startCore(deps: CoreDeps): void {
               notifyAccountReady();
               // The perps account check reads again for the key held now (decision 32); it never throws.
               perpsAccountCheck?.keysChanged();
+              marginFeedKeys();
               // The shard funding starts once the ledger is ready and the read key is held: the keys may be the last of the two to come.
               startFunding();
             }

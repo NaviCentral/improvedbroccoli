@@ -88,17 +88,31 @@ export interface PrivateGroupUpdate {
   tsMs?: number;
 }
 
-export type PrivateMessage =
+/**
+ * One frame of a private feed, with its three channels' messages read by the given readers (`parsePrivateFrame`): the event feed's
+ * (`PrivateMessage`), or the margin feed's (margin-private-messages.ts). The control frames are the same on both.
+ */
+export type PrivateFrame<F, O, G> =
   | { kind: 'subscribed'; id?: number; channel: string; sid: number }
   | { kind: 'ok'; id?: number; sid?: number }
   | { kind: 'unsubscribed'; id?: number; sid?: number }
   | { kind: 'error'; id?: number; sid?: number; code: number }
-  | { kind: 'fill'; sid: number; fill: PrivateFill }
-  | { kind: 'order'; sid: number; order: PrivateOrderUpdate }
-  | { kind: 'group'; sid: number; seq: number; update: PrivateGroupUpdate }
+  | { kind: 'fill'; sid: number; fill: F }
+  | { kind: 'order'; sid: number; order: O }
+  | { kind: 'group'; sid: number; seq: number; update: G }
   /** A type the parser does not use: its name (cut to 40 characters) and the top-level `sid` when that is a safe integer, so the feed can tell which subscription it arrived on. */
   | { kind: 'ignored'; type: string; sid?: number }
   | { kind: 'bad'; reason: string; what?: 'fill' | 'order' | 'group' };
+
+/** The event feed's frames. */
+export type PrivateMessage = PrivateFrame<PrivateFill, PrivateOrderUpdate, PrivateGroupUpdate>;
+
+/** How a feed reads its three channels' messages: each throws (`MissingField`, or any error) on a message it can't read. */
+export interface PrivateReaders<F, O, G> {
+  fill(m: Obj): F;
+  order(m: Obj): O;
+  group(m: Obj): G;
+}
 
 /** Kalshi's `last_update_reason` values; anything else is read as "other". */
 export const UPDATE_REASONS: readonly string[] = [
@@ -128,16 +142,16 @@ const MAX_SUBACCOUNT = 63;
 const MAX_SECONDS = 1e11;
 
 /** A required field is absent. Any other error thrown while reading is an unreadable value. */
-class MissingField extends Error {}
+export class MissingField extends Error {}
 
-type Obj = Record<string, unknown>;
+export type Obj = Record<string, unknown>;
 
 const isObject = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const absent = (v: unknown): boolean => v === undefined || v === null;
 const safeInt = (v: unknown): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) ? v : undefined);
 
 /** A required string of 1 to 200 characters. */
-function reqStr(o: Obj, key: string): string {
+export function reqStr(o: Obj, key: string): string {
   const v = o[key];
   if (absent(v) || v === '') throw new MissingField();
   if (typeof v !== 'string' || v.length > MAX_STRING) throw new TypeError('string');
@@ -185,13 +199,13 @@ const priceOf = (v: unknown): number => {
   return p;
 };
 
-function req<T>(o: Obj, key: string, read: (v: unknown) => T): T {
+export function req<T>(o: Obj, key: string, read: (v: unknown) => T): T {
   const v = o[key];
   if (absent(v)) throw new MissingField();
   return read(v);
 }
 
-function opt<T>(o: Obj, key: string, read: (v: unknown) => T): T | undefined {
+export function opt<T>(o: Obj, key: string, read: (v: unknown) => T): T | undefined {
   const v = o[key];
   return absent(v) ? undefined : read(v);
 }
@@ -201,7 +215,7 @@ const signedQty = (v: unknown): number => decimal(v, parseQuantity, true);
 const money = (v: unknown): number => decimal(v, parseMoney);
 
 /** A time in Unix milliseconds: a positive safe integer. */
-const ms = (v: unknown): number => {
+export const ms = (v: unknown): number => {
   const n = safeInt(v);
   if (n === undefined || n <= 0) throw new TypeError('time');
   return n;
@@ -221,7 +235,7 @@ const indexOf = (v: unknown): number => {
 };
 
 /** Drops the keys whose value is undefined, so an optional field is absent rather than set to undefined. */
-function compact<T extends object>(o: T): T {
+export function compact<T extends object>(o: T): T {
   for (const k of Object.keys(o)) if ((o as Obj)[k] === undefined) delete (o as Obj)[k];
   return o;
 }
@@ -298,7 +312,7 @@ function readOrder(m: Obj): PrivateOrderUpdate {
   });
 }
 
-function readGroup(m: Obj): PrivateGroupUpdate {
+export function readGroup(m: Obj): PrivateGroupUpdate {
   const eventType = req(m, 'event_type', (v) => {
     if (typeof v === 'string' && (GROUP_EVENTS as readonly string[]).includes(v)) return v as PrivateGroupUpdate['eventType'];
     throw new TypeError('event type');
@@ -312,9 +326,18 @@ function readGroup(m: Obj): PrivateGroupUpdate {
 }
 
 /** A bad message; `what` is left out (not set to undefined) when the type was not one of the three. */
-const bad = (reason: string, what?: 'fill' | 'order' | 'group'): PrivateMessage => (what === undefined ? { kind: 'bad', reason } : { kind: 'bad', reason, what });
+const bad = <F, O, G>(reason: string, what?: 'fill' | 'order' | 'group'): PrivateFrame<F, O, G> => (what === undefined ? { kind: 'bad', reason } : { kind: 'bad', reason, what });
 
+/** The event feed's readers. */
+export const EVENT_READERS: PrivateReaders<PrivateFill, PrivateOrderUpdate, PrivateGroupUpdate> = { fill: readFill, order: readOrder, group: readGroup };
+
+/** One frame of the event feed. */
 export function parsePrivateMessage(text: string): PrivateMessage {
+  return parsePrivateFrame(text, EVENT_READERS);
+}
+
+/** One frame, its three channels' messages read by `readers`. */
+export function parsePrivateFrame<F, O, G>(text: string, readers: PrivateReaders<F, O, G>): PrivateFrame<F, O, G> {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -347,14 +370,14 @@ export function parsePrivateMessage(text: string): PrivateMessage {
       }
       case 'fill':
         if (sid === undefined || msg === undefined) return bad('fill: fields', what);
-        return { kind: 'fill', sid, fill: readFill(msg) };
+        return { kind: 'fill', sid, fill: readers.fill(msg) };
       case 'user_order':
         if (sid === undefined || msg === undefined) return bad('order: fields', what);
-        return { kind: 'order', sid, order: readOrder(msg) };
+        return { kind: 'order', sid, order: readers.order(msg) };
       case 'order_group_updates': {
         const seq = safeInt(data.seq);
         if (sid === undefined || seq === undefined || seq < 1 || msg === undefined) return bad('group: fields', what);
-        return { kind: 'group', sid, seq, update: readGroup(msg) };
+        return { kind: 'group', sid, seq, update: readers.group(msg) };
       }
       default:
         return compact({ kind: 'ignored' as const, type: type.slice(0, 40), sid });

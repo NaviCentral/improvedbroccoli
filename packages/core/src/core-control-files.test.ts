@@ -102,6 +102,7 @@ function startAndInit(environment: Environment): FakePort {
     parentProbe: () => undefined, // the parent is there
     parentWatchMs: 60_000,
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
+    createMarginFeed: () => ({ setKey: () => undefined, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
     // These tests are about the owner's files: no live module (no feed, recorder or simulated Kalshi) starts here.
     startLive: () => ({ hub: { subscribe: () => () => undefined, onFeedState: () => () => undefined } as never, setReadKey: () => undefined, resume: () => undefined, stopSync: () => undefined, stop: async () => undefined, storageReady: () => undefined, onSettings: () => undefined, onRecorded: () => undefined, stopRecorder: async () => undefined, simulatedRest: async () => undefined, privateLive: () => false, privateSilentMs: () => undefined, recordRest: () => undefined, recordPage: () => undefined, watchBook: () => () => undefined, bookForOrders: () => undefined, onPrivate: () => () => undefined }),
   });

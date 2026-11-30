@@ -124,7 +124,7 @@ vi.mock('./live/feed', async (orig) => {
 vi.mock('./live/private-feed', async (orig) => {
   const actual = await orig<typeof import('./live/private-feed')>();
   class SpyPrivateFeed extends actual.PrivateFeed {
-    constructor(options: ConstructorParameters<typeof actual.PrivateFeed>[0]) {
+    constructor(options: import('./live/private-feed').PrivateFeedOptions) {
       super(options);
       spy.realPrivates.push({ options: options as unknown as Record<string, any> });
     }

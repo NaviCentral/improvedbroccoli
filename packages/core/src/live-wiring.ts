@@ -62,7 +62,7 @@ import type { SyntheticKalshi } from './kalshi/synthetic';
 import { createKalshiFeedSide, type KalshiFeedSide } from './kalshi-wiring';
 import { LiveFeed } from './live/feed';
 import { LiveHub, type LiveHubOptions } from './live/hub';
-import { PrivateFeed, type PrivateChannel, type PrivateFeedState, type PrivateMissedWhy } from './live/private-feed';
+import { PrivateFeed, type PrivateChannel, type PrivateFeedOptions as EventPrivateFeedOptions, type PrivateFeedState, type PrivateMissedWhy } from './live/private-feed';
 import type { PrivateFill, PrivateGroupUpdate, PrivateOrderUpdate } from './live/private-messages';
 import { RawRecorder } from './live/raw-recorder';
 import { Recorder, type RecorderStore } from './live/recorder';
@@ -92,7 +92,8 @@ export type PrivateEvent =
 export type PrivateListener = (e: PrivateEvent) => void | Promise<void>;
 
 /** What the wiring gives the private feed's constructor, and the part of the feed it uses afterwards (a test seam can supply both). */
-export type PrivateFeedOptions = ConstructorParameters<typeof PrivateFeed>[0];
+/** The event feed's options (the private feed's defaults: its signed path and its readers). */
+export type PrivateFeedOptions = EventPrivateFeedOptions;
 export type PrivateFeedHandle = Pick<PrivateFeed, 'setKey' | 'isLive' | 'silentMs' | 'resume' | 'stop'>;
 
 /** A market's book as the order gateway judges it (step 9c-ii, KaDesk's decision 41), read from the live feed at the moment of asking. */
