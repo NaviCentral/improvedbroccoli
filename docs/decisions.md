@@ -301,3 +301,23 @@ PC is the next workstation of decision 24: "Yes, tara is primary" (decision 26).
     Kusanagi stays a development PC.
 
     Why: the owner, "Yes, tara is primary".
+
+## The cut-over's run, and fluffyfiesta kept out of the checks (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, after the cut-over's run that day ([cutover.md](cutover.md), "The run of 2026-11-30"): on
+check C, "the last "one click" market is too illiquid, but that's okay, the functionality seems to be correct and equivalent in
+broccoli to that in fiesta"; on the kill switch's clause about fluffyfiesta's order, put to them as point 12: "12b"; and "don't put any
+more tests that involve fluffy".
+
+27. **No production check involves fluffyfiesta from now on.** None needs it running, and none places, cancels or waits on its orders.
+    The two apps still share the account and its caps (decision 5), so a check still says what the account holds or has resting in its
+    markets, whichever app placed it, as read on Kalshi's site.
+    - **The cut-over's gate is accepted without two of its parts tried in production.**
+      - The kill switch leaving fluffyfiesta's order (the owner's 12b): nothing of fluffyfiesta's rested at the press. That the sweep
+        leaves another app's order rests on its unit tests: it cancels only orders the store holds as improvedbroccoli's, or in
+        improvedbroccoli's own order groups (`kill-switch/sweep.ts`).
+      - The round trip's Close: check C's bids, placed and moved from the chart, found no seller and were cancelled. The Close is the
+        code fluffyfiesta tried in production on 2026-11-29.
+
+    Why: the owner, in the words above. The checks so far showed improvedbroccoli's money path working as fluffyfiesta's does, and tying
+    a check to the other app costs a second PC and a second app's run each time.

@@ -3,9 +3,10 @@
 improvedbroccoli's own run sheet comes first, and in it a bare decision number is improvedbroccoli's. fluffyfiesta's cut-over and
 Kenning's follow as history, under the note that marks them.
 
-## improvedbroccoli's cut-over: for the owner's approval
+## improvedbroccoli's cut-over: run on 2026-11-30
 
-**Drafted on 2026-11-30 and its markets read again that day at 16:37 UTC, for the owner's approval** with its exact orders and worst-case cost (CLAUDE.md, "Production only"). It is
+**Drafted on 2026-11-30 and its markets read again that day at 16:37 UTC, for the owner's approval** with its exact orders and worst-case cost (CLAUDE.md, "Production only"). **Run by the owner the same
+day**, from the sheet as read again at 16:37 UTC; the record is under "The run of 2026-11-30", after "Afterwards". It is
 the cut-over's steps 4 and 5 ([plan.md](plan.md), "The cut-over, in detail"), and its gate is the plan's "Cut-over" row. It runs on
 tara (decision 26), in improvedbroccoli, with fluffyfiesta running on Kusanagi beside it on the same Kalshi account (decision 5).
 Every order is 1 contract, and every market is on exchange index 0, so no cash moves between shards.
@@ -181,6 +182,51 @@ is less: $0.04 + $0.11 + $0.23 = $0.38. The expected cost is about $0.05: the ro
 
 **Not checked by this run:** perps orders (the next phase); the records backfill in production (on the owner's word, later); the
 packaged build.
+
+### The run of 2026-11-30: at the gate
+
+Run by the owner on tara, in improvedbroccoli, with fluffyfiesta on Kusanagi. Claude read improvedbroccoli's log (fixed phrases only;
+times are US Mountain, UTC−7). Recorded as results and log evidence only: the owner's orders, prices, amounts and record counts are
+account data and stay out of the repo.
+
+- **The first start was the simulated Kalshi.** The production line, run in the PowerShell window of the simulated try, kept
+  `IMPROVEDBROCCOLI_SYNTHETIC` from it, and the key setup refused the real key (`authentication_error`). Nothing reached Kalshi. The
+  start line now clears that setting first ("On the day", step 1).
+- **The start and the keys:** `funding: a lowered floor is in force`, `no saved latch; starting latched until armed`, `production orders:
+  no saved setting; starting off`. The key setup made "improvedbroccoli read" and "improvedbroccoli trading" on Kalshi. The one-off key
+  stayed on Kalshi: the setup never deletes it, and step 2 leaves that to the owner on Kalshi's site.
+- **The order groups:** one made on each of index 0, 2 and 3, each triggered while latched. **The first groups on index 2 and 3 both
+  read back `404` and were replaced** (fluffyfiesta's run saw it on index 2 only); the first two stay on Kalshi, empty. Then `order
+  group: the start-up check found nothing that could have tripped a group`.
+- **The records** came in by themselves: `ledger: today's orders on Kalshi are checked (0 added from elsewhere, 0 still to add)`,
+  `ledger: account records read`, `ledger: Kalshi's fills are checked (0 read)`, and the fill catch-up's `ledger: a fill recorded` lines.
+  That nothing before 2026 came in wasn't read from the data (CLAUDE.md, "Data boundary"); step 1's tests stand for it.
+- **The re-arm:** `re-arm: none of improvedbroccoli's orders rests`, `re-arm: 3 order group(s) reset`, the feed's `reset` three times,
+  `re-arm: done`. Production orders on at 10:30.
+- **The caps stayed down** (not lifted). The gateway refused one order for the market cap and two for the open-orders cap. The open-orders
+  refusals came while two of improvedbroccoli's bids and fluffyfiesta's one rested: the caps count the other app's orders (decision 5),
+  shown in production.
+- **Check A, passed:** a bid placed at 10:30:55 (`gateway: an order was placed`, the feed's `resting`) and cancelled at 10:35
+  (`gateway: an order was canceled`, the feed's `canceled`).
+- **fluffyfiesta's bid** was seen at 10:32 (`ledger: an order update came for an order keyed like improvedbroccoli's that the store does
+  not hold; it is looked up`, then `ledger: an order placed elsewhere is added to the day`) and cancelled in fluffyfiesta at 10:35:58.
+- **Check C, accepted without a fill,** on `KXNFLMVP-27`. A chart click placed a bid at 10:33:48; two drags moved it by Kalshi's amend
+  (`gateway: an order was moved`, the feed's `resting`), and it was cancelled at 10:35. A second, placed at 10:36:26 and moved twice,
+  rested until the kill switch. Nothing filled, so the Close wasn't exercised. The owner: the market was too illiquid, "but that's okay,
+  the functionality seems to be correct and equivalent in broccoli to that in fiesta", and it "cleared as would be expected".
+- **Check B, the kill switch, passed for improvedbroccoli's own order.** Pressed from its button at 10:48:41: latched; `kill switch:
+  sweep: 1 of improvedbroccoli's orders cancelled` (check C's second bid); `order group triggers: 3 confirmed, 0 to retry`; `every
+  order group is triggered; the trigger is no longer pending`; the feed's `triggered` for index 3, 2 and 0, and no "not found"; then
+  `kill switch: sweep: nothing of improvedbroccoli's rests`. **Nothing of fluffyfiesta's rested at the press,** so the clause
+  "leaving fluffyfiesta's" wasn't tried in production. The owner accepted the gate without it (12b; decision 27). improvedbroccoli
+  wasn't re-armed, so it starts latched next time.
+- **Afterwards:** `production orders: off` at 10:51:36, and improvedbroccoli quit at 10:51:48. Nothing filled in the run, so no position
+  came from it, and the caps needed no restoring.
+- **The gate, as the owner accepted it (decision 27):** on improvedbroccoli's own new keys, beside fluffyfiesta, far post-only orders
+  were placed and cancelled; the kill switch cancelled improvedbroccoli's resting order; and orders from the chart were placed, moved
+  and cancelled. **Not tried in production:** the kill switch leaving another app's order, and the chart round trip's Close.
+- **Seen in the log, for the perps phase:** `perps: margin market: "volume_notional_value_dollars" is not a usable number`, four times
+  ([open-items.md](open-items.md)).
 
 ---
 

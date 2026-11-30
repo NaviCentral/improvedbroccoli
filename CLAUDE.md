@@ -7,9 +7,12 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 **Status (2026-11-30):**
 - The import is in: fluffyfiesta's tree, renamed improvedbroccoli, its decision citations marked as fluffyfiesta's, and the clashes with
   fluffyfiesta on Kusanagi, the PC it was made on, fixed (decision 6).
-- **The cut-over is under way,** started by the owner on 2026-11-30 ([docs/plan.md](docs/plan.md), "The cut-over, in detail"). Steps 1 to 3
-  are done (2026-11-30): the records from 2026 only (decisions 7 and 25), the recorders keep little (decisions 18 and 21), and tara as the
-  workstation (decision 26). Next: step 4, the run sheet. improvedbroccoli has no keys yet, and no order has reached Kalshi from it.
+- **The cut-over has run** (2026-11-30; [docs/cutover.md](docs/cutover.md), "The run of 2026-11-30"). improvedbroccoli has its own keys,
+  made on tara, and has placed, moved and cancelled orders in production. The owner accepted its gate without two parts tried in
+  production: the kill switch leaving fluffyfiesta's order, and the chart round trip's Close (decision 27). **At the gate:** the owner
+  starts the next phase, the perps money path.
+- **Open with the owner:** Kalshi's `failed` transfer status from 2026-12-03 ([docs/open-items.md](docs/open-items.md)); and whether
+  the key setup should delete the one-off key itself (it leaves it on Kalshi for the owner to delete).
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
@@ -60,7 +63,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   - fluffyfiesta trades on the same Kalshi account, with its own keys.
   - Each app's kill switch cancels only its own orders.
   - The caps are shared: each app counts the other's orders and positions, so the limits hold for the two together.
-  - A production check says what fluffyfiesta is holding or resting when that matters to the check.
+  - A production check says what the account holds or has resting in its markets, whichever app placed it, when that matters to
+    the check.
+  - **No production check involves fluffyfiesta** (decision 27, the owner, 2026-11-30): none needs it running, and none places,
+    cancels or waits on its orders.
 - **Order-placing checks run only in the app on the primary workstation,** with the smallest size the market allows or far resting orders, under the day's cap.
 - **Each production check is approved by the owner** with its exact orders and worst-case cost, then run by the owner, or by Claude at the
   owner's word. Its command carries a real, open production ticker that fits the check, found in Kalshi's public market data, with a fallback

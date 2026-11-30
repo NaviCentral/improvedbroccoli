@@ -405,6 +405,10 @@ event every market's `rules_secondary` is the same and `rules_primary` differs o
   of index 0, 2 and 3; read back at once, index 0's and 3's were found and index 2's answered `404` (`not_found`), so the core made
   another there (Kenning's decision 39 amended: a group a read can't find is replaced), which held from then on. The first stays
   on Kalshi, empty. Whether it was a delay on that shard is unknown. [production]
+- **On 2026-11-30 the first groups on index 2 and 3 both read back as not found.** At improvedbroccoli's first production start, on
+  tara, index 0's group was found, and index 3's and 2's answered `404` (`not_found`) within 50 ms of being made. The core made another
+  on each, and those held through the run: the re-arm reset all three and the kill switch triggered all three, each confirmed by the
+  private feed. The first two stay on Kalshi, empty. [production]
 - **The trigger and reset with an `exchange_index` query reach a group on index 2 or 3.** Each answered 200, and the private feed
   reported `triggered`, then `reset`, for the groups on index 3, 2 and 0 (the cut-over's kill-switch check, 2026-11-23). A group on each
   index tripped and was reset in production: Kenning's decision 27's test. [production]

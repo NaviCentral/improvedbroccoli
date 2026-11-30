@@ -5,6 +5,32 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-11-30: improvedbroccoli trades in production on its own keys (the cut-over)
+
+**What changed:**
+- **improvedbroccoli has its own keys** on tara, "improvedbroccoli read" and "improvedbroccoli trading", and has placed, moved and
+  cancelled orders on Kalshi ([cutover.md](cutover.md), "The run of 2026-11-30").
+- **Its records start at 2026-01-01** (decisions 7 and 25); **the recorders keep a rolling hour,** and the raw feed seven days
+  (decisions 18 and 21).
+- **It starts latched,** with production orders off: the kill switch was its last act, and it wasn't re-armed.
+
+**Try it** (production; nothing is sent unless you re-arm and turn production orders on):
+1. In a new PowerShell window at `c:\Users\stebe\dev\improvedbroccoli`: `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction
+   SilentlyContinue; $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`. There is no SIMULATED KALSHI band; the
+   status line shows LATCHED and PRODUCTION ORDERS OFF; the window logs `funding: a lowered floor is in force` and `latch at start:
+   latched`.
+2. The Account tab's Keys doesn't say "No keys on this computer".
+3. Type `KXNHL-27` in the toolbar's field, press Enter and pick a team: the chart and the book fill from Kalshi's live data.
+4. Close improvedbroccoli, then that PowerShell window.
+
+**Not done, or known:**
+- Not tried in production: the kill switch leaving another app's order, and the chart round trip's Close (decision 27).
+- The one-off full-access key is left on Kalshi by the key setup, for the owner to delete on Kalshi's site.
+- Kalshi's `failed` transfer status, from 2026-12-03, isn't read yet ([open-items.md](open-items.md)). A start without the lowered
+  floor keeps $10 on each of shards 2 and 3, moving cash from shard 0 once it is re-armed with production orders on.
+- `perps: margin market: "volume_notional_value_dollars" is not a usable number` shows in the log ([open-items.md](open-items.md)).
+- The first order groups made on index 2 and 3 stay on Kalshi, empty.
+
 ### 2026-11-30: the Strategy section is gone (decision 19)
 
 **What changed:**

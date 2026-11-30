@@ -56,7 +56,7 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 | Phase | Gate |
 |---|---|
 | **The import** (2026-11-29, at the owner's word) | Against the simulated Kalshi: the carried typecheck, unit tests, Playwright suite, docs links, stand-alone check and mutation scripts' static check pass, and the pre-push hook lets the first push through. No order reaches Kalshi |
-| **Cut-over** (started by the owner on 2026-11-30; in detail below) | Before it: improvedbroccoli's records start at 2026-01-01 (decision 7), the recorder keeps a watched instrument's trades and book snapshots for a rolling hour (decisions 18 and 21), and the raw recorder keeps seven days of files (decision 21). In production, with improvedbroccoli's own new key pair, fluffyfiesta running beside it: a far post-only order placed and cancelled; the kill switch cancelling improvedbroccoli's resting orders and leaving fluffyfiesta's; a 1-contract round trip from the chart |
+| **Cut-over** (started by the owner on 2026-11-30, run that day, at its gate; in detail below) | Before it: improvedbroccoli's records start at 2026-01-01 (decision 7), the recorder keeps a watched instrument's trades and book snapshots for a rolling hour (decisions 18 and 21), and the raw recorder keeps seven days of files (decision 21). In production, with improvedbroccoli's own new key pair, fluffyfiesta running beside it: a far post-only order placed and cancelled; the kill switch cancelling improvedbroccoli's resting orders and leaving fluffyfiesta's; a 1-contract round trip from the chart |
 | **The perps money path**, the primary use (decisions 12, 14 and 15) | In production, at the minimum quantity on isolated margin: a position opened from the chart with a Kalshi-held stop, the stop changed to a trailing one, the kill switch cancelling a resting perps order and leaving the stop, and the position closed. Its limits are the owner's decision at the phase's start (fluffyfiesta's decision 10) |
 | **The server** (decision 16) | In production, from a client on another PC, through the box: a minimum-size perps position opened and closed; with the client's link cut, the box stops trading and the position's stop stays on Kalshi |
 | **The chart-first window** | The owner opens and closes a minimum-size perps position from the popped-out window on the second screen, with the main window open |
@@ -94,8 +94,8 @@ owner approves each commit on a guarded path.
    - the headroom;
    - fluffyfiesta's far resting order for check B.
 
-   The owner approves it before the day. *Drafted (2026-11-30), for the owner's approval: the markets read that day at 05:46 UTC and
-   again at 16:37 UTC, a worst case of $0.47 in all.*
+   The owner approves it before the day. *Done (2026-11-30): the markets read that day at 05:46 UTC and again
+   at 16:37 UTC, a worst case of $0.47 in all.*
 5. **On the day:**
    - **The keys:** a one-off full-access key made on Kalshi's site sets up "improvedbroccoli read" and "improvedbroccoli trading" in the
      app, and the owner then deletes it on the site.
@@ -107,7 +107,11 @@ owner approves each commit on a guarded path.
        fluffyfiesta's; then the re-arm.
      - C: a 1-contract round trip from the chart.
    - **Afterwards:** the caps restored and production orders off; fluffyfiesta's far order cancelled in fluffyfiesta.
+
+   *Run by the owner on 2026-11-30. The gate was accepted without the kill switch leaving fluffyfiesta's order and the round trip's
+   Close tried in production (decision 27), and no production check involves fluffyfiesta from now on.*
 6. **The gate's record:** the results and log evidence only, in [cutover.md](cutover.md), and a checkpoint before the gate (CLAUDE.md).
+   *Done (2026-11-30): [cutover.md](cutover.md), "The run of 2026-11-30", and [checkpoints.md](checkpoints.md).*
 
 ## What the owner does by hand
 
