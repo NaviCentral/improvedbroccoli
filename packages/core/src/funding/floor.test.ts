@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFloor, FILL_DEBOUNCE_MS, HEARTBEAT_MS, LOG_KEPT, LOG_UNDER, logStopped, READY_POLL_MS, STOPPED_RETRY_MS } from './floor';
+import { createFloor, FAILED_HOLD_MS, FILL_DEBOUNCE_MS, HEARTBEAT_MS, LOG_KEPT, LOG_UNDER, logStopped, READY_POLL_MS, STOPPED_RETRY_MS } from './floor';
 import type { FloorDeps } from './floor';
 import { FLOOR_MICRO, ORDER_WAIT_MS } from './limits';
 // StopReason and the topUp result are the contract's section 3 shapes (declared here so the test needs no mover).
@@ -416,5 +416,93 @@ describe('floor: stop()', () => {
     t.s.ready = true;
     await t.advance(10_000);
     expect(t.calls).toEqual([]);
+  });
+});
+
+describe("floor: the hold after a move Kalshi failed (decision 28, the owner's 18a)", () => {
+  async function running() {
+    const t = setup();
+    t.s.ready = true;
+    t.floor.start();
+    await t.advance(0);
+    t.calls.length = 0;
+    return t;
+  }
+
+  it('asks the mover nothing for a minute, whatever asks for a check, keeps the state the last check left, and checks once when the hold ends', async () => {
+    const t = await running();
+    expect(t.floor.state()).toBe('kept');
+    t.logs.length = 0;
+    t.floor.onMoveFailed();
+    t.floor.kick();
+    t.floor.onMoveEnded();
+    t.floor.onFill();
+    await t.advance(FAILED_HOLD_MS - 1);
+    expect(t.calls).toEqual([]);
+    expect(t.floor.state()).toBe('kept'); // not "under": nothing was found short, the floor is only waiting
+    expect(t.logs).toEqual([]);
+    await t.advance(1);
+    expect(t.calls).toEqual([2, 3]);
+    expect(t.floor.state()).toBe('kept');
+  });
+
+  it('keeps a stopped state through the hold, and the check at its end looks again', async () => {
+    const t = await running();
+    t.s.answer = { kind: 'refused', reason: 'journal-blocked' }; // a stop only the mover reports
+    t.floor.kick();
+    await t.advance(0);
+    expect(t.floor.state()).toBe('stopped');
+    t.calls.length = 0;
+    t.floor.onMoveFailed();
+    await t.advance(STOPPED_RETRY_MS);
+    expect(t.calls).toEqual([]);
+    expect(t.floor.state()).toBe('stopped');
+    t.s.answer = { kind: 'none' };
+    await t.advance(FAILED_HOLD_MS);
+    expect(t.calls).toEqual([2, 3]);
+    expect(t.floor.state()).toBe('kept');
+  });
+
+  it('a hold that began before the floor was ready still holds its first check', async () => {
+    const t = setup();
+    t.floor.start();
+    t.floor.onMoveFailed();
+    t.s.ready = true;
+    await t.advance(READY_POLL_MS);
+    expect(t.calls).toEqual([]);
+    await t.advance(FAILED_HOLD_MS - READY_POLL_MS);
+    expect(t.calls).toEqual([2, 3]);
+  });
+
+  it('starts the hold again at another failed move', async () => {
+    const t = await running();
+    t.floor.onMoveFailed();
+    await t.advance(FAILED_HOLD_MS / 2);
+    t.floor.onMoveFailed();
+    await t.advance(FAILED_HOLD_MS - 1);
+    t.floor.kick();
+    await t.advance(0);
+    expect(t.calls).toEqual([]);
+    await t.advance(1);
+    expect(t.calls).toEqual([2, 3]);
+  });
+
+  it('still says stopped while moves are stopped during the hold', async () => {
+    const t = await running();
+    t.floor.onMoveFailed();
+    t.s.stopped = 'latched';
+    t.floor.kick();
+    await t.advance(0);
+    expect(t.floor.state()).toBe('stopped');
+    expect(t.calls).toEqual([]);
+  });
+
+  it('a stopped floor runs nothing when the hold would have ended', async () => {
+    const t = await running();
+    t.floor.onMoveFailed();
+    t.floor.stop();
+    await t.advance(FAILED_HOLD_MS * 2);
+    expect(t.calls).toEqual([]);
+    expect(t.timers.size).toBe(0);
   });
 });

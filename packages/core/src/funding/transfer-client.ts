@@ -23,7 +23,9 @@
  *   exactly to micro-dollars ($0.000001, money.ts `parseMoney`); one that isn't exact, or is negative, makes the item unreadable, never zero.
  * - **Time.** Every request has its limit (15 s by default) twice over: the fetch's `signal` and a timer of this module's own (a fetch that ignores
  *   its signal still ends, as `unknown` for a move and a failed read for a read), so the queue always moves on.
- * - **Reads.** `status(transferId)`: one `GET .../{transfer_id}`. Kalshi has only `pending` and `complete` (no failed state). A 404 is `not-found`,
+ * - **Reads.** `status(transferId)`: one `GET .../{transfer_id}`. Kalshi's states are `pending`, `complete` and, from 2026-12-03, `failed`: refused
+ *   after it was requested, its amount back on the source shard and never on the destination (decision 28; Kalshi's API reference, read
+ *   2026-11-30). Any other state makes the item unreadable. A 404 is `not-found`,
  *   which for an ID Kalshi just returned is NOT "gone": the caller reads again (reads may lag). `findByClientId`: the transfer list (the list has
  *   no filters), up to 5 pages of 500, matched on `client_transfer_id`; only an empty cursor ends the list (an empty page with a cursor
  *   goes on); not seeing it proves nothing unless the whole list was read and every item parsed (`complete`). One attempt each: the caller polls.
@@ -85,7 +87,8 @@ export interface TransferRecord {
   destinationShard: number;
   /** $0.000001 units (Kalshi's dollar string, parsed exactly). */
   amountMicro: number;
-  status: 'pending' | 'complete';
+  /** `failed`: Kalshi refused it after it was requested; nothing reached the destination (decision 28). */
+  status: 'pending' | 'complete' | 'failed';
   /** `created_ts`, Unix (its unit isn't stated; read as given), when Kalshi gives a safe integer. */
   createdTs?: number;
 }
@@ -93,6 +96,8 @@ export interface TransferRecord {
 export type TransferStatusRead =
   | { kind: 'pending'; transfer: TransferRecord }
   | { kind: 'complete'; transfer: TransferRecord }
+  /** Kalshi refused it after it was requested: its amount is back on the source shard, and it never reaches the destination (decision 28). */
+  | { kind: 'failed'; transfer: TransferRecord }
   /** A 404. For an ID Kalshi just returned this is not "gone": read again (reads may lag), then treat it as unknown. */
   | { kind: 'not-found' }
   /** No usable answer: `code` is a fixed word or Kalshi's plain-word code ('no-answer', 'redirect', 'unreadable', 'no-read-key', 'synthetic', 'bad-request', 'too_many_requests', ...). */
@@ -212,7 +217,7 @@ export function parseTransfer(v: unknown): TransferRecord | null {
   if (typeof transfer_id !== 'string' || !KALSHI_ID.test(transfer_id)) return null;
   if (client_transfer_id !== undefined && client_transfer_id !== null && typeof client_transfer_id !== 'string') return null;
   if (!isShard(source_exchange_shard) || !isShard(destination_exchange_shard)) return null;
-  if (status !== 'pending' && status !== 'complete') return null;
+  if (status !== 'pending' && status !== 'complete' && status !== 'failed') return null;
   const amountMicro = dollarsToMicro(v.amount);
   if (amountMicro === null) return null;
   const t: TransferRecord = { transferId: transfer_id, sourceShard: source_exchange_shard, destinationShard: destination_exchange_shard, amountMicro, status };

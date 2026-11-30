@@ -4,7 +4,7 @@
  * exactly as received (its JSON). The round reads them in that order. Settlements and credits are read from the latest kept time minus a
  * margin, and never from before the records' start (records-start.ts: `min_ts` is at least one second before it, and with nothing kept it is
  * that); the other lists, the two transfer lists included, have no time filter at Kalshi and are read in full each round. A transfer's status
- * moves on (pending, then complete), so a changed version of one is normal and says nothing.
+ * moves on (pending, then complete, or from 2026-12-03 failed: decision 28), so a changed version of one is normal and says nothing.
  *
  * **The records' start** (2026-01-01 00:00 US Eastern; decisions 7 and 25). An item of any list whose record time is before it is left out:
  * not written, not counted and not said, since it is the rule and not a problem (the lists read in full would say it every hour). An item

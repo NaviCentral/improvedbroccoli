@@ -52,6 +52,28 @@ describe('the simulated transfers', () => {
     expect([s.transfers.cash(0), s.transfers.cash(2)]).toEqual([50 * DOLLARS - 1_234_500, 9 * DOLLARS + 1_234_500]);
   });
 
+  it('fails a move marked by failNext after its pending time (decision 28): no cash moves, and its amount is free on the source again', async () => {
+    const s = sim({ delayMs: 5000, cash: { 0: 30 * DOLLARS, 2: 9 * DOLLARS } });
+    const c = s.client();
+    s.transfers.failNext();
+    const out = await c.move(move('f1', { amountCenticents: 200_000 })); // $20 of the $30 on shard 0
+    expect(out.kind).toBe('accepted');
+    const id = out.kind === 'accepted' ? out.transferId : '';
+    expect((await c.status(id)).kind).toBe('pending');
+    // held against the source while pending: a second $20 can't be covered
+    expect(await c.move(move('f2', { amountCenticents: 200_000 }))).toEqual({ kind: 'refused', status: 400, code: 'insufficient_balance' });
+    s.advance(5000);
+    expect(await c.status(id)).toMatchObject({ kind: 'failed', transfer: { amountMicro: 20 * DOLLARS, clientTransferId: 'f1', status: 'failed' } });
+    expect(await c.findByClientId('f1')).toMatchObject({ kind: 'found', transfer: { status: 'failed' } });
+    expect([s.transfers.cash(0), s.transfers.cash(2)]).toEqual([30 * DOLLARS, 9 * DOLLARS]);
+    // only the one marked fails; the next completes, now that the cash is free again
+    const next = await c.move(move('f3', { amountCenticents: 200_000 }));
+    expect(next.kind).toBe('accepted');
+    s.advance(5000);
+    expect((await c.status(next.kind === 'accepted' ? next.transferId : '')).kind).toBe('complete');
+    expect([s.transfers.cash(0), s.transfers.cash(2)]).toEqual([10 * DOLLARS, 29 * DOLLARS]);
+  });
+
   it('reads cash per shard with the read key: shardBalance, and the breakdown with each item\'s balance field', async () => {
     const s = sim();
     const two = await s.reader.shardBalance(readAuth(), 2);

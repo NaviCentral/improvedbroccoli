@@ -319,6 +319,14 @@ describe('the status read', () => {
     expect(t.asked.money).toBe(0);
   });
 
+  it("reads Kalshi's failed state (decision 28) as failed, with the transfer", async () => {
+    const t = setup([{ status: 200, body: { transfer: item({ status: 'failed' }) } }]);
+    expect(await t.client.status('tr-1')).toEqual({
+      kind: 'failed',
+      transfer: { transferId: 'tr-1', clientTransferId: CLIENT_ID, sourceShard: 0, destinationShard: 2, amountMicro: 12_345_700, status: 'failed', createdTs: 1_900_000_000 },
+    });
+  });
+
   it('reads a 404 as not-found (not "gone"), and any other failure as failed-read with a fixed word', async () => {
     const t = setup([{ status: 404, body: {} }, { status: 500 }, { status: 429 }, { status: 401 }, { status: 403, body: { code: 'insufficient_scope' } }, 'no-answer', 'redirect', { status: 200, text: 'nope' }]);
     const kinds: unknown[] = [];
@@ -336,7 +344,7 @@ describe('the status read', () => {
   });
 
   it.each<[string, Record<string, unknown>]>([
-    ['a status Kalshi does not have (there is no failed state)', { status: 'failed' }],
+    ['a status Kalshi does not have', { status: 'cancelled' }],
     ['an amount finer than a micro-dollar', { amount: '0.0000001' }],
     ['a negative amount', { amount: '-1.0000' }],
     ['an amount that is a number', { amount: 5 }],
@@ -387,6 +395,15 @@ describe('the lookup by client transfer ID', () => {
     expect(await emptyEnd.client.findByClientId(CLIENT_ID)).toEqual({ kind: 'not-found', complete: true });
     expect(emptyEnd.seen).toHaveLength(2);
     expect(await setup([page([other(1), { junk: true }])]).client.findByClientId(CLIENT_ID)).toEqual({ kind: 'not-found', complete: false });
+  });
+
+  it("reads a failed transfer in the list (decision 28): another's leaves the look complete, and its own is found failed", async () => {
+    const otherFailed = item({ transfer_id: 'other-9', client_transfer_id: 'other-9', status: 'failed' });
+    expect(await setup([page([other(1), otherFailed])]).client.findByClientId(CLIENT_ID)).toEqual({ kind: 'not-found', complete: true });
+    expect(await setup([page([otherFailed, item({ status: 'failed' })])]).client.findByClientId(CLIENT_ID)).toMatchObject({
+      kind: 'found',
+      transfer: { transferId: 'tr-1', status: 'failed' },
+    });
   });
 
   it('reads at most 5 pages, then says not-found incomplete; a cursor that does not move ends it too', async () => {

@@ -7,7 +7,8 @@
  * - `POST /portfolio/intra_exchange_instance_transfer`: a signed request whose key has `write::transfer` (or the parent `write`), else 403
  *   `insufficient_scope`. `amount` is an integer in CENTICENTS ($0.0001); `source` and `destination` are `event_contract` or `margined`; the shards
  *   are integers 0 to 100 (default 0); `client_transfer_id` is idempotent per source instance and shard, primary account only: a repeat is a 409
- *   with NO `transfer_id`. The answer is 200 `{ transfer_id }`; the transfer is `pending` for `delayMs` and then `complete`. There is no failed state.
+ *   with NO `transfer_id`. The answer is 200 `{ transfer_id }`; the transfer is `pending` for `delayMs` and then `complete`, or `failed` when
+ *   `failNext` marked it (Kalshi's state from 2026-12-03, decision 28): a failed transfer moves no cash, and its amount is free on the source again.
  *   Every error of these routes is Kalshi's nested shape, `{ error: { code, message } }`.
  * - `GET .../intra_exchange_instance_transfers/{id}` and the list (`limit` 1 to 500, `cursor`; read scope): real items with `amount` as a dollar
  *   string, `status`, `created_ts` in Unix seconds. The list is newest first (the real order is unverified). A transfer is invisible to both for
@@ -57,6 +58,8 @@ export interface SimTransfer {
   destinationShard: number;
   amountCenticents: number;
   createdMs: number;
+  /** Ends `failed` instead of `complete` (`failNext`). */
+  fails?: boolean;
 }
 
 type Reply = { status: number; body: unknown };
@@ -81,6 +84,7 @@ export class SyntheticTransfers {
   private readonly made: SimTransfer[] = [];
   private readonly flags = new Map<number | 'top', boolean>();
   private readonly faults: TransferFault[] = [];
+  private failing = 0;
   /** How many transfer POSTs passed the auth and field checks (each one is a request Kalshi would have acted on). */
   accepted = 0;
 
@@ -108,13 +112,19 @@ export class SyntheticTransfers {
     this.faults.push(f);
   }
 
+  /** The next `count` transfers made end `failed` instead of `complete`, after their pending time. */
+  failNext(count = 1): void {
+    this.failing += count;
+  }
+
   /** Every transfer made, oldest first (a copy). */
   list(): SimTransfer[] {
     return this.made.map((t) => ({ ...t }));
   }
 
-  statusOf(t: SimTransfer): 'pending' | 'complete' {
-    return this.nowMs() < t.createdMs + this.delayMs ? 'pending' : 'complete';
+  statusOf(t: SimTransfer): 'pending' | 'complete' | 'failed' {
+    if (this.nowMs() < t.createdMs + this.delayMs) return 'pending';
+    return t.fails === true ? 'failed' : 'complete';
   }
 
   /** A shard's cash now: its starting cash and every COMPLETED move in or out ($0.000001 units). */
@@ -196,7 +206,9 @@ export class SyntheticTransfers {
       destinationShard,
       amountCenticents: amount,
       createdMs: this.nowMs(),
+      ...(this.failing > 0 ? { fails: true } : {}),
     });
+    if (this.failing > 0) this.failing -= 1;
     if (fault && 'drop' in fault) return { status: 0, body: undefined, drop: true }; // it landed; the answer didn't arrive
     if (fault) return fail(fault.status, fault.code ?? (fault.status === 429 ? 'too_many_requests' : 'internal_server_error'), 'injected fault, after it landed');
     return { status: 200, body: { transfer_id: transferId } };

@@ -5,6 +5,7 @@ import type { FindOutcome, TransferRecord, TransferStatusRead } from './transfer
 import {
   LOG_ACCEPTED,
   LOG_COMPLETED,
+  LOG_FAILED,
   LOG_LOOKUP_SLOW,
   LOG_LOST,
   LOG_MISMATCH,
@@ -34,7 +35,7 @@ const entry = (o: Partial<MoveEntry> = {}): MoveEntry => ({
   ...o,
 });
 
-const record = (status: 'pending' | 'complete', transferId = TID): TransferRecord => ({
+const record = (status: TransferRecord['status'], transferId = TID): TransferRecord => ({
   transferId,
   clientTransferId: ID,
   sourceShard: 0,
@@ -48,6 +49,8 @@ const notFound: TransferStatusRead = { kind: 'not-found' };
 const failedRead: TransferStatusRead = { kind: 'failed-read', code: 'no-answer' };
 const foundPending: FindOutcome = { kind: 'found', transfer: record('pending', 'transfer-bbb') };
 const foundComplete: FindOutcome = { kind: 'found', transfer: record('complete', 'transfer-bbb') };
+const failed: TransferStatusRead = { kind: 'failed', transfer: record('failed') };
+const foundFailed: FindOutcome = { kind: 'found', transfer: record('failed', 'transfer-bbb') };
 const missingWhole: FindOutcome = { kind: 'not-found', complete: true };
 const missingPart: FindOutcome = { kind: 'not-found', complete: false };
 
@@ -222,6 +225,65 @@ describe('following an accepted move by its status', () => {
     expect(t.statusAt.length).toBeGreaterThanOrEqual(9);
     await t.advance(2000);
     expect(t.state()).toBe('complete');
+  });
+});
+
+describe("a transfer Kalshi failed (decision 28)", () => {
+  it('a status read of failed ends the move failed: written once, logged, settled failed, told to onEnded, and never read again', async () => {
+    const t = harness();
+    let reads = 0;
+    t.h.status = () => (++reads < 3 ? pending : failed);
+    t.watch.follow(ID);
+    const settled = track(t.watch.settled(ID));
+    await t.advance(2000);
+    expect(t.updates).toEqual([{ id: ID, patch: { state: 'failed' } }]);
+    expect(t.state()).toBe('failed');
+    expect(settled).toEqual({ done: true, value: 'failed' });
+    expect(t.ended.map((e) => e.state)).toEqual(['failed']);
+    expect(t.logs).toEqual([LOG_FAILED]);
+    expect(t.watch.following()).toBe(0);
+    expect(t.watch.stuck()).toBe(false);
+    const calls = t.statusAt.length;
+    await t.advance(120_000);
+    expect(t.statusAt.length).toBe(calls);
+    expect(t.ended).toHaveLength(1);
+  });
+
+  it('a lookup that finds it failed ends an intended or unknown move failed, with its id, and no status poll', async () => {
+    for (const state of ['intended', 'unknown'] as const) {
+      const t = harness([entry({ state, transferId: undefined })]);
+      t.h.find = () => foundFailed;
+      t.watch.follow(ID);
+      const settled = track(t.watch.settled(ID));
+      await t.advance(5000);
+      expect(t.updates).toEqual([{ id: ID, patch: { state: 'failed', transferId: 'transfer-bbb' } }]);
+      expect(settled).toEqual({ done: true, value: 'failed' });
+      expect(t.statusAt).toEqual([]);
+      expect(t.findAt).toEqual([0]);
+      expect(t.ended.map((e) => e.state)).toEqual(['failed']);
+      expect(t.logs).toEqual([LOG_UNKNOWN, LOG_FAILED]);
+    }
+  });
+
+  it('a failed write is tried again at the next tick, and the move ends failed once it is written', async () => {
+    const t = harness();
+    t.h.status = () => failed;
+    t.h.failUpdates = 1;
+    t.watch.follow(ID);
+    await t.advance(2000);
+    expect(t.logs).toContain(LOG_WRITE_FAILED);
+    expect(t.state()).toBe('failed');
+    expect(t.ended).toHaveLength(1);
+  });
+
+  it('a failed transfer that differs from the journal is reported, and the move still ends failed', async () => {
+    const t = harness();
+    t.h.status = () => ({ kind: 'failed', transfer: { ...record('failed'), amountMicro: 1 } });
+    t.watch.follow(ID);
+    await t.advance(300);
+    expect(t.mismatches).toEqual([entry()]);
+    expect(t.state()).toBe('failed');
+    expect(t.ended).toHaveLength(1);
   });
 });
 
@@ -511,14 +573,25 @@ describe('a journal that cannot be written', () => {
 });
 
 describe('settled by the journal', () => {
-  it('resolves complete for a complete entry, lost for a lost or a refused one', async () => {
+  it('resolves complete for a complete entry, lost for a lost or a refused one, failed for a failed one', async () => {
     const t = harness([
       entry({ clientTransferId: 'a', state: 'complete', completeAtMs: 1 }),
       entry({ clientTransferId: 'b', state: 'lost' }),
       entry({ clientTransferId: 'c', state: 'refused', code: 'invalid_parameters' }),
+      entry({ clientTransferId: 'd', state: 'failed' }),
     ]);
-    const got: Settled[] = [await t.watch.settled('a'), await t.watch.settled('b'), await t.watch.settled('c')];
-    expect(got).toEqual(['complete', 'lost', 'lost']);
+    const got: Settled[] = [await t.watch.settled('a'), await t.watch.settled('b'), await t.watch.settled('c'), await t.watch.settled('d')];
+    expect(got).toEqual(['complete', 'lost', 'lost', 'failed']);
+  });
+
+  it('a failed entry followed is over at once: no read of Kalshi, and no end told again', async () => {
+    const t = harness([entry({ state: 'failed' })]);
+    t.watch.follow(ID);
+    await t.advance(60_000);
+    expect(t.statusAt).toEqual([]);
+    expect(t.findAt).toEqual([]);
+    expect(t.ended).toEqual([]);
+    expect(t.watch.following()).toBe(0);
   });
 
   it('the deadline timer is cleared once it resolves', async () => {

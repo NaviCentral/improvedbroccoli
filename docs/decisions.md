@@ -325,7 +325,7 @@ more tests that involve fluffy".
 ## Two fixes before the cut-over's gate is complete (2026-11-30)
 
 The owner, 2026-11-30, in this repo's chat: "9a, 13b after those fixes, consider the cut-over gate complete", then, on the points
-put to them for 9a and 13b: "14a, 15a, 17a".
+put to them for 9a and 13b: "14a, 15a, 17a"; and on the points the fresh-eyes reviews raised, with the two commits: "18a, 19a, 20, 21".
 
 28. **A transfer Kalshi reports `failed` ends the move,** in a commit of its own before improvedbroccoli next moves cash (the owner's
     9a). From 2026-12-03 Kalshi can answer a move between shards with `status: failed`: refused after it was requested, its amount back
@@ -333,11 +333,12 @@ put to them for 9a and 13b: "14a, 15a, 17a".
     2026-11-30). The carried funding code reads only the first two, so a failed move was never ended, and stayed counted as cash
     leaving its shard.
     - **A failed move is ended in a state of its own, `failed`,** never sent again, and no longer counted as leaving its shard. An order
-      waiting on it is refused, as after a lost move.
+      waiting on it is refused as Kalshi's refusal of a move is (`funding-refused`: "Kalshi refused moving cash to this market's
+      exchange shard"), not as after a lost move, whose words say the move is being looked up (the owner's 19a).
     - **It counts toward the day's maximum of moved cash,** as a lost move does (the owner's 14a), so a Kalshi that keeps failing gets
       at most the day's maximum in tries.
-    - **Funding tries again,** as after a lost move (the owner's 15a): the floor plans a new move the next time it looks, within the
-      day's maximum.
+    - **Funding tries again** (the owner's 15a), within the day's maximum, but the floor asks for no top-up for 60 s after a failed move,
+      then looks again (the owner's 18a). So a Kalshi that fails every move gets about one try a minute from the floor, not ten in a row.
     - **A failed transfer in Kalshi's list is read,** whichever app made it, so a lookup that meets one can still be complete.
     - **No production check** can show it: Kalshi can't be made to fail a transfer on purpose. The simulated Kalshi's failed path and
       the tests stand in.

@@ -1,10 +1,10 @@
 """Mutation checks for the shard funding (Kenning's decision 42), a guarded path (the money improvedbroccoli moves between its own exchange shards): each entry changes one thing, and the named tests must then fail.
 
-Covers packages/core/src/funding/ (limits.ts, transfer-client.ts, shard-cash.ts, mover.ts, funding.ts) and the gateway's cancels-only look in
+Covers packages/core/src/funding/ (limits.ts, transfer-client.ts, shard-cash.ts, mover.ts, funding.ts, and for Kalshi's failed state funding-store.ts and watch.ts) and the gateway's cancels-only look in
 packages/core/src/gateway/gateway.ts (tests: gateway-cancels-only.test.ts), and the funding's `startUpSettled` as packages/core/src/core-control.ts wires it (test:
 core-control.test.ts, the block "the shard funding (Kenning's decision 42)"). The rules are the headers of those files, docs/order-entry.md ("As built (shard funding)")
 and Kenning's decisions 38, 42 and 62.
-What the 12 entries aim at, one per rule whose failure would cost the most:
+What the 19 entries aim at, one per rule whose failure would cost the most:
 - the limits: the $100 day, checked before any move; the transfer client's own ceiling on one move in centicents; and the client's refusal of a transfer ID already sent;
 - the stops: the latch stops every move; and so does a start-up check (Kenning's decision 62) not yet settled, which the core tells the funding as `startUpSettled`
   and funding names 'start-up-check' (fluffyfiesta's decision 27 point 1, fluffyfiesta's decision 28 point 6: the floor could top up shards 2 and 3 before the check had looked for a group
@@ -13,16 +13,19 @@ What the 12 entries aim at, one per rule whose failure would cost the most:
 - the cash view: the cash still leaving a shard (`pendingOut`) is subtracted from what it can give;
 - the mover: the client's in-queue `mayStillSend` ask (right before the request is signed), the journal written before the request (not after), and the order path
   answering `moved` only after every move is complete;
-- the gateway: a trading key held for cancels only places nothing (check 1 and the last look).
+- the gateway: a trading key held for cancels only places nothing (check 1 and the last look);
+- a transfer Kalshi failed (decision 28): read, not unreadable; counted against its day (the owner's 14a); final; ended by a status read
+  and by a lookup, not left followed; refusing the order that waited on it as Kalshi's refusal; and holding the floor's top-ups for a minute.
 
-Fitted to the 300-entry cap (the owner's decision, 2026-11-23; Kenning's decision 22): 12 entries for the rules whose failure would cost the most; the other funding rules are guarded by their behaviour tests only (packages/core/src/funding/*.test.ts, gateway-funding.test.ts).
+Fitted to the 300-entry cap (the owner's decision, 2026-11-23; Kenning's decision 22): 19 entries for the rules whose failure would cost the most; the other funding rules are guarded by their behaviour tests only (packages/core/src/funding/*.test.ts, gateway-funding.test.ts).
 
 Not entries, on purpose (no test could see a difference, or each of two guards covers the other):
 - the order client's create guard (`createKey`, orders.ts) beside the gateway's own look: the gateway's check 1 and last look are removed together in the cancels-only entry,
   and orders.test.ts's guard is a second layer;
 - the first of the two `monoNow() >= deadline` looks in the mover's `prepare`: the second look (and `sendMoves`) refuse the same order with the same word.
 
-Cut to the money path (Kenning's decision 22), then fitted to the cap: 9 entries; the start-up check's entries added on 2026-11-27 (12).
+Cut to the money path (Kenning's decision 22), then fitted to the cap: 9 entries; the start-up check's entries added on 2026-11-27 (12);
+Kalshi's failed state's on 2026-11-30 (19, decision 28 and the owner's 18a).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -34,7 +37,10 @@ LIM = F + 'limits.ts'
 CLIENT = F + 'transfer-client.ts'
 CASH = F + 'shard-cash.ts'
 MOVER = F + 'mover.ts'
+STORE = F + 'funding-store.ts'
+WATCH = F + 'watch.ts'
 FUND = F + 'funding.ts'
+FLOOR = F + 'floor.ts'
 G = 'packages/core/src/gateway/gateway.ts'
 CC = 'packages/core/src/core-control.ts'
 T_LIM = F + 'limits.test.ts'
@@ -42,6 +48,10 @@ T_CLIENT = F + 'transfer-client.test.ts'
 T_CASH = F + 'shard-cash.test.ts'
 T_PLAN = F + 'plan.test.ts'
 T_MOVER = F + 'mover.test.ts'
+T_STORE = F + 'funding-store.test.ts'
+T_WATCH = F + 'watch.test.ts'
+T_FM = F + 'failed-move.test.ts'
+T_FLOOR = F + 'floor.test.ts'
 T_FUND = F + 'funding.test.ts'
 T_GC = 'packages/core/src/gateway/gateway-cancels-only.test.ts'
 T_CC = 'packages/core/src/core-control.test.ts'
@@ -91,6 +101,15 @@ M = [
  ('mover: the journal is written after the request, not before', MOVER, None, sub((APPEND, "/* the write is made after the request */"), (AFTER_REQUEST, "      " + APPEND + NL + AFTER_REQUEST)), [T_MOVER]),
  ('mover: the order path answers moved without every move complete', MOVER, "if (got.kind !== 'wait') return got;", "return got.kind === 'wait' ? { kind: 'moved' } : got;", [T_MOVER]),
 
+ # ---- Kalshi's failed state (decision 28)
+ ('failed: a failed transfer is unreadable again', CLIENT, "if (status !== 'pending' && status !== 'complete' && status !== 'failed') return null;", "if (status !== 'pending' && status !== 'complete') return null;", [T_CLIENT, T_FM]),
+ ('failed: a failed move is not counted against the day', STORE, "(e.localDate === localDate && e.state !== 'refused' ? sum + e.amountMicro : sum)", "(e.localDate === localDate && e.state !== 'refused' && e.state !== 'failed' ? sum + e.amountMicro : sum)", [T_STORE, T_FM]),
+ ('failed: a failed entry can change again', STORE, "const FINAL: readonly MoveState[] = ['complete', 'refused', 'failed'];", "const FINAL: readonly MoveState[] = ['complete', 'refused'];", [T_STORE]),
+ ('failed: a status read of failed leaves the move followed', WATCH, "    if (read.kind === 'failed') {" + NL + "      checkTransfer(f, read.transfer);" + NL + "      return endFailed(f, {});" + NL + "    }" + NL, "", [T_WATCH, T_FM]),
+ ('failed: a lookup that finds it failed takes it for pending', WATCH, "      if (read.transfer.status === 'failed') return endFailed(f, { transferId });" + NL, "", [T_WATCH, T_FM]),
+ ('failed: the floor tops up during the hold after a failed move', FLOOR, "      if (holdTimer !== undefined) {" + NL + "        held = true;" + NL + "        continue;" + NL + "      }" + NL, "", [T_FLOOR]),
+ ('failed: the order waiting on a failed move is refused as unknown', MOVER, "        if (settled === 'failed') return { kind: 'refused', reason: 'funding-refused' };" + NL, "", [T_MOVER]),
+
  # ---- gateway.ts
  ('gateway: a key held for cancels only is not refused at check 1 or at the last look', G, None, gone(KEY_LOOK, 2), [T_GC]),
 ]
@@ -102,6 +121,7 @@ GROUPS = {
     'cash': 'the cash still leaving a shard is subtracted from what it can give',
     'mover': 'the in-queue ask, the journal before the request, and moved only when every move is complete',
     'gateway': 'a cancels-only key places no order',
+    'failed': "a transfer Kalshi failed is read, counted, final, ended by a read or a lookup, and refuses its order (decision 28)",
 }
 
 if __name__ == '__main__':

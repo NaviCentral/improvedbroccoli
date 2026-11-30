@@ -8,7 +8,7 @@
  * - **Write-ahead.** Each move is appended `intended` and flushed before `client.move`; an append that fails sends nothing
  *   (`funding-unreadable`). Only an `intended` entry can become `refused` (the amount given back), so a refusal is marked from that state.
  * - **Never resent.** An unknown outcome is followed (looked up) by the watch, never sent again. A move that times out for an order is
- *   not abandoned: the watch goes on.
+ *   not abandoned: the watch goes on. A move Kalshi failed (decision 28) refuses the order waiting on it (`funding-refused`).
  * - **Stops** are asked before the cash is planned, before each move's journal write and, as `mayStillSend`, inside the client's queue
  *   right before the request is signed. The journal's `movesBlocked` (a lost record of the day) is a stop of its own: `journal-blocked`.
  * - **Every move is checked once more before it is journaled:** both ends funded and different (`moveAllowed`), at most `MOVE_MAX_MICRO`,
@@ -247,6 +247,8 @@ export function createMover(deps: MoverDeps): Mover {
           log('a move is still pending; it is still followed');
           return { kind: 'refused', reason: 'funding-timeout' };
         }
+        // Kalshi failed the move (decision 28): it refused it, so the order is refused as Kalshi's refusal of a move is.
+        if (settled === 'failed') return { kind: 'refused', reason: 'funding-refused' };
         if (settled !== 'complete') return { kind: 'refused', reason: 'funding-unknown' };
       }
       // Every move is complete: read the shard's cash again until it shows the need, or the wait ends.

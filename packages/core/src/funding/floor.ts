@@ -9,6 +9,13 @@
  * shutdown): `stopped()` is asked before each top-up and a throw counts as stopped ('latched'). While stopped the check is tried
  * again every second, so the floor resumes within a second of the stop clearing. Nothing here throws or rejects.
  *
+ * **After a move Kalshi failed** (`onMoveFailed`; decision 28, the owner's 18a) no top-up is asked for `FAILED_HOLD_MS` (60 s, the
+ * heartbeat's period): checks in that time ask the mover nothing and leave the state as the last check left it (a stop the floor sees
+ * still shows), and one check runs when the hold ends. Another failed move starts the hold again. So a Kalshi that fails every move
+ * gets one try a minute from the floor, not one try after another. Known limits: a stop only the mover reports (`journal-blocked`) shows
+ * when the hold ends, though the mover refuses moves all the same; a top-up the mover was already handling when the failure landed goes
+ * on; and the hold is in memory, so a restart starts without it.
+ *
  * Logs record state changes only, as fixed phrases (never an amount, a shard with an amount, an ID or a key).
  */
 import { isFundedShard } from './limits';
@@ -35,6 +42,8 @@ export interface Floor {
   onFill(): void;
   /** A check. */
   onMoveEnded(): void;
+  /** A move Kalshi failed (decision 28): no top-up for `FAILED_HOLD_MS`, then a check (the owner's 18a). */
+  onMoveFailed(): void;
   /** A check now (the order path's second pass found a shard short, or a stop changed: the core's latch, lock, production setting or a trip). */
   kick(): void;
   stop(): void;
@@ -50,6 +59,8 @@ export const READY_POLL_MS = 1_000;
 export const HEARTBEAT_MS = 60_000;
 export const FILL_DEBOUNCE_MS = 1_000;
 export const STOPPED_RETRY_MS = 1_000;
+/** How long the floor asks for no top-up after a move Kalshi failed (the owner's 18a): the heartbeat's period. */
+export const FAILED_HOLD_MS = HEARTBEAT_MS;
 
 export const LOG_KEPT = 'funding: the floor is kept';
 export const LOG_UNDER = 'funding: a shard is under the floor';
@@ -69,6 +80,8 @@ export function createFloor(deps: FloorDeps): Floor {
   let heartbeatTimer: unknown;
   let fillTimer: unknown;
   let retryTimer: unknown;
+  /** Set while the hold after a failed move lasts (the owner's 18a). */
+  let holdTimer: unknown;
 
   const clear = (t: unknown): void => {
     if (t === undefined) return;
@@ -140,6 +153,7 @@ export function createFloor(deps: FloorDeps): Floor {
 
   const checkOnce = async (): Promise<void> => {
     let under = false;
+    let held = false;
     for (const shard of shards()) {
       if (ended) return;
       const reason = stopReason();
@@ -147,6 +161,11 @@ export function createFloor(deps: FloorDeps): Floor {
         setState('stopped', reason);
         armRetry();
         return;
+      }
+      // The hold after a failed move: the mover is asked nothing until the hold ends, and the state stays as the last check left it.
+      if (holdTimer !== undefined) {
+        held = true;
+        continue;
       }
       try {
         const r = await deps.mover.topUp(shard);
@@ -166,7 +185,7 @@ export function createFloor(deps: FloorDeps): Floor {
         under = true;
       }
     }
-    if (!ended) setState(under ? 'under' : 'kept');
+    if (!ended && !held) setState(under ? 'under' : 'kept');
   };
 
   const request = (): void => {
@@ -236,14 +255,22 @@ export function createFloor(deps: FloorDeps): Floor {
     onMoveEnded(): void {
       request();
     },
+    onMoveFailed(): void {
+      if (ended) return;
+      clear(holdTimer);
+      holdTimer = arm(() => {
+        holdTimer = undefined;
+        request();
+      }, FAILED_HOLD_MS);
+    },
     kick(): void {
       request();
     },
     stop(): void {
       ended = true;
       again = false;
-      for (const t of [readyTimer, heartbeatTimer, fillTimer, retryTimer]) clear(t);
-      readyTimer = heartbeatTimer = fillTimer = retryTimer = undefined;
+      for (const t of [readyTimer, heartbeatTimer, fillTimer, retryTimer, holdTimer]) clear(t);
+      readyTimer = heartbeatTimer = fillTimer = retryTimer = holdTimer = undefined;
     },
     state: () => state,
   };

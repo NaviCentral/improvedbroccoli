@@ -151,21 +151,21 @@ describe('the funding journal', () => {
 });
 
 describe('what is counted against the day', () => {
-  it('counts every entry of the date that is not refused: intended, accepted, complete, unknown and lost', async () => {
+  it('counts every entry of the date that is not refused: intended, accepted, complete, unknown, lost and failed', async () => {
     const s = open();
     const ids: string[] = [];
-    for (const state of ['intended', 'accepted', 'complete', 'unknown', 'lost'] as const) {
+    for (const state of ['intended', 'accepted', 'complete', 'unknown', 'lost', 'failed'] as const) {
       const e = entry({ amountMicro: 1 * D });
       ids.push(e.clientTransferId);
       await s.append(e);
       if (state !== 'intended') await s.update(e.clientTransferId, { state });
     }
-    expect(await s.todayMovedMicro('2026-11-23')).toBe(5 * D);
+    expect(await s.todayMovedMicro('2026-11-23')).toBe(6 * D); // a failed move stays counted (the owner's 14a, decision 28)
     const r = entry({ amountMicro: 9 * D });
     await s.append(r);
-    expect(await s.todayMovedMicro('2026-11-23')).toBe(14 * D);
+    expect(await s.todayMovedMicro('2026-11-23')).toBe(15 * D);
     await s.update(r.clientTransferId, { state: 'refused', code: 'invalid_parameters' });
-    expect(await s.todayMovedMicro('2026-11-23')).toBe(5 * D); // a refusal with proof gives its amount back
+    expect(await s.todayMovedMicro('2026-11-23')).toBe(6 * D); // a refusal with proof gives its amount back
   });
 
   it('counts only the asked date', async () => {
@@ -240,6 +240,28 @@ describe('updating an entry', () => {
     await s.update(a.clientTransferId, { state: 'accepted' });
     await expect(s.update(a.clientTransferId, { state: 'intended' })).rejects.toThrow('cannot go back to intended');
     expect(await s.todayMovedMicro('2026-11-23')).toBe(20 * D); // c and a counted, r not
+  });
+
+  it('a failed entry (decision 28) can come from any unfinished state, never changes again, and is kept across a restart', async () => {
+    const s = open();
+    const ids: string[] = [];
+    for (const from of ['intended', 'accepted', 'unknown', 'lost'] as const) {
+      const e = entry();
+      ids.push(e.clientTransferId);
+      await s.append(e);
+      if (from !== 'intended') await s.update(e.clientTransferId, { state: from });
+      await s.update(e.clientTransferId, { state: 'failed', transferId: `t-${from}` });
+    }
+    const f = ids[1]!;
+    for (const state of ['intended', 'accepted', 'complete', 'unknown', 'lost', 'refused'] as const) {
+      await expect(s.update(f, { state })).rejects.toThrow('that funding entry is final');
+    }
+    await expect(s.update(f, { transferId: 'later' })).rejects.toThrow('that funding entry is final');
+    await expect(s.update(f, { code: 'later' })).rejects.toThrow('that funding entry is final');
+    const again = open();
+    expect((await again.get(f))?.state).toBe('failed');
+    expect(await again.unresolved()).toEqual([]);
+    expect(await again.todayMovedMicro('2026-11-23')).toBe(40 * D);
   });
 
   it('refuses an unknown id and a change that is not usable', async () => {
@@ -504,7 +526,7 @@ describe('the block after a lost record of the day', () => {
 
 describe('the cash a shard has sent away (pendingOutMicro)', () => {
   const SETTLE = 15_000;
-  const make = async (s: FundingStore, over: Partial<NewMoveEntry>, state?: 'accepted' | 'complete' | 'unknown' | 'lost', completeAtMs?: number) => {
+  const make = async (s: FundingStore, over: Partial<NewMoveEntry>, state?: 'accepted' | 'complete' | 'unknown' | 'lost' | 'failed', completeAtMs?: number) => {
     const e = entry(over);
     await s.append(e);
     if (state) await s.update(e.clientTransferId, { state, ...(completeAtMs !== undefined ? { completeAtMs } : {}) });
@@ -528,9 +550,10 @@ describe('the cash a shard has sent away (pendingOutMicro)', () => {
     expect(await s.pendingOutMicro(2, T0 + SETTLE + 1)).toBe(0);
   });
 
-  it('leaves out refused and lost moves, moves out of another shard, and moves into the shard', async () => {
+  it('leaves out refused, lost and failed moves, moves out of another shard, and moves into the shard', async () => {
     const s = open();
     await make(s, { from: 2, to: 0, amountMicro: 1 * D }, 'lost');
+    await make(s, { from: 2, to: 0, amountMicro: 8 * D }, 'failed'); // its amount is back on shard 2 (decision 28)
     await make(s, { from: 2, to: 0, amountMicro: 1 * D });
     const r = await make(s, { from: 2, to: 0, amountMicro: 5 * D });
     await s.update(r.clientTransferId, { state: 'refused' });

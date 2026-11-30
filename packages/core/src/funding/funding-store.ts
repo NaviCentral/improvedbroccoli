@@ -8,7 +8,9 @@
  *    rejects every call too.
  *  - `todayMovedMicro(date)` counts every entry of that date except the `refused` ones. A refusal gives its amount back only when
  *    it proves nothing moved, and the store lets only an entry that was never sent (`intended`) become `refused`; `unknown` and
- *    `lost` stay counted, as does `intended` (it may have been sent).
+ *    `lost` stay counted, as does `intended` (it may have been sent). So does `failed` (the owner's 14a, decision 28): Kalshi refused
+ *    the move after it was requested and nothing moved, but a Kalshi that keeps failing then gets only the day's maximum in tries.
+ *  - `complete`, `refused` and `failed` are final: such an entry never changes again.
  *  - The date never goes back: `dateFor(now)` is the PC's local date, or the latest date any move was recorded against when that
  *    is later, so a clock set back never opens a new day. The latest date is kept in the file, so pruning can't lose it.
  *  - A journal that was RESTORED from a backup (up to an hour old: recent moves may be missing) or STARTED EMPTY after damage no
@@ -31,10 +33,13 @@ import { JsonFileStore, type StoreNotice } from '../json-file-store';
 import { JOURNAL_KEEP_MS, SETTLE_MS } from './limits';
 
 export type MoveWhy = 'floor' | 'order';
-export type MoveState = 'intended' | 'accepted' | 'complete' | 'refused' | 'unknown' | 'lost';
+/** `failed`: Kalshi reported the transfer `failed` (decision 28): refused after it was requested, its amount back on the source shard. */
+export type MoveState = 'intended' | 'accepted' | 'complete' | 'refused' | 'unknown' | 'lost' | 'failed';
 
 const WHYS: readonly MoveWhy[] = ['floor', 'order'];
-const STATES: readonly MoveState[] = ['intended', 'accepted', 'complete', 'refused', 'unknown', 'lost'];
+const STATES: readonly MoveState[] = ['intended', 'accepted', 'complete', 'refused', 'unknown', 'lost', 'failed'];
+/** An entry in one of these states never changes again. */
+const FINAL: readonly MoveState[] = ['complete', 'refused', 'failed'];
 const FILE_VERSION = 1;
 /** The backups are refreshed at most this often by a change (the journal changes at every move; a copy of a small file hourly is enough). */
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -214,7 +219,7 @@ export class FundingStore extends JsonFileStore<FileShape> {
 
   /**
    * Changes an entry's state, Kalshi's id, completion time or code, and resolves with the entry once the change is on disk; rejects,
-   * with the entry as it was, when it can't be written. Rules: an entry that is `complete` or `refused` never changes again; only an
+   * with the entry as it was, when it can't be written. Rules: an entry that is `complete`, `refused` or `failed` never changes again; only an
    * `intended` entry (never sent) can become `refused`, so a refusal that gives the amount back is never made on a move that may
    * have gone out; nothing goes back to `intended`.
    */
@@ -226,7 +231,7 @@ export class FundingStore extends JsonFileStore<FileShape> {
         if (entry === undefined) throw new FundingStoreError('no such funding entry');
         const next = parseEntry({ ...entry, ...definedOnly(patch) });
         if (next === undefined) throw new FundingStoreError('that is not a usable funding change');
-        if (entry.state === 'complete' || entry.state === 'refused') {
+        if (FINAL.includes(entry.state)) {
           if (next.state !== entry.state) throw new FundingStoreError('that funding entry is final');
         }
         if (next.state !== entry.state) {
@@ -234,7 +239,7 @@ export class FundingStore extends JsonFileStore<FileShape> {
           if (next.state === 'refused' && entry.state !== 'intended') throw new FundingStoreError('only an unsent funding entry can be refused');
         }
         // A final entry's other fields stay as they were too.
-        if (entry.state === 'complete' || entry.state === 'refused') {
+        if (FINAL.includes(entry.state)) {
           if (next.transferId !== entry.transferId || next.completeAtMs !== entry.completeAtMs || next.code !== entry.code) {
             throw new FundingStoreError('that funding entry is final');
           }
@@ -262,7 +267,7 @@ export class FundingStore extends JsonFileStore<FileShape> {
     return this.read(() => this.data.entries.map((e) => ({ ...e })));
   }
 
-  /** What is counted against the day `localDate`: every entry of that date but the refused ones (unknown, lost and intended stay counted). */
+  /** What is counted against the day `localDate`: every entry of that date but the refused ones (unknown, lost, failed and intended stay counted). */
   todayMovedMicro(localDate: string): Promise<number> {
     return this.read(() => this.data.entries.reduce((sum, e) => (e.localDate === localDate && e.state !== 'refused' ? sum + e.amountMicro : sum), 0));
   }
@@ -293,7 +298,8 @@ export class FundingStore extends JsonFileStore<FileShape> {
   /**
    * The cash `shard` has sent away that its balance may not show yet: the sum of `amountMicro` of the entries with `from === shard` in
    * state `intended`, `accepted` or `unknown` (possibly sent, not final), plus `complete` ones whose `completeAtMs` is within
-   * `SETTLE_MS` of `nowMs` (the money left, but Kalshi's balance may lag). Rejects when the journal can't be read.
+   * `SETTLE_MS` of `nowMs` (the money left, but Kalshi's balance may lag). A `failed` entry isn't counted: its amount is back on its source.
+   * Rejects when the journal can't be read.
    */
   pendingOutMicro(shard: number, nowMs: number): Promise<number> {
     return this.read(() =>

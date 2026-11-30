@@ -69,6 +69,7 @@ vi.mock('./floor', () => ({
       },
       onFill: () => void h.calls.push('floor.onFill'),
       onMoveEnded: () => void h.calls.push('floor.onMoveEnded'),
+      onMoveFailed: () => void h.calls.push('floor.onMoveFailed'),
       kick: () => {
         h.calls.push('floor.kick');
         if (h.kickThrows) throw new Error('boom');
@@ -641,11 +642,20 @@ describe('start', () => {
 });
 
 describe('a move ending, and a fill', () => {
-  it("a move ending kicks the floor and drops both shards' views", () => {
+  it.each(['complete', 'lost'] as const)("a move ending %s kicks the floor and drops both shards' views", (state) => {
     const t = setup();
-    h.onEnded!({ clientTransferId: 'a', from: 2, to: 0, state: 'complete' } as MoveEntry);
+    h.onEnded!({ clientTransferId: 'a', from: 2, to: 0, state } as MoveEntry);
     expect(t.invalidated).toEqual([2, 0]);
     expect(h.calls).toContain('floor.onMoveEnded');
+    expect(h.calls).not.toContain('floor.onMoveFailed');
+  });
+
+  it("a move Kalshi failed holds the floor instead of kicking it, and drops both shards' views (decision 28, the owner's 18a)", () => {
+    const t = setup();
+    h.onEnded!({ clientTransferId: 'a', from: 0, to: 2, state: 'failed' } as MoveEntry);
+    expect(t.invalidated).toEqual([0, 2]);
+    expect(h.calls).toContain('floor.onMoveFailed');
+    expect(h.calls).not.toContain('floor.onMoveEnded');
   });
 
   it('a fill drops every view and tells the floor', () => {

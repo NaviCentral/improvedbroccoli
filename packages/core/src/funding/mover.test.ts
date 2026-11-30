@@ -356,8 +356,12 @@ describe('forOrder: the wait', () => {
     const t = setup({ cash: { 2: [ok(0)] }, settled: () => 'lost' });
     expect(await t.mover.forOrder(order())).toEqual({ kind: 'refused', reason: 'funding-unknown' });
   });
+  it('is funding-refused when Kalshi failed the move (decision 28), even if the cash then shows', async () => {
+    const t = setup({ cash: { 2: [ok(0), ok(9_000_000)] }, settled: () => 'failed' });
+    expect(await t.mover.forOrder(order())).toEqual({ kind: 'refused', reason: 'funding-refused' });
+  });
   it('never answers moved when any move is not complete (no path from pending to moved)', async () => {
-    for (const s of ['timeout', 'lost'] as const) {
+    for (const s of ['timeout', 'lost', 'failed'] as const) {
       const t = setup({ cash: { 2: [ok(0), ok(9_000_000)] }, settled: () => s });
       expect((await t.mover.forOrder(order())).kind).toBe('refused');
     }

@@ -322,7 +322,9 @@ export function createFunding(deps: FundingDeps): Funding {
     } catch {
       /* the views age out on their own */
     }
-    floor.onMoveEnded();
+    // A move Kalshi failed holds the floor's top-ups for a minute (decision 28, the owner's 18a); any other end is a check now.
+    if (entry.state === 'failed') floor.onMoveFailed();
+    else floor.onMoveEnded();
     refreshMoved();
     changed();
   });

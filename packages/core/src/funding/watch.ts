@@ -10,6 +10,9 @@
  *    found by the end of LOOKUP_WINDOW_MS it is `lost`. Only a look that read the whole list (`complete: true`) counts: the move is
  *    never `lost` on a look that could not read, so the lookup goes on until one whole look finds nothing. Past the window, a lookup
  *    that cannot read the whole list backs off to every 15 s (logged once), and `resolveOnStart` does not wait past the window for it.
+ *  - a transfer Kalshi shows `failed` (decision 28: refused after it was requested, its amount back on the source shard), read by its
+ *    status or found by the lookup, ends the move `failed`: final, never resent, counted against its day as a lost move is (the owner's
+ *    14a), and no longer cash leaving its shard. Like any end, it tells the end's listeners, so the floor looks again (the owner's 15a);
  *  - a transfer Kalshi shows with another amount, source or destination than the journal's entry is reported to `onMismatch` (once per
  *    move) and logged; the watch still follows it.
  *  - a `lost` move is never resent and stays counted (the journal's rule). The watch has no way to send: its client is only
@@ -22,7 +25,7 @@ import { LOOKUP_EVERY_MS, LOOKUP_WINDOW_MS, POLL_FAST_FOR_MS, POLL_FAST_MS, POLL
 import type { MoveEntry, FundingStore, MovePatch } from './funding-store';
 import type { TransferClient, TransferRecord } from './transfer-client';
 
-export type Settled = 'complete' | 'lost' | 'timeout';
+export type Settled = 'complete' | 'lost' | 'failed' | 'timeout';
 
 export interface MoveWatchDeps {
   client: Pick<TransferClient, 'status' | 'findByClientId'>;
@@ -41,11 +44,11 @@ export interface MoveWatchDeps {
 export interface MoveWatch {
   /** Follows an entry: `accepted` (with transferId) by its status; `intended` or `unknown` by the lookup. Idempotent per clientTransferId. */
   follow(clientTransferId: string): void;
-  /** Resolves 'complete' once the store has the entry `complete`, 'lost' once it is `lost` or `refused`, or 'timeout' at `deadlineMono` (or when the watch stops). */
+  /** Resolves 'complete' once the store has the entry `complete`, 'failed' once it is `failed`, 'lost' once it is `lost` or `refused`, or 'timeout' at `deadlineMono` (or when the watch stops). */
   settled(clientTransferId: string, deadlineMono?: number): Promise<Settled>;
-  /** At start: follows every unresolved entry; resolves once each is complete, lost or still pending with a known transferId. */
+  /** At start: follows every unresolved entry; resolves once each is complete, lost, failed or still pending with a known transferId. */
   resolveOnStart(): Promise<void>;
-  /** Called with the entry each time one ends (complete or lost). */
+  /** Called with the entry each time one ends (complete, lost or failed). */
   onEnded(fn: (entry: MoveEntry) => void): void;
   /** Entries followed and not ended; and whether any accepted one has been pending longer than STUCK_NOTICE_MS. */
   following(): number;
@@ -71,6 +74,7 @@ export const LOG_ACCEPTED = 'funding: a move was accepted';
 export const LOG_UNKNOWN = "funding: a move's outcome is unknown; it is looked up";
 export const LOG_PENDING = 'funding: a move is still pending';
 export const LOG_LOST = 'funding: a lost move was not found';
+export const LOG_FAILED = 'funding: Kalshi failed a move; its cash stays on its source shard';
 export const LOG_WRITE_FAILED = 'funding: the journal could not be updated; it is tried again';
 export const LOG_READ_FAILED = 'funding: the journal could not be read; it is tried again';
 export const LOG_MISMATCH = 'funding: a transfer on Kalshi differs from the journal; it is still followed';
@@ -85,7 +89,8 @@ const POLL_LONG_MS = 15_000;
 /** A failed journal read or write is tried again after this long (a lookup or status read paces the later tries). */
 const RETRY_MS = 1000;
 
-const finalResult = (state: MoveEntry['state']): Settled | undefined => (state === 'complete' ? 'complete' : state === 'lost' || state === 'refused' ? 'lost' : undefined);
+const finalResult = (state: MoveEntry['state']): Settled | undefined =>
+  state === 'complete' ? 'complete' : state === 'failed' ? 'failed' : state === 'lost' || state === 'refused' ? 'lost' : undefined;
 
 interface Follow {
   id: string;
@@ -229,6 +234,16 @@ export function createMoveWatch(deps: MoveWatchDeps): MoveWatch {
     return POLL_LONG_MS;
   };
 
+  /** Kalshi showed the move's transfer `failed`: the journal says so, and the move ends (decision 28). */
+  const endFailed = async (f: Follow, patch: { transferId?: string }): Promise<number> => {
+    const entry = await commit(f, { state: 'failed', ...patch });
+    if (entry === undefined) return RETRY_MS;
+    if (stopped) return 0;
+    log(LOG_FAILED);
+    finish(f, entry, true);
+    return 0;
+  };
+
   /** One status read; the delay before the next tick. */
   const statusStep = async (f: Follow): Promise<number> => {
     const transferId = f.entry?.transferId;
@@ -248,6 +263,10 @@ export function createMoveWatch(deps: MoveWatchDeps): MoveWatch {
       if (took !== undefined) log(took);
       finish(f, entry, true);
       return 0;
+    }
+    if (read.kind === 'failed') {
+      checkTransfer(f, read.transfer);
+      return endFailed(f, {});
     }
     if (read.kind === 'pending') {
       checkTransfer(f, read.transfer);
@@ -273,6 +292,7 @@ export function createMoveWatch(deps: MoveWatchDeps): MoveWatch {
     if (read.kind === 'found') {
       const transferId = read.transfer.transferId;
       checkTransfer(f, read.transfer);
+      if (read.transfer.status === 'failed') return endFailed(f, { transferId });
       if (read.transfer.status === 'complete') {
         const entry = await commit(f, { state: 'complete', transferId, completeAtMs: deps.now() });
         if (entry === undefined) return RETRY_MS;
