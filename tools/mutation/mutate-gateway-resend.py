@@ -3,7 +3,7 @@
 Covers packages/core/src/gateway/gateway.ts as step 9d-i added to it (tests: gateway-resend.test.ts, the lookup driven through the gateway with its timers fired
 by hand; gateway-send.test.ts too for `send`'s own lines). The rules are the file's header ("The lookup and the resend"), the comments
 of `resend` and `checkAndCommit`, docs/order-entry.md ("As built (step 9d-i)") and KaDesk's decision 45 points 2 to 4. The checks themselves are in
-mutate-gateway-checks.py, -send.py, -exposure.py and -audit.py (the place's rows), the lookup's own rules in the order lookup's script.
+mutate-gateway-checks.py, -send.py and -exposure.py. The place's audit rows and the order lookup's own rules have no script yet (docs/open-items.md).
 What the entries aim at:
 - the sets: `committedThisRun` (added before the commit is called, so a commit that failed counts), `sendBegan` (set when `send` starts, a dropped send included),
   `abandoned` (a commit that threw or was not answered `committed`), `resent` (set before the send), `unknownAt` (the time of the order's latest unknown outcome,

@@ -68,7 +68,7 @@ describe('market', () => {
     expect(asked).toBe(0);
   });
 
-  it("names the market's event, so a panel that picks a market can set its link group's event too", async () => {
+  it("names the market's event, so a panel that picks a market knows its event", async () => {
     const c = channel();
     c.handle({ type: 'market', id: 1, ticker: 'KXSYNBUSY-TODAY-T55', refresh: false });
     const r = (await reply(1)) as Extract<CoreToUi, { type: 'market' }>;

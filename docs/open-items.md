@@ -51,6 +51,22 @@ Dates are those of the source. Several items were last looked at in KVoo (to 202
 - **Catalog sizes and the status stream's recording list.** How large the production catalog is was to be measured after KaDesk's demo checkpoint; the status stream's list of markets being recorded is empty until the live module supplies one. Where: `catalog-wiring.ts`, `status-hub.ts`. Source: KaDesk's checkpoint of 2026-11-17, reuse.md.
 - **A stale market that neither endpoint knows** costs two 404 requests on every candle load. Where: `candle-service.ts`. Source: KVoo's open-items.md (M1 reviews).
 
+## The test survey's leftovers (2026-11-30)
+
+The survey of the tests and tooling after the Strategy cut and the cut-over (the owner's 35a to 38a) deleted what nothing used. Left for
+the owner, since each is code that wasn't part of a planned change (CLAUDE.md):
+
+- **Unused since the ladder's stand-alone mode went:** the page's `getNextEvents` (`packages/ui/src/data-client.ts`, `data.ts`), the core's
+  `next-events` request and its reads and handler, the protocol's `next-events` messages, and the ladder model's automatic bar size
+  (`historyPeriod`, and `historyRange`'s optional `period`: `outcomesRange` always passes one). Only tests reach them.
+- **The hub's `price_ranges` mark has no reader** since the Strategy cut deleted the event service's re-read of unreadable price steps
+  (decision 22). It is still set and cleared in `live/hub.ts`, `live/messages.ts` and `pricing/readable.ts`, and tested.
+- **The packaged check's part C** (the production turn-on rehearsal) has no named use: nothing says who runs it, and when. It rehearses a
+  live feature, so it was kept.
+- **Mutation gaps:** the gateway's audit rows and the order lookup have no script of their own (an older docstring named two that were
+  never written), and decision 22's Shift+click guard, a money-path behaviour in the grid and the ladder's views, has a Playwright test
+  but no mutation entry. For the perps gateway's work, which will add a script.
+
 ## Market data and the feed
 
 - **A perps market's `volume_notional_value_dollars` isn't read.** improvedbroccoli's log said `perps: margin market:

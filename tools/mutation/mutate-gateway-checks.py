@@ -30,7 +30,7 @@ entries aim at:
   (`groupTripped`: absent, a throw or anything but a plain false is tripped; no group needed; the resting branch unchanged), the per-order cap skipped for a close only,
   the day (a close reads the date but not the day's cost, and no daily cap), the identical-order rule skipped for a close and a close not kept in `recent`, the trip's
   second look right before the commit, and the commit's `immediateClose`. The close's other checks (`judgeClose`, the slippage limit at check 11, check 13's
-  `would-cross`) are in mutate-gateway-exposure.py, -book.py and -flip-guard.py;
+  `would-cross`) are in mutate-gateway-exposure.py, mutate-gateway-book.py and mutate-flip-guard.py;
 - Kenning's decision 39's order group per exchange index, in its own section at the very end (test: gateway-exchange-index.test.ts): check 4's early `hasGroup` refusal, and step 9's pick: a resting order is
   refused `no-order-group` unless the market says its index (`exchangeIndexGiven`), and it carries the group of that index (`groupOf(exchangeIndex)`), refused when that is not a non-empty string; an immediate close is not judged by it, and its place
   after the market's status and before the grid;

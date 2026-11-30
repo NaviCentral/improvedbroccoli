@@ -59,9 +59,10 @@ export const MONEY_PATH = [
   '**/*trading-lock*',
   '**/*balance-ceiling*',
   '**/*production-orders*',
-  '**/*package*',
-  '**/*fill-policy*',
   '**/*funding*',
+  // The perps money path (decisions 12 to 15 and 30 to 32), guarded beside it.
+  'packages/core/src/kalshi/margin-account*',
+  'packages/core/src/perps/**',
 ].map(globToRegExp);
 
 /**
@@ -72,15 +73,18 @@ export const MONEY_PATH = [
 export const TEST_LINE_CEILINGS: Readonly<Record<string, number>> = {
   // Raised by 50 each on 2026-11-24 for the UI/UX refinement (Kenning's decision 54), and frozen again at its end (2026-11-25) at their size then.
   // Raised by 23 on 2026-11-25 for opening Kalshi's yearly file (the records phase's step 4; the owner allowed up to 30).
-  // Raised by 53 on 2026-11-30 for the key setup deleting the one-off key (improvedbroccoli's decision 29; the owner's 22a).
-  'apps/desktop': 8041,
+  // Raised by 53 on 2026-11-30 for the key setup deleting the one-off key (improvedbroccoli's decision 29; the owner's 22a), then lowered the
+  // same day to its size after the test survey's cuts (the owner's 38a).
+  'apps/desktop': 7984,
   // Raised by 52 on 2026-11-25 for the series panel's reads (Kenning's decision 63; the owner allowed up to 80).
   // Raised by 500 on 2026-11-27 for the chart phase's perp reads (fluffyfiesta's decision 24), and by 120 the same day for the perp cross-check and the
-  // perps client's refusals (fluffyfiesta's decision 25); frozen again at the phase's gate (2026-11-27) at its size then.
-  'packages/core': 74814,
+  // perps client's refusals (fluffyfiesta's decision 25); frozen again at the phase's gate (2026-11-27) at its size then. Lowered on 2026-11-30
+  // to its size after the Strategy cut and the test survey's cuts, with the perps money path counted as money (the owner's 38a).
+  'packages/core': 69915,
   // Raised by 2 on 2026-11-25 for the fake order-group API's key lists (Kenning's decision 62; the owner's approval).
   // Raised by 150 on 2026-11-27 for the chart phase's perp answers (fluffyfiesta's decision 24); frozen again at its gate (2026-11-27) at its size then.
-  'packages/fake-core': 4495,
+  // Lowered on 2026-11-30 to its size after the Strategy cut and the test survey's cuts (the owner's 38a).
+  'packages/fake-core': 4016,
   // Raised by 90 on 2026-11-30 for the key setup deleting the one-off key (improvedbroccoli's decision 29; the owner's 22a).
   'packages/kalshi-keys': 2121,
   'packages/kalshi-sign': 195,
