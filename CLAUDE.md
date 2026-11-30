@@ -134,6 +134,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   - run tests with `pnpm -s test <file>`;
   - finish in under 5 minutes.
 - **Only one agent at a time runs Playwright.** No agents during a packaged run.
+- **Mutation scripts run only while no agent is reading or testing the tree** (the owner's 34a, 2026-11-30). The runner changes source
+  files in place, so a reviewer or a test run at the same time could see a mutant and report on code that isn't the real code.
 
 ## Working with the owner
 
