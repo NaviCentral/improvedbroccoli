@@ -45,7 +45,7 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 **Non-goals**
 
 - Sharing code with fluffyfiesta (decision 8): money-path fixes are carried by hand.
-- Synthetic options (decision 11): the payoff preview's legs are never placed as a package.
+- Synthetic options (decision 11): no packages, and the payoff preview itself is cut (decision 19).
 - Trading unattended (decision 16): the box records around the clock but trades only while a client holds a live session. Kalshi-held
   stops are what protects a position while nobody watches (decision 15).
 - The money path on any platform but Windows 11 x64: it runs on this PC, then on the box. Clients on other platforms come with the server

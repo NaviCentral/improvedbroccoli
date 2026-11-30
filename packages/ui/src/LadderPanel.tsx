@@ -13,7 +13,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import table from './controls/table.module.css';
 import text from './controls/text.module.css';
 import toolbar from './controls/toolbar.module.css';
-import { useAppSettings } from './app-settings';
 import { liveClient } from './channel';
 import { cacheHeld, cacheLanded, cacheLastRead, type LadderCache } from './ladder-cache';
 import { getEventHistory, getMarket, getNextEvents, isCancelled, onCoreReset, type EventHistoryReply, type Pending } from './data';
@@ -47,10 +46,8 @@ import {
   type LadderRowCells,
 } from './ladder-model';
 import { MarketPicker } from './MarketPicker';
-import { clickAction, clickNeeds, clickSide, priceCellTitle, referenceQuantity, type PriceCell } from './payoff-clicks';
-import { addClickedLeg } from './payoff-drafts';
 import { ownerCellsKey, ownerPositionCells, type OutcomesTab, type OwnerPositionCells } from './owner-position';
-import { requestTicketFill, ticketFillFor, ticketFillTitle, type TicketFill } from './ticket/ticket-fill';
+import { requestTicketFill, ticketFillFor, ticketFillTitle, type TicketFill, type TicketFillCell } from './ticket/ticket-fill';
 import { useOneClick } from './ticket/one-click';
 import { ProbabilityChart } from './ProbabilityChart';
 import { useTimeZone } from './settings';
@@ -62,8 +59,12 @@ import s from './LadderPanel.module.css';
 
 const NO_MARKETS: EventGridMarket[] = [];
 
-/** The tab id of the calls made outside a page tab (the panel on its own): the window's one ticket fill and one payoff draft. */
+/** The tab id of the calls made outside a page tab (the panel on its own): the window's one ticket fill. */
 const WINDOW_TAB = 'window';
+
+/** A price cell's tooltip, one line each: what a click does (the ticket's words), then the cell's own note (the book isn't live, say), when it has one. */
+const priceCellTitle = (fillTitle: string, note: string | null | undefined): string =>
+  [fillTitle, note || null].filter((line): line is string => line !== null).join('\n');
 
 /** The two columns a tab adds after the ladder's own: the owner's position, and "P&L if it wins" (`owner-position.ts`). */
 const OWNER_HEADS = [
@@ -180,7 +181,6 @@ interface RowProps {
   /** The market's YES bid and YES ask ($0.0001), from the numbers, not the text; null when missing. The NO ask is the YES bid's other side, and the NO bid the YES ask's. */
   yesBid: number | null;
   yesAsk: number | null;
-  onAddLeg: (ticker: string, cell: PriceCell) => void;
   /** A plain click on a price cell that has a fill, with the click's count (the DOM event's `detail`): the panel's `cellClick`. */
   onPriceClick: (fill: TicketFill, detail: number) => void;
   /** The view a price click's fill is read in (YES: the ladder's cells are YES prices). */
@@ -192,8 +192,8 @@ interface RowProps {
   ownerKey: string;
 }
 
-/** The ladder's four price cells, by column; which YES price each needs is `clickNeeds` (payoff-clicks.ts). */
-const PRICE_CELLS: Partial<Record<LadderColumnId, PriceCell>> = {
+/** The ladder's four price cells, by column; which YES price each needs is `ticketFillFor`'s (ticket/ticket-fill.ts). */
+const PRICE_CELLS: Partial<Record<LadderColumnId, TicketFillCell>> = {
   yesBid: 'yesBid',
   yesAsk: 'yesAsk',
   noBid: 'noBid',
@@ -224,21 +224,19 @@ const LadderRow = memo(
           const priceCell = PRICE_CELLS[id];
           const note = col.fromBook && !cells.bookLive ? cells.bookNote : id === 'volume' ? cells.exact.volume : id === 'openInterest' ? cells.exact.openInterest : null;
           const fill = priceCell === undefined ? null : ticketFillFor(priceCell, { ticker: props.ticker, yesBid: props.yesBid, yesAsk: props.yesAsk }, props.fillView);
-          const adds = priceCell !== undefined && (clickNeeds(priceCell) === 'bid' ? props.yesBid !== null : props.yesAsk !== null);
-          if (priceCell !== undefined && (fill !== null || adds)) {
-            // A plain click goes to the panel's `cellClick` (the ticket fill, or the tab's `onCellClick`) and a Shift+click adds a leg to
-            // the Payoff section. Either still reaches the row, which selects it.
+          if (fill !== null) {
+            // A click goes to the panel's `cellClick` (the ticket fill, or the tab's `onCellClick`), and still reaches the row, which selects it.
             return (
               <span
                 key={id}
-                className={`${cellClass(col, cells)} ${s.adds}`}
+                className={`${cellClass(col, cells)} ${s.clickable}`}
                 data-column={id}
-                data-adds={adds ? clickSide(priceCell) : undefined}
-                data-fills={fill ? fill.side : undefined}
-                title={priceCellTitle(fill ? ticketFillTitle(fill, props.armed) : null, priceCell, note)}
+                data-fills={fill.side}
+                title={priceCellTitle(ticketFillTitle(fill, props.armed), note)}
                 onClick={(e) => {
-                  if (adds && clickAction(e.shiftKey) === 'leg') props.onAddLeg(props.ticker, priceCell);
-                  else if (fill) props.onPriceClick(fill, e.detail);
+                  // A Shift+click fills and places nothing (the owner's 1a, 2026-11-30): it used to add a payoff leg, never an order, so the cut
+                  // of decision 19 doesn't turn it into one. The click still reaches the row, which selects it.
+                  if (!e.shiftKey) props.onPriceClick(fill, e.detail);
                 }}
               >
                 {cells.text[id]}
@@ -264,7 +262,7 @@ const LadderRow = memo(
       </div>
     );
   },
-  (a, b) => a.ownerKey === b.ownerKey && a.onPriceClick === b.onPriceClick && a.fillView === b.fillView && a.armed === b.armed && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.book === b.book && a.onSelect === b.onSelect && a.yesBid === b.yesBid && a.yesAsk === b.yesAsk && a.onAddLeg === b.onAddLeg,
+  (a, b) => a.ownerKey === b.ownerKey && a.onPriceClick === b.onPriceClick && a.fillView === b.fillView && a.armed === b.armed && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.book === b.book && a.onSelect === b.onSelect && a.yesBid === b.yesBid && a.yesAsk === b.yesAsk,
 );
 
 /** The next events, as compact columns. */
@@ -321,8 +319,8 @@ function NextEvents(props: { events: NextEvent[] | undefined; skipped: number; e
 
 /**
  * With `tab` the ladder is one tab's Outcomes section: no picker and no subscription of its own (the tab's view is drawn), the tab's
- * selected market highlighted, a row click told to the tab, a price click filling the tab's ticket on the tab's view, a Shift+click
- * adding a leg to the tab's payoff draft, and two more columns, the owner's position and "P&L if it wins". It shows no probability
+ * selected market highlighted, a row click told to the tab, a price click filling the tab's ticket on the tab's view, and two more
+ * columns, the owner's position and "P&L if it wins". It shows no probability
  * chart (the page's candle chart replaces it) and no next events (the tab is one event), and reads no history. Without `tab` the
  * ladder is its own window panel, as before. With `onCellClick` a plain price click goes to it instead of the ticket fill.
  */
@@ -387,16 +385,6 @@ export function LadderPanel({
       setOwn(chooseMarket(eventTicker, ticker));
     },
     [eventTicker, cancelLookup],
-  );
-
-  // A Shift+click on a bid or an ask adds a leg to the Payoff section, as many as the reference size, to the event the rows belong to.
-  const quantity = referenceQuantity(useAppSettings().settings.referenceSize);
-  const rowsEvent = view?.eventTicker;
-  const addLeg = useCallback(
-    (ticker: string, cell: PriceCell) => {
-      if (rowsEvent) addClickedLeg(tabId, rowsEvent, { ticker, side: clickSide(cell), quantity });
-    },
-    [tabId, rowsEvent, quantity],
   );
 
   // A click on a next event: the view moves to that event with its favourite market selected.
@@ -540,7 +528,7 @@ export function LadderPanel({
                   {rows.map((m) => {
                     const cells = ladderRowCells(m);
                     const ownerCells = tab ? ownerPositionCells(positions, m.ticker) : null;
-                    return <LadderRow key={gridRowId(m)} ticker={m.ticker} cells={cells} cellsKey={ladderCellsKey(cells)} book={m.book} selected={m.ticker === highlighted} onSelect={select} yesBid={m.yesBid} yesAsk={m.yesAsk} onAddLeg={addLeg} onPriceClick={cellClick} fillView={fillView} armed={armed} owner={ownerCells} ownerKey={ownerCellsKey(ownerCells)} />;
+                    return <LadderRow key={gridRowId(m)} ticker={m.ticker} cells={cells} cellsKey={ladderCellsKey(cells)} book={m.book} selected={m.ticker === highlighted} onSelect={select} yesBid={m.yesBid} yesAsk={m.yesAsk} onPriceClick={cellClick} fillView={fillView} armed={armed} owner={ownerCells} ownerKey={ownerCellsKey(ownerCells)} />;
                   })}
                 </div>
               )}

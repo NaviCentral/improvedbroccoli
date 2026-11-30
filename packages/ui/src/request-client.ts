@@ -9,11 +9,11 @@
  * A live subscription outlives a port. When the port is lost the listener is told `reset` (what it held is old); when the next port
  * arrives (a restarted core, a reloaded page) every subscription still wanted is sent again on it. A push counts only if it comes
  * from the current port (the data port only forwards those) and carries the id of a subscription that is still wanted and the ticker
- * (or, for an event or a payoff, the event) that subscription asked for; anything else is dropped.
+ * (or, for an event, the event) that subscription asked for; anything else is dropped.
  *
  * No logging: tickers and prices never leave the page's state. Everything takes its timers as an argument, so it runs in Node tests.
  */
-import type { AccountView, CoreToUi, EventLiveView, PayoffLeg, PayoffPresetSpec, PayoffView, Period, TicketState, UiToCore } from '@improvedbroccoli/protocol';
+import type { AccountView, CoreToUi, EventLiveView, Period, TicketState, UiToCore } from '@improvedbroccoli/protocol';
 import type { Timers } from './data-port';
 
 /** The part of a port this client sends on. */
@@ -102,50 +102,13 @@ export type EventLiveEvent = { kind: 'view'; view: EventLiveView } | { kind: 'un
 
 export type EventLiveListener = (event: EventLiveEvent) => void;
 
-/** What a live payoff preview asks for: an event, the legs to price and the preset cards' settings; the legs and the settings can change while it runs. */
-export interface PayoffSpec {
-  eventTicker: string;
-  legs: PayoffLeg[];
-  presets: PayoffPresetSpec[];
-}
-
-/**
- * What a payoff subscription's listener hears: the preview's whole view (at most 4 a second), the core's refusal (its own words; the
- * core then holds no subscription for that id, and the next change of legs or presets subscribes again), or the loss of the port.
- */
-export type PayoffLiveEvent = { kind: 'view'; view: PayoffView } | { kind: 'unavailable'; message: string } | { kind: 'reset' };
-
-export type PayoffLiveListener = (event: PayoffLiveEvent) => void;
-
-/** A running payoff preview: new legs, new preset settings, and the way to stop (each safe to call after `close`). */
-export interface PayoffHandle {
-  setLegs(legs: PayoffLeg[]): void;
-  setPresets(presets: PayoffPresetSpec[]): void;
-  close(): void;
-}
-
 interface EventSub {
   spec: EventSpec;
   listener: EventLiveListener;
 }
 
-interface PayoffSub {
-  spec: PayoffSpec;
-  listener: PayoffLiveListener;
-  /** The core refused the last subscribe, so it holds none for this id: the next change sends a subscribe, not an update. */
-  refused: boolean;
-}
-
 /** The subscribe messages carry only the fields the protocol has, whatever else the spec object holds. */
 const eventSubscribe = (id: number, spec: EventSpec): UiToCore => ({ type: 'event-subscribe', id, eventTicker: spec.eventTicker, record: spec.record });
-const payoffSubscribe = (id: number, spec: PayoffSpec): UiToCore => ({ type: 'payoff-subscribe', id, eventTicker: spec.eventTicker, legs: spec.legs, presets: spec.presets });
-
-/**
- * Copies of the legs and the presets with only the protocol's fields, so a caller changing its own arrays later can't change what is
- * sent again on a new port, and a field of the panel's own (one that can't be cloned, say) never goes over the port.
- */
-const copyLegs = (legs: readonly PayoffLeg[]): PayoffLeg[] => legs.map((l) => ({ ticker: l.ticker, side: l.side, quantity: l.quantity, price: l.price }));
-const copyPresets = (presets: readonly PayoffPresetSpec[]): PayoffPresetSpec[] => presets.map((p) => ({ kind: p.kind, from: p.from, to: p.to, quantity: p.quantity }));
 
 type ReplyOf<K extends CoreToUi['type']> = Extract<CoreToUi, { type: K }>;
 
@@ -177,7 +140,6 @@ export class RequestClient implements PortClient, LiveClient {
   private readonly tickets = new Map<number, { ticker: string; listener: TicketStateListener }>();
   private readonly accounts = new Map<number, { listener: AccountStateListener }>();
   private readonly events = new Map<number, EventSub>();
-  private readonly payoffs = new Map<number, PayoffSub>();
 
   constructor(
     private readonly timers: Timers,
@@ -195,10 +157,6 @@ export class RequestClient implements PortClient, LiveClient {
     for (const [id, sub] of this.tickets) this.send({ type: 'ticket-subscribe', id, ticker: sub.ticker });
     for (const id of this.accounts.keys()) this.send({ type: 'account-subscribe', id });
     for (const [id, sub] of this.events) this.send(eventSubscribe(id, sub.spec));
-    for (const [id, sub] of this.payoffs) {
-      sub.refused = false; // a new core holds none, refused or not: this subscribe carries the latest legs and presets
-      this.send(payoffSubscribe(id, sub.spec));
-    }
   }
 
   detach(): void {
@@ -214,7 +172,6 @@ export class RequestClient implements PortClient, LiveClient {
     for (const sub of [...this.tickets.values()]) this.tellTicket(sub, { kind: 'reset' });
     for (const sub of [...this.accounts.values()]) this.tellAccount(sub, { kind: 'reset' });
     for (const sub of [...this.events.values()]) this.tellEvent(sub, { kind: 'reset' });
-    for (const sub of [...this.payoffs.values()]) this.tellPayoff(sub, { kind: 'reset' });
   }
 
   /** Starts live data for a market. The listener hears pushes, a refusal or a reset. Returns the way to stop (safe to call twice). */
@@ -283,38 +240,6 @@ export class RequestClient implements PortClient, LiveClient {
   }
 
   /**
-   * Starts a live payoff preview for an event, a list of legs and the preset cards' settings. The listener hears the view now and at
-   * every change, the core's refusal in its words, or a reset when the port goes (on the next port it is sent again with the latest
-   * legs and presets). `setLegs` and `setPresets` send the change as an update, or as a new subscribe when the core refused the last
-   * one (it then holds none for this id). A push counts only from the current port, for an id still wanted and the event it asked for.
-   * `close` sends one `payoff-unsubscribe`; every method is safe to call after it.
-   */
-  payoffLive(spec: PayoffSpec, listener: PayoffLiveListener): PayoffHandle {
-    const id = this.nextId();
-    const sub: PayoffSub = { spec: { eventTicker: spec.eventTicker, legs: copyLegs(spec.legs), presets: copyPresets(spec.presets) }, listener, refused: false };
-    this.payoffs.set(id, sub);
-    // Without a port nothing is sent yet: `attach` sends every subscription that is still wanted.
-    this.send(payoffSubscribe(id, sub.spec));
-    return {
-      setLegs: (legs) => {
-        if (this.payoffs.get(id) !== sub) return;
-        sub.spec = { ...sub.spec, legs: copyLegs(legs) };
-        this.change(id, sub, { type: 'payoff-legs', id, legs: sub.spec.legs });
-      },
-      setPresets: (presets) => {
-        if (this.payoffs.get(id) !== sub) return;
-        sub.spec = { ...sub.spec, presets: copyPresets(presets) };
-        this.change(id, sub, { type: 'payoff-presets', id, presets: sub.spec.presets });
-      },
-      close: () => {
-        if (this.payoffs.get(id) !== sub) return;
-        this.payoffs.delete(id);
-        this.send({ type: 'payoff-unsubscribe', id });
-      },
-    };
-  }
-
-  /**
    * Sends a request and waits for the reply of the expected type. Fails on the core's error, on a timeout, on a reset and with no port.
    * `timeoutMs` is this request's own wait (default: the client's).
    *
@@ -378,19 +303,6 @@ export class RequestClient implements PortClient, LiveClient {
       }
       return; // a subscription's id is never the answer to a request
     }
-    const payoff = this.payoffs.get(m.id);
-    if (payoff) {
-      if (m.type === 'payoff-live') {
-        if (isViewOf(m.view, payoff.spec.eventTicker)) {
-          payoff.refused = false; // the core holds this subscription, so the next change is an update
-          this.tellPayoff(payoff, { kind: 'view', view: m.view as PayoffView });
-        }
-      } else if (m.type === 'error') {
-        payoff.refused = true; // the core holds none for this id now
-        this.tellPayoff(payoff, { kind: 'unavailable', message: typeof m.message === 'string' ? m.message : '' });
-      }
-      return; // a subscription's id is never the answer to a request
-    }
     const account = this.accounts.get(m.id);
     if (account) {
       if (m.type === 'account-state') {
@@ -442,25 +354,7 @@ export class RequestClient implements PortClient, LiveClient {
     }
   }
 
-  /** A payoff change: an update while the core holds the subscription, a new subscribe with the latest spec after it refused one. */
-  private change(id: number, sub: PayoffSub, update: UiToCore): void {
-    if (!sub.refused) {
-      this.send(update);
-      return;
-    }
-    // Without a port nothing is sent, and the flag stays: `attach` subscribes again anyway, with the latest legs and presets.
-    if (this.send(payoffSubscribe(id, sub.spec))) sub.refused = false;
-  }
-
   private tellEvent(sub: EventSub, event: EventLiveEvent): void {
-    try {
-      sub.listener(event);
-    } catch {
-      // The listener's own failure: nothing to do here.
-    }
-  }
-
-  private tellPayoff(sub: PayoffSub, event: PayoffLiveEvent): void {
     try {
       sub.listener(event);
     } catch {

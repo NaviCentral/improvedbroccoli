@@ -218,3 +218,20 @@ The owner, 2026-11-30, in this repo's chat, on the four options put to them: "1-
 
     Why: the owner, 3a and 4a. Nothing reads either today (replay is parked, KaDesk's decision 68). A week is enough to look into a feed
     problem afterwards, and the private file holds the account's own orders and fills, which the ledger keeps anyway.
+
+## After the Strategy cut (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, on the four points the cut's fresh-eyes review left: "1-4 as recommended".
+
+22. **What the Strategy cut leaves.**
+    - **A Shift+click on a grid or ladder price cell fills and places nothing,** armed or not. It used to add a payoff leg and never an
+      order, so the cut opens no new way to place. A plain click fills the ticket, or places with One-click armed, as before. A
+      Playwright test holds it, for the ladder and the grid (`chart-orders.e2e.ts`).
+    - **`sideBids` (`pricing/value.ts`) is deleted:** its only caller was the payoff legs.
+    - **The event service's re-read for unreadable price steps is deleted.** Its only use was the payoff legs' typed-price check. The
+      $1 test ignores a mark on the steps, and the gateway and the ticket take the steps from their own market reads, so no view or
+      order needs it.
+    - **The interest-rate setting stays in the settings file,** with no reader, so the file's format doesn't change.
+
+    Why: the owner, 1a to 4a. Shift+click was a money-path behaviour, and the cut must not add an order path. The rest is code the cut
+    left unused.

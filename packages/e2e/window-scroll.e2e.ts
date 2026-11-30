@@ -15,7 +15,7 @@ const SERIES = 'KXFAKEFIT';
 const EVENT = `${SERIES}-26NOV22`;
 /** A long ladder: forty strikes, more rows than any section's height holds. */
 const STRIKES = 40;
-const PARTS: TabPart[] = ['header', 'outcomes', 'candles', 'book', 'ticket', 'strategy', 'event'];
+const PARTS: TabPart[] = ['header', 'outcomes', 'candles', 'book', 'ticket', 'event'];
 
 const ticker = (i: number) => `${EVENT}-M${String(i).padStart(2, '0')}`;
 
@@ -77,7 +77,7 @@ for (const size of [
   test.describe(`at ${size.width} x ${size.height}`, () => {
     test.use({ viewport: size });
 
-    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its seven parts lie inside the window above it', async ({ page, desk }) => {
+    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its six parts lie inside the window above it', async ({ page, desk }) => {
       setUpLongEvent(desk);
       await page.goto('/');
       await openEvent(page, EVENT);

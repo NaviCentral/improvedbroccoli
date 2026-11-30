@@ -1,6 +1,5 @@
-/** Builders the model tests share: a grid market with every number present, and the payoff panel's draft legs and range ends. */
-import type { EventGridMarket, PayoffRangeEnd } from '@improvedbroccoli/protocol';
-import type { DraftLeg } from '../payoff-model';
+/** Builders the model tests share: a grid market with every number present. */
+import type { EventGridMarket } from '@improvedbroccoli/protocol';
 
 /**
  * A market with every number present; tests null the ones they need. Prices in $0.0001 units, quantities in 0.01 contracts.
@@ -33,9 +32,3 @@ export function marketOf(ticker: string, base: Pick<EventGridMarket, 'probabilit
     ...over,
   };
 }
-
-/** A draft leg of the payoff panel: yes side, one contract, no typed price. */
-export const leg = (key: string, ticker: string, over: Partial<DraftLeg> = {}): DraftLeg => ({ key, ticker, side: 'yes', quantity: 100, priceText: '', ...over });
-
-/** One end of an outcome's range. */
-export const end = (value: string, inclusive = false): PayoffRangeEnd => ({ value, inclusive });

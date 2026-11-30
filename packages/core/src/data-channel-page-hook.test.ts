@@ -2,31 +2,27 @@ import { parseUiMessage, type CoreToUi, type UiToCore } from '@improvedbroccoli/
 import { describe, expect, it } from 'vitest';
 import { DataChannel, PAGE_SUBSCRIPTION_TYPES, type DataChannelOptions } from './data-channel';
 
-// The hook that tells the core each subscription message of the page, for the raw recording (KaDesk's decision 66 point 1): exactly ten types, a message the channel took in, before it is handled.
+// The hook that tells the core each subscription message of the page, for the raw recording (KaDesk's decision 66 point 1): exactly eight types, a message the channel took in, before it is handled.
 
-/** One valid message of each of the ten recorded types. */
+/** One valid message of each of the eight recorded types. */
 const RECORDED: UiToCore[] = [
   { type: 'live-subscribe', id: 1, ticker: 'KXT-1', periodMinutes: 60, book: true },
   { type: 'live-unsubscribe', id: 1 },
   { type: 'event-subscribe', id: 2, eventTicker: 'KXE-1', record: false },
   { type: 'event-unsubscribe', id: 2 },
-  { type: 'payoff-subscribe', id: 3, eventTicker: 'KXE-1', legs: [], presets: [] },
-  { type: 'payoff-unsubscribe', id: 3 },
   { type: 'account-subscribe', id: 4 },
   { type: 'account-unsubscribe', id: 4 },
   { type: 'ticket-subscribe', id: 5, ticker: 'KXT-1' },
   { type: 'ticket-unsubscribe', id: 5 },
 ];
 
-/** Valid messages of types that are not recorded: the status stream, a cancel, requests, the payoff's other messages, and a ticket's place-side requests. */
+/** Valid messages of types that are not recorded: the status stream, a cancel, requests, and a ticket's place-side requests. */
 const NOT_RECORDED: UiToCore[] = [
   { type: 'status-subscribe', id: 10 },
   { type: 'status-unsubscribe', id: 10 },
   { type: 'cancel', id: 11 },
   { type: 'search', id: 12, text: 'KX', limit: 5 },
   { type: 'market', id: 13, ticker: 'KXT-1', refresh: false },
-  { type: 'payoff-legs', id: 3, legs: [] },
-  { type: 'payoff-presets', id: 3, presets: [] },
   { type: 'ticket-close', id: 14, ticker: 'KXT-1' },
   { type: 'ticket-take', id: 19, intent: { ticker: 'KXT-1', side: 'yes', action: 'buy', price: 4000, count: 100 } },
   { type: 'ticket-put-back', id: 15, ticker: 'KXT-1' },
@@ -44,11 +40,11 @@ function make(over: Partial<DataChannelOptions> = {}): { c: DataChannel; sent: C
 }
 
 describe('the page subscription hook', () => {
-  it('names exactly the ten subscription types', () => {
+  it('names exactly the eight subscription types', () => {
     expect([...PAGE_SUBSCRIPTION_TYPES].sort()).toEqual(RECORDED.map((m) => m.type).sort());
   });
 
-  it('is told each of the ten types, the validated message, in order', () => {
+  it('is told each of the eight types, the validated message, in order', () => {
     const { c, told } = make();
     for (const m of RECORDED) c.handle(m);
     expect(told).toEqual(RECORDED);

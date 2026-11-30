@@ -9,7 +9,6 @@ import type { FakeMarketState } from './fake-checks';
 import { FakeEvents, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';
 import { FakeLadder } from './fake-ladder';
 import { FakePageData } from './fake-page-data';
-import { FakePayoff } from './fake-payoff';
 import { FakePerps } from './fake-perps';
 import { FakeTrackRecord } from './fake-track-record';
 import { FakeTrading } from './fake-trading';
@@ -123,8 +122,6 @@ export class FakeCore {
   readonly events: FakeEvents;
   /** The event ladder's side: a series' next events and an event's probability history, set by a test (`ladder.setNextEvents`, `ladder.setHistory`) and answered as the real core answers them (fake-ladder.ts). */
   readonly ladder: FakeLadder;
-  /** The payoff preview's side: what an event's payoff subscriptions are answered with, set by a test (`payoff.set`, `payoff.clear`), pushed as the real core pushes it (fake-payoff.ts). */
-  readonly payoff: FakePayoff;
   /** The Track record panel's side: what a series' `track-record` request is answered with, set by a test (`trackRecord.set`, `trackRecord.clear`), answered as the real core answers it (fake-track-record.ts). */
   readonly trackRecord: FakeTrackRecord;
   /** The page phase's side: the workspace (`pageData.saved`), the owner's fills (`pageData.setFills`) and the candles (`pageData.setCandles`, synthetic bars otherwise), answered as the real core answers them (fake-page-data.ts). */
@@ -146,11 +143,6 @@ export class FakeCore {
    * as when the core has no event service (the grid's retry paths).
    */
   refuseEvents: string | null = null;
-  /**
-   * When set, a payoff-subscribe is answered `error` with these words (the real core's are `EVENTS_UNAVAILABLE`, for a core with no event
-   * service, which refuses the event subscribes too: set `refuseEvents` as well for that), for the payoff panel's retry paths.
-   */
-  refusePayoff: string | null = null;
   /** The catalog's series (Kenning's decision 63): a search whose text is exactly one of these tickers (any case, spaces around it trimmed) names it; a followed series' look knows it. */
   readonly series = new Map<string, { title: string }>();
   /** What Kalshi lists for a series' panel, in the order given; a series not set lists none. */
@@ -207,15 +199,15 @@ export class FakeCore {
       now: this.now,
       market: (ticker) => this.stateOf(ticker),
       feed: () => this.feed.state,
-      idInUse: (id) => this.lives.has(id) || this.events.has(id) || this.payoff.has(id),
+      idInUse: (id) => this.lives.has(id) || this.events.has(id),
       setTimer: o.setTimer ?? ((fn, ms) => setTimeout(fn, ms)),
       clearTimer: o.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)),
       refreshMs: o.refreshMs ?? 0,
     });
     this.events = new FakeEvents({
       push: (m) => this.push(m),
-      idInUse: (id) => this.lives.has(id) || this.trading.has(id) || this.payoff.has(id),
-      otherLiveCount: () => this.lives.size + this.payoff.size,
+      idInUse: (id) => this.lives.has(id) || this.trading.has(id),
+      otherLiveCount: () => this.lives.size,
       refusal: () => this.refuseEvents,
       nowSec: () => this.nowSec(),
     });
@@ -223,12 +215,6 @@ export class FakeCore {
     this.pageData = new FakePageData({ push: (m) => this.push(m) });
     this.perps = new FakePerps({ push: (m) => this.push(m), now: this.now });
     this.trackRecord = new FakeTrackRecord({ push: (m) => this.push(m), nowSec: () => this.nowSec() });
-    this.payoff = new FakePayoff({
-      push: (m) => this.push(m),
-      idInUse: (id) => this.lives.has(id) || this.trading.has(id) || this.events.has(id),
-      otherLiveCount: () => this.lives.size + this.events.size,
-      refusal: () => this.refusePayoff,
-    });
   }
 
   /** One message from the page. Never throws. */
@@ -246,7 +232,6 @@ export class FakeCore {
   reset(): void {
     this.lives.clear();
     this.events.dropSubscriptions();
-    this.payoff.dropSubscriptions();
     this.trading.dropSubscriptions();
     this.push({ type: 'feed', state: this.feed.state, detail: this.feed.detail });
   }
@@ -258,7 +243,6 @@ export class FakeCore {
     this.events.stop();
     this.ladder.stop();
     this.trackRecord.stop();
-    this.payoff.stop();
     this.trading.stop();
   }
 
@@ -340,18 +324,6 @@ export class FakeCore {
       case 'cancel': // everything is answered at once, so nothing is ever in flight
       case 'status-unsubscribe':
         return;
-      case 'payoff-unsubscribe':
-        this.payoff.unsubscribe(m.id);
-        return;
-      case 'payoff-legs':
-        this.payoff.setLegs(m.id, m.legs); // an id that isn't a payoff subscription is dropped, as the real channel does
-        return;
-      case 'payoff-presets':
-        this.payoff.setPresets(m.id, m.presets);
-        return;
-      case 'payoff-subscribe':
-        this.payoff.subscribe(m.id, m.eventTicker, m.legs, m.presets ?? []); // drops an id in use, refuses, and pushes the view (the unread one if none is set)
-        return;
       case 'live-unsubscribe':
         this.lives.delete(m.id);
         return;
@@ -367,8 +339,8 @@ export class FakeCore {
           this.push({ type: 'error', id: m.id, message: this.refuseLive });
           return;
         }
-        if (this.lives.size + this.events.size + this.payoff.size >= MAX_LIVE_SUBSCRIPTIONS) {
-          // the real channel counts the page's live, event and payoff subscriptions together (data-channel.ts `liveCount`)
+        if (this.lives.size + this.events.size >= MAX_LIVE_SUBSCRIPTIONS) {
+          // the real channel counts the page's live and event subscriptions together (data-channel.ts `liveCount`)
           this.push({ type: 'error', id: m.id, message: TOO_MANY_LIVE });
           return;
         }
@@ -578,9 +550,9 @@ export class FakeCore {
 
   // ---- what a market looks like ----------------------------------------------------------------------------------
 
-  /** An id a live, event, payoff, ticket or account subscription uses: data-channel.ts's `inUse`. */
+  /** An id a live, event, ticket or account subscription uses: data-channel.ts's `inUse`. */
   private inUse(id: number): boolean {
-    return this.lives.has(id) || this.trading.has(id) || this.events.has(id) || this.payoff.has(id);
+    return this.lives.has(id) || this.trading.has(id) || this.events.has(id);
   }
 
   private nowSec(): number {

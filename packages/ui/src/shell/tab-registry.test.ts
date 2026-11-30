@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { forgetTab, reportStake, reportSummary, reportTabName, stakeOf, subscribeTabs, summaryOf, tabNameOf } from './tab-registry';
 
 describe('the tab registry', () => {
-  it('says the first stake in the order unknown, orders, position, legs, ticket', () => {
+  it('says the first stake in the order unknown, orders, position, ticket', () => {
     reportStake('a', 'ticket', 'a typed ticket');
     expect(stakeOf('a')).toBe('a typed ticket');
-    reportStake('a', 'legs', 'payoff legs');
-    expect(stakeOf('a')).toBe('payoff legs');
     reportStake('a', 'position', 'a position');
+    expect(stakeOf('a')).toBe('a position');
     reportStake('a', 'orders', 'a resting order');
     expect(stakeOf('a')).toBe('a resting order');
     reportStake('a', 'unknown', 'an order whose outcome is unknown');
@@ -15,7 +14,7 @@ describe('the tab registry', () => {
     reportStake('a', 'unknown', null);
     reportStake('a', 'orders', null);
     expect(stakeOf('a')).toBe('a position');
-    for (const p of ['position', 'legs', 'ticket'] as const) reportStake('a', p, null);
+    for (const p of ['position', 'ticket'] as const) reportStake('a', p, null);
     expect(stakeOf('a')).toBeNull();
   });
 

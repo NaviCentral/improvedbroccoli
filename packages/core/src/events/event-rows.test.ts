@@ -5,7 +5,7 @@ import type { LiveFeeUpdate } from '../pricing/fees';
 import type { LiveMarketInfo } from '../live/hub';
 import { readEventView, readPastResults, type EventViewReads, type PastResults } from '../pricing/reads';
 import { thresholdView } from '../pricing/threshold';
-import { buildEventParts, buildEventView, DEFAULT_VALUE_SETTINGS, FLOW_WINDOW_MS, FlowWindow, flowWindowSec, NO_KEY_ACCOUNT, tradeTimeMs, weightOfMoney, type ViewInput } from './event-rows';
+import { buildEventView, DEFAULT_VALUE_SETTINGS, FLOW_WINDOW_MS, FlowWindow, flowWindowSec, NO_KEY_ACCOUNT, tradeTimeMs, weightOfMoney, type ViewInput } from './event-rows';
 import { depsOf, E1, EVENT, fakeClient, infoWithMarks, liveBook, RESOLUTIONS, SERIES, tickerOf } from './fixtures';
 import { NO_LIVE, type HeldLive } from './live-pricing';
 
@@ -263,200 +263,6 @@ describe('the view', () => {
   /** A book whose mid is `mid` (a 2¢ spread), in price units. */
   const around = (mid: number) => liveBook([[mid - 100, 1000]], [[mid + 100, 1000]]);
   const above = (key: string, bound: number): (typeof E1)[number] => [key, { strike_type: 'greater', floor_strike: bound, cap_strike: null, yes_sub_title: `Above ${bound}` }];
-
-  describe("the payoff preview's inputs", () => {
-    const ladder = async () => {
-      const w = await world({ markets: [above('A', 70), above('B', 80), above('C', 90), above('D', 100)], event: { mutually_exclusive: false } });
-      [8050, 5550, 6050, 2050].forEach((mid, i) => book(w, w.tickers[i]!, liveBook([[mid - 100, 100_000]], [[mid + 100, 100_000]])));
-      return w;
-    };
-
-    it('has no payoff context without a fresh event read', async () => {
-      const w = await world();
-      const none = buildEventParts(w.input({ reads: null }));
-      expect(none.payoff).toBeNull();
-      expect(none.view.markets).toEqual([]);
-    });
-
-    it('holds every market by ticker with its merged strikes, state, book and close time, and the read order', async () => {
-      const w = await world();
-      const { payoff } = buildEventParts(w.input({ infos: new Map([[w.tickers[1]!, { ...infoWithMarks(['floor_strike']), closeTs: 4242 }]]) }));
-      expect(payoff).not.toBeNull();
-      expect(payoff!.order).toEqual(w.tickers);
-      expect([...payoff!.markets.keys()]).toEqual(w.tickers);
-      const b = payoff!.markets.get(w.tickers[1]!)!;
-      expect(b.unreadable).toEqual(['floor_strike']);
-      expect(b.closeTs).toBe(4242);
-      expect(b.status).toBe('active');
-      expect(b.book).toMatchObject({ live: true, bids: [{ price: 1000, qty: 1000 }], asks: [{ price: 1500, qty: 1000 }] });
-      expect(payoff).toMatchObject({ eventTicker: EVENT, mutuallyExclusive: true, now: expect.any(Number) });
-      expect(payoff!.fee.kind).toBe('value');
-    });
-
-    it("gives a proven bracket event its fair probabilities and no distribution", async () => {
-      const w = await world();
-      const { payoff } = buildEventParts(w.input());
-      expect(payoff!.proof.kind).toBe('proven');
-      expect(payoff!.fair?.kind).toBe('value');
-      expect(payoff!.distribution).toBeNull();
-    });
-
-    it('gives a threshold ladder its distribution and no fair probabilities', async () => {
-      const w = await ladder();
-      const { payoff } = buildEventParts(w.input());
-      expect(payoff!.fair).toBeNull();
-      expect(payoff!.distribution?.kind).toBe('value');
-    });
-
-    it("prefers the live info's tick bands, and falls back to the read's", async () => {
-      const w = await world();
-      const t = w.tickers[0]!;
-      const fromRead = buildEventParts(w.input()).payoff!.markets.get(t)!.priceBands;
-      expect(fromRead).not.toBeNull();
-      const live = [{ start: 0, end: 10000, step: 7 }];
-      const { payoff } = buildEventParts(w.input({ infos: new Map([[t, { ...infoWithMarks([]), priceRanges: live }]]) }));
-      expect(payoff!.markets.get(t)!.priceBands).toEqual(live);
-      expect(payoff!.markets.get(w.tickers[1]!)!.priceBands).toEqual(fromRead);
-    });
-
-    it('has no tick bands for a market while a live message marks them unreadable, even when the hub holds some, and keeps the others', async () => {
-      const w = await world();
-      const [a, b, c] = w.tickers as [string, string, string];
-      const live = [{ start: 0, end: 10000, step: 7 }];
-      const fromRead = buildEventParts(w.input()).payoff!.markets.get(a)!.priceBands;
-      expect(fromRead).not.toBeNull();
-      const infos = new Map([
-        [a, { ...infoWithMarks(['price_ranges']), priceRanges: live }],
-        [b, infoWithMarks(['price_ranges'])],
-        [c, { ...infoWithMarks(['floor_strike']), priceRanges: live }],
-      ]);
-      const { payoff } = buildEventParts(w.input({ infos }));
-      expect(payoff!.markets.get(a)!.priceBands).toBeNull();
-      expect(payoff!.markets.get(b)!.priceBands).toBeNull();
-      expect(payoff!.markets.get(c)!.priceBands).toEqual(live); // another mark doesn't unmake the bands
-      expect(payoff!.markets.get(w.tickers[3]!)!.priceBands).toEqual(fromRead);
-    });
-
-    it('has no tick bands on a threshold ladder while the feed has reconnected since the read, and keeps them otherwise', async () => {
-      const l = await ladder();
-      const kept = buildEventParts(l.input({ sessionChanged: false })).payoff!;
-      for (const t of l.tickers) expect(kept.markets.get(t)!.priceBands).not.toBeNull();
-      const gap = buildEventParts(l.input({ sessionChanged: true })).payoff!;
-      expect(gap.distribution?.kind).toBe('value'); // it is a threshold event
-      for (const t of l.tickers) expect(gap.markets.get(t)!.priceBands).toBeNull();
-    });
-
-    it("keeps a bracket event's tick bands after a feed reconnect, since its proof is voided then anyway", async () => {
-      const w = await world();
-      const { payoff } = buildEventParts(w.input({ sessionChanged: true }));
-      expect(payoff!.proof.kind).not.toBe('proven');
-      for (const t of w.tickers) expect(payoff!.markets.get(t)!.priceBands).not.toBeNull();
-    });
-
-    it('picks up live tick bands again once the unreadable mark is cleared', async () => {
-      const w = await world();
-      const t = w.tickers[0]!;
-      const live = [{ start: 0, end: 10000, step: 7 }];
-      const marked = buildEventParts(w.input({ infos: new Map([[t, { ...infoWithMarks(['price_ranges']), priceRanges: live }]]) })).payoff!;
-      expect(marked.markets.get(t)!.priceBands).toBeNull();
-      const cleared = buildEventParts(w.input({ infos: new Map([[t, { ...infoWithMarks([]), priceRanges: live }]]) })).payoff!;
-      expect(cleared.markets.get(t)!.priceBands).toEqual(live);
-    });
-
-    it("labels each market with its yesSubTitle, as the grid row does", async () => {
-      const w = await world();
-      const { view, payoff } = buildEventParts(w.input());
-      expect(w.tickers.map((t) => payoff!.markets.get(t)!.label)).toEqual(E1.map(([, m]) => m.yes_sub_title));
-      expect(w.tickers.map((t) => payoff!.markets.get(t)!.label)).toEqual(view.markets.map((m) => m.label));
-    });
-
-    it("takes a market's close time from the live info, else the read's", async () => {
-      const w = await world();
-      if (w.reads.event.kind !== 'read') throw new Error('unreachable');
-      const [a, b, c] = w.tickers as [string, string, string];
-      const readClose = (t: string) => w.reads.event.kind === 'read' ? w.reads.event.value.markets.find((m) => m.ticker === t)!.closeTs : null;
-      expect(readClose(a)).not.toBeNull();
-      const { payoff } = buildEventParts(w.input({ infos: new Map([[a, { ...infoWithMarks([]), closeTs: 4242 }], [b, infoWithMarks([])]]) }));
-      expect(payoff!.markets.get(a)!.closeTs).toBe(4242);
-      expect(payoff!.markets.get(b)!.closeTs).toBe(readClose(b)); // the hub holds none: the read's
-      expect(payoff!.markets.get(c)!.closeTs).toBe(readClose(c)); // no info at all: the read's
-    });
-
-    it("gives a market the merged strike type and bounds: the hub's over the read's", async () => {
-      const w = await world();
-      const b = w.tickers[1]!;
-      const info: LiveMarketInfo = { ...infoWithMarks([]), strikes: { strikeType: 'greater', floorStrike: '91', capStrike: '92', customStrike: null } };
-      const { payoff } = buildEventParts(w.input({ infos: new Map([[b, info]]) }));
-      expect(payoff!.markets.get(b)).toMatchObject({ strikeType: 'greater', floorStrike: '91', capStrike: '92' });
-      // Another market, with no live strikes, keeps the read's (C is 'between' 73 and 74; the read holds the strikes as exact decimal text).
-      expect(payoff!.markets.get(w.tickers[2]!)).toMatchObject({ strikeType: 'between', floorStrike: '73', capStrike: '74' });
-    });
-
-    it("keeps the raw results when the pricing core throws: input-invalid for the one that was being worked, and nothing for the other", async () => {
-      const w = await world();
-      vi.mocked(fairProbabilities).mockImplementationOnce(() => {
-        throw new RangeError('invented');
-      });
-      const proven = buildEventParts(w.input({ onError: vi.fn() })).payoff!;
-      expect(proven.fair).toEqual({ kind: 'withheld', reason: 'input-invalid' });
-      expect(proven.distribution).toBeNull();
-
-      const l = await ladder();
-      vi.mocked(thresholdView).mockImplementationOnce(() => {
-        throw new RangeError('invented');
-      });
-      const threshold = buildEventParts(l.input({ onError: vi.fn() })).payoff!;
-      expect(threshold.fair).toBeNull();
-      expect(threshold.distribution).toEqual({ kind: 'withheld', reason: 'input-invalid' });
-    });
-
-    it("keeps a threshold event's distribution when its ladder is withheld", async () => {
-      const w = await ladder();
-      const actual = await vi.importActual<typeof import('../pricing/threshold')>('../pricing/threshold');
-      let real: ReturnType<typeof actual.thresholdView> = null;
-      vi.mocked(thresholdView).mockImplementationOnce((input) => {
-        real = actual.thresholdView(input);
-        if (real === null) throw new Error('expected a threshold view');
-        return { ...real, ladder: { kind: 'withheld', reason: 'price-unusable' } };
-      });
-      const { view, payoff } = buildEventParts(w.input());
-      expect(real!.distribution.kind).toBe('value');
-      expect(view.probability).toEqual({ kind: 'none', reason: 'price-unusable' });
-      expect(payoff!.fair).toBeNull();
-      expect(payoff!.distribution).toEqual(real!.distribution);
-    });
-
-    it("carries the event's own mutuallyExclusive, and the clock it was given", async () => {
-      const w = await world();
-      const now = Math.floor(Date.now() / 1000) + 7;
-      const ex = buildEventParts(w.input({ now })).payoff!;
-      expect(ex.mutuallyExclusive).toBe(true);
-      expect(ex.now).toBe(now);
-      const l = await ladder();
-      const open = buildEventParts(l.input()).payoff!;
-      expect(open.mutuallyExclusive).toBe(false);
-    });
-
-    it("takes holdsAny from the positions read only when it is 'read'", async () => {
-      const w = await world();
-      const positions = (state: 'read' | 'failed' | 'reading', value: boolean | null) => ({ ...NO_KEY_ACCOUNT, positions: { state, value, readAt: 1 } });
-      expect(buildEventParts(w.input({ account: positions('read', true) })).payoff!.holdsAny).toBe(true);
-      expect(buildEventParts(w.input({ account: positions('read', false) })).payoff!.holdsAny).toBe(false);
-      expect(buildEventParts(w.input({ account: positions('failed', true) })).payoff!.holdsAny).toBeNull();
-      expect(buildEventParts(w.input({ account: positions('reading', null) })).payoff!.holdsAny).toBeNull();
-    });
-
-    it("passes the owner's values through, and the default interest rate is 3.5%", async () => {
-      const w = await world();
-      const values = new Map([[w.tickers[0]!, 250]]);
-      expect(buildEventParts(w.input({ owner: { state: 'ready', method: 'power', values } })).payoff!.owner).toBe(values);
-      expect(DEFAULT_VALUE_SETTINGS.interestRate).toBe(0.035);
-    });
-
-    it('has the protocol defaults for the value settings', () => {
-      expect(DEFAULT_VALUE_SETTINGS).toEqual({ bankroll: null, kellyFraction: 0.25, spreadThreshold: 1000, referenceSize: 100, interestRate: 0.035 });
-    });
-  });
 
   describe("the owner's side", () => {
     const priced = async () => {
@@ -1009,9 +815,6 @@ describe('the view', () => {
           }
         }
       }
-      const parts = buildEventParts(w.input({ owner: { state: 'loading', method: 'power', values: new Map() } }));
-      expect(parts.payoff!.ownerState).toBe('loading');
-      expect(buildEventParts(w.input({ owner: { state: 'ready', method: 'power', values: new Map() } })).payoff!.ownerState).toBe('ready');
     });
 
     it("takes the owner's 0% and 100% as probabilities, and withholds one that is not a probability", async () => {

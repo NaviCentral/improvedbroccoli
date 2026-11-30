@@ -93,10 +93,8 @@ import {
   settleConfirmed,
   withActivity,
 } from './owner-probabilities-model';
-import { clickAction, clickNeeds, clickSide, priceCellTitle, referenceQuantity, type PriceCell } from './payoff-clicks';
-import { addClickedLeg } from './payoff-drafts';
 import { ownerCellsKey, ownerPositionCells, type OutcomesTab, type OwnerPositionCells } from './owner-position';
-import { requestTicketFill, ticketFillFor, ticketFillTitle, type TicketFill } from './ticket/ticket-fill';
+import { requestTicketFill, ticketFillFor, ticketFillTitle, type TicketFill, type TicketFillCell } from './ticket/ticket-fill';
 import { useOneClick } from './ticket/one-click';
 import { useEventLive } from './use-event-live';
 import { useOwnerPositions } from './use-owner-positions';
@@ -118,8 +116,12 @@ const NO_MARKETS: EventGridMarket[] = [];
 const NO_FLAGS: ReadonlySet<string> = new Set();
 const NO_CONFIRMED: ConfirmedValues = new Map();
 
-/** The tab id of the calls made outside a page tab (the panel on its own): the window's one ticket fill and one payoff draft. */
+/** The tab id of the calls made outside a page tab (the panel on its own): the window's one ticket fill. */
 const WINDOW_TAB = 'window';
+
+/** A price cell's tooltip, one line each: what a click does (the ticket's words), then the cell's own note (the book isn't live, say), when it has one. */
+const priceCellTitle = (fillTitle: string, note: string | null | undefined): string =>
+  [fillTitle, note || null].filter((line): line is string => line !== null).join('\n');
 
 /** The two columns a tab adds after the grid's own: the owner's position, and "P&L if it wins" (`owner-position.ts`). */
 const OWNER_HEADS = [
@@ -435,12 +437,10 @@ interface RowProps {
   /** The owner's two cells, in a tab only; `ownerKey` is `ownerCellsKey(owner)`. */
   owner: OwnerPositionCells | null;
   ownerKey: string;
-  /** The market's YES bid and YES ask ($0.0001), null when missing: a cell fills the ticket, or a Shift+click adds a leg to the Payoff, only when the YES price it needs is there, as in the ladder. */
+  /** The market's YES bid and YES ask ($0.0001), null when missing: a cell fills the ticket only when the YES price it needs is there, as in the ladder. */
   yesBid: number | null;
   yesAsk: number | null;
   onSelect: (ticker: string) => void;
-  /** Adds the leg a Shift+click on the row's Bid (`yesBid`) or Ask (`yesAsk`) means; the click still reaches the row. */
-  onAddLeg: (ticker: string, cell: PriceCell) => void;
   onSaveMine: (ticker: string, value: number | null) => Promise<boolean>;
   onMineProblem: (ticker: string, text: string) => void;
   onMineActivity: (ticker: string, activity: CellActivity | null) => void;
@@ -501,22 +501,21 @@ const GridRow = memo(
             );
           }
           if (id === 'bid' || id === 'ask') {
-            const cell: PriceCell = id === 'bid' ? 'yesBid' : 'yesAsk';
+            const cell: TicketFillCell = id === 'bid' ? 'yesBid' : 'yesAsk';
             const fill = ticketFillFor(cell, { ticker: props.ticker, yesBid: props.yesBid, yesAsk: props.yesAsk }, props.fillView);
-            const adds = clickNeeds(cell) === 'bid' ? props.yesBid !== null : props.yesAsk !== null;
             // A cell without the YES price it needs does nothing, so it is a plain cell.
-            if (fill !== null || adds) {
+            if (fill !== null) {
               return (
                 <span
                   key={id}
                   data-column={id}
-                  data-adds={adds ? clickSide(cell) : undefined}
-                  data-fills={fill ? fill.side : undefined}
-                  className={`${cellClass(col, cells)} ${s.addsCell}`}
-                  title={priceCellTitle(fill ? ticketFillTitle(fill, props.armed) : null, cell, cellTitle(id, col, cells))}
+                  data-fills={fill.side}
+                  className={`${cellClass(col, cells)} ${s.clickableCell}`}
+                  title={priceCellTitle(ticketFillTitle(fill, props.armed), cellTitle(id, col, cells))}
                   onClick={(e) => {
-                    if (clickAction(e.shiftKey) === 'leg') props.onAddLeg(props.ticker, cell);
-                    else if (fill) props.onPriceClick(fill, e.detail);
+                    // A Shift+click fills and places nothing (the owner's 1a, 2026-11-30): it used to add a payoff leg, never an order, so the cut
+                    // of decision 19 doesn't turn it into one. The click still reaches the row, which selects it.
+                    if (!e.shiftKey) props.onPriceClick(fill, e.detail);
                   }}
                 >
                   {cells.text[id]}
@@ -557,7 +556,7 @@ const GridRow = memo(
       </div>
     );
   },
-  (a, b) => a.ownerKey === b.ownerKey && a.onPriceClick === b.onPriceClick && a.fillView === b.fillView && a.armed === b.armed && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.status === b.status && a.book === b.book && a.payout === b.payout && a.mine === b.mine && a.mineLock === b.mineLock && a.mineFlag === b.mineFlag && a.columns === b.columns && a.yesBid === b.yesBid && a.yesAsk === b.yesAsk && a.onSelect === b.onSelect && a.onAddLeg === b.onAddLeg && a.onSaveMine === b.onSaveMine && a.onMineProblem === b.onMineProblem && a.onMineActivity === b.onMineActivity,
+  (a, b) => a.ownerKey === b.ownerKey && a.onPriceClick === b.onPriceClick && a.fillView === b.fillView && a.armed === b.armed && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.status === b.status && a.book === b.book && a.payout === b.payout && a.mine === b.mine && a.mineLock === b.mineLock && a.mineFlag === b.mineFlag && a.columns === b.columns && a.yesBid === b.yesBid && a.yesAsk === b.yesAsk && a.onSelect === b.onSelect && a.onSaveMine === b.onSaveMine && a.onMineProblem === b.onMineProblem && a.onMineActivity === b.onMineActivity,
 );
 
 /** Loading says so quietly (no warning: it is the normal first moment); a file that couldn't be read is a warning. */
@@ -702,8 +701,8 @@ function GridHeader(props: HeaderProps) {
 
 /**
  * With `tab` the grid is one tab's Outcomes section: no picker and no subscription of its own (the tab's view is drawn), the tab's
- * selected market highlighted, a row click told to the tab, a price click filling the tab's ticket on the tab's view, a Shift+click
- * adding a leg to the tab's payoff draft, and two more columns, the owner's position and "P&L if it wins". Without it the grid is
+ * selected market highlighted, a row click told to the tab, a price click filling the tab's ticket on the tab's view, and two more
+ * columns, the owner's position and "P&L if it wins". Without it the grid is
  * its own window panel, as before. With `onCellClick` a plain price click goes to it instead of the ticket fill.
  */
 export function EventGridPanel({
@@ -761,17 +760,6 @@ export function EventGridPanel({
       else if (eventTicker) setOwn(chooseMarket(eventTicker, ticker));
     },
     [eventTicker],
-  );
-
-  // A Shift+click on a Bid or an Ask adds a leg to the Payoff. The size is the reference size setting. The callback changes only with
-  // the event or that setting, so a push doesn't redraw the rows.
-  const referenceSize = appSettingsView.referenceSize;
-  const addLeg = useCallback(
-    (ticker: string, cell: PriceCell) => {
-      if (!eventTicker) return;
-      addClickedLeg(tabId, eventTicker, { ticker, side: clickSide(cell), quantity: referenceQuantity(referenceSize) });
-    },
-    [tabId, eventTicker, referenceSize],
   );
 
   // A market picked in the search box opens its event, with that market selected. Its event comes from the catalog's record of it.
@@ -1199,7 +1187,6 @@ export function EventGridPanel({
                   yesBid={row.original.yesBid}
                   yesAsk={row.original.yesAsk}
                   onSelect={select}
-                  onAddLeg={addLeg}
                   onSaveMine={saveMine}
                   onMineProblem={raise}
                   onMineActivity={reportActivity}

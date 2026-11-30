@@ -119,14 +119,14 @@
   cursor: pointer;
 }
 
-/* A priced cell: a click fills the ticket, and a Shift+click adds a leg to the Payoff section. */
-.adds {
+/* A priced cell: a click fills the ticket. */
+.clickable {
   cursor: pointer;
-  user-select: none; /* a Shift+click would extend a text selection */
+  user-select: none; /* a double click would select the text */
 }
 
 /* The cell's own cue, stronger than the row's hover (--improvedbroccoli-bg-hover) and opaque, so it reads on a selected row's accent tint too. */
-.adds:hover {
+.clickable:hover {
   background: var(--improvedbroccoli-bg-pressed);
   text-decoration: underline;
 }

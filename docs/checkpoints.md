@@ -1,5 +1,38 @@
 # Checkpoints
 
+improvedbroccoli's own checkpoints (CLAUDE.md, "Checkpoints to try by hand") come first, newest first, and in them a bare decision
+number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, under "fluffyfiesta's checkpoints (history)".
+
+## improvedbroccoli's checkpoints
+
+### 2026-11-30: the Strategy section is gone (decision 19)
+
+**What changed:**
+- **The event tab has no Strategy section.** Outcomes (the ladder or the grid) now runs down the whole left column; Candles, Book,
+  Ticket and This event are where they were.
+- **A Shift+click on a price cell** in the grid or the ladder does nothing now; it used to add a payoff leg. A plain click still fills
+  the ticket, or places with One-click armed, as before, so a Shift+click never became a new way to send an order.
+- **The payoff preview's messages are gone** from the core, the page and the fake core. The ticket's own payout line (payout, profit if
+  right, maximum loss) is unchanged.
+
+**Try it** (the simulated Kalshi, no keys):
+1. In PowerShell at `c:\Users\stebe\dev\improvedbroccoli`: `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. The window opens with
+   the SIMULATED KALSHI band.
+2. Type `KXSYNBUSY` in the toolbar field and pick `KXSYNBUSY-TODAY-T50`. The tab shows Outcomes (the ladder of five strikes) down the
+   whole left side, Candles at the top right, Book and Ticket under it, and This event under Book. There is no Strategy section, and no
+   empty space where it was.
+3. Hover a YES ask in the ladder: the tooltip's first line reads "Click: set this tab's ticket to buy YES at …", with no Shift+click
+   line. Click it: the ticket shows that buy, and nothing is sent.
+4. Clear the ticket, then Shift+click the same cell: the ticket doesn't change.
+5. Arm One-click with its chip in the chart's toolbar, then Shift+click a price cell: nothing is placed, and This event lists no new
+   order. Disarm One-click.
+
+**Not done, or known:**
+- The interest-rate setting stays in the settings file with no reader (its one reader was the payoff preview).
+- The recorders' retention (decisions 18 and 21) is listed before the cut-over and not built yet.
+
+## fluffyfiesta's checkpoints (history)
+
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
 
 fluffyfiesta's checkpoints (CLAUDE.md, "Checkpoints to try by hand") come first, newest first. Kenning's follow as

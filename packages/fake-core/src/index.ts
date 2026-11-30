@@ -11,8 +11,6 @@ export { FakeLadder, historyMarket, nextEvent, nextEventMarket } from './fake-la
 export type { FakeLadderOptions, HistoryBar, HistoryMarketSpec, LadderFailure, NextEventMarketSpec, NextEventSpec } from './fake-ladder';
 export { FakePageData } from './fake-page-data';
 export type { FakePageDataOptions } from './fake-page-data';
-export { FakePayoff, emptyPayoffView, payoffFigures, payoffPresets, payoffView } from './fake-payoff';
-export type { FakePayoffOptions, PayoffFields, PayoffSpec } from './fake-payoff';
 export { FAKE_COIN_PERP, FAKE_FX_PERP, FAKE_SHARE_PERP, FakePerps, NO_SUCH_PERP, PERP_READ_FAILED, PERP_READ_REFUSED } from './fake-perps';
 export type { FakePerpsOptions, PerpRead, PerpReadKind } from './fake-perps';
 export { FakeTrackRecord, TRACK_RECORD_UNAVAILABLE, TRACK_SETTLE_MARGIN_SEC, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot, trackSnapshotMarket } from './fake-track-record';

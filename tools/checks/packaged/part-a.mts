@@ -262,7 +262,7 @@ const CHART_COLOUR = `(() => {
 /**
  * The page (packages/ui/src/shell/PageShell.tsx; docs/screen.md): the toolbar with its market field, the strip of tabs, and on a fresh
  * profile the Account tab in view (account-tab/AccountTab.tsx: status, account and track record), each on screen. Then an event opened
- * from the toolbar's field, as the owner opens one: its tab comes into view with its seven parts on screen and its candles drawn. The
+ * from the toolbar's field, as the owner opens one: its tab comes into view with its six parts on screen and its candles drawn. The
  * chart is a canvas drawn by Lightweight Charts, and only the packaged page keeps the strict style policy (the dev server loosens it for
  * its own styles: apps/desktop/vite.renderer.config.mts), so this is where the chart is seen to draw under it; the log judged next holds
  * whatever the drawing logged. Last, the Account tab back in view, for the sections after this one (its keys and its re-arm).
@@ -290,11 +290,11 @@ async function pageParts(p: Page): Promise<void> {
   });
   if (opened) {
     const parts: Record<string, string> = {};
-    for (const part of ['header', 'outcomes', 'candles', 'book', 'ticket', 'strategy', 'event']) parts[`tab: ${part}`] = `${TAB} [data-testid="tab-${part}"]`;
+    for (const part of ['header', 'outcomes', 'candles', 'book', 'ticket', 'event']) parts[`tab: ${part}`] = `${TAB} [data-testid="tab-${part}"]`;
     parts["strip: the event's tab"] = `[data-testid="tab-strip"] [data-testid="tab-${SYN_EVENT}"]`;
     const boxes = await p.eval<Record<string, number>>(onScreen(parts));
     const missing = notOnScreen(boxes);
-    c.check("the event's tab and its seven parts are on screen: each one's centre is the element or inside it", Object.keys(boxes).length === 8 && missing.length === 0, missing.length === 0 ? `boxes: ${JSON.stringify(boxes)}` : `not on screen: ${missing.join('; ')}`);
+    c.check("the event's tab and its six parts are on screen: each one's centre is the element or inside it", Object.keys(boxes).length === 7 && missing.length === 0, missing.length === 0 ? `boxes: ${JSON.stringify(boxes)}` : `not on screen: ${missing.join('; ')}`);
     let colour = 0;
     await ok("the event's chart draws its candles (its canvases hold colour) under the strict policy", async () => {
       await until(async () => {

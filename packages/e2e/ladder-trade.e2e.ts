@@ -58,7 +58,7 @@ const outcomes = (page: Page, event: string) => tabPart(page, event, 'outcomes')
 const ladderCell = (page: Page, ticker: string, column: Cell) => outcomes(page, EVENT).locator(`[data-testid="ladder-row"][data-ticker="${ticker}"] [data-column="${column}"]`);
 const gridCell = (page: Page, ticker: string, column: 'bid' | 'ask') => outcomes(page, GRID_EVENT).locator(`[data-testid="event-row"][data-ticker="${ticker}"] [data-column="${column}"]`);
 
-/** What a plain click on a cell says it does (its tooltip's first line); the Shift+click line that follows is the Strategy's, not this script's. */
+/** What a plain click on a cell says it does (its tooltip's first line); a note of the cell's own may follow. */
 const clickLine = (buys: 'YES' | 'NO', price: number) => new RegExp(`^Click: set this tab's ticket to buy ${buys} at ${price}¢ \\(sends nothing\\)(\\n|$)`);
 
 /** The tab's ticket reads `side`, `action`, the price box `price` and the count `count`, and the tab has `ticker` selected. */

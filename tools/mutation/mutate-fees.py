@@ -16,7 +16,7 @@ What matters most, and what the entries aim at:
   lists after it, an update clearing the override, and the changes after now listed as scheduled, both levels, sorted;
 - the refusals of unreadable inputs: a row of another series, an unread fee-change list, one that skipped an entry (a count of NaN or below 0 too), one read before its row;
 - the waiver: shown while it is in the future, never at or after its time.
-Not covered here: the rows' age by `isOld` (types.ts; pricing/types.test.ts has it), the use of the fee in the value numbers and the legs (value.test.ts and legs.test.ts).
+Not covered here: the rows' age by `isOld` (types.ts; pricing/types.test.ts has it), the use of the fee in the value numbers (value.test.ts).
 
 Ported from the older project's mutate-m3c2.py (its `unk:` and `fee:` entries aimed at fees.ts): 29 `unk:`, 16 `fee:`, 3 `walk:` and 1 `cost:` (the book walk's and the
 cost's were `fee:` there), 49 in all; the comments the entries' passages sat in were not changed in improvedbroccoli's copy, so none had to be re-aimed. 89 more are new (138 entries in all). Not ported: its 3 entries

@@ -881,21 +881,6 @@ export type UiToCore =
   | { type: 'event-subscribe'; id: number; eventTicker: string; record: boolean }
   | { type: 'event-unsubscribe'; id: number }
   /**
-   * The payoff preview of an event: the core prices a basket of buys (`legs`, at most `MAX_PAYOFF_LEGS`) against the event's
-   * live state and pushes `payoff-live` messages carrying this `id`, at most 4 a second, only when the view changed. It attaches to
-   * the event's shared state without recording. It counts as one of the page's shared limit of 100 subscriptions (live, event and payoff together). Ends with `payoff-unsubscribe` (or when the channel closes). `presets` are the preset cards'
-   * settings; the validator gives `[]` when absent.
-   */
-  | { type: 'payoff-subscribe'; id: number; eventTicker: string; legs: PayoffLeg[]; presets?: PayoffPresetSpec[] }
-  /** Replaces the legs of a payoff subscription (`id` is the subscription's); the new view comes at the next tick. */
-  | { type: 'payoff-legs'; id: number; legs: PayoffLeg[] }
-  /**
-   * Replaces the preset cards' settings of a payoff subscription (at most `MAX_PAYOFF_PRESETS`): every push then carries
-   * each card's builds in `PayoffView.presets`. An empty list asks for none. The new view comes at the next tick.
-   */
-  | { type: 'payoff-presets'; id: number; presets: PayoffPresetSpec[] }
-  | { type: 'payoff-unsubscribe'; id: number }
-  /**
    * A series' next events for the event ladder: Kalshi's not-yet-open and open events of the series (at most 4
    * of each read, each with its markets' quotes, which Kalshi caches up to 15 s), without `excludeEventTicker`, the earliest closing
    * first, at most `limit` (1 to 3). `afterTs` (Unix seconds, or null for none) is the event in view's earliest close: only events
@@ -1050,8 +1035,8 @@ export interface AppSettings {
   spreadThreshold: number;
   referenceSize: number;
   /**
-   * The interest Kalshi pays on money held in positions, a share per year (0.035 is 3.5%), for the payoff preview's cost of holding.
-   * A set saved before it existed has none and is read with the default.
+   * The interest Kalshi pays on money held in positions, a share per year (0.035 is 3.5%). Its only reader was the payoff preview's cost
+   * of holding, cut by decision 19; it stays in the settings file. A set saved before it existed has none and is read with the default.
    */
   interestRate: number;
   /**
@@ -1580,189 +1565,6 @@ export interface EventLiveView {
   account: EventAccount;
 }
 
-/** A leg of the payoff preview: a buy of YES or of NO; `price` a typed "what if" price in price units ($0.0001), or null for the live book. `quantity` in 0.01-contract units. */
-export interface PayoffLeg {
-  ticker: string;
-  side: 'yes' | 'no';
-  quantity: number;
-  price: number | null;
-}
-
-/** The most legs one payoff preview takes. */
-export const MAX_PAYOFF_LEGS = 40;
-/** A leg's or a preset's quantity, in 0.01-contract units: 1 to this (the validator and the page both use these). */
-export const MAX_PAYOFF_QUANTITY = 100_000_000;
-/** A leg's typed price, in price units ($0.0001): 1 to this. */
-export const MAX_PAYOFF_PRICE = 9999;
-/** A preset's `from` and `to`, an outcome index: 0 to this. */
-export const MAX_PRESET_OUTCOME = 1000;
-
-/** One end of a range of the event's outcome line: the strike's value as Kalshi gives it, and whether the end itself is in the range. */
-export interface PayoffRangeEnd {
-  value: string;
-  inclusive: boolean;
-}
-
-/** One range of outcomes along the event's line, and what the legs do on it. Money in money units ($0.000001). */
-export interface PayoffOutcome {
-  /** The range's ends; null is an open tail. */
-  lower: PayoffRangeEnd | null;
-  upper: PayoffRangeEnd | null;
-  /** The markets that resolve YES on it. */
-  yes: string[];
-  /** What the legs pay here. */
-  payout: number;
-  /** `payout` minus the cost. */
-  settle: number;
-  /** Its probability under the market's view; null when that view is withheld. */
-  market: number | null;
-  /** Its probability under the owner's view; null when that view is withheld. */
-  mine: number | null;
-}
-
-/** One leg as priced: `typedPrice` is the "what if" price the owner gave (or null); `feeBound` and `cost` are in money units ($0.000001). */
-export interface PayoffOrder {
-  ticker: string;
-  side: 'yes' | 'no';
-  quantity: number;
-  typedPrice: number | null;
-  /** In money units before fees: Σ quantity × price; `cost` adds the fee bound. */
-  price: number;
-  feeBound: number;
-  cost: number;
-}
-
-/** The odds of a profit under one view: the probability the legs end above their cost, and the expected settlement (money units, a float). */
-export interface PayoffOdds {
-  pProfit: number;
-  expected: number;
-  /** The sum of the probabilities as given; 1 when they are whole, and the way to see a real mis-sum, which `pProfit` is not clamped to hide. */
-  total: number;
-}
-
-/** What the payoff preview shows for a basket of legs. Money in money units. */
-export interface PayoffFigures {
-  /** Along the line. */
-  outcomes: PayoffOutcome[];
-  orders: PayoffOrder[];
-  cost: number;
-  /** What closing every leg now would give: `pnl` is `value` minus the cost. Withheld alone when that can't be priced. */
-  closeNow: ValueFigure<{ proceeds: number; feeBound: number; value: number; pnl: number }>;
-  maxProfit: number;
-  maxLoss: number;
-  breakevens: PayoffRangeEnd[];
-  /** The odds under the market's view: the event's fair probabilities (or the reference ones). `method` is null for a threshold line. */
-  market: ValueFigure<PayoffOdds & { source: 'fair' | 'reference'; method: FairMethod | null; adjusted: boolean }>;
-  /** The odds under the owner's probabilities; `sumTenths` is their sum on a bracket event, tenths of a percent, else null. */
-  mine: ValueFigure<PayoffOdds & { sumTenths: number | null }>;
-  /** What the cost would earn at the interest rate until the legs' markets close; null when short-dated or the settings aren't read. `rate` is a share per year. */
-  interest: { days: number; amount: number; rate: number } | null;
-}
-
-/** The five presets: above a level, below a level, in a range, outside a range, and not this outcome. */
-export type PayoffPresetKind = 'above' | 'below' | 'inside' | 'outside' | 'not';
-export const PAYOFF_PRESET_KINDS: readonly PayoffPresetKind[] = ['above', 'below', 'inside', 'outside', 'not'];
-/** The most preset cards one payoff subscription asks for: at most five. */
-export const MAX_PAYOFF_PRESETS = 5;
-
-/**
- * One preset card's settings. The target is given by outcome indexes along the event's line (0 is the lowest
- * outcome, as `PayoffPresets.line` orders them):
- * - 'above': outcomes `from` and up (`to` is ignored);
- * - 'below': outcomes up to `to` (`from` is ignored);
- * - 'inside': outcomes `from` to `to`;
- * - 'outside': every outcome but `from` to `to`;
- * - 'not': every outcome but `from` (`to` is ignored).
- * A null end the kind uses asks the core for its default, from the market's view; the card sends back the ends used.
- * `quantity` is each leg's size, in 0.01-contract units.
- */
-export interface PayoffPresetSpec {
-  kind: PayoffPresetKind;
-  from: number | null;
-  to: number | null;
-  quantity: number;
-}
-
-/** A build's figures at its card's size against the live books. Money in money units ($0.000001). */
-export interface PayoffBuildFigures {
-  /** The cost with the orders' fee bounds. */
-  cost: number;
-  /** What the build pays on every outcome, the floor its target's $1 a contract sits on: 0 for YES on the target, more for NO on the rest. */
-  guaranteed: number;
-  /** `cost − guaranteed`: what the builds are compared on; the cheapest has the lowest. */
-  net: number;
-  maxProfit: number;
-  maxLoss: number;
-  /** The probability of a profit and the expected result under the market's view and the owner's, or why not. */
-  market: ValueFigure<PayoffOdds>;
-  mine: ValueFigure<PayoffOdds>;
-}
-
-/** One equivalent build of a card's target: legs that all take the live book (`price` null), at the card's size. */
-export interface PayoffBuild {
-  legs: PayoffLeg[];
-  /** Its figures, or why it can't be priced (e.g. 'not-enough-size'). */
-  figures: ValueFigure<PayoffBuildFigures>;
-  /** The index in `legs` that a withheld figure is about, else null. */
-  refusedLeg: number | null;
-}
-
-/** One step of a card's narrowing: the target with one more outcome dropped from its less likely end, by its cheapest build. */
-export interface PayoffNarrowStep {
-  /** The narrowed run of outcomes. */
-  from: number;
-  to: number;
-  /** The cheapest build's figures and its number of legs, or why no build could be priced. */
-  figures: ValueFigure<{ legs: number; cost: number; maxProfit: number; pProfit: number | null }>;
-}
-
-/** One preset card: the settings used, the target's equivalent builds, the cheapest, and the narrowing. */
-export interface PayoffPresetCard {
-  /** The settings as the core used them, with both ends set (a default resolved, the ends a kind ignores filled in). */
-  spec: { kind: PayoffPresetKind; from: number; to: number; quantity: number };
-  /** The builds that pay the target's shape (each checked on every outcome), in a fixed order: YES builds first. */
-  builds: PayoffBuild[];
-  /** The index in `builds` of the cheapest priced build (lowest `net`), or null when none could be priced. */
-  cheapest: number | null;
-  /** For a target that is one run of more than one outcome ('above', 'below', 'inside'): each narrowing step, else null. */
-  narrowing: PayoffNarrowStep[] | null;
-}
-
-/** The preset cards of a payoff subscription. */
-export interface PayoffPresets {
-  /** The event's outcomes along its line, lowest first, with the market's probability of each (null without a market view). */
-  line: { lower: PayoffRangeEnd | null; upper: PayoffRangeEnd | null; market: number | null }[];
-  /** One per card asked for, in order: the card, or why it can't be built (e.g. 'input-invalid' for a target off the line). */
-  cards: ValueFigure<PayoffPresetCard>[];
-}
-
-/** What a `payoff-live` push carries: the whole view, every time. */
-export interface PayoffView {
-  eventTicker: string;
-  /** 'bracket': a proven bracket event. 'threshold': a ladder. null: neither, so the preview is not supported. */
-  kind: 'bracket' | 'threshold' | null;
-  legs: PayoffLeg[];
-  /** The event's markets in the read's order, with their row labels (the market's yes sub-title); empty without a fresh event read. */
-  markets: { ticker: string; label: string }[];
-  /** The figures, or why there are none, checked in this order: 'event-not-found', 'no-fresh-event-read', the proof's own reason when `kind` is null ('not-proven' if it gives none), 'no-legs', or a pricing reason. */
-  figures: ValueFigure<PayoffFigures>;
-  /** The index in `legs` that a withheld figure is about, else null. */
-  refusedLeg: number | null;
-  /** Whether the owner holds anything in the event: the positions read's answer, or null when not known. */
-  holdsAny: boolean | null;
-  /**
-   * The state of the owner's probabilities file. Until it is `ready` the owner's view is withheld as 'owner-not-read'
-   * (here and on the cards), and a bracket event's market view is priced with the default method, not necessarily the owner's choice.
-   * 'ready' when there is no event context to say otherwise.
-   */
-  ownerState: EventOwner['state'];
-  /**
-   * The preset cards, for the settings the panel sent; null when it sent none. Withheld for the same reasons as `figures`
-   * before 'no-legs' ('event-not-found', 'no-fresh-event-read', or the reason the event isn't supported): the cards need no legs.
-   */
-  presets: ValueFigure<PayoffPresets> | null;
-}
-
 /** A value figure, or why it is withheld: the pricing core's reason word, or improvedbroccoli's own (`no-probability`, `no-read-key` and so on). */
 export type ValueFigure<T> = { kind: 'value'; value: T } | { kind: 'withheld'; reason: string };
 
@@ -2158,8 +1960,6 @@ export type CoreToUi =
   | { type: 'feed'; state: FeedState; detail: string }
   /** The whole view of a live event subscription (`event-subscribe`), at most 4 a second. */
   | { type: 'event-live'; id: number; view: EventLiveView }
-  /** The whole view of a live payoff subscription (`payoff-subscribe`), at most 4 a second, only when it changed. */
-  | { type: 'payoff-live'; id: number; view: PayoffView }
   /**
    * A series' next events (`next-events`), the earliest closing first. `skipped`: whole events Kalshi listed that couldn't be read;
    * an event's own unreadable markets are on its `NextEvent.skipped`. An unreadable event that both reads list counts twice.

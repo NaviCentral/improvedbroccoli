@@ -8,7 +8,6 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_WORKSPACE_TABS, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
-import { dropPayoffDraft } from '../payoff-drafts';
 import { AccountTab, type AccountTabProps } from '../account-tab/AccountTab';
 import { forgetAlertTab, reportFavoriteStatus, setActiveTab } from '../alerts/alerts-store';
 import { useAppSettings } from '../app-settings';
@@ -119,7 +118,6 @@ export function PageShell({ account, feedLive }: PageShellProps) {
       if (!now.has(id)) {
         forgetTab(id);
         forgetAlertTab(id);
-        dropPayoffDraft(id);
       }
     }
     known.current = now;

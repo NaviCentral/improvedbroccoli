@@ -12,7 +12,7 @@ fluffyfiesta's money path, which came from Kenning, KaDesk and KVoo before it.
 - **Setting up and running:** [workstation setup](docs/workstation-setup.md).
 - **The money path's rules:** [placing an order](docs/order-entry.md), [positions and closes](docs/positions.md),
   [stopping trading](docs/stopping.md) and [the ledger](docs/ledger.md).
-- **The rest:** [Kalshi's facts](docs/kalshi-facts.md), [pricing, value and payoff](docs/pricing.md), [the screen](docs/screen.md),
+- **The rest:** [Kalshi's facts](docs/kalshi-facts.md), [pricing and value](docs/pricing.md), [the screen](docs/screen.md),
   [the main process](docs/desktop.md), [market data](docs/market-data.md), [the raw feed](docs/raw-feed.md),
   [the track record](docs/track-record.md), [open items](docs/open-items.md), [the import](docs/import.md) and
   [checkpoints](docs/checkpoints.md) (the last two, and the run sheets, are fluffyfiesta's history).

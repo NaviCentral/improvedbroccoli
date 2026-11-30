@@ -1,6 +1,6 @@
 /**
- * The window's data client: the requests and live subscriptions of phase 2's panels (the event grid, the ladder, the payoff preview and
- * the track record) and the settings, over the page's one request client (docs/desktop.md, "The page's data client").
+ * The window's data client: the requests and live subscriptions of phase 2's panels (the event grid, the ladder and the track
+ * record) and the settings, over the page's one request client (docs/desktop.md, "The page's data client").
  *
  * - **A request waits for the core.** One made before the core has answered on the current port (the channel is `waiting` or
  *   `no-answer`) is held, and sent, in the order made, as soon as the channel is `connected` or `error` (`error`: the port is attached
@@ -44,7 +44,7 @@ import type {
 } from '@improvedbroccoli/protocol';
 import { PERP_NOT_FOUND } from '@improvedbroccoli/protocol';
 import type { ChannelStatus, Timers } from './data-port';
-import { REQUEST_TIMEOUT_MS, RequestFailed, type EventLiveListener, type EventSpec, type PayoffHandle, type PayoffLiveListener, type PayoffSpec, type RequestClient } from './request-client';
+import { REQUEST_TIMEOUT_MS, RequestFailed, type EventLiveListener, type EventSpec, type RequestClient } from './request-client';
 
 /** What a request ended by `cancel` rejects with. */
 export class RequestCancelled extends Error {
@@ -74,7 +74,7 @@ export const WAIT_MS = { store: REQUEST_TIMEOUT_MS, kalshi: 90_000, long: 180_00
 export const HOLD_MS = 30_000;
 
 /** The part of the request client the data client uses. */
-export type DataRequests = Pick<RequestClient, 'request' | 'eventLive' | 'payoffLive'>;
+export type DataRequests = Pick<RequestClient, 'request' | 'eventLive'>;
 
 /** The channel's status, now and at every change (`channel.ts`'s `channelSnapshot` and `subscribeChannel`). */
 export interface ChannelWatch {
@@ -173,8 +173,6 @@ export interface DataClient {
   saveWorkspace(workspace: Workspace): Pending<void>;
   /** Live data for a whole event (the request client's `eventLive`). Returns the way to stop. */
   liveEvent(spec: EventSpec, listener: EventLiveListener): () => void;
-  /** A live payoff preview (the request client's `payoffLive`). */
-  livePayoff(spec: PayoffSpec, listener: PayoffLiveListener): PayoffHandle;
   /** Tells `listener` each time the core answers on a new port after an earlier one. Returns the way to stop. */
   onCoreReset(listener: () => void): () => void;
 }
@@ -325,7 +323,6 @@ export function createDataClient(requests: DataRequests, channel: ChannelWatch, 
     getWorkspace: () => map(send({ type: 'workspace-load' }, 'workspace', WAIT_MS.store, 'read'), (r) => ({ workspace: r.workspace, ...withNotice(r.notice) })),
     saveWorkspace: (workspace) => map(send({ type: 'workspace-save', workspace }, 'workspace-saved', WAIT_MS.store, 'write'), nothing),
     liveEvent: (spec, listener) => requests.eventLive(spec, listener),
-    livePayoff: (spec, listener) => requests.payoffLive(spec, listener),
     onCoreReset: (listener) => {
       resetListeners.add(listener);
       return () => {

@@ -34,7 +34,6 @@ export const {
   getWorkspace,
   saveWorkspace,
   liveEvent,
-  livePayoff,
   onCoreReset,
 } = data;
 

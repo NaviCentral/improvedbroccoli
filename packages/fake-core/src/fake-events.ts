@@ -13,7 +13,7 @@ import type { AccountReadState, CoreToUi, EventLiveView, FairMethod, FollowedSer
 
 /** The real channel's words for a core with no event service (data-channel.ts, `event-subscribe`). */
 export const EVENTS_UNAVAILABLE = 'live data is not available';
-/** The real channel's words when the page's live subscriptions are at the limit (data-channel.ts `MAX_LIVE_SUBSCRIPTIONS`, 100, shared by the live, event and payoff subscriptions). */
+/** The real channel's words when the page's live subscriptions are at the limit (data-channel.ts `MAX_LIVE_SUBSCRIPTIONS`, 100, shared by the live and event subscriptions). */
 export const TOO_MANY_LIVE = 'too many live subscriptions';
 export const MAX_LIVE_SUBSCRIPTIONS = 100;
 /** track/followed-series-store.ts `MAX_FOLLOWED_SERIES`. */

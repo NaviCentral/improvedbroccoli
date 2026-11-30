@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PAYOFF_LEGS, MAX_PAYOFF_PRESETS, MAX_PAYOFF_PRICE, MAX_PAYOFF_QUANTITY, MAX_PRESET_OUTCOME, MAX_PROBABILITY_VALUES, PAYOFF_PRESET_KINDS, SETTINGS_LIMITS, TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type PayoffLeg, type PayoffPresetKind, type PayoffPresetSpec, type Period, type TicketIntent, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type TicketIntent, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -10,7 +10,7 @@ export type ParseResult =
   /** `id` is set when the type and id were fine but the rest wasn't, so the sender can be told. */
   | { ok: false; reason: string; id?: number };
 
-const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'payoff-subscribe', 'payoff-legs', 'payoff-presets', 'payoff-unsubscribe', 'next-events', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
+const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'next-events', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'fills', 'band', 'value-refresh',
   'ticket-preview', 'ticket-place', 'ticket-take', 'ticket-cancel', 'ticket-amend', 'ticket-close', 'ticket-put-back', 'ticket-subscribe', 'ticket-unsubscribe',
   'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book'];
@@ -236,45 +236,6 @@ const VALUE_SETTING_KEYS = ['bankroll', 'kellyFraction', 'spreadThreshold', 'ref
 const isInt = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
-/**
- * The legs of a payoff preview: at most `MAX_PAYOFF_LEGS`, each a buy of YES or NO on a ticker, in whole 0.01-contract
- * units (1 to 100,000,000), at a typed price of 1 to 9999 price units or null for the live book. Returns a reason on the first bad one.
- */
-function parsePayoffLegs(v: unknown, who: string): PayoffLeg[] | string {
-  if (!Array.isArray(v) || v.length > MAX_PAYOFF_LEGS) return `${who}: bad legs`;
-  const legs: PayoffLeg[] = [];
-  for (const leg of v) {
-    if (!isObject(leg)) return `${who}: bad leg`;
-    const { ticker, side, quantity, price } = leg;
-    if (typeof ticker !== 'string' || !TICKER.test(ticker)) return `${who}: bad leg ticker`;
-    if (side !== 'yes' && side !== 'no') return `${who}: bad leg side`;
-    if (!isInt(quantity, 1, MAX_PAYOFF_QUANTITY)) return `${who}: bad leg quantity`;
-    if (price !== null && !isInt(price, 1, MAX_PAYOFF_PRICE)) return `${who}: bad leg price`;
-    legs.push({ ticker, side, quantity, price });
-  }
-  return legs;
-}
-
-/**
- * The preset cards' settings of a payoff preview: at most `MAX_PAYOFF_PRESETS`, each a known kind, `from` and `to` each
- * null or an outcome index (a whole number from 0 to 1000), and a quantity in whole 0.01-contract units (1 to 100,000,000, the legs'
- * range). Only those four fields are kept. Returns a reason on the first bad one.
- */
-function parsePayoffPresets(v: unknown, who: string): PayoffPresetSpec[] | string {
-  if (!Array.isArray(v) || v.length > MAX_PAYOFF_PRESETS) return `${who}: bad presets`;
-  const presets: PayoffPresetSpec[] = [];
-  for (const preset of v) {
-    if (!isObject(preset)) return `${who}: bad preset`;
-    const { kind, from, to, quantity } = preset;
-    if (!PAYOFF_PRESET_KINDS.includes(kind as PayoffPresetKind)) return `${who}: bad preset kind`;
-    if (from !== null && !isInt(from, 0, MAX_PRESET_OUTCOME)) return `${who}: bad preset from`;
-    if (to !== null && !isInt(to, 0, MAX_PRESET_OUTCOME)) return `${who}: bad preset to`;
-    if (!isInt(quantity, 1, MAX_PAYOFF_QUANTITY)) return `${who}: bad preset quantity`;
-    presets.push({ kind: kind as PayoffPresetKind, from, to, quantity });
-  }
-  return presets;
-}
-
 /** An order's key, the gateway's form: a lower-case UUID (8-4-4-4-12 hex digits). */
 const ORDER_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TICKET_INTENT_KEYS = ['ticker', 'side', 'action', 'price', 'count'];
@@ -413,28 +374,6 @@ export function parseUiMessage(data: unknown): ParseResult {
       return { ok: true, message: { type, id, eventTicker, record } };
     }
     case 'event-unsubscribe':
-      return { ok: true, message: { type, id } };
-    case 'payoff-subscribe': {
-      const { eventTicker, legs } = data;
-      if (typeof eventTicker !== 'string' || !TICKER.test(eventTicker)) return bad('payoff-subscribe: bad eventTicker');
-      const parsed = parsePayoffLegs(legs, 'payoff-subscribe');
-      if (typeof parsed === 'string') return bad(parsed);
-      // The presets are optional: absent or undefined is none, but one that is there must be good.
-      const parsedPresets = data.presets === undefined ? [] : parsePayoffPresets(data.presets, 'payoff-subscribe');
-      if (typeof parsedPresets === 'string') return bad(parsedPresets);
-      return { ok: true, message: { type, id, eventTicker, legs: parsed, presets: parsedPresets } };
-    }
-    case 'payoff-presets': {
-      const parsed = parsePayoffPresets(data.presets, 'payoff-presets');
-      if (typeof parsed === 'string') return bad(parsed);
-      return { ok: true, message: { type, id, presets: parsed } };
-    }
-    case 'payoff-legs': {
-      const parsed = parsePayoffLegs(data.legs, 'payoff-legs');
-      if (typeof parsed === 'string') return bad(parsed);
-      return { ok: true, message: { type, id, legs: parsed } };
-    }
-    case 'payoff-unsubscribe':
       return { ok: true, message: { type, id } };
     case 'next-events': {
       // The series and the excluded event name requests to Kalshi, so both follow the ticker rules; the exclusion must be there, as null or a ticker.

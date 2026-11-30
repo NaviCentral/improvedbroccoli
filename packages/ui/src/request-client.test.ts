@@ -7,11 +7,9 @@ import {
   type AccountStateEvent,
   type EventLiveEvent,
   type LiveEvent,
-  type PayoffLiveEvent,
   type SendPort,
   type TicketStateEvent,
 } from './request-client';
-import type { PayoffLeg, PayoffPresetSpec } from '@improvedbroccoli/protocol';
 
 class FakePort implements SendPort {
   sent: { type: string; id: number; [k: string]: unknown }[] = [];
@@ -562,9 +560,8 @@ describe('event subscriptions', () => {
     client.live(SPEC, listen);
     client.ticketState('KXA-1', () => {});
     client.eventLive(EVENT, elisten);
-    client.payoffLive({ eventTicker: 'KXEV-1', legs: [], presets: [] }, () => {});
     client.request({ type: 'settings-load' }, 'settings').catch(() => {});
-    expect(port.sent.map((m) => m.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(port.sent.map((m) => m.id)).toEqual([1, 2, 3, 4]);
   });
 
   it('hears the view of its own event under its own id, and nothing for another event, another id or no view', () => {
@@ -576,7 +573,6 @@ describe('event subscriptions', () => {
     client.receive(viewPush(1, { ...VIEW, eventTicker: 'KXEV-2' }));
     client.receive(viewPush(1, null));
     client.receive({ type: 'event-live', id: 1 });
-    client.receive({ type: 'payoff-live', id: 1, view: VIEW }); // not an event push
     client.receive({ type: 'live', id: 1, ticker: 'KXEV-1' }); // nor this
     expect(heard).toEqual([{ kind: 'view', view: VIEW }]);
   });
@@ -661,238 +657,6 @@ describe('event subscriptions', () => {
     const before = port.sent.length;
     client.eventLive(EVENT, () => {})();
     expect(port.sent).toHaveLength(before);
-  });
-});
-
-describe('payoff subscriptions', () => {
-  const LEG = { ticker: 'KXEV-1-A', side: 'yes' as const, quantity: 100, price: null };
-  const LEG2 = { ticker: 'KXEV-1-B', side: 'no' as const, quantity: 200, price: 4500 };
-  const PRESET: PayoffPresetSpec = { kind: 'above', from: 4, to: null, quantity: 100 };
-  const SPEC_P = { eventTicker: 'KXEV-1', legs: [LEG], presets: [PRESET] };
-  const VIEW = { eventTicker: 'KXEV-1', kind: 'bracket', legs: [LEG] };
-  const viewPush = (id: number, view: unknown = VIEW) => ({ type: 'payoff-live', id, view });
-  const subscribe = (id: number, legs: unknown[] = [LEG], presets: unknown[] = [PRESET]) => ({ type: 'payoff-subscribe', id, eventTicker: 'KXEV-1', legs, presets });
-  const payoffSetup = () => {
-    const s = setup();
-    const heard: PayoffLiveEvent[] = [];
-    return { ...s, heard, plisten: (e: PayoffLiveEvent) => heard.push(e) };
-  };
-
-  it('subscribes with a fresh id, the event, the legs and the presets only, and closes with one payoff-unsubscribe', () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive({ ...SPEC_P, extra: 'not sent' } as typeof SPEC_P, plisten);
-    expect(port.sent).toStrictEqual([subscribe(1)]);
-    handle.close();
-    handle.close();
-    expect(port.sent).toStrictEqual([subscribe(1), { type: 'payoff-unsubscribe', id: 1 }]);
-  });
-
-  it('sends new legs and new presets as updates under its id, and nothing after close', () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    handle.setLegs([LEG, LEG2]);
-    handle.setPresets([]);
-    handle.close();
-    handle.setLegs([LEG2]);
-    handle.setPresets([PRESET]);
-    expect(port.sent).toStrictEqual([
-      subscribe(1),
-      { type: 'payoff-legs', id: 1, legs: [LEG, LEG2] },
-      { type: 'payoff-presets', id: 1, presets: [] },
-      { type: 'payoff-unsubscribe', id: 1 },
-    ]);
-  });
-
-  it('hears the view of its own event under its own id, and nothing for another event, another id or no view', () => {
-    const { client, port, heard, plisten } = payoffSetup();
-    client.attach(port);
-    client.payoffLive(SPEC_P, plisten);
-    client.receive(viewPush(1));
-    client.receive(viewPush(2));
-    client.receive(viewPush(1, { ...VIEW, eventTicker: 'KXEV-2' }));
-    client.receive(viewPush(1, 'not a view'));
-    client.receive({ type: 'event-live', id: 1, view: VIEW }); // not a payoff push
-    expect(heard).toEqual([{ kind: 'view', view: VIEW }]);
-  });
-
-  it("after the core's refusal, the next change subscribes again with the latest legs and presets, and later changes are updates", () => {
-    const { client, port, heard, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1, message: 'too many live subscriptions' });
-    expect(heard).toEqual([{ kind: 'unavailable', message: 'too many live subscriptions' }]);
-    handle.setLegs([LEG2]);
-    handle.setLegs([LEG]);
-    expect(port.sent.slice(1)).toStrictEqual([subscribe(1, [LEG2]), { type: 'payoff-legs', id: 1, legs: [LEG] }]);
-    client.receive({ type: 'error', id: 1, message: 'invalid request' });
-    handle.setPresets([]);
-    expect(port.sent[3]).toStrictEqual(subscribe(1, [LEG], []));
-  });
-
-  it("a view from the core after a refusal means it holds the subscription again: the next change is an update", () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1, message: 'words' });
-    client.receive(viewPush(1));
-    handle.setLegs([LEG2]);
-    expect(port.sent[1]).toStrictEqual({ type: 'payoff-legs', id: 1, legs: [LEG2] });
-  });
-
-  it('a view for another event does not count as the core holding it again', () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1, message: 'words' });
-    client.receive(viewPush(1, { ...VIEW, eventTicker: 'KXEV-2' }));
-    handle.setLegs([LEG2]);
-    expect(port.sent[1]).toStrictEqual(subscribe(1, [LEG2]));
-  });
-
-  it('changes made without a port are not sent, and the next port gets one subscribe with the latest legs and presets', () => {
-    const { client, port, heard, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.detach();
-    expect(heard).toEqual([{ kind: 'reset' }]);
-    handle.setLegs([LEG2]);
-    handle.setPresets([]);
-    expect(port.sent).toStrictEqual([subscribe(1)]);
-    const next = new FakePort();
-    client.attach(next);
-    expect(next.sent).toStrictEqual([subscribe(1, [LEG2], [])]);
-    handle.setLegs([LEG]);
-    expect(next.sent[1]).toStrictEqual({ type: 'payoff-legs', id: 1, legs: [LEG] });
-  });
-
-  it('a refused subscription is sent again on a new port as a subscribe, and its next change is an update', () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1, message: 'words' });
-    const next = new FakePort();
-    client.attach(next);
-    expect(next.sent).toStrictEqual([subscribe(1)]);
-    handle.setLegs([LEG2]);
-    expect(next.sent[1]).toStrictEqual({ type: 'payoff-legs', id: 1, legs: [LEG2] });
-  });
-
-  it('a refused change made without a port stays a subscribe for the next port, not an update', () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1, message: 'words' });
-    client.detach();
-    handle.setLegs([LEG2]);
-    const next = new FakePort();
-    client.attach(next);
-    expect(next.sent).toStrictEqual([subscribe(1, [LEG2])]);
-  });
-
-  it('a subscribe that could not be posted after a refusal is tried again at the next change', () => {
-    const { client, plisten } = payoffSetup();
-    let fail = false;
-    const sent: unknown[] = [];
-    client.attach({
-      postMessage(m) {
-        if (fail) throw new Error('closed');
-        sent.push(m);
-      },
-    });
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1, message: 'words' });
-    fail = true;
-    handle.setLegs([LEG2]);
-    fail = false;
-    handle.setLegs([LEG]);
-    expect(sent).toStrictEqual([subscribe(1), subscribe(1, [LEG])]);
-  });
-
-  it("keeps its own copies of the legs and presets, so a caller changing its arrays later changes nothing sent again", () => {
-    const { client, port, plisten } = payoffSetup();
-    const first: PayoffLeg = { ...LEG };
-    const legs: PayoffLeg[] = [first];
-    const presets: PayoffPresetSpec[] = [{ ...PRESET }];
-    const handle = client.payoffLive({ eventTicker: 'KXEV-1', legs, presets }, plisten);
-    first.quantity = 999;
-    legs.push(LEG2);
-    presets.length = 0;
-    const second: PayoffLeg = { ...LEG2 };
-    handle.setLegs([second]);
-    second.quantity = 1;
-    client.attach(port);
-    expect(port.sent).toStrictEqual([subscribe(1, [LEG2], [PRESET])]);
-  });
-
-  it('copies the presets given to setPresets too, so a caller changing them later changes nothing sent again', () => {
-    const { client, port, plisten } = payoffSetup();
-    const handle = client.payoffLive(SPEC_P, plisten);
-    const preset: PayoffPresetSpec = { kind: 'below', from: null, to: 6, quantity: 300 };
-    const presets: PayoffPresetSpec[] = [preset];
-    handle.setPresets(presets);
-    preset.quantity = 1;
-    presets.push(PRESET);
-    client.attach(port);
-    expect(port.sent).toStrictEqual([subscribe(1, [LEG], [{ kind: 'below', from: null, to: 6, quantity: 300 }])]);
-  });
-
-  it("sends only the protocol's fields of each leg and preset, whatever else the panel's objects carry", () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive({ eventTicker: 'KXEV-1', legs: [{ ...LEG, label: 'row A' } as PayoffLeg], presets: [{ ...PRESET, open: true } as PayoffPresetSpec] }, plisten);
-    handle.setLegs([{ ...LEG2, onEdit: () => {} } as PayoffLeg]);
-    handle.setPresets([{ ...PRESET, note: 'x' } as PayoffPresetSpec]);
-    expect(port.sent).toStrictEqual([
-      subscribe(1),
-      { type: 'payoff-legs', id: 1, legs: [LEG2] },
-      { type: 'payoff-presets', id: 1, presets: [PRESET] },
-    ]);
-  });
-
-  it('tells a refusal with no words as unavailable with none', () => {
-    const { client, port, heard, plisten } = payoffSetup();
-    client.attach(port);
-    client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1 });
-    expect(heard).toEqual([{ kind: 'unavailable', message: '' }]);
-  });
-
-  it('after a refusal, the same legs sent again are still a subscribe (the only way to ask again without a change)', () => {
-    const { client, port, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    client.receive({ type: 'error', id: 1, message: 'too many live subscriptions' });
-    handle.setLegs([LEG]);
-    expect(port.sent).toStrictEqual([subscribe(1), subscribe(1)]);
-  });
-
-  it('a closed subscription is not sent on the next port and hears nothing more', () => {
-    const { client, port, heard, plisten } = payoffSetup();
-    client.attach(port);
-    const handle = client.payoffLive(SPEC_P, plisten);
-    handle.close();
-    client.receive(viewPush(1));
-    client.detach();
-    const next = new FakePort();
-    client.attach(next);
-    expect(next.sent).toStrictEqual([]);
-    expect(heard).toEqual([]);
-  });
-
-  it('survives a listener that throws', () => {
-    const { client, port } = setup();
-    client.attach(port);
-    const heard: PayoffLiveEvent[] = [];
-    client.payoffLive(SPEC_P, () => {
-      throw new Error('boom');
-    });
-    client.payoffLive(SPEC_P, (e) => heard.push(e));
-    client.receive(viewPush(1));
-    client.receive(viewPush(2));
-    client.detach();
-    expect(heard).toEqual([{ kind: 'view', view: VIEW }, { kind: 'reset' }]);
   });
 });
 

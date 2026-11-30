@@ -7,7 +7,6 @@ import { REQUEST_TIMEOUT_MS, RequestClient, RequestFailed } from './request-clie
 class FakeRequests implements DataRequests {
   calls: { draft: Record<string, unknown>; expect: string; waitMs: number | undefined; signal: AbortSignal | undefined; resolve: (r: unknown) => void; reject: (e: unknown) => void }[] = [];
   events: unknown[] = [];
-  payoffs: unknown[] = [];
   request = ((draft: Record<string, unknown>, expect: string, waitMs?: number, signal?: AbortSignal) =>
     new Promise((resolve, reject) => {
       this.calls.push({ draft, expect, waitMs, signal, resolve, reject });
@@ -15,10 +14,6 @@ class FakeRequests implements DataRequests {
   eventLive: DataRequests['eventLive'] = (spec, listener) => {
     this.events.push({ spec, listener });
     return () => {};
-  };
-  payoffLive: DataRequests['payoffLive'] = (spec, listener) => {
-    this.payoffs.push({ spec, listener });
-    return { setLegs: () => {}, setPresets: () => {}, close: () => {} };
   };
 }
 
@@ -352,13 +347,11 @@ describe('the requests and their replies', () => {
     await expect(e.promise).resolves.toStrictEqual({ events: [], skipped: 1 });
   });
 
-  it('passes the live subscriptions to the request client as they are', () => {
+  it('passes the live event subscription to the request client as it is', () => {
     const { requests, data } = setup('waiting');
     const listener = () => {};
     data.liveEvent({ eventTicker: 'KXEV-1', record: false }, listener);
-    data.livePayoff({ eventTicker: 'KXEV-1', legs: [], presets: [] }, listener);
     expect(requests.events).toStrictEqual([{ spec: { eventTicker: 'KXEV-1', record: false }, listener }]);
-    expect(requests.payoffs).toStrictEqual([{ spec: { eventTicker: 'KXEV-1', legs: [], presets: [] }, listener }]);
   });
 });
 

@@ -62,18 +62,12 @@
  * settings and the account's reads as they are at that moment. A change to an event's positions rebuilds that event; a change to
  * the portfolio value or the settings rebuilds every open event, each on its next tick like an owner's change.
  *
- * **The payoff preview:** `payoffSubscribe` attaches to the same shared state as `subscribe`, never asking for recording. Each
- * tick builds the event's parts once (`buildEventParts`: the view and the pricing context), and a payoff subscription pushes
- * `payoff-live` when `buildPayoffView` of its legs, the context, and the settings' interest rate and `settingsRead` differs from
- * its last push. `payoffLegs` replaces the legs for the next tick. The subscription keeps the preset cards' settings beside its legs
- * (`payoffSubscribe` takes them, `payoffPresets` replaces them for the next tick) and passes them to `buildPayoffView`.
- *
  * The clock is the injected `nowMs` everywhere, so tests drive time.
  *
  * `EventHub`, `EventLiveOptions`, `EventLiveService` and the class's constructor, `subscribe` and `stop` are a fixed contract
  * (index.ts and the data channel build against them).
  */
-import type { CoreToUi, EventLiveView, FeedState, PayoffLeg, PayoffPresetSpec, PayoffView, Period } from '@improvedbroccoli/protocol';
+import type { CoreToUi, EventLiveView, FeedState, Period } from '@improvedbroccoli/protocol';
 import { Priority } from '../kalshi/rate-limiter';
 import { FRESH_READ_CACHE_MS } from '../live/constants';
 import type { EventChange, LiveMarketInfo, LiveTrade } from '../live/hub';
@@ -83,9 +77,8 @@ import type { FairMethod } from '../pricing/fair';
 import { pastFailed, PastResultsCache, readEventView, type EventViewReads, type PastResults, type ReadDeps } from '../pricing/reads';
 import type { Resolutions } from '../pricing/resolutions';
 import type { AccountReads } from '../value/account-reads';
-import { buildEventParts, flowWindowSec, FlowWindow, type OwnerInput, type PayoffContext, type ValueSettings } from './event-rows';
+import { buildEventView, flowWindowSec, FlowWindow, type OwnerInput, type ValueSettings } from './event-rows';
 import { applyLive, NO_LIVE, type HeldLive } from './live-pricing';
-import { buildPayoffView } from './payoff-view';
 
 export type { LiveTrade };
 
@@ -170,21 +163,12 @@ export interface EventLiveOptions {
 /** The event subscriptions, as the data channel sees them. */
 export interface EventLiveService {
   subscribe(id: number, spec: { eventTicker: string; record: boolean }, push: (message: CoreToUi) => void): () => void;
-  /**
-   * A payoff preview of one event: attaches to the event's shared state like `subscribe` (never recording), and pushes
-   * `payoff-live` when its view changed. Returns the release function (idempotent).
-   */
-  payoffSubscribe(id: number, spec: { eventTicker: string; legs: PayoffLeg[]; presets: PayoffPresetSpec[] }, push: (message: CoreToUi) => void): () => void;
-  /** Replaces the legs of a payoff subscription; the next tick rebuilds and pushes. An unknown id is ignored. */
-  payoffLegs(id: number, legs: PayoffLeg[]): void;
-  /** Replaces the preset cards' settings of a payoff subscription; the next tick rebuilds and pushes. An unknown id is ignored. */
-  payoffPresets(id: number, presets: PayoffPresetSpec[]): void;
 }
 
 /** A triggered re-read starts at most this often after the last read began: Kalshi caches single event reads for 5 s. */
 const READ_GAP_MS = FRESH_READ_CACHE_MS;
-/** How long after a mark on the price steps is seen a read is asked for: the hub keeps a mark set at or after the read's cutoff, so one more millisecond than the cache. */
-const STEPS_READ_DELAY_MS = FRESH_READ_CACHE_MS + 1;
+/** How far on a read is asked for so that its reply can't predate now: Kalshi's cache, and one more millisecond. */
+const READ_AFTER_CACHE_MS = FRESH_READ_CACHE_MS + 1;
 /** An open view re-reads this long after its last good read's request, well inside the hour after which its rows are old. */
 export const REFRESH_MS = 30 * 60_000;
 /** A failed read is tried again after this, doubling each time up to `RETRY_MAX_MS`. */
@@ -211,8 +195,6 @@ export class EventLive implements EventLiveService {
   private stopped = false;
   /** Told when an event's shared state is created or released (`onOpenEventsChange`). */
   private readonly openListeners = new Set<() => void>();
-  /** The live payoff subscriptions by id (`payoffLegs` finds them here). */
-  private readonly payoffs = new Map<number, EventSubscription>();
   /** Pushes that threw (a closed port, say), views the pricing couldn't build, and reads that couldn't be applied. */
   pushFailures = 0;
   viewFailures = 0;
@@ -266,36 +248,9 @@ export class EventLive implements EventLiveService {
     let shared = this.events.get(spec.eventTicker);
     const first = shared === undefined;
     if (shared === undefined) shared = new SharedEvent(this, spec.eventTicker);
-    const sub = new EventSubscription(this, shared, id, spec.record, push, null);
+    const sub = new EventSubscription(this, shared, id, spec.record, push);
     this.attach(shared, first, sub);
     return () => sub.close();
-  }
-
-  payoffSubscribe(id: number, spec: { eventTicker: string; legs: PayoffLeg[]; presets: PayoffPresetSpec[] }, push: (message: CoreToUi) => void): () => void {
-    if (this.stopped) return () => undefined;
-    let shared = this.events.get(spec.eventTicker);
-    const first = shared === undefined;
-    if (shared === undefined) shared = new SharedEvent(this, spec.eventTicker);
-    const sub = new EventSubscription(this, shared, id, false, push, { legs: [...spec.legs], presets: [...spec.presets] });
-    sub.onClose = () => {
-      if (this.payoffs.get(id) === sub) this.payoffs.delete(id);
-    };
-    this.attach(shared, first, sub);
-    this.payoffs.set(id, sub);
-    return () => sub.close();
-  }
-
-  payoffLegs(id: number, legs: PayoffLeg[]): void {
-    this.payoffs.get(id)?.setLegs([...legs]);
-  }
-
-  payoffPresets(id: number, presets: PayoffPresetSpec[]): void {
-    this.payoffs.get(id)?.setPresets([...presets]);
-  }
-
-  /** How many payoff subscriptions the service still holds by id (for tests: a released one must be gone). */
-  payoffCount(): number {
-    return this.payoffs.size;
   }
 
   /** Joins a subscription to the event's shared state, which is kept in the service once its `start` has succeeded. */
@@ -313,7 +268,6 @@ export class EventLive implements EventLiveService {
   /** Ends every subscription (the core is stopping). */
   stop(): void {
     this.stopped = true;
-    this.payoffs.clear();
     this.attempt(this.ownerRelease);
     this.attempt(this.accountRelease);
     this.attempt(this.settingsRelease);
@@ -436,14 +390,6 @@ export class EventLive implements EventLiveService {
 interface MarketHold {
   held: HeldLive;
   flow: FlowWindow;
-  /**
-   * Whether the hub's latest info for the market marks its price steps unreadable: a fresh read is asked for once per
-   * change of it. A read that could not clear the mark leaves this set while the hub still marks the steps; it is cleared only when
-   * the hub's info no longer marks them.
-   */
-  stepsUnknown: boolean;
-  /** When the service last saw the mark on the steps, as the hub re-stamps it with every message that carries it (its clock); meaningful only while `stepsUnknown`. */
-  stepsMarkedAtMs: number;
   /** Which hub subscription's pushes count (a market watched again for a new record flag leaves the old one's behind). */
   gen: number;
   /** The record flag the hub subscription was made with. */
@@ -454,14 +400,9 @@ interface MarketHold {
   releases: (() => void)[];
 }
 
-/**
- * One `event-subscribe` or one `payoff-subscribe` (`payoff` set): its id, its push function, and its push coalescing. Everything
- * about the event is the shared state's.
- */
+/** One `event-subscribe`: its id, its push function, and its push coalescing. Everything about the event is the shared state's. */
 class EventSubscription {
   private closed = false;
-  /** Told once when the subscription closes. */
-  onClose: (() => void) | undefined;
   private seen = -1;
   private lastComputeMs = -Infinity;
   private lastPushed: string | null = null;
@@ -473,22 +414,7 @@ class EventSubscription {
     private readonly id: number,
     readonly record: boolean,
     private readonly push: (message: CoreToUi) => void,
-    private readonly payoff: { legs: PayoffLeg[]; presets: PayoffPresetSpec[] } | null,
   ) {}
-
-  /** A payoff subscription's legs changed: the next tick builds and pushes again. */
-  setLegs(legs: PayoffLeg[]): void {
-    if (this.closed || this.payoff === null) return;
-    this.payoff.legs = legs;
-    this.seen = -1;
-  }
-
-  /** A payoff subscription's preset cards changed: the next tick builds and pushes again. */
-  setPresets(presets: PayoffPresetSpec[]): void {
-    if (this.closed || this.payoff === null) return;
-    this.payoff.presets = presets;
-    this.seen = -1;
-  }
 
   start(): void {
     this.pushTimer = setInterval(() => this.tick(), this.service.pushIntervalMs);
@@ -500,11 +426,6 @@ class EventSubscription {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.pushTimer);
-    try {
-      this.onClose?.();
-    } catch {
-      // nothing here may stop the release below
-    }
     this.shared.leave(this);
   }
 
@@ -522,22 +443,9 @@ class EventSubscription {
     let message: CoreToUi;
     let text: string;
     try {
-      if (this.payoff !== null && this.shared.isNotFound()) {
-        // "Not found" needs no inputs: a build that throws can't hold back the figures being withdrawn.
-        const view = this.shared.payoffViewOf(null, this.payoff.legs, this.payoff.presets);
-        message = { type: 'payoff-live', id: this.id, view };
-        text = JSON.stringify(view);
-      } else {
-        const parts = this.shared.buildParts(now);
-        if (this.payoff === null) {
-          message = { type: 'event-live', id: this.id, view: parts.view };
-          text = JSON.stringify(parts.view);
-        } else {
-          const view = this.shared.payoffViewOf(parts.payoff, this.payoff.legs, this.payoff.presets);
-          message = { type: 'payoff-live', id: this.id, view };
-          text = JSON.stringify(view);
-        }
-      }
+      const view = this.shared.buildView(now);
+      message = { type: 'event-live', id: this.id, view };
+      text = JSON.stringify(view);
     } catch (err) {
       this.service.viewFailures += 1;
       this.service.log(`event view: the view could not be built (${errName(err)})`);
@@ -768,7 +676,7 @@ class SharedEvent {
   /** The proof waits for a read made after now, and that read waits out Kalshi's cache so its reply can't predate this. */
   private oweReadAfterNow(): void {
     this.sessionStartMs = this.service.now();
-    this.wantRead(this.sessionStartMs + STEPS_READ_DELAY_MS); // the extra millisecond: a timer that fires early would need one more read
+    this.wantRead(this.sessionStartMs + READ_AFTER_CACHE_MS); // the extra millisecond: a timer that fires early would need one more read
   }
 
   /**
@@ -907,7 +815,7 @@ class SharedEvent {
     clearTimeout(this.readTimer);
     this.readTimer = undefined;
     this.readDueMs = null;
-    // The event is gone for Kalshi: its rows are withdrawn (the view is built as before any read, like the payoff's) and nothing of it stays
+    // The event is gone for Kalshi: its rows are withdrawn (the view is built as before any read) and nothing of it stays
     // watched or counted. Markets a `created` message named go too. The feed and event listeners stay until the subscriptions end.
     this.dropRead();
     this.created.clear();
@@ -933,19 +841,10 @@ class SharedEvent {
     // The first read in use (the event's first, or the first after a join dropped the old one): its markets were only now watched, so
     // no trade before this is counted, and the window counts from here, not from the open or the join.
     if (this.reads === null) this.restartFlow();
-    // Taken before the state below is replaced (the watches and unwatches above have run), so a hub that throws here leaves the applied read, the marks and the held reads as they were. A mark the read did not clear (set
-    // less than 5 s before its request) stays "unknown", so a later change of the mark is judged against the truth.
-    const marked = new Map<string, boolean>();
-    for (const ticker of this.markets.keys()) marked.set(ticker, this.service.hub.marketInfo(ticker)?.unreadable.includes('price_ranges') ?? false);
     this.appliedSeq = seq;
     this.reads = reads;
     this.readRequestedAtMs = event.requestedAtMs;
     this.state = 'ready';
-    for (const [ticker, hold] of this.markets) {
-      const still = marked.get(ticker) ?? false;
-      if (still && !hold.stepsUnknown) hold.stepsMarkedAtMs = this.service.now(); // marked before this watch saw it: its stamp is not known, so it counts from now (the hub's is no later)
-      hold.stepsUnknown = still;
-    }
     for (const ticker of [...this.created.keys()]) if (listed.has(ticker)) this.created.delete(ticker);
     // The fee code ignores an update received at or before the row's read less the margin; nothing older is needed again.
     this.feeUpdates = this.feeUpdates.filter((u) => u.receivedAt > event.readAt - CHANGE_MARGIN);
@@ -958,12 +857,10 @@ class SharedEvent {
   /** After a read that was whole: whatever it still leaves owed, then the half-hourly re-read. */
   private planNext(): void {
     const now = this.service.now();
-    if (this.feedLive && this.sessionOwed()) this.wantRead(this.sessionStartMs + STEPS_READ_DELAY_MS);
+    if (this.feedLive && this.sessionOwed()) this.wantRead(this.sessionStartMs + READ_AFTER_CACHE_MS);
     if (this.createdOwed()) this.wantRead(now);
     const watched = this.watchOwedAtMs();
     if (watched !== null) this.wantRead(watched);
-    const stepsAt = this.stepsOwedAtMs();
-    if (stepsAt !== null) this.wantRead(stepsAt);
     this.wantRead(this.readRequestedAtMs + REFRESH_MS);
   }
 
@@ -991,21 +888,6 @@ class SharedEvent {
     let at: number | null = null;
     for (const hold of this.markets.values()) {
       const due = hold.watchedAtMs + FRESH_READ_CACHE_MS;
-      if (this.readRequestedAtMs < due) at = at === null ? due : Math.max(at, due);
-    }
-    return at;
-  }
-
-  /**
-   * When the next read is owed for price steps still marked unreadable after the read in use: a mark first seen less
-   * than 5 s before that read's request may not be cleared by it (the hub keeps such a mark). A read requested 5 s after the mark was
-   * seen is owed once; a mark that outlives that read is the field being unreadable, not new, and asks for nothing more.
-   */
-  private stepsOwedAtMs(): number | null {
-    let at: number | null = null;
-    for (const hold of this.markets.values()) {
-      if (!hold.stepsUnknown) continue;
-      const due = hold.stepsMarkedAtMs + STEPS_READ_DELAY_MS;
       if (this.readRequestedAtMs < due) at = at === null ? due : Math.max(at, due);
     }
     return at;
@@ -1043,7 +925,7 @@ class SharedEvent {
   private watchMarket(ticker: string): void {
     if (this.markets.has(ticker)) return;
     const hub = this.service.hub;
-    const hold: MarketHold = { held: NO_LIVE, flow: new FlowWindow(), gen: 0, record: false, watchedAtMs: this.service.now(), stepsUnknown: false, stepsMarkedAtMs: -Infinity, hubRelease: () => undefined, releases: [] };
+    const hold: MarketHold = { held: NO_LIVE, flow: new FlowWindow(), gen: 0, record: false, watchedAtMs: this.service.now(), hubRelease: () => undefined, releases: [] };
     this.markets.set(ticker, hold);
     const mine = () => this.markets.get(ticker) === hold;
     try {
@@ -1058,18 +940,7 @@ class SharedEvent {
       hold.releases.push(
         hub.onMarketChange(ticker, (info) => {
           if (!mine()) return;
-          // Steps that became unknown ask for a fresh read, once per change of the mark, not at every message. The read
-          // is asked for 5 s and a millisecond on: the hub clears only a mark set before the read's request less Kalshi's
-          // cache, so a read asked for now could never clear it, nor one asked at exactly the cutoff (`STEPS_READ_DELAY_MS`).
-          const unknown = info.unreadable.includes('price_ranges');
-          // The hub re-stamps the mark with every message that carries the steps unreadable, so the time follows it; a
-          // read asked within 5 s of the last stamp could not clear it, and the next applied read plans another (`stepsOwedAtMs`). Only
-          // the change asks for a read now, so a stream of such messages asks for no more than one per 5 s.
-          if (unknown && !hold.stepsUnknown) {
-            hold.stepsMarkedAtMs = this.service.now();
-            this.wantRead(hold.stepsMarkedAtMs + STEPS_READ_DELAY_MS);
-          } else if (unknown) hold.stepsMarkedAtMs = this.service.now();
-          hold.stepsUnknown = unknown;
+          // A change of the market's info (its strikes, its status, its close) rebuilds the view.
           this.touch();
         }),
       );
@@ -1090,37 +961,18 @@ class SharedEvent {
 
   // ---- the view ----------------------------------------------------------------------------------------------------------
 
-  /** Whether Kalshi said the event isn't found (the payoff subscriptions answer that without building the inputs). */
-  isNotFound(): boolean {
-    return this.state === 'not-found';
+  /** The view built at the latest time asked, so subscriptions ticking together share one build. */
+  private viewCache: { version: number; nowMs: number; view: EventLiveView } | null = null;
+
+  buildView(nowMs: number): EventLiveView {
+    const c = this.viewCache;
+    if (c !== null && c.version === this.version && c.nowMs === nowMs) return c.view;
+    const view = this.computeView(nowMs);
+    this.viewCache = { version: this.version, nowMs, view };
+    return view;
   }
 
-  /** The parts built at the latest time asked, so subscriptions ticking together share one build. */
-  private partsCache: { version: number; nowMs: number; parts: { view: EventLiveView; payoff: PayoffContext | null } } | null = null;
-
-  buildParts(nowMs: number): { view: EventLiveView; payoff: PayoffContext | null } {
-    const c = this.partsCache;
-    if (c !== null && c.version === this.version && c.nowMs === nowMs) return c.parts;
-    const parts = this.computeParts(nowMs);
-    this.partsCache = { version: this.version, nowMs, parts };
-    return parts;
-  }
-
-  /** A payoff view of the legs, from the build's context and the settings as they are now. */
-  payoffViewOf(context: PayoffContext | null, legs: readonly PayoffLeg[], presets: readonly PayoffPresetSpec[]): PayoffView {
-    const { valueSettings, settingsRead } = this.service.valueInputsOf(this.eventTicker);
-    return buildPayoffView({
-      eventTicker: this.eventTicker,
-      eventState: this.state,
-      context,
-      legs,
-      presets,
-      interestRate: valueSettings.interestRate,
-      settingsRead,
-    });
-  }
-
-  private computeParts(nowMs: number): { view: EventLiveView; payoff: PayoffContext | null } {
+  private computeView(nowMs: number): EventLiveView {
     const hub = this.service.hub;
     const infos = new Map<string, LiveMarketInfo>();
     const event = this.reads?.event.kind === 'read' ? this.reads.event.value : null;
@@ -1138,7 +990,7 @@ class SharedEvent {
       flows.set(ticker, hold.flow.net(nowMs));
     }
     const owner = this.service.ownerOf(this.eventTicker);
-    return buildEventParts({
+    return buildEventView({
       ...this.service.valueInputsOf(this.eventTicker),
       eventTicker: this.eventTicker,
       state: this.state,

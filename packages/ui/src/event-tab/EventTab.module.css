@@ -4,10 +4,11 @@
 
      outcomes | candles
      outcomes | book       | ticket
-     strategy | this event | ticket
+     outcomes | this event | ticket
 
    The ticket runs down both lower rows (the owner's note, 2026-11-29): its summary, Take, Close and orders ran past one row and needed a
-   scroll, while This event's table used half of its two columns' width.  */
+   scroll, while This event's table used half of its two columns' width. Outcomes runs down the whole left column since the Strategy
+   section below it was cut (decision 19).  */
 .tab {
   width: 100%;
   height: 100%;
@@ -26,7 +27,7 @@
     'header header header'
     'outcomes candles candles'
     'outcomes book ticket'
-    'strategy event ticket';
+    'outcomes event ticket';
 }
 
 .header {
@@ -181,7 +182,7 @@
   padding: 8px 10px;
 }
 
-/* A body that is itself a panel (the ladder, the chart, the payoff): it fills the section and scrolls inside itself. */
+/* A body that is itself a panel (the ladder, the chart): it fills the section and scrolls inside itself. */
 .bodyFlush {
   flex: 1;
   min-height: 0;
@@ -202,10 +203,6 @@
 
 .ticket {
   grid-area: ticket;
-}
-
-.strategy {
-  grid-area: strategy;
 }
 
 .event {

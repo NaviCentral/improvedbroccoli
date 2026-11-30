@@ -582,5 +582,43 @@ test.describe('the ladder', () => {
     await desk.flush();
     expect(sent(desk, 'ticket-place')).toHaveLength(1);
   });
-});
+  // The owner's 1a (2026-11-30): a Shift+click on a price cell used to add a payoff leg and never an order. With the Strategy section cut
+  // (decision 19) it does nothing, so the cut opens no new way to place. A plain click afterwards places, so the cell was live and armed.
+  for (const strikes of [true, false]) {
+    const kind = strikes ? 'ladder' : 'grid';
+    test(`armed, a Shift+click on the ${kind}'s YES bid places nothing; a plain click then places one`, async ({ page, desk }) => {
+      desk.core.addMarket({ ticker: LOW, title: 'Fake one-click low', eventTicker: LADDER, yesBid: 4700, yesAsk: 5100, last: 4900 });
+      desk.core.addMarket({ ticker: MID, title: 'Fake one-click mid', eventTicker: LADDER, yesBid: 3200, yesAsk: 3600, last: 3400 });
+      const strike = (lo: number, hi: number) => (strikes ? { strikeLo: lo, strikeHi: hi } : {});
+      desk.core.events.set(
+        LADDER,
+        eventView(
+          LADDER,
+          [
+            { ticker: LOW, label: 'Low', yesBid: 4700, yesAsk: 5100, ...strike(10, 20) },
+            { ticker: MID, label: 'Mid', yesBid: 3200, yesAsk: 3600, ...strike(20, 30) },
+          ],
+          strikes ? { seriesTicker: SERIES } : {},
+        ),
+      );
+      await page.goto('/');
+      await openEvent(page, LADDER, LOW);
+      const row = strikes ? `[data-testid="ladder-row"][data-ticker="${LOW}"] [data-column="yesBid"]` : `[data-testid="event-row"][data-ticker="${LOW}"] [data-column="bid"]`;
+      const cell = tabPart(page, LADDER, 'outcomes').locator(row);
+      await expect(cell).toHaveText('47%');
+      await expect(cell).toHaveAttribute('data-fills', 'yes');
+      await expect(ticketOf(page, LADDER)).toBeVisible();
+      await tabPart(page, LADDER, 'candles').getByTestId('one-click-chip').click();
+      await expect(marker(page)).toBeVisible();
 
+      await cell.click({ modifiers: ['Shift'] });
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+      await desk.flush();
+      expect(sent(desk, 'ticket-place')).toHaveLength(0);
+
+      await cell.click();
+      await expect.poll(() => sent(desk, 'ticket-place').length).toBe(1);
+      expect(sent(desk, 'ticket-place')[0]).toMatchObject({ intent: { ticker: LOW, side: 'yes', action: 'buy', price: 4700, count: 100 } });
+    });
+  }
+});

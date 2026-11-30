@@ -1,6 +1,6 @@
 /**
  * The live view of an event, shared by the event grid and, later, the ladder: one `event-subscribe` for as long as the panel shows the
- * event (docs/desktop.md, "The page's event and payoff subscriptions").
+ * event (docs/desktop.md, "The page's event subscriptions").
  *
  * A different event starts clean, and so does a lost port: the request client tells `reset` (what was pushed is old) and sends the
  * subscription again on the next port. A refusal shows the core's words and is asked again every `EVENT_RETRY_MS` on a fresh

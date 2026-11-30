@@ -145,7 +145,7 @@ export interface DataChannelOptions {
    */
   accountView?: AccountViewService;
   /**
-   * Told each subscription message of the page (the ten types in `PAGE_SUBSCRIPTION_TYPES`, never a request, a ticket place, cancel or Close, or the status stream) the moment the channel
+   * Told each subscription message of the page (the eight types in `PAGE_SUBSCRIPTION_TYPES`, never a request, a ticket place, cancel or Close, or the status stream) the moment the channel
    * has parsed and taken it in, before it is handled: the core records it for the replay (KaDesk's decision 66). A throw from it is caught and changes nothing.
    */
   onPageSubscription?: (message: UiToCore) => void;
@@ -269,14 +269,12 @@ export function describeError(err: unknown, requestType?: string): string {
   return 'the request failed';
 }
 
-/** The page's subscription messages the core records (KaDesk's decision 66 point 1): the watches the window opens and ends. Nothing else (not `payoff-legs`, not a request). */
+/** The page's subscription messages the core records (KaDesk's decision 66 point 1): the watches the window opens and ends. Nothing else (not a request). */
 export const PAGE_SUBSCRIPTION_TYPES: ReadonlySet<string> = new Set([
   'live-subscribe',
   'live-unsubscribe',
   'event-subscribe',
   'event-unsubscribe',
-  'payoff-subscribe',
-  'payoff-unsubscribe',
   'account-subscribe',
   'account-unsubscribe',
   'ticket-subscribe',
@@ -291,8 +289,6 @@ export class DataChannel {
   private readonly statuses = new Map<number, () => void>();
   /** Event subscriptions, by the page's id, with the way to end each. They share the live subscriptions' limit. */
   private readonly events = new Map<number, () => void>();
-  /** Payoff-preview subscriptions, by the page's id, with the way to end each. They share the live subscriptions' limit too. */
-  private readonly payoffs = new Map<number, () => void>();
   /** Ticket-state subscriptions, by the page's id, with the way to end each. They have a limit of their own. */
   private readonly tickets = new Map<number, () => void>();
   /** Account-view subscriptions, by the page's id, with the way to end each. They have a limit of their own. */
@@ -333,10 +329,6 @@ export class DataChannel {
     }
     if (msg.type === 'event-unsubscribe') {
       this.endSubscription(this.events, msg.id, 'event-unsubscribe');
-      return;
-    }
-    if (msg.type === 'payoff-unsubscribe') {
-      this.endSubscription(this.payoffs, msg.id, 'payoff-unsubscribe');
       return;
     }
     if (msg.type === 'status-unsubscribe') {
@@ -465,55 +457,6 @@ export class DataChannel {
       this.events.set(msg.id, end);
       return;
     }
-    if (msg.type === 'payoff-subscribe') {
-      if (this.inUse(msg.id)) {
-        this.dropped += 1;
-        this.opts.onDrop?.(`payoff-subscribe: id ${msg.id} is already in use`);
-        return;
-      }
-      if (!this.opts.events || this.liveCount >= MAX_LIVE_SUBSCRIPTIONS) {
-        this.reply({ type: 'error', id: msg.id, message: this.opts.events ? 'too many live subscriptions' : 'live data is not available' });
-        return;
-      }
-      let end: () => void;
-      try {
-        end = this.opts.events.payoffSubscribe(msg.id, { eventTicker: msg.eventTicker, legs: msg.legs, presets: msg.presets ?? [] }, (m) => this.reply(m));
-      } catch (err) {
-        this.opts.onFailure?.(`payoff-subscribe: ${failureName(err)}`);
-        this.reply({ type: 'error', id: msg.id, message: 'the request failed' });
-        return;
-      }
-      this.payoffs.set(msg.id, end);
-      return;
-    }
-    if (msg.type === 'payoff-legs') {
-      // It replaces the legs of a running subscription; for any other id there is nothing to replace, so the message is dropped.
-      if (!this.payoffs.has(msg.id)) {
-        this.dropped += 1;
-        this.opts.onDrop?.(`payoff-legs: id ${msg.id} is not a payoff subscription`);
-        return;
-      }
-      try {
-        this.opts.events?.payoffLegs(msg.id, msg.legs);
-      } catch (err) {
-        this.opts.onFailure?.(`payoff-legs: ${failureName(err)}`);
-      }
-      return;
-    }
-    if (msg.type === 'payoff-presets') {
-      // Like payoff-legs: it replaces the preset cards' settings of a running subscription, and any other id is dropped.
-      if (!this.payoffs.has(msg.id)) {
-        this.dropped += 1;
-        this.opts.onDrop?.(`payoff-presets: id ${msg.id} is not a payoff subscription`);
-        return;
-      }
-      try {
-        this.opts.events?.payoffPresets(msg.id, msg.presets);
-      } catch (err) {
-        this.opts.onFailure?.(`payoff-presets: ${failureName(err)}`);
-      }
-      return;
-    }
     if (this.inUse(msg.id)) {
       this.dropped += 1;
       this.opts.onDrop?.(`${msg.type}: id ${msg.id} is already in use`);
@@ -585,12 +528,12 @@ export class DataChannel {
 
   /** The page's live and event subscriptions together: they share one limit. */
   private get liveCount(): number {
-    return this.lives.size + this.events.size + this.payoffs.size;
+    return this.lives.size + this.events.size;
   }
 
   /** An id the page is already using, for a request in flight or a subscription of any kind. */
   private inUse(id: number): boolean {
-    return this.active.has(id) || this.lives.has(id) || this.statuses.has(id) || this.events.has(id) || this.payoffs.has(id) || this.tickets.has(id) || this.accounts.has(id);
+    return this.active.has(id) || this.lives.has(id) || this.statuses.has(id) || this.events.has(id) || this.tickets.has(id) || this.accounts.has(id);
   }
 
   /**
@@ -615,11 +558,10 @@ export class DataChannel {
     this.active.clear();
     this.ticketPools.clear();
     // Every one is ended even if one of them throws: a subscription left running would go on for a page that is gone.
-    const ends = [...this.lives.values(), ...this.statuses.values(), ...this.events.values(), ...this.payoffs.values(), ...this.tickets.values(), ...this.accounts.values()];
+    const ends = [...this.lives.values(), ...this.statuses.values(), ...this.events.values(), ...this.tickets.values(), ...this.accounts.values()];
     this.lives.clear();
     this.statuses.clear();
     this.events.clear();
-    this.payoffs.clear();
     this.tickets.clear();
     this.accounts.clear();
     for (const end of ends) {
@@ -641,7 +583,7 @@ export class DataChannel {
   }
 
   private async run(
-    m: Exclude<UiToCore, { type: 'cancel' | 'live-subscribe' | 'live-unsubscribe' | 'event-subscribe' | 'event-unsubscribe' | 'payoff-subscribe' | 'payoff-legs' | 'payoff-presets' | 'payoff-unsubscribe' | 'status-subscribe' | 'status-unsubscribe' | 'ticket-subscribe' | 'ticket-unsubscribe' | 'account-subscribe' | 'account-unsubscribe' }>,
+    m: Exclude<UiToCore, { type: 'cancel' | 'live-subscribe' | 'live-unsubscribe' | 'event-subscribe' | 'event-unsubscribe' | 'status-subscribe' | 'status-unsubscribe' | 'ticket-subscribe' | 'ticket-unsubscribe' | 'account-subscribe' | 'account-unsubscribe' }>,
     signal: AbortSignal,
   ): Promise<void> {
     // The ticket's requests need neither the storage nor the catalog: they go to the ticket service, which reads Kalshi itself.

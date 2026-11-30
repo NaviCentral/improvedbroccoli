@@ -3,7 +3,7 @@
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
 
 improvedbroccoli's screen is one page per event. This doc holds its rules. It was built in Kenning's page phase (to 2026-12-06): one tab per event
-holding KaDesk's sections (the event grid or the ladder, the order book, the ticket, the payoff cards and risk graph, the account panel and
+holding KaDesk's sections (the event grid or the ladder, the order book, the ticket, the payoff cards and risk graph (cut by decision 19), the account panel and
 the market picker) and a new candle chart, laid out by the page itself: nothing on it can be moved, docked or added. What was built, and
 where it differs from the rules below, is under As built.
 
@@ -40,9 +40,9 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 │ bid · ask · fair · EV · Kelly ·  │                                                       │
 │ position · P&L if it wins        ├───────────────────────────┬───────────────────────────┤
 │                                  │ Book                      │ Ticket                    │
-├──────────────────────────────────┼───────────────────────────┤                           │
-│ Strategy: cards, legs,           │ This event: orders,       │                           │
-│ payoff graph                     │ fills                     │                           │
+│                                  ├───────────────────────────┤                           │
+│                                  │ This event: orders,       │                           │
+│                                  │ fills                     │                           │
 ├──────────────────────────────────┴───────────────────────────┴───────────────────────────┤
 │ LIVE  PRODUCTION ORDERS OFF  TRADING                                         KILL SWITCH │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
@@ -59,7 +59,6 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
   - Outcomes: KaDesk's ladder or event grid, by the event's type (next section).
   - Candles: written new (see The candle chart).
   - Book and Ticket: KaDesk's order book and ticket, one pair per tab (rule 5).
-  - Strategy: KaDesk's payoff cards and risk graph.
   - This event: the account panel's orders and fills, cut to the event on the tab, with the Account tab's positions table and
     a total row (the owner's ask, 2026-11-25).
   - The pinned Account tab: the account panel in full, with every position and order.
@@ -95,7 +94,6 @@ These are Kenning's decision 2's twelve rules.
    - The default is Replace.
 4. **A tab with something at stake is never replaced.** Something is at stake when the tab holds any of these:
    - a typed ticket;
-   - payoff legs;
    - a resting order;
    - a position;
    - an order whose outcome is unknown.
@@ -131,7 +129,7 @@ These are Kenning's decision 2's twelve rules.
 9. **The layout is fixed and the same on every tab of a type.** Rows never re-sort on live prices.
 10. **Closing a tab never cancels anything.**
     - With something at stake, it asks once, naming it ("1 resting order and a position stay on Kalshi").
-    - Ctrl+Shift+T reopens the tab, but a typed ticket or legs aren't restored, and its ticket's Post-only starts off.
+    - Ctrl+Shift+T reopens the tab, but a typed ticket isn't restored, and its ticket's Post-only starts off.
 11. **The keyboard:**
     - Ctrl+L focuses the field. Enter picks; Ctrl+Enter, or a Ctrl+click or middle-click on a result, does the opposite of the mode.
     - Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous tab in order, as browsers do.
@@ -182,7 +180,7 @@ what the page does.
     (`workspace-load`, `workspace-save`), and flushed when the app quits.
 - **Hidden tabs stay mounted** (`display: none`) and are told `active: false`, so their drafts and feeds survive (rule 5). A tab's stakes
   (rule 4) are reported by its parts to the tab registry, each part in its own slot: the ticket's typed ticket and its order of unknown
-  outcome, the Strategy's legs, the tab's position, and This event's resting orders and orders of unknown outcome.
+  outcome, the tab's position, and This event's resting orders and orders of unknown outcome.
 - **The ticket is per tab** (rule 5): a ladder or grid click fills that tab's ticket only, or, with One-click armed, places at that row's
   market with the count its own ticket reported; the second click of a double click is ignored. The 900 ms click guard is gone (fluffyfiesta's decision 15
   cut 5, step 6; [order-entry.md](order-entry.md), "As built (step 6): orders from the chart"). The ladder and the grid show YES prices and
@@ -323,8 +321,6 @@ what the page does.
   - **The distribution** fills the Outcomes section under the table. Its heading names what the plot shows, with a key for the median's
     line and the expected range's band, so no label sits in the plot: "Market-implied (fair, power method) · median: … · expected range:
     … to … · mean, or why there is none (the open-ended outcomes hold X%)"; the expected range is the middle 68%, as its hover says.
-  - **The Strategy figures** are "Best case" and "Worst case" (the cards, the build table, the summary and the graph's lines), each
-    signed and coloured by its own sign.
 - **Not done:** the subscription limits that would raise the 10-tab cap.
 
 ## The candle chart
@@ -523,13 +519,10 @@ messages as the real one. The names below are improvedbroccoli's.*
   - the ladder's: a series' next events (the event in view left out, only those closing after `afterTs`, earliest close first, cut to
     `limit`) and an event's probability history (one point per slot, the last mid carried forward), from what the test sets, or the
     real core's empty answers; a refusal once when the test asks;
-  - the payoff preview's: a payoff subscription (subscribe, legs, presets, unsubscribe) pushed at once and at each change that changes
-    the view, always carrying the subscription's event and the legs the page last sent; the rest is what the test sets for the event,
-    or the real core's view of an event it has no fresh read of (every figure withheld `no-fresh-event-read`);
   - the track record's: a series' `track-record` request, answered at once with what the test set for the series (snapshots in the
     store's order, the newest 5,000 at most with `truncated`; settled outcomes only of events whose latest close is an hour past the
     core's clock; `skipped` and `failed` as the test says);
-  - a shared limit of 100 live, event and payoff subscriptions, refused as `TOO_MANY_LIVE`, as the real channel does; a subscribe for
+  - a shared limit of 100 live and event subscriptions, refused as `TOO_MANY_LIVE`, as the real channel does; a subscribe for
     an id in use is dropped without an answer;
   - anything else is answered `not in the fake core`.
   - As the real core, a ticket's first state says `position: null` (not read yet) and the next one has the position; after a change
@@ -539,8 +532,6 @@ messages as the real one. The names below are improvedbroccoli's.*
   - one read again after a change, not the real core's two (300 ms and 2 s);
   - the ticket's fee is a stand-in, 0 unless a test sets one; the caps' lift isn't judged (the band shows, the caps don't lift);
   - the preview's payoff is always a value; the real core withholds it for a market that doesn't settle the usual way;
-  - the payoff builders' cards always have one build (YES on the A market) whatever the target, and no "Fewer legs" table, where the
-    real core's depend on the target;
   - the page's keys, kill switch, trading lock, pause and production-orders APIs are absent unless configured, and their actions
     change no state by themselves (a test sets the state that follows);
   - a search reply is never `filling`, and its hits have no sub-title;
@@ -549,8 +540,6 @@ messages as the real one. The names below are improvedbroccoli's.*
   - an event's view is the test's (`eventView` builds a ready one with no pricing: the coverage unproven, the probability and every
     value figure withheld; `emptyEventView` builds the `reading`, `failed` and `not-found` ones); the owner's probabilities and method
     are recorded but change no view;
-  - the payoff preview's figures are the test's (the fake never prices); every push is at once, so the real core's cap of 4 a second
-    and its once-a-second rebuild are not played;
   - the ladder's reads: the 5,000-slot cap on the history (with its second read and `incomplete`) and each list read's 4-event cap
     are not played; an event closing exactly at `afterTs` is left out (the stand-in's reading of Kalshi's `min_close_ts`,
     **unverified**); a $0 bid or $1 ask placeholder is not turned into none as the real core does (a script sets none itself);
@@ -567,7 +556,6 @@ messages as the real one. The names below are improvedbroccoli's.*
     subscription (`refuseEvents`), the value refresh's answer and the owner's file's state;
   - the ladder's answers (`core.ladder.setNextEvents` and `setHistory`, with `failNext` for a refusal, of either read or only of the
     `kind` named);
-  - the payoff preview's answers (`core.payoff.set` and `clear`, with `refusePayoff` for a refusal);
   - the track record's answers (`core.trackRecord.set` and `clear`, with `failNext` for a refusal, using `TRACK_RECORD_UNAVAILABLE`
     and `TRACK_STORAGE_DOWN` as the real words).
   - Its `received` list shows what the page sent. `desk.flush()` waits until everything the fake core sent has reached the page and
@@ -602,17 +590,13 @@ side.
   - `cross-ladder.test.ts`: the real ladder reads over a stand-in Kalshi client beside the fake core given the same data: the next
     events (order, limit, exclusion, `afterTs`, a null close, none), the history (the grid, the carried mid, one-sided and crossed
     bars, bars out of range, both periods, none) and the refusals (a 404 with its code, a 429, no ladder service);
-  - `cross-payoff.test.ts`: the real event service beside the fake core given the same event and the same page messages: the view
-    before any read, no legs, one leg priced, the preset cards on the real view's line, a legs update, and the refusal of a core with
-    no event service; a table test sends every kind with ends null, -1, 0, 1, n-1 and n on lines of 2 to 5 outcomes, with and without
-    probabilities, and compares the targets by value;
   - `cross-track-record.test.ts`: the real reader over the real store (in a temporary folder, its rows written by the snapshot
     format's own `toRow`) and a stand-in Kalshi for the outcomes, beside the fake core given the same data: no snapshots, two
     horizons, unreadable rows (`skipped`), more than the 5,000 cap (`truncated`), outcomes that fail (`failed`) or stop at their page
     cap (`partial`), no event settled yet, a snapshot stored twice, and the refusals, whose words are compared.
 - **A difference is the fake core's to fix.** The first run found five (the market's series and event, a fresh live subscription's
   empty quote, the ticket's first position, the 300 ms re-read), all fixed.
-- **Not compared yet:** a cancel Kalshi didn't confirm, a fill, the unreadable lists, a withheld payoff, and the second item of any
+- **Not compared yet:** a cancel Kalshi didn't confirm, a fill, the unreadable lists, a withheld ticket payout, and the second item of any
   list (two non-empty lists compare their first items; an empty list matches any). The Playwright scripts lean on the fake core for
   those.
 - **The cross-check in improvedbroccoli.** Rule 5's per-tab ticket is a guarded change (Kenning's decision 7). Any ticket message that changes shape for it
@@ -643,11 +627,6 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
   percent.
 - `ladder.e2e.ts`: a pick shows the event's rows in strike order with both sides; the next events' columns and a move to one; the
   history's legend (until the candle chart replaces it); a refused read of each kind, the other read answered.
-- `payoff.e2e.ts`: a pick subscribes to the event; a leg from the add row, its size and "what if" price, and its removal, each sent and
-  shown in the legs, the summary and the outcomes; a refusal and the section's own retry; the five preset cards, a stepper and a
-  card's size sent, and "Use these legs".
-- `payoff-links.e2e.ts`: a Shift+click on a ladder or grid bid or ask adds a leg to the Payoff, which shows that event; a plain click adds
-  no leg and fills the ticket.
 - `window-scroll.e2e.ts`: the page fits at 1920×1000 and at 1264×761, with a long ladder: the window never scrolls, the status line stays
   at the bottom and every part lies inside the window above it (Kenning's decision 50).
 - `ladder-trade.e2e.ts`: a plain click on a ladder or event grid price cell fills the ticket on that market (the cell's hover

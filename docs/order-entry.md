@@ -1263,8 +1263,7 @@ the grid has left a fill for it (below).
 makes that market the one the ticket shows and fills its ticket in place with an order that rests at that level: a click on a bid buys that side
 at the bid; a click on an ask buys the other side at the matching price (a 53¢ YES ask gives buy NO at 47¢, the NO bid; a NO ask gives
 buy YES at the YES bid). The cell's hover says what the click puts in the ticket, in these words: "Click: set the Market panel's ticket
-to buy YES at 52¢ (sends nothing)" (YES or NO and the price as the click would set them; the Shift+click line, which adds a leg to the
-Payoff section, follows on its own line). A price that is missing, or one of Kalshi's $0 and $1
+to buy YES at 52¢ (sends nothing)" (YES or NO and the price as the click would set them). A price that is missing, or one of Kalshi's $0 and $1
 placeholders, fills nothing. The click sends nothing: it sets YES or NO, Buy and the price, marked as edited so it does not follow the
 book, and leaves the contracts as they are (1 for a fresh form). The owner sets the size and presses Send, and the preview, Send's guard,
 the post-only toggle as the tab has it and every cap and check apply as for a typed order. That is the click while One-click is disarmed; armed, the

@@ -128,13 +128,13 @@
   cursor: pointer;
 }
 
-/* A priced Bid or Ask: a click fills the ticket, and a Shift+click adds a leg to the Payoff. */
-.addsCell {
+/* A priced Bid or Ask: a click fills the ticket. */
+.clickableCell {
   cursor: pointer;
-  user-select: none; /* a Shift+click would extend a text selection */
+  user-select: none; /* a double click would select the text */
 }
 
-.addsCell:hover {
+.clickableCell:hover {
   /* Stronger than the row's own hover (--improvedbroccoli-bg-hover), and the price underlined, so the cell shows it takes a click. */
   background: var(--improvedbroccoli-bg-pressed);
   text-decoration: underline;

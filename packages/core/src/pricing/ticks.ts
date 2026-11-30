@@ -8,8 +8,8 @@
  * Inferred, not documented: that an order at $0 or $1 has no purpose, and that a band's `end` belongs to it (bands may share an
  * end point, and a price valid in either band is valid).
  *
- * Bands don't enter value numbers, which use the prices the book holds. They decide whether a typed price is valid (the payoff
- * preview's "what if") and the book panel's finest grouping. Pure, integers only.
+ * Bands don't enter value numbers, which use the prices the book holds. They decide whether a typed price is valid (the ticket's and
+ * the gateway's price checks) and the book panel's finest grouping. Pure, integers only.
  */
 import type { PriceRange } from '../kalshi/types';
 

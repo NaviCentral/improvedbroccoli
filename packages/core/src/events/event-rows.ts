@@ -25,20 +25,18 @@ import type {
   ValueFigure,
 } from '@improvedbroccoli/protocol';
 import { askOf, bidOf } from '../kalshi/quote-sides';
-import type { PriceRange } from '../kalshi/types';
 import { valueSettings, type ValueSettings } from '../settings-apply';
 import type { LiveMarketInfo, LiveTrade } from '../live/hub';
 import { feeInputsFrom, mergeLiveInfo, proofInputFrom } from '../pricing/adapters';
 import { proveCoverage } from '../pricing/coverage';
 import { bracketBins, strikeEnds, thresholdBins } from '../pricing/bins';
-import { bookSums, fairProbabilities, type FairMethod, type FairProbabilities } from '../pricing/fair';
+import { bookSums, fairProbabilities, type FairMethod } from '../pricing/fair';
 import { CENT_GRID, resolveFee, type Fee, type LiveFeeUpdate } from '../pricing/fees';
 import { payoutTest } from '../pricing/payout';
 import type { EventViewReads, PastResults } from '../pricing/reads';
 import type { Resolutions } from '../pricing/resolutions';
-import { thresholdDirection, thresholdView, type Distribution, type PreviewMarket, type ThresholdMarket } from '../pricing/threshold';
+import { thresholdView, type ThresholdMarket } from '../pricing/threshold';
 import { payoutWithheld, type NotProvenReason, type PayoutResult, type ProofKey, type ProofResult, type Valued, type WithheldReason } from '../pricing/types';
-import type { LegMarket } from '../pricing/legs';
 import { arbitrage, expectedValue, kelly, type Arbitrage, type ArbitrageSide, type Book, type MarketState, type PositionsState, type Side } from '../pricing/value';
 import { livePricing, NO_LIVE, type HeldLive } from './live-pricing';
 
@@ -172,9 +170,6 @@ interface Probabilities {
   /** What the value figures take as fair: only a proven bracket event has them, so a threshold ladder's reference prices (no margin removed) are not here. */
   fair: FairBasis;
   distribution: EventDistribution;
-  /** The pricing core's own results, for the payoff preview: a proven bracket event's `fairProbabilities`, a threshold event's distribution; null for any other kind. */
-  rawFair: Valued<FairProbabilities> | null;
-  rawDistribution: Valued<Distribution> | null;
 }
 
 const NONE = new Map<string, number>();
@@ -183,12 +178,8 @@ const NONE = new Map<string, number>();
 type NoneReason = NotProvenReason | WithheldReason;
 
 /** `reason` is why the event shows none; `fairReason` is the fair basis's word, which is `not-proven` when the event isn't a proven bracket event (the fair gate's own word for it). */
-function noProbabilities(
-  reason: NoneReason,
-  fairReason: WithheldReason,
-  raw: Pick<Probabilities, 'rawFair' | 'rawDistribution'> = { rawFair: null, rawDistribution: null },
-): Probabilities {
-  return { source: { kind: 'none', reason }, byTicker: NONE, fair: { kind: 'withheld', reason: fairReason }, distribution: { kind: 'none', reason }, ...raw };
+function noProbabilities(reason: NoneReason, fairReason: WithheldReason): Probabilities {
+  return { source: { kind: 'none', reason }, byTicker: NONE, fair: { kind: 'withheld', reason: fairReason }, distribution: { kind: 'none', reason } };
 }
 
 /**
@@ -211,20 +202,19 @@ function probabilitiesOf(
   // The series row is read with the event; without one the core says `series-unknown`.
   const series = reads.series !== null && reads.series.kind === 'read' ? reads.series.readAt : null;
   const rows = { eventReadAt: reads.event.readAt, seriesReadAt: series, now: i.now };
-  const failed = (what: string, err: unknown, raw: Pick<Probabilities, 'rawFair' | 'rawDistribution'>): Probabilities => {
+  const failed = (what: string, err: unknown): Probabilities => {
     i.onError?.(what, err);
-    return noProbabilities('input-invalid', 'input-invalid', raw);
+    return noProbabilities('input-invalid', 'input-invalid');
   };
-  const invalid: Valued<never> = { kind: 'withheld', reason: 'input-invalid' };
 
   if (proof.kind === 'proven') {
     let fair;
     try {
       fair = fairProbabilities({ rows, proof, markets, method: i.method, spreadThreshold: i.valueSettings.spreadThreshold });
     } catch (err) {
-      return failed('fair probabilities', err, { rawFair: invalid, rawDistribution: null });
+      return failed('fair probabilities', err);
     }
-    if (fair.kind === 'withheld') return noProbabilities(fair.reason, fair.reason, { rawFair: fair, rawDistribution: null });
+    if (fair.kind === 'withheld') return noProbabilities(fair.reason, fair.reason);
     const byTicker = new Map(fair.value.markets.map((m) => [m.ticker, m.yes]));
     const sides = new Map<string, FairSides>(fair.value.markets.map((m) => [m.ticker, { yes: m.yes, no: m.no }]));
     // Worst-case's YES values are a per-side bound for trading and sum below 100%, so they are no forecast and can't be drawn as
@@ -247,18 +237,18 @@ function probabilitiesOf(
       // The proof checked every market's bounds, so none missing here means the inputs disagree with it.
       distribution = bins === null ? { kind: 'none', reason: 'bounds-unknown' satisfies NoneReason } : { kind: 'value', adjusted: false, bins, method: binMethod };
     }
-    return { source: { kind: 'fair', method: i.method }, byTicker, fair: { kind: 'value', byTicker: sides }, distribution, rawFair: fair, rawDistribution: null };
+    return { source: { kind: 'fair', method: i.method }, byTicker, fair: { kind: 'value', byTicker: sides }, distribution };
   }
 
   let view;
   try {
     view = thresholdView({ rows, mutuallyExclusive, skipped, markets, spreadThreshold: i.valueSettings.spreadThreshold });
   } catch (err) {
-    return failed('threshold ladder', err, { rawFair: null, rawDistribution: invalid });
+    return failed('threshold ladder', err);
   }
   // Neither a proven bracket event nor a threshold ladder: the proof's own word for why there are none.
   if (view === null) return noProbabilities(proof.reason, 'not-proven');
-  if (view.ladder.kind === 'withheld') return noProbabilities(view.ladder.reason, 'not-proven', { rawFair: null, rawDistribution: view.distribution });
+  if (view.ladder.kind === 'withheld') return noProbabilities(view.ladder.reason, 'not-proven');
   const byTicker = new Map<string, number>();
   for (const row of view.ladder.value) if (row.reference.kind === 'price') byTicker.set(row.ticker, row.reference.probability);
   let distribution: EventDistribution;
@@ -268,7 +258,7 @@ function probabilitiesOf(
     distribution = bins === null ? { kind: 'none', reason: 'bounds-unknown' satisfies NoneReason } : { kind: 'value', adjusted: view.distribution.value.adjusted, bins };
   }
   // A ladder's reference prices have no margin removed, so they are no fair probabilities: the fair basis says `not-proven`.
-  return { source: { kind: 'reference' }, byTicker, fair: { kind: 'withheld', reason: 'not-proven' }, distribution, rawFair: null, rawDistribution: view.distribution };
+  return { source: { kind: 'reference' }, byTicker, fair: { kind: 'withheld', reason: 'not-proven' }, distribution };
 }
 
 // ---- Expected value and Kelly --------------------------------------------
@@ -512,45 +502,14 @@ function emptyView(i: ViewInput): EventLiveView {
   };
 }
 
-/** One market of the payoff context: `label` is the market's `yesSubTitle`, as on the grid row. */
-export type PayoffMarket = LegMarket & PreviewMarket & { closeTs: number | null; label: string };
-
-/** What the payoff preview needs of one event, built with its view from the same inputs. */
-export interface PayoffContext {
-  eventTicker: string;
-  mutuallyExclusive: boolean;
-  proof: ProofResult;
-  /** Every market of the event, by ticker: the merged strikes and $1 test (for `previewOutcomes`), the state and tick bands (for `legsCost`; null while a live message marks them unreadable, and on a threshold ladder while the feed has reconnected since the event was read), its close time and its label. */
-  markets: ReadonlyMap<string, PayoffMarket>;
-  /** The tickers in the event read's order. */
-  order: readonly string[];
-  fee: Valued<Fee>;
-  /** A proven bracket event's fair probabilities by the event's method (the raw `fairProbabilities` result); null when the event isn't a proven bracket event. */
-  fair: Valued<FairProbabilities> | null;
-  /** A threshold event's distribution (the raw `thresholdView` result); null when the event isn't a threshold event. */
-  distribution: Valued<Distribution> | null;
-  /** The owner's values, tenths of a percent, by ticker. */
-  owner: ReadonlyMap<string, number>;
-  /** The state of the owner's probabilities file: not `ready`, `owner` is empty and the owner's view is withheld as `owner-not-read`. */
-  ownerState: OwnerInput['state'];
-  /** The positions read's `holdsAny` when it is `read`, else null. */
-  holdsAny: boolean | null;
-  now: number;
-}
-
-/** The whole view, for callers that need nothing else (the snapshot builder). */
-export function buildEventView(i: ViewInput): EventLiveView {
-  return buildEventParts(i).view;
-}
-
 /**
  * The whole view. Rows follow the fresh read's order. Each market's $1 test runs on its row with the hub's live strikes on top and
  * the hub's unreadable marks; the coverage proof, the fee and the arbitrage flag get the same merged strikes, so the proof's keys
  * match the markets the flag is asked about (`proofCovers`).
  */
-export function buildEventParts(i: ViewInput): { view: EventLiveView; payoff: PayoffContext | null } {
+export function buildEventView(i: ViewInput): EventLiveView {
   const reads = i.reads;
-  if (reads === null || reads.event.kind !== 'read') return { view: emptyView(i), payoff: null };
+  if (reads === null || reads.event.kind !== 'read') return emptyView(i);
   const { event, markets } = reads.event.value;
 
   const rows: EventGridMarket[] = [];
@@ -558,7 +517,6 @@ export function buildEventParts(i: ViewInput): { view: EventLiveView; payoff: Pa
   const quotes: { bid: number | null; ask: number | null }[] = [];
   const payouts = new Map<string, PayoutResult>();
   const priced: ThresholdMarket[] = [];
-  const legMarkets = new Map<string, PayoffMarket>();
   for (const m of markets) {
     const info = i.infos.get(m.ticker);
     const merged = mergeLiveInfo(m, info);
@@ -567,20 +525,6 @@ export function buildEventParts(i: ViewInput): { view: EventLiveView; payoff: Pa
     const held = i.held.get(m.ticker) ?? NO_LIVE;
     const p = livePricing(m, held, payout);
     quotes.push({ bid: p.quote.bid, ask: p.quote.ask });
-    // A live message named the tick bands unreadable: they are unknown, and a typed price isn't checked against an earlier read's.
-    const priceBands: readonly PriceRange[] | null = info?.unreadable.includes('price_ranges') ? null : (info?.priceRanges ?? m.priceRanges);
-    legMarkets.set(m.ticker, {
-      ...p.state,
-      priceBands,
-      ticker: m.ticker,
-      label: m.yesSubTitle,
-      strikeType: merged.strikeType,
-      floorStrike: merged.floorStrike,
-      capStrike: merged.capStrike,
-      customStrike: merged.customStrike,
-      unreadable: info?.unreadable ?? [],
-      closeTs: info?.closeTs ?? m.closeTs,
-    });
     states.push({ ...p.state, ticker: m.ticker, strikeType: merged.strikeType, floorStrike: merged.floorStrike, capStrike: merged.capStrike });
     const ends = strikeEnds({ strikeType: merged.strikeType, floorStrike: merged.floorStrike, capStrike: merged.capStrike, unreadable: info?.unreadable ?? [] });
     priced.push({
@@ -680,24 +624,5 @@ export function buildEventParts(i: ViewInput): { view: EventLiveView; payoff: Pa
     owner: ownerView(i.owner),
     account: accountView(i),
   };
-  // A threshold ladder has no proof for a feed gap to void, so while the feed has reconnected since the event was read, a step a live
-  // message may have replaced is unknown: every market's bands are null. A bracket event's proof is voided by the gap.
-  if (i.sessionChanged && thresholdDirection(event.mutuallyExclusive, priced) !== null) {
-    for (const [ticker, m] of legMarkets) legMarkets.set(ticker, { ...m, priceBands: null });
-  }
-  const payoff: PayoffContext = {
-    eventTicker: i.eventTicker,
-    mutuallyExclusive: event.mutuallyExclusive,
-    proof,
-    markets: legMarkets,
-    order: markets.map((m) => m.ticker),
-    fee,
-    fair: probabilities.rawFair,
-    distribution: probabilities.rawDistribution,
-    owner: i.owner.values,
-    ownerState: i.owner.state,
-    holdsAny: i.account.positions.state === 'read' ? i.account.positions.value : null,
-    now: i.now,
-  };
-  return { view, payoff };
+  return view;
 }

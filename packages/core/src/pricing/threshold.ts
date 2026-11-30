@@ -2,8 +2,7 @@
  * Threshold events:
  * events whose markets are "above X" (or "below X") at several strikes. They never prove coverage, so they get no fair
  * probabilities; they get a ladder of each strike's reference price, with no margin removed, and a distribution from the
- * differences between neighbouring strikes, drawn as the least-squares monotone fit when prices are out of order. This
- * module also gives the outcomes a payoff is defined on, for the payoff preview's legs.
+ * differences between neighbouring strikes, drawn as the least-squares monotone fit when prices are out of order.
  *
  * Bounds are exact decimals, compared exactly (`kalshi/decimal.ts`), never rounded. The fit runs exactly on half-units
  * (integers), so which strikes pool doesn't depend on float rounding; the probabilities it gives are floats, which is
@@ -13,9 +12,9 @@
  */
 
 import { compareExact, parseExactDecimal, type ExactDecimal } from '../kalshi/decimal';
-import { strikeBounds, type Bound, type StrikeFields, type StrikeRange } from './bounds';
+import { strikeBounds, type StrikeFields } from './bounds';
 import { DEFAULT_SPREAD_THRESHOLD, referencePrice, rowsWithheld, type MarketQuote, type ReferenceResult, type RowAges } from './fair';
-import { HALF_UNITS_PER_DOLLAR, payoutWithheld, proofCovers, type PayoutResult, type ProofResult, type Valued, type WithheldReason } from './types';
+import { HALF_UNITS_PER_DOLLAR, payoutWithheld, type PayoutResult, type Valued, type WithheldReason } from './types';
 
 // ---- Ranges --------------------------------------------------------------------
 
@@ -372,157 +371,7 @@ function isEmpty(lower: Cut, upper: Cut): boolean {
   return compareExact(lower.bound, upper.bound) === 0 && !(!lower.includesCut && upper.includesCut);
 }
 
-// ---- The outcomes a payoff is defined on ----------------------------------
-
-/** One outcome: a piece of the line on which every payoff is constant, and the markets whose YES range holds it. */
-export interface Outcome {
-  range: ValueRange;
-  /** The markets that resolve YES on this piece, by ticker, in code-unit order; empty where none does. */
-  yes: string[];
-}
-
-/**
- * The pieces the markets' ranges cut the line into: the distinct bounds as single points and the open
- * intervals between and beyond them, each noting which markets' YES ranges hold it, with neighbouring pieces held by the
- * same markets merged. No resolution is needed. Null when any market has no numeric bounds.
- */
-export function outcomePieces(markets: ReadonlyArray<StrikeFields & { ticker: string }>): Outcome[] | null {
-  const ranges: Array<{ ticker: string; range: StrikeRange }> = [];
-  const bounds: Bound[] = [];
-  for (const m of markets) {
-    const range = strikeBounds(m);
-    if (range === null) return null;
-    ranges.push({ ticker: m.ticker, range });
-    if (range.lower) bounds.push(range.lower);
-    if (range.upper) bounds.push(range.upper);
-  }
-  bounds.sort((a, b) => compareExact(a.value, b.value));
-  const distinct = bounds.filter((b, i) => i === 0 || compareExact(at(bounds, i - 1).value, b.value) !== 0);
-  // The ranges in ticker order, so each piece's `yes` list comes out in order: a ladder of hundreds has twice as many pieces to fill.
-  const byTicker = [...ranges].sort((a, b) => compareCodeUnits(a.ticker, b.ticker));
-
-  // Elementary pieces in order: (−∞, b1), {b1}, (b1, b2), {b2}, …, {bk}, (bk, ∞).
-  const pieces: Outcome[] = [];
-  const add = (range: ValueRange, holds: (r: StrikeRange) => boolean): void => {
-    const yes = byTicker.filter((x) => holds(x.range)).map((x) => x.ticker);
-    const last = pieces[pieces.length - 1];
-    if (last !== undefined && sameTickers(last.yes, yes)) last.range = { lower: last.range.lower, upper: range.upper };
-    else pieces.push({ range, yes });
-  };
-  for (let i = 0; i <= distinct.length; i++) {
-    const below = i > 0 ? at(distinct, i - 1) : null;
-    const above = i < distinct.length ? at(distinct, i) : null;
-    add({ lower: below && { value: below.text, inclusive: false }, upper: above && { value: above.text, inclusive: false } }, (r) =>
-      holdsInterval(r, below?.value ?? null, above?.value ?? null),
-    );
-    if (above !== null) {
-      const point = { value: above.text, inclusive: true };
-      add({ lower: point, upper: point }, (r) => holdsPoint(r, above.value));
-    }
-  }
-  return pieces;
-}
-
-/** The payoff preview's markets: on a proven event every market of the event, otherwise the markets in the preview. */
-export interface PreviewMarket extends ThresholdStrikeFields {
-  ticker: string;
-  /** The market's $1 test (payout.ts). */
-  payout: PayoutResult;
-}
-
-export interface PreviewInput {
-  /** The event's coverage proof (coverage.ts). A proven one holds only for the markets it checked, as they were: a different set or a changed strike is `not-proven`. */
-  proof: ProofResult;
-  mutuallyExclusive: boolean;
-  /** The preview's markets: all of the event's, or the ones the owner picked. */
-  markets: readonly PreviewMarket[];
-  /**
-   * Every market of the event, which decides whether it is a threshold event and its direction: the preview's own
-   * markets may be only some of them, and a subset can look one-sided when the event is not.
-   */
-  eventMarkets: readonly ThresholdStrikeFields[];
-  /**
-   * The event's direction as `thresholdDirection` judges `mutuallyExclusive` and `eventMarkets`, when the caller has worked it out
-   * already: a ladder's preset cards judge one event for hundreds of lines an update (2026-11-26). Left out, it is judged here.
-   */
-  direction?: Direction | null;
-}
-
-/**
- * The outcomes a payoff is defined on, for the preview's legs. Every market must pass the $1 test.
- * On a proven bracket event the outcomes are its markets, ordered by range. On a threshold event (not mutually exclusive,
- * every market of the event one-sided in one direction, judged from `eventMarkets`) they are the pieces the ranges of the
- * preview's markets cut the line into; a preview market whose bound is unreadable gives `bounds-unknown`. Any other event has
- * none (`not-proven`).
- */
-export function previewOutcomes(input: PreviewInput): Valued<Outcome[]> {
-  const payout = payoutWithheld(input.markets.map((m) => m.payout));
-  if (payout !== null) return withheld(payout);
-  if (input.proof.kind === 'proven') {
-    // A proof holds only for the markets it checked.
-    if (!proofCovers(input.proof, input.markets)) return withheld('not-proven');
-    const outcomes: Array<{ exact: StrikeRange; outcome: Outcome }> = [];
-    for (const m of input.markets) {
-      const exact = strikeBounds(m);
-      if (exact === null) return withheld('not-proven'); // a proven event's markets all have numeric bounds
-      outcomes.push({ exact, outcome: { range: publicRange(exact), yes: [m.ticker] } });
-    }
-    outcomes.sort((a, b) => compareLower(a.exact.lower, b.exact.lower) || compareUpper(a.exact.upper, b.exact.upper));
-    return { kind: 'value', value: outcomes.map((o) => o.outcome) };
-  }
-  const direction = input.direction !== undefined ? input.direction : thresholdDirection(input.mutuallyExclusive, input.eventMarkets);
-  if (direction === null) return withheld('not-proven');
-  // The preview's markets must be of the event's direction, and have numeric bounds.
-  if (input.markets.some((m) => directionOf(m.strikeType) !== direction)) return withheld('not-proven');
-  if (input.markets.some((m) => strikeBounds(m) === null)) return withheld('bounds-unknown');
-  const pieces = outcomePieces(input.markets);
-  return pieces === null ? withheld('not-proven') : { kind: 'value', value: pieces };
-}
-
 // ---- Helpers --------------------------------------------------------------------------------------------------------
-
-function holdsPoint(r: StrikeRange, v: ExactDecimal): boolean {
-  if (r.lower) {
-    const c = compareExact(v, r.lower.value);
-    if (c < 0 || (c === 0 && !r.lower.inclusive)) return false;
-  }
-  if (r.upper) {
-    const c = compareExact(v, r.upper.value);
-    if (c > 0 || (c === 0 && !r.upper.inclusive)) return false;
-  }
-  return true;
-}
-
-/**
- * Whether a range holds the open interval (a, b) between two neighbouring distinct bounds (null: −∞ or ∞). No bound lies
- * strictly inside the interval, so the range holds all of it or none of it.
- */
-function holdsInterval(r: StrikeRange, a: ExactDecimal | null, b: ExactDecimal | null): boolean {
-  if (r.lower && (a === null || compareExact(r.lower.value, a) > 0)) return false;
-  if (r.upper && (b === null || compareExact(r.upper.value, b) < 0)) return false;
-  return true;
-}
-
-/** Lower ends in order along the line: −∞ first, then by value, an inclusive end before an exclusive one. */
-function compareLower(a: Bound | null, b: Bound | null): number {
-  if (a === null || b === null) return a === b ? 0 : a === null ? -1 : 1;
-  return compareExact(a.value, b.value) || Number(b.inclusive) - Number(a.inclusive);
-}
-
-/** Upper ends in order along the line: by value, an exclusive end before an inclusive one, then ∞ last. */
-function compareUpper(a: Bound | null, b: Bound | null): number {
-  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
-  return compareExact(a.value, b.value) || Number(a.inclusive) - Number(b.inclusive);
-}
-
-function publicRange(r: StrikeRange): ValueRange {
-  const end = (e: Bound | null): RangeEnd | null => e && { value: e.text, inclusive: e.inclusive };
-  return { lower: end(r.lower), upper: end(r.upper) };
-}
-
-function sameTickers(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((t, i) => t === b[i]);
-}
 
 /** JavaScript's default string order, by UTF-16 code unit, not a locale's. */
 function compareCodeUnits(a: string, b: string): number {

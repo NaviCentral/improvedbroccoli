@@ -1,7 +1,7 @@
 /**
  * One event's tab (docs/screen.md, "The page"): the event's header line, then a fixed grid of sections for a 1920×1000 inner area:
- * Outcomes (the ladder, the grid or a one-row table, by the event's class), Candles, Book and Ticket (of the selected market), and along
- * the bottom Strategy and This event. Each section scrolls inside itself. A hidden tab (`active: false`) stays mounted but its
+ * Outcomes (the ladder, the grid or a one-row table, by the event's class) down the left, then Candles, Book and Ticket (of the selected
+ * market) and This event. Each section scrolls inside itself. A hidden tab (`active: false`) stays mounted but its
  * chart holds no live bars, its ticket no subscription and its book none, so a hidden tab costs the core nothing it can avoid; the event
  * view and the account view stay, because the tab's contracts and P&L (the tab strip's) come from them.
  *
@@ -28,7 +28,6 @@ import { EventGridPanel } from '../EventGridPanel';
 import { LadderPanel } from '../LadderPanel';
 import { liveView } from '../live-market-state';
 import { OrderBook } from '../OrderBook';
-import { PayoffPanel } from '../PayoffPanel';
 import { showBook } from '../order-book-model';
 import { useTimeZone } from '../settings';
 import { reportCloseTs, reportTabMarkets } from '../alerts/alerts-store';
@@ -410,14 +409,6 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
           ) : (
             <div className={s.note}>Select an outcome to trade.</div>
           )}
-        </div>
-      </section>
-
-      <section className={zoomClass(`${s.section} ${s.strategy}`, zoom.zoomed, 'Strategy')} data-testid="tab-strategy" aria-label="Strategy">
-        <h2 className={s.heading} onDoubleClick={() => zoom.toggle('Strategy')}>Strategy</h2>
-        <ZoomButton name="Strategy" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
-        <div className={s.bodyFlush}>
-          <PayoffPanel tab={{ tabId, eventTicker }} />
         </div>
       </section>
 

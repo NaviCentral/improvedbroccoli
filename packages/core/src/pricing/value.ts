@@ -90,12 +90,6 @@ export function sideAsks(book: Book, side: Side): Level[] {
   return levels.sort((a, b) => a.price - b.price);
 }
 
-/** The levels a side sells into, best first: YES at the YES bids, NO at 10000 − each YES ask, in the same sizes, highest price first. */
-export function sideBids(book: Book, side: Side): Level[] {
-  const levels = side === 'yes' ? book.bids.map((l) => ({ price: l.price, qty: l.qty })) : book.asks.map((l) => ({ price: DOLLAR - l.price, qty: l.qty }));
-  return levels.sort((a, b) => b.price - a.price);
-}
-
 type Gate = { ok: true; pi: number; fee: Fee } | { ok: false; reason: WithheldReason };
 
 /** The gates a market's expected value and Kelly share, in order: the $1 test, the probability, the fee, the price. */

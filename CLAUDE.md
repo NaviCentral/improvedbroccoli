@@ -12,6 +12,7 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
   under the perps safety rules; a local server on a Windows 11 x64 box, with thin clients on any OS; the chart-first window; parity.
   Event-contract work beyond what is carried is Later, with YES shown by default.
+- **The event tab's Strategy section is cut** (decision 19, 2026-11-30), before the cut-over.
 - **Open, to settle at the server phase's start:** what the box does when the trading client's link drops, and how the clients are built
   and checked on each OS (decision 16).
 - The guarded-paths list (`guarded-paths.txt`), the pre-push hook (`.githooks/pre-push`, which `pnpm install` turns on) and the checks named

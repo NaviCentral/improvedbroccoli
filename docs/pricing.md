@@ -1,16 +1,16 @@
-# Pricing, value and payoff
+# Pricing and value
 
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
 
-This file states the rules for every number that says what a market is worth: fair probabilities, expected value (EV), Kelly size, fees as they enter those figures, the event grid and ladder that show them, and the payoff preview with its presets. The page's screen layout is in Kenning's plan, "The screen"; the live data they read is in [market-data.md](market-data.md); the order ticket and the gateway are in [order-entry.md](order-entry.md).
+This file states the rules for every number that says what a market is worth: fair probabilities, expected value (EV), Kelly size, fees as they enter those figures, and the event grid and ladder that show them. The page's screen layout is in Kenning's plan, "The screen"; the live data they read is in [market-data.md](market-data.md); the order ticket and the gateway are in [order-entry.md](order-entry.md).
 
-**The code.** The core's side is `packages/core/src/pricing` (fair probabilities, fees, EV, Kelly, the payoff engine, legs and presets), `value`, `payoff` and `events` (the event service, the payoff view and the preset builds). The screen's side is in `packages/ui`: the grid, ladder and payoff parts. All of it is imported from KaDesk with its tests and keeps its rules.
+**The code.** The core's side is `packages/core/src/pricing` (fair probabilities, fees, EV, Kelly), `value` and `events` (the event service). The screen's side is in `packages/ui`: the grid and ladder parts. All of it is imported from KaDesk with its tests and keeps its rules.
 
 **Who works what.** The core works every price, probability and value figure. The screen's models choose which side a row shows, word the result, check what the owner types, and work out only the owner's own sums (the Mine sum, Scale to 100%, the ladder's order checks) and a click's size.
 
 **Units.** Prices are in $0.0001 (4100 is 41%), sizes in 0.01 contracts, money in $0.000001, all exact integers. Only probabilities and expected values are floats. Prices show as percent, sizes in contracts, a missing number as a dash.
 
-**Settings.** Global settings in the settings dialog shape these figures: "Value against" (fair, or Mine), the fair-probability method and the bankroll for Kelly; "Value against" is one global setting, not a choice kept per tab or section. The settings file also holds four more value settings, global and applied to every event view: the Kelly fraction (default 0.25, 0.01 to 1), the spread limit for the reference price (default 10¢, 1¢ to 50¢), the reference size (default 1 contract, 1 to 1,000) and the interest rate for the payoff's holding cost (default 3.5% a year, 0 to 20%). The track record's snapshots ignore them and use the defaults ([track-record.md](track-record.md)).
+**Settings.** Global settings in the settings dialog shape these figures: "Value against" (fair, or Mine), the fair-probability method and the bankroll for Kelly; "Value against" is one global setting, not a choice kept per tab or section. The settings file also holds four more value settings, global and applied to every event view: the Kelly fraction (default 0.25, 0.01 to 1), the spread limit for the reference price (default 10¢, 1¢ to 50¢), the reference size (default 1 contract, 1 to 1,000) and the interest rate (default 3.5% a year, 0 to 20%), whose only reader, the payoff preview's holding cost, was cut by decision 19; it stays in the file. The track record's snapshots ignore them and use the defaults ([track-record.md](track-record.md)).
 
 Whether the plan's global settings list (and so the settings dialog) names these four is an open question for the owner.
 
@@ -67,7 +67,7 @@ The owner's own probabilities are data per market, not settings. Value against M
 
 **What it is.** EV after taker fees for buying YES or NO now, against the chosen basis: fair (proven events only) or Mine (any $1 market). It needs a market that pays $1, a known fee and a usable price.
 
-**What pays $1.** A market is priced only when it passes the core's $1 test: a binary market with a notional of $1, a strike type and settlement bounds of the known kinds, and a custom strike that is a known target shape. A market that fails says so (a fraction, or which field couldn't be read) and gets no fair value, EV, Kelly, arbitrage flag or payoff. Its prices, book and chart still show. In the grid a market that doesn't pay $1 is marked **FRACTION** or **PAYOUT ?**.
+**What pays $1.** A market is priced only when it passes the core's $1 test: a binary market with a notional of $1, a strike type and settlement bounds of the known kinds, and a custom strike that is a known target shape. A market that fails says so (a fraction, or which field couldn't be read) and gets no fair value, EV, Kelly, arbitrage flag or the ticket's payout figures. Its prices, book and chart still show. In the grid a market that doesn't pay $1 is marked **FRACTION** or **PAYOUT ?**.
 
 ### Expected value for one market
 
@@ -132,7 +132,7 @@ Against fair it needs a proven event; against Mine, any $1 market.
 
 **The principle.** Where Kalshi's terms are unverified, fees are counted pessimistically: that can only make the owner miss an edge, never chase a false one.
 
-- **Taker fees only.** EV is for buying now. The payoff preview's "close now" sells at the bids and bounds the sale's fee the same way as a purchase.
+- **Taker fees only.** EV is for buying now.
 - **The formula:** 0.07 × *M* × *C* × *P* × (1 − *P*) for *C* contracts at price *P*, with *M* the series' fee multiplier. The count scaling and the multiplier's place are inferred from third-party copies of the schedule (**unverified**); the verified part is the fee-rounding page's worked example. The same factor applies to `quadratic`, `quadratic_with_maker_fees` and `quadratic_with_combo_maker_fees`. The fee for a YES price and its NO price 10000 − *p* is the same.
 - **An order's fee is bounded, not computed exactly.** Kalshi rounds each fill's fee up to $0.000001, and its per-order accumulator returns whole grid steps. So an order of *q* is charged at most:
   - its exact fee over the levels it walks, added and rounded up once;
@@ -180,7 +180,7 @@ Against fair it needs a proven event; against Mine, any $1 market.
 
 - **A row click** selects its market: the chart, the book and the ticket follow it.
 - **A plain click on a Bid or an Ask** fills the ticket with an order that rests there ([order-entry.md](order-entry.md)): a bid buys that side at the bid, an ask the other side at the matching price. The cell's hover says so. A double click on the cell opens nothing, and the click still selects the row.
-- **A Shift+click on a price cell** adds a payoff leg (see "Payoff and presets"). The two differ on purpose, as the owner chose: the ticket's order rests (a bid click buys that side at the bid), the payoff's leg takes (a bid click buys the other side).
+- **A Shift+click on a price cell** fills and places nothing, armed or not (decision 22): it used to add a payoff leg, never an order.
 
 ## The ladder
 
@@ -216,7 +216,7 @@ The same rule holds in the core's bars, the screen's live point, the next events
 ### Clicks
 
 - **A click on a bid or an ask** (the YES or NO bid or ask that has a price) fills the ticket with an order that rests there ([order-entry.md](order-entry.md)): a bid buys that side at the bid, an ask the other side at the matching price. It still selects the row.
-- **A Shift+click** adds a payoff leg, as the grid's does. The hover says both.
+- **A Shift+click on a price cell** fills and places nothing, armed or not (decision 22): it used to add a payoff leg, never an order.
 - **A row click** selects that market. A double click on a price cell opens nothing.
 
 ### Reads
@@ -224,54 +224,11 @@ The same rule holds in the core's bars, the screen's live point, the next events
 - **The live view** as the grid's, with a refusal shown in the core's words and asked again every 5 seconds.
 - **The next events,** when the event first comes into view, every 5 minutes while the tab is visible, and again when the tab is shown if the last read is more than a minute old; cancelled on a change of event, a hidden tab, a new core or the tab closing. The last answers are kept by event and series (at most 20; a failure keeps the last answer and says it is stale), and dropped at a new core.
 
-## Payoff and presets
+## The payoff preview (cut)
 
-**What it is.** A preview that prices a basket of buys the owner picks on one event. It places no orders. The core works every figure; the screen reads the owner's text, words the result and keeps the draft. Its legs are never placed as a package (decision 11).
-
-### What is priced (`payoff-view.ts`, `legs.ts`, `payoff.ts`)
-
-- **A leg is a buy** of YES or NO on one market of the event, at the live book or at a typed "what if" price. Legs on the same market, side and price source join into one order with one fee bound. A live order walks the side's asks, best first; a typed one costs its size times its price plus a fee bound at that price. Every cost is an upper bound ("Cost (at most)"), fee bound included.
-- **Supported events:** a proven bracket event, or a threshold event; any other has no figures. Only $1 markets are priced.
-- **The outcome table** has one row per range of the event's line: what the legs pay there, the settle (the payout less the cost) and the probability of the range under the market's view and the owner's. A bracket event's line is every market; a threshold event's is the pieces its markets' ranges cut the line into (distinct bounds as single points and the open intervals between, neighbours held by the same markets merged), so no resolution is needed. Max profit and max loss are the best and worst settle (either may be negative or positive). A **breakeven** is the upper end of the outcome below a change between a profit and no profit (a settle of exactly 0 is no profit).
-- **Close now** sells each market and side once into the bids, after the fee bound. It is withheld alone (price unusable, not enough size) and its result is proceeds less the fee bound less the cost.
-- **The odds** are the probability of a settle above 0 and the expected settle, under the market's view (the event's fair probabilities, or reference prices) and under the owner's. A view that is withheld withholds only its own odds. The owner's view is withheld as `owner-not-read` until the owner's file has been read; a bracket event's market view then uses the default method.
-- **Interest** is shown only once the settings are read: the cost at the interest rate to each market's close, for orders closing more than 30 days away.
-
-### Why a figure is withheld (in the core's order)
-
-- **The whole figures:** `event-not-found` (also with no legs), `no-fresh-event-read`, the proof's reason when the event is neither (`not-proven` if it gives none), `no-legs`, then a pricing reason with the leg it is about: `input-invalid`, `price-unusable`, `not-enough-size`, or a reason on the markets or the fee.
-- **The cards** are withheld by the first three only, never by `no-legs`; a fault building them withholds only them as `input-invalid`.
-- **Words:** `not-mutually-exclusive`, `market-not-one-dollar`, `no-numeric-bounds`, `no-tail`, `grid`, `no-resolution` and `past-results` on an event with no kind read "Not supported" and hide the add row; another reason there reads "No figures right now"; with a kind, a withheld figure reads "No figures: <reason>". A refused leg says why on its own row and "No figures until the marked leg is changed or removed"; a leg whose size or price can't be read is left out (with a count) while the others are priced.
-
-### The legs and what the owner types (`payoff-model.ts`)
-
-- **Sizes** are contracts with at most 2 decimals, 0.01 to 1,000,000. **Typed prices** are cents with at most 2 decimals, 0.01 to 99.99; an empty box is the live book (shown as "live · avg 41.28¢"). A NO price is checked on the market's price steps as the YES price it stands for. Text is read digit by digit, never as a float, and kept as typed.
-- **At most 40 legs** go to the core; a draft leg past that, or with unreadable text, is marked and not sent. The screen sends only legs inside the protocol's limits.
-- **Adding a leg** to a market and side that already has a live-book leg grows it; a leg with a typed price is its own "what if".
-- **The view is current** when its legs are the ones sent now; until then the last figures show dimmed with "Updating…" and the rows and message say nothing. The positions note says the preview leaves out what the owner holds, or that this isn't known.
-- **A refusal** shows the core's words and "improvedbroccoli is trying again" with a Try again button; the latest legs are sent again every 5 seconds until a view comes. Legs and card settings are sent only when their JSON changes.
-
-### How legs get in
-
-- **The add row:** market, side, size (starting at the reference size setting, one contract until the settings are read or if it isn't a positive whole number), Enter or "Add leg".
-- **A Shift+click on a bid or an ask** in the grid or the ladder adds a leg to the page's payoff section: an ask buys its own side, a bid buys the other; the cell needs its price; the click's size is the reference size. A click on a market and side that already has a leg at the live book's price grows that leg rather than adding another. The cell's `data-adds` gives the leg's side.
-- **"Use these legs"** on a preset's build replaces the section's legs with the build's, each at the live book, and clears typed size text.
-- **The draft** (the legs, typed prices included, and each card's ends and size) is kept in memory for the tab, belongs to its event, and is dropped when the tab closes or its event changes. Nothing is saved: a reopened tab, like a restart, starts with no legs. The section's strategies area is open unless the owner closed it, for as long as the tab lives (not saved).
-
-### Presets (`payoff-cards.ts`, `payoff-presets.ts`, `presets.ts`)
-
-**Five kinds, always asked for:** Bullish above a level, Bearish below a level, Neutral in a range, Volatile outside a range, Against one (not this outcome). These are the preset cards.
-
-- **A target** is outcome indexes along the line; `from` and `to` are the ends, and a null end the kind uses is the core's default (the median edge, or the likeliest outcome and its neighbours; the line's middle without probabilities). A target of no outcome or of every outcome makes no card (`input-invalid`, "these settings don't make a target on this line").
-- **The line the cards use** is the event's whole outcome line (every market, a threshold event's too), where a threshold event's outcome table uses the legs' own markets.
-- **Builds:** the core proposes legs that pay $1 per contract more on the target than elsewhere, keeps only those whose shape it checks on every outcome, prices each at the card's size on the live books and marks the cheapest (lowest cost less the guaranteed floor). The above, below and inside cards, when their target is a run of more than one outcome, also get a "Fewer legs" table, dropping the less likely end one outcome at a time (the outside and against cards get none). A build past 40 legs is withheld as `too-many-legs`; one that can't be priced says why and its "Use these legs" is off.
-- **Steppers** move a target along the line from the settings last sent (so a quick second click isn't lost); one that would give no target or every outcome is off. Range cards also have narrower and wider. **The size** is typed in contracts; empty is the reference size.
-- **A card waits** (dimmed, "Use these legs" off) while its push doesn't answer what was sent. A withheld card says why and offers Reset. The section is hidden only while the screen's own message already says the reason.
-
-### The risk graph and summary (`PayoffRiskGraph.tsx`, `payoff-graph.ts`)
-
-- **The risk graph** sits above the summary, only while it shows: a bar per outcome from the zero line, labelled best case, worst case and close now, a mark at each breakeven, range labels thinned to fit; hovering a column gives its range, result and probabilities.
-- **The summary** is Cost, Best case, Worst case, Close now, Market view and My view, then the left-out count, the positions note and the interest note. A bracket event's owner note shows while the owner's file isn't read.
+The event tab's Strategy section, a preview that priced a basket of buys on one event with five preset cards, a risk graph and a
+summary, was cut on 2026-11-30 (decision 19): it worked on event contracts only and placed nothing. Its rules are in this file's
+history before the cut.
 
 ## Not built yet
 
