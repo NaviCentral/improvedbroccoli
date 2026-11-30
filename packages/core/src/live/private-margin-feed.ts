@@ -6,9 +6,8 @@
  *
  * - **The host** is the margin API's own (`wss://external-api-margin-ws.kalshi.com/trade-api/ws/v2/margin`). Kalshi's lower-latency user
  *   host serves `fill` and `user_orders` only, so one connection for all three stays on this one.
- * - **The signed path is unverified:** no page of Kalshi's gives it. By the general rule (the timestamp, `GET` and the path without its
- *   query) it is the URL's path, `/trade-api/ws/v2/margin`, as the event feed's is `/trade-api/ws/v2`. A production check settles it
- *   (docs/perps-checks.md).
+ * - **The signed path** is the URL's path, `/trade-api/ws/v2/margin`, by the general rule (the timestamp, `GET` and the path without its
+ *   query); no page of Kalshi's gives it. Kalshi accepted it in production on 2026-11-30 (docs/perps-checks.md, check R).
  * - Like the event feed, nothing but counts and fixed phrases leaves it: no message text, no order, fill or group ID, no price.
  */
 import { PrivateFeed, type PrivateFeedOptions } from './private-feed';
@@ -17,7 +16,7 @@ import type { PrivateGroupUpdate } from './private-messages';
 
 /** Kalshi's margin WebSocket (docs/kalshi-facts.md, "The margin feed", read 2026-11-27 and 2026-11-30). */
 export const MARGIN_FEED_URL = 'wss://external-api-margin-ws.kalshi.com/trade-api/ws/v2/margin';
-/** The path the margin handshake is signed for: unverified, the general rule's (see the header). */
+/** The path the margin handshake is signed for: the general rule's, accepted by Kalshi on 2026-11-30 (see the header). */
 export const MARGIN_SIGNED_PATH = '/trade-api/ws/v2/margin';
 
 export type MarginPrivateFeed = PrivateFeed<MarginFill, MarginOrderUpdate, PrivateGroupUpdate>;

@@ -706,7 +706,8 @@ Read on docs.kalshi.com (https://docs.kalshi.com/perps_openapi.yaml, https://doc
 
 **Unverified:**
 
-- **Unverified:** the signed path for the margin feed's handshake. No page gives one. By the general rule (sign the timestamp, `GET` and the path without its query) it would be `/trade-api/ws/v2/margin`, as the event feed's is `/trade-api/ws/v2`.
+- **The margin feed's handshake is signed for `/trade-api/ws/v2/margin`,** the URL's path, by the general rule (the timestamp, `GET` and the path without its query); no page gives it. Kalshi accepted it on 2026-11-30, and the account's `fill`, `user_orders` and `order_group_updates` subscribed (check R). [production]
+- **A read-only key answers the margin account's reads:** `GET /margin/enabled`, `/account/limits/perps` and `/margin/fee_tiers`, signed with improvedbroccoli's read key (scope `read`), on 2026-11-30 (check R). [production]
 - **Unverified:** whether an `end_ts` past the current period's end returns the candle in progress.
 - **Unverified:** why some periods have no candle (perhaps nothing changed in them), and what a candle's `bid` OHLC hold when the book had no bids.
 - **Unverified:** whether candles before a split are adjusted (the docs only say `market_version` rises).

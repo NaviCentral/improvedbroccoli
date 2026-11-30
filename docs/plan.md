@@ -74,7 +74,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
 2. **The facts the safety rules rest on** (decision 15), open in Kalshi's docs (read 2026-11-30) and settled by production checks in the
    app (decision 32), each as soon as the code below can make it:
    - **whether margin is on for the account** (`GET /margin/enabled`; Kalshi rolls it out member by member), its perps tier and fees: a
-     read-only check, once step 3's signed reads exist;
+     read-only check, once step 3's signed reads exist. *Settled 2026-11-30 (check R): margin is on, the tier is read, and both
+     markets have fee rates; the margin feed's signed path is right.*
    - **how an API order opens an isolated position** (isolated positions sit in each market's subaccount, 64 to 4095, but an order's
      `subaccount` is documented for 0 to 63 only), and **whether a margin order group's trigger also removes a position's exit trigger**:
      a minimum-quantity check, once steps 3 to 5 can place and guard an order;

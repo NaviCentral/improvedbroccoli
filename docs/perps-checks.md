@@ -5,7 +5,7 @@ last. Each is approved by the owner with its exact orders and worst case before 
 under its own heading as results and log evidence only: the owner's balances, positions, fills and fee rates are account data and stay
 out of the repo.
 
-## Check R: the margin account's signed reads (read-only), for the owner's approval
+## Check R: the margin account's signed reads (read-only): passed on 2026-11-30
 
 **What it shows** (decision 32's first check): with improvedbroccoli's read key, Kalshi answers the margin account's signed reads, and
 whether margin is on for the account, its perps API tier, and whether decision 30's two markets have fee rates. It also shows whether
@@ -36,3 +36,13 @@ the fixed `perps:` lines only.
 
 **Afterwards:** the result goes under this heading. If margin is off, the phase stops there and goes back to the owner: nothing can be
 traded until Kalshi turns margin on for the account.
+
+**The run of 2026-11-30: passed.** Run by the owner on tara at 15:01 US Mountain. The owner: "margin on, fees for both, perps feed live".
+The log (fixed phrases only; the tier word and buckets are left out here):
+- `perps feed connecting: subscribing to the account channels`, then `perps feed live: connected, the account channels are subscribed`:
+  **Kalshi accepted the margin feed's handshake signed for `/trade-api/ws/v2/margin`**, so the path is no longer unverified;
+- `perps: margin is on for the account`;
+- `perps: the perps API tier is …`: the tier and its buckets were read;
+- `perps: fee rates are read for KXBTCPERP and KXETHPERP`.
+
+Every read was signed with the read key alone: no order, no transfer, no cash moved.
