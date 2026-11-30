@@ -226,7 +226,7 @@ The same rule holds in the core's bars, the screen's live point, the next events
 
 ## Payoff and presets
 
-**What it is.** A preview that prices a basket of buys the owner picks on one event. It places no orders. The core works every figure; the screen reads the owner's text, words the result and keeps the draft. Placing the legs as a package is a separate, gated path (see "Not built yet" and [order-entry.md](order-entry.md)).
+**What it is.** A preview that prices a basket of buys the owner picks on one event. It places no orders. The core works every figure; the screen reads the owner's text, words the result and keeps the draft. Its legs are never placed as a package (decision 11).
 
 ### What is priced (`payoff-view.ts`, `legs.ts`, `payoff.ts`)
 
@@ -258,9 +258,9 @@ The same rule holds in the core's bars, the screen's live point, the next events
 - **"Use these legs"** on a preset's build replaces the section's legs with the build's, each at the live book, and clears typed size text.
 - **The draft** (the legs, typed prices included, and each card's ends and size) is kept in memory for the tab, belongs to its event, and is dropped when the tab closes or its event changes. Nothing is saved: a reopened tab, like a restart, starts with no legs. The section's strategies area is open unless the owner closed it, for as long as the tab lives (not saved).
 
-### Presets (Phase A) (`payoff-cards.ts`, `payoff-presets.ts`, `presets.ts`)
+### Presets (`payoff-cards.ts`, `payoff-presets.ts`, `presets.ts`)
 
-**Five kinds, always asked for:** Bullish above a level, Bearish below a level, Neutral in a range, Volatile outside a range, Against one (not this outcome). These are the preset cards; Kenning's decision 5's Phase A packages (vertical spreads, butterflies and condors, range-inside and range-outside, short calls and puts) are built from them, only on events whose markets provably cover every outcome.
+**Five kinds, always asked for:** Bullish above a level, Bearish below a level, Neutral in a range, Volatile outside a range, Against one (not this outcome). These are the preset cards.
 
 - **A target** is outcome indexes along the line; `from` and `to` are the ends, and a null end the kind uses is the core's default (the median edge, or the likeliest outcome and its neighbours; the line's middle without probabilities). A target of no outcome or of every outcome makes no card (`input-invalid`, "these settings don't make a target on this line").
 - **The line the cards use** is the event's whole outcome line (every market, a threshold event's too), where a threshold event's outcome table uses the legs' own markets.
@@ -275,7 +275,5 @@ The same rule holds in the core's bars, the screen's live point, the next events
 
 ## Not built yet
 
-- **Phase B:** staircase approximations of calls, puts and straddles (Kenning's decision 5).
 - **The optimizer:** later, with bookmaking and equal-payout staking.
-- **Placing packages:** the execution path (netting, positions already held, funding, durability, the Patient fill policy and the package limits) is written first in its own spec and is not in this file ([order-entry.md](order-entry.md), Kenning's decision 5).
 - **Maker fees** in EV, and the exact per-order accumulator, wait for checks against real fills ([open-items.md](open-items.md)).

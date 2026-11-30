@@ -42,7 +42,7 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 │                                  │ Book                      │ Ticket                    │
 ├──────────────────────────────────┼───────────────────────────┤                           │
 │ Strategy: cards, legs,           │ This event: orders,       │                           │
-│ payoff graph, Place              │ fills, packages           │                           │
+│ payoff graph                     │ fills                     │                           │
 ├──────────────────────────────────┴───────────────────────────┴───────────────────────────┤
 │ LIVE  PRODUCTION ORDERS OFF  TRADING                                         KILL SWITCH │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
@@ -59,8 +59,8 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
   - Outcomes: KaDesk's ladder or event grid, by the event's type (next section).
   - Candles: written new (see The candle chart).
   - Book and Ticket: KaDesk's order book and ticket, one pair per tab (rule 5).
-  - Strategy: KaDesk's payoff cards and risk graph, with their Place button.
-  - This event: the account panel's orders, fills and packages, cut to the event on the tab, with the Account tab's positions table and
+  - Strategy: KaDesk's payoff cards and risk graph.
+  - This event: the account panel's orders and fills, cut to the event on the tab, with the Account tab's positions table and
     a total row (the owner's ask, 2026-11-25).
   - The pinned Account tab: the account panel in full, with every position and order.
 - **Sections are not panels.** A section is fixed in its place on every tab of a type and has no title-bar menu, no drag and no close.
@@ -98,7 +98,6 @@ These are Kenning's decision 2's twelve rules.
    - payoff legs;
    - a resting order;
    - a position;
-   - a working or held package;
    - an order whose outcome is unknown.
 
    A pick then opens a new tab, and the field says "↵ new tab (this tab has an order)" before Enter.
@@ -126,10 +125,9 @@ These are Kenning's decision 2's twelve rules.
    This is the UI research's persistent row per watched event, carried on the tab strip rather than a strip of its own. There is no
    separate watchlist of prices: the favorites (Kenning's decision 58) list starred events with their status only.
 8. **Alerts.**
-   - **What raises one:** a fill, a refusal, a tripped order group, a package needing attention, a feed going stale, an event closing
-     within 15 minutes while something is at stake, or a favorite's status changing (Kenning's decision 58).
-   - **What interrupts** (a sound and a taskbar flash): fills, refusals, trips, packages needing attention and stale feeds. The rest are
-     quiet marks.
+   - **What raises one:** a fill, a refusal, a tripped order group, a feed going stale, an event closing within 15 minutes while something
+     is at stake, or a favorite's status changing (Kenning's decision 58).
+   - **What interrupts** (a sound and a taskbar flash): fills, refusals, trips and stale feeds. The rest are quiet marks.
 9. **The layout is fixed and the same on every tab of a type.** Rows never re-sort on live prices.
 10. **Closing a tab never cancels anything.**
     - With something at stake, it asks once, naming it ("1 resting order and a position stay on Kalshi").
@@ -143,13 +141,11 @@ These are Kenning's decision 2's twelve rules.
     - Delete cancels the selected order in the event's list. The kill switch's hotkey stops everything.
     - Keys that place orders work only once the owner turns them on.
 12. **Confirmations.**
-    - **Four always ask** (Kenning's five less the Close's "Close now / Keep", as KaDesk's was: fluffyfiesta's decision 15, cut 1, sends a Close at
-      the first press):
-      - placing a package (once), the only one of the four on the order path, and packages aren't built yet;
+    - **Two always ask** (Kenning's five less the Close's "Close now / Keep", as KaDesk's was: fluffyfiesta's decision 15, cut 1, sends a Close at
+      the first press; and less placing a package and quitting while one works, since there are no packages: decision 11):
       - re-arming the kill switch;
-      - closing a tab with something at stake (rule 10);
-      - quitting while a package works.
-    - **No order asks otherwise** (fluffyfiesta's decision 15, cut 2): a check that fires refuses the order and names why; no box asks to let an
+      - closing a tab with something at stake (rule 10).
+    - **No order asks** (fluffyfiesta's decision 15, cut 2): a check that fires refuses the order and names why; no box asks to let an
       order through. The status line's widgets still ask in the page before their other direction (unlock, turn on, lift).
     - **The ticket's cost** always comes from the core, and reads "unavailable" rather than showing a default, as KaDesk's already does.
 
@@ -329,8 +325,7 @@ what the page does.
     … to … · mean, or why there is none (the open-ended outcomes hold X%)"; the expected range is the middle 68%, as its hover says.
   - **The Strategy figures** are "Best case" and "Worst case" (the cards, the build table, the summary and the graph's lines), each
     signed and coloured by its own sign.
-- **Not done:** packages, in This event and in the alerts (Kenning's synthetic options phase), and the subscription limits that would raise the
-  10-tab cap.
+- **Not done:** the subscription limits that would raise the 10-tab cap.
 
 ## The candle chart
 

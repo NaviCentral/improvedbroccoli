@@ -87,3 +87,20 @@ fluffyfiesta records the fork as its decision 31.
    They are written in [CLAUDE.md](../CLAUDE.md).
 10. **fluffyfiesta's decisions stand as history and bind the carried code** where it cites them ("fluffyfiesta's decision 29"), until one of
     improvedbroccoli's replaces them. fluffyfiesta's decision log is read in fluffyfiesta's repo.
+
+## No synthetic options (2026-11-29)
+
+The owner, 2026-11-29, in this repo's chat: "remove the plan for "synthetic options" in the plan".
+
+11. **improvedbroccoli doesn't build synthetic options.** The payoff preview's legs are never placed as a package. This replaces Kenning's
+    decision 5's package plan wherever the carried docs cite it:
+    - the Phase A packages built from the preset cards (vertical spreads, butterflies and condors, range-inside and range-outside, short
+      calls and puts);
+    - Phase B's staircase approximations of calls, puts and straddles;
+    - the execution path that was to be written first in its own spec: netting, positions already held, funding, durability, the Patient
+      fill policy and the package limits;
+    - the screen's packages: in This event, in the alerts, the Strategy section's Place button, and the two confirmations about packages.
+
+    None of it was built, so no code changes. The payoff preview and its preset cards stay as built: they price legs and place no orders.
+
+    Why: the owner, "remove the plan for "synthetic options"".

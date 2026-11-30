@@ -44,6 +44,7 @@ Carried from fluffyfiesta's plan ("Why"), with what they mean here:
 **Non-goals**
 
 - Sharing code with fluffyfiesta (decision 8): money-path fixes are carried by hand.
+- Synthetic options (decision 11): the payoff preview's legs are never placed as a package.
 - Running unattended, or on any platform but Windows 11 x64.
 
 ## Phases

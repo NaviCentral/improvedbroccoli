@@ -134,7 +134,7 @@ An order improvedbroccoli didn't place is unexpected. improvedbroccoli shows it,
 
 - **Orders are good-till-cancelled by default,** as Kalshi's own app does, with an optional `expiration_time` (which Kalshi allows on good-till-cancelled orders only). Whether phase 1's ticket offers the optional expiration isn't decided. The ticket's expiry buttons are in [order-entry.md](order-entry.md). **Phase 1.** *(KVoo's D26, KaDesk's D48 point 7; the plan accepts resting orders staying)*
 - **What this accepts.** If improvedbroccoli is down, or the core hangs, resting orders stay on Kalshi until cancelled or filled. The order group trips only on fills. The kill switch's ways to cancel them are in [stopping.md](stopping.md). *(KVoo's D26; plan's money path; KaDesk's decision 8 point 2)*
-- **No dead-man expirations.** improvedbroccoli doesn't keep extending a short expiry, so "expire if improvedbroccoli stops" is **Later**, with the fill policies and packages that need it. *(KVoo's D48 point 11; plan's table)*
+- **No dead-man expirations.** improvedbroccoli doesn't keep extending a short expiry, so "expire if improvedbroccoli stops" is **Later**, with the fill policies that need it. *(KVoo's D48 point 11; plan's table)*
 - **Orders Kalshi ends.** Kalshi's own end of an order (a close, a halt, a pause) isn't a improvedbroccoli cancel. The orders panel shows the order as ended (step 14: "Cancelled", apart from "Cancelled by improvedbroccoli"); a finer reason is an open question. *(KVoo's D48 point 13)*
 
 ## Pauses and self-trade prevention
