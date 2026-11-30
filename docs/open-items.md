@@ -26,6 +26,8 @@ Dates are those of the source. Several items were last looked at in KVoo (to 202
   counted against its day, no longer cash leaving its shard, and the floor looks again; a failed transfer in the list, either app's, is
   read (decision 28). Where: `funding/transfer-client.ts`, `funding/funding-store.ts`, `funding/watch.ts`, `funding/mover.ts`, the
   simulated Kalshi's transfers. Source: Kalshi's changelog and API reference, read 2026-11-30. Touches money.
+  **Not carried to fluffyfiesta,** which runs the same funding code in production: the owner, 2026-11-30, "ignore for now". Its funding
+  can stall at a failed transfer from 2026-12-03 until the fix (`48e14d7`) is carried by hand (CLAUDE.md, rule 4).
 - **Not tried in production: the kill switch leaving another app's order, and the chart round trip's Close.** At the cut-over's
   press on 2026-11-30 nothing of fluffyfiesta's rested, and check C's bids found no seller; the owner accepted the gate without them,
   and no production check involves fluffyfiesta from now on (decision 27). The sweep's rule (`kill-switch/sweep.ts`: only orders the
