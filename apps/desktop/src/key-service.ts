@@ -105,6 +105,11 @@ export interface KeyServiceDeps {
    * the setup makes the read key alone and the capability is READ-ONLY.
    */
   mayMakeTradingKey: () => boolean;
+  /**
+   * Whether a setup deletes the full-access key it was given, on Kalshi, as its last step (decision 29): yes against Kalshi, no against the
+   * simulated Kalshi (the wiring's `deletesSetupKey`). Asked once at the start of each setup. Left out, or anything but `true`, keeps the key.
+   */
+  deleteSetupKey?: () => boolean;
   /** Waits between verification attempts in a setup. Injectable for tests. */
   sleep?: (ms: number) => Promise<void>;
   /** After the keys could not be READ (a lock held at start-up, say), improvedbroccoli reads them again after this long. Default 10 s. */
@@ -121,6 +126,7 @@ const STEP_PHRASES: Record<BootstrapStep, string> = {
   verifying: 'Checking the new keys with Kalshi…',
   storing: 'Storing the keys…',
   'removing-old-keys': 'Removing the old keys on Kalshi…',
+  'removing-setup-key': 'Deleting the full-access key on Kalshi…',
   done: 'Done.',
 };
 
@@ -241,6 +247,15 @@ export class KeyService {
       this.d.broadcast(this.status());
     } catch {
       this.d.log?.('could not tell the page');
+    }
+  }
+
+  /** Whether this setup deletes the full-access key it was given (decision 29). Anything but `true`, or a throw, keeps the key: the owner deletes it. */
+  private deletesSetupKey(): boolean {
+    try {
+      return this.d.deleteSetupKey?.() === true;
+    } catch {
+      return false;
     }
   }
 
@@ -464,6 +479,7 @@ export class KeyService {
       const previousKeyIds = await this.previousKeyIds();
       if (this.closing) return { ok: false, message: CLOSING };
       const tradingKey = this.mayMakeTradingKey(); // asked once, here: this setup's answer does not change part-way
+      const deleteSetupKey = this.deletesSetupKey();
       let outcome: KeysOutcome;
       try {
         const result = await bootstrapKeys(
@@ -481,6 +497,10 @@ export class KeyService {
                 if (this.closing) throw new BootstrapError(CLOSING, step);
                 this.creatingKeys = true;
               }
+              // Decision 29: a quit while the full-access key is being deleted could leave it on Kalshi with nothing said, so the quit gate
+              // asks again for that step; `done` (and the `finally` below) let it go.
+              if (step === 'removing-setup-key') this.creatingKeys = true;
+              if (step === 'done') this.creatingKeys = false;
               try {
                 this.d.progress(STEP_PHRASES[step]);
               } catch {
@@ -499,10 +519,13 @@ export class KeyService {
             pem,
             previousKeyIds,
             tradingKey,
+            deleteSetupKey,
           },
         );
         this.report = null; // the new key has not been checked by the core yet
-        outcome = { ok: true, status: this.status(), oldKeysLeft: result.oldKeysLeft };
+        const setupKeyLeft = result.setupKeyDeleted === false;
+        if (setupKeyLeft) this.d.log?.('key setup: the full-access key may still be on Kalshi; the owner deletes it there');
+        outcome = { ok: true, status: this.status(), oldKeysLeft: result.oldKeysLeft, ...(setupKeyLeft ? { setupKeyLeft: true } : {}) };
       } catch (err) {
         this.d.log?.(`key setup failed (${err instanceof BootstrapError ? err.step : 'error'})`);
         outcome = { ok: false, message: setupMessage(err) };

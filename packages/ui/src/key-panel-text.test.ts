@@ -102,6 +102,14 @@ describe('outcomeText', () => {
       "Keys set up. 2 old improvedbroccoli keys are still on Kalshi: delete them on Kalshi's API keys page.",
     );
   });
+  it('says when the full-access key could not be deleted (decision 29), after any old keys left', () => {
+    const LEFT = "The full-access key you used may still be on Kalshi: improvedbroccoli couldn't confirm it was deleted, so delete it on Kalshi's API keys page if it's there.";
+    expect(outcomeText({ ok: true, status: STATUS, setupKeyLeft: true })).toBe(`Keys set up. ${LEFT}`);
+    expect(outcomeText({ ok: true, status: STATUS, oldKeysLeft: 1, setupKeyLeft: true })).toBe(
+      `Keys set up. 1 old improvedbroccoli key is still on Kalshi: delete it on Kalshi's API keys page. ${LEFT}`,
+    );
+    expect(outcomeText({ ok: true, status: STATUS, setupKeyLeft: false })).toBe('Keys set up.');
+  });
   it('gives the failure message, or says main did not accept', () => {
     expect(outcomeText({ ok: false, message: 'Kalshi did not accept the key.' })).toBe('Kalshi did not accept the key.');
     expect(outcomeText(null)).toBe('Main did not accept the request.');
@@ -149,10 +157,11 @@ describe('setupIntroText', () => {
   const OTHER = 'demo' as unknown as Environment;
   const START_OTHER = "Make a full-access key on Kalshi's API keys page for this environment, then type its ID here; you'll pick its private-key file next. ";
   const START_PROD = "Make a full-access key on Kalshi's API keys page for your production account, then type its ID here; you'll pick its private-key file next. ";
-  const BOTH = 'improvedbroccoli makes its own read and trading keys from it; delete the full-access key on Kalshi afterwards.';
+  // Decision 29: the setup deletes the full-access key itself, so the owner is told to use one made for this.
+  const BOTH = 'improvedbroccoli makes its own read and trading keys from it, then deletes the full-access key on Kalshi, so use one made for this.';
   const READ_ONLY_TEXT =
-    "improvedbroccoli makes only its read key from it (for reading your account), because main's rule says no trading key. Delete the full-access key on Kalshi afterwards.";
-  const NEUTRAL = 'improvedbroccoli makes its own keys from it; delete the full-access key on Kalshi afterwards.';
+    "improvedbroccoli makes only its read key from it (for reading your account), because main's rule says no trading key, and then deletes the full-access key on Kalshi, so use one made for this.";
+  const NEUTRAL = 'improvedbroccoli makes its own keys from it, then deletes the full-access key on Kalshi, so use one made for this.';
 
   it('says both keys are made when main makes the trading key', () => {
     expect(setupIntroText(MAKES, 'production')).toBe(START_PROD + BOTH);

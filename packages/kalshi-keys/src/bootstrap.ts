@@ -13,7 +13,11 @@
  *      access asked for (the read key `read` alone; the trading key both its scopes, and `read` is accepted on it), so the read key is known to work before anything is stored;
  *   4. store them, together (the old keys, if any, stay in place until this succeeds);
  *   5. after the owner confirms, delete the OLD improvedbroccoli keys on Kalshi: the ones improvedbroccoli stored last time, and any other key named
- *      "improvedbroccoli read" or "improvedbroccoli trading" (left by a setup that was interrupted or whose answer was lost).
+ *      "improvedbroccoli read" or "improvedbroccoli trading" (left by a setup that was interrupted or whose answer was lost);
+ *   6. when the caller asks for it (`deleteSetupKey`, decision 29), delete the full-access key the setup was given, on Kalshi, signed by itself,
+ *      as the setup's last call. Kalshi's docs don't say whether a key may delete itself (read 2026-11-30): when the delete isn't answered as
+ *      done, the new read key's listing decides, and a key still listed, or a listing that can't be read, is reported (`setupKeyDeleted:
+ *      false`) for the owner to delete on Kalshi's site. Nothing here can undo the setup: it is done and stored.
  * If anything fails after a key was generated, the keys generated so far are deleted again (best effort), as is any improvedbroccoli-named
  * key that appeared during this run (a generate whose answer was lost), so a failed setup does not leave unused keys on the
  * account. The one exception: if the key files could not be saved AND could not be restored, nothing on Kalshi is touched,
@@ -37,7 +41,7 @@ export const KEYS_NOT_SAVED = 'the keys could not be saved here; another program
 /** Secure storage unavailable (no encryption, or it failed): a fixed phrase, safe to show. */
 export const NO_STORAGE = 'secure storage is not available on this computer, so the keys cannot be saved';
 
-export type BootstrapStep = 'checking' | 'creating-read-key' | 'creating-trading-key' | 'verifying' | 'storing' | 'removing-old-keys' | 'done';
+export type BootstrapStep = 'checking' | 'creating-read-key' | 'creating-trading-key' | 'verifying' | 'storing' | 'removing-old-keys' | 'removing-setup-key' | 'done';
 
 export class BootstrapError extends Error {
   constructor(
@@ -83,6 +87,12 @@ export interface BootstrapInput {
    * KaDesk's decision 20). The caller decides; there is no default, so a setup never makes a trading key by omission.
    */
   tradingKey: boolean;
+  /**
+   * Whether the setup deletes the full-access key it was given, on Kalshi, as its last step (decision 29). Only exactly `true` deletes it, so
+   * leaving it out keeps the key (the owner deletes it). The desktop asks for it against Kalshi, not against the simulated Kalshi, whose
+   * throwaway key a later setup in the same run needs.
+   */
+  deleteSetupKey?: boolean;
 }
 
 export interface BootstrapResult {
@@ -93,6 +103,11 @@ export interface BootstrapResult {
   failedToDeleteOld: number;
   /** Old improvedbroccoli keys still on Kalshi after this (declined, or a deletion failed): the owner deletes them on Kalshi's site. */
   oldKeysLeft: number;
+  /**
+   * Only when `deleteSetupKey` asked for it (decision 29): whether the full-access key the setup was given is known to be gone from Kalshi.
+   * False: it may still be there, and the owner deletes it on Kalshi's site.
+   */
+  setupKeyDeleted?: boolean;
 }
 
 const SCOPES: Record<KeyKind, string[]> = { read: ['read'], trading: ['write::trade', 'write::transfer'] };
@@ -127,6 +142,8 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
 
   // No default: a missing or odd value must not quietly mean "both keys" (or "read key alone"), and nothing is created before this.
   if (typeof input.tradingKey !== 'boolean') fail(TRADING_KEY_UNSET);
+  // Read once: a caller changing its object later changes nothing.
+  const deleteSetupKey = input.deleteSetupKey === true;
   if (!isPlausibleKeyId(input.keyId)) fail('that does not look like a Kalshi key ID');
   let full: Signer;
   try {
@@ -270,8 +287,33 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
         }
       }
     }
+
+    // 6. The full-access key this setup was given (decision 29), deleted with its own signature, after every call that needs it.
+    let setupKeyDeleted: boolean | undefined;
+    if (deleteSetupKey) {
+      go('removing-setup-key');
+      try {
+        await asFull('DELETE', `/api_keys/${encodeURIComponent(input.keyId)}`);
+        setupKeyDeleted = true;
+      } catch {
+        // A refusal, or an answer that was lost: the new read key's listing says whether the key is still there.
+        try {
+          const listed = parseApiKeys(await signedCall(http, { signer: readSigner, keyId: readKey.keyId, method: 'GET', path: '/api_keys' }));
+          setupKeyDeleted = !listed.keys.some((k) => k.apiKeyId === input.keyId);
+        } catch {
+          setupKeyDeleted = false; // could not look: the owner checks Kalshi's site
+        }
+      }
+    }
     go('done');
-    return { read: readMeta, trading: tradingKey ? tradingMeta : null, deletedOld, failedToDeleteOld, oldKeysLeft: old.length - deletedOld };
+    return {
+      read: readMeta,
+      trading: tradingKey ? tradingMeta : null,
+      deletedOld,
+      failedToDeleteOld,
+      oldKeysLeft: old.length - deletedOld,
+      ...(setupKeyDeleted === undefined ? {} : { setupKeyDeleted }),
+    };
   } catch (err) {
     // Nothing has been created before the first generate, so a failure while checking needs no clean-up.
     const clean = noRollback || step === 'checking' ? true : await rollback();

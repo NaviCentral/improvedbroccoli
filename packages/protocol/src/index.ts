@@ -149,9 +149,10 @@ export interface KeyStatus {
 
 /**
  * The result of a key change. On success, `oldKeysLeft` is the number of old improvedbroccoli keys still on Kalshi after a replace
- * (declined, or a deletion failed): the owner deletes them on Kalshi's site.
+ * (declined, or a deletion failed): the owner deletes them on Kalshi's site. `setupKeyLeft` is true when the full-access key the setup was
+ * given may still be on Kalshi (decision 29): its delete wasn't confirmed, and the owner deletes it there.
  */
-export type KeysOutcome = { ok: true; status: KeyStatus; oldKeysLeft?: number } | { ok: false; message: string };
+export type KeysOutcome = { ok: true; status: KeyStatus; oldKeysLeft?: number; setupKeyLeft?: boolean } | { ok: false; message: string };
 
 /** Exposed to the page as `window.improvedbroccoli.quit`: main asks the page to save what it keeps before a quit. */
 export interface QuitApi {

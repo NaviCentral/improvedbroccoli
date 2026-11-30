@@ -102,6 +102,52 @@ function setup(opts: { pick?: 'file' | 'cancel' | 'bad-file' | 'broken'; fullSco
   };
 }
 
+describe('the full-access key (decision 29)', () => {
+  const DELETING = 'Deleting the full-access key on Kalshi…';
+  const LEFT_LINE = 'key setup: the full-access key may still be on Kalshi; the owner deletes it there';
+
+  it('a setup the rule tells to delete it deletes it on Kalshi, and the outcome says nothing more', async () => {
+    const t = setup({ extra: { deleteSetupKey: () => true } });
+    await t.start();
+    const out = await t.service.bootstrap(t.full.keyId);
+    expect(out.ok).toBe(true);
+    expect('setupKeyLeft' in out).toBe(false);
+    expect(t.api.keyIds).not.toContain(t.full.keyId);
+    expect(t.progress).toContain(DELETING);
+    expect(t.logs).not.toContain(LEFT_LINE);
+  });
+
+  it('holds the quit gate while the key is deleted, and lets it go when the setup is done', async () => {
+    const t = setup({ extra: { deleteSetupKey: () => true } });
+    await t.start();
+    await t.service.bootstrap(t.full.keyId);
+    expect(t.progress).toEqual(['Checking the key…', 'Creating the read key…', 'Creating the trading key…', 'Checking the new keys with Kalshi…', 'Storing the keys…', DELETING, 'Done.']);
+    expect(t.inProgress).toEqual([false, true, true, true, true, true, false]);
+    expect(t.service.setupInProgress).toBe(false);
+  });
+
+  it('keeps it when the rule is left out, says anything but true, or throws', async () => {
+    for (const extra of [{}, { deleteSetupKey: () => false }, { deleteSetupKey: () => 'yes' as unknown as boolean }, { deleteSetupKey: (): boolean => { throw new Error('boom'); } }]) {
+      const t = setup({ extra });
+      await t.start();
+      expect((await t.service.bootstrap(t.full.keyId)).ok).toBe(true);
+      expect(t.api.keyIds).toContain(t.full.keyId);
+      expect(t.progress).not.toContain(DELETING);
+    }
+  });
+
+  it('says the key is left, and logs one fixed line, when Kalshi does not delete it', async () => {
+    const t = setup({ extra: { deleteSetupKey: () => true } });
+    await t.start();
+    t.onProgress((p) => p === DELETING && t.api.failNext(403, 'insufficient_scope', 2)); // the delete and the listing after it
+    const out = await t.service.bootstrap(t.full.keyId);
+    expect(out).toMatchObject({ ok: true, setupKeyLeft: true });
+    expect(t.api.keyIds).toContain(t.full.keyId);
+    expect(t.logs.filter((l) => l === LEFT_LINE)).toHaveLength(1);
+    for (const l of t.logs) expect(l).not.toContain(t.full.keyId);
+  });
+});
+
 /** A service with a core up and keys set up: what the attestation reports need (a report with no read key held is ignored). */
 async function keyed() {
   const t = setup();

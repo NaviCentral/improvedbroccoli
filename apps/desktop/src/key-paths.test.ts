@@ -260,6 +260,7 @@ describe('keyWiring', () => {
       emptyFolder: null,
       baseUrl: KALSHI_BASE_URLS.production,
       makesTradingKey: true,
+      deletesSetupKey: true,
     });
   });
 
@@ -271,7 +272,13 @@ describe('keyWiring', () => {
       emptyFolder: folder,
       baseUrl: KALSHI_BASE_URLS.production,
       makesTradingKey: true,
+      deletesSetupKey: false,
     });
+  });
+
+  it('says a setup deletes the full-access key against Kalshi, and keeps the simulated Kalshi\'s throwaway key (decision 29)', () => {
+    expect(keyWiring(USER, 'production', false).deletesSetupKey).toBe(true);
+    expect(keyWiring(USER, 'production', true).deletesSetupKey).toBe(false);
   });
 
   it('says a setup makes the trading key in production (KaDesk\'s decision 20), synthetic or not', () => {

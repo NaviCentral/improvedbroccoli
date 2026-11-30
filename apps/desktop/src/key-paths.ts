@@ -76,6 +76,11 @@ export interface KeyWiring {
   baseUrl: string;
   /** Whether a key setup in this run makes the trading key (KaDesk's decision 20): yes in production (`mayMakeTradingKey`); the service takes it from here. */
   makesTradingKey: boolean;
+  /**
+   * Whether a key setup in this run deletes the full-access key it was given, on Kalshi, as its last step (decision 29): yes against Kalshi; no
+   * against the simulated Kalshi, whose throwaway key a later setup in the same run needs. The service takes it from here.
+   */
+  deletesSetupKey: boolean;
 }
 
 /**
@@ -95,6 +100,7 @@ export function keyWiring(
     emptyFolder: synthetic ? syntheticKeysFolder(userData, environment) : null,
     baseUrl,
     makesTradingKey: mayMakeTradingKey(environment),
+    deletesSetupKey: !synthetic,
   };
 }
 

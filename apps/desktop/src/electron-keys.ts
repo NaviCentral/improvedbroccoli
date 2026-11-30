@@ -162,6 +162,8 @@ export function startDesktopKeys(d: DesktopKeysDeps): KeyService {
     // KaDesk's decisions 20 and 51 point 5; Kenning's decision 38: production makes the trading key. The rule is part of the wiring (`keyWiring`, tested), and this
     // uses only its value. Whether production orders go is the owner's setting (Kenning's decision 38), not a key rule.
     mayMakeTradingKey: () => wiring.makesTradingKey,
+    // Decision 29: against Kalshi the setup deletes the full-access key it was given; the rule is the wiring's (`keyWiring`, tested).
+    deleteSetupKey: () => wiring.deletesSetupKey,
     store,
     http,
     sendToCore,

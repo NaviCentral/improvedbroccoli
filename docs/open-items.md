@@ -88,6 +88,11 @@ The pricing core counts fees pessimistically until the fee questions are answere
 
 ## The window
 
+- **A key change's result line may vanish before it is read (unverified).** The Keys panel shows a setup's result only while the key
+  status is unchanged (`KeyPanel.tsx`, `status-same.ts`), so a status change soon after (an attestation read, say) hides it, the
+  old-keys line and decision 29's "may still be on Kalshi" line included; main's log keeps the latter. Whether anything changes the
+  status that soon after a setup isn't known. Where: the Keys panel. Source: the fresh-eyes review of decision 29's change,
+  2026-11-30. Already so before it.
 - **"Local" keeps the zone the computer had at start.** The page's time formatters are made once, so after the computer's time zone changes the chart's axis and the clock show the old one until a restart. Where: `time-format.ts`. Source: KVoo's open-items.md (KVoo's D140 point 9).
 - **The account panel's lists are capped without a "more" line.** Orders placed elsewhere show up to 50 with a count of the rest; KaDesk's orders show up to 200 and positions up to 500, with no "more" line for those. A partly filled order that was then cancelled shows at its committed size, with no fill count. Where: the Account panel (the pinned Account tab). Source: KaDesk's checkpoint of 2026-11-21 (step 14). Touches money, since it hides positions and fills.
 - **Done (2026-11-28, plan step 6): a slow second click landing on the ticket after a fill.** The 900 ms click guard (`FILL_CLICK_GUARD_MS`) that a Windows double-click time set longer could get past is gone (fluffyfiesta's decision 15 cut 5, plan step 6), with no fixed time left to outlast: a ladder or grid cell, and the chart, now ignore the second click of a double click by the click's own count (`cellIntent` and `chartIntent`, `ticket/chart-intent.ts`), which follows the system's double-click time ([order-entry.md](order-entry.md), "As built (step 6): orders from the chart"). Source: KaDesk's checkpoint of 2026-11-22. Touches money.

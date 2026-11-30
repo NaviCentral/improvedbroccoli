@@ -228,6 +228,31 @@ account data and stay out of the repo.
 - **Seen in the log, for the perps phase:** `perps: margin market: "volume_notional_value_dollars" is not a usable number`, four times
   ([open-items.md](open-items.md)).
 
+### Step 8's production check: the key setup deletes the one-off key (decision 29), for the owner's approval
+
+**What it shows:** against Kalshi, a key setup on tara replaces improvedbroccoli's two keys, deletes the old two after the owner
+confirms, and then deletes the one-off full-access key it was given, signed by that key itself. Whether Kalshi lets a key delete itself
+isn't in its docs; this check finds out. **No order is sent, and no cash moves: the worst case is $0.**
+
+**Before:** step 8's commit is pushed, and tara's copy is at it. The cut-over's one-off key is already deleted on Kalshi's site (the
+owner, after the run). A new one-off full-access key is made on Kalshi's site, its private-key file saved where the owner chooses.
+
+**The steps,** on tara, in a new PowerShell window at `c:\Users\stebe\dev\improvedbroccoli`:
+1. `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction SilentlyContinue; $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`.
+   No SIMULATED KALSHI band; LATCHED and PRODUCTION ORDERS OFF, as the cut-over left them, so nothing can be sent.
+2. The Account tab's Keys: the intro ends "then deletes the full-access key on Kalshi, so use one made for this." Type the new key's ID,
+   Set up keys, and pick its file.
+3. The progress runs to "Deleting the full-access key on Kalshi…". A native box asks to delete the 2 old improvedbroccoli keys: Delete.
+4. **The result:** the page says "Keys set up." and nothing more. If it adds "The full-access key you used may still be on Kalshi:
+   improvedbroccoli couldn't confirm it was deleted…", Kalshi most likely didn't let the key delete itself (the window logs `key setup:
+   the full-access key may still be on Kalshi; the owner deletes it there`): delete it on the site if it's there, and report it.
+5. **On Kalshi's API keys page:** "improvedbroccoli read" and "improvedbroccoli trading" once each (the new ones), and neither the
+   one-off key nor the old improvedbroccoli keys. The owner reports only "as said" or what differs.
+6. Close improvedbroccoli, then the PowerShell window, and delete the one-off key's private-key file.
+
+**Afterwards:** the result goes under this heading as results and log evidence only, and Kalshi's answer becomes a fact in
+[kalshi-facts.md](kalshi-facts.md).
+
 ---
 
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*

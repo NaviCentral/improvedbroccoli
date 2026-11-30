@@ -114,9 +114,11 @@ owner approves each commit on a guarded path.
    *Done (2026-11-30): [cutover.md](cutover.md), "The run of 2026-11-30", and [checkpoints.md](checkpoints.md).*
 7. **A `failed` transfer ends the move** (decision 28), before improvedbroccoli next moves cash. This is the money path (funding):
    behaviour tests, the simulated Kalshi's failed path, mutation entries, a fresh-eyes review at xhigh, and the owner's approval. No
-   production check can show it.
+   production check can show it. *Done (2026-11-30), with the floor's 60 s hold after a failed move (the owner's 18a) and the waiting
+   order refused as Kalshi's refusal (19a).*
 8. **The key setup deletes the one-off key** (decision 29). Guarded (the keys): tests, a fresh-eyes review, the owner's approval, and
-   its production check, a key setup on tara with a new one-off key.
+   its production check, a key setup on tara with a new one-off key. *Built (2026-11-30); against the simulated Kalshi the throwaway
+   key is kept. Its production check is the owner's to run ([cutover.md](cutover.md), "Step 8's production check").*
 
 After steps 7 and 8 the cut-over's gate is complete (the owner, 2026-11-30).
 

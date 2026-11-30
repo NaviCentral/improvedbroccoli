@@ -65,11 +65,14 @@ export function outcomeText(outcome: KeysOutcome | null | undefined, successText
   if (!outcome.ok) return outcome.message;
   const successText = typeof successTextOrFn === 'function' ? successTextOrFn(outcome.status) : successTextOrFn;
   const left = outcome.oldKeysLeft ?? 0;
+  const parts = [successText];
   if (left > 0) {
     const n = left === 1 ? '1 old improvedbroccoli key is' : `${left} old improvedbroccoli keys are`;
-    return `${successText} ${n} still on Kalshi: delete ${left === 1 ? 'it' : 'them'} on Kalshi's API keys page.`;
+    parts.push(`${n} still on Kalshi: delete ${left === 1 ? 'it' : 'them'} on Kalshi's API keys page.`);
   }
-  return successText;
+  // Decision 29: the setup deletes the full-access key itself; when it couldn't confirm that, the owner checks and deletes it.
+  if (outcome.setupKeyLeft === true) parts.push("The full-access key you used may still be on Kalshi: improvedbroccoli couldn't confirm it was deleted, so delete it on Kalshi's API keys page if it's there.");
+  return parts.join(' ');
 }
 
 /** `outcomeText` with whether it failed: no answer, or `ok: false`. */
@@ -94,10 +97,12 @@ export function setupIntroText(
   }
   const account = environment === 'production' ? 'your production account' : 'this environment';
   const start = `Make a full-access key on Kalshi's API keys page for ${account}, then type its ID here; you'll pick its private-key file next. `;
-  if (!status) return `${start}improvedbroccoli makes its own keys from it; delete the full-access key on Kalshi afterwards.`;
-  if (status.makesTradingKey) return `${start}improvedbroccoli makes its own read and trading keys from it; delete the full-access key on Kalshi afterwards.`;
+  // Decision 29: the setup deletes the full-access key on Kalshi as its last step, so the key given must be one made for this.
+  const end = 'then deletes the full-access key on Kalshi, so use one made for this.';
+  if (!status) return `${start}improvedbroccoli makes its own keys from it, ${end}`;
+  if (status.makesTradingKey) return `${start}improvedbroccoli makes its own read and trading keys from it, ${end}`;
   return (
-    `${start}improvedbroccoli makes only its read key from it (for reading your account), because main's rule says no trading key. ` +
-    'Delete the full-access key on Kalshi afterwards.'
+    `${start}improvedbroccoli makes only its read key from it (for reading your account), because main's rule says no trading key, ` +
+    `and ${end}`
   );
 }

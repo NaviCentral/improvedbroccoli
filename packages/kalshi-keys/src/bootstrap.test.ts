@@ -606,6 +606,96 @@ describe('what a replace reports and finds', () => {
   });
 });
 
+describe('the full-access key, deleted as the last step when asked (decision 29)', () => {
+  /** The setup's deps, recording every DELETE's key ID in order, and running `onStep` at each step. */
+  function watched(s: ReturnType<typeof setup>, onStep?: (step: BootstrapStep) => void) {
+    const deletes: string[] = [];
+    const fetch = ((url: string, init: Parameters<typeof s.api.fetch>[1]) => {
+      if (init.method === 'DELETE') deletes.push(decodeURIComponent(url.slice(url.lastIndexOf('/') + 1)));
+      return s.api.fetch(url, init);
+    }) as typeof s.api.fetch;
+    const deps = { ...s.deps, http: { ...s.deps.http, fetch }, progress: (step: BootstrapStep) => (s.steps.push(step), onStep?.(step)) };
+    return { deps, deletes };
+  }
+
+  it('deletes it on Kalshi after the old keys, as its last call, and says so', async () => {
+    const s = setup();
+    await bootstrapKeys(s.deps, s.full); // a first setup, not asked to delete the key
+    const oldIds = [(await s.store.loadKey('read'))!.keyId, (await s.store.loadKey('trading'))!.keyId];
+    s.steps.length = 0;
+    const w = watched(s);
+    const result = await bootstrapKeys({ ...w.deps, confirmDeleteOld: async () => true }, { ...s.full, previousKeyIds: oldIds, deleteSetupKey: true });
+    expect(result).toMatchObject({ deletedOld: 2, oldKeysLeft: 0, setupKeyDeleted: true });
+    expect(s.steps.slice(-3)).toEqual(['removing-old-keys', 'removing-setup-key', 'done']);
+    expect(w.deletes).toEqual([...oldIds, s.full.keyId]);
+    expect(s.api.calls.at(-1)).toMatchObject({ method: 'DELETE', status: 204, keyId: s.full.keyId }); // signed by itself, the last call
+    expect(s.api.keyIds).not.toContain(s.full.keyId);
+    expect(s.api.keyIds).toHaveLength(2); // the two new keys
+  });
+
+  it('deletes it in a setup of the read key alone too', async () => {
+    const s = setup();
+    const result = await bootstrapKeys(s.deps, { ...s.full, tradingKey: false, deleteSetupKey: true });
+    expect(result.setupKeyDeleted).toBe(true);
+    expect(s.api.keyIds).toEqual([(await s.store.loadKey('read'))!.keyId]);
+  });
+
+  it('keeps it when not asked, or asked with anything but true: no step, no result field, no delete', async () => {
+    for (const ask of [undefined, false, 'yes', 1]) {
+      const s = setup();
+      const w = watched(s);
+      const result = await bootstrapKeys(w.deps, { ...s.full, deleteSetupKey: ask as boolean | undefined });
+      expect('setupKeyDeleted' in result).toBe(false);
+      expect(s.steps).not.toContain('removing-setup-key');
+      expect(w.deletes).toEqual([]);
+      expect(s.api.keyIds).toContain(s.full.keyId);
+    }
+  });
+
+  it("a refused delete leaves the setup done and stored, and the new read key's listing says the key is still there", async () => {
+    const s = setup();
+    const w = watched(s, (step) => step === 'removing-setup-key' && s.api.failNext(403, 'insufficient_scope'));
+    const result = await bootstrapKeys(w.deps, { ...s.full, deleteSetupKey: true });
+    expect(result.setupKeyDeleted).toBe(false);
+    expect(s.api.keyIds).toContain(s.full.keyId);
+    expect(s.api.keyIds).toHaveLength(3); // nothing rolled back: the new keys stay
+    expect(await s.store.loadKey('read')).toBeDefined();
+    const listing = s.api.calls.at(-1)!;
+    expect(listing).toMatchObject({ method: 'GET', path: '/trade-api/v2/api_keys' });
+    expect(listing.keyId).toBe((await s.store.loadKey('read'))!.keyId);
+  });
+
+  it("a delete whose answer was lost counts as done when the new read key's listing no longer shows the key", async () => {
+    const s = setup();
+    const fetch = (async (url: string, init: Parameters<typeof s.api.fetch>[1]) => {
+      const answer = await s.api.fetch(url, init);
+      if (init.method === 'DELETE' && url.endsWith(s.full.keyId)) throw new Error('socket hang up'); // it was deleted; the answer was lost
+      return answer;
+    }) as typeof s.api.fetch;
+    const result = await bootstrapKeys({ ...s.deps, http: { ...s.deps.http, fetch } }, { ...s.full, deleteSetupKey: true });
+    expect(result.setupKeyDeleted).toBe(true);
+    expect(s.api.keyIds).not.toContain(s.full.keyId);
+  });
+
+  it('says the key may still be there when neither the delete nor the listing answers', async () => {
+    const s = setup();
+    const w = watched(s, (step) => step === 'removing-setup-key' && s.api.failNext(500, undefined, 2));
+    const result = await bootstrapKeys(w.deps, { ...s.full, deleteSetupKey: true });
+    expect(result.setupKeyDeleted).toBe(false);
+    expect(s.api.keyIds).toContain(s.full.keyId);
+  });
+
+  it('never deletes it when the setup fails before its keys are stored', async () => {
+    const s = setup();
+    s.files.failNextWrite = true;
+    const w = watched(s);
+    expect(await phraseOf(bootstrapKeys(w.deps, { ...s.full, deleteSetupKey: true }))).toBe('the keys could not be saved here; another program may be holding the key files');
+    expect(w.deletes).not.toContain(s.full.keyId);
+    expect(s.api.keyIds).toEqual([s.full.keyId]);
+    expect(s.steps).not.toContain('removing-setup-key');
+  });
+});
+
 describe('a rotation to the money key (Kenning\'s decision 42): running the setup again', () => {
   const tradeOnly = ['write::trade'];
   async function seedOldTradeOnly(s: ReturnType<typeof setup>) {
