@@ -655,6 +655,9 @@ Read on docs.kalshi.com (https://docs.kalshi.com/perps_openapi.yaml, https://doc
 - **`GET /margin/trades`** takes `ticker` (optional; all margin markets without it), `limit` (1 to 1,000, default 100), `cursor`, `min_ts` and `max_ts` (Unix seconds) and `is_block_trade` (omit for both kinds), and returns `{trades, cursor}`. [docs: `perps_openapi.yaml`, read 2026-11-27]
 - **A trade is** `trade_id`, `ticker`, `count` (count string), `price` (dollar string), `created_time` (RFC 3339), `taker_side` (`bid` or `ask`) and `is_block_trade`. [docs: `perps_openapi.yaml`, read 2026-11-27]
 - **Trades came newest first,** and two of them shared one `created_time` to the microsecond. [production] (unsigned reads, 2026-11-27)
+- **Trade rates, the hour to 01:35 UTC on 2026-11-30** (a Sunday night, US Eastern): `KXBTCPERP` 8,319 trades (332 in its busiest
+  minute), `KXETHPERP` 3,579 (133), `KXUSTECH100PERP` 1,370 (106), every minute with trades. A page of 1,000 trades was about 194 KB.
+  [production] (unsigned reads, 2026-11-30; the load this implies is in [parity.md](parity.md))
 
 **Funding:**
 

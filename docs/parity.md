@@ -55,7 +55,7 @@ charting library isn't licensed for private use (KVoo's research).
 ## What Kalshi's data allows
 
 - **Bars start at 1 minute.** Seconds, ticks, range bars and custom intervals would need bars built from every trade, recorded by
-  improvedbroccoli. That is later, if ever.
+  improvedbroccoli. The load of keeping a watched instrument's last hour of trades is small (the next section).
 - **A perp's candle for the period in progress isn't served,** and at most 5,000 candles come back per call, with no historical tier.
   A live forming bar, live marks and live funding need the margin feed's `trade` and `ticker` channels, whose signed handshake is
   unverified ([kalshi-facts.md](kalshi-facts.md), "Perpetuals"). The perps money path needs that feed for its fills anyway, so parity on
@@ -66,6 +66,47 @@ charting library isn't licensed for private use (KVoo's research).
   - the settlement mark, the liquidation mark and the index come on the market and the `ticker` channel.
 - **Perps' prices are shown in the underlying's terms.** Indicators, drawings and order intents work in those terms and convert to the
   contract's price at its tick; the perp chart already does this (`perp/perp-price.ts`).
+
+## Keeping the last hour of trades (measured 2026-11-30)
+
+The owner asked about recording every trade of a watched instrument for the hour, then dropping it and going back to Kalshi's
+1-minute candles. It would give sub-minute intervals, tick charts, the live forming bar and taker flow for the last hour.
+
+**Trades in the hour to 2026-11-30 01:35 UTC** (Sunday night, US Eastern), counted from Kalshi's public trade lists, unsigned:
+
+| Instrument | Trades in the hour | Busiest minute | On disk for the hour |
+|---|---|---|---|
+| Bitcoin perp (`KXBTCPERP`) | 8,319 | 332 | about 1.9 MB |
+| Ether perp (`KXETHPERP`) | 3,579 | 133 | about 0.8 MB |
+| Nasdaq-100 perp (`KXUSTECH100PERP`) | 1,370 | 106 | about 0.3 MB |
+| An NFL game in play, its busier side (`KXNFLGAME-26NOV29LVCLE-LV`) | about 40,000 (25,000 in its last 37 minutes) | 1,492 | about 9.2 MB |
+| The same game, its other side | 12,242 | 277 | about 2.8 MB |
+
+**The cost per trade,** measured on synthetic rows in the recorder's own schema (`storage/store.ts`: the `trades` table, its primary
+key and two indexes), in WAL mode with `synchronous=FULL`:
+- about 230 bytes on disk;
+- 40,000 rows, an hour of the busiest market, insert in 0.55 s in all (in the recorder's batches of 500) and delete in 0.16 s.
+
+What a trade costs on the wire is about 200 bytes in a perp's REST list and about 300 in an event market's. So the busiest market
+brings in about 3 KB a second, and about 7.5 KB a second at its busiest minute, which is about 25 trades a second.
+
+**What it means:**
+- **The load is negligible** for this PC or the box: well under a second of database work an hour per instrument, at most about 9 MB
+  held per instrument, and a few KB a second in. The busiest minute, about 25 messages a second, is light work for one core.
+- **The disk writes are about two to three times the bytes held,** since WAL writes each page twice and the delete writes again *(an
+  estimate, not measured)*. That's tens of MB an hour for a busy watchlist, far inside an SSD's endurance.
+- **The carried recorders keep far more.** The recorder keeps a watched market's trades for 365 days and a book snapshot each minute
+  (`DEFAULT_RETENTION`). The raw recorder keeps every frame forever, its order-book deltas included, until a week of real use has
+  been measured ([raw-feed.md](raw-feed.md)). Those, not an hour of trades, decide the disk use.
+- **Perps' trades can come without the margin feed.** Polling `GET /margin/trades` costs 10 tokens a page of up to 1,000 trades, and
+  the Bitcoin perp's hour took 9 pages. The feed's `trade` channel is the live path once its signed handshake is verified.
+
+**Design points:**
+- **A rolling 60 minutes rather than a dump at the hour.** A dump would leave a sub-minute chart 60 minutes deep at :59 and empty at
+  :01.
+- **Hand a minute over to Kalshi's candle only once Kalshi serves it,** since Kalshi never serves the period in progress. Compare the
+  minute built from trades with Kalshi's at the seam: a missed trade shows as a difference, and the chart shouldn't jump.
+- **After the handover the chart gains the bid and ask OHLC,** which Kalshi's candles carry and trades don't, and loses the ticks.
 
 ## TradingView, area by area, and how improvedbroccoli would build it
 
