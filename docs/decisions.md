@@ -475,3 +475,32 @@ The owner, 2026-11-30, in this repo's chat, on the two points the limits' review
 
     Why: the first is the true worst case and costs at most the gap between the bid and the mark; the second is tiny beside the $10
     limit, and an allowance for it would refuse entries at the edge for a fraction of a cent.
+
+## The kill switch without a latch (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, on the points the map of decision 41's removal raised (62 to 69): "all as recommended".
+
+43. **How decision 41's kill switch works** (62a to 69a):
+    - **A press** (62a): the core cancels the app's resting orders placed before the press, and refuses new orders while the press runs
+      (a few seconds, shown STOPPING); main triggers each of the app's order groups, then resets each once the cancels are done,
+      retrying a reset that doesn't confirm; then trading goes on. Nothing is saved, and a press during a press starts over.
+    - **A group that trips on its own** (63a), Kalshi's contracts limit hit or a trip found at start, runs a press's steps itself
+      (cancel, then reset), and alarms; trading goes on. A group's limit then caps a runaway at its contracts per 15 s rather than
+      stopping it.
+    - **The app's order groups** (64a) are still saved, in a file of their own (the latch file goes), and every group is reset at each
+      start, so a press cut short by a quit never leaves one triggered.
+    - **Closes while the trading lock is set** (65a) go in event contracts as in perps: an immediate close, the Close's close and a resend
+      of a stored close; new orders, amends and the Close's resting put-backs are refused.
+    - **The event caps' 24-hour lift** (66a) still ends at a press, and can't start during one.
+    - **The screen** (67a): the KILL SWITCH button and the hotkey stay; while a press runs a STOPPING chip, after it a note of what it
+      did or what failed; no LATCHED band, no Re-arm. The production-orders chip goes with nothing in its place (KEYS: TRADING and the
+      SIMULATED band say whether orders go). The tray reads "Kill switch: cancel everything now".
+    - **The packaged checks** (68a): part C, the rehearsal of turning production orders on, goes; part A checks a press by its STOPPING
+      chip and note. The owner's 40a stands for parts A and B.
+    - **The audit log** (69a): a press writes one row of the kind `latch` with the outcome `pressed`; old `latch` and `rearm` rows stay
+      readable, with no ledger migration.
+
+    Why: without the press's pause, its cancels could catch an order placed a moment after it and Kalshi refuses an order sent between
+    a group's trigger and its reset; with no latch nothing else would reset a tripped group; and one lock and one kill switch behave the
+    same in both markets. Shard funding moves cash once the start-up check settles, with no switch in front of it; the old saved
+    production-orders and latch files stay on disk, unread.
