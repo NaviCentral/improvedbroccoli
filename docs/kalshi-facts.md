@@ -759,6 +759,27 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
   `stop_loss_already_breached` (the mark more than 2% past the price), `stop_loss_past_liquidation`, and, on an isolated position,
   `close_order_blocks_exit_trigger` (a resting order that would close the position blocks a new trigger). The cross route also takes
   `count`, `anchor_order_id` and `client_trigger_id`. [docs: `perps_openapi.yaml`, margin.md]
+- **The isolated exit trigger's requests and answers** (read for the order client, 2026-11-30):
+  - The set "Requires an open position, closes it in full, and fires reduce-only orders". It takes no `count`, `anchor_order_id` or
+    `client_trigger_id` (the cross route's), so **on isolated margin a stop goes on only once the entry has filled**: there is no trigger
+    pending on an isolated entry.
+  - Its body is `kind` (default `bracket`) with `stop_loss_price`, `take_profit_price` or both for a bracket, or exactly one of
+    `trail_amount` (dollars) and `trail_bps` (1 to 9999 of the watermark) for a trailing stop. Fields of the other kind are refused, as is
+    a body that sets neither, and "A leg you omit is cleared". Setting a trailing stop again keeps its watermark.
+  - The set's `200` is the `ExitTrigger` itself, which requires `id`, `ticker`, `kind`, `status`, `count` (`0` is the whole position),
+    `filled_count`, `created_time` and `updated_time`. The read answers `exit_triggers` ("Empty when none are set"). The delete answers
+    `204` and "Succeeds even when nothing is live. The position itself is unaffected." The read and the delete take an optional `kind`
+    query. The isolated routes take no `subaccount`.
+  - A fired trigger places a reduce-only, immediate-or-cancel limit order near the stop, which can fill in part or not at all. While the
+    order can't be placed (a pause, a halt, outside the session, a price band) the trigger stays `active`, and a crossing in that time is
+    not remembered.
+  - **Unverified:** how an absent leg reads (left out, `null`, `""` or `"0"`; the client reads all four as absent); whether an empty list
+    reads `[]` or `null` (the client fails a `null` as unreadable); what a `404` on a set or a delete means (no position, most likely);
+    whether the read honours `kind` (if not, a read by kind of a position holding both fails whole); whether a set's answer echoes its
+    prices exactly (a trail set by basis points may come back with a `trail_amount`, and a price may be moved to the tick: either reads as
+    `unknown`); what the trigger writes cost (the client counts Kalshi's default, 10).
+
+  [docs: `perps_openapi.yaml`, margin.md, read 2026-11-30]
 - **The account:** `GET /margin/positions` (`position` signed, `entry_price`, `unrealized_pnl`, `margin_used`, `fees`); `GET
   /margin/balance` per subaccount (`available_balance` only with `compute_available_balance=true`, which costs 50 tokens, not 5); `GET
   /margin/risk` (`estimated_liquidation_price`, `position_leverage`, `account_leverage`); `GET /margin/enabled`. A liquidation is an order

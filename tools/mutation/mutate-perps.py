@@ -17,10 +17,15 @@ What the entries aim at, one per rule whose failure would cost the most:
   an order already holding its ID), nor as placed with what it can't read or what doesn't match it; it signs with the key held at send
   time, and only one that may place orders; nothing is sent in a synthetic run, nor a request Kalshi would round or misread (a list time
   in milliseconds included); an amend's count is the order's total; a decrease sends `reduce_to`; an answer about another order is never
-  taken; a not-found or refusal after a lost attempt is unknown, for a cancel and a decrease; the reads use the read key.
+  taken; a not-found or refusal after a lost attempt is unknown, for a cancel and a decrease; the reads use the read key;
+- the isolated exit trigger: a set is never taken as done when its answer isn't the trigger sent (another market, kind, leg or trail, or a
+  leg the set cleared still there), a bracket never leaves a leg out unasked (Kalshi would clear it), a set and a delete go only with a key
+  that may place orders, and a request Kalshi would refuse or misread isn't sent; one position's trigger writes go in turn; a delete keeps
+  its kind and is signed with the trading key, and a 200, a 404 or a lost attempt is never deleted; a read fails whole for another market
+  or kind, counts what it can't read, and never reads a price of 0 as a stop at 0.
 
 Added with the perps phase's step 3 (2026-11-30): 7 entries; the margin feed's on the same day (15); the order client's (step 4) on the same
-day (44).
+day (45); the exit triggers' (step 4b) on the same day (69).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -182,6 +187,78 @@ M = [
  ("orders: Kalshi's upper-case codes are not read", ORD,
   "PLAIN_WORD.test(code) ? code.toLowerCase() : undefined;",
   "PLAIN_WORD.test(code) ? code : undefined;", [T_ORD]),
+ ('orders: a trigger set is signed with a key that may no longer place orders', ORD,
+  "() => send('PUT', route, placeKey, body), opts?.mayStillSend)",
+  "() => send('PUT', route, writeKey, body), opts?.mayStillSend)", [T_ORD]),
+ ('orders: a trigger set queues with a key that may not place orders', ORD,
+  "      if (typeof early === 'string') return refusedLocally('set-trigger', early);",
+  "", [T_ORD]),
+ ('orders: a trigger answer about another market is taken', ORD,
+  "          trigger.ticker !== sent.ticker ||",
+  "", [T_ORD]),
+ ('orders: a trigger answer with another stop-loss is taken', ORD,
+  "          trigger.stopLossPrice !== sent.stopLossPrice ||",
+  "", [T_ORD]),
+ ('orders: a trigger answer keeping a take-profit the set cleared is taken', ORD,
+  "          trigger.takeProfitPrice !== sent.takeProfitPrice ||",
+  "          (trigger.takeProfitPrice !== undefined && sent.takeProfitPrice !== undefined && trigger.takeProfitPrice !== sent.takeProfitPrice) ||", [T_ORD]),
+ ('orders: a trailing answer with another trail is taken', ORD,
+  "          trigger.trailAmount !== sent.trailAmount ||",
+  "", [T_ORD]),
+ ('orders: a bracket with no leg is sent', ORD,
+  "        if (sent.stopLossPrice === undefined && sent.takeProfitPrice === undefined) return refusedLocally('set-trigger', 'bad-request');",
+  "", [T_ORD]),
+ ('orders: a bracket leg left out is sent, and Kalshi clears it unasked', ORD,
+  "          if (v === null) continue;",
+  "          if (v === null || v === undefined) continue;", [T_ORD]),
+ ("orders: a position's trigger writes go side by side", ORD,
+  "    const run = before.then(task);",
+  "    const run = task();", [T_ORD]),
+ ('orders: a trailing stop with both its amount and its basis points is sent', ORD,
+  "        if (given('trailAmount') === given('trailBps')) return refusedLocally('set-trigger', 'bad-request');",
+  "        if (!given('trailAmount') && !given('trailBps')) return refusedLocally('set-trigger', 'bad-request');", [T_ORD]),
+ ('orders: a trail past 9999 basis points is sent', ORD,
+  "const MAX_TRAIL_BPS = 9999;",
+  "const MAX_TRAIL_BPS = 10_000;", [T_ORD]),
+ ("orders: a trigger delete's 200 is read as deleted", ORD,
+  "      if (answer?.status === 204) {",
+  "      if (answer !== undefined && answer.status >= 200 && answer.status < 300) {", [T_ORD]),
+ ('orders: a trigger delete is signed with a key that may no longer place orders', ORD,
+  "() => send('DELETE', route, placeKey))",
+  "() => send('DELETE', route, writeKey))", [T_ORD]),
+ ('orders: a trigger delete queues with a key that may not place orders', ORD,
+  "      if (typeof early === 'string') return refusedLocally('delete-trigger', early);",
+  "", [T_ORD]),
+ ('orders: a trigger delete is signed with the read key', ORD,
+  "() => send('DELETE', route, placeKey))",
+  "() => send('DELETE', route, readKey))", [T_ORD]),
+ ("orders: a trigger delete's 404 is read as deleted", ORD,
+  "      if (answer?.status === 204) {",
+  "      if (answer?.status === 204 || answer?.status === 404) {", [T_ORD]),
+ ('orders: a trigger delete forgets its kind and deletes every kind', ORD,
+  "      const route = triggerRoute(ticker, kind);",
+  "      const route = triggerRoute(ticker, undefined);", [T_ORD]),
+ ('orders: a trigger delete forgets a lost attempt', ORD,
+  "      return endOfRetried('delete-trigger', answer, lost, local);",
+  "      return endOfRetried('delete-trigger', answer, false, local);", [T_ORD]),
+ ('orders: a trigger delete jumps ahead of the queue at cancel priority', ORD,
+  "writeWithRetry('delete-trigger', 'order',",
+  "writeWithRetry('delete-trigger', 'cancel',", [T_ORD]),
+ ('orders: a trigger read takes a trigger of another market', ORD,
+  "        if (trigger.ticker !== ticker || (kind !== undefined && trigger.kind !== kind)) {",
+  "        if (kind !== undefined && trigger.kind !== kind) {", [T_ORD]),
+ ('orders: a trigger read takes a trigger of another kind', ORD,
+  "        if (trigger.ticker !== ticker || (kind !== undefined && trigger.kind !== kind)) {",
+  "        if (trigger.ticker !== ticker) {", [T_ORD]),
+ ('orders: a trigger price of 0 is read as a stop at 0', ORD,
+  "  return n === 0 ? undefined : n;",
+  "  return n;", [T_ORD]),
+ ("orders: a trigger status Kalshi doesn't name is read", ORD,
+  "  if (typeof status !== 'string' || !TRIGGER_STATUSES.has(status)) return null;",
+  "  if (typeof status !== 'string') return null;", [T_ORD]),
+ ("orders: a trigger read counts none it can't read", ORD,
+  "          unread += 1;",
+  "          unread += 0;", [T_ORD]),
 ]
 
 GROUPS = {
@@ -189,7 +266,7 @@ GROUPS = {
     'check': "the account check speaks only for the key held now",
     'feed': 'the margin feed signs for its path, reads with its own readers, and reads a fill exactly',
     'core': 'the core gives the margin feed each read key, stops it, and never builds it in a simulated run',
-    'orders': 'the perps order client never resends a create, tells refused from unknown, and sends only what it should',
+    'orders': 'the perps order client never resends a create, tells refused from unknown, sends only what it should, and never takes a stop as set unless it is',
 }
 
 if __name__ == '__main__':

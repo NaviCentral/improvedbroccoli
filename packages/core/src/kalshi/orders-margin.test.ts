@@ -6,7 +6,9 @@ import {
   marginPriceText,
   MAX_MARGIN_COUNT,
   MAX_MARGIN_PRICE,
+  parseExitTrigger,
   parseMarginOrder,
+  type ExitTriggerRequest,
   type MarginAmendRequest,
   type MarginOrderRequest,
 } from './orders-margin';
@@ -150,7 +152,7 @@ function setup(replies: Reply[], s: Setup = {}) {
 function expectCleanLogs(logs: string[]): void {
   for (const line of logs) {
     expect(line.startsWith('perps order ')).toBe(true);
-    for (const secret of ['SECRET', 'mo-1', 'mo-2', '5.96', 'u-']) expect(line).not.toContain(secret);
+    for (const secret of ['SECRET', 'mo-1', 'mo-2', 'trig-', '5.96', '5.90', '6.10', 'u-']) expect(line).not.toContain(secret);
   }
 }
 
@@ -718,5 +720,304 @@ describe('reading a margin order', () => {
     ];
     for (const b of bad) expect(parseMarginOrder({ ...ORDER, ...b })).toBeNull();
     expect(parseMarginOrder(null)).toBeNull();
+  });
+});
+
+const TRIGGER_PATH = `${BASE_PATH}/margin/isolated/positions/KXBTCPERP/exit_trigger`;
+const BRACKET: ExitTriggerRequest = { ticker: 'KXBTCPERP', kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: 6_100_000 };
+const TRIGGER = {
+  id: 'trig-1',
+  ticker: 'KXBTCPERP',
+  kind: 'bracket',
+  status: 'active',
+  stop_loss_price: '5.9000',
+  take_profit_price: '6.1000',
+  count: '0.00',
+  filled_count: '0.00',
+  created_time: '2026-11-30T15:00:00Z',
+  updated_time: '2026-11-30T15:00:01Z',
+};
+const TRAILING = {
+  ...TRIGGER,
+  id: 'trig-2',
+  kind: 'trailing',
+  stop_loss_price: undefined,
+  take_profit_price: undefined,
+  trail_amount: '0.0500',
+  watermark_price: '5.964300',
+  effective_stop_price: '5.914300',
+};
+const READ_BRACKET = {
+  id: 'trig-1',
+  ticker: 'KXBTCPERP',
+  kind: 'bracket',
+  status: 'active',
+  stopLossPrice: 5_900_000,
+  takeProfitPrice: 6_100_000,
+  count: 0,
+  filledCount: 0,
+  createdMs: Date.parse('2026-11-30T15:00:00Z'),
+  updatedMs: Date.parse('2026-11-30T15:00:01Z'),
+};
+
+describe('the isolated exit trigger: set', () => {
+  it("PUTs the bracket to the position's path, signed for it with the trading key, at order priority and cost 10, and gives the trigger back", async () => {
+    const t = setup([ok(TRIGGER)]);
+    expect(await t.client.setExitTrigger(BRACKET)).toEqual({ kind: 'set', trigger: READ_BRACKET });
+    const s = t.seen[0]!;
+    expect([s.method, s.path]).toEqual(['PUT', TRIGGER_PATH]);
+    expect(s.body).toEqual({ kind: 'bracket', stop_loss_price: '5.9000', take_profit_price: '6.1000' });
+    expect(t.signed).toEqual([`${NOW}PUT${TRIGGER_PATH}`]);
+    expect(s.headers['KALSHI-ACCESS-KEY']).toBe(KEY_ID);
+    expect(t.runs).toEqual([{ priority: 'order', cost: 10 }]);
+    expect(t.succeeded()).toBe(1);
+    expectCleanLogs(t.logs);
+  });
+  it('leaves a null leg out of the body (Kalshi clears it), and sends a trailing stop by its amount or its basis points', async () => {
+    const t = setup([
+      ok({ ...TRIGGER, take_profit_price: undefined }),
+      ok(TRAILING),
+      ok({ ...TRAILING, trail_amount: null, trail_bps: 50, watermark_price: undefined, effective_stop_price: undefined }),
+    ]);
+    const stopOnly = await t.client.setExitTrigger({ ticker: 'KXBTCPERP', kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null });
+    expect(stopOnly).toEqual({ kind: 'set', trigger: { ...READ_BRACKET, takeProfitPrice: undefined } });
+    const byAmount = await t.client.setExitTrigger({ ticker: 'KXBTCPERP', kind: 'trailing', trailAmount: 50_000 });
+    expect(byAmount.kind === 'set' && byAmount.trigger).toMatchObject({ kind: 'trailing', trailAmount: 50_000, watermarkPrice: 5_964_300, effectiveStopPrice: 5_914_300 });
+    const byBps = await t.client.setExitTrigger({ ticker: 'KXBTCPERP', kind: 'trailing', trailBps: 50 });
+    expect(byBps.kind === 'set' && byBps.trigger).toMatchObject({ kind: 'trailing', trailBps: 50 });
+    expect(t.seen.map((x) => x.body)).toEqual([
+      { kind: 'bracket', stop_loss_price: '5.9000' },
+      { kind: 'trailing', trail_amount: '0.0500' },
+      { kind: 'trailing', trail_bps: 50 },
+    ]);
+  });
+  it('gives a trigger that is not active as Kalshi answered it: its status says whether it protects the position', async () => {
+    const t = setup([ok({ ...TRIGGER, status: 'failed', status_reason: 'order_rejected' })]);
+    const out = await t.client.setExitTrigger(BRACKET);
+    expect(out.kind === 'set' && [out.trigger.status, out.trigger.statusReason]).toEqual(['failed', 'order_rejected']);
+  });
+  it('is unknown, after one request, for an answer that is not the trigger sent, one it cannot read, a 2xx not a 200, a 5xx or no answer', async () => {
+    const stopOnly: ExitTriggerRequest = { ticker: 'KXBTCPERP', kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null };
+    const cases: [ExitTriggerRequest, Reply][] = [
+      [BRACKET, ok({ ...TRIGGER, ticker: 'KXETHPERP' })],
+      [BRACKET, ok({ ...TRIGGER, kind: 'trailing' })],
+      [BRACKET, ok({ ...TRIGGER, stop_loss_price: '5.8000' })],
+      [BRACKET, ok({ ...TRIGGER, take_profit_price: null })],
+      // A take-profit left on, though the set cleared it.
+      [stopOnly, ok(TRIGGER)],
+      [{ ticker: 'KXBTCPERP', kind: 'trailing', trailAmount: 50_000 }, ok({ ...TRAILING, trail_amount: '0.0600' })],
+      [{ ticker: 'KXBTCPERP', kind: 'trailing', trailBps: 50 }, ok({ ...TRAILING, trail_amount: undefined, trail_bps: 60 })],
+      [BRACKET, ok({ ...TRIGGER, id: undefined })],
+      [BRACKET, ok({ ...TRIGGER, status: 'armed' })],
+      [BRACKET, { status: 200, raw: 'x' }],
+      [BRACKET, ok(TRIGGER, 201)],
+      [BRACKET, { status: 500 }],
+      [BRACKET, ERR('context_canceled', 400)],
+      [BRACKET, { status: 400, body: {}, textFails: true }],
+      [BRACKET, 'timeout'],
+      [BRACKET, 'redirect'],
+    ];
+    for (const [request, reply] of cases) {
+      const t = setup([reply, ok(TRIGGER)]);
+      expect(await t.client.setExitTrigger(request)).toEqual({ kind: 'unknown' });
+      expect(t.seen).toHaveLength(1);
+      expectCleanLogs(t.logs);
+    }
+  });
+  it("is refused with Kalshi's code: a price the mark has passed, a stop past liquidation, a resting order that would close the position, no position", async () => {
+    const t = setup([
+      ERR('stop_loss_already_breached', 400),
+      ERR('take_profit_already_breached', 400),
+      ERR('stop_loss_past_liquidation', 400),
+      ERR('close_order_blocks_exit_trigger', 400),
+      { status: 404, raw: '' },
+      ERR('legs_wrong_side', 400),
+    ]);
+    for (const code of ['stop_loss_already_breached', 'take_profit_already_breached', 'stop_loss_past_liquidation', 'close_order_blocks_exit_trigger']) {
+      expect(await t.client.setExitTrigger(BRACKET)).toEqual({ kind: 'refused', status: 400, code });
+    }
+    expect(await t.client.setExitTrigger(BRACKET)).toEqual({ kind: 'refused', status: 404, code: 'not_found' });
+    expect(await t.client.setExitTrigger(BRACKET)).toEqual({ kind: 'refused', status: 400, code: 'other' });
+    expect(t.seen).toHaveLength(6);
+    expectCleanLogs(t.logs);
+  });
+  it('is refused locally before the writer, as a create: synthetic, no key, a key that may not place orders; withdrawn when it may no longer go', async () => {
+    for (const [s, code] of [[{ synthetic: true }, 'synthetic'], [{ trading: false }, 'no-trading-key'], [{ ordersAllowed: () => false }, 'no-trading-key']] as [Setup, string][]) {
+      const t = setup([ok(TRIGGER)], s);
+      expect(await t.client.setExitTrigger(BRACKET)).toEqual({ kind: 'refused', status: 0, code });
+      expect(t.runs).toHaveLength(0);
+    }
+    const w = setup([ok(TRIGGER)]);
+    expect(await w.client.setExitTrigger(BRACKET, { mayStillSend: () => false })).toEqual({ kind: 'refused', status: 0, code: 'withdrawn' });
+    expect(w.seen).toHaveLength(0);
+    let allowed = true;
+    const late = setup([ok(TRIGGER)], { ordersAllowed: () => allowed, onQueued: () => void (allowed = false) });
+    expect(await late.client.setExitTrigger(BRACKET)).toEqual({ kind: 'refused', status: 0, code: 'no-trading-key' });
+    expect(late.seen).toHaveLength(0);
+  });
+  it('refuses a request that fails its own checks, with nothing sent', async () => {
+    const t = setup([]);
+    const bad: unknown[] = [
+      null,
+      { ...BRACKET, ticker: 'KX BTC' },
+      { ...BRACKET, kind: 'stop' },
+      { ticker: 'KXBTCPERP', kind: 'bracket' },
+      // A leg left out or undefined: Kalshi would clear it unasked.
+      { ticker: 'KXBTCPERP', kind: 'bracket', stopLossPrice: 5_900_000 },
+      { ...BRACKET, takeProfitPrice: undefined },
+      { ...BRACKET, stopLossPrice: null, takeProfitPrice: null },
+      { ticker: 'KXBTCPERP', kind: 'trailing', trailAmount: 50_000, stopLossPrice: null },
+      { ...BRACKET, trailAmount: 50_000 },
+      { ...BRACKET, stopLossPrice: 5_900_050 },
+      { ...BRACKET, takeProfitPrice: 0 },
+      { ...BRACKET, stopLossPrice: MAX_MARGIN_PRICE + 100 },
+      { ticker: 'KXBTCPERP', kind: 'trailing' },
+      { ticker: 'KXBTCPERP', kind: 'trailing', trailAmount: 50_000, trailBps: 50 },
+      { ticker: 'KXBTCPERP', kind: 'trailing', trailAmount: 50_000, stopLossPrice: 5_900_000 },
+      { ticker: 'KXBTCPERP', kind: 'trailing', trailAmount: -100 },
+      { ticker: 'KXBTCPERP', kind: 'trailing', trailBps: 0 },
+      { ticker: 'KXBTCPERP', kind: 'trailing', trailBps: 10_000 },
+      { ticker: 'KXBTCPERP', kind: 'trailing', trailBps: 1.5 },
+    ];
+    for (const r of bad) expect(await t.client.setExitTrigger(r as ExitTriggerRequest)).toEqual({ kind: 'refused', status: 0, code: 'bad-request' });
+    expect(t.runs).toHaveLength(0);
+    expectCleanLogs(t.logs);
+  });
+});
+
+describe("the isolated exit trigger: one position's writes in turn", () => {
+  it("sends a position's set only once its delete has ended, every attempt of it; another position's goes at once", async () => {
+    const t = setup(['timeout', { status: 204, raw: '' }, ok(TRIGGER)]);
+    const [deleted, set] = await Promise.all([t.client.deleteExitTriggers('KXBTCPERP'), t.client.setExitTrigger(BRACKET)]);
+    expect([deleted, set]).toEqual([{ kind: 'deleted' }, { kind: 'set', trigger: READ_BRACKET }]);
+    expect(t.seen.map((x) => x.method)).toEqual(['DELETE', 'DELETE', 'PUT']);
+    const other = setup(['timeout', ok({ ...TRIGGER, ticker: 'KXETHPERP' }), { status: 204, raw: '' }]);
+    await Promise.all([other.client.deleteExitTriggers('KXBTCPERP'), other.client.setExitTrigger({ ...BRACKET, ticker: 'KXETHPERP' })]);
+    expect(other.seen.map((x) => x.method)).toEqual(['DELETE', 'PUT', 'DELETE']);
+  });
+  it('a set that waited is withdrawn, or refused at send time, by what holds when its turn comes', async () => {
+    let still = true;
+    const t = setup(['timeout', { status: 204, raw: '' }], { onSleep: () => void (still = false) });
+    const [, set] = await Promise.all([t.client.deleteExitTriggers('KXBTCPERP'), t.client.setExitTrigger(BRACKET, { mayStillSend: () => still })]);
+    expect(set).toEqual({ kind: 'refused', status: 0, code: 'withdrawn' });
+    expect(t.seen.map((x) => x.method)).toEqual(['DELETE', 'DELETE']);
+  });
+});
+
+describe('the isolated exit trigger: delete', () => {
+  it("DELETEs the position's triggers, of one kind when given, with the trading key, at order priority and cost 10, signed without the query", async () => {
+    const t = setup([{ status: 204, raw: '' }, { status: 204, raw: '' }], { ordersAllowed: () => true });
+    expect(await t.client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'deleted' });
+    expect(await t.client.deleteExitTriggers('KXBTCPERP', 'bracket')).toEqual({ kind: 'deleted' });
+    expect(t.seen.map((x) => [x.method, x.path, x.rawBody, x.headers['KALSHI-ACCESS-KEY']])).toEqual([
+      ['DELETE', TRIGGER_PATH, undefined, KEY_ID],
+      ['DELETE', `${TRIGGER_PATH}?kind=bracket`, undefined, KEY_ID],
+    ]);
+    expect(t.signed).toEqual([`${NOW}DELETE${TRIGGER_PATH}`, `${NOW}DELETE${TRIGGER_PATH}`]);
+    expect(t.runs).toEqual([{ priority: 'order', cost: 10 }, { priority: 'order', cost: 10 }]);
+    expectCleanLogs(t.logs);
+  });
+  it('is retried as a cancel is; a 200 is unknown; after a lost attempt anything but a 204 is unknown; a 4xx is refused at once', async () => {
+    const retried = setup([{ status: 503 }, { status: 204, raw: '' }]);
+    expect(await retried.client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'deleted' });
+    expect(retried.sleeps).toEqual([500]);
+    expect(await setup([ok({})]).client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'unknown' });
+    expect(await setup(['timeout', ERR('permission_denied', 403)]).client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'unknown' });
+    const refused = setup([ERR('invalid_parameters', 400)]);
+    expect(await refused.client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'refused', status: 400, code: 'invalid_parameters' });
+    expect(refused.seen).toHaveLength(1);
+  });
+  it('a 404 is not-found, never deleted; after a lost attempt it is unknown', async () => {
+    expect(await setup([{ status: 404, raw: '' }]).client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'not-found' });
+    expect(await setup(['timeout', { status: 404, raw: '' }]).client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'unknown' });
+  });
+  it('is refused locally before the writer, as a set: synthetic, no key, a key that may not place orders (it would leave the position bare), a bad ticker or kind', async () => {
+    for (const [s, code] of [[{ synthetic: true }, 'synthetic'], [{ trading: false }, 'no-trading-key'], [{ ordersAllowed: () => false }, 'no-trading-key']] as [Setup, string][]) {
+      const t = setup([{ status: 204, raw: '' }], s);
+      expect(await t.client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'refused', status: 0, code });
+      expect(t.runs).toHaveLength(0);
+    }
+    let allowed = true;
+    const late = setup([{ status: 204, raw: '' }], { ordersAllowed: () => allowed, onQueued: () => void (allowed = false) });
+    expect(await late.client.deleteExitTriggers('KXBTCPERP')).toEqual({ kind: 'refused', status: 0, code: 'no-trading-key' });
+    expect(late.seen).toHaveLength(0);
+    const t = setup([]);
+    expect(await t.client.deleteExitTriggers('KX/BTC')).toEqual({ kind: 'refused', status: 0, code: 'bad-request' });
+    expect(await t.client.deleteExitTriggers('KXBTCPERP', 'stop' as never)).toEqual({ kind: 'refused', status: 0, code: 'bad-request' });
+    expect(t.runs).toHaveLength(0);
+  });
+});
+
+describe('the isolated exit trigger: read', () => {
+  it('GETs with the read key, the kind in the query when given, waits for the read limiter, and reads each trigger', async () => {
+    const t = setup([ok({ exit_triggers: [TRIGGER, TRAILING] }), ok({ exit_triggers: [TRAILING] }), ok({ exit_triggers: [] })]);
+    const both = await t.client.getExitTriggers('KXBTCPERP');
+    expect(both.kind === 'ok' && [both.triggers.map((x) => [x.id, x.kind]), both.skipped]).toEqual([[['trig-1', 'bracket'], ['trig-2', 'trailing']], 0]);
+    const trailing = await t.client.getExitTriggers('KXBTCPERP', 'trailing');
+    expect(trailing.kind === 'ok' && [trailing.triggers.map((x) => [x.id, x.kind]), trailing.skipped]).toEqual([[['trig-2', 'trailing']], 0]);
+    expect(await t.client.getExitTriggers('KXBTCPERP', 'bracket')).toEqual({ kind: 'ok', triggers: [], skipped: 0 });
+    expect(t.seen.map((x) => [x.method, x.path, x.headers['KALSHI-ACCESS-KEY']])).toEqual([
+      ['GET', TRIGGER_PATH, READ_KEY_ID],
+      ['GET', `${TRIGGER_PATH}?kind=trailing`, READ_KEY_ID],
+      ['GET', `${TRIGGER_PATH}?kind=bracket`, READ_KEY_ID],
+    ]);
+    expect(t.acquire).toHaveBeenCalledWith(10, Priority.Interactive);
+    expect(t.runs).toHaveLength(0);
+  });
+  it('counts a trigger it cannot read; fails whole for one of another market or kind, an answer with no list, or a 4xx with its code', async () => {
+    const counted = setup([ok({ exit_triggers: [TRIGGER, { ...TRIGGER, stop_loss_price: 'x' }] })]);
+    const read = await counted.client.getExitTriggers('KXBTCPERP');
+    expect(read.kind === 'ok' && [read.triggers.length, read.skipped]).toEqual([1, 1]);
+    const failing: [Reply, string, 'bracket' | undefined][] = [
+      [ok({ exit_triggers: [{ ...TRIGGER, ticker: 'KXETHPERP' }] }), 'unreadable', undefined],
+      [ok({ exit_triggers: [TRAILING] }), 'unreadable', 'bracket'],
+      [ok({ exit_triggers: null }), 'unreadable', undefined],
+      [ok({}), 'unreadable', undefined],
+      [ERR('invalid_parameters', 400), 'invalid_parameters', undefined],
+      [{ status: 404, raw: '' }, 'not_found', undefined],
+    ];
+    for (const [reply, code, kind] of failing) {
+      const t = setup([reply]);
+      expect(await t.client.getExitTriggers('KXBTCPERP', kind)).toEqual({ kind: 'failed', code });
+      expect(t.seen).toHaveLength(1);
+      expectCleanLogs(t.logs);
+    }
+  });
+  it('sends nothing without the read key, in a synthetic run, or for a bad ticker or kind', async () => {
+    expect(await setup([], { read: false }).client.getExitTriggers('KXBTCPERP')).toEqual({ kind: 'failed', code: 'no-read-key' });
+    expect(await setup([], { synthetic: true }).client.getExitTriggers('KXBTCPERP')).toEqual({ kind: 'failed', code: 'synthetic' });
+    const t = setup([]);
+    expect(await t.client.getExitTriggers('KX BTC')).toEqual({ kind: 'failed', code: 'bad-request' });
+    expect(await t.client.getExitTriggers('KXBTCPERP', 'all' as never)).toEqual({ kind: 'failed', code: 'bad-request' });
+    expect(t.seen).toHaveLength(0);
+  });
+});
+
+describe('reading an exit trigger', () => {
+  it('reads a price or trail that is empty or 0 as absent, and keeps why it ended, the leg that fired and its order', () => {
+    expect(parseExitTrigger({ ...TRIGGER, take_profit_price: '0.0000', trail_amount: '0', trail_bps: 0 })).toEqual({ ...READ_BRACKET, takeProfitPrice: undefined });
+    expect(parseExitTrigger({ ...TRIGGER, take_profit_price: '', trail_amount: '' })).toEqual({ ...READ_BRACKET, takeProfitPrice: undefined });
+    const fired = parseExitTrigger({ ...TRIGGER, status: 'filled', status_reason: 'position_closed', triggered_leg: 'stop_loss', triggered_order_id: 'mo-9', filled_count: '1.00' });
+    expect(fired).toMatchObject({ status: 'filled', statusReason: 'position_closed', triggeredLeg: 'stop_loss', triggeredOrderId: 'mo-9', filledCount: 100 });
+    expect(parseExitTrigger({ ...TRIGGER, created_time: null, updated_time: undefined })).toMatchObject({ createdMs: null, updatedMs: null });
+  });
+  it("is null, never read in part, when a field it needs, or a price, trail or time it gives, can't be read", () => {
+    const bad = [
+      { ...TRIGGER, id: '' },
+      { ...TRIGGER, ticker: 'KX BTC' },
+      { ...TRIGGER, kind: 'stop' },
+      { ...TRIGGER, status: 'armed' },
+      { ...TRIGGER, count: undefined },
+      { ...TRIGGER, filled_count: 1 },
+      { ...TRIGGER, stop_loss_price: 5.9 },
+      { ...TRIGGER, take_profit_price: '-6.10' },
+      { ...TRIGGER, trail_amount: 'x' },
+      { ...TRIGGER, trail_bps: '50' },
+      { ...TRIGGER, trail_bps: 10_000 },
+      { ...TRIGGER, watermark_price: 'x' },
+      { ...TRIGGER, created_time: 'yesterday' },
+      'x',
+    ];
+    for (const v of bad) expect(parseExitTrigger(v)).toBeNull();
   });
 });

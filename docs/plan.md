@@ -107,13 +107,18 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    *The orders are built (2026-11-30; `kalshi/orders-margin.ts`): create, amend, decrease (by `reduce_to` only) and cancel, and the
    two order reads an unknown outcome needs. They follow the event client's rules, without sharing its code. A create or an amend is
    never resent, and a cancel or a decrease is retried 3 times. It is not wired into the core yet: the gateway (step 5) is its first
-   caller, and nothing reaches Kalshi before a production check the owner approves. Next: the exit triggers, then the margin order
-   groups.*
+   caller, and nothing reaches Kalshi before a production check the owner approves. The isolated exit triggers are built on the same
+   client: set (sent once, as a create), read, and delete (retried, as a cancel). Next: the margin order groups.*
 5. **The perps gateway:**
    - the owner's limits (decision 30);
    - isolated margin only;
-   - **no entry without a Kalshi-held stop:** the entry and its stop are one intent, and the stop is set as soon as Kalshi allows it (on
-     the position once it exists, or pending on its entry: settled in step 1);
+   - **no entry without a Kalshi-held stop:** the entry and its stop are one intent, and the stop is set as soon as Kalshi allows it: on
+     an isolated position, at the entry's first fill; a position whose stop Kalshi refuses, or a read can't confirm, is closed at once
+     with a reduce-only immediate-or-cancel order (decision 33);
+   - from the order client's review (2026-11-30): the stop is set before any order that would close the position rests (Kalshi
+     refuses a new isolated stop while one does); a stop counts only when its status is `active`; a read showing no stop counts as
+     unknown when it couldn't read every trigger (`skipped > 0`); a trailing distance stays below the price; one order's amends go one
+     after another;
    - never-flip;
    - the latch, the lock and production orders off stop every perps order, as they stop event orders.
 

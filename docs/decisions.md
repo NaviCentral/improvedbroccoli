@@ -141,7 +141,8 @@ event plans still a later plan". Earlier the same day, on the box: "The box will
 15. **The perps safety rules.** The limits themselves are set at the perps phase's start (fluffyfiesta's decision 10).
     - **Isolated margin only.**
     - **Every perps position carries a Kalshi-held stop** (a bracket or a trailing exit trigger) from its entry to its close. The gateway
-      refuses an entry without one.
+      refuses an entry without one. On isolated margin the stop can go on only once the entry first fills: decision 33 says what the
+      gateway does then.
     - **The first production checks use the minimum quantity.**
     - **The kill switch cancels improvedbroccoli's own perps orders and leaves the Kalshi-held stops.** Closing every position is a separate
       command the owner presses.
@@ -383,3 +384,17 @@ The owner, 2026-11-30, in this repo's chat, at the perps phase's start, on the t
     come to say.
 
     Why: the owner, 25b, knowing the first orders then come before the worst case is known.
+
+## The isolated stop goes on at the entry's first fill (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, on the points put to them with the order client's exit triggers (step 4b): "all as
+recommended, then commit" (47a; 45a gated a trigger delete as a set is gated, and 46a approved the commit).
+
+33. **On isolated margin, the stop goes on the moment the entry first fills** (decision 15). Kalshi takes an isolated position's exit
+    trigger only on an open position ("Requires an open position", its perps spec, read 2026-11-30), and no trigger can wait on an
+    isolated entry. So a position has no stop between its entry's first fill and the stop's set, normally under a second. The gateway:
+    - sets the stop as soon as the entry first fills (the stop closes the whole position, so the entry's later fills are covered);
+    - closes the position at once with a reduce-only immediate-or-cancel order if Kalshi refuses the stop, or a read of the triggers
+      can't confirm it.
+
+    Why: the owner, 47a. It is the shortest bare time Kalshi allows, and a position that can't get its stop doesn't stay open.

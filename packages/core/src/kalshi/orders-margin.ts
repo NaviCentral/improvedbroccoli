@@ -1,16 +1,18 @@
 /**
  * Kalshi's margin (perps) order calls (the perps phase's step 4; docs/kalshi-facts.md, "Perpetuals: orders, exit triggers and the account";
  * Kalshi's `perps_openapi.yaml` and margin guide, read 2026-11-30): create, amend, decrease and cancel a margin order, and the two order reads
- * an unknown outcome needs. Guarded: with the event client (orders.ts), the only code that sends an order. Nothing here decides whether an
- * order may go (the perps gateway does); this client refuses only what it cannot or must not send, and tells apart what Kalshi did from what it
- * may have done. It follows the event client's rules, which have traded in production; it shares none of its code, so the event path is untouched.
+ * an unknown outcome needs; set, read and delete an isolated position's exit trigger. Guarded: with the event client (orders.ts), the only
+ * code that sends an order. Nothing here decides whether an order may go (the perps gateway does); this client refuses only what it cannot
+ * or must not send, and tells apart what Kalshi did from what it may have done. It follows the event client's rules, which have traded in
+ * production; it shares none of its code, so the event path is untouched.
  *
  * - **Before anything is sent**, a call is refused locally (`status` 0, nothing sent): a synthetic client, a request that fails its own checks
  *   (`bad-request`), no key. The key is taken again inside the writer's task, right before signing: a key removed while a write waited is
  *   `no-trading-key` and no request; a writer that refuses the run, or a signer that throws, is `not-sent`.
  * - **Writes** go through the perps priority writer (Kalshi's perps write bucket is its own) and are signed with the trading key, the money key;
- *   a create and an amend only while the key may place orders (`ordersAllowed`, asked early and again at send time). Reads are signed with the
- *   read key and wait for the perps read limiter. After a write's 2xx the writer is told `succeeded()`, after a 429 `throttled()`.
+ *   a create, an amend, and an exit trigger's set or delete only while the key may place orders (`ordersAllowed`, asked early and again at
+ *   send time). Reads are signed with the read key and wait for the perps read limiter. After a write's 2xx the writer is told `succeeded()`,
+ *   after a 429 `throttled()`.
  * - **A create is never retried.** A 201 is placed (its `order_id`, `fill_count` and `remaining_count` must read, the two counts no more
  *   than was sent, and a `client_order_id` it gives must be the one sent; the averages are read leniently and never decide the outcome). A 400,
  *   401, 403, 404, 409 or 429 is refused (nothing was placed), unless its code says the outcome is unknown or its body couldn't be read. A
@@ -28,6 +30,21 @@
  *   lost attempt any answer but a 200 is `unknown` (the lost attempt may have done it; stricter than the event client, which reports a later
  *   refusal as one). A `not-found` (a 404, or the `not_found` code) proves nothing alone either: read the order before counting it gone. A
  *   sweep loops on `unknown` itself.
+ * - **The isolated exit trigger** (`/margin/isolated/positions/{ticker}/exit_trigger`, Kalshi's stop): a position holds at most one bracket
+ *   (a stop-loss, a take-profit or both) and one trailing stop, each closing it in full, and Kalshi takes one only on an open position. A set
+ *   is a `PUT` that replaces the trigger of its kind, and **a leg it leaves out is cleared**: so a bracket names both legs, each a price or
+ *   `null` to clear it on purpose, and a leg left out or `undefined` is `bad-request`. A set goes as a create does: only while the key may
+ *   place orders (a trigger places an order when it fires), sent once, and a 200 that isn't the trigger sent (its market, kind, legs and
+ *   trail) is `unknown`: read the triggers before setting again. A `set` gives the trigger as Kalshi held it when it answered; only an
+ *   `active` one protects the position. A delete (one kind, or every kind) is retried as a cancel is (3 attempts), but it only ever takes a
+ *   stop away: it goes only while the key may place orders, as a set does, so a key held for cancels only can't leave a position bare
+ *   that it couldn't protect again; and at order priority, behind cancels. Only a 204 is `deleted` (Kalshi answers 204 even when nothing
+ *   was live); a 200 is `unknown`, and after a lost attempt anything but a 204 is `unknown`.
+ * - **One trigger write per position at a time:** a set and a delete of the same market (a delete with all its attempts) go one after
+ *   another, never side by side, so an older write can't land after a newer one. A lost attempt Kalshi applies late still can: after a
+ *   delete that was retried or came back `unknown`, a later set counts only once a read of the triggers shows it.
+ * - **A read of the triggers** fails whole for a trigger of another market or kind, and counts one it can't read: with `skipped > 0`, no
+ *   stop in the list proves nothing. The isolated routes take no subaccount: the market names the position.
  * - **The account:** an order names `subaccount` only when the request gives one (0 to 4095); left out, Kalshi uses the primary account. A
  *   cancel, a decrease and an amend name it in the query when given. How an API order opens an isolated position is unverified (decision 32's
  *   minimum-quantity check settles it), so nothing here assumes one numbering or the other.
@@ -76,6 +93,11 @@ export type MarginOrderErrorCode =
   | 'order_side_mismatch'
   | 'order_id_and_client_order_id_mismatch'
   | 'expired_timestamp'
+  /** An exit trigger's refusals (the margin guide, "Exit triggers"): a price the mark has passed by more than 2%, a stop past the estimated liquidation price, and, on an isolated position, a resting order that would close it. */
+  | 'take_profit_already_breached'
+  | 'stop_loss_already_breached'
+  | 'stop_loss_past_liquidation'
+  | 'close_order_blocks_exit_trigger'
   | 'invalid_parameters'
   | 'missing_parameters'
   | 'not_found'
@@ -163,6 +185,54 @@ export type MarginOrdersRead =
   | { kind: 'ok'; orders: KalshiMarginOrder[]; cursor: string; skipped: number }
   | { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' };
 
+export type ExitTriggerKind = 'bracket' | 'trailing';
+/** Kalshi's words. Only `active` protects the position now; `filled`, `failed` and `canceled` are ended. */
+export type ExitTriggerStatus = 'pending_on_entry' | 'active' | 'filled' | 'failed' | 'canceled' | 'unknown';
+
+/**
+ * An isolated position's exit trigger to set. Prices are a create's ($0.000001 units, a whole $0.0001): Kalshi's mark price per contract.
+ * A bracket names both legs: a price, or `null` to clear that leg (Kalshi clears a leg it isn't sent, so none is ever left out by mistake),
+ * and at least one is a price. A trailing stop gives exactly one of `trailAmount` (a distance in dollars, as a price) and `trailBps` (1 to
+ * 9999 basis points of the watermark); setting it again keeps its watermark.
+ */
+export type ExitTriggerRequest =
+  | { ticker: string; kind: 'bracket'; stopLossPrice: number | null; takeProfitPrice: number | null }
+  | { ticker: string; kind: 'trailing'; trailAmount?: number; trailBps?: number };
+
+/** An exit trigger as Kalshi gives it (`ExitTrigger`). A price or a trail that is empty or 0 reads as absent: Kalshi's are strictly positive. */
+export interface KalshiExitTrigger {
+  id: string;
+  ticker: string;
+  kind: ExitTriggerKind;
+  status: ExitTriggerStatus;
+  /** Kalshi's word for why it ended (`user_canceled`, `position_closed`, `order_rejected`, ...). */
+  statusReason?: string;
+  /** The bracket's leg that fired last. */
+  triggeredLeg?: 'stop_loss' | 'take_profit';
+  /** The order it placed when it fired last. */
+  triggeredOrderId?: string;
+  stopLossPrice?: number;
+  takeProfitPrice?: number;
+  trailAmount?: number;
+  trailBps?: number;
+  /** A trailing stop's most favourable mark so far, and the stop it gives. */
+  watermarkPrice?: number;
+  effectiveStopPrice?: number;
+  /** 0.01-contract units; 0 is the whole position. */
+  count: number;
+  filledCount: number;
+  createdMs: number | null;
+  updatedMs: number | null;
+}
+/** `set`: the trigger as Kalshi held it when it answered. Only an `active` one protects the position: the caller checks `status`. */
+export type ExitTriggerSetOutcome = { kind: 'set'; trigger: KalshiExitTrigger } | MarginRefused | { kind: 'unknown' };
+/** A `not-found` (a 404, which Kalshi doesn't document for the delete) proves nothing alone: read the triggers. */
+export type ExitTriggerDeleteOutcome = { kind: 'deleted' } | { kind: 'not-found' } | MarginRefused | { kind: 'unknown' };
+/** `skipped` counts the triggers that did not parse: with `skipped > 0` a missing trigger proves nothing. Reads lag writes. */
+export type ExitTriggersRead =
+  | { kind: 'ok'; triggers: KalshiExitTrigger[]; skipped: number }
+  | { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' };
+
 export interface MarginOrderClient {
   create(r: MarginOrderRequest, opts?: { mayStillSend?: () => boolean }): Promise<MarginCreateOutcome>;
   amend(r: MarginAmendRequest, opts?: { mayStillSend?: () => boolean }): Promise<MarginAmendOutcome>;
@@ -179,6 +249,15 @@ export interface MarginOrderClient {
    * is milliseconds by mistake and is refused, since Kalshi would answer an empty page for it.
    */
   getOrders(q: { ticker?: string; status?: 'resting' | 'canceled' | 'executed'; minTs?: number; maxTs?: number; cursor?: string; limit?: number; subaccount?: number }): Promise<MarginOrdersRead>;
+  /** Sets the isolated position's trigger of `r.kind`, replacing the one there: a bracket's leg left out is cleared. Sent once, as a create. */
+  setExitTrigger(r: ExitTriggerRequest, opts?: { mayStillSend?: () => boolean }): Promise<ExitTriggerSetOutcome>;
+  /**
+   * Cancels the isolated position's trigger of `kind`, or of every kind when left out; the position itself is untouched. Retried, as a cancel,
+   * but only while the key may place orders. After one retried or `unknown`, a later set counts only once a read shows it.
+   */
+  deleteExitTriggers(ticker: string, kind?: ExitTriggerKind): Promise<ExitTriggerDeleteOutcome>;
+  /** The isolated position's live triggers, of `kind` or every kind. */
+  getExitTriggers(ticker: string, kind?: ExitTriggerKind): Promise<ExitTriggersRead>;
 }
 
 export interface MarginOrderClientOptions {
@@ -191,7 +270,7 @@ export interface MarginOrderClientOptions {
   /** The money key (`write::trade`, `write::transfer`), asked at send time. */
   tradingKey: () => TradingKey | undefined;
   readKey: () => TradingKey | undefined;
-  /** Whether the trading key may place orders: asked at a create and an amend, early and right before signing. Anything but exactly `true` (a throw included) is `no-trading-key`. Absent: no check. */
+  /** Whether the trading key may place orders: asked at a create, an amend, and an exit trigger's set or delete, early and right before signing. Anything but exactly `true` (a throw included) is `no-trading-key`. Absent: no check. */
   ordersAllowed?: () => boolean;
   /** The perps write bucket's writer (its own: Kalshi's perps bucket is apart from the event one). */
   writer: PriorityWriter;
@@ -210,6 +289,7 @@ export const MARGIN_CREATE_COST = 10;
 export const MARGIN_AMEND_COST = 10;
 export const MARGIN_CANCEL_COST = 1;
 export const MARGIN_DECREASE_COST = 1;
+export const MARGIN_EXIT_TRIGGER_COST = 10;
 const READ_COST = 10;
 export const MARGIN_WRITE_ATTEMPTS = 3;
 const READ_ATTEMPTS = 5;
@@ -221,6 +301,7 @@ export const MAX_MARGIN_PRICE = 1_000_000_000_000;
 export const MAX_MARGIN_COUNT = 1_000_000;
 const MAX_SUBACCOUNT = 4095;
 const MAX_ORDERS_LIMIT = 1000;
+const MAX_TRAIL_BPS = 9999;
 /** The year 2286 in Unix seconds: anything larger is a time in milliseconds. */
 export const MAX_QUERY_SECONDS = 10_000_000_000;
 
@@ -233,6 +314,7 @@ const POST_ONLY_CROSS = /post[ _-]?only[ _-]?cross/i;
 const UNKNOWN_OUTCOME_CODES: ReadonlySet<string> = new Set(['context_canceled', 'deadline_exceeded', 'context_deadline_exceeded', 'service_unavailable', 'internal_server_error']);
 /** The statuses that stop a create or an amend before the exchange. */
 const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 401, 403, 404, 409, 429]);
+const TRIGGER_STATUSES: ReadonlySet<string> = new Set<ExitTriggerStatus>(['pending_on_entry', 'active', 'filled', 'failed', 'canceled', 'unknown']);
 const KNOWN_CODES: ReadonlySet<string> = new Set<MarginOrderErrorCode>([
   'invalid_order',
   'invalid_price',
@@ -256,6 +338,10 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<MarginOrderErrorCode>([
   'order_side_mismatch',
   'order_id_and_client_order_id_mismatch',
   'expired_timestamp',
+  'take_profit_already_breached',
+  'stop_loss_already_breached',
+  'stop_loss_past_liquidation',
+  'close_order_blocks_exit_trigger',
   'invalid_parameters',
   'missing_parameters',
   'not_found',
@@ -264,12 +350,14 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<MarginOrderErrorCode>([
 
 type Wire = { kind: 'answer'; status: number; body: string | undefined } | { kind: 'no-answer' } | { kind: 'redirect' } | { kind: 'local'; code: MarginLocalRefusal };
 type Answer = { status: number; body: string | undefined };
-type Call = 'create' | 'amend' | 'decrease' | 'cancel' | 'get-order' | 'get-orders';
+type Call = 'create' | 'amend' | 'decrease' | 'cancel' | 'get-order' | 'get-orders' | 'set-trigger' | 'delete-trigger' | 'get-triggers';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isAccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_SUBACCOUNT;
 const isCount = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= MAX_MARGIN_COUNT;
 const isPrice = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= MAX_MARGIN_PRICE && v % 100 === 0;
+const isTrailBps = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_TRAIL_BPS;
+const isTriggerKind = (v: unknown): v is ExitTriggerKind => v === 'bracket' || v === 'trailing';
 
 /** $0.000001 units as dollar text with 4 decimals (the price is a whole $0.0001: checked by `isPrice`). */
 export function marginPriceText(micro: number): string {
@@ -408,6 +496,58 @@ export function parseMarginOrder(v: unknown): KalshiMarginOrder | null {
   return order;
 }
 
+/** A trigger's price that may be absent: `undefined` when absent, null, empty or 0 (Kalshi's prices are strictly positive); null when it can't be read. */
+function triggerPriceOf(v: unknown): number | undefined | null {
+  if (v === undefined || v === null || v === '') return undefined;
+  const n = priceOf(v);
+  if (n === null) return null;
+  return n === 0 ? undefined : n;
+}
+
+/** An exit trigger from an answer; null when a field it needs, or a price or trail it gives, can't be read (counted, never guessed). */
+export function parseExitTrigger(v: unknown): KalshiExitTrigger | null {
+  if (!isRecord(v)) return null;
+  const { id, ticker, kind, status, status_reason, triggered_leg, triggered_order_id, trail_bps, count, filled_count, created_time, updated_time } = v;
+  if (typeof id !== 'string' || !KALSHI_ID.test(id)) return null;
+  if (typeof ticker !== 'string' || !TICKER.test(ticker)) return null;
+  if (!isTriggerKind(kind)) return null;
+  if (typeof status !== 'string' || !TRIGGER_STATUSES.has(status)) return null;
+  const c = countOf(count);
+  const filled = countOf(filled_count);
+  if (c === null || filled === null) return null;
+  const times: (number | null)[] = [];
+  for (const t of [created_time, updated_time]) {
+    if (t === undefined || t === null) {
+      times.push(null);
+      continue;
+    }
+    const ms = typeof t === 'string' ? isoToMs(t) : null;
+    if (ms === null || ms === undefined) return null;
+    times.push(ms);
+  }
+  const trigger: KalshiExitTrigger = { id, ticker, kind, status: status as ExitTriggerStatus, count: c, filledCount: filled, createdMs: times[0] ?? null, updatedMs: times[1] ?? null };
+  const prices = [
+    ['stop_loss_price', 'stopLossPrice'],
+    ['take_profit_price', 'takeProfitPrice'],
+    ['trail_amount', 'trailAmount'],
+    ['watermark_price', 'watermarkPrice'],
+    ['effective_stop_price', 'effectiveStopPrice'],
+  ] as const;
+  for (const [key, field] of prices) {
+    const n = triggerPriceOf(v[key]);
+    if (n === null) return null;
+    if (n !== undefined) trigger[field] = n;
+  }
+  if (trail_bps !== undefined && trail_bps !== null && trail_bps !== 0) {
+    if (!isTrailBps(trail_bps)) return null;
+    trigger.trailBps = trail_bps;
+  }
+  if (typeof status_reason === 'string' && PLAIN_WORD.test(status_reason)) trigger.statusReason = status_reason;
+  if (triggered_leg === 'stop_loss' || triggered_leg === 'take_profit') trigger.triggeredLeg = triggered_leg;
+  if (typeof triggered_order_id === 'string' && KALSHI_ID.test(triggered_order_id)) trigger.triggeredOrderId = triggered_order_id;
+  return trigger;
+}
+
 export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrderClient {
   if (o?.environment !== 'production') throw new Error('the perps order client needs its environment: production');
   const baseUrl = o.baseUrl.replace(/\/+$/, '');
@@ -455,7 +595,7 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
   const readKey = (): TradingKey | MarginLocalRefusal => (o.synthetic ? 'synthetic' : (safeKey(o.readKey) ?? 'no-read-key'));
 
   /** One request: the key taken here, right before signing; fresh headers every attempt. */
-  const send = async (method: 'GET' | 'POST' | 'DELETE', route: string, keyNow: () => TradingKey | MarginLocalRefusal, body?: unknown): Promise<Wire> => {
+  const send = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', route: string, keyNow: () => TradingKey | MarginLocalRefusal, body?: unknown): Promise<Wire> => {
     const key = keyNow();
     if (typeof key === 'string') return { kind: 'local', code: key };
     let url: string;
@@ -621,7 +761,25 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
   };
 
   const accountQuery = (subaccount: number | undefined): string => (subaccount === undefined ? '' : `?subaccount=${subaccount}`);
-  /** A create's or an amend's answer that isn't a 2xx: refused, or unknown. */
+  /** A position's trigger writes, one after another: each waits for the one before it to end (a delete with all its attempts). */
+  const triggerTurns = new Map<string, Promise<void>>();
+  const inTurn = <T>(ticker: string, task: () => Promise<T>): Promise<T> => {
+    const key = ticker.toUpperCase();
+    const before = triggerTurns.get(key) ?? Promise.resolve();
+    const run = before.then(task);
+    const after = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    triggerTurns.set(key, after);
+    void after.then(() => {
+      if (triggerTurns.get(key) === after) triggerTurns.delete(key);
+    });
+    return run;
+  };
+  const triggerRoute = (ticker: string, kind: ExitTriggerKind | undefined): string =>
+    `/margin/isolated/positions/${encodeURIComponent(ticker)}/exit_trigger${kind === undefined ? '' : `?kind=${kind}`}`;
+  /** A create's, an amend's or a trigger set's answer that isn't a 2xx: refused, or unknown. */
   const refusedOrUnknown = (call: Call, wire: Wire): MarginRefused | { kind: 'unknown' } => {
     if (wire.kind === 'local') return refusedLocally(call, wire.code);
     if (wire.kind !== 'answer') return { kind: 'unknown' };
@@ -875,6 +1033,119 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
       }
       if (skipped > 0) log('get-orders', `${skipped} order(s) could not be read`);
       return { kind: 'ok', orders, cursor: typeof parsed.cursor === 'string' ? parsed.cursor : '', skipped };
+    },
+
+    async setExitTrigger(r, opts) {
+      if (!isRecord(r) || typeof r.ticker !== 'string' || !TICKER.test(r.ticker)) return refusedLocally('set-trigger', 'bad-request');
+      const x = r as Record<string, unknown>;
+      const given = (key: string): boolean => x[key] !== undefined;
+      // Read once: a caller changing its object while the set waits changes nothing.
+      const sent: { ticker: string; kind: ExitTriggerKind; stopLossPrice?: number; takeProfitPrice?: number; trailAmount?: number; trailBps?: number } = { ticker: r.ticker, kind: 'bracket' };
+      const body: Record<string, unknown> = {};
+      if (r.kind === 'bracket') {
+        if (given('trailAmount') || given('trailBps')) return refusedLocally('set-trigger', 'bad-request');
+        // Both legs named: a price, or null to clear it on purpose. A leg left out or undefined would be cleared by Kalshi unasked.
+        for (const [field, key] of [['stopLossPrice', 'stop_loss_price'], ['takeProfitPrice', 'take_profit_price']] as const) {
+          const v = x[field];
+          if (v === null) continue;
+          if (!isPrice(v)) return refusedLocally('set-trigger', 'bad-request');
+          sent[field] = v;
+          body[key] = marginPriceText(v);
+        }
+        if (sent.stopLossPrice === undefined && sent.takeProfitPrice === undefined) return refusedLocally('set-trigger', 'bad-request');
+      } else if (r.kind === 'trailing') {
+        if (given('stopLossPrice') || given('takeProfitPrice')) return refusedLocally('set-trigger', 'bad-request');
+        if (given('trailAmount') === given('trailBps')) return refusedLocally('set-trigger', 'bad-request');
+        if (given('trailAmount')) {
+          if (!isPrice(x.trailAmount)) return refusedLocally('set-trigger', 'bad-request');
+          sent.trailAmount = x.trailAmount;
+          body.trail_amount = marginPriceText(x.trailAmount);
+        } else {
+          if (!isTrailBps(x.trailBps)) return refusedLocally('set-trigger', 'bad-request');
+          sent.trailBps = x.trailBps;
+          body.trail_bps = x.trailBps;
+        }
+        sent.kind = 'trailing';
+      } else {
+        return refusedLocally('set-trigger', 'bad-request');
+      }
+      body.kind = sent.kind;
+      const route = triggerRoute(sent.ticker, undefined);
+      const early = placeKey();
+      if (typeof early === 'string') return refusedLocally('set-trigger', early);
+      const wire = await inTurn(sent.ticker, () => writeOnce('set-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('PUT', route, placeKey, body), opts?.mayStillSend));
+      if (wire.kind === 'answer' && wire.status >= 200 && wire.status < 300) {
+        const trigger = wire.status === 200 ? parseExitTrigger(parseJson(wire.body)) : null;
+        if (trigger === null) {
+          log('set-trigger', `answer ${wire.status} could not be read; outcome unknown`);
+          return { kind: 'unknown' };
+        }
+        // An answer that isn't the trigger sent (another market or kind, a leg changed, kept or added) proves nothing about this one.
+        if (
+          trigger.ticker !== sent.ticker ||
+          trigger.kind !== sent.kind ||
+          trigger.stopLossPrice !== sent.stopLossPrice ||
+          trigger.takeProfitPrice !== sent.takeProfitPrice ||
+          trigger.trailAmount !== sent.trailAmount ||
+          trigger.trailBps !== sent.trailBps
+        ) {
+          log('set-trigger', 'answer 200 does not match the trigger sent; outcome unknown');
+          return { kind: 'unknown' };
+        }
+        log('set-trigger', `set (${trigger.status})`);
+        return { kind: 'set', trigger };
+      }
+      return refusedOrUnknown('set-trigger', wire);
+    },
+
+    async deleteExitTriggers(ticker, kind) {
+      if (typeof ticker !== 'string' || !TICKER.test(ticker) || (kind !== undefined && !isTriggerKind(kind))) return refusedLocally('delete-trigger', 'bad-request');
+      // It only ever takes a stop away: only while the key may place orders, so a position is never left bare by a key that couldn't set one again.
+      const early = placeKey();
+      if (typeof early === 'string') return refusedLocally('delete-trigger', early);
+      const route = triggerRoute(ticker, kind);
+      const { answer, lost, local } = await inTurn(ticker, () => writeWithRetry('delete-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('DELETE', route, placeKey)));
+      if (answer?.status === 204) {
+        log('delete-trigger', 'deleted');
+        return { kind: 'deleted' };
+      }
+      return endOfRetried('delete-trigger', answer, lost, local);
+    },
+
+    async getExitTriggers(ticker, kind) {
+      if (typeof ticker !== 'string' || !TICKER.test(ticker) || (kind !== undefined && !isTriggerKind(kind))) {
+        log('get-triggers', 'not sent (bad-request)');
+        return { kind: 'failed', code: 'bad-request' };
+      }
+      const got = await readWithRetry('get-triggers', triggerRoute(ticker, kind));
+      if ('failed' in got) return { kind: 'failed', code: got.failed };
+      if (got.answer.status !== 200) {
+        const code = codeOf(got.answer.status, got.answer.body);
+        log('get-triggers', `read failed (${got.answer.status}, ${code})`);
+        return { kind: 'failed', code };
+      }
+      const parsed = parseJson(got.answer.body);
+      if (!isRecord(parsed) || !Array.isArray(parsed.exit_triggers)) {
+        log('get-triggers', 'the answer could not be read');
+        return { kind: 'failed', code: 'unreadable' };
+      }
+      const triggers: KalshiExitTrigger[] = [];
+      let unread = 0;
+      for (const item of parsed.exit_triggers as unknown[]) {
+        const trigger = parseExitTrigger(item);
+        if (trigger === null) {
+          unread += 1;
+          continue;
+        }
+        // A trigger of another market or kind: the answer isn't about this position.
+        if (trigger.ticker !== ticker || (kind !== undefined && trigger.kind !== kind)) {
+          log('get-triggers', 'the answer names another market or kind');
+          return { kind: 'failed', code: 'unreadable' };
+        }
+        triggers.push(trigger);
+      }
+      if (unread > 0) log('get-triggers', `${unread} trigger(s) could not be read`);
+      return { kind: 'ok', triggers, skipped: unread };
     },
   };
 }
