@@ -532,3 +532,26 @@ The owner, 2026-12-01, in this repo's chat, on the points put to them at step 5d
 
     Why: the owner, 77a to 84a. Each keeps a position's bare time short, or a money lever on the safe side, without new state to store
     before the perps ledger.
+
+## How a perps close goes (2026-12-01)
+
+The owner, 2026-12-01, in this repo's chat, on the points put to them at step 5d-2's start (89 to 92): "all as recommended". Decisions
+33, 37, 38 and 41 already set the rest: reduce-only immediate-or-cancel for the whole position, at up to 1% through the best opposite
+price, tried again on a fresh book up to 3 times, then alarmed and still tried; the entry's resting part cancelled first; `maker`
+self-trade prevention (decision 44); never more than a fresh read of the position.
+
+45. **A perps close** (89a to 92a):
+    - **It acts on the app's own position** (89a): the market's position in the subaccount the feed named on the app's own entry fills,
+      sized from a fresh read; with none named yet, the market's positions on isolated margin, and any on cross too when decision 38 is
+      what asked for the close. A hand-placed position is never closed (decision 39). It is sent as the entry was (no `subaccount`);
+      whether that reaches the position's subaccount is unverified, and decision 32's first perps check, which includes a close, settles it.
+    - **It goes whatever the press, the lock or the error alarm say** (90a): only a simulated run and a key held for cancels only stop it
+      (decision 41). A close only reduces risk, and a position waiting for one may have no stop.
+    - **It carries no margin group** (91a): Kalshi refuses orders in a triggered group, and a press or a runaway's trip must never block a
+      close.
+    - **The alarm** (92a): after the third try that leaves the position open, the page's alert sounds once ("A close isn't filling:
+      improvedbroccoli keeps trying"), and the close goes on trying every 5 seconds, on a fresh book each time, while the position stands.
+      New entries in that market are refused (`closing`) until the close ends.
+
+    Why: the owner, 89a to 92a. Each keeps a close from being blocked by anything but a run that can't trade, and keeps it to the app's
+    own position.

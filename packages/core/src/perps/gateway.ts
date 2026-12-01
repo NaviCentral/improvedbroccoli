@@ -63,7 +63,11 @@
  *   feed or the read, whichever is first. When the margin feed drops, the gateway cancels its resting entries, and an entry placed (or
  *   found) resting while the feed is down is cancelled as it is placed. A cancel's answer ends nothing by itself: the order is read
  *   after it, so a fill the dropping feed missed still gets its stop, and an entry the read can't settle stays watched.
- * - It never sends anything but an entry's create, its trigger set and the cancels of its resting entries; the closes are 5d-2's.
+ * - **A close under way** in the market (the closes' part, 5d-2: `closing`) refuses new entries there (`closing`, decision 45), at the
+ *   checks, the looks again and the create's last look. The closes' part asks it to cancel the market's resting entries first
+ *   (`cancelEntriesIn`, decision 37) and for the subaccount the feed named on the app's fills there (`subaccountOf`, decision 45).
+ * - It never sends anything but an entry's create, its trigger set and the cancels of its resting entries; the closes are 5d-2's
+ *   (perps/closer.ts).
  * - **Lines** are fixed phrases with counts only: never an order ID, a client order ID, a price or a count. Nothing here throws, and
  *   `place` never rejects.
  */
@@ -99,6 +103,8 @@ export type PerpsGatewayRefusal =
   | 'no-active-stop'
   /** A stop is being set or re-checked, or an entry of unknown outcome is being looked up: the reads may not show it yet. */
   | 'settling'
+  /** A close runs in the market (decision 45). */
+  | 'closing'
   /** Something in the run threw: refused, nothing sent. */
   | 'failed'
   | PerpEntryRefusal;
@@ -149,6 +155,8 @@ export interface PerpsGatewayOptions {
   closeAtOnce: (ticker: string, why: CloseWhy) => void;
   /** The page's alert (decision 38: a position not on isolated margin). */
   alert: (what: 'not-isolated') => void;
+  /** Whether a close runs in the market (the closes' part, decision 45): entries there are refused. Left out, none does. */
+  closing?: (ticker: string) => boolean;
   newOrderKey?: () => string;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -165,6 +173,16 @@ export interface PerpsGateway {
   onOrderUpdate(update: MarginOrderUpdate): void;
   /** The margin feed went live, or dropped: a drop cancels the gateway's resting entries (decision 44). Never throws. */
   onFeedState(live: boolean): void;
+  /** For a close (decision 37): cancels the app's resting entries in the market and reads them back; one in flight is cancelled once placed. Never rejects. */
+  cancelEntriesIn(ticker: string): Promise<void>;
+  /** For a close (decision 45): the subaccount the feed named on the app's own fills in the market; undefined when none did. */
+  subaccountOf(ticker: string): number | undefined;
+  /** For a close (its 87a): the market's position as the gateway knows it now, signed; undefined when it knows none. */
+  knownPosition(ticker: string): number | undefined;
+  /** For a close (93a): a close order about to be sent; its fills move the known position toward 0 once, from the feed or the answer. */
+  noteCloseOrder(ticker: string, clientOrderId: string): void;
+  /** For a close (93a): what a close order's answer says it filled (the part the feed hasn't reported moves the known position). */
+  noteCloseFill(clientOrderId: string, fillCount: number): void;
   /** Ends it: no entry, read, set or timer after this. */
   stop(): void;
 }
@@ -253,6 +271,34 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
   let settlingCount = 0;
   /** Bumped by every fill of the app's own and every feed position change (87a): an entry judged before it waits for the reads. */
   let fillEpoch = 0;
+  /**
+   * The closes' orders (93a): their market; what the feed has reported of their fills (`fed`) and what their answer said (`answered`), kept
+   * apart, since either may come first; and how much has moved the known position (`applied`: the larger of the two, moved once).
+   */
+  const closeOrders = new Map<string, { ticker: string; fed: number; answered: number; applied: number }>();
+
+  /** A close order's fills grew (93a): the known position moves toward 0 by what the larger of the feed's sum and the answer's count added. */
+  const applyClose = (co: { ticker: string; fed: number; answered: number; applied: number }, moveKnown: boolean): void => {
+    const now = Math.max(co.fed, co.answered);
+    const by = now - co.applied;
+    if (by <= 0) return;
+    co.applied = now;
+    if (moveKnown) knownToward0(co.ticker, by);
+  };
+
+  /** A close's fill of `by` the feed's position didn't give (93a): the known position moves toward 0, and the wait with it. */
+  const knownToward0 = (ticker: string, by: number): void => {
+    const m = markets.get(ticker);
+    if (m === undefined || m.known === undefined || !(by > 0)) return;
+    m.known = m.known > 0 ? Math.max(0, m.known - by) : Math.min(0, m.known + by);
+    if (m.need !== undefined) m.need = m.known !== 0 ? { size: Math.abs(m.known), untilMs: m.need.untilMs } : undefined;
+  };
+
+  /** The app's own positions in a market (the reviews of 5d-2): the named subaccount's, else the isolated ones. */
+  const ownIn = (ps: readonly PerpPosition[], ticker: string): PerpPosition[] => {
+    const sub = markets.get(ticker)?.subaccount;
+    return ps.filter((p) => p.ticker === ticker && (sub !== undefined ? p.subaccount === sub : p.subaccountType === 'isolated'));
+  };
 
   /** Resolves to the value, or TIMED_OUT after `ms`; a rejection or a throw rejects. */
   const within = <T>(fn: () => Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> =>
@@ -354,6 +400,15 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
 
   const noteAlarm = (): void => quietly(() => o.alarm.note(), 'perps gateway: the error alarm could not be told');
 
+  /** Whether a close runs in the market (decision 45); a throw counts as one running. */
+  const closingIn = (ticker: string): boolean => {
+    try {
+      return o.closing !== undefined && o.closing(ticker) !== false;
+    } catch {
+      return true;
+    }
+  };
+
   // ---- an entry's record
   const track = (e: Entry, orderId: string | undefined): void => {
     byKey.set(e.key, e);
@@ -409,9 +464,13 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       try {
         const read = await within(() => o.reads.positions(), READ_DEADLINE_MS);
         if (read === TIMED_OUT || !Array.isArray(read)) continue;
-        const open = read.filter((p) => p.ticker === ticker && p.position !== 0);
+        const sub = markets.get(ticker)?.subaccount;
+        const open = read.filter((p) => p.ticker === ticker && p.position !== 0 && (sub === undefined || p.subaccount === sub));
         if (open.length === 0) continue; // the reads may lag the fill
-        return open.every((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';
+        // The named subaccount: its position decides. None named yet: the app's position is on isolated margin if any there is; a hand
+        // position on cross beside it never decides it (decision 39), so 'no' only when none there is isolated.
+        if (sub !== undefined) return open.every((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';
+        return open.some((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';
       } catch {
         // a read that fails proves nothing: the next try
       }
@@ -433,7 +492,11 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
   const alertIfNotIsolated = (ticker: string): void => {
     void confirmIsolated(ticker, 1).then(
       (r) => {
-        if (r === 'no' && !stopped) raiseNotIsolated();
+        if (r === 'no' && !stopped) {
+          raiseNotIsolated();
+          // Decision 38: a position not on isolated margin is closed at once; this joins the close the failed stop asked for, and widens it.
+          closeNow(ticker, 'not-isolated');
+        }
       },
       () => undefined,
     );
@@ -635,7 +698,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       if (stopped) return;
       // While the feed stays down, an entry still resting is cancelled again at each watch (decision 44).
       cancelIfFeedDown(e);
-      if (e.closedInFlight) cancelEntry(e, 'closed');
+      if (e.closedInFlight) void cancelEntry(e, 'closed');
     } catch {
       // the next watch reads again
     }
@@ -656,7 +719,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
           log('perps gateway: an entry of unknown outcome was found');
           learn(e, found.fillCount, found.remainingCount);
           cancelIfFeedDown(e);
-          if (e.closedInFlight) cancelEntry(e, 'closed');
+          if (e.closedInFlight) void cancelEntry(e, 'closed');
           return;
         }
       }
@@ -681,6 +744,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     const first = checkWord(resting);
     if (first !== undefined) return refuse(first);
     if (typeof given !== 'object' || given === null || typeof given.ticker !== 'string') return refuse('bad-intent');
+    if (closingIn(given.ticker)) return refuse('closing');
     // The entry's own copy, taken before anything is judged: a caller that changes its intent later changes nothing here.
     const intent: PerpEntryIntent = { ...given, stop: (typeof given.stop === 'object' && given.stop !== null ? { ...given.stop } : given.stop) as PerpStop };
     const ticker = intent.ticker;
@@ -728,7 +792,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     }
     // The read this entry is judged on is the market's known position from now on (87a): later fills of the app's own add to it.
     const judgedMarket = markets.get(ticker);
-    if (judgedMarket !== undefined) judgedMarket.known = positions.filter((p) => p.ticker === ticker).reduce((sum, p) => sum + p.position, 0);
+    if (judgedMarket !== undefined) judgedMarket.known = ownIn(positions, ticker).reduce((sum, p) => sum + p.position, 0);
     // A fill of the app's own after this point withdraws the entry at the create's last look (the order client's wait may be long).
     const epoch = fillEpoch;
     // The app's own resting entries count even before Kalshi's read shows them (its reads lag its writes), matched by order ID: one the
@@ -752,7 +816,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     if (!verdict.ok) return refuse(verdict.refused);
 
     // The looks again, right before the send: the reads took time.
-    const again = checkWord(resting);
+    const again = checkWord(resting) ?? (closingIn(ticker) ? 'closing' : undefined);
     if (again !== undefined) return refuse(again);
     const group = groupNow();
     if (group === undefined) return refuse('no-order-group');
@@ -770,7 +834,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       clientOrderId: orderKey,
       orderGroupId: group,
     };
-    const e: Entry = { key: orderKey, intent, filled: 0, resting: 0, protecting: false, ended: false, lookingUp: false, lookups: 0, watch: undefined, hasWatch: false, sentAtMs: now(), closedInFlight: false, restingKnown: false, givenUp: false, judgedPosition: positions.filter((p) => p.ticker === ticker).reduce((sum, p) => sum + p.position, 0), notFound: 0 };
+    const e: Entry = { key: orderKey, intent, filled: 0, resting: 0, protecting: false, ended: false, lookingUp: false, lookups: 0, watch: undefined, hasWatch: false, sentAtMs: now(), closedInFlight: false, restingKnown: false, givenUp: false, judgedPosition: ownIn(positions, ticker).reduce((sum, p) => sum + p.position, 0), notFound: 0 };
     track(e, undefined);
     // The latest entry sent is the market's stop (86a), adopted before the send: a fill can reach the feed before the create's answer.
     const m = markets.get(ticker);
@@ -778,7 +842,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     else m.stop = intent.stop;
     let outcome: MarginCreateOutcome;
     try {
-      outcome = await o.orders.create(request, { mayStillSend: () => checkWord(resting) === undefined && groupNow() === group && fillEpoch === epoch });
+      outcome = await o.orders.create(request, { mayStillSend: () => checkWord(resting) === undefined && !closingIn(ticker) && groupNow() === group && fillEpoch === epoch });
     } catch {
       outcome = { kind: 'unknown' };
     }
@@ -790,7 +854,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       // The feed may have dropped while the create was in flight: an entry the app can't watch doesn't rest (decision 44).
       cancelIfFeedDown(e);
       // Its position may have closed while the create was in flight (85a): a remainder could open it again.
-      if (e.closedInFlight) cancelEntry(e, 'closed');
+      if (e.closedInFlight) void cancelEntry(e, 'closed');
       return { kind: 'placed', orderKey, orderId: outcome.orderId, filled: e.filled, resting: e.resting };
     }
     if (outcome.kind === 'refused') {
@@ -823,7 +887,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       }
       watch(e);
       cancelIfFeedDown(e);
-      if (e.closedInFlight) cancelEntry(e, 'closed');
+      if (e.closedInFlight) void cancelEntry(e, 'closed');
     }
     return e;
   };
@@ -842,10 +906,10 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
    * itself: the order is read after it, so a fill the dropping feed missed still gets its stop; a read that can't settle it leaves the
    * entry watched. Never throws.
    */
-  const cancelEntry = (e: Entry, why: 'feed' | 'closed'): void => {
-    const reason = why === 'feed' ? 'the margin feed dropped' : 'its position closed';
+  const cancelEntry = (e: Entry, why: 'feed' | 'closed' | 'closing'): Promise<void> => {
+    const reason = why === 'feed' ? 'the margin feed dropped' : why === 'closed' ? 'its position closed' : 'a close is under way';
     // An entry known only from a feed fill (what rests not read yet) is cancelled too: the read after the cancel settles it.
-    if (stopped || e.ended || e.orderId === undefined || (e.restingKnown && e.resting <= 0)) return;
+    if (stopped || e.ended || e.orderId === undefined || (e.restingKnown && e.resting <= 0)) return Promise.resolve();
     const orderId = e.orderId;
     const readAfter = async (): Promise<void> => {
       try {
@@ -864,17 +928,17 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
         log(`perps gateway: a resting entry could not be cancelled (${reason}); its watch goes on`);
       }
     };
-    void readAfter();
+    return readAfter();
   };
 
   const cancelIfFeedDown = (e: Entry): void => {
-    if (!e.ended && (e.resting > 0 || !e.restingKnown) && feedDown()) cancelEntry(e, 'feed');
+    if (!e.ended && (e.resting > 0 || !e.restingKnown) && feedDown()) void cancelEntry(e, 'feed');
   };
 
   const cancelResting = (): void => {
     for (const e of [...byKey.values()]) {
       try {
-        cancelEntry(e, 'feed');
+        void cancelEntry(e, 'feed');
       } catch {
         log('perps gateway: a resting entry could not be cancelled (the margin feed dropped); its watch goes on');
       }
@@ -925,6 +989,15 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
         // A fill that leaves the market's position at 0 (its stop fired, say): the app's resting entries there could open it again (85a).
         // Any other fill in a market the app waits on (a stop's partial exit, say): the feed's position is the latest, so the wait follows
         // it down as well as up (87a); an app entry's own fill was counted above.
+        // A close order's fill (93a): counted once; where the feed's position can't say it (no subaccount named), it moves the known one.
+        const co = e === undefined && typeof fill.clientOrderId === 'string' ? closeOrders.get(fill.clientOrderId) : undefined;
+        if (co !== undefined && Number.isSafeInteger(fill.count) && fill.count > 0) {
+          co.fed += fill.count;
+          const cm = markets.get(co.ticker);
+          // In the named subaccount the feed's own position (below) sets the known one; elsewhere the fill moves it, once.
+          const named = cm !== undefined && cm.subaccount !== undefined && fill.subaccount === cm.subaccount && Number.isSafeInteger(fill.postPosition);
+          applyClose(co, !named);
+        }
         // Only a fill in the app's own subaccount moves the known position: a hand position on cross in the market is another one.
         if (e === undefined && typeof fill.ticker === 'string' && Number.isSafeInteger(fill.postPosition) && fill.postPosition !== 0) {
           const w = markets.get(fill.ticker);
@@ -947,10 +1020,12 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
           const closed = markets.get(fill.ticker);
           if (closed !== undefined) {
             // Only the app's own position closing ends the wait: a hand position on cross closing in the market is another one.
-            const own = e !== undefined || (closed.subaccount !== undefined && fill.subaccount === closed.subaccount);
+            const own = e !== undefined || co !== undefined || (closed.subaccount !== undefined && fill.subaccount === closed.subaccount);
             if (own) {
               closed.need = undefined;
               closed.known = 0;
+              // The next position is learned anew: its subaccount too.
+              closed.subaccount = undefined;
             }
             closed.reopened = true;
             closed.isolatedHint = undefined;
@@ -964,7 +1039,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
               continue;
             }
             try {
-              cancelEntry(x, 'closed');
+              void cancelEntry(x, 'closed');
             } catch {
               log('perps gateway: a resting entry could not be cancelled (its position closed); its watch goes on');
             }
@@ -982,6 +1057,50 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
         learn(e, update.fillCount, update.remainingCount);
       } catch {
         log('perps gateway: an order update could not be handled');
+      }
+    },
+    async cancelEntriesIn(ticker) {
+      try {
+        if (stopped) return;
+        const mine = [...byKey.values()].filter((x) => x.intent.ticker === ticker && (!x.ended || x.givenUp));
+        // One in flight (or still looked up) has no order ID yet: it is cancelled once it is placed or found.
+        for (const x of mine) if (x.orderId === undefined) x.closedInFlight = true;
+        await Promise.all(mine.filter((x) => x.orderId !== undefined).map((x) => cancelEntry(x, 'closing').catch(() => undefined)));
+      } catch {
+        log("perps gateway: a close's cancels could not all be made");
+      }
+    },
+    subaccountOf(ticker) {
+      try {
+        return markets.get(ticker)?.subaccount;
+      } catch {
+        return undefined;
+      }
+    },
+    knownPosition(ticker) {
+      try {
+        return markets.get(ticker)?.known;
+      } catch {
+        return undefined;
+      }
+    },
+    noteCloseOrder(ticker, clientOrderId) {
+      try {
+        if (typeof ticker === 'string' && typeof clientOrderId === 'string' && clientOrderId.length > 0 && !closeOrders.has(clientOrderId)) {
+          closeOrders.set(clientOrderId, { ticker, fed: 0, answered: 0, applied: 0 });
+        }
+      } catch {
+        log("perps gateway: a close order couldn't be noted");
+      }
+    },
+    noteCloseFill(clientOrderId, fillCount) {
+      try {
+        const co = closeOrders.get(clientOrderId);
+        if (co === undefined || !Number.isSafeInteger(fillCount) || fillCount <= co.answered) return;
+        co.answered = fillCount;
+        applyClose(co, true);
+      } catch {
+        log("perps gateway: a close's fills couldn't be noted");
       }
     },
     onFeedState(live) {

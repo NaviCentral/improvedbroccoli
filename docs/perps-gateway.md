@@ -86,3 +86,30 @@ entry's feed fill naming its subaccount's kind confirms isolated margin, or not,
 outside decision 30's two, or keep anything on disk (no perps ledger before step 7: the entries and their stops are in memory).
 
 **Lines** are fixed phrases with counts only: never an order ID, a client order ID, a price or a count.
+
+## 5d-2: the closes
+
+`packages/core/src/perps/closer.ts`: `createPerpsCloser(options)`, with no I/O of its own, as the entry part. It closes the app's own
+position in a market: at once when the entry part asks (a stop Kalshi refused, one never confirmed, a position not on isolated margin:
+decisions 33 and 38), or at the owner's Close. Its rules are decisions 37, 41, 44 and 45.
+
+- **One close per market at a time;** a second ask joins it, and while it runs the entry part refuses new entries there (`closing`).
+- **First, the resting entries** (decision 37): the entry part cancels the app's resting entries in the market and reads them back
+  (`cancelEntriesIn`); an entry in flight is cancelled once it is placed.
+- **Each try** reads the market and the positions fresh. The app's own position (decision 45) is the one in the subaccount the feed named
+  on the app's entry fills (`subaccountOf`), else the isolated ones, and those on cross too when decision 38 asked for the close; a hand
+  position is never closed. None left: the close is done. Otherwise one order: reduce-only, immediate-or-cancel, `maker`, no margin
+  group and no `subaccount`, at up to 1% through the best opposite price (`closeLimitPrice`), for the position's size but never more
+  than what the close's own fills haven't covered. Only a simulated run, another environment, a key held for cancels only and the
+  closer's own stop hold it back (decision 45): not a press, the lock or the alarm.
+- **A read lags** (the owner's 93a): the entry part's known position is the current one, and the close's own fills move it (each close
+  order is noted with the entry part, and its fills count once, from the feed or the answer). While it knows of a position, for up to 30
+  seconds from the close's start, the close isn't done whatever the read shows: a read showing none is waited out, a second apart, and
+  one showing a position the close's fills already cover is closed for what the app knows is left. The known position counts only the
+  app's own positions (the named subaccount's, else the isolated ones).
+- **What doesn't fill** is tried again on a fresh book (3 tries, half a second apart); after the third, the owner is alerted once ("A close
+  isn't filling: improvedbroccoli keeps trying") and the close goes on every 5 seconds while the position stands (decision 45). A pass
+  that only waits out a lagging read isn't a try (the owner's 94a). A refusal Kalshi gave, or an unknown outcome, counts toward the
+  shared error alarm.
+- **After a stop that failed,** one positions read that finds the position on cross raises the alert and widens the close to it
+  (decision 38); the isolated-margin check looks only at the app's named subaccount once the feed has named it.

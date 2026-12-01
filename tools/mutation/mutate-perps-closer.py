@@ -1,0 +1,82 @@
+"""Mutation checks for the perps closes, part 5d-2, a guarded path: each entry changes one thing, and the named tests must then fail.
+
+Covers packages/core/src/perps/closer.ts (tests: packages/core/src/perps/closer.test.ts): the perps phase's step 5d-2 (decisions 33, 37, 38,
+41, 44 and 45; docs/perps-gateway.md, "5d-2: the closes"). The entry part's side of a close (the `closing` refusal, `cancelEntriesIn`,
+`subaccountOf`) is mutate-perps-gateway.py's. What the entries aim at, one per rule whose failure would cost the most:
+- nothing can close in a simulated run or another environment (decision 41), and a key held for cancels only sends nothing;
+- the resting entries are cancelled first (decision 37);
+- only the app's own position is closed (decision 45): the named subaccount's, else isolated ones, and cross only for decision 38;
+- the request: reduce-only, immediate-or-cancel, `maker`, the right side, the close's limit price, never more than the close's own fills
+  leave to close;
+- the last look, the shared error alarm, the owner's alert after the third unfilled try, and the tries going on after it (decision 45);
+- one close per market (a second ask joins it, and a decision 38 ask widens it), and `closing` while it runs.
+
+Not entries, on purpose: the log lines' wording; the `within` and `sleep` plumbing (a read that never answers is the tests' timed-out case);
+the defensive catches around the logger, the alarm and the alert.
+"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
+from _mutlib import main, NL
+
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+C = 'packages/core/src/perps/closer.ts'
+T = 'packages/core/src/perps/closer.test.ts'
+
+M = [
+ # ---- what stops a close (decision 41)
+ ('env: a non-production environment closes', C, "const cannotTrade = (): boolean => o.synthetic !== false || o.environment !== 'production';", "const cannotTrade = (): boolean => o.synthetic === true;", [T]),
+ ('key: a key held for cancels only sends', C, "          } else if (!keyAllows()) {", "          } else if (false) {", [T]),
+ ('last: the last look always lets it go', C, "mayStillSend: () => !stopped && !cannotTrade() && keyAllows(),", "mayStillSend: () => true,", [T]),
+ # ---- the resting entries first (decision 37)
+ ('cancel: the resting entries are not cancelled first', C, "      await within(() => o.cancelEntries(ticker), CANCEL_WAIT_MS);", "      await Promise.resolve();", [T]),
+ # ---- the app's own position (decision 45)
+ ("own: another subaccount's position is closed", C, "    if (own !== undefined) return open.filter((p) => p.subaccount === own);", "    if (own !== undefined) return open;", [T]),
+ ('own: a cross position is closed without decision 38', C, "    return open.filter((p) => p.subaccountType === 'isolated' || notIsolated);", "    return open;", [T]),
+ ('join: a decision 38 ask joining keeps to isolated positions', C, "      if (why === 'not-isolated') existing.notIsolated = true;" + NL, "", [T]),
+ # ---- the request
+ ('request: the close is not reduce-only', C, "              reduceOnly: true,", "              reduceOnly: false,", [T]),
+ ('request: the close rests', C, "              timeInForce: 'immediate_or_cancel',", "              timeInForce: 'good_till_canceled',", [T]),
+ ("request: the close cancels itself at a cross with the account's own order", C, "              selfTradePrevention: 'maker',", "              selfTradePrevention: 'taker_at_cross',", [T]),
+ ('request: a long is closed by a bid', C, "const side = pos.position > 0 ? 'ask' : 'bid';", "const side = pos.position > 0 ? 'bid' : 'ask';", [T]),
+ ("request: the close goes at the other side's limit", C, "const price = closeLimitPrice(side, market);", "const price = closeLimitPrice(side === 'ask' ? 'bid' : 'ask', market);", [T]),
+ ("request: the close is for more than its own fills leave", C, "const count = Math.min(size, g.target - g.filled);", "const count = size;", [T]),
+ ('whole: a whole fill tries again', C, "                  filled >= count &&" + NL, "                  false &&" + NL, [T]),
+ # ---- a read lags (the entry part's 87a): none shown ends the close only when the entry part knows of none, or after LAG_MAX_MS
+ ('lag: a read showing none ends the close at once', C, "            if (mine.length === 0 && lagging) {", "            if (false) {", [T]),
+ ('lag: the lag never ends', C, "const lagging = known > 0 && clock() - startedMs < LAG_MAX_MS;", "const lagging = known > 0;", [T]),
+ ('lag: what is left ignores the known position', C, "            left = known;", "            left = 0;", [T]),
+ ('waited: a pass waiting out a lagging read counts as a try', C, "      if (!waited) tries++;", "      tries++;", [T]),
+ ("report: the entry part isn't told of a close's fills", C, "                  o.noteCloseFill?.(clientOrderId, filled);", "                  void filled;", [T]),
+ ('lag: a covered position shown is not closed for what the app knows is left', C, "    if (pos === undefined && lagging && mine.length > 0) {", "    if (false) {", [T]),
+ ('lag: a whole fill ends the close though the app knows of more', C, "                  !(knownSize() > 0 && clock() - startedMs < LAG_MAX_MS)" + NL, "                  true" + NL, [T]),
+ ('several: only the first position is closed', C, "return g === undefined || g.filled < g.target;", "return true;", [T]),
+ # ---- the alarm, the alert and the tries (decision 45)
+ ('alarm: a refusal Kalshi gave is not counted', C, "if (outcome.kind === 'unknown' || outcome.status !== 0) {", "if (outcome.kind === 'unknown') {", [T]),
+ ('alert: the owner is never alerted', C, "          o.alert('close-not-filling');" + NL, "", [T]),
+ ('tries: the close stops after the quick tries', C, "    while (!stopped) {", "    while (!stopped && tries < QUICK_TRIES) {", [T]),
+ # ---- one close per market
+ ('join: a second ask starts a second close', C, "    if (existing !== undefined) {", "    if (false) {", [T]),
+ ('closing: a close under way is never told', C, "      return runs.has(ticker);", "      return false;", [T]),
+]
+
+GROUPS = {
+    'env': 'nothing closes in a simulated run or another environment (decision 41)',
+    'key': 'a key held for cancels only sends nothing',
+    'last': "the create's last look",
+    'cancel': 'the resting entries are cancelled first (decision 37)',
+    'own': "only the app's own position is closed (decision 45)",
+    'join': 'one close per market; a decision 38 ask widens it',
+    'request': 'the close: reduce-only, immediate-or-cancel, maker, the right side and limit, never more than its fills leave',
+    'whole': 'a whole fill ends the close',
+    'alarm': 'a refusal Kalshi gave counts toward the shared error alarm',
+    'alert': "the owner is alerted after the third unfilled try (decision 45)",
+    'tries': 'the close goes on trying after the alert (decisions 37 and 45)',
+    'closing': 'a close under way is told, so entries there are refused',
+    'lag': "a read showing no position ends the close only when the entry part knows of none, or after LAG_MAX_MS (its 87a)",
+    'several': "several positions of the app's are closed in turn",
+    'waited': 'a pass waiting out a lagging read is not a try (94a)',
+    'report': "the close's fills are told to the entry part (93a)",
+}
+
+if __name__ == '__main__':
+    main(M, groups=GROUPS)
