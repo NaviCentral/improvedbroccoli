@@ -136,6 +136,10 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    risk, and the margin exchange status); **5b** the limits as pure functions; **5c** the latch and the production-orders switch
    removed from the whole app (decision 41: the kill switch, main, the event gateway, the screens and their docs and tests); **5d** the
    gateway; **5e** its wiring into the core, with a way to place the minimum-quantity check's order before step 8's chart tool.
+
+   *5a and 5b are built (2026-11-30): the account's fills, funding payments and risk and the margin exchange's status
+   (`kalshi/margin-account.ts`), and the limits as pure functions (`perps/limits.ts`: decisions 35 to 37 and 42), neither called
+   yet. Next: 5c.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`

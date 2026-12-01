@@ -422,6 +422,8 @@ followed (57 and 58): "57a, 58a".
     - **resting perps orders:** at most 2, account-wide;
     - **the margin balance:** no entry while the account's settled margin funds exceed $100.
 
+    Decision 42 refines two of these: a short take's notional, and a trailing stop's one uncounted case.
+
     Why: each limit is read at its worst case for the whole position, as the event caps are.
 36. **A take's slippage limit** (51a): a take whose limit is more than 0.2% through the best opposite price is refused.
 
@@ -459,3 +461,17 @@ followed (57 and 58): "57a, 58a".
 
     Why: the owner, 57a and 58a. What it costs: one press no longer stops a bug that keeps sending orders. Decision 30's limits, the
     event caps, the error alarm and the order groups' limits still bound one.
+
+## The limits' two refinements (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, on the two points the limits' review raised (59 and 60) with the commits of steps 5a and 5b
+(61): "all as recommended".
+
+42. **Two refinements of decision 35's counting.**
+    - **A short take's notional** is counted at the best bid too, when that is higher than the order's price and the mark: a short take
+      sells to the bids at or above its limit (59a).
+    - **A trailing stop's loss** is its distance plus how far each part's price is beyond today's mark. A fill whose own mark lies further
+      off than today's is left uncounted: at most about half the spread, about a cent at a full position (60a).
+
+    Why: the first is the true worst case and costs at most the gap between the bid and the mark; the second is tiny beside the $10
+    limit, and an allowance for it would refuse entries at the edge for a fraction of a cent.

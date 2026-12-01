@@ -28,10 +28,15 @@ What the entries aim at, one per rule whose failure would cost the most:
   a reset never jumps the queue; a limit is sent in whole contracts; a group made in another account than asked is unknown; after a lost
   attempt a 4xx is unknown; the reads use the read key, name the primary account when none is given, check a group's orders (a missing
   list included), and fail whole for a group they can't read or a refusal;
-- the shared retry: a 4xx whose body failed mid-read is a lost attempt.
+- the shared retry: a 4xx whose body failed mid-read is a lost attempt;
+- the perps limits (packages/core/src/perps/limits.ts, tests: limits.test.ts; step 5b): the notional at the higher of price and mark with
+  every part of the position, the loss to the stop with every fee and a trailing stop's distance beyond the mark, each boundary exact
+  (the notional, the loss, the day, the balance, the resting orders), a fee up to the cent, a bracket's stop beyond the mark, reads
+  that can't be judged refused, never-flip and one position, a take's and a close's limits on the near side of the tick, and decision
+  30's markets only.
 
 Added with the perps phase's step 3 (2026-11-30): 7 entries; the margin feed's on the same day (15); the order client's (step 4) on the same
-day (45); the exit triggers' (step 4b) on the same day (69); the order groups' (step 4c) on the same day (89); step 5a's reads on the same day (99).
+day (45); the exit triggers' (step 4b) on the same day (69); the order groups' (step 4c) on the same day (89); step 5a's reads on the same day (99); step 5b's limits on the same day (131).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -49,6 +54,8 @@ T_FEED = 'packages/core/src/live/private-margin-feed.test.ts'
 T_CC = 'packages/core/src/core-control.test.ts'
 ORD = 'packages/core/src/kalshi/orders-margin.ts'
 T_ORD = 'packages/core/src/kalshi/orders-margin.test.ts'
+LIM = 'packages/core/src/perps/limits.ts'
+T_LIM = 'packages/core/src/perps/limits.test.ts'
 
 M = [
  # ---- margin-account.ts: fail closed
@@ -355,6 +362,102 @@ M = [
  ("orders: a trigger read counts none it can't read", ORD,
   "          unread += 1;",
   "          unread += 0;", [T_ORD]),
+ ("limits: the notional is counted at the order's price though the mark is higher", LIM,
+  "  const highest = Math.max(market.markPrice, ...parts.filter((p) => !p.filled).map((p) => p.price), ...shortTakeBid);",
+  "  const highest = Math.max(...parts.filter((p) => !p.filled).map((p) => p.price), ...shortTakeBid);", [T_LIM]),
+ ("limits: a short take's notional leaves out the best bid it may sell to", LIM,
+  "  const shortTakeBid = intent.take && !long && market.bestBid !== null ? [market.bestBid] : [];",
+  "  const shortTakeBid: number[] = [];", [T_LIM]),
+ ("limits: the same side's resting entries are left out of the position", LIM,
+  "    ...sameSide.map((o) => ({ price: o.price, count: o.remaining, filled: false, fees: 0 })),",
+  "", [T_LIM]),
+ ("limits: the notional limit is $160", LIM,
+  "export const MAX_NOTIONAL = 150_000_000;",
+  "export const MAX_NOTIONAL = 160_000_000;", [T_LIM]),
+ ("limits: the loss to the stop may pass $10 by a little", LIM,
+  "  if (loss > MAX_LOSS_TO_STOP) return refuse('over-loss-to-stop');",
+  "  if (loss > MAX_LOSS_TO_STOP + 1_000) return refuse('over-loss-to-stop');", [T_LIM]),
+ ("limits: the position's fees so far are left out of the loss", LIM,
+  "    loss += p.filled ? Math.max(0, p.fees) : feeOf(notionalOf(p.price, p.count), rate);",
+  "    loss += p.filled ? 0 : feeOf(notionalOf(p.price, p.count), rate);", [T_LIM]),
+ ("limits: the stop's exit fee is left out of the loss", LIM,
+  "  loss += feeOf(notionalOf(exitPrice, total), rate);",
+  "", [T_LIM]),
+ ("limits: a trailing stop's loss leaves out how far the price is beyond the mark", LIM,
+  "    return trailAt(stop, Math.max(price, market.markPrice)) + Math.max(0, long ? price - market.markPrice : market.markPrice - price);",
+  "    return trailAt(stop, Math.max(price, market.markPrice));", [T_LIM]),
+ ("limits: a short trailing stop's exit is counted at its price, not past it", LIM,
+  "  const exitPrice = stop.kind === 'bracket' ? stop.stopLossPrice : long ? highest : highest + trailAt(stop, highest);",
+  "  const exitPrice = stop.kind === 'bracket' ? stop.stopLossPrice : highest;", [T_LIM]),
+ ("limits: an entry goes on the day it reached $20 down", LIM,
+  "  if (reads.dayLoss >= MAX_DAY_LOSS) return refuse('day-loss-reached');",
+  "  if (reads.dayLoss > MAX_DAY_LOSS) return refuse('day-loss-reached');", [T_LIM]),
+ ("limits: the day's loss counts fills of the next day", LIM,
+  "  for (const f of fills) if (f.createdMs >= dayStartMs && f.createdMs < dayEndMs) loss += BigInt(f.fees) - BigInt(f.realizedPnl);",
+  "  for (const f of fills) if (f.createdMs >= dayStartMs) loss += BigInt(f.fees) - BigInt(f.realizedPnl);", [T_LIM]),
+ ("limits: funding paid is counted as received", LIM,
+  "  for (const p of funding) if (p.fundingMs >= dayStartMs && p.fundingMs < dayEndMs) loss -= BigInt(p.amount);",
+  "  for (const p of funding) if (p.fundingMs >= dayStartMs && p.fundingMs < dayEndMs) loss += BigInt(p.amount);", [T_LIM]),
+ ("limits: a margin balance Kalshi left out lets an entry through", LIM,
+  "  if (reads.settledFunds === null) return refuse('balance-unreadable');",
+  "", [T_LIM]),
+ ("limits: a margin balance a little over $100 lets an entry through", LIM,
+  "  if (reads.settledFunds > MAX_MARGIN_BALANCE) return refuse('over-margin-balance');",
+  "  if (reads.settledFunds > MAX_MARGIN_BALANCE + 1) return refuse('over-margin-balance');", [T_LIM]),
+ ("limits: a resting order in another market lets an entry through", LIM,
+  "  if (reads.positions.some((p) => p.ticker !== intent.ticker && p.position !== 0) || reads.resting.some((o) => o.ticker !== intent.ticker)) return refuse('another-market-open');",
+  "  if (reads.positions.some((p) => p.ticker !== intent.ticker && p.position !== 0)) return refuse('another-market-open');", [T_LIM]),
+ ("limits: an entry goes against the market's resting orders on the other side", LIM,
+  "  if (reads.resting.some((o) => o.ticker === intent.ticker && o.side !== intent.side)) return refuse('opposite-position');",
+  "", [T_LIM]),
+ ("limits: an entry goes against the market's position (a flip)", LIM,
+  "  if (here.some((p) => Math.sign(p.position) !== signed)) return refuse('opposite-position');",
+  "", [T_LIM]),
+ ("limits: a third resting order goes", LIM,
+  "  if (!intent.take && reads.resting.length + 1 > MAX_RESTING_ORDERS) return refuse('too-many-resting');",
+  "  if (!intent.take && reads.resting.length > MAX_RESTING_ORDERS) return refuse('too-many-resting');", [T_LIM]),
+ ("limits: a take's slippage limit is 0.25%", LIM,
+  "export const TAKE_SLIPPAGE_BPS = 20;",
+  "export const TAKE_SLIPPAGE_BPS = 25;", [T_LIM]),
+ ("limits: a resting entry at the opposite price goes, and fills at once", LIM,
+  "  } else if (opposite !== null && (long ? intent.price >= opposite : intent.price <= opposite)) {",
+  "  } else if (opposite !== null && (long ? intent.price > opposite : intent.price < opposite)) {", [T_LIM]),
+ ("limits: a close goes at up to 2% through the book", LIM,
+  "export const CLOSE_SLIPPAGE_BPS = 100;",
+  "export const CLOSE_SLIPPAGE_BPS = 200;", [T_LIM]),
+ ("limits: a limit through the book is rounded past it, not inside", LIM,
+  "    return Number((far / t) * t);",
+  "    return Number(ceilDiv(far, t) * t);", [T_LIM]),
+ ("limits: a market outside decision 30's two is taken", LIM,
+  "  if (!PERPS_MARKETS.includes(intent.ticker) || market.ticker !== intent.ticker) return refuse('not-a-perps-market');",
+  "  if (market.ticker !== intent.ticker) return refuse('not-a-perps-market');", [T_LIM]),
+ ("limits: a stop at the entry's own price, or the mark, is taken", LIM,
+  "    if (long ? stop.stopLossPrice >= Math.min(intent.price, market.markPrice) : stop.stopLossPrice <= Math.max(intent.price, market.markPrice)) return refuse('stop-wrong-side');",
+  "    if (long ? stop.stopLossPrice > Math.min(intent.price, market.markPrice) : stop.stopLossPrice < Math.max(intent.price, market.markPrice)) return refuse('stop-wrong-side');", [T_LIM]),
+ ("limits: a stop the mark has already crossed is taken", LIM,
+  "    if (long ? stop.stopLossPrice >= Math.min(intent.price, market.markPrice) : stop.stopLossPrice <= Math.max(intent.price, market.markPrice)) return refuse('stop-wrong-side');",
+  "    if (long ? stop.stopLossPrice >= intent.price : stop.stopLossPrice <= intent.price) return refuse('stop-wrong-side');", [T_LIM]),
+ ("limits: a fee is rounded to the $0.000001, not up to the cent", LIM,
+  "export const FEE_ROUNDING = 10_000;",
+  "export const FEE_ROUNDING = 1;", [T_LIM]),
+ ("limits: a day's loss that isn't a number lets an entry through", LIM,
+  "  if (!Number.isSafeInteger(reads.dayLoss)) return false;",
+  "", [T_LIM]),
+ ("limits: a margin balance that isn't a number lets an entry through", LIM,
+  "  return reads.settledFunds === null || Number.isSafeInteger(reads.settledFunds);",
+  "  return true;", [T_LIM]),
+ ("limits: a mark of 0 is taken, and drops out of the notional", LIM,
+  "  if (!isUnits(m.tickSize, 1) || !isUnits(m.minimumQuantity, 1) || !isUnits(m.markPrice, 1)) return false;",
+  "  if (!isUnits(m.tickSize, 1) || !isUnits(m.minimumQuantity, 1)) return false;", [T_LIM]),
+ ("limits: a resting order of less than nothing is taken", LIM,
+  "    if (typeof o.ticker !== 'string' || (o.side !== 'bid' && o.side !== 'ask') || !isUnits(o.price, 1) || !isUnits(o.remaining, 1)) return false;",
+  "    if (typeof o.ticker !== 'string' || (o.side !== 'bid' && o.side !== 'ask') || !isUnits(o.price, 1)) return false;", [T_LIM]),
+ ("limits: a position's fees below 0 take off the loss", LIM,
+  "    loss += p.filled ? Math.max(0, p.fees) : feeOf(notionalOf(p.price, p.count), rate);",
+  "    loss += p.filled ? p.fees : feeOf(notionalOf(p.price, p.count), rate);", [T_LIM]),
+ ("limits: a fractional count is sent to a whole-contract market", LIM,
+  "  if (!market.fractional && intent.count % 100 !== 0) return refuse('fractional-count');",
+  "", [T_LIM]),
 ]
 
 GROUPS = {
@@ -362,6 +465,7 @@ GROUPS = {
     'check': "the account check speaks only for the key held now",
     'feed': 'the margin feed signs for its path, reads with its own readers, and reads a fill exactly',
     'core': 'the core gives the margin feed each read key, stops it, and never builds it in a simulated run',
+    'limits': "the perps gateway's limits count every part at its worst, keep each boundary exact, and refuse what decision 30 refuses",
     'orders': 'the perps order client never resends a create, tells refused from unknown, sends only what it should, never takes a stop as set unless it is, and always lets a group trigger go',
 }
 
