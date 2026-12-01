@@ -58,8 +58,10 @@ export type PerpsCloseResult =
   /** The closer stopped before the position was flat. */
   | { kind: 'stopped' };
 
+export type PerpCloseMarketView = Pick<PerpMarketView, 'ticker' | 'tickSize' | 'bestBid' | 'bestAsk'>;
+
 export interface PerpsCloserReads {
-  market(ticker: string): Promise<PerpMarketView>;
+  market(ticker: string): Promise<PerpCloseMarketView>;
   positions(): Promise<PerpPosition[]>;
 }
 

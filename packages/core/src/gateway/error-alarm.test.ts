@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { CancelOutcome, CreateOutcome } from '../kalshi/orders';
-import { ALARM_FAILURES, ALARM_WINDOW_MS, cancelFailed, createFailed, ErrorAlarm } from './error-alarm';
+import { ALARM_FAILURES, ALARM_WINDOW_MS, cancelFailed, createFailed, ErrorAlarm, createSharedErrorAlarm, SHARED_OFF_LINE, SHARED_ON_LINE } from './error-alarm';
 
 const placed: CreateOutcome = { kind: 'placed', orderId: 'ORD1', fillCount: 0, remainingCount: 100, tsMs: 1 };
 const refusedCreate = (status: number): CreateOutcome => ({ kind: 'refused', status, code: (status === 0 ? 'withdrawn' : 'invalid_order') as never });
@@ -221,5 +221,77 @@ describe('ErrorAlarm', () => {
     alarm.note();
     expect(alarm.on()).toBe(true);
     expect(alarm.on()).toBe(true);
+  });
+});
+
+describe('the shared alarm (decision 44, 82a; decision 46)', () => {
+  const build = (clock: { t: number | (() => number) }, logThrows = false) => {
+    const lines: string[] = [];
+    const alarm = createSharedErrorAlarm({
+      now: () => (typeof clock.t === 'function' ? clock.t() : clock.t),
+      log: (l) => {
+        lines.push(l);
+        if (logThrows) throw new Error('log');
+      },
+    });
+    return { alarm, lines };
+  };
+
+  it('is on at 5 failures within 60 s, from any caller, and says the on line once, as the fifth turns it on', () => {
+    const clock = { t: 0 };
+    const x = build(clock);
+    for (let i = 1; i <= 4; i += 1) {
+      clock.t = i * 1000;
+      x.alarm.note();
+    }
+    expect(x.alarm.on()).toBe(false);
+    expect(x.lines).toEqual([]);
+    clock.t = 5000;
+    x.alarm.note();
+    expect(x.lines).toEqual([SHARED_ON_LINE]);
+    clock.t = 6000;
+    x.alarm.note();
+    expect(x.alarm.on()).toBe(true);
+    expect(x.lines).toEqual([SHARED_ON_LINE]);
+  });
+
+  it('says the off line once, at the first look that finds it off, and the on line again when 5 fresh failures turn it on', () => {
+    const clock = { t: 0 };
+    const x = build(clock);
+    for (let i = 1; i <= 5; i += 1) {
+      clock.t = i * 1000;
+      x.alarm.note();
+    }
+    clock.t = 1000 + 60_000;
+    expect(x.alarm.on()).toBe(false);
+    expect(x.alarm.on()).toBe(false);
+    expect(x.lines).toEqual([SHARED_ON_LINE, SHARED_OFF_LINE]);
+    for (let i = 1; i <= 5; i += 1) {
+      clock.t = 100_000 + i * 1000;
+      x.alarm.note();
+    }
+    expect(x.lines).toEqual([SHARED_ON_LINE, SHARED_OFF_LINE, SHARED_ON_LINE]);
+  });
+
+  it('a clock that throws: a note is lost and harms nothing, and a look counts as on', () => {
+    const x = build({
+      t: () => {
+        throw new Error('clock');
+      },
+    });
+    expect(() => x.alarm.note()).not.toThrow();
+    expect(x.alarm.on()).toBe(true);
+  });
+
+  it('a log that throws harms nothing: the alarm still turns on and off', () => {
+    const clock = { t: 0 };
+    const x = build(clock, true);
+    for (let i = 1; i <= 5; i += 1) {
+      clock.t = i * 1000;
+      expect(() => x.alarm.note()).not.toThrow();
+    }
+    expect(x.alarm.on()).toBe(true);
+    clock.t = 1000 + 60_000;
+    expect(x.alarm.on()).toBe(false);
   });
 });

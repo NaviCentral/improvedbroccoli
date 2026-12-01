@@ -27,8 +27,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   Step 5d, the perps gateway, is built in three parts (decision 44). 5d-1, an entry and its stop, is in (2026-12-01;
   `perps/gateway.ts`, not wired yet; three fresh reviews, the owner's 85a to 88a). 5d-2, the closes, is in too (2026-12-01;
   `perps/closer.ts`, decision 45, the owner's 93a and 94a). 5d-3, the start and the margin group, is in too (2026-12-01;
-  `perps/margin-group-keeper.ts` and `perps/start-up.ts`, main saving the group; the owner's 96a is 5e's). Next: 5e, wiring the
-  gateway, the closer, the keeper and the start-up into the core.
+  `perps/margin-group-keeper.ts` and `perps/start-up.ts`, main saving the group; the owner's 96a is 5e's). Step 5e wires the
+  gateway, the closer, the keeper and the start-up into the core, in three parts (decision 46; takes only until step 6). 5e-1, the
+  reads and the shared error alarm, is in (2026-12-01). Next: the owner's 101a (event closes go through the error alarm), then 5e-2.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

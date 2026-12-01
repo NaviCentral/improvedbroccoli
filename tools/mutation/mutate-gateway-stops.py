@@ -92,7 +92,7 @@ def chain(*fs):
 # ---- error-alarm.ts
 
 # ---- gateway.ts: the alarm's state and its lines
-ON_CATCH = L("    } catch {", "      return true;", "    }", "    if (alarmWasOn && !on) {")
+ON_CATCH = L("    } catch {", "      return true;", "    }", "    if (ownAlarm && alarmWasOn && !on) {")
 
 # ---- gateway.ts: the alarm's places in `place`
 ALARM = "    if (alarmOn()) return { refused: 'error-alarm' };"
@@ -145,9 +145,20 @@ M = [
  ('lock: the signing withdraws an immediate close too', G, MAY_LOCK, MAY_LOCK_ALL, [TL]),
  # a take let through at all three looks, as a close is ("locked, a take is refused locked; unlocked, the same take goes")
  ('lock: a take goes while locked, as a close does', G, None, chain(nth(LOCK + NL, LOCK_TAKE + NL, 1), nth(LOCK + NL, LOCK_TAKE + NL, 1, total=1), sub((MAY_LOCK, MAY_LOCK_TAKE))), [TL]),
+ # ---- the alarm shared with the perps gateway (decision 44's 82a; decision 46)
+ ('shared: an alarm given is ignored', G, "  const alarm = o.alarm ?? new ErrorAlarm(monoNow);", "  const alarm = new ErrorAlarm(monoNow);", [TA]),
+ ("shared: a given alarm's on() that isn't a plain false counts as off", G, "      on = alarm.on() !== false;", "      on = alarm.on();", [TA]),
+ ('shared: the gateway says its own lines for a given alarm too', G, "  const ownAlarm = o.alarm === undefined;", "  const ownAlarm = true;", [TA]),
+ # ---- error-alarm.ts: the shared alarm's lines
+ ('sharedlines: the on line is never said', EA, "          wasOn = true;" + NL + "          say(SHARED_ON_LINE);", "          wasOn = true;", [TE, TA]),
+ ('sharedlines: the off line is never said', EA, "        wasOn = false;" + NL + "        say(SHARED_OFF_LINE);", "        wasOn = false;", [TE, TA]),
+ ('sharedlines: the on line at every note while on', EA, "        if (!before && alarm.on()) {" + NL + "          wasOn = true;", "        if (alarm.on()) {" + NL + "          wasOn = true;", [TE, TA]),
+ ('sharedlines: a clock that throws at a look counts as off', EA, "      } catch {" + NL + "        return true;" + NL + "      }" + NL + "      if (wasOn && !on) {", "      } catch {" + NL + "        return false;" + NL + "      }" + NL + "      if (wasOn && !on) {", [TE])
 ]
 
 GROUPS = {
+    'sharedlines': "the shared alarm's on and off lines, once each (decision 46)",
+    'shared': "the alarm given is the gateway's own (decision 44's 82a: one alarm for both gateways)",
     'on': 'when it is on: 5 failures, the oldest of them less than 60 s old, `>=` and `<` exactly',
     'hooks': 'the gateway\'s hooks: a failure noted after a create and a cancel, the injected clock, a clock that throws, the on line and the off line once each',
     'place': 'the alarm after the stopping state and again before the commit, and cancels still going',

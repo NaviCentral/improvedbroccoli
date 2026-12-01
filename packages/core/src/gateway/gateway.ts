@@ -503,6 +503,13 @@ export interface GatewayOptions {
   now?: () => number;
   /** The gateway's clock that never steps back: the error alarm's, and the start of a cash move's wait. Default `performance.now`. */
   alarmNow?: () => number;
+  /**
+   * The error alarm both gateways share (decision 44's 82a: 5 failed order requests within 60 s, in either market, stop new orders in
+   * both; decision 46). Left out, the gateway makes its own on `alarmNow`. Its `note` and `on` are called as the gateway's own would be:
+   * an `on` that throws, or gives anything but a plain false, counts as on. A given alarm says its own on and off lines
+   * (`createSharedErrorAlarm`); the gateway says none for it.
+   */
+  alarm?: { on(): boolean; note(): void };
   /** The PC's local date of an instant (`YYYY-MM-DD`). */
   localDate?: (ms: number) => string;
   /** A new `client_order_id` (a lower-case UUID). */
@@ -788,12 +795,18 @@ export function createGateway(o: GatewayOptions): Gateway {
 
   /** The error alarm (KaDesk's decision 43 point 2): it says when it turns on and when it is found off again. */
   const monoNow = o.alarmNow ?? ((): number => performance.now());
-  const alarm = new ErrorAlarm(monoNow);
+  const alarm = o.alarm ?? new ErrorAlarm(monoNow);
+  /** The gateway's own alarm says its lines here; a shared one says its own. */
+  const ownAlarm = o.alarm === undefined;
   let alarmWasOn = false;
   /** One order request that reached Kalshi and failed. Never throws. */
   const noteFailure = (): void => {
     try {
       // judged from the alarm itself, before and after, so a turn on after the failures aged out unseen is said too
+      if (!ownAlarm) {
+        alarm.note();
+        return;
+      }
       const before = alarm.on();
       alarm.note();
       if (!before && alarm.on()) {
@@ -808,11 +821,11 @@ export function createGateway(o: GatewayOptions): Gateway {
   const alarmOn = (): boolean => {
     let on: boolean;
     try {
-      on = alarm.on();
+      on = alarm.on() !== false;
     } catch {
       return true;
     }
-    if (alarmWasOn && !on) {
+    if (ownAlarm && alarmWasOn && !on) {
       alarmWasOn = false;
       log('gateway: the error alarm is off');
     }

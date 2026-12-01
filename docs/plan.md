@@ -155,7 +155,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    ([perps-checks.md](perps-checks.md), "Check 5c-2"). 5d's build is settled (decision 44, 2026-12-01). 5d-1 is built (2026-12-01):
    an entry and its stop ([perps-gateway.md](perps-gateway.md), `perps/gateway.ts`, not wired yet). 5d-2 is built (2026-12-01): the
    closes (`perps/closer.ts`, decision 45). 5d-3 is built (2026-12-01): the margin group (`perps/margin-group-keeper.ts`, saved by
-   main) and the start-up's cancel (`perps/start-up.ts`). Next: 5e, the wiring.*
+   main) and the start-up's cancel (`perps/start-up.ts`). 5e's build is settled (decision 46). 5e-1 is built (2026-12-01): the perps
+   reads (`perps/reads.ts`) and the shared error alarm. Next: the owner's 101a (event closes go through the error alarm), then 5e-2.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`

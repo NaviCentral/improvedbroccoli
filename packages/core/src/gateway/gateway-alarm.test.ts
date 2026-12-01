@@ -7,6 +7,7 @@ import { parseExactDecimal } from '../kalshi/decimal';
 import type { CancelOutcome, CreateOutcome, OrderRequest } from '../kalshi/orders';
 import type { Market } from '../kalshi/types';
 import type { CommittedOrder, OrderCommitInput, OrderCommitResult } from '../ledger/types';
+import { createSharedErrorAlarm, ErrorAlarm, SHARED_OFF_LINE, SHARED_ON_LINE } from './error-alarm';
 import { createGateway, type GatewayLedger, type GatewayOptions } from './gateway';
 
 const NOW = 1_700_000_000_000;
@@ -730,5 +731,81 @@ describe('a clock that throws', () => {
     expect(x.s.cancels).toEqual(['ORD-K1']);
     x.s.cancelQueue.push({ kind: 'canceled', reducedBy: 100 });
     expect(await x.gateway.cancel('K1')).toEqual({ kind: 'canceled' });
+  });
+});
+
+describe('an alarm shared with the perps gateway (decision 44, 82a; decision 46)', () => {
+  const sharedOf = (clock: { t: number }) => {
+    const lines: string[] = [];
+    return { lines, alarm: createSharedErrorAlarm({ now: () => clock.t, log: (l) => void lines.push(l) }) };
+  };
+
+  it("the gateway's failures go to the alarm given, which says its on line once; the gateway says none of its own", async () => {
+    const clock = { t: 0 };
+    const shared = sharedOf(clock);
+    const x = setup({ alarm: shared.alarm });
+    for (let i = 1; i <= 5; i += 1) {
+      clock.t = i * 1000;
+      x.s.queue.push(invalidOrder);
+      await x.gateway.place(intentOf(i));
+    }
+    expect(shared.alarm.on()).toBe(true);
+    expect(shared.lines).toEqual([SHARED_ON_LINE]);
+    expect(x.s.logs.filter((l) => l === ON_LINE || l === OFF_LINE)).toEqual([]);
+  });
+
+  it("failures the perps side noted refuse the event gateway's next order, and its look then finds it off once: the shared lines, once each", async () => {
+    const clock = { t: 0 };
+    const shared = sharedOf(clock);
+    for (let i = 1; i <= 5; i += 1) {
+      clock.t = i * 1000;
+      shared.alarm.note();
+    }
+    expect(shared.lines).toEqual([SHARED_ON_LINE]);
+    const x = setup({ alarm: shared.alarm });
+    expect(await x.gateway.place(intentOf(1))).toEqual({ kind: 'refused', reason: 'error-alarm' });
+    expect(x.s.creates).toEqual([]);
+    expect(x.s.commits).toEqual([]);
+    clock.t = 1000 + 60_000;
+    const placed = await x.gateway.place(intentOf(2));
+    expect(placed).not.toEqual({ kind: 'refused', reason: 'error-alarm' });
+    expect(x.s.creates).toHaveLength(1);
+    expect(shared.lines).toEqual([SHARED_ON_LINE, SHARED_OFF_LINE]);
+    expect(x.s.logs.filter((l) => l === ON_LINE || l === OFF_LINE)).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: 'throws',
+      on: (): boolean => {
+        throw new Error('alarm');
+      },
+    },
+    { name: 'gives undefined', on: (): boolean => undefined as unknown as boolean },
+    { name: 'gives a truthy non-boolean', on: (): boolean => 1 as unknown as boolean },
+  ])('an alarm given whose on() $name counts as on: the order is refused, nothing created', async ({ on }) => {
+    const x = setup({ alarm: { on, note: () => undefined } });
+    expect(await x.gateway.place(intentOf(1))).toEqual({ kind: 'refused', reason: 'error-alarm' });
+    expect(x.s.creates).toEqual([]);
+  });
+
+  it("an alarm given is the gateway's only one: its own clock (alarmNow) is never asked for the alarm", async () => {
+    let asked = 0;
+    const shared = new ErrorAlarm(() => 0);
+    const x = setup({
+      alarm: shared,
+      alarmNow: () => {
+        asked += 1;
+        return 0;
+      },
+    });
+    for (let i = 1; i <= 5; i += 1) {
+      x.s.queue.push(invalidOrder);
+      await x.gateway.place(intentOf(i));
+    }
+    expect(shared.on()).toBe(true);
+    const before = asked;
+    expect(await x.gateway.place(intentOf(6))).toEqual({ kind: 'refused', reason: 'error-alarm' });
+    expect(asked).toBe(before);
   });
 });

@@ -158,3 +158,21 @@ into the core, are step 5e.
   a read can't tell a tripped group from a reset one. The press's confirmed reset of the margin group must clear it (an `onReset`, say).
 - **Known and accepted:** a margin group held only in a leftover temp file counts as saved at load, as the event groups do; the next
   write folds it into the file.
+
+## 5e-1: the reads and the shared alarm
+
+**The reads** (decision 46): `packages/core/src/perps/reads.ts` builds what the gateway and the closes read, from the margin market reads,
+the signed margin account reads and the margin order list. Every read rejects rather than resolve to a value it can't vouch for (no read
+key, a source that fails or answers something unreadable, a list that isn't whole), and the gateway then refuses the entry.
+- **An entry's market** is active only when the market says `active`, it has no halt, its schedule (if any) is open, and the margin
+  exchange is up and trading. Its mark is the liquidation mark; its best prices are the book's first levels, each with a size.
+- **A close's market** (`closeMarket`, `closerReadsOf`; decision 45's 90a) needs only the tick size and the book: a missing mark, minimum
+  quantity or exchange status never blocks a close. It still rejects another market's read or a bad tick size.
+- **The resting orders** are every page of the account's resting margin orders, every market, with no subaccount named; **the day's
+  loss** reads the fills from a minute before the PC's local day and the funding of every UTC date the day touches. Whether the
+  list, the positions, the fills and the funding take in the isolated subaccounts (64 to 4095) with no subaccount named is unverified;
+  decision 32's minimum-quantity check settles it.
+
+**The shared alarm** (decision 44's 82a): `createSharedErrorAlarm` (`gateway/error-alarm.ts`) is the one alarm the core hands to both
+gateways and the closes. It says its own on and off lines, once each, whichever side turns it on; the event gateway takes it as its
+`alarm` option and says none of its own for it. An alarm answering anything but a plain false counts as on.
