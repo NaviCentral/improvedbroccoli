@@ -4,6 +4,8 @@ import { createOrderGroupReports, GROUP_ID } from './order-group-reports';
 
 const ID = 'grp_ABC-123';
 const OLD = 'grp_old-1';
+/** What main sends the core: either answer. */
+type Sent = { type: 'order-group-saved'; id: string } | { type: 'margin-group-saved'; id: string };
 /** Lets the awaits inside a report settle. */
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -13,10 +15,13 @@ function setup(
   o: {
     add?: (id: string, exchangeIndex: number) => Promise<boolean>;
     remove?: (id: string) => Promise<boolean>;
+    setMargin?: (id: string) => Promise<boolean>;
+    /** What the holder's savedMarginGroup gives ('throws': it throws). */
+    savedMargin?: string | 'throws';
     holder?: 'none' | 'throws';
     holderError?: string;
     log?: (line: string) => void;
-    send?: (m: { type: 'order-group-saved'; id: string }) => void;
+    send?: (m: Sent) => void;
     press?: (s: 'trip', why?: 'while-closed') => void;
   } = {},
 ) {
@@ -31,8 +36,16 @@ function setup(
       events.push(`remove ${id}`);
       return o.remove ? o.remove(id) : true;
     }),
+    setMarginGroup: vi.fn(async (id: string) => {
+      events.push(`margin ${id}`);
+      return o.setMargin ? o.setMargin(id) : true;
+    }),
+    savedMarginGroup: vi.fn((): string | undefined => {
+      if (o.savedMargin === 'throws') throw new Error(`boom ${ID}`);
+      return o.savedMargin;
+    }),
   };
-  const send = vi.fn((m: { type: 'order-group-saved'; id: string }) => {
+  const send = vi.fn((m: Sent) => {
     events.push(`send ${m.id}`);
     o.send?.(m);
   });
@@ -263,13 +276,20 @@ describe('order-group', () => {
   });
 
   it('a holder that arrives later is used for the next report', async () => {
-    let holder: { addGroup(id: string, exchangeIndex: number): Promise<boolean>; removeGroup(id: string): Promise<boolean> } | undefined;
+    let holder:
+      | {
+          addGroup(id: string, exchangeIndex: number): Promise<boolean>;
+          removeGroup(id: string): Promise<boolean>;
+          setMarginGroup(id: string): Promise<boolean>;
+          savedMarginGroup(): string | undefined;
+        }
+      | undefined;
     const send = vi.fn();
     const reports = createOrderGroupReports({ holder: () => holder, send, press: vi.fn(), log: vi.fn() });
     reports.onCoreMessage({ type: 'order-group', exchangeIndex: 0, id: ID });
     await settle();
     expect(send).not.toHaveBeenCalled();
-    holder = { addGroup: async () => true, removeGroup: async () => true };
+    holder = { addGroup: async () => true, removeGroup: async () => true, setMarginGroup: async () => true, savedMarginGroup: () => undefined };
     reports.onCoreMessage({ type: 'order-group', exchangeIndex: 0, id: ID });
     await settle();
     expect(send).toHaveBeenCalledTimes(1);
@@ -651,5 +671,254 @@ describe('main.ts wiring of the order-group reports', () => {
     expect(handler).toMatch(/else console\.log\('\[main\] an order group report came before it could be handled; dropped'\);/);
     expect(stripped).toMatch(/let orderGroupReports: OrderGroupReports \| undefined;/);
     expect(stripped).toContain('orderGroupReports = createOrderGroupReports({');
+  });
+
+  it('init carries the saved margin group (83a), worked out at the fork, none without a holder, and never the unsaved one', () => {
+    const init = stripped.match(/init: \{\s*type: 'init',[\s\S]*?\n {8}\},/)?.[0] ?? '';
+    expect(init).toContain('marginGroup: groupsHolder?.savedMarginGroup(),');
+    expect(init).not.toContain('groupsHolder?.marginGroup()');
+  });
+
+  it('handleCoreMessage routes margin-group to the same module, with the same drop', () => {
+    const handler = stripped.match(/function handleCoreMessage\([\s\S]*?\n {2}\}\n/)?.[0] ?? '';
+    expect(handler).toMatch(/case 'order-group':\s*case 'order-group-tripped':\s*case 'margin-group':\s*if \(orderGroupReports\) orderGroupReports\.onCoreMessage\(msg\);/);
+    expect(handler.match(/case 'margin-group':/g)).toHaveLength(1);
+  });
+});
+
+describe('margin-group (decision 40, 83a)', () => {
+  /** The exact lines of the margin group's paths. */
+  const MLINE = {
+    badId: 'a margin group report with an unusable ID was refused',
+    badReplaces: 'a margin group report named the group it replaces with an unusable ID; ignored',
+    noHolder: 'a margin group report came before the order groups holder was ready; not saved',
+    setFailed: 'a margin group could not be saved; the core repeats its report',
+    notSaved: 'a margin group is not saved (refused, failed or replaced); the core repeats its report',
+    sendFailed: 'the margin group saved answer could not be sent; the core repeats its report',
+    lastCatch: 'a margin group report could not be handled',
+  };
+
+  it('saves a valid ID as the margin group, then sends margin-group-saved, touching no event group and writing no line', async () => {
+    const t = setup();
+    t.reports.onCoreMessage({ type: 'margin-group', id: ID });
+    await settle();
+    expect(t.events).toEqual([`margin ${ID}`, `send ${ID}`]);
+    expect(t.holder.setMarginGroup).toHaveBeenCalledWith(ID);
+    expect(t.send).toHaveBeenCalledTimes(1);
+    expect(t.send).toHaveBeenCalledWith({ type: 'margin-group-saved', id: ID });
+    expect(t.holder.addGroup).not.toHaveBeenCalled();
+    expect(t.holder.removeGroup).not.toHaveBeenCalled();
+    expect(t.press).not.toHaveBeenCalled();
+    expect(t.logs).toEqual([]);
+  });
+
+  it('takes an ID of 200 characters', async () => {
+    const long = 'a'.repeat(200);
+    const t = setup();
+    t.reports.onCoreMessage({ type: 'margin-group', id: long });
+    await settle();
+    expect(t.send).toHaveBeenCalledWith({ type: 'margin-group-saved', id: long });
+  });
+
+  it('a valid replaces needs nothing more: the one slot is saved, nothing is removed, and no line is written', async () => {
+    const t = setup();
+    t.reports.onCoreMessage({ type: 'margin-group', id: ID, replaces: OLD });
+    await settle();
+    expect(t.events).toEqual([`margin ${ID}`, `send ${ID}`]);
+    expect(t.holder.removeGroup).not.toHaveBeenCalled();
+    expect(t.logs).toEqual([]);
+  });
+
+  it("a report that replaces a saved margin group it doesn't name is saved and answered, with a fixed line", async () => {
+    for (const replaces of [undefined, 'grp-another-1']) {
+      const t = setup({ savedMargin: OLD });
+      t.reports.onCoreMessage({ type: 'margin-group', id: ID, ...(replaces === undefined ? {} : { replaces }) });
+      await settle();
+      expect(t.events).toEqual([`margin ${ID}`, `send ${ID}`]);
+      expect(t.logs).toEqual(['a margin group report replaces a saved margin group it does not name; the core may have lost a group its entries carried']);
+    }
+  });
+
+  it('no line when the report names the saved group it replaces, repeats the saved one, or main holds none saved (or the look throws)', async () => {
+    const cases: { savedMargin?: string | 'throws'; replaces?: string; id: string }[] = [
+      { savedMargin: OLD, replaces: OLD, id: ID },
+      { savedMargin: ID, id: ID },
+      { id: ID },
+      { savedMargin: 'throws', id: ID },
+    ];
+    for (const c of cases) {
+      const t = setup({ ...(c.savedMargin === undefined ? {} : { savedMargin: c.savedMargin }) });
+      t.reports.onCoreMessage({ type: 'margin-group', id: c.id, ...(c.replaces === undefined ? {} : { replaces: c.replaces }) });
+      await settle();
+      expect(t.events).toEqual([`margin ${c.id}`, `send ${c.id}`]);
+      expect(t.logs).toEqual([]);
+    }
+  });
+
+  it('an ID not of the form a group ID has is refused with a fixed line: nothing is saved or sent', async () => {
+    for (const id of ['', 'bad id', 'a/b', 'a'.repeat(201), 5, null, undefined, {}, [ID], true]) {
+      const t = setup();
+      t.reports.onCoreMessage({ type: 'margin-group', id, replaces: OLD });
+      await settle();
+      expect(t.holder.setMarginGroup).not.toHaveBeenCalled();
+      expect(t.send).not.toHaveBeenCalled();
+      expect(t.logs).toEqual([MLINE.badId]);
+    }
+  });
+
+  it('a replaces given that is not of the form is ignored with a fixed line, and the save and answer go on', async () => {
+    for (const replaces of ['', 'bad id', 'a'.repeat(201), 5, null, [OLD], {}, false]) {
+      const t = setup();
+      t.reports.onCoreMessage({ type: 'margin-group', id: ID, replaces });
+      await settle();
+      expect(t.holder.setMarginGroup).toHaveBeenCalledWith(ID);
+      expect(t.send).toHaveBeenCalledWith({ type: 'margin-group-saved', id: ID });
+      expect(t.logs).toEqual([MLINE.badReplaces]);
+    }
+  });
+
+  it('sends nothing before the set resolves', async () => {
+    let release: (v: boolean) => void = () => undefined;
+    const t = setup({ setMargin: () => new Promise<boolean>((r) => (release = r)) });
+    t.reports.onCoreMessage({ type: 'margin-group', id: ID });
+    await settle();
+    expect(t.send).not.toHaveBeenCalled();
+    release(true);
+    await settle();
+    expect(t.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('a set not saved (false, or a truthy answer that is not true) sends nothing and writes the not-saved line', async () => {
+    for (const answer of [false, 1, 'yes', {}, undefined]) {
+      const t = setup({ setMargin: async () => answer as never });
+      t.reports.onCoreMessage({ type: 'margin-group', id: ID });
+      await settle();
+      expect(t.send).not.toHaveBeenCalled();
+      expect(t.logs).toEqual([MLINE.notSaved]);
+    }
+  });
+
+  it('a set that rejects, or throws at once, sends nothing and writes the set-failed line', async () => {
+    const rejecting = setup({
+      setMargin: async () => {
+        throw new Error('boom');
+      },
+    });
+    rejecting.reports.onCoreMessage({ type: 'margin-group', id: ID });
+    await settle();
+    expect(rejecting.send).not.toHaveBeenCalled();
+    expect(rejecting.logs).toEqual([MLINE.setFailed]);
+    const throwing = setup();
+    throwing.holder.setMarginGroup.mockImplementation(() => {
+      throw new Error('sync');
+    });
+    throwing.reports.onCoreMessage({ type: 'margin-group', id: ID });
+    await settle();
+    expect(throwing.send).not.toHaveBeenCalled();
+    expect(throwing.logs).toEqual([MLINE.setFailed]);
+  });
+
+  it('with no holder (undefined, or a getter that throws) it writes the no-holder line and sends nothing', async () => {
+    for (const holder of ['none', 'throws'] as const) {
+      const t = setup({ holder });
+      t.reports.onCoreMessage({ type: 'margin-group', id: ID });
+      await settle();
+      expect(t.holder.setMarginGroup).not.toHaveBeenCalled();
+      expect(t.send).not.toHaveBeenCalled();
+      expect(t.logs).toEqual([MLINE.noHolder]);
+    }
+  });
+
+  it('a send that throws writes the send-failed line and never throws', async () => {
+    const t = setup({
+      send: () => {
+        throw new Error('send');
+      },
+    });
+    expect(() => t.reports.onCoreMessage({ type: 'margin-group', id: ID })).not.toThrow();
+    await settle();
+    expect(t.holder.setMarginGroup).toHaveBeenCalledWith(ID);
+    expect(t.logs).toEqual([MLINE.sendFailed]);
+  });
+
+  it('each report is saved and answered (the core repeats until it is answered)', async () => {
+    const answers = [false, true];
+    const t = setup({ setMargin: async () => answers.shift() ?? true });
+    t.reports.onCoreMessage({ type: 'margin-group', id: ID });
+    await settle();
+    expect(t.send).not.toHaveBeenCalled();
+    t.reports.onCoreMessage({ type: 'margin-group', id: ID });
+    await settle();
+    expect(t.holder.setMarginGroup).toHaveBeenCalledTimes(2);
+    expect(t.send).toHaveBeenCalledTimes(1);
+    expect(t.send).toHaveBeenCalledWith({ type: 'margin-group-saved', id: ID });
+  });
+
+  it('a report whose id or replaces cannot be read is caught: the last-catch line, nothing saved or sent', async () => {
+    const throwingId = {
+      type: 'margin-group',
+      get id(): unknown {
+        throw new Error('id getter');
+      },
+    };
+    const throwingReplaces = {
+      type: 'margin-group',
+      id: ID,
+      get replaces(): unknown {
+        throw new Error('replaces getter');
+      },
+    };
+    for (const msg of [throwingId, throwingReplaces]) {
+      const t = setup();
+      expect(() => t.reports.onCoreMessage(msg as never)).not.toThrow();
+      await settle();
+      expect(t.logs).toEqual([MLINE.lastCatch]);
+      expect(t.holder.setMarginGroup).not.toHaveBeenCalled();
+      expect(t.send).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a throwing logger never makes onCoreMessage throw, and the save and answer still happen', async () => {
+    const t = setup({
+      log: () => {
+        throw new Error('log');
+      },
+    });
+    expect(() => t.reports.onCoreMessage({ type: 'margin-group', id: ID, replaces: 'bad id' })).not.toThrow();
+    expect(() => t.reports.onCoreMessage({ type: 'margin-group', id: 'bad id' })).not.toThrow();
+    await settle();
+    expect(t.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('no line holds a group ID or an error text, whichever path is taken', async () => {
+    const SECRET_ID = 'zzSecretMarginIdzz';
+    const SECRET = 'zzSecretErrorTextzz';
+    const cases: Array<() => ReturnType<typeof setup>> = [
+      () => setup({ setMargin: async () => false }),
+      () => setup({ setMargin: async () => Promise.reject(new Error(SECRET)) }),
+      () => setup({ holder: 'none' }),
+      () => setup({ holder: 'throws', holderError: SECRET }),
+      () =>
+        setup({
+          send: () => {
+            throw new Error(SECRET);
+          },
+        }),
+    ];
+    for (const make of cases) {
+      const t = make();
+      t.reports.onCoreMessage({ type: 'margin-group', id: SECRET_ID, replaces: 'bad replaces secret' });
+      await settle();
+      expect(t.logs.length).toBeGreaterThan(0);
+      for (const line of t.logs) {
+        expect(line).not.toContain(SECRET_ID);
+        expect(line).not.toContain(SECRET);
+        expect(line).not.toContain('secret');
+      }
+    }
+    const bad = setup();
+    bad.reports.onCoreMessage({ type: 'margin-group', id: 'bad id secret' });
+    await settle();
+    for (const line of bad.logs) expect(line).not.toContain('secret');
   });
 });

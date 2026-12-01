@@ -113,3 +113,48 @@ decisions 33 and 38), or at the owner's Close. Its rules are decisions 37, 41, 4
   shared error alarm.
 - **After a stop that failed,** one positions read that finds the position on cross raises the alert and widens the close to it
   (decision 38); the isolated-margin check looks only at the app's named subaccount once the feed has named it.
+
+## 5d-3: the start and the margin group
+
+**The margin order group** (decision 40; the owner's 78a and 83a): `packages/core/src/perps/margin-group-keeper.ts`. One group for both
+perps markets, at 100 contracts per 15 s (`MARGIN_GROUP_LIMIT`, 0.01-contract units: 10,000). Main holds its ID in its order groups file,
+marked as the margin group, and hands it to the core in `init` (`marginGroup`).
+- **At start,** a held group is read once (`getGroup`): found, it is used; Kalshi's "not found" makes a new one, reported with the old
+  one in `replaces`; a read that fails leaves it in use (an order refused for its group still tells). With none held, one is made
+  (`createGroup`), reported to main (`margin-group`), and repeated every 30 s until main answers `margin-group-saved`; a make Kalshi refuses,
+  or whose outcome is unknown, is tried again (30 s, doubling to 10 minutes); one refused locally (no trading key, a simulated run) waits
+  for the keys to change.
+- **The group entries carry** (`groupId()`) is the one main has saved and the margin feed hasn't reported triggered; while triggered
+  (until the feed's `reset`) entries carry none, so the entry part refuses them (`no-order-group`). The feed's `deleted` makes a new one.
+  Triggering and resetting it at a press, and a trip of its own running a press, are the kill switch's (step 6).
+
+**At start** (decision 39): `packages/core/src/perps/start-up.ts` cancels the app's resting entries left from an earlier run: the resting
+orders in both perps markets that carry a margin group of the app's (78a), every page, retried until a round finds none of them resting
+and every cancel is confirmed; a cancel's "not found" proves nothing alone (the order client's rule), so the next round's read decides.
+The app's groups are init's held one and the keeper's current one, which differ when the
+keeper replaced a group Kalshi no longer has: the old group's resting orders are still the app's. A hand-placed order, with no group or
+another, is never cancelled. Until then the entry part refuses entries (`starting`). A position with no stop already blocks
+entries: an add needs the position's real stop active, and one position at a time refuses an entry in the other market.
+
+**Main** (83a): the order groups file is version 2, `{"version":2,"groups":[...],"marginGroup":"<id>"}` (version 1 reads with none); the
+holder keeps the margin group as it keeps the event ones (memory at once, then the file, retried), and `order-group-reports.ts` saves a
+`margin-group` report and answers `margin-group-saved`. A repeat of the group already saved is answered at once, with no write, so it
+never hides the group from `init`. A report that replaces a saved group it doesn't name is saved, with a line: the core may have lost a
+group its entries carried. The core's handling of these messages, and the wiring of the gateway, the closer, the keeper and the start-up
+into the core, are step 5e.
+
+**For 5e and step 6** (from 5d-3's review):
+- **An order groups file main can't read at start** (the owner's 96a): `init` says the margin group is unknown, the keeper makes none,
+  and entries are refused, until main reads the file and tells the core the group it holds, or none. So no second group is made while
+  the first may still have resting entries (as built in 5d-3, the core would make one, and main, reading the file late, would keep it and
+  drop the old one: the start-up would miss the old group's entries, and step 6's press would trigger only the new one).
+- **5e passes `startedUp`** to the gateway: left out, it counts as done. 5e runs the start-up once per app start, not again at a key
+  change (a second run would cancel the run's own resting entries, which carry the same group), and never in a simulated run.
+- **The start-up rests on Kalshi's margin order list carrying `order_group_id`:** were it missing, every order of the app's would read as
+  hand-placed, and the first round would be done with nothing cancelled. Decision 32's minimum-quantity check confirms it.
+- **A read or cancel that never answers** leaves the start-up's round waiting, so entries stay refused (`starting`) until a restart. The
+  order client's own timeouts end each call today; 5e adds no call without one.
+- **Step 6: a missed feed `reset`** leaves the keeper's group held back (entries refused, `no-order-group`) for the rest of the run, since
+  a read can't tell a tripped group from a reset one. The press's confirmed reset of the margin group must clear it (an `onReset`, say).
+- **Known and accepted:** a margin group held only in a leftover temp file counts as saved at load, as the event groups do; the next
+  write folds it into the file.

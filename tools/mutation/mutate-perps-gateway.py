@@ -33,6 +33,8 @@ M = [
  ('check: only a plain true is a press under way', G, "if (o.stopping.isStopping() !== false) return 'stopping';", "if (o.stopping.isStopping() === true) return 'stopping';", [T]),
  ('check: the trading lock is not looked at', G, "      if (o.tradingLocked() !== false) return 'locked';" + NL, "", [T]),
  ('check: an entry goes with no margin group', G, "    if (groupNow() === undefined) return 'no-order-group';" + NL, "", [T]),
+ ('check: an entry goes while the start-up runs', G, "        if (o.startedUp() !== true) return 'starting';", "        void o.startedUp();", [T]),
+ ("check: an entry goes when the start-up's look throws", G, "        if (o.startedUp() !== true) return 'starting';" + NL + "      } catch {" + NL + "        return 'starting';", "        if (o.startedUp() !== true) return 'starting';" + NL + "      } catch {" + NL + "        void 0;", [T]),
  ('check: a resting entry goes with the feed down', G, "        if (o.feedLive() !== true) return 'feed-not-live';" + NL, "", [T]),
  # ---- the add and the limits
  ('add: an add goes with no active stop', G, "!read.triggers.some((t) => t.ticker === ticker && t.status === 'active' && (t.kind === 'trailing' || t.stopLossPrice !== undefined))) return refuse('no-active-stop');", "false) return refuse('no-active-stop');", [T]),

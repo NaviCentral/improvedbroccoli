@@ -1,4 +1,4 @@
-import { isExchangeIndex } from './order-groups-file';
+import { isExchangeIndex, isGroupId } from './order-groups-file';
 import type { OrderGroupsRead, OrderGroupsStore } from './order-groups-file';
 
 /**
@@ -15,6 +15,10 @@ import type { OrderGroupsRead, OrderGroupsStore } from './order-groups-file';
  * 30 s) until it is saved, a later call for the same ID replaces it, or `stop`, so the file comes back in step with memory. A later call
  * for the same ID cancels an earlier one still in flight: the earlier one's answer, whenever it comes, decides nothing. An add not saved
  * yet is never in `savedGroups`: a core is never handed a group the file may not hold. An ID never changes index.
+ *
+ * The margin order group (decision 40, the owner's 83a) is kept the same way, in one slot: loaded at start with the groups, set in memory
+ * at once, then saved, a failed save retried in the background with the group changes; a later set replaces an earlier one, whose answer
+ * then decides nothing. `savedMarginGroup` is what `init` hands a core: the slot's group only once saved, as `savedGroups`.
  */
 export interface OrderGroupsHolder {
   /**
@@ -40,6 +44,19 @@ export interface OrderGroupsHolder {
   addGroup(id: string, exchangeIndex: number): Promise<boolean>;
   /** Removes a group, likewise: memory at once, then the file; resolves whether it was saved; retried until saved. Never rejects. */
   removeGroup(id: string): Promise<boolean>;
+  /** The margin group held in memory (decision 40, 83a): the file's from the start-up load, or the last one set; undefined for none. */
+  marginGroup(): string | undefined;
+  /**
+   * `marginGroup()` once it is saved: undefined while its set is in flight or failed and waiting for the background retry. What `init`
+   * hands a core. The file's margin group at load is saved.
+   */
+  savedMarginGroup(): string | undefined;
+  /**
+   * Sets the margin group, in memory at once, then in the file, replacing the one held. Resolves true only when this call saved it and no
+   * later set came meanwhile (a later one decides); if the save failed it is retried in the background until saved. Never rejects.
+   * Refused (false, nothing changes) for an ID not of a group ID's form.
+   */
+  setMarginGroup(id: string): Promise<boolean>;
   /**
    * Called after any change of the groups or of which are saved (each change at once, each save as it settles, the load, a background
    * reload, a retry). Returns the way to stop listening. A listener that throws harms nothing (a fixed phrase is logged).
@@ -91,6 +108,13 @@ export function createOrderGroupsHolder(o: {
   /** The latest call for each ID that is still in flight, so an older call that settles late does not decide. */
   const groupCalls = new Map<string, number>();
   let groupCallId = 0;
+  /** The margin group's one slot: the ID held (undefined: none). */
+  let marginId: string | undefined;
+  /** Whether a set was made while the start-up load's changes are tracked: the file's margin group then doesn't replace it. */
+  let marginSetMeanwhile = false;
+  /** The latest set's call still in flight (undefined: none), and whether the latest settled one failed and waits for the retry. */
+  let marginCall: number | undefined;
+  let marginUnsaved = false;
   let loaded = false;
   let stopped = false;
   // The background retry: one loop at a time, told apart by `loopId` so a stale timer or attempt can't revive a stopped one.
@@ -117,7 +141,7 @@ export function createOrderGroupsHolder(o: {
   };
 
   /** Whether a change waits for its save. */
-  const needsSave = (): boolean => unsavedAdds.size > 0 || unsavedRemoves.size > 0;
+  const needsSave = (): boolean => unsavedAdds.size > 0 || unsavedRemoves.size > 0 || marginUnsaved;
   /** An add is saved once its call settled with a save: not in flight (`groupCalls`) and not waiting for the retry (`unsavedAdds`). */
   const isSaved = (g: string): boolean => !groupCalls.has(g) && !unsavedAdds.has(g);
   const indexesOf = (ids: readonly string[]): Record<string, number> =>
@@ -156,6 +180,33 @@ export function createOrderGroupsHolder(o: {
       if (!pending.has(gid)) continue;
       await sendGroup(add, gid);
     }
+  };
+
+  /**
+   * One call to the store for the margin group held now. `saved` when this call saved it and is still the latest; `failed` when it is the
+   * latest and didn't save (it then waits for the retry); `superseded` when a later call was made meanwhile, which decides. Never rejects.
+   */
+  const sendMargin = async (): Promise<'saved' | 'failed' | 'superseded'> => {
+    const mine = ++groupCallId;
+    marginCall = mine;
+    const id = marginId;
+    let saved = false;
+    try {
+      // the slot is never emptied, so an ID is always there once a set was made
+      if (id !== undefined) saved = (await store.setMarginGroup(id)) === true;
+    } catch {
+      // the store never rejects; one that did saved nothing
+      saved = false;
+    }
+    if (marginCall !== mine) return 'superseded';
+    marginCall = undefined;
+    marginUnsaved = !saved;
+    return saved ? 'saved' : 'failed';
+  };
+
+  /** The retry's send of the margin group, when its last save failed and no set is in flight (that one decides). */
+  const resendMargin = async (): Promise<void> => {
+    if (marginUnsaved && marginCall === undefined) await sendMargin();
   };
 
   const stopRetry = (): void => {
@@ -199,6 +250,7 @@ export function createOrderGroupsHolder(o: {
       void (async () => {
         await resend(true);
         await resend(false);
+        await resendMargin();
         if (id === loopId) {
           // a save that failed during this attempt may still be waiting: the loop goes on for it
           if (needsSave()) arm(id);
@@ -227,10 +279,22 @@ export function createOrderGroupsHolder(o: {
     return saved;
   };
 
+  /** One save of the margin group, after memory changed. True once this call saved it; never rejects. */
+  const saveMargin = async (): Promise<boolean> => {
+    const outcome = await sendMargin();
+    if (outcome === 'failed') {
+      log('order groups: the margin group could not be saved; trying again');
+      startRetry();
+    }
+    notify();
+    return outcome === 'saved';
+  };
+
   const endTracking = (): void => {
     tracking = false;
     added.clear();
     removed.clear();
+    marginSetMeanwhile = false;
   };
 
   /** The file's groups, plus the adds and minus the removes made since the start. */
@@ -268,6 +332,12 @@ export function createOrderGroupsHolder(o: {
       if (idx !== undefined) next.set(g, idx);
     }
     groupIdx = next;
+    // The margin group: the file's (one not of a group ID's form is none), unless one was set meanwhile, which the file then lags.
+    const fileMargin = isGroupId(fromStore.marginGroup) ? fromStore.marginGroup : undefined;
+    if (!marginSetMeanwhile) marginId = fileMargin;
+    else if (fileMargin !== undefined && fileMargin !== marginId) {
+      log('order groups: the saved file holds another margin group than the one set since the start; the one set is kept');
+    }
   };
 
   const armReload = (): void => {
@@ -352,6 +422,20 @@ export function createOrderGroupsHolder(o: {
       if (groupIds.includes(id)) groupIds = groupIds.filter((g) => g !== id);
       groupIdx.delete(id);
       const saving = saveChange(false, id);
+      notify();
+      return saving;
+    },
+    marginGroup: () => marginId,
+    savedMarginGroup: () => (marginId !== undefined && marginCall === undefined && !marginUnsaved ? marginId : undefined),
+    async setMarginGroup(id) {
+      if (!isGroupId(id)) return false;
+      // The group held and saved, reported again (the core's repeat crossed main's answer): answered at once. A new write would hide it
+      // from `savedMarginGroup` while it ran, and for good if it failed, so a core starting then would make another and replace it.
+      if (id === marginId && marginCall === undefined && !marginUnsaved) return true;
+      marginId = id;
+      if (tracking) marginSetMeanwhile = true;
+      // the save starts first, marking the call in flight, so a listener told now never reads the set as saved
+      const saving = saveMargin();
       notify();
       return saving;
     },

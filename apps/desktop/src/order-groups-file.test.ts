@@ -6,8 +6,13 @@ const DIR = 'C:/fake/improvedbroccoli';
 const FILE = `${DIR}/order-groups-production.json`;
 const TMP = `${FILE}.tmp`;
 
-/** A saved file's text for these groups, oldest first. */
-const saved = (...groups: [string, number][]): string => JSON.stringify({ version: 1, groups: groups.map(([id, exchangeIndex]) => ({ id, exchangeIndex })) });
+const entries = (groups: [string, number][]) => groups.map(([id, exchangeIndex]) => ({ id, exchangeIndex }));
+/** A saved file's text for these groups, oldest first, with no margin group: version 2, as the store writes it. */
+const saved = (...groups: [string, number][]): string => JSON.stringify({ version: 2, groups: entries(groups) });
+/** A saved file's text holding the margin group `margin` beside these groups. */
+const savedM = (margin: string, ...groups: [string, number][]): string => JSON.stringify({ version: 2, groups: entries(groups), marginGroup: margin });
+/** A version 1 file's text (written before the margin group): these groups, nothing else. */
+const savedV1 = (...groups: [string, number][]): string => JSON.stringify({ version: 1, groups: entries(groups) });
 
 /** `n` distinct groups, all on index 0. */
 const many = (n: number, prefix = 'g'): [string, number][] => Array.from({ length: n }, (_, i) => [`${prefix}-${i}`, 0]);
@@ -149,8 +154,19 @@ describe('load', () => {
     ['empty', ''],
     ['an array', '[]'],
     ['null', 'null'],
-    ['version 2', JSON.stringify({ version: 2, groups: [] })],
+    ['version 3', JSON.stringify({ version: 3, groups: [] })],
+    ['version 0', JSON.stringify({ version: 0, groups: [] })],
     ['version as text', JSON.stringify({ version: '1', groups: [] })],
+    ['version 2 as text', JSON.stringify({ version: '2', groups: [] })],
+    ['a margin group in a version 1 file', JSON.stringify({ version: 1, groups: [], marginGroup: 'm-1' })],
+    ['an empty margin group', savedM('')],
+    ['a margin group of 201 characters', savedM('m'.repeat(201))],
+    ['a margin group with a space', savedM('m 1')],
+    ['a margin group that is a number', JSON.stringify({ version: 2, groups: [], marginGroup: 5 })],
+    ['a margin group that is null', JSON.stringify({ version: 2, groups: [], marginGroup: null })],
+    ['a version 2 file with an extra key', JSON.stringify({ version: 2, groups: [], marginGroup: 'm-1', latched: true })],
+    ['a version 2 file with no groups key', JSON.stringify({ version: 2, marginGroup: 'm-1' })],
+    ['a version 2 file with a bad group beside a good margin group', savedM('m-1', ['g a', 0])],
     ['no version', JSON.stringify({ groups: [] })],
     ['no groups', JSON.stringify({ version: 1 })],
     ['an extra key', JSON.stringify({ version: 1, groups: [], latched: true })],
@@ -278,7 +294,7 @@ describe('add', () => {
     const text = saved(['g-a', 0], ['g-b', 4]);
     expect(changes(calls)).toEqual([`write ${TMP} ${text}`, `rename ${TMP} -> ${FILE}`]);
     expect(files).toEqual({ [FILE]: text });
-    expect(text).toBe('{"version":1,"groups":[{"id":"g-a","exchangeIndex":0},{"id":"g-b","exchangeIndex":4}]}');
+    expect(text).toBe('{"version":2,"groups":[{"id":"g-a","exchangeIndex":0},{"id":"g-b","exchangeIndex":4}]}');
   });
 
   it('saves the first group into a missing file, and the groups read back in the order they were added', async () => {
@@ -481,7 +497,7 @@ describe('remove', () => {
     const { io, files } = fakeIo({ [FILE]: saved(['g-a', 0]) });
     const s = store(io);
     expect(await s.remove('g-a')).toBe(true);
-    expect(files[FILE]).toBe('{"version":1,"groups":[]}');
+    expect(files[FILE]).toBe('{"version":2,"groups":[]}');
     expect(await s.load()).toEqual(NONE);
   });
 
@@ -522,5 +538,238 @@ describe('remove', () => {
     const { io, files } = fakeIo({ [FILE]: saved(['g-a', 0]) }, { rename: 'ENOSPC' });
     expect(await store(io).remove('g-a')).toBe(false);
     expect(files[FILE]).toBe(saved(['g-a', 0]));
+  });
+});
+
+describe('the margin group (decision 40, 83a)', () => {
+  describe('load', () => {
+    it("reads a version 2 file's margin group beside its groups", async () => {
+      const { io } = fakeIo({ [FILE]: savedM('m-1', ['g-a', 2]) });
+      expect(await store(io).load()).toEqual({ groups: ['g-a'], groupIndexes: { 'g-a': 2 }, marginGroup: 'm-1' });
+    });
+
+    it('reads a version 1 file with no margin group, its groups as before', async () => {
+      const read = await store(fakeIo({ [FILE]: savedV1(['g-a', 1], ['g-b', 0]) }).io).load();
+      expect(read).toEqual({ groups: ['g-a', 'g-b'], groupIndexes: { 'g-a': 1, 'g-b': 0 } });
+      expect('marginGroup' in read).toBe(false);
+      expect(await store(fakeIo({ [FILE]: savedV1() }).io).load()).toEqual(NONE);
+    });
+
+    it('reads a version 2 file with no margin group as none, and leaves the key out of the read', async () => {
+      const read = await store(fakeIo({ [FILE]: saved(['g-a', 0]) }).io).load();
+      expect(read).toEqual({ groups: ['g-a'], groupIndexes: { 'g-a': 0 } });
+      expect('marginGroup' in read).toBe(false);
+    });
+
+    it('takes a 200-character margin group', async () => {
+      const long = 'm'.repeat(200);
+      expect((await store(fakeIo({ [FILE]: savedM(long) }).io).load()).marginGroup).toBe(long);
+    });
+
+    it('reads a file holding only a margin group with no notice, and a missing file whose leftover holds only one likewise', async () => {
+      expect(await store(fakeIo({ [FILE]: savedM('m-1') }).io).load()).toEqual({ ...NONE, marginGroup: 'm-1' });
+      expect(await store(fakeIo({ [TMP]: savedM('m-1') }).io).load()).toEqual({ ...NONE, marginGroup: 'm-1' });
+    });
+
+    it("keeps the file's margin group when a leftover has another", async () => {
+      const { io } = fakeIo({ [FILE]: savedM('m-file', ['g-a', 0]), [TMP]: savedM('m-left', ['g-b', 1]) });
+      expect(await store(io).load()).toEqual({ groups: ['g-a', 'g-b'], groupIndexes: { 'g-a': 0, 'g-b': 1 }, marginGroup: 'm-file' });
+    });
+
+    it("takes a leftover's margin group when the file has none, version 1 or 2", async () => {
+      for (const text of [saved(['g-a', 0]), savedV1(['g-a', 0])]) {
+        const { io } = fakeIo({ [FILE]: text, [TMP]: savedM('m-left', ['g-a', 0]) });
+        expect(await store(io).load()).toEqual({ groups: ['g-a'], groupIndexes: { 'g-a': 0 }, marginGroup: 'm-left' });
+      }
+    });
+
+    it("keeps the file's margin group when the leftover has none", async () => {
+      const { io } = fakeIo({ [FILE]: savedM('m-file'), [TMP]: saved(['g-b', 1]) });
+      expect(await store(io).load()).toEqual({ groups: ['g-b'], groupIndexes: { 'g-b': 1 }, marginGroup: 'm-file' });
+    });
+
+    it("takes a good leftover's margin group beside a damaged file, with the notice damaged", async () => {
+      const { io } = fakeIo({ [FILE]: 'junk', [TMP]: savedM('m-left') });
+      expect(await store(io).load()).toEqual({ ...NONE, marginGroup: 'm-left', notice: 'damaged' });
+    });
+
+    it("keeps the file's margin group beside a damaged leftover, with the notice damaged", async () => {
+      const { io } = fakeIo({ [FILE]: savedM('m-file'), [TMP]: '{"version":2,"gro' });
+      expect(await store(io).load()).toEqual({ ...NONE, marginGroup: 'm-file', notice: 'damaged' });
+    });
+
+    it('reads no margin group, unreadable, when the file or a leftover can not be read', async () => {
+      expect(await store(fakeIo({ [FILE]: savedM('m-1') }, { read: 'EBUSY' }).io).load()).toEqual({ ...NONE, notice: 'unreadable' });
+      const { io } = fakeIo({ [FILE]: savedM('m-1'), [TMP]: savedM('m-2') });
+      const inner = io.readFile;
+      io.readFile = (p) => (p === TMP ? Promise.reject(Object.assign(new Error('busy'), { code: 'EBUSY' })) : inner(p));
+      expect(await store(io).load()).toEqual({ ...NONE, notice: 'unreadable' });
+    });
+  });
+
+  describe('setMarginGroup', () => {
+    it('writes the temporary file, then renames it over the file, keeping the groups, and nothing else', async () => {
+      const { io, files, calls } = fakeIo({ [FILE]: saved(['g-a', 0], ['g-b', 3]) });
+      expect(await store(io).setMarginGroup('m-1')).toBe(true);
+      const text = savedM('m-1', ['g-a', 0], ['g-b', 3]);
+      expect(changes(calls)).toEqual([`write ${TMP} ${text}`, `rename ${TMP} -> ${FILE}`]);
+      expect(files).toEqual({ [FILE]: text });
+      expect(text).toBe('{"version":2,"groups":[{"id":"g-a","exchangeIndex":0},{"id":"g-b","exchangeIndex":3}],"marginGroup":"m-1"}');
+    });
+
+    it('saves into a missing file, and reads back', async () => {
+      const { io, files } = fakeIo();
+      const s = store(io);
+      expect(await s.setMarginGroup('m-1')).toBe(true);
+      expect(files[FILE]).toBe('{"version":2,"groups":[],"marginGroup":"m-1"}');
+      expect(await s.load()).toEqual({ ...NONE, marginGroup: 'm-1' });
+    });
+
+    it('replaces the margin group held: one slot', async () => {
+      const { io, files } = fakeIo({ [FILE]: savedM('m-old', ['g-a', 0]) });
+      const s = store(io);
+      expect(await s.setMarginGroup('m-new')).toBe(true);
+      expect(files[FILE]).toBe(savedM('m-new', ['g-a', 0]));
+      expect((await s.load()).marginGroup).toBe('m-new');
+    });
+
+    it('undefined drops the margin group, leaving the key out of the file', async () => {
+      const { io, files } = fakeIo({ [FILE]: savedM('m-old', ['g-a', 0]) });
+      expect(await store(io).setMarginGroup(undefined)).toBe(true);
+      expect(files[FILE]).toBe(saved(['g-a', 0]));
+      expect(files[FILE]).not.toContain('marginGroup');
+    });
+
+    it('answers true without a write for the margin group already held, and for undefined when none is held', async () => {
+      for (const [text, id] of [
+        [savedM('m-1', ['g-a', 0]), 'm-1'],
+        [saved(['g-a', 0]), undefined],
+        [savedV1(['g-a', 0]), undefined],
+      ] as [string, string | undefined][]) {
+        const { io, files, calls } = fakeIo({ [FILE]: text });
+        expect(await store(io).setMarginGroup(id)).toBe(true);
+        expect(changes(calls)).toEqual([]);
+        expect(files[FILE]).toBe(text);
+      }
+    });
+
+    it('folds a leftover into the file before answering true for the margin group held only there', async () => {
+      const { io, files, calls } = fakeIo({ [FILE]: saved(['g-a', 0]), [TMP]: savedM('m-1', ['g-a', 0]) });
+      expect(await store(io).setMarginGroup('m-1')).toBe(true);
+      const text = savedM('m-1', ['g-a', 0]);
+      expect(changes(calls)).toEqual([`write ${TMP} ${text}`, `rename ${TMP} -> ${FILE}`]);
+      expect(files).toEqual({ [FILE]: text });
+    });
+
+    it("writes a leftover's groups into the file with the change", async () => {
+      const { io, files } = fakeIo({ [FILE]: saved(['g-a', 0]), [TMP]: saved(['g-a', 0], ['g-b', 1]) });
+      expect(await store(io).setMarginGroup('m-1')).toBe(true);
+      expect(files).toEqual({ [FILE]: savedM('m-1', ['g-a', 0], ['g-b', 1]) });
+    });
+
+    it.each([
+      ['an empty ID', ''],
+      ['an ID of 201 characters', 'm'.repeat(201)],
+      ['an ID with a space', 'm 1'],
+      ['an ID with a slash', 'm/1'],
+      ['an ID that is a number', 5 as unknown as string],
+      ['an ID that is null', null as unknown as string],
+    ])('refuses %s, touching no file', async (_name, id) => {
+      const { io, calls } = fakeIo({ [FILE]: savedM('m-1') });
+      expect(await store(io).setMarginGroup(id)).toBe(false);
+      expect(calls).toEqual([]);
+    });
+
+    it('never writes over a file, or a leftover, that can not be read', async () => {
+      const busy = fakeIo({ [FILE]: savedM('m-1', ['g-a', 0]) }, { read: 'EBUSY' });
+      expect(await store(busy.io).setMarginGroup('m-2')).toBe(false);
+      expect(changes(busy.calls)).toEqual([]);
+      expect(busy.files[FILE]).toBe(savedM('m-1', ['g-a', 0]));
+      const { io, calls } = fakeIo({ [FILE]: saved(['g-a', 0]), [TMP]: savedM('m-1') });
+      const inner = io.readFile;
+      io.readFile = (p) => (p === TMP ? Promise.reject(Object.assign(new Error('busy'), { code: 'EBUSY' })) : inner(p));
+      expect(await store(io).setMarginGroup('m-2')).toBe(false);
+      expect(changes(calls)).toEqual([]);
+    });
+
+    it('replaces a damaged file with one holding only the change', async () => {
+      const { io, files } = fakeIo({ [FILE]: '{"version":2,"groups":[{"id":"g-a"' });
+      expect(await store(io).setMarginGroup('m-1')).toBe(true);
+      expect(files[FILE]).toBe(savedM('m-1'));
+    });
+
+    it('answers false when the change can not be saved, and leaves the file as it was', async () => {
+      const { io, files } = fakeIo({ [FILE]: savedM('m-1', ['g-a', 0]) }, { rename: 'ENOSPC' });
+      expect(await store(io).setMarginGroup('m-2')).toBe(false);
+      expect(files[FILE]).toBe(savedM('m-1', ['g-a', 0]));
+    });
+
+    it('tries a busy write again', async () => {
+      const { io, files, calls } = fakeIo({}, { write: 'EBUSY', writeTimes: 2 });
+      expect(await store(io).setMarginGroup('m-1')).toBe(true);
+      expect(files[FILE]).toBe(savedM('m-1'));
+      expect(calls.filter((c) => c.startsWith('write'))).toHaveLength(3);
+    });
+
+    it('is refused, touching no file, while an operation that timed out has not settled', async () => {
+      const f = fakeIo({}, { hangWrite: true });
+      const s = store(f.io, { opTimeoutMs: 10 });
+      expect(await s.add('g-a', 0)).toBe(false);
+      const before = f.calls.length;
+      expect(await s.setMarginGroup('m-1')).toBe(false);
+      expect(f.calls.length).toBe(before);
+      f.release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(await s.setMarginGroup('m-1')).toBe(true);
+      expect(f.files).toEqual({ [FILE]: savedM('m-1', ['g-a', 0]) });
+    });
+
+    it('never rejects when every operation throws synchronously', async () => {
+      const { io } = fakeIo();
+      const boom = (): never => {
+        throw Object.assign(new Error('boom'), { code: 'EIO' });
+      };
+      io.readFile = boom;
+      io.writeFile = boom;
+      io.rename = boom;
+      expect(await store(io).setMarginGroup('m-1')).toBe(false);
+    });
+  });
+
+  describe('with the other changes', () => {
+    it('add and remove keep the margin group', async () => {
+      const { io, files } = fakeIo({ [FILE]: savedM('m-1', ['g-a', 0]) });
+      const s = store(io);
+      expect(await s.add('g-b', 2)).toBe(true);
+      expect(files[FILE]).toBe(savedM('m-1', ['g-a', 0], ['g-b', 2]));
+      expect(await s.remove('g-a')).toBe(true);
+      expect(files[FILE]).toBe(savedM('m-1', ['g-b', 2]));
+    });
+
+    it('a version 1 file is written as version 2 at the next change, its groups kept', async () => {
+      const { io, files } = fakeIo({ [FILE]: savedV1(['g-a', 1]) });
+      expect(await store(io).add('g-b', 0)).toBe(true);
+      expect(files[FILE]).toBe(saved(['g-a', 1], ['g-b', 0]));
+    });
+
+    it("a leftover's margin group is folded in by an add when the file has none", async () => {
+      const { io, files } = fakeIo({ [FILE]: saved(['g-a', 0]), [TMP]: savedM('m-1', ['g-a', 0]) });
+      expect(await store(io).add('g-b', 1)).toBe(true);
+      expect(files).toEqual({ [FILE]: savedM('m-1', ['g-a', 0], ['g-b', 1]) });
+    });
+
+    it('runs with the others one at a time, in order', async () => {
+      const { io, files, calls } = fakeIo({}, { slowWrite: true });
+      const s = store(io);
+      const results = await Promise.all([s.add('g-a', 0), s.setMarginGroup('m-1'), s.remove('g-a'), s.setMarginGroup('m-2')]);
+      expect(results).toEqual([true, true, true, true]);
+      expect(changes(calls).filter((c) => c.startsWith('write'))).toEqual([
+        `write ${TMP} ${saved(['g-a', 0])}`,
+        `write ${TMP} ${savedM('m-1', ['g-a', 0])}`,
+        `write ${TMP} ${savedM('m-1')}`,
+        `write ${TMP} ${savedM('m-2')}`,
+      ]);
+      expect(files[FILE]).toBe(savedM('m-2'));
+    });
   });
 });

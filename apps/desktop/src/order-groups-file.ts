@@ -5,8 +5,11 @@
  * leaves one triggered). A group lives on one exchange index, and Kalshi's trigger, reset and delete name it (Kenning's decision 39).
  * The kill switch's latch file used to hold them; that file goes, and its groups aren't carried over (docs/latch-removal.md).
  *
- * What the file holds: `{"version":1,"groups":[{"id":"...","exchangeIndex":0}, ...]}`, oldest first, nothing else: at most `MAX_GROUPS`
- * groups, each ID once and of the form a group ID has, each with a valid exchange index (a safe integer from 0 to `MAX_EXCHANGE_INDEX`).
+ * What the file holds (version 2, decision 44's 83a): `{"version":2,"groups":[{"id":"...","exchangeIndex":0}, ...],"marginGroup":"..."}`,
+ * the groups oldest first, nothing else: at most `MAX_GROUPS` groups, each ID once and of the form a group ID has, each with a valid
+ * exchange index (a safe integer from 0 to `MAX_EXCHANGE_INDEX`); and `marginGroup`, the app's margin order group for the perps entries
+ * (decision 40: one group for both perps markets, which lives on no exchange index), of a group ID's form, or left out when none is held.
+ * A version 1 file (`{"version":1,"groups":[...]}`, exactly those two keys) is read with no margin group; every write is version 2.
  * One file per environment, `order-groups-<environment>.json`, and a simulated run has its own (`order-groups-synthetic-<environment>.json`),
  * so a simulated run never changes what a real run reads.
  *
@@ -20,16 +23,19 @@
  * - a file that isn't exactly the saved shape: its groups are lost (none), the notice `damaged`; the next change that writes replaces it;
  * - a temporary file a crash left behind (its write done, its rename not): its groups are added to the file's, the file's index kept for
  *   an ID in both, newest last and never past `MAX_GROUPS` (a leftover's extra groups past it are dropped, so no save can write a file
- *   that would read damaged). A leftover that isn't the saved shape is a write cut off: it adds nothing, and the notice is `damaged`.
+ *   that would read damaged). Its margin group is taken only when the file has none: the file's wins when both have one. A leftover that
+ *   isn't the saved shape is a write cut off: it adds nothing, and the notice is `damaged`.
  *
- * Changes (`add`, `remove`) are each one read-modify-write, one at a time, in order. Each resolves true once saved and false when not,
- * and never rejects; on false the caller keeps the group in memory and tries again.
+ * Changes (`add`, `remove`, `setMarginGroup`) are each one read-modify-write, one at a time, in order. Each resolves true once saved and
+ * false when not, and never rejects; on false the caller keeps the change in memory and tries again.
  * - A read that is `unreadable` is never written over: the change is refused (false), since the file may hold groups a write would lose.
  * - A `damaged` file is replaced by one holding only the change (and a leftover's groups).
  * - `add` is refused, touching no file, for an ID not of a group ID's form or an invalid exchange index; refused after the read for an
  *   ID held on another index (a group never changes index) or when `MAX_GROUPS` are held. An ID already held on the same index, and a
  *   `remove` of an ID not held, change nothing: true without a write, except when the read found a leftover temporary file, which is
  *   then folded into the file (written and renamed) first, so a group held only in a leftover is in the file before `add` answers true.
+ * - `setMarginGroup` saves the margin group in its one slot, replacing the one held (undefined saves none); the groups are kept as they
+ *   are. It is refused, touching no file, for an ID not of a group ID's form. The margin group already held changes nothing, as above.
  * - Writes go to the temporary file first (main's file operations flush it to disk before they resolve, `StateFileIo.writeFile`), then a
  *   rename over the file, so a crash leaves the old file or the new one whole. A busy file (EPERM, EBUSY, EACCES) is tried again, `TRIES`
  *   times in all with `retryMs` between; any other error ends the change (false). Nothing is removed after a failed change: a leftover
@@ -54,23 +60,28 @@ export const isExchangeIndex = (n: unknown): n is number => typeof n === 'number
 /** A group ID's form, as the core's order client and main's reports check one. */
 const GROUP_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
-const isGroupId = (v: unknown): v is string => typeof v === 'string' && GROUP_ID.test(v);
+/** Whether `v` has a group ID's form (the core's order client's, and main's reports'). */
+export const isGroupId = (v: unknown): v is string => typeof v === 'string' && GROUP_ID.test(v);
 
-/** What a read gives: the groups, oldest first, and each one's exchange index (exactly the listed IDs, each valid). */
+/** What a read gives: the groups, oldest first, and each one's exchange index (exactly the listed IDs, each valid), and the margin group. */
 export interface OrderGroupsRead {
   groups: string[];
   groupIndexes: Record<string, number>;
+  /** The margin order group (decision 40, 83a), of a group ID's form; absent when the file holds none. */
+  marginGroup?: string;
   /** Why the read isn't a plain saved file: `missing`, `unreadable` or `damaged` (see the header). */
   notice?: 'missing' | 'unreadable' | 'damaged';
 }
 
 export interface OrderGroupsStore {
-  /** The saved groups. Never rejects. */
+  /** The saved groups and margin group. Never rejects. */
   load(): Promise<OrderGroupsRead>;
   /** Saves a group with its exchange index. True once saved (or already held on that index), false when not. Never rejects. */
   add(id: string, exchangeIndex: number): Promise<boolean>;
   /** Drops a group. True once saved (or not held), false when not. Never rejects. */
   remove(id: string): Promise<boolean>;
+  /** Saves the margin group, replacing the one held (undefined: none). True once saved (or already held), false when not. Never rejects. */
+  setMarginGroup(id: string | undefined): Promise<boolean>;
 }
 
 /** The order groups' file name for a run: the production file, and its own in a simulated run. */
@@ -87,17 +98,34 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v ===
 const hasExactly = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(value).length === keys.length && keys.every((k) => Object.hasOwn(value, k));
 
-/** The groups in a file's text, or undefined if it isn't exactly the saved shape (see the header). */
-function parseGroups(text: string): Held | undefined {
+/** What a file holds: the groups with their indexes, and the margin group (undefined: none). */
+interface Saved {
+  held: Held;
+  marginGroup?: string;
+}
+
+/** What a file holds, from its text, or undefined if it isn't exactly a saved shape, version 1 or 2 (see the header). */
+function parseSaved(text: string): Saved | undefined {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     return undefined;
   }
-  if (!isPlainObject(value) || !hasExactly(value, ['version', 'groups'])) return undefined;
+  if (!isPlainObject(value)) return undefined;
   const { version, groups } = value;
-  if (version !== 1 || !Array.isArray(groups) || groups.length > MAX_GROUPS) return undefined;
+  let marginGroup: string | undefined;
+  if (version === 1) {
+    // version 1 has no margin group
+    if (!hasExactly(value, ['version', 'groups'])) return undefined;
+  } else if (version === 2) {
+    if (hasExactly(value, ['version', 'groups', 'marginGroup'])) {
+      const m = value.marginGroup;
+      if (!isGroupId(m)) return undefined;
+      marginGroup = m;
+    } else if (!hasExactly(value, ['version', 'groups'])) return undefined;
+  } else return undefined;
+  if (!Array.isArray(groups) || groups.length > MAX_GROUPS) return undefined;
   const held: Held = new Map();
   for (const entry of groups as unknown[]) {
     if (!isPlainObject(entry) || !hasExactly(entry, ['id', 'exchangeIndex'])) return undefined;
@@ -105,24 +133,34 @@ function parseGroups(text: string): Held | undefined {
     if (!isGroupId(id) || !isExchangeIndex(exchangeIndex) || held.has(id)) return undefined;
     held.set(id, exchangeIndex);
   }
-  return held;
+  return marginGroup === undefined ? { held } : { held, marginGroup };
 }
 
-/** The file's text for `held`. */
-const textOf = (held: Held): string => JSON.stringify({ version: 1, groups: [...held].map(([id, exchangeIndex]) => ({ id, exchangeIndex })) });
+/** The file's text for what it holds: always version 2, `marginGroup` left out when there is none. */
+const textOf = (s: Saved): string =>
+  JSON.stringify({
+    version: 2,
+    groups: [...s.held].map(([id, exchangeIndex]) => ({ id, exchangeIndex })),
+    ...(s.marginGroup === undefined ? {} : { marginGroup: s.marginGroup }),
+  });
 
-/** The file's groups with a leftover's added after them: the file's index wins for an ID in both, and never more than `MAX_GROUPS`. */
-function union(file: Held, leftover: Held): Held {
-  const out: Held = new Map(file);
-  for (const [id, exchangeIndex] of leftover) {
-    if (out.size >= MAX_GROUPS) break;
-    if (!out.has(id)) out.set(id, exchangeIndex);
+/**
+ * The file's groups with a leftover's added after them: the file's index wins for an ID in both, and never more than `MAX_GROUPS`.
+ * The file's margin group wins when both have one; else the one there is.
+ */
+function union(file: Saved, leftover: Saved): Saved {
+  const held: Held = new Map(file.held);
+  for (const [id, exchangeIndex] of leftover.held) {
+    if (held.size >= MAX_GROUPS) break;
+    if (!held.has(id)) held.set(id, exchangeIndex);
   }
-  return out;
+  const marginGroup = file.marginGroup ?? leftover.marginGroup;
+  return marginGroup === undefined ? { held } : { held, marginGroup };
 }
 
-const toRead = (held: Held, notice?: OrderGroupsRead['notice']): OrderGroupsRead => {
-  const read: OrderGroupsRead = { groups: [...held.keys()], groupIndexes: Object.fromEntries(held) };
+const toRead = (s: Saved, notice?: OrderGroupsRead['notice']): OrderGroupsRead => {
+  const read: OrderGroupsRead = { groups: [...s.held.keys()], groupIndexes: Object.fromEntries(s.held) };
+  if (s.marginGroup !== undefined) read.marginGroup = s.marginGroup;
   if (notice) read.notice = notice;
   return read;
 };
@@ -137,9 +175,9 @@ const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null)?.co
 /** What one read of one file found. */
 type Found = { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'error' };
 
-/** What a read found: the groups, the notice, and whether a leftover temporary file was there. */
+/** What a read found: the groups and the margin group, the notice, and whether a leftover temporary file was there. */
 interface Snapshot {
-  held: Held;
+  saved: Saved;
   notice?: OrderGroupsRead['notice'];
   leftover: boolean;
 }
@@ -223,25 +261,25 @@ export function createOrderGroupsStore(o: {
 
   /** The file, then the temporary file a crash may have left (see the header). */
   async function read(): Promise<Snapshot> {
-    const unreadable: Snapshot = { held: new Map(), notice: 'unreadable', leftover: false };
+    const unreadable: Snapshot = { saved: { held: new Map() }, notice: 'unreadable', leftover: false };
     const main = await find(file);
     if (main.kind === 'error') return unreadable;
-    let held: Held = new Map();
+    let saved: Saved = { held: new Map() };
     let notice: OrderGroupsRead['notice'];
     if (main.kind === 'text') {
-      const parsed = parseGroups(main.text);
-      if (parsed) held = parsed;
+      const parsed = parseSaved(main.text);
+      if (parsed) saved = parsed;
       else notice = 'damaged';
     }
     const left = await find(tmp);
     if (left.kind === 'error') return unreadable;
     if (left.kind === 'text') {
-      const parsed = parseGroups(left.text);
-      if (parsed) held = union(held, parsed);
+      const parsed = parseSaved(left.text);
+      if (parsed) saved = union(saved, parsed);
       else notice = 'damaged';
     }
-    if (notice === undefined && main.kind === 'missing' && held.size === 0) notice = 'missing';
-    return { held, notice, leftover: left.kind === 'text' };
+    if (notice === undefined && main.kind === 'missing' && saved.held.size === 0 && saved.marginGroup === undefined) notice = 'missing';
+    return { saved, notice, leftover: left.kind === 'text' };
   }
 
   /** An operation tried again while the system says the file is busy or refused (EPERM, EBUSY, EACCES), up to `TRIES` times; any other error ends it at once. */
@@ -259,8 +297,8 @@ export function createOrderGroupsStore(o: {
   }
 
   /** The temporary file, then the rename over the file. True once both are done. */
-  async function write(held: Held): Promise<boolean> {
-    const text = textOf(held);
+  async function write(saved: Saved): Promise<boolean> {
+    const text = textOf(saved);
     try {
       await retrying(() => raw.writeFile(tmp, text));
       await retrying(() => raw.rename(tmp, file));
@@ -271,45 +309,56 @@ export function createOrderGroupsStore(o: {
   }
 
   /**
-   * One read-modify-write (run inside the queue). `edit` gives the groups to save, `same` when nothing changes, or `refused`. Refused
+   * One read-modify-write (run inside the queue). `edit` gives what to save, `same` when nothing changes, or `refused`. Refused
    * without touching a file while an operation that timed out is still pending, and without writing when the read is unreadable.
    */
-  async function change(valid: boolean, edit: (held: Held) => Held | 'same' | 'refused'): Promise<boolean> {
+  async function change(valid: boolean, edit: (current: Saved) => Saved | 'same' | 'refused'): Promise<boolean> {
     if (!valid || stuck > 0) return false;
     const current = await read();
     if (current.notice === 'unreadable') return false;
-    const next = edit(current.held);
+    const next = edit(current.saved);
     if (next === 'refused') return false;
     // nothing changes: no write, unless a leftover is there to fold into the file (see the header)
-    if (next === 'same') return current.leftover ? write(current.held) : true;
+    if (next === 'same') return current.leftover ? write(current.saved) : true;
     return write(next);
   }
+
+  /** `held` with the margin group `s` holds, kept as it is. */
+  const withHeld = (s: Saved, held: Held): Saved => (s.marginGroup === undefined ? { held } : { held, marginGroup: s.marginGroup });
 
   return {
     load: async () => {
       try {
-        const { held, notice } = await serial(read);
-        return toRead(held, notice);
+        const { saved, notice } = await serial(read);
+        return toRead(saved, notice);
       } catch {
-        return toRead(new Map(), 'unreadable');
+        return toRead({ held: new Map() }, 'unreadable');
       }
     },
     add: (id, exchangeIndex) =>
       serial(() =>
-        change(isGroupId(id) && isExchangeIndex(exchangeIndex), (held) => {
+        change(isGroupId(id) && isExchangeIndex(exchangeIndex), (s) => {
+          const { held } = s;
           // a group never changes index: the same one is already saved, another is refused
           if (held.has(id)) return held.get(id) === exchangeIndex ? 'same' : 'refused';
           if (held.size >= MAX_GROUPS) return 'refused';
-          return new Map(held).set(id, exchangeIndex);
+          return withHeld(s, new Map(held).set(id, exchangeIndex));
         }),
       ).catch(() => false),
     remove: (id) =>
       serial(() =>
-        change(true, (held) => {
-          if (!held.has(id)) return 'same';
-          const next = new Map(held);
+        change(true, (s) => {
+          if (!s.held.has(id)) return 'same';
+          const next = new Map(s.held);
           next.delete(id);
-          return next;
+          return withHeld(s, next);
+        }),
+      ).catch(() => false),
+    setMarginGroup: (id) =>
+      serial(() =>
+        change(id === undefined || isGroupId(id), (s) => {
+          if (s.marginGroup === id) return 'same';
+          return id === undefined ? { held: s.held } : { held: s.held, marginGroup: id };
         }),
       ).catch(() => false),
   };

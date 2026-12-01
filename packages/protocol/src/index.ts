@@ -648,6 +648,11 @@ export type MainToCore =
        * index). Absent counts as every held ID on index 0 (an older main); a map that doesn't give an ID a valid index puts that ID in no keeper slot.
        */
       groupIndexes?: Record<string, number>;
+      /**
+       * The app's margin order group main holds for this environment (decision 40, the owner's 83a: its order groups file's, marked as the
+       * margin group), or absent for none. The perps entries carry it once the core has checked it.
+       */
+      marginGroup?: string;
     }
   | { type: 'ping'; id: number }
   /**
@@ -706,6 +711,8 @@ export type MainToCore =
   | { type: 'audit'; atMs: number; kind: 'lock' | 'unlock' | 'latch' | 'rearm'; outcome: string; code?: string }
   /** Main has saved the core's new order group in its order groups file (step 8b-i, KaDesk's decision 30 point 2): from now on orders may carry it. */
   | { type: 'order-group-saved'; id: string }
+  /** Main has saved the core's new margin order group (decision 40, the owner's 83a): from now on perps entries may carry it. */
+  | { type: 'margin-group-saved'; id: string }
   /** Hands the core its end of the data channel (the port itself travels alongside). */
   | { type: 'attach-data-port' };
 
@@ -730,6 +737,11 @@ export type CoreToMain =
    * `exchangeIndex` is the exchange index the group was made on (Kenning's decision 39): main saves it with the ID, because Kalshi's trigger, reset and delete name it. A report without a valid one is not saved.
    */
   | { type: 'order-group'; id: string; exchangeIndex: number; replaces?: string[] }
+  /**
+   * The core made the app's margin order group (decision 40, the owner's 83a): main saves it in its order groups file as the margin group and
+   * answers `margin-group-saved`; the core repeats it until then. `replaces` names the one it found gone.
+   */
+  | { type: 'margin-group'; id: string; replaces?: string }
   /**
    * The core's order group tripped on its own (KaDesk's decision 31): main runs a press's steps (decision 43, 63a). The core repeats it while no press is
    * under way. `why`: 'while-closed' when the start-up check found fills, while improvedbroccoli was closed, that may have tripped a group (Kenning's decision 62); absent

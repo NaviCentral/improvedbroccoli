@@ -316,6 +316,7 @@ function run(): void {
           synthetic,
           groups: groupsHolder?.savedGroups() ?? [],
           groupIndexes: groupsHolder?.savedGroupIndexes() ?? {},
+          marginGroup: groupsHolder?.savedMarginGroup(),
         },
         attach: attachDataPort,
         started: () => coreState.set('starting'),
@@ -374,7 +375,8 @@ function run(): void {
         break;
       case 'order-group':
       case 'order-group-tripped':
-        // Step 8b-i (KaDesk's decisions 30 and 32). One that comes before the reports module is built is dropped: the core repeats both.
+      case 'margin-group':
+        // Step 8b-i (KaDesk's decisions 30 and 32), and the margin group (decision 40, 83a). One that comes before the reports module is built is dropped: the core repeats each.
         if (orderGroupReports) orderGroupReports.onCoreMessage(msg);
         else console.log('[main] an order group report came before it could be handled; dropped');
         break;

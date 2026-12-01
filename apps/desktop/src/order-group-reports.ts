@@ -17,6 +17,13 @@ import { isExchangeIndex } from './order-groups-file';
  * `why` (Kenning's decision 62): exactly 'while-closed' (the start-up check found fills, while improvedbroccoli was closed, that may have tripped a group) presses
  * with that reason; anything else is a live trip.
  *
+ * `margin-group` (decision 40, the owner's 83a): the core made the app's margin order group for the perps entries. Main saves it in its order groups file,
+ * marked as the margin group (the holder's `setMarginGroup`, one slot: it replaces the one held), and only once saved answers `margin-group-saved`, from which
+ * the core lets the entries carry it. Not saved (false, a rejection, or no holder yet): nothing is sent, and the core repeats its report every 30 s. `replaces`
+ * (the ID of the group the core found gone) needs nothing, since the slot holds one; one given that is not of a group ID's form is ignored with a line. A
+ * report that replaces a saved margin group it doesn't name is saved too, with a line: the core may have lost a group its entries carried (a start with no
+ * group handed over), and the old group's resting entries are then the start-up's to miss.
+ *
  * The messages come from another process: an ID that is not of the form a group ID has is refused. Every log line is a fixed phrase, with no ID in it.
  * `onCoreMessage` never throws, and a throwing logger, send, press or holder harms nothing.
  */
@@ -26,14 +33,27 @@ export const GROUP_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
 export interface OrderGroupReportsOptions {
   /** Main's order groups holder (order-groups-holder.ts), looked up at each message (undefined until it is built). */
-  holder: () => { addGroup(id: string, exchangeIndex: number): Promise<boolean>; removeGroup(id: string): Promise<boolean> } | undefined;
-  send: (msg: { type: 'order-group-saved'; id: string }) => void;
+  holder: () =>
+    | {
+        addGroup(id: string, exchangeIndex: number): Promise<boolean>;
+        removeGroup(id: string): Promise<boolean>;
+        setMarginGroup(id: string): Promise<boolean>;
+        /** The margin group held and saved (undefined: none). */
+        savedMarginGroup(): string | undefined;
+      }
+    | undefined;
+  send: (msg: { type: 'order-group-saved'; id: string } | { type: 'margin-group-saved'; id: string }) => void;
   press: (source: 'trip', why?: 'while-closed') => void;
   log: (line: string) => void;
 }
 
 export interface OrderGroupReports {
-  onCoreMessage(msg: { type: 'order-group'; id: unknown; exchangeIndex?: unknown; replaces?: unknown } | { type: 'order-group-tripped'; why?: unknown }): void;
+  onCoreMessage(
+    msg:
+      | { type: 'order-group'; id: unknown; exchangeIndex?: unknown; replaces?: unknown }
+      | { type: 'order-group-tripped'; why?: unknown }
+      | { type: 'margin-group'; id: unknown; replaces?: unknown },
+  ): void;
 }
 
 export function createOrderGroupReports(o: OrderGroupReportsOptions): OrderGroupReports {
@@ -115,6 +135,56 @@ export function createOrderGroupReports(o: OrderGroupReportsOptions): OrderGroup
     }
   }
 
+  async function onMarginGroup(msg: { id: unknown; replaces?: unknown }): Promise<void> {
+    if (!isGroupId(msg.id)) {
+      log('a margin group report with an unusable ID was refused');
+      return;
+    }
+    const id = msg.id;
+    // One slot: the save replaces the group held, so `replaces` asks nothing more of main.
+    const replaces = msg.replaces;
+    if (replaces !== undefined && !isGroupId(replaces)) log('a margin group report named the group it replaces with an unusable ID; ignored');
+
+    let holder: ReturnType<OrderGroupReportsOptions['holder']>;
+    try {
+      holder = o.holder();
+    } catch {
+      holder = undefined;
+    }
+    if (!holder) {
+      log('a margin group report came before the order groups holder was ready; not saved');
+      return;
+    }
+
+    let heldSaved: unknown;
+    try {
+      heldSaved = holder.savedMarginGroup();
+    } catch {
+      heldSaved = undefined;
+    }
+    if (isGroupId(heldSaved) && heldSaved !== id && replaces !== heldSaved) {
+      log('a margin group report replaces a saved margin group it does not name; the core may have lost a group its entries carried');
+    }
+
+    let saved: boolean;
+    try {
+      saved = (await holder.setMarginGroup(id)) === true;
+    } catch {
+      log('a margin group could not be saved; the core repeats its report');
+      return;
+    }
+    if (!saved) {
+      log('a margin group is not saved (refused, failed or replaced); the core repeats its report');
+      return;
+    }
+
+    try {
+      o.send({ type: 'margin-group-saved', id });
+    } catch {
+      log('the margin group saved answer could not be sent; the core repeats its report');
+    }
+  }
+
   function onTrip(why: unknown): void {
     const whileClosed = why === 'while-closed';
     log(whileClosed ? 'an order group may have tripped while improvedbroccoli was closed; pressing the kill switch (Kenning\'s decision 62)' : 'an order group tripped; pressing the kill switch (decision 43)');
@@ -134,6 +204,8 @@ export function createOrderGroupReports(o: OrderGroupReportsOptions): OrderGroup
           onGroup(msg).catch(() => log('an order group report could not be handled'));
         } else if (msg.type === 'order-group-tripped') {
           onTrip(msg.why);
+        } else if (msg.type === 'margin-group') {
+          onMarginGroup(msg).catch(() => log('a margin group report could not be handled'));
         }
       } catch {
         log('an order group report could not be handled');

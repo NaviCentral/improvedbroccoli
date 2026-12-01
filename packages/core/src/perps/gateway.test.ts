@@ -3372,3 +3372,105 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
     });
   });
 });
+
+describe('the start-up (decision 39; perps/start-up.ts, step 5d-3): no entry until it is done', () => {
+  it('left out, the start-up counts as done: entries go', async () => {
+    const t = setup();
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
+    await restingEntry(setup());
+  });
+
+  it('done: a take and a resting entry go, and it is asked', async () => {
+    const startedUp = vi.fn((): boolean => true);
+    const t = setup({ startedUp });
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
+    expect(startedUp).toHaveBeenCalled();
+    await restingEntry(setup({ startedUp }));
+  });
+
+  const NOT_STARTED: { name: string; startedUp: () => boolean; intent?: PerpEntryIntent }[] = [
+    { name: 'not done yet', startedUp: () => false },
+    { name: 'not done yet, a resting entry', startedUp: () => false, intent: REST },
+    { name: 'an answer not a plain true (text)', startedUp: () => notPlain('true') },
+    { name: 'an answer not a plain true (1)', startedUp: () => notPlain(1) },
+    { name: 'an answer not a plain true (undefined)', startedUp: () => notPlain(undefined) },
+    { name: 'a look that throws', startedUp: boom },
+  ];
+
+  it.each(NOT_STARTED)('$name: refused starting, with nothing read or sent', async ({ startedUp, intent }) => {
+    const t = setup({ startedUp });
+    expect(await t.gw.place(intent ?? TAKE)).toEqual(refused('starting'));
+    expectNothingRead(t);
+    expectNothingSent(t);
+    expect(t.alarm.note).not.toHaveBeenCalled();
+    expect(t.logs).toEqual(['perps gateway: an entry was refused (starting)']);
+  });
+
+  it('is looked at after the lock and the group, and before the feed', async () => {
+    let started = false;
+    const t = setup({ startedUp: () => started });
+    t.tradingLocked.mockReturnValue(true);
+    t.groupId.mockReturnValue(undefined);
+    t.feedLive.mockReturnValue(false);
+    const word = async (): Promise<string> => {
+      const r = await t.gw.place(REST);
+      return r.kind === 'refused' ? r.reason : r.kind;
+    };
+    expect(await word()).toBe('locked');
+    t.tradingLocked.mockReturnValue(false);
+    expect(await word()).toBe('no-order-group');
+    t.groupId.mockReturnValue(GROUP);
+    expect(await word()).toBe('starting');
+    started = true;
+    expect(await word()).toBe('feed-not-live');
+    t.feedLive.mockReturnValue(true);
+    expect(await word()).toBe('placed');
+  });
+
+  it('is looked at before the settling', async () => {
+    let started = true;
+    const t = setup({ startedUp: () => started });
+    await restingEntry(t);
+    t.orders.setExitTrigger.mockReturnValueOnce(never());
+    t.gw.onFill(fillOf());
+    started = false;
+    expect(await t.gw.place(TAKE)).toEqual(refused('starting'));
+    started = true;
+    expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
+  });
+
+  it('turning not done during the reads: refused starting at the looks again, nothing sent', async () => {
+    let started = true;
+    const t = setup({ startedUp: () => started });
+    const held = deferred<PerpMarketView>();
+    t.reads.market.mockReturnValueOnce(held.promise);
+    const run = t.start(TAKE);
+    await flush();
+    expect(t.reads.settledFunds).toHaveBeenCalledTimes(1);
+    started = false;
+    held.resolve(MARKET);
+    await flush();
+    expect(run.result()).toEqual(refused('starting'));
+    expectNothingSent(t);
+  });
+
+  it("the create's own last look (mayStillSend) is false while it isn't done, or its look throws", async () => {
+    let answer: () => boolean = () => true;
+    const t = setup({ startedUp: () => answer() });
+    let look: (() => boolean) | undefined;
+    t.orders.create.mockImplementationOnce(async (_r, o) => {
+      look = o?.mayStillSend;
+      return placed(0, 300);
+    });
+    await t.gw.place(REST);
+    expect(look).toBeTypeOf('function');
+    const may = look as () => boolean;
+    expect(may()).toBe(true);
+    for (const off of [() => false, () => notPlain('true'), boom]) {
+      answer = off;
+      expect(may()).toBe(false);
+      answer = () => true;
+      expect(may()).toBe(true);
+    }
+  });
+});

@@ -66,6 +66,9 @@
  * - **A close under way** in the market (the closes' part, 5d-2: `closing`) refuses new entries there (`closing`, decision 45), at the
  *   checks, the looks again and the create's last look. The closes' part asks it to cancel the market's resting entries first
  *   (`cancelEntriesIn`, decision 37) and for the subaccount the feed named on the app's fills there (`subaccountOf`, decision 45).
+ * - **The start-up** (decision 39; perps/start-up.ts, step 5d-3): until it has cancelled the app's resting entries left from an earlier
+ *   run (`startedUp`; left out, it has), entries are refused (`starting`), checked after the group and before the settling and the feed,
+ *   at the checks, the looks again and the create's last look; anything but a plain true, or a throw, refuses.
  * - It never sends anything but an entry's create, its trigger set and the cancels of its resting entries; the closes are 5d-2's
  *   (perps/closer.ts).
  * - **Lines** are fixed phrases with counts only: never an order ID, a client order ID, a price or a count. Nothing here throws, and
@@ -105,6 +108,8 @@ export type PerpsGatewayRefusal =
   | 'settling'
   /** A close runs in the market (decision 45). */
   | 'closing'
+  /** The start-up hasn't yet cancelled the app's resting entries left from an earlier run (decision 39; perps/start-up.ts). */
+  | 'starting'
   /** Something in the run threw: refused, nothing sent. */
   | 'failed'
   | PerpEntryRefusal;
@@ -157,6 +162,8 @@ export interface PerpsGatewayOptions {
   alert: (what: 'not-isolated') => void;
   /** Whether a close runs in the market (the closes' part, decision 45): entries there are refused. Left out, none does. */
   closing?: (ticker: string) => boolean;
+  /** Whether the start-up is done (perps/start-up.ts, decision 39); anything but a plain true refuses entries (`starting`). Left out, it is. */
+  startedUp?: () => boolean;
   newOrderKey?: () => string;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -378,6 +385,13 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       return 'locked';
     }
     if (groupNow() === undefined) return 'no-order-group';
+    if (o.startedUp !== undefined) {
+      try {
+        if (o.startedUp() !== true) return 'starting';
+      } catch {
+        return 'starting';
+      }
+    }
     if (settlingCount > 0 || [...byKey.values()].some((x) => x.lookingUp || (!x.ended && x.orderId !== undefined && !x.restingKnown))) return 'settling';
     if (resting) {
       try {

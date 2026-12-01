@@ -37,6 +37,7 @@ INDEX = "typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= MAX_
 REFUSE_UNREADABLE = "    if (current.notice === 'unreadable') return false;"
 
 GROUPS = {
+    'margin': "the margin group is kept by the groups' changes, and the file's wins over a leftover's",
     'unreadable': 'an unreadable file (or leftover) is never written over: the change is refused',
     'damaged': 'a damaged file is replaced by one holding only the change',
     'leftover': "a leftover temporary file's groups are added to the file's, and folded into it before an add of one of them answers true",
@@ -53,12 +54,12 @@ M = [
  ('damaged: a damaged file is never replaced (every change refused)', F, REFUSE_UNREADABLE,
   "    if (current.notice === 'unreadable' || current.notice === 'damaged') return false;", [T]),
  # ---- a leftover temporary file
- ("leftover: a leftover's groups are not added to the file's", F, "      if (parsed) held = union(held, parsed);", "      if (parsed) void union(held, parsed);", [T]),
- ('leftover: an add held only in a leftover answers true with no write', F, "    if (next === 'same') return current.leftover ? write(current.held) : true;",
+ ("leftover: a leftover's groups are not added to the file's", F, "      if (parsed) saved = union(saved, parsed);", "      if (parsed) void union(saved, parsed);", [T]),
+ ('leftover: an add held only in a leftover answers true with no write', F, "    if (next === 'same') return current.leftover ? write(current.saved) : true;",
   "    if (next === 'same') return true;", [T]),
  # ---- MAX_GROUPS
  ('max: an add past MAX_GROUPS is written', F, "    if (held.size >= MAX_GROUPS) return 'refused';", "    if (held.size > MAX_GROUPS) return 'refused';", [T]),
- ("max: a leftover's groups past MAX_GROUPS are kept", F, "    if (out.size >= MAX_GROUPS) break;" + NL, "", [T]),
+ ("max: a leftover's groups past MAX_GROUPS are kept", F, "    if (held.size >= MAX_GROUPS) break;" + NL, "", [T]),
  # ---- the exchange index
  ('index: a negative index is valid', F, INDEX, "typeof n === 'number' && Number.isSafeInteger(n) && n <= MAX_EXCHANGE_INDEX;", [T]),
  ('index: an index past 1000 is valid', F, INDEX, "typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;", [T]),
@@ -69,6 +70,9 @@ M = [
   "      await retrying(() => raw.rename(tmp, file));" + NL + "      return true;" + NL + "    } catch {" + NL + "      return true;", [T]),
  ('saved: a change goes ahead while a timed-out operation is pending', F, "    if (!valid || stuck > 0) return false;", "    if (!valid) return false;", [T]),
  ('saved: changes run at once, not one at a time', F, "    const run = queue.then(task, task);", "    const run = task();", [T]),
+ # ---- the margin group (version 2, the owner's 83a)
+ ("margin: a change of the groups drops the margin group", F, "  const withHeld = (s: Saved, held: Held): Saved => (s.marginGroup === undefined ? { held } : { held, marginGroup: s.marginGroup });", "  const withHeld = (s: Saved, held: Held): Saved => ({ held });", [T]),
+ ("margin: the leftover's margin group wins over the file's", F, "  const marginGroup = file.marginGroup ?? leftover.marginGroup;", "  const marginGroup = leftover.marginGroup ?? file.marginGroup;", [T]),
 ]
 
 if __name__ == '__main__':

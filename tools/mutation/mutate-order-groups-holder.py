@@ -33,6 +33,7 @@ H = 'apps/desktop/src/order-groups-holder.ts'
 T = 'apps/desktop/src/order-groups-holder.test.ts'
 
 GROUPS = {
+    'margin': 'the margin group is handed to a core only once saved',
     'load': "the start-up load keeps the file's groups",
     'saved': 'an add not saved yet (in flight, or failed) is never in savedGroups',
     'cancel': 'a later call for the same ID cancels an earlier one, whose answer decides nothing',
@@ -66,6 +67,9 @@ M = [
  ('stop: a failed save after stop starts a retry', H, "    if (retrying || stopped) return;", "    if (retrying) return;", [T]),
  ('stop: the reload goes on after stop', H, "      stopRetry();" + NL + "      stopReload();", "      stopRetry();", [T]),
  ('stop: a start-up load that ends after stop arms a reload', H, "      if (notice === 'unreadable' && !stopped) armReload();", "      if (notice === 'unreadable') armReload();", [T]),
+ # ---- the margin group (the owner's 83a): handed to a core only once saved
+ ('margin: a repeat of the saved margin group is written again, hiding it from init meanwhile', H, "      if (id === marginId && marginCall === undefined && !marginUnsaved) return true;" + NL, "", [T]),
+ ('margin: an unsaved margin group is handed to a core', H, "    savedMarginGroup: () => (marginId !== undefined && marginCall === undefined && !marginUnsaved ? marginId : undefined),", "    savedMarginGroup: () => marginId,", [T]),
 ]
 
 if __name__ == '__main__':

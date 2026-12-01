@@ -42,6 +42,7 @@ MAIN = 'apps/desktop/src/main.ts'
 T = 'apps/desktop/src/order-group-reports.test.ts'
 
 GROUPS = {
+    'margin': 'a margin group is answered only once saved (83a)',
     'save': 'order-group-saved is sent only after the add resolved true; a false, rejected or throwing add sends nothing and removes nothing',
     'trip': "a trip runs a press of the kill switch at every report and touches no group",
     'wiring': "main.ts: init's groups, the module built once after the kill switch, and the two routed cases (`order-group-tripped` is kept because it is the only route by which a trip reaches the keeper)",
@@ -50,11 +51,15 @@ GROUPS = {
 M = [
  ('save: a truthy answer that is not true counts as saved', R, "saved = (await holder.addGroup(id, exchangeIndex)) === true;", "saved = !!(await holder.addGroup(id, exchangeIndex));", [T]),
  ('save: the answer is sent even when the add was not saved', R, None,
-  sub(("    let saved: boolean;", "    let saved: boolean;" + NL + "    queueMicrotask(() => o.send({ type: 'order-group-saved', id }));")), [T]),
+  sub(("    let saved: boolean;" + NL + "    try {" + NL + "      saved = (await holder.addGroup(", "    let saved: boolean;" + NL + "    queueMicrotask(() => o.send({ type: 'order-group-saved', id }));" + NL + "    try {" + NL + "      saved = (await holder.addGroup(")), [T]),
  ('trip: a trip is not handled', R, "          onTrip(msg.why);", "          void 0;", [T]),
  ('trip: the press is not made', R, "      if (whileClosed) o.press('trip', 'while-closed');\n      else o.press('trip');", "      void 0;", [T]),
  ('wiring: init hands a core every group held, saved or not', MAIN, "groups: groupsHolder?.savedGroups() ?? [],", "groups: groupsHolder?.groups() ?? [],", [T]),
  ('wiring: order-group-tripped is not routed', MAIN, "      case 'order-group':" + NL + "      case 'order-group-tripped':", "      case 'order-group':", [T]),
+ # ---- the margin group (decision 40, the owner's 83a): saved before it is answered
+ ('margin: a report naming the saved group it replaces is logged as losing it', R, "    if (isGroupId(heldSaved) && heldSaved !== id && replaces !== heldSaved) {", "    if (isGroupId(heldSaved) && heldSaved !== id) {", [T]),
+ ('margin: a report replacing a saved group it does not name says nothing', R, "    if (isGroupId(heldSaved) && heldSaved !== id && replaces !== heldSaved) {", "    if (false) {", [T]),
+ ('margin: a margin group not saved is answered', R, "    if (!saved) {" + NL + "      log('a margin group is not saved (refused, failed or replaced); the core repeats its report');" + NL + "      return;" + NL + "    }" + NL, "", [T]),
 ]
 
 if __name__ == '__main__':

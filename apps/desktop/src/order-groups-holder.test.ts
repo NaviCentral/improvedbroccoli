@@ -33,13 +33,18 @@ function fakeStore(o: { load?: unknown; throws?: boolean; changeFails?: boolean;
       if (o.rejects) throw new Error('save failed');
       return !o.changeFails;
     },
+    setMarginGroup: async (id) => {
+      calls.push(`margin:${id}`);
+      if (o.rejects) throw new Error('save failed');
+      return !o.changeFails;
+    },
   };
   return { store, calls, addIndexes };
 }
 
-/** A store whose `add` and `remove` answer false (not saved) a set number of times, then true; the file holds `groups`. */
-function scripted(o: { add?: number; remove?: number; groups?: string[] } = {}) {
-  const left = { add: o.add ?? 0, remove: o.remove ?? 0 };
+/** A store whose `add`, `remove` and `setMarginGroup` answer false (not saved) a set number of times, then true; the file holds `groups` and `margin`. */
+function scripted(o: { add?: number; remove?: number; margin?: number; groups?: string[]; marginGroup?: string } = {}) {
+  const left = { add: o.add ?? 0, remove: o.remove ?? 0, margin: o.margin ?? 0 };
   const calls: string[] = [];
   const call = (kind: keyof typeof left, name: string): boolean => {
     calls.push(name);
@@ -50,9 +55,10 @@ function scripted(o: { add?: number; remove?: number; groups?: string[] } = {}) 
     return true;
   };
   const store: OrderGroupsStore = {
-    load: async () => file([...(o.groups ?? [])]),
+    load: async () => ({ ...file([...(o.groups ?? [])]), ...(o.marginGroup === undefined ? {} : { marginGroup: o.marginGroup }) }),
     add: async (id) => call('add', `add:${id}`),
     remove: async (id) => call('remove', `remove:${id}`),
+    setMarginGroup: async (id) => call('margin', `margin:${id}`),
   };
   return { store, calls };
 }
@@ -573,6 +579,7 @@ describe('a failed save is kept and retried', () => {
     let addFails = true;
     const store: OrderGroupsStore = {
       load: async () => file(['g1']),
+      setMarginGroup: async () => true,
       remove: async (id) => (calls.push(`remove:${id}`), slowRemove.promise),
       add: async (id) => {
         calls.push(`add:${id}`);
@@ -602,6 +609,7 @@ describe('a failed save is kept and retried', () => {
     const store: OrderGroupsStore = {
       load: async () => file(),
       add: async (id) => (calls.push(`add:${id}`), slowAdd.promise),
+      setMarginGroup: async () => true,
       remove: async (id) => (calls.push(`remove:${id}`), true),
     };
     const { holder, timers } = build(store);
@@ -623,6 +631,7 @@ describe('a failed save is kept and retried', () => {
     const store: OrderGroupsStore = {
       load: async () => file(),
       add: async (id) => (calls.push(`add:${id}`), slowAdd.promise),
+      setMarginGroup: async () => true,
       remove: async (id) => {
         calls.push(`remove:${id}`);
         const ok = !removeFails;
@@ -657,6 +666,7 @@ describe('a failed save is kept and retried', () => {
         if (n === 3) return gate.promise;
         return true;
       },
+      setMarginGroup: async () => true,
       remove: async (id) => (calls.push(`remove:${id}`), true),
     };
     const { holder, timers } = build(store);
@@ -752,6 +762,7 @@ describe('an unreadable start with a store that refuses changes until it can rea
         if (!state.groups.includes(id)) state.groups.push(id);
         return true;
       },
+      setMarginGroup: async () => true,
       remove: async (id) => {
         calls.push(`remove:${id}`);
         if (!state.readable) return false;
@@ -829,6 +840,7 @@ describe('an unreadable start-up read is read again in the background', () => {
         return (queue.length > 1 ? queue.shift() : queue[0]) as Read;
       },
       add: async () => true,
+      setMarginGroup: async () => true,
       remove: async () => true,
     };
     return { store, calls };
@@ -874,6 +886,7 @@ describe('an unreadable start-up read is read again in the background', () => {
         return next as Read;
       },
       add: async () => true,
+      setMarginGroup: async () => true,
       remove: async () => true,
     };
     const { holder, timers } = build(store);
@@ -926,7 +939,7 @@ describe('an unreadable start-up read is read again in the background', () => {
     expect(calls.filter((c) => c === 'load')).toHaveLength(1);
 
     const gate = deferred();
-    const slow: OrderGroupsStore = { load: async () => (await gate.promise, unreadable()), add: async () => true, remove: async () => true };
+    const slow: OrderGroupsStore = { load: async () => (await gate.promise, unreadable()), add: async () => true, remove: async () => true, setMarginGroup: async () => true };
     const b = build(slow);
     const loading = b.holder.loadAtStart();
     b.holder.stop();
@@ -945,6 +958,7 @@ describe('an unreadable start-up read is read again in the background', () => {
         return file(['late']);
       },
       add: async () => true,
+      setMarginGroup: async () => true,
       remove: async () => true,
     };
     const { holder, timers } = build(store);
@@ -1054,6 +1068,7 @@ describe("the exchange index of each group (Kenning's decision 39)", () => {
       load: () => gate.promise,
       // the file holds g on index 3: an add on any other index is refused
       add: async (id, i) => (sent.push([id, i]), i === 3),
+      setMarginGroup: async () => true,
       remove: async () => true,
     };
     const { holder, timers } = build(store);
@@ -1120,6 +1135,7 @@ describe("the exchange index of each group (Kenning's decision 39)", () => {
     const store: OrderGroupsStore = {
       load: async () => (reads.length > 1 ? reads.shift()! : reads[0]!),
       add: async (id) => (calls.push(`add:${id}`), false),
+      setMarginGroup: async () => true,
       remove: async () => true,
     };
     const { holder, timers } = build(store);
@@ -1187,12 +1203,468 @@ describe("the exchange index of each group (Kenning's decision 39)", () => {
 
   it('a group an unreadable start could not read is given its index by the background reload', async () => {
     const reads: Read[] = [unreadable(), file(['g1'], { g1: 2 })];
-    const store: OrderGroupsStore = { load: async () => (reads.length > 1 ? reads.shift()! : reads[0]!), add: async () => true, remove: async () => true };
+    const store: OrderGroupsStore = { load: async () => (reads.length > 1 ? reads.shift()! : reads[0]!), add: async () => true, remove: async () => true, setMarginGroup: async () => true };
     const { holder, timers } = build(store);
     await holder.loadAtStart();
     expect(holder.groupIndex('g1')).toBeUndefined();
     timers.fire();
     await settle();
     expect(holder.groupIndex('g1')).toBe(2);
+  });
+});
+
+describe('the margin group (decision 40, 83a)', () => {
+  const MARGIN_NOT_SAVED = 'order groups: the margin group could not be saved; trying again';
+  /** A read of a file holding `groups` and the margin group `margin`. */
+  const withMargin = (margin: unknown, groups: string[] = [], notice?: Read['notice']): Read => ({ ...file(groups, {}, notice), marginGroup: margin as string });
+
+  /** A store whose `setMarginGroup` calls each wait for the test's answer (`sets[i].answer(true)`); its reads give `load`. */
+  function manualStore(load: Read = file()) {
+    const sets: { id: string | undefined; answer: (saved: boolean) => void }[] = [];
+    const store: OrderGroupsStore = {
+      load: async () => load,
+      add: async () => true,
+      remove: async () => true,
+      setMarginGroup: (id) => new Promise<boolean>((resolve) => sets.push({ id, answer: resolve })),
+    };
+    return { store, sets };
+  }
+
+  describe('the start-up load', () => {
+    it('starts with none, before any load', () => {
+      const { holder } = holderFor(fakeStore());
+      expect(holder.marginGroup()).toBeUndefined();
+      expect(holder.savedMarginGroup()).toBeUndefined();
+    });
+
+    it("keeps the file's margin group, as saved", async () => {
+      const { holder, logs } = build(scripted({ groups: ['g1'], marginGroup: 'm1' }).store);
+      await holder.loadAtStart();
+      expect(holder.marginGroup()).toBe('m1');
+      expect(holder.savedMarginGroup()).toBe('m1');
+      expect(holder.savedGroups()).toEqual(['g1']);
+      expect(logs).toEqual([]);
+    });
+
+    it('a read with none (a version 1 file, a missing or damaged one) gives none', async () => {
+      for (const read of [file(['g1']), file([], {}, 'missing'), file([], {}, 'damaged')]) {
+        const { holder } = holderFor(fakeStore({ load: read }));
+        await holder.loadAtStart();
+        expect(holder.marginGroup()).toBeUndefined();
+        expect(holder.savedMarginGroup()).toBeUndefined();
+      }
+    });
+
+    it('a margin group in the read that is not of a group ID form is taken as none', async () => {
+      for (const bad of ['', 'm 1', 'm'.repeat(201), 5, null, {}, ['m1']]) {
+        const { holder } = holderFor(fakeStore({ load: withMargin(bad, ['g1']) }));
+        await holder.loadAtStart();
+        expect(holder.marginGroup()).toBeUndefined();
+        expect(holder.groups()).toEqual(['g1']);
+      }
+    });
+
+    it("a set made while the load reads is kept over the file's, with a fixed line naming no ID", async () => {
+      const gate = deferred();
+      const f = fakeStore();
+      f.store.load = async () => (await gate.promise, withMargin('mfile'));
+      const { holder, logs } = holderFor(f);
+      const loading = holder.loadAtStart();
+      await expect(holder.setMarginGroup('mnew')).resolves.toBe(true);
+      gate.resolve();
+      await loading;
+      expect(holder.marginGroup()).toBe('mnew');
+      expect(holder.savedMarginGroup()).toBe('mnew');
+      expect(logs).toEqual(['order groups: the saved file holds another margin group than the one set since the start; the one set is kept']);
+    });
+
+    it('a set made while the load reads, the file holding the same one or none, writes no line', async () => {
+      for (const read of [withMargin('mnew'), file()]) {
+        const gate = deferred();
+        const f = fakeStore();
+        f.store.load = async () => (await gate.promise, read);
+        const { holder, logs } = holderFor(f);
+        const loading = holder.loadAtStart();
+        await holder.setMarginGroup('mnew');
+        gate.resolve();
+        await loading;
+        expect(holder.marginGroup()).toBe('mnew');
+        expect(logs).toEqual([]);
+      }
+    });
+
+    it("an unreadable start: a set the store refused is kept over the file's by the reload, and then saved by the retry", async () => {
+      const state = { readable: false, margin: 'mfile' as string | undefined };
+      const calls: string[] = [];
+      const store: OrderGroupsStore = {
+        load: async () => (state.readable ? withMargin(state.margin) : unreadable()),
+        add: async () => true,
+        remove: async () => true,
+        setMarginGroup: async (id) => {
+          calls.push(`margin:${id}`);
+          if (!state.readable) return false;
+          state.margin = id;
+          return true;
+        },
+      };
+      const { holder, timers, logs } = build(store);
+      await holder.loadAtStart();
+      expect(holder.marginGroup()).toBeUndefined();
+      await expect(holder.setMarginGroup('mnew')).resolves.toBe(false); // refused: the file is unreadable
+      expect(holder.marginGroup()).toBe('mnew');
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      expect(timers.armed()).toEqual([1000, 1000]); // the reload and the retry
+      state.readable = true;
+      timers.fire(); // the reload
+      await settle();
+      expect(holder.marginGroup()).toBe('mnew');
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      expect(state.margin).toBe('mfile');
+      timers.fire(); // the retry
+      await settle();
+      expect(state.margin).toBe('mnew');
+      expect(holder.savedMarginGroup()).toBe('mnew');
+      expect(timers.armed()).toEqual([]);
+      expect(calls).toEqual(['margin:mnew', 'margin:mnew']);
+      expect(logs.join('|')).not.toContain('mnew');
+      expect(logs.join('|')).not.toContain('mfile');
+    });
+
+    it("an unreadable start with no set: the reload gives the file's margin group, as saved", async () => {
+      const reads: Read[] = [unreadable(), withMargin('m1', ['g1'])];
+      const store: OrderGroupsStore = { load: async () => (reads.length > 1 ? reads.shift()! : reads[0]!), add: async () => true, remove: async () => true, setMarginGroup: async () => true };
+      const { holder, timers } = build(store);
+      await holder.loadAtStart();
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      timers.fire();
+      await settle();
+      expect(holder.marginGroup()).toBe('m1');
+      expect(holder.savedMarginGroup()).toBe('m1');
+    });
+  });
+
+  describe('setMarginGroup', () => {
+    it('sets memory at once, then saves: savedMarginGroup has it only once saved', async () => {
+      const m = manualStore(withMargin('mold'));
+      const { holder } = build(m.store);
+      await holder.loadAtStart();
+      const setting = holder.setMarginGroup('mnew');
+      expect(holder.marginGroup()).toBe('mnew');
+      expect(holder.savedMarginGroup()).toBeUndefined(); // in flight: neither the old one nor the new one
+      expect(m.sets.map((s) => s.id)).toEqual(['mnew']);
+      m.sets[0]!.answer(true);
+      await expect(setting).resolves.toBe(true);
+      expect(holder.savedMarginGroup()).toBe('mnew');
+    });
+
+    it('keeps the groups as they are', async () => {
+      const f = fakeStore({ load: file(['g1', 'g2']) });
+      const { holder } = holderFor(f);
+      await holder.loadAtStart();
+      await holder.setMarginGroup('m1');
+      expect(holder.groups()).toEqual(['g1', 'g2']);
+      expect(holder.savedGroups()).toEqual(['g1', 'g2']);
+      expect(f.calls).toEqual(['load', 'margin:m1']);
+    });
+
+    it('the margin group held and saved, set again, is answered true at once: nothing reaches the store, and savedMarginGroup keeps it', async () => {
+      const f = fakeStore({ load: withMargin('m1') });
+      const { holder } = holderFor(f);
+      await holder.loadAtStart();
+      let n = 0;
+      holder.onStatus(() => void n++);
+      const setting = holder.setMarginGroup('m1');
+      expect(holder.savedMarginGroup()).toBe('m1');
+      await expect(setting).resolves.toBe(true);
+      expect(f.calls).toEqual(['load']);
+      expect(holder.savedMarginGroup()).toBe('m1');
+      expect(n).toBe(0);
+    });
+
+    it('a set again sends no write, so a store that would fail it cannot hide the saved group: savedMarginGroup keeps it, and no retry starts', async () => {
+      const m = manualStore(withMargin('m1'));
+      const { holder, timers } = build(m.store);
+      await holder.loadAtStart();
+      await expect(holder.setMarginGroup('m1')).resolves.toBe(true);
+      expect(m.sets).toEqual([]);
+      expect(holder.savedMarginGroup()).toBe('m1');
+      expect(timers.armed()).toEqual([]);
+    });
+
+    it('the same margin group set again while its first set is unsaved goes to the store again and answers whether it was saved', async () => {
+      const m = manualStore(withMargin('mold'));
+      const { holder } = build(m.store);
+      await holder.loadAtStart();
+      const first = holder.setMarginGroup('mnew');
+      const again = holder.setMarginGroup('mnew');
+      expect(m.sets.map((s) => s.id)).toEqual(['mnew', 'mnew']);
+      m.sets[0]!.answer(true);
+      m.sets[1]!.answer(true);
+      await expect(first).resolves.toBe(false); // superseded: the later call decides
+      await expect(again).resolves.toBe(true);
+      expect(holder.savedMarginGroup()).toBe('mnew');
+    });
+
+    it('an ID not of a group ID form is refused: false, nothing changes, and nothing reaches the store', async () => {
+      for (const bad of ['', 'm 1', 'm/1', 'm'.repeat(201), 5, undefined, null, {}]) {
+        const f = fakeStore({ load: withMargin('m1') });
+        const { holder, timers } = holderFor(f);
+        await holder.loadAtStart();
+        let n = 0;
+        holder.onStatus(() => void n++);
+        await expect(holder.setMarginGroup(bad as string)).resolves.toBe(false);
+        expect(holder.marginGroup()).toBe('m1');
+        expect(holder.savedMarginGroup()).toBe('m1');
+        expect(f.calls).toEqual(['load']);
+        expect(timers.armed()).toEqual([]);
+        expect(n).toBe(0);
+      }
+    });
+
+    it('a failed save resolves false, never rejects, keeps memory, logs a fixed phrase and is retried with a doubling wait until saved', async () => {
+      const { store, calls } = scripted({ margin: 2 });
+      const { holder, timers, logs } = build(store);
+      await holder.loadAtStart();
+      await expect(holder.setMarginGroup('m1')).resolves.toBe(false);
+      expect(holder.marginGroup()).toBe('m1');
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      expect(logs).toEqual([MARGIN_NOT_SAVED]);
+      expect(timers.armed()).toEqual([1000]);
+      expect(timers.fire()).toBe(1000);
+      await settle();
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      expect(timers.armed()).toEqual([2000]);
+      expect(timers.fire()).toBe(2000);
+      await settle();
+      expect(calls).toEqual(['margin:m1', 'margin:m1', 'margin:m1']);
+      expect(holder.savedMarginGroup()).toBe('m1');
+      expect(timers.armed()).toEqual([]);
+      expect(logs).toEqual([MARGIN_NOT_SAVED, SAVED]);
+    });
+
+    it('a store that rejects, or throws at once, is taken as not saved: false, never a rejection, and retried', async () => {
+      const rejecting = fakeStore({ rejects: true });
+      const a = holderFor(rejecting);
+      await a.holder.loadAtStart();
+      await expect(a.holder.setMarginGroup('m1')).resolves.toBe(false);
+      expect(a.timers.armed()).toEqual([1000]);
+      const throwing = fakeStore();
+      throwing.store.setMarginGroup = () => {
+        throw new Error('sync');
+      };
+      const b = holderFor(throwing);
+      await b.holder.loadAtStart();
+      await expect(b.holder.setMarginGroup('m1')).resolves.toBe(false);
+      expect(b.holder.marginGroup()).toBe('m1');
+      expect(b.timers.armed()).toEqual([1000]);
+    });
+
+    it('a store answer that is truthy but not true is not saved', async () => {
+      const f = fakeStore();
+      f.store.setMarginGroup = async () => 1 as never;
+      const { holder } = holderFor(f);
+      await holder.loadAtStart();
+      await expect(holder.setMarginGroup('m1')).resolves.toBe(false);
+      expect(holder.savedMarginGroup()).toBeUndefined();
+    });
+
+    it('a later set replaces an earlier one: the earlier one saved late answers false and decides nothing', async () => {
+      const m = manualStore();
+      const { holder } = build(m.store);
+      await holder.loadAtStart();
+      const first = holder.setMarginGroup('ma');
+      const second = holder.setMarginGroup('mb');
+      expect(holder.marginGroup()).toBe('mb');
+      expect(m.sets.map((s) => s.id)).toEqual(['ma', 'mb']);
+      m.sets[0]!.answer(true);
+      await expect(first).resolves.toBe(false);
+      expect(holder.savedMarginGroup()).toBeUndefined(); // the later one is still in flight
+      m.sets[1]!.answer(true);
+      await expect(second).resolves.toBe(true);
+      expect(holder.savedMarginGroup()).toBe('mb');
+    });
+
+    it('an earlier set that fails late, after a later one was saved, records nothing: no retry, no line', async () => {
+      const m = manualStore();
+      const { holder, timers, logs } = build(m.store);
+      await holder.loadAtStart();
+      const first = holder.setMarginGroup('ma');
+      const second = holder.setMarginGroup('mb');
+      m.sets[1]!.answer(true);
+      await expect(second).resolves.toBe(true);
+      m.sets[0]!.answer(false);
+      await expect(first).resolves.toBe(false);
+      expect(holder.savedMarginGroup()).toBe('mb');
+      expect(timers.armed()).toEqual([]);
+      expect(logs).toEqual([]);
+    });
+
+    it('an earlier set saved late, after a later one failed, does not clear it: the later one is retried', async () => {
+      const m = manualStore();
+      const { holder, timers } = build(m.store);
+      await holder.loadAtStart();
+      const first = holder.setMarginGroup('ma');
+      const second = holder.setMarginGroup('mb');
+      m.sets[1]!.answer(false);
+      await expect(second).resolves.toBe(false);
+      m.sets[0]!.answer(true);
+      await expect(first).resolves.toBe(false);
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      expect(timers.armed()).toEqual([1000]);
+      timers.fire();
+      await settle();
+      expect(m.sets.map((s) => s.id)).toEqual(['ma', 'mb', 'mb']);
+      m.sets[2]!.answer(true);
+      await settle();
+      expect(holder.savedMarginGroup()).toBe('mb');
+      expect(timers.armed()).toEqual([]);
+    });
+
+    it('the retry does not send the margin group while a set is in flight: that one decides, and the loop goes on meanwhile', async () => {
+      const m = manualStore();
+      const { holder, timers } = build(m.store);
+      await holder.loadAtStart();
+      const first = holder.setMarginGroup('m1');
+      m.sets[0]!.answer(false);
+      await expect(first).resolves.toBe(false);
+      expect(timers.armed()).toEqual([1000]);
+      const again = holder.setMarginGroup('m1'); // the core repeats its report
+      timers.fire(); // the retry: a set is in flight, so nothing is sent
+      await settle();
+      expect(m.sets).toHaveLength(2);
+      expect(timers.armed()).toEqual([2000]);
+      m.sets[1]!.answer(true);
+      await expect(again).resolves.toBe(true);
+      expect(holder.savedMarginGroup()).toBe('m1');
+      timers.fire(); // nothing is waiting: the loop ends without a send
+      await settle();
+      expect(m.sets).toHaveLength(2);
+      expect(timers.armed()).toEqual([]);
+    });
+
+    it('a failed add and a failed margin set are retried in the same loop, which ends once both are saved', async () => {
+      const { store, calls } = scripted({ add: 1, margin: 2 });
+      const { holder, timers, logs } = build(store);
+      await holder.loadAtStart();
+      await holder.addGroup('g1', 0);
+      await holder.setMarginGroup('m1');
+      expect(timers.armed()).toEqual([1000]); // one loop
+      timers.fire();
+      await settle();
+      expect(holder.savedGroups()).toEqual(['g1']);
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      expect(logs.filter((l) => l === SAVED)).toHaveLength(0);
+      timers.fire();
+      await settle();
+      expect(holder.savedMarginGroup()).toBe('m1');
+      expect(timers.armed()).toEqual([]);
+      expect(logs.at(-1)).toBe(SAVED);
+      expect(calls).toEqual(['add:g1', 'margin:m1', 'add:g1', 'margin:m1', 'margin:m1']);
+    });
+
+    it('stop() ends the retry, and a set that fails after it starts none', async () => {
+      const { store } = scripted({ margin: 5 });
+      const { holder, timers } = build(store);
+      await holder.loadAtStart();
+      await holder.setMarginGroup('m1');
+      expect(timers.armed()).toEqual([1000]);
+      holder.stop();
+      expect(timers.armed()).toEqual([]);
+      await expect(holder.setMarginGroup('m2')).resolves.toBe(false);
+      expect(holder.marginGroup()).toBe('m2');
+      expect(timers.armed()).toEqual([]);
+    });
+
+    it('never logs a margin group ID', async () => {
+      const SECRET = 'zzSecretMarginzz';
+      const { store } = scripted({ margin: 1 });
+      const { holder, timers, logs } = build(store);
+      await holder.loadAtStart();
+      await holder.setMarginGroup(SECRET);
+      timers.fire();
+      await settle();
+      expect(holder.savedMarginGroup()).toBe(SECRET);
+      expect(logs.length).toBeGreaterThan(0);
+      for (const line of logs) expect(line).not.toContain(SECRET);
+    });
+  });
+
+  describe('onStatus', () => {
+    it('fires at a set at once, not saved yet, and again when its save settles', async () => {
+      const m = manualStore();
+      const { holder } = build(m.store);
+      await holder.loadAtStart();
+      const seen: { margin?: string; saved?: string }[] = [];
+      holder.onStatus(() => seen.push({ margin: holder.marginGroup(), saved: holder.savedMarginGroup() }));
+      const setting = holder.setMarginGroup('m1');
+      expect(seen).toEqual([{ margin: 'm1', saved: undefined }]);
+      m.sets[0]!.answer(true);
+      await setting;
+      expect(seen.at(-1)).toEqual({ margin: 'm1', saved: 'm1' });
+    });
+
+    it('fires after the load with its margin group, after a failed save, and when the retry saves', async () => {
+      const { store } = scripted({ margin: 1, marginGroup: 'm0' });
+      const { holder, timers } = build(store);
+      const seen: (string | undefined)[] = [];
+      holder.onStatus(() => seen.push(holder.savedMarginGroup()));
+      await holder.loadAtStart();
+      expect(seen).toEqual(['m0']);
+      await holder.setMarginGroup('m1');
+      expect(seen.length).toBe(3); // at once, and at the failed save
+      seen.length = 0;
+      timers.fire();
+      await settle();
+      expect(seen.at(-1)).toBe('m1');
+    });
+  });
+
+  describe('the real store joined to the real holder', () => {
+    const memoryIo = (files: Record<string, string>): StateFileIo => {
+      const miss = () => Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return {
+        readFile: async (p) => files[p] ?? Promise.reject(miss()),
+        writeFile: async (p, t) => void (files[p] = t),
+        rename: async (a, b) => {
+          files[b] = files[a]!;
+          delete files[a];
+        },
+        unlink: async (p) => (p in files ? void delete files[p] : Promise.reject(miss())),
+        readFileSync: (p) => {
+          if (!(p in files)) throw miss();
+          return files[p]!;
+        },
+        writeFileSync: (p, t) => void (files[p] = t),
+        unlinkSync: (p) => void delete files[p],
+      };
+    };
+    const holderOn = (files: Record<string, string>) =>
+      build(createOrderGroupsStore({ dir: 'C:/fake/improvedbroccoli', io: memoryIo(files), environment: 'production', synthetic: true, retryMs: 0 })).holder;
+
+    it('a margin group set beside a group is read back by a fresh store and holder on the same file, as saved', async () => {
+      const files: Record<string, string> = {};
+      const first = holderOn(files);
+      await first.loadAtStart();
+      await expect(first.addGroup('g', 3)).resolves.toBe(true);
+      await expect(first.setMarginGroup('m-1')).resolves.toBe(true);
+      await expect(first.setMarginGroup('m-2')).resolves.toBe(true);
+      expect(Object.values(files)).toEqual(['{"version":2,"groups":[{"id":"g","exchangeIndex":3}],"marginGroup":"m-2"}']);
+      const second = holderOn(files);
+      await second.loadAtStart();
+      expect(second.groups()).toEqual(['g']);
+      expect(second.marginGroup()).toBe('m-2');
+      expect(second.savedMarginGroup()).toBe('m-2');
+    });
+
+    it('a version 1 file loads with no margin group, and a set then writes version 2 with its groups', async () => {
+      const FILE = 'C:/fake/improvedbroccoli/order-groups-synthetic-production.json';
+      const files: Record<string, string> = { [FILE]: '{"version":1,"groups":[{"id":"g","exchangeIndex":1}]}' };
+      const holder = holderOn(files);
+      await holder.loadAtStart();
+      expect(holder.groups()).toEqual(['g']);
+      expect(holder.savedMarginGroup()).toBeUndefined();
+      await expect(holder.setMarginGroup('m-1')).resolves.toBe(true);
+      expect(files[FILE]).toBe('{"version":2,"groups":[{"id":"g","exchangeIndex":1}],"marginGroup":"m-1"}');
+    });
   });
 });
