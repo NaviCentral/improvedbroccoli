@@ -111,9 +111,13 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    client: set (sent once, as a create), read, and delete (retried, as a cancel). So are the margin order groups, as the event groups
    go: create, get and list on the client, and the trigger, the reset, the delete and the limit apart from it, for the kill switch
    (step 6); a trigger stops a reset or a limit's update it overtakes. Step 4 is built.*
-5. **The perps gateway:**
-   - the owner's limits (decision 30);
-   - isolated margin only;
+5. **The perps gateway** (its design: decisions 34 to 41, 2026-11-30):
+   - what it sends: entries (a take or a resting post-only order) and adds, each with its stop, a take-profit only as the bracket's
+     other leg, and reduce-only closes (decision 34);
+   - the owner's limits (decision 30), counted as decision 35 says; a take's slippage limit, 0.2% (decision 36); a close at up to 1%
+     through the book, tried again and then alarmed (decision 37);
+   - isolated margin only: a position found on cross is closed at once (decision 38); a position with no stop that the app opened is
+     closed, and any other is shown and blocks entries (decision 39); every entry carries the app's margin order group (decision 40);
    - **no entry without a Kalshi-held stop:** the entry and its stop are one intent, and the stop is set as soon as Kalshi allows it: on
      an isolated position, at the entry's first fill; a position whose stop Kalshi refuses, or a read can't confirm, is closed at once
      with a reduce-only immediate-or-cancel order (decision 33);
@@ -122,13 +126,17 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
      unknown when it couldn't read every trigger (`skipped > 0`); a trailing distance stays below the price; one order's amends go one
      after another;
    - never-flip;
-   - the latch, the lock and production orders off stop every perps order, as they stop event orders.
+   - the trading lock refuses entries, but the stop's set, a close at once and the Close still go; a simulated run and a key held for
+     cancels only stop everything (decision 41).
 
-   Mutation tests.
-6. **The kill switch for perps:**
-   - improvedbroccoli's own margin order groups, triggered with the event ones (from the order client's review, 2026-11-30: each
-     trigger names its group's own account, the one its create answered, since a `not-found` holds only for the account named; and
-     after a reset that came back `unknown`, the group is triggered again);
+   Mutation tests. In parts, each reviewed and approved: **5a** the reads its limits need (the account's fills, funding history and
+   risk, and the margin exchange status); **5b** the limits as pure functions; **5c** the latch and the production-orders switch
+   removed from the whole app (decision 41: the kill switch, main, the event gateway, the screens and their docs and tests); **5d** the
+   gateway; **5e** its wiring into the core, with a way to place the minimum-quantity check's order before step 8's chart tool.
+6. **The kill switch for perps:** it no longer latches (decision 41):
+   - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
+     order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`
+     holds only for the account named; and after a reset that came back `unknown`, the group is triggered again);
    - a sweep of its own resting perps orders;
    - the exit triggers left in place.
 

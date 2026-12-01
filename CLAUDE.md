@@ -16,7 +16,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   safety rules rest on are settled by production checks in the app as the code can make them (decision 32). Step 3's signed margin
   reads and the margin feed's private side are built, and check R passed (2026-11-30): margin is on, both markets have fee rates, the
   perps feed goes live. Step 4, the perps order client, is built: orders, isolated exit triggers and margin order groups
-  (`kalshi/orders-margin.ts`, not wired yet). Next: step 5, the perps gateway.
+  (`kalshi/orders-margin.ts`, not wired yet). Step 5, the perps gateway, is designed (decisions 34 to 40), and the latch and the
+  production-orders switch go from the whole app (decision 41: in the app, the owner means to trade live). Next: step 5a, the reads its
+  limits need.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

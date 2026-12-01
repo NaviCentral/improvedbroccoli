@@ -398,3 +398,64 @@ recommended, then commit" (47a; 45a gated a trigger delete as a set is gated, an
       can't confirm it.
 
     Why: the owner, 47a. It is the shortest bare time Kalshi allows, and a position that can't get its stop doesn't stay open.
+
+## The perps gateway, and no latch (2026-11-30)
+
+The owner, 2026-11-30, in this repo's chat, on the perps gateway's design put to them (49 to 56): "all as recommended except I want to
+do away with the latching concept. assume that if I am in the application my intent is to trade live"; and on the two points that
+followed (57 and 58): "57a, 58a".
+
+34. **What the perps gateway sends** (49a). An entry is a limit order sent with its stop as one intent: a take (immediate-or-cancel) or
+    a resting post-only order. The stop is a bracket's stop-loss or a trailing stop; a take-profit is only the bracket's other leg, never
+    a resting close order (Kalshi refuses an isolated stop while one rests). An add (the same market and direction while a position is
+    open) is an entry, covered by the position's stop. A close is reduce-only immediate-or-cancel. Nothing else is sent.
+
+    Why: the gate needs a resting perps order beside a protected position, and an add is the natural one.
+35. **How decision 30's limits are counted** (50a), at every entry, from fresh reads, every app's and hand-placed orders and positions
+    included:
+    - **notional:** the position, the same side's resting entries and the order, at the higher of the order's price and the mark: at
+      most $150;
+    - **loss to the stop:** each part from its own price to the stop, with taker fees on every entry and on the stop's exit: at most $10,
+      with no allowance for a gap past the stop;
+    - **the day:** each fill's realized P&L less its fees, plus funding payments, by the PC's local date: no entry once it is $20 down;
+    - **one position:** no entry while any other perps market holds a position or a resting entry;
+    - **resting perps orders:** at most 2, account-wide;
+    - **the margin balance:** no entry while the account's settled margin funds exceed $100.
+
+    Why: each limit is read at its worst case for the whole position, as the event caps are.
+36. **A take's slippage limit** (51a): a take whose limit is more than 0.2% through the best opposite price is refused.
+
+    Why: a perp tick is tiny (the event takes' 3 ticks would be 0.005% here), and a percentage bounds a stale price alike in both markets.
+37. **A close** (52a, with decision 41). The Close and decision 33's close at once go reduce-only immediate-or-cancel for the whole
+    position, at up to 1% through the best opposite price. What doesn't fill is tried again on a fresh book, up to 3 times; then the
+    gateway alarms and goes on trying while the position stands. A close at once first cancels the entry's resting part.
+
+    Why: a close has to fill, and 1% keeps a thin book from costing much of the $10.
+38. **Isolated margin only** (53a, with decision 41). Nothing on an order chooses isolated margin (decision 32's check settles how).
+    After the first fill the gateway reads the position: one not in an isolated subaccount is closed at once, as for a failed stop, and
+    alarmed.
+
+    Why: the check needs one real fill to learn how isolated margin is chosen, and decision 15 holds even if that fill lands on cross.
+39. **A position with no stop** (54a). One the app's own orders opened is closed at once (decision 33). Any other (a hand order on
+    Kalshi's site, another app) is never touched, but shown, and no entry goes while it has no stop. At start, the app cancels its own
+    resting entries left from an earlier run.
+
+    Why: until the perps ledger (the phase's step 7), each entry's stop is kept in memory, so after a restart the app can't know them; it
+    closes only what it opened.
+40. **The perps order group** (55a). Every entry carries the app's margin order group, and with no group there is no entry. One group
+    for both markets, at 100 contracts per 15 s.
+
+    Why: a group trigger stops every resting order at once even if the kill switch's sweep can't, and 100 trips only on a runaway (a full
+    ETH position is 88 contracts at today's prices).
+41. **No latch and no production switch, in the whole app** (57a, 58a). If the owner is in the app, the intent is to trade live.
+    - **The kill switch no longer latches.** It cancels the app's resting orders, event and perps, and triggers its order groups, then
+      resets the groups; trading can go on at once. Nothing is re-armed, and nothing of it outlives a restart.
+    - **The production-orders switch is removed:** while the app runs in production, its orders are live. Kenning's decision 38 and
+      fluffyfiesta's decision 15 cut 6 no longer bind (decision 10).
+    - **The trading lock and the error alarm stay.** While the lock is set, entries are refused, but the stop's set at the first fill,
+      decision 33's close at once and the Close still go (56a). A simulated run, and a key held for cancels only, stop all of them.
+    - **Nothing else latches:** a close that doesn't fill alarms and goes on trying (decision 37), and a position closed for not being
+      isolated is alarmed (decision 38); neither leaves anything for the owner to clear.
+
+    Why: the owner, 57a and 58a. What it costs: one press no longer stops a bug that keeps sending orders. Decision 30's limits, the
+    event caps, the error alarm and the order groups' limits still bound one.
