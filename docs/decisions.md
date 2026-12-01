@@ -555,3 +555,28 @@ self-trade prevention (decision 44); never more than a fresh read of the positio
 
     Why: the owner, 89a to 92a. Each keeps a close from being blocked by anything but a run that can't trade, and keeps it to the app's
     own position.
+
+## How the perps side is wired in (2026-12-01)
+
+The owner, 2026-12-01, in this repo's chat, on the points put to them at step 5e's start (98 to 100): "all as recommended". 5e also
+carries the owner's 96a (the core waits for the margin group while main can't read its order groups file; docs/perps-gateway.md, "For 5e
+and step 6").
+
+46. **The perps side's wiring** (98a to 100a):
+    - **In three parts** (98a), each reviewed at xhigh, mutation-tested and committed with the owner's approval: **5e-1** the perps reads
+      the gateway and the closer take (the market's view, positions and resting orders in every subaccount, the taker rate, the day's
+      loss, the settled funds) and the one error alarm both gateways share (decision 44's 82a); **5e-2** the perps side in the core (the
+      margin order client with its own writer for the perps write budget, the gateway, the closer, the group keeper and the start-up; the
+      margin feed's events routed to them; the keys, shutdown and 96a; nothing built in a simulated run); **5e-3** the way to place an
+      order, the page's alerts (decisions 38 and 45), and decision 32's minimum-quantity check's run sheet.
+    - **A small perps ticket in the app's window** (99a) places the check's order before step 8's chart tool: the market, side, quantity,
+      limit price and stop price, the app's position with its Close, and each order's result. The core's messages and handlers stay for
+      step 8; the form gives way to the chart tool.
+    - **Takes only, until step 6** (100a): the core refuses a resting perps entry, and the ticket offers none. Step 6 lifts it, with the
+      press's sweep of the app's resting perps orders. Until then a press refuses new perps entries but cancels none, so nothing of the
+      app's may rest; the stop on a position is Kalshi's own exit trigger. Decision 32's check opens and closes a minimum-quantity
+      position with takes; whether a cancelled margin order reads as "not found", and whether the margin order list gives a resting
+      entry's group, move to step 6's check.
+
+    Why: the owner, 98a to 100a. Each part fits one fresh review; the owner checks perps in the app as they will trade; and no app's
+    perps order can rest while a press can't cancel it.

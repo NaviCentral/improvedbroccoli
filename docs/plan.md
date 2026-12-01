@@ -83,7 +83,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
      or ended margin order reads with nothing remaining or answers "not found"** (the gateway looks such an order up by its client order
      ID either way), **whether the feed's `post_position` is the subaccount's or the account's**, and **whether the margin order list
      gives a resting entry's `order_group_id`** (the start-up finds the app's orders by it): a minimum-quantity check, once
-     steps 3 to 5 can place and guard an order;
+     steps 3 to 5 can place and guard an order. With takes only until step 6 (decision 46), the margin group's trigger, a cancelled
+     order's read and the list's group move to step 6's check;
    - **whether a gap can lose more than an isolated position's margin:** no check can show it, so it stays unverified unless Kalshi's
      docs come to say.
 
@@ -139,9 +140,10 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    risk, and the margin exchange status); **5b** the limits as pure functions; **5c** the latch and the production-orders switch
    removed from the whole app (decision 41: the kill switch, main, the event gateway, the screens and their docs and tests); **5d** the
    gateway, in three parts (decision 44): **5d-1** an entry and its stop, **5d-2** the closes, **5d-3** the start and the margin group;
-   **5e** its wiring into the core, with a way to place the minimum-quantity check's order before step 8's chart tool, and the wait
-   for the margin group while main can't read its order groups file (the owner's 96a; [perps-gateway.md](perps-gateway.md), "For 5e
-   and step 6").
+   **5e** its wiring, in three parts (decision 46): **5e-1** the perps reads and the shared error alarm; **5e-2** the perps side in
+   the core, with the wait for the margin group while main can't read its order groups file (the owner's 96a;
+   [perps-gateway.md](perps-gateway.md), "For 5e and step 6"); **5e-3** a small perps ticket, the page's alerts, and the
+   minimum-quantity check's run sheet. Takes only, until step 6 (decision 46).
 
    5c's map, its two commits and the choices it settled (decision 43) are in [latch-removal.md](latch-removal.md).
 
@@ -158,7 +160,7 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`
      holds only for the account named; and after a reset that came back `unknown`, the group is triggered again);
-   - a sweep of its own resting perps orders;
+   - a sweep of its own resting perps orders, which lifts decision 46's takes only;
    - the exit triggers left in place.
 
    **Closing every position** is a separate command the owner presses (decision 15). Kalshi's account-wide cancel-all is not used: it
