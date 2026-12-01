@@ -79,8 +79,10 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    - **how an API order opens an isolated position** (isolated positions sit in each market's subaccount, 64 to 4095, but an order's
      `subaccount` is documented for 0 to 63 only), **whether a margin order group's trigger also removes a position's exit trigger**,
      and **whether the account's fills and funding reads take in an isolated position's** (left out, `subaccount` reads "all
-     subaccounts", which Kalshi numbers 0 to 63; if they don't, the day's loss reads nothing of the app's trades): a minimum-quantity
-     check, once steps 3 to 5 can place and guard an order;
+     subaccounts", which Kalshi numbers 0 to 63; if they don't, the day's loss reads nothing of the app's trades), **whether a cancelled
+     or ended margin order reads with nothing remaining or answers "not found"** (the gateway looks such an order up by its client order
+     ID either way), and **whether the feed's `post_position` is the subaccount's or the account's**: a minimum-quantity check, once
+     steps 3 to 5 can place and guard an order;
    - **whether a gap can lose more than an isolated position's margin:** no check can show it, so it stays unverified unless Kalshi's
      docs come to say.
 
@@ -145,8 +147,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    yet. 5c-1 is built (2026-12-01): the production-orders switch is gone, and in production the app's orders go with nothing turned on;
    its production check passed the same day ([perps-checks.md](perps-checks.md), "Check 5c-1"). 5c-2 is built (2026-12-01): the kill
    switch without a latch (decision 43, [latch-removal.md](latch-removal.md), "As built"); its production check passed the same day
-   ([perps-checks.md](perps-checks.md), "Check 5c-2"). 5d's build is settled (decision 44, 2026-12-01). Next: 5d-1, an entry and its
-   stop.*
+   ([perps-checks.md](perps-checks.md), "Check 5c-2"). 5d's build is settled (decision 44, 2026-12-01). 5d-1 is built (2026-12-01):
+   an entry and its stop ([perps-gateway.md](perps-gateway.md), `perps/gateway.ts`, not wired yet). Next: 5d-2, the closes.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`

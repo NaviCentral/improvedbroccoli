@@ -93,6 +93,8 @@ export interface PerpRestingView {
   price: number;
   /** What rests, 0.01-contract units. */
   remaining: number;
+  /** Kalshi's order ID, when the read gives it: the gateway matches its own resting entries by it (the limits don't use it). */
+  orderId?: string;
 }
 
 export interface PerpEntryReads {
