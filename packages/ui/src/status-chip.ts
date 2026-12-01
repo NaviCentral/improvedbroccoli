@@ -52,9 +52,6 @@ export const STATUS_LINE: CSSProperties = {
 /** The KILL SWITCH group's place: last in the line, pushed to the far right. */
 export const FAR_RIGHT: CSSProperties = { order: 99, marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 };
 
-/** A small button inside a chip (Re-arm…). */
-export const CHIP_BUTTON: CSSProperties = { padding: '0 8px', fontSize: 11, lineHeight: '16px', letterSpacing: 0 };
-
 /**
  * A chip that is a button (Kenning's decision 55: the lock and caps chips set what they show): the chip's look with a pointer,
  * the page's font, and dimmed while it can't act.

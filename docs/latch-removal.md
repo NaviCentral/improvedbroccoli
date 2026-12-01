@@ -153,4 +153,5 @@ read the latch.
   gateway either; a build that fails says "the sweep could not be set up" in main's terminal.
 - **A known limit:** a press ends only when the sweep is done, and the sweep, as before, counts an order gone only when Kalshi proves
   it (cancelled, or ended by Get Order). An order the store holds as resting that Kalshi answers "not found" to both its cancel and Get
-  Order stays a target, so the press would stay STOPPING until a quit. Under the latch nothing waited on the sweep's end.
+  Order stays a target, so the press would stay STOPPING until a quit. Under the latch nothing waited on the sweep's end. The owner
+  kept it so (75a, 2026-12-01): it costs trading time, never an order left resting; to be looked at again only if it is ever seen.
