@@ -730,6 +730,23 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
   and `market_version` (a mismatch is `409` `market_version_mismatch`). There is no order type: every order is a limit order. Amend is
   `POST /margin/orders/{id}/amend` (`side`, `price` and `count` required), decrease is `.../decrease` (`reduce_by` or `reduce_to`), cancel
   is `DELETE /margin/orders/{id}`, each with a `subaccount` query. There is no batch. [docs: `perps_openapi.yaml`, margin.md]
+- **The order answers** (read for the order client, 2026-11-30):
+  - A create's `201` requires `order_id`, `fill_count` and `remaining_count`; `client_order_id` is optional, and the averages come only
+    when something filled.
+  - An amend's `200` requires only `order_id`. Its `fill_count` is the "number of contracts filled as a result of the amend crossing the
+    book", and its `remaining_count` the "number of contracts remaining after the amend"; both are present only when the amend filled or
+    changed the resting size.
+  - A decrease takes exactly one of `reduce_by` and `reduce_to`, and answers `order_id`, `client_order_id` and `remaining_count`. A cancel
+    answers `order_id`, `client_order_id` and `reduced_by`.
+  - The amend, decrease and cancel `subaccount` query is documented as 0 (the primary) and 1 to 63, default 0. `GET /margin/orders/{id}`
+    takes none. `GET /margin/orders` takes `ticker`, `min_ts` and `max_ts` ("Unix timestamp", with no unit: perps query times are seconds
+    elsewhere), `status`, `limit` (1 to 10,000), `cursor` and `subaccount` (left out: all subaccounts). `MarginOrder` has no status.
+  - **Unverified on margin:** whether an amend's `count` is the order's total (the spec says "updated quantity"; margin.md says the order
+    lifecycle works "identically" to event contracts, where it is); what `reduce_to` counts; whether the event contracts' amend codes
+    (`AMEND_ORDER_NO_OP` and the rest) are sent; whether a canceled order reads with `remaining_count` 0 or answers `404`; which `status`
+    values the list takes.
+
+  [docs: `perps_openapi.yaml`, margin.md, read 2026-11-30]
 - **Isolated margin:** a position's subaccount is 0 (the primary account, cross), 1 to 63 (numbered subaccounts, cross) or 64 to 4095
   ("a market's isolated subaccount"); `subaccount_type` is `cross`, `isolated`, `auto_rebalance`, `managed_isolated` or `swaps`. Reads of
   positions include isolated ones only when `subaccount` is left out. **Unverified: how an API order opens an isolated position.** An

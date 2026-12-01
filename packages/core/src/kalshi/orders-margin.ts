@@ -1,0 +1,880 @@
+/**
+ * Kalshi's margin (perps) order calls (the perps phase's step 4; docs/kalshi-facts.md, "Perpetuals: orders, exit triggers and the account";
+ * Kalshi's `perps_openapi.yaml` and margin guide, read 2026-11-30): create, amend, decrease and cancel a margin order, and the two order reads
+ * an unknown outcome needs. Guarded: with the event client (orders.ts), the only code that sends an order. Nothing here decides whether an
+ * order may go (the perps gateway does); this client refuses only what it cannot or must not send, and tells apart what Kalshi did from what it
+ * may have done. It follows the event client's rules, which have traded in production; it shares none of its code, so the event path is untouched.
+ *
+ * - **Before anything is sent**, a call is refused locally (`status` 0, nothing sent): a synthetic client, a request that fails its own checks
+ *   (`bad-request`), no key. The key is taken again inside the writer's task, right before signing: a key removed while a write waited is
+ *   `no-trading-key` and no request; a writer that refuses the run, or a signer that throws, is `not-sent`.
+ * - **Writes** go through the perps priority writer (Kalshi's perps write bucket is its own) and are signed with the trading key, the money key;
+ *   a create and an amend only while the key may place orders (`ordersAllowed`, asked early and again at send time). Reads are signed with the
+ *   read key and wait for the perps read limiter. After a write's 2xx the writer is told `succeeded()`, after a 429 `throttled()`.
+ * - **A create is never retried.** A 201 is placed (its `order_id`, `fill_count` and `remaining_count` must read, the two counts no more
+ *   than was sent, and a `client_order_id` it gives must be the one sent; the averages are read leniently and never decide the outcome). A 400,
+ *   401, 403, 404, 409 or 429 is refused (nothing was placed), unless its code says the outcome is unknown or its body couldn't be read. A
+ *   create's `order_already_exists` is `unknown` too: an order holds the ID, and it may be this one. Anything else (a 408, a 5xx, a timeout,
+ *   no answer, a refused redirect, a 201 that can't be read) is `unknown`: look the order up by its client order ID before anything is sent
+ *   for it again.
+ *   A queued create can be withdrawn (`mayStillSend`, asked right before signing).
+ * - **An amend is never retried either,** and goes as a create does. Its `count` is the order's total, what has filled plus what should rest
+ *   (the client adds the two): the margin guide says the order lifecycle works as on event contracts, where that is the rule (unverified on
+ *   margin itself). A 200 must name the order asked for, or it is `unknown`; its counts are optional (absent is unknown, never 0).
+ *   Its `fill_count` is what the amend itself filled as it crossed the book, not the order's fills: a count, or the two together, above what
+ *   was asked to rest is `unknown`, as on the event client, whichever way margin reads `count`.
+ * - **A decrease sends `reduce_to` only,** never `reduce_by`, so sending it twice can't take off twice: it is retried as a cancel is. A cancel is
+ *   retried on a 429, a 5xx, a 408, an unknown-outcome code, a timeout or no answer: 3 attempts, 500 ms then 1 s apart, then `unknown`. After a
+ *   lost attempt any answer but a 200 is `unknown` (the lost attempt may have done it; stricter than the event client, which reports a later
+ *   refusal as one). A `not-found` (a 404, or the `not_found` code) proves nothing alone either: read the order before counting it gone. A
+ *   sweep loops on `unknown` itself.
+ * - **The account:** an order names `subaccount` only when the request gives one (0 to 4095); left out, Kalshi uses the primary account. A
+ *   cancel, a decrease and an amend name it in the query when given. How an API order opens an isolated position is unverified (decision 32's
+ *   minimum-quantity check settles it), so nothing here assumes one numbering or the other.
+ * - **Units:** prices and dollars in $0.000001 units, sent as dollar text with 4 decimals (Kalshi takes 2 to 4; a price that isn't a whole
+ *   $0.0001 is `bad-request`); counts in 0.01-contract units, sent with 2 decimals.
+ * - **Logging** is fixed phrases (prefix `perps order `): the call, the outcome and Kalshi's code when it is a plain word. Never a price, a count,
+ *   an ID, a key, Kalshi's message or its details.
+ */
+import { addressVerdict, authHeaders, REST_SCHEMES } from '@improvedbroccoli/kalshi-sign';
+import type { Environment } from '@improvedbroccoli/protocol';
+import { parseDecimal, QUANTITY_SCALE } from '../money';
+import type { TradingKey } from '../trading-keys';
+import { PERP_PRICE_SCALE } from './margin-parse';
+import type { OrderFetch } from './orders';
+import { isoToMs } from './parse';
+import type { PriorityWriter, WritePriority } from './priority-writer';
+import { Priority, type TokenBucket } from './rate-limiter';
+
+export type MarginSide = 'bid' | 'ask';
+export type MarginTimeInForce = 'good_till_canceled' | 'immediate_or_cancel' | 'fill_or_kill';
+export type SelfTradePrevention = 'taker_at_cross' | 'maker';
+
+/** Kalshi's codes for a margin order's refusal (its margin guide, "Order rejections"), lower-cased; `post_only_cross` is `invalid_order` with that detail. */
+export type MarginOrderErrorCode =
+  | 'invalid_order'
+  | 'post_only_cross'
+  | 'invalid_price'
+  | 'invalid_order_size'
+  | 'invalid_amend_quantity_for_order'
+  | 'insufficient_balance'
+  | 'notional_risk_limit_exceeded'
+  | 'exceeded_order_group_contracts_limit'
+  | 'stock_perps_insider_blocked'
+  | 'fill_or_kill_insufficient_resting_volume'
+  | 'market_inactive'
+  | 'trading_is_paused'
+  | 'exchange_is_paused'
+  | 'market_version_mismatch'
+  | 'stock_perps_application_required'
+  | 'stock_perps_confirmation_required'
+  | 'trading_blocked'
+  | 'order_already_exists'
+  /** An amend or a decrease that would change nothing: the order is already as asked (Kalshi's words for event contracts; unverified on margin). Still a refusal. */
+  | 'amend_order_no_op'
+  | 'order_ticker_mismatch'
+  | 'order_side_mismatch'
+  | 'order_id_and_client_order_id_mismatch'
+  | 'expired_timestamp'
+  | 'invalid_parameters'
+  | 'missing_parameters'
+  | 'not_found'
+  | 'permission_denied'
+  | 'too_many_requests'
+  | 'unauthorized'
+  | 'other';
+
+/** Why a call was refused without any request. */
+export type MarginLocalRefusal = 'no-trading-key' | 'no-read-key' | 'synthetic' | 'bad-request' | 'withdrawn' | 'not-sent';
+
+export interface MarginOrderRequest {
+  ticker: string;
+  side: MarginSide;
+  /** $0.000001 units per contract: a positive safe integer that is a whole $0.0001, at most `MAX_MARGIN_PRICE`. */
+  price: number;
+  /** 0.01-contract units: a positive safe integer of at most `MAX_MARGIN_COUNT`. Whether fractions are allowed is the market's (`fractional_trading_enabled`): Kalshi refuses otherwise. */
+  count: number;
+  timeInForce: MarginTimeInForce;
+  postOnly: boolean;
+  /** Only with `immediate_or_cancel` or `fill_or_kill` (Kalshi refuses it otherwise, so this client does too). */
+  reduceOnly: boolean;
+  selfTradePrevention: SelfTradePrevention;
+  cancelOrderOnPause: boolean;
+  /** 1 to 64 of letters, digits, `_`, `-`, `:`, `+`, `=` and `/`. */
+  clientOrderId: string;
+  orderGroupId?: string;
+  /** Sent as `subaccount` when given: an integer 0 to 4095. Left out: Kalshi's default, the primary account. */
+  subaccount?: number;
+}
+
+export type MarginRefused = { kind: 'refused'; status: number; code: MarginOrderErrorCode | MarginLocalRefusal };
+
+export type MarginCreateOutcome =
+  /** Accepted, not resting: `remainingCount` says what rests. */
+  | { kind: 'placed'; orderId: string; clientOrderId?: string; fillCount: number; remainingCount: number; averageFillPrice?: number; averageFee?: number }
+  | MarginRefused
+  /** It may or may not have been placed: look it up by its client order ID before any resend. */
+  | { kind: 'unknown' };
+
+export type MarginCancelOutcome = { kind: 'canceled'; reducedBy: number } | { kind: 'not-found' } | MarginRefused | { kind: 'unknown' };
+export type MarginDecreaseOutcome = { kind: 'decreased'; remainingCount: number } | { kind: 'not-found' } | MarginRefused | { kind: 'unknown' };
+
+export interface MarginAmendRequest {
+  orderId: string;
+  /** The order's market and side, as on the order. */
+  ticker: string;
+  side: MarginSide;
+  /** The new price, as a create's. */
+  price: number;
+  /** What has filled, and what should rest after the amend: Kalshi's `count` is their sum. 0.01-contract units. */
+  filledCount: number;
+  remainingCount: number;
+  clientOrderId?: string;
+  updatedClientOrderId?: string;
+  subaccount?: number;
+}
+/** `filledByAmend` is what the amend itself filled as it crossed the book, not the order's fills; `remainingCount` is what rests after it. */
+export type MarginAmendOutcome = { kind: 'amended'; orderId: string; filledByAmend?: number; remainingCount?: number } | MarginRefused | { kind: 'unknown' };
+
+/** A margin order as Kalshi's reads give it (`MarginOrder`). It has no status: what rests is `remainingCount`. `user_id` is never kept. */
+export interface KalshiMarginOrder {
+  orderId: string;
+  /** Empty when Kalshi gives none (an order it placed itself may have none). */
+  clientOrderId: string;
+  ticker: string;
+  side: MarginSide;
+  price: number;
+  fillCount: number;
+  remainingCount: number;
+  /** Kalshi's word, as sent (`''` for none). */
+  lastUpdateReason: string;
+  createdMs: number | null;
+  orderGroupId?: string;
+  /** `user` or `system`. */
+  orderSource?: string;
+  /** Why a `system` order was placed (`liquidation`, `take_profit_stop_loss`, `auto_rebalance`). */
+  orderReason?: string;
+}
+
+/** A `not-found` proves nothing alone, and neither does an order read with something resting just after a cancel: Kalshi's reads lag its writes. */
+export type MarginOrderRead = { kind: 'ok'; order: KalshiMarginOrder } | { kind: 'not-found' } | { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' };
+/** `skipped` counts the orders of the page that did not parse: an order missing from a page with `skipped > 0` proves nothing. */
+export type MarginOrdersRead =
+  | { kind: 'ok'; orders: KalshiMarginOrder[]; cursor: string; skipped: number }
+  | { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' };
+
+export interface MarginOrderClient {
+  create(r: MarginOrderRequest, opts?: { mayStillSend?: () => boolean }): Promise<MarginCreateOutcome>;
+  amend(r: MarginAmendRequest, opts?: { mayStillSend?: () => boolean }): Promise<MarginAmendOutcome>;
+  /**
+   * Reduces a resting order to `reduceTo` (0.01-contract units, at least 0) with Kalshi's `reduce_to`: what should rest, not what has filled
+   * plus what should rest as an amend's count is (on event contracts a `reduce_to` above what rests is refused; unverified on margin).
+   */
+  decrease(orderId: string, reduceTo: number, q?: { subaccount?: number; priority?: 'cancel' | 'kill' }): Promise<MarginDecreaseOutcome>;
+  cancel(orderId: string, q?: { subaccount?: number; priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome>;
+  getOrder(orderId: string): Promise<MarginOrderRead>;
+  /**
+   * `GET /margin/orders`, one page. `subaccount` left out: every subaccount's orders, isolated ones included (unverified for isolated ones).
+   * `minTs` and `maxTs` are Unix SECONDS (Kalshi's perps query times are; its spec says only "Unix timestamp"): a value past `MAX_QUERY_SECONDS`
+   * is milliseconds by mistake and is refused, since Kalshi would answer an empty page for it.
+   */
+  getOrders(q: { ticker?: string; status?: 'resting' | 'canceled' | 'executed'; minTs?: number; maxTs?: number; cursor?: string; limit?: number; subaccount?: number }): Promise<MarginOrdersRead>;
+}
+
+export interface MarginOrderClientOptions {
+  environment: Environment;
+  /** A synthetic run sends nothing: every call is refused `synthetic`. */
+  synthetic: boolean;
+  /** Checked as the read client checks its address (`addressVerdict`); a bad one throws here. Taken without a trailing slash. */
+  baseUrl: string;
+  fetch: OrderFetch;
+  /** The money key (`write::trade`, `write::transfer`), asked at send time. */
+  tradingKey: () => TradingKey | undefined;
+  readKey: () => TradingKey | undefined;
+  /** Whether the trading key may place orders: asked at a create and an amend, early and right before signing. Anything but exactly `true` (a throw included) is `no-trading-key`. Absent: no check. */
+  ordersAllowed?: () => boolean;
+  /** The perps write bucket's writer (its own: Kalshi's perps bucket is apart from the event one). */
+  writer: PriorityWriter;
+  /** The perps read limiter. */
+  readLimiter: TokenBucket;
+  /** Per-request timeout. Default 15 s. */
+  timeoutMs?: number;
+  /** The signature's clock, in ms: Kalshi's time by the measured offset in a real run. Default `Date.now`. */
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  log: (line: string) => void;
+}
+
+/** What each write costs the perps write bucket: Kalshi's default 10, and 1 for a cancel or a decrease by ID (its rate-limit page, read 2026-11-30). */
+export const MARGIN_CREATE_COST = 10;
+export const MARGIN_AMEND_COST = 10;
+export const MARGIN_CANCEL_COST = 1;
+export const MARGIN_DECREASE_COST = 1;
+const READ_COST = 10;
+export const MARGIN_WRITE_ATTEMPTS = 3;
+const READ_ATTEMPTS = 5;
+const RETRY_BASE_MS = 500;
+const DEFAULT_TIMEOUT_MS = 15_000;
+/** $1,000,000 a contract: far above any perp's price, a last guard on a slip in the caller's units. */
+export const MAX_MARGIN_PRICE = 1_000_000_000_000;
+/** 10,000 contracts, in 0.01-contract units: the same last guard on a count. */
+export const MAX_MARGIN_COUNT = 1_000_000;
+const MAX_SUBACCOUNT = 4095;
+const MAX_ORDERS_LIMIT = 1000;
+/** The year 2286 in Unix seconds: anything larger is a time in milliseconds. */
+export const MAX_QUERY_SECONDS = 10_000_000_000;
+
+const CLIENT_ORDER_ID = /^[A-Za-z0-9_\-:+=/]{1,64}$/;
+const TICKER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const KALSHI_ID = /^[A-Za-z0-9_-]{1,200}$/;
+const PLAIN_WORD = /^[A-Za-z][A-Za-z_]{0,60}$/;
+const POST_ONLY_CROSS = /post[ _-]?only[ _-]?cross/i;
+/** Codes that say the exchange may have processed the request, at any status. */
+const UNKNOWN_OUTCOME_CODES: ReadonlySet<string> = new Set(['context_canceled', 'deadline_exceeded', 'context_deadline_exceeded', 'service_unavailable', 'internal_server_error']);
+/** The statuses that stop a create or an amend before the exchange. */
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 401, 403, 404, 409, 429]);
+const KNOWN_CODES: ReadonlySet<string> = new Set<MarginOrderErrorCode>([
+  'invalid_order',
+  'invalid_price',
+  'invalid_order_size',
+  'invalid_amend_quantity_for_order',
+  'insufficient_balance',
+  'notional_risk_limit_exceeded',
+  'exceeded_order_group_contracts_limit',
+  'stock_perps_insider_blocked',
+  'fill_or_kill_insufficient_resting_volume',
+  'market_inactive',
+  'trading_is_paused',
+  'exchange_is_paused',
+  'market_version_mismatch',
+  'stock_perps_application_required',
+  'stock_perps_confirmation_required',
+  'trading_blocked',
+  'order_already_exists',
+  'amend_order_no_op',
+  'order_ticker_mismatch',
+  'order_side_mismatch',
+  'order_id_and_client_order_id_mismatch',
+  'expired_timestamp',
+  'invalid_parameters',
+  'missing_parameters',
+  'not_found',
+  'permission_denied',
+]);
+
+type Wire = { kind: 'answer'; status: number; body: string | undefined } | { kind: 'no-answer' } | { kind: 'redirect' } | { kind: 'local'; code: MarginLocalRefusal };
+type Answer = { status: number; body: string | undefined };
+type Call = 'create' | 'amend' | 'decrease' | 'cancel' | 'get-order' | 'get-orders';
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isAccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_SUBACCOUNT;
+const isCount = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= MAX_MARGIN_COUNT;
+const isPrice = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= MAX_MARGIN_PRICE && v % 100 === 0;
+
+/** $0.000001 units as dollar text with 4 decimals (the price is a whole $0.0001: checked by `isPrice`). */
+export function marginPriceText(micro: number): string {
+  const tenThousandths = micro / 100;
+  const whole = Math.floor(tenThousandths / 10_000);
+  const frac = tenThousandths % 10_000;
+  return `${whole}.${String(frac).padStart(4, '0')}`;
+}
+/** 0.01-contract units as count text with 2 decimals. */
+export function marginCountText(units: number): string {
+  return `${Math.floor(units / 100)}.${String(units % 100).padStart(2, '0')}`;
+}
+
+function parseJson(text: string | undefined): unknown {
+  if (text === undefined || text === '') return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Decimal text at `scale`, never a JSON number; null when it can't be read or is below 0. */
+function unitsOf(v: unknown, scale: number): number | null {
+  if (typeof v !== 'string' || v === '') return null;
+  try {
+    const n = parseDecimal(v, scale);
+    return n < 0 ? null : n;
+  } catch {
+    return null;
+  }
+}
+const countOf = (v: unknown): number | null => unitsOf(v, QUANTITY_SCALE);
+const priceOf = (v: unknown): number | null => unitsOf(v, PERP_PRICE_SCALE);
+/** A signed dollar amount (a fee may be a rebate); null when it can't be read. */
+function signedDollarsOf(v: unknown): number | null {
+  if (typeof v !== 'string' || v === '') return null;
+  try {
+    return parseDecimal(v, PERP_PRICE_SCALE);
+  } catch {
+    return null;
+  }
+}
+
+function errorBody(body: string | undefined): Record<string, unknown> {
+  const parsed = parseJson(body);
+  if (!isRecord(parsed)) return {};
+  return isRecord(parsed.error) ? parsed.error : parsed;
+}
+
+/** Kalshi's code, lower-cased (it sends `NOTIONAL_RISK_LIMIT_EXCEEDED` and `TRADING_BLOCKED` upper-cased), when it is a plain word. */
+function kalshiCode(body: string | undefined): string | undefined {
+  const code = errorBody(body).code;
+  return typeof code === 'string' && PLAIN_WORD.test(code) ? code.toLowerCase() : undefined;
+}
+
+/** The code a refusal maps to: a 401 is `unauthorized` and a 429 `too_many_requests` whatever the body says; a 404 with no code Kalshi names is `not_found`. */
+function codeOf(status: number, body: string | undefined): MarginOrderErrorCode {
+  if (status === 401) return 'unauthorized';
+  if (status === 429) return 'too_many_requests';
+  const code = kalshiCode(body);
+  if (code === 'invalid_order') {
+    const err = errorBody(body);
+    const text = [err.details, err.message].map((x) => (typeof x === 'string' ? x : isRecord(x) || Array.isArray(x) ? safeStringify(x) : '')).join(' ');
+    if (POST_ONLY_CROSS.test(text)) return 'post_only_cross';
+  }
+  if (code !== undefined && KNOWN_CODES.has(code)) return code as MarginOrderErrorCode;
+  if (code !== undefined && code.startsWith('id_parse_error')) return 'invalid_parameters';
+  return status === 404 ? 'not_found' : 'other';
+}
+
+function safeStringify(v: unknown): string {
+  try {
+    return JSON.stringify(v) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function outcomeUnknown(status: number, body: string | undefined): boolean {
+  if (status < 400) return false;
+  if (status === 408) return true;
+  const code = kalshiCode(body);
+  return code !== undefined && UNKNOWN_OUTCOME_CODES.has(code);
+}
+
+function safeKey(read: () => TradingKey | undefined): TradingKey | undefined {
+  try {
+    const key = read();
+    return key && key.signer && typeof key.keyId === 'string' && key.keyId !== '' ? key : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isRedirectRefusal(err: unknown): boolean {
+  const cause = isRecord(err) ? (err as { cause?: unknown }).cause : undefined;
+  const text = `${err instanceof Error ? err.message : ''} ${cause instanceof Error ? cause.message : ''}`;
+  return /redirect/i.test(text);
+}
+
+/** A margin order from a read; null when a required field can't be read (it is counted, never guessed). */
+export function parseMarginOrder(v: unknown): KalshiMarginOrder | null {
+  if (!isRecord(v)) return null;
+  const { order_id, client_order_id, ticker, side, price, fill_count, remaining_count, last_update_reason, created_time, order_group_id, order_source, order_reason } = v;
+  if (typeof order_id !== 'string' || !KALSHI_ID.test(order_id)) return null;
+  if (typeof ticker !== 'string' || !TICKER.test(ticker)) return null;
+  if (side !== 'bid' && side !== 'ask') return null;
+  const p = priceOf(price);
+  const filled = countOf(fill_count);
+  const remaining = countOf(remaining_count);
+  if (p === null || filled === null || remaining === null) return null;
+  if (client_order_id !== undefined && client_order_id !== null && typeof client_order_id !== 'string') return null;
+  const reason = last_update_reason === undefined || last_update_reason === null ? '' : last_update_reason;
+  if (typeof reason !== 'string' || (reason !== '' && !PLAIN_WORD.test(reason))) return null;
+  let createdMs: number | null = null;
+  if (created_time !== undefined && created_time !== null) {
+    const ms = typeof created_time === 'string' ? isoToMs(created_time) : null;
+    if (ms === null || ms === undefined) return null;
+    createdMs = ms;
+  }
+  const order: KalshiMarginOrder = {
+    orderId: order_id,
+    clientOrderId: typeof client_order_id === 'string' ? client_order_id : '',
+    ticker,
+    side,
+    price: p,
+    fillCount: filled,
+    remainingCount: remaining,
+    lastUpdateReason: reason,
+    createdMs,
+  };
+  if (typeof order_group_id === 'string' && order_group_id !== '') order.orderGroupId = order_group_id;
+  if (typeof order_source === 'string' && PLAIN_WORD.test(order_source)) order.orderSource = order_source;
+  if (typeof order_reason === 'string' && PLAIN_WORD.test(order_reason)) order.orderReason = order_reason;
+  return order;
+}
+
+export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrderClient {
+  if (o?.environment !== 'production') throw new Error('the perps order client needs its environment: production');
+  const baseUrl = o.baseUrl.replace(/\/+$/, '');
+  const verdict = addressVerdict(baseUrl, o.environment, REST_SCHEMES);
+  if (verdict === 'unreadable') throw new Error(`a ${o.environment} perps order client was given an address it cannot read`);
+  if (verdict === 'other-environment') throw new Error(`a ${o.environment} perps order client can't use a demo address`);
+  if (verdict !== 'taken') throw new Error(`a ${o.environment} perps order client takes only an https address on Kalshi's ${o.environment} domain, or an http one on this PC for a test's fake`);
+  const basePath = new URL(baseUrl).pathname.replace(/\/+$/, '');
+  const timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const now = o.now ?? Date.now;
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const { writer, readLimiter } = o;
+
+  const log = (call: Call, text: string): void => {
+    try {
+      o.log(`perps order ${call}: ${text}`);
+    } catch {
+      // a line that can't be written is lost
+    }
+  };
+  const tellWriter = (wire: Wire): void => {
+    if (wire.kind !== 'answer') return;
+    try {
+      if (wire.status === 429) writer.throttled();
+      else if (wire.status >= 200 && wire.status < 300) writer.succeeded();
+    } catch {
+      // the writer paces itself; nothing depends on this
+    }
+  };
+  const refusedLocally = (call: Call, code: MarginLocalRefusal): MarginRefused => {
+    log(call, `refused locally (${code})`);
+    return { kind: 'refused', status: 0, code };
+  };
+
+  const mayPlace = (): boolean => {
+    if (o.ordersAllowed === undefined) return true;
+    try {
+      return (o.ordersAllowed() as unknown) === true;
+    } catch {
+      return false;
+    }
+  };
+  const writeKey = (): TradingKey | MarginLocalRefusal => (o.synthetic ? 'synthetic' : (safeKey(o.tradingKey) ?? 'no-trading-key'));
+  const placeKey = (): TradingKey | MarginLocalRefusal => (o.synthetic ? 'synthetic' : mayPlace() ? writeKey() : 'no-trading-key');
+  const readKey = (): TradingKey | MarginLocalRefusal => (o.synthetic ? 'synthetic' : (safeKey(o.readKey) ?? 'no-read-key'));
+
+  /** One request: the key taken here, right before signing; fresh headers every attempt. */
+  const send = async (method: 'GET' | 'POST' | 'DELETE', route: string, keyNow: () => TradingKey | MarginLocalRefusal, body?: unknown): Promise<Wire> => {
+    const key = keyNow();
+    if (typeof key === 'string') return { kind: 'local', code: key };
+    let url: string;
+    let init: Parameters<OrderFetch>[1];
+    try {
+      const text = body === undefined ? undefined : JSON.stringify(body);
+      // The signed path is the URL's path without its query.
+      const signedPath = `${basePath}${route.split('?')[0]}`;
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'User-Agent': 'improvedbroccoli',
+        ...(text === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...authHeaders(key.signer, key.keyId, method, signedPath, now()),
+      };
+      init = { method, headers, signal: AbortSignal.timeout(timeoutMs), redirect: 'error' };
+      if (text !== undefined) init.body = text;
+      url = `${baseUrl}${route}`;
+    } catch {
+      return { kind: 'local', code: 'not-sent' };
+    }
+    try {
+      const res = await o.fetch(url, init);
+      const answer = await res.text().catch(() => undefined);
+      return { kind: 'answer', status: res.status, body: answer };
+    } catch (err) {
+      return isRedirectRefusal(err) ? { kind: 'redirect' } : { kind: 'no-answer' };
+    }
+  };
+
+  /** A write sent once (a create, an amend). `mayStillSend`, asked inside the writer's turn, can withdraw it; a throw counts as no. */
+  const writeOnce = async (call: Call, priority: WritePriority, cost: number, request: () => Promise<Wire>, mayStillSend?: () => boolean): Promise<Wire> => {
+    let wire: Wire;
+    try {
+      wire = await writer.run(priority, cost, async () => {
+        if (mayStillSend !== undefined) {
+          let still = false;
+          try {
+            still = (mayStillSend() as unknown) === true;
+          } catch {
+            still = false;
+          }
+          if (!still) return { kind: 'local', code: 'withdrawn' } as Wire;
+        }
+        return request();
+      });
+    } catch {
+      wire = { kind: 'local', code: 'not-sent' };
+    }
+    tellWriter(wire);
+    if (wire.kind === 'redirect') log(call, 'a redirect was refused; outcome unknown');
+    else if (wire.kind === 'no-answer') log(call, 'no answer; outcome unknown');
+    return wire;
+  };
+
+  /** A write that may be retried (a cancel, a decrease). The answer that ended it, or none: `lost` says whether an attempt's effect is unknown. */
+  const writeWithRetry = async (call: Call, priority: WritePriority, cost: number, request: () => Promise<Wire>): Promise<{ answer?: Answer; lost: boolean; local?: MarginLocalRefusal }> => {
+    let lost = false;
+    for (let attempt = 0; attempt < MARGIN_WRITE_ATTEMPTS; attempt++) {
+      if (attempt > 0) await sleep(RETRY_BASE_MS * 2 ** (attempt - 1));
+      let wire: Wire;
+      try {
+        wire = await writer.run(priority, cost, request);
+      } catch {
+        wire = { kind: 'local', code: 'not-sent' };
+      }
+      if (wire.kind === 'local') return { lost, local: wire.code };
+      if (wire.kind === 'redirect') {
+        log(call, 'a redirect was refused; outcome unknown');
+        return { lost: true };
+      }
+      tellWriter(wire);
+      const attemptLost = wire.kind === 'no-answer' || wire.status >= 500 || outcomeUnknown(wire.status, wire.body);
+      const retryable = attemptLost || (wire.kind === 'answer' && wire.status === 429);
+      if (!retryable) return { answer: wire as Answer, lost };
+      if (attemptLost) lost = true;
+      const what = wire.kind === 'no-answer' ? 'no answer' : `answer ${wire.status}`;
+      log(call, attempt + 1 < MARGIN_WRITE_ATTEMPTS ? `${what}; trying again` : `${what}; outcome unknown`);
+    }
+    return { lost };
+  };
+
+  /** A read, retried on a 429, a 5xx and no answer, with backoff; a 4xx at once. */
+  const readWithRetry = async (call: Call, route: string): Promise<{ answer: Answer } | { failed: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' }> => {
+    const key = readKey();
+    if (typeof key === 'string') {
+      log(call, `not sent (${key})`);
+      return { failed: key };
+    }
+    let last: MarginOrderErrorCode = 'other';
+    for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+      if (attempt > 0) await sleep(Math.min(30_000, RETRY_BASE_MS * 2 ** (attempt - 1)));
+      try {
+        await readLimiter.acquire(READ_COST, Priority.Interactive);
+      } catch {
+        log(call, 'the read limiter refused it');
+        return { failed: 'other' };
+      }
+      let wire = await send('GET', route, () => key);
+      // An answer whose body can't be read is a network failure, retried like one.
+      if (wire.kind === 'answer' && wire.status === 200 && wire.body === undefined) wire = { kind: 'no-answer' };
+      if (wire.kind === 'local') {
+        log(call, `not sent (${wire.code})`);
+        return { failed: wire.code };
+      }
+      if (wire.kind === 'redirect') {
+        log(call, 'a redirect was refused');
+        return { failed: 'other' };
+      }
+      if (wire.kind === 'answer') {
+        if (wire.status === 200) {
+          readLimiter.succeeded?.();
+          return { answer: wire };
+        }
+        if (wire.status === 429) readLimiter.throttled?.();
+        if (wire.status < 400) {
+          log(call, `answer ${wire.status} could not be used`);
+          return { failed: 'unreadable' };
+        }
+        if (wire.status < 500 && wire.status !== 429) return { answer: wire };
+        last = wire.status === 429 ? 'too_many_requests' : 'other';
+        log(call, `answer ${wire.status}; ${attempt + 1 < READ_ATTEMPTS ? 'trying again' : 'giving up'}`);
+      } else {
+        last = 'other';
+        log(call, `no answer; ${attempt + 1 < READ_ATTEMPTS ? 'trying again' : 'giving up'}`);
+      }
+    }
+    return { failed: last };
+  };
+
+  /** A cancel's or a decrease's answer that isn't a 200, or none: not-found, refused, or unknown. After a lost attempt, anything but a 200 is unknown. */
+  const endOfRetried = (call: Call, answer: Answer | undefined, lost: boolean, local: MarginLocalRefusal | undefined): { kind: 'not-found' } | MarginRefused | { kind: 'unknown' } => {
+    if (answer === undefined) {
+      if (local === undefined) return { kind: 'unknown' };
+      if (lost) {
+        log(call, `not sent (${local}) after a lost attempt; outcome unknown`);
+        return { kind: 'unknown' };
+      }
+      return refusedLocally(call, local);
+    }
+    if (answer.status < 400 || answer.status >= 500) {
+      log(call, `answer ${answer.status}; outcome unknown`);
+      return { kind: 'unknown' };
+    }
+    const code = codeOf(answer.status, answer.body);
+    if (lost) {
+      // The lost attempt may have done it: a later not-found or refusal proves nothing.
+      log(call, `answer ${answer.status} after a lost attempt; outcome unknown`);
+      return { kind: 'unknown' };
+    }
+    if (code === 'not_found') {
+      log(call, 'not found');
+      return { kind: 'not-found' };
+    }
+    log(call, `refused (${answer.status}, ${code})`);
+    return { kind: 'refused', status: answer.status, code };
+  };
+  /** A cancel's or a decrease's checks before it queues: its priority and account, and a key that may write. */
+  const retriedEarly = (priority: unknown, subaccount: unknown): MarginLocalRefusal | undefined => {
+    if (priority !== undefined && priority !== 'cancel' && priority !== 'kill') return 'bad-request';
+    if (subaccount !== undefined && !isAccount(subaccount)) return 'bad-request';
+    const key = writeKey();
+    return typeof key === 'string' ? key : undefined;
+  };
+
+  const accountQuery = (subaccount: number | undefined): string => (subaccount === undefined ? '' : `?subaccount=${subaccount}`);
+  /** A create's or an amend's answer that isn't a 2xx: refused, or unknown. */
+  const refusedOrUnknown = (call: Call, wire: Wire): MarginRefused | { kind: 'unknown' } => {
+    if (wire.kind === 'local') return refusedLocally(call, wire.code);
+    if (wire.kind !== 'answer') return { kind: 'unknown' };
+    // A body that failed mid-read hides its code, which could have said the outcome is unknown. An empty body was read, and goes by its status.
+    if (wire.body === undefined) {
+      log(call, `answer ${wire.status} could not be read; outcome unknown`);
+      return { kind: 'unknown' };
+    }
+    if (REFUSAL_STATUSES.has(wire.status) && !outcomeUnknown(wire.status, wire.body)) {
+      const code = codeOf(wire.status, wire.body);
+      if (call === 'create' && code === 'order_already_exists') {
+        log(call, 'an order holds its client order ID; outcome unknown');
+        return { kind: 'unknown' };
+      }
+      log(call, `refused (${wire.status}, ${code})`);
+      return { kind: 'refused', status: wire.status, code };
+    }
+    log(call, `answer ${wire.status}; outcome unknown`);
+    return { kind: 'unknown' };
+  };
+
+  return {
+    async create(r, opts) {
+      if (!isRecord(r)) return refusedLocally('create', 'bad-request');
+      if (typeof r.ticker !== 'string' || !TICKER.test(r.ticker)) return refusedLocally('create', 'bad-request');
+      if (r.side !== 'bid' && r.side !== 'ask') return refusedLocally('create', 'bad-request');
+      if (!isPrice(r.price) || !isCount(r.count, 1)) return refusedLocally('create', 'bad-request');
+      if (r.timeInForce !== 'good_till_canceled' && r.timeInForce !== 'immediate_or_cancel' && r.timeInForce !== 'fill_or_kill') return refusedLocally('create', 'bad-request');
+      if (typeof r.postOnly !== 'boolean' || typeof r.reduceOnly !== 'boolean' || typeof r.cancelOrderOnPause !== 'boolean') return refusedLocally('create', 'bad-request');
+      if (r.reduceOnly && r.timeInForce === 'good_till_canceled') return refusedLocally('create', 'bad-request');
+      if (r.selfTradePrevention !== 'taker_at_cross' && r.selfTradePrevention !== 'maker') return refusedLocally('create', 'bad-request');
+      if (typeof r.clientOrderId !== 'string' || !CLIENT_ORDER_ID.test(r.clientOrderId)) return refusedLocally('create', 'bad-request');
+      if (r.orderGroupId !== undefined && (typeof r.orderGroupId !== 'string' || !KALSHI_ID.test(r.orderGroupId))) return refusedLocally('create', 'bad-request');
+      if (r.subaccount !== undefined && !isAccount(r.subaccount)) return refusedLocally('create', 'bad-request');
+      // Read once: a caller changing its object while the create waits changes nothing.
+      const sentId = r.clientOrderId;
+      const sentCount = r.count;
+      const body: Record<string, unknown> = {
+        ticker: r.ticker,
+        client_order_id: r.clientOrderId,
+        side: r.side,
+        count: marginCountText(r.count),
+        price: marginPriceText(r.price),
+        time_in_force: r.timeInForce,
+        self_trade_prevention_type: r.selfTradePrevention,
+        post_only: r.postOnly,
+        reduce_only: r.reduceOnly,
+        cancel_order_on_pause: r.cancelOrderOnPause,
+        ...(r.orderGroupId === undefined ? {} : { order_group_id: r.orderGroupId }),
+        ...(r.subaccount === undefined ? {} : { subaccount: r.subaccount }),
+      };
+      const early = placeKey();
+      if (typeof early === 'string') return refusedLocally('create', early);
+      const wire = await writeOnce('create', 'order', MARGIN_CREATE_COST, () => send('POST', '/margin/orders', placeKey, body), opts?.mayStillSend);
+      if (wire.kind === 'answer' && wire.status === 201) {
+        const parsed = parseJson(wire.body);
+        const orderId = isRecord(parsed) ? parsed.order_id : undefined;
+        const filled = isRecord(parsed) ? countOf(parsed.fill_count) : null;
+        const remaining = isRecord(parsed) ? countOf(parsed.remaining_count) : null;
+        if (!isRecord(parsed) || typeof orderId !== 'string' || !KALSHI_ID.test(orderId) || filled === null || remaining === null) {
+          log('create', 'answer 201 could not be read; outcome unknown');
+          return { kind: 'unknown' };
+        }
+        // An answer about another order, or counting more than was sent, proves nothing about this one.
+        const answeredId = parsed.client_order_id;
+        if ((answeredId !== undefined && answeredId !== null && answeredId !== '' && answeredId !== sentId) || filled + remaining > sentCount) {
+          log('create', 'answer 201 does not match the order sent; outcome unknown');
+          return { kind: 'unknown' };
+        }
+        const placed: Extract<MarginCreateOutcome, { kind: 'placed' }> = { kind: 'placed', orderId, fillCount: filled, remainingCount: remaining };
+        if (typeof parsed.client_order_id === 'string' && parsed.client_order_id !== '') placed.clientOrderId = parsed.client_order_id;
+        const avgPrice = priceOf(parsed.average_fill_price);
+        if (avgPrice !== null) placed.averageFillPrice = avgPrice;
+        const avgFee = signedDollarsOf(parsed.average_fee_paid);
+        if (avgFee !== null) placed.averageFee = avgFee;
+        log('create', 'placed');
+        return placed;
+      }
+      if (wire.kind === 'answer' && wire.status >= 200 && wire.status < 300) {
+        log('create', `answer ${wire.status}; outcome unknown`);
+        return { kind: 'unknown' };
+      }
+      return refusedOrUnknown('create', wire);
+    },
+
+    async amend(r, opts) {
+      if (!isRecord(r)) return refusedLocally('amend', 'bad-request');
+      if (typeof r.orderId !== 'string' || !KALSHI_ID.test(r.orderId)) return refusedLocally('amend', 'bad-request');
+      if (typeof r.ticker !== 'string' || !TICKER.test(r.ticker)) return refusedLocally('amend', 'bad-request');
+      if (r.side !== 'bid' && r.side !== 'ask') return refusedLocally('amend', 'bad-request');
+      if (!isPrice(r.price) || !isCount(r.filledCount, 0) || !isCount(r.remainingCount, 1)) return refusedLocally('amend', 'bad-request');
+      const total = r.filledCount + r.remainingCount;
+      if (total > MAX_MARGIN_COUNT) return refusedLocally('amend', 'bad-request');
+      // Read once: a caller changing its object while the amend waits changes nothing.
+      const askedRemaining = r.remainingCount;
+      for (const id of [r.clientOrderId, r.updatedClientOrderId]) {
+        if (id !== undefined && (typeof id !== 'string' || !CLIENT_ORDER_ID.test(id))) return refusedLocally('amend', 'bad-request');
+      }
+      if (r.subaccount !== undefined && !isAccount(r.subaccount)) return refusedLocally('amend', 'bad-request');
+      const orderId = r.orderId;
+      const body: Record<string, unknown> = {
+        ticker: r.ticker,
+        side: r.side,
+        price: marginPriceText(r.price),
+        count: marginCountText(total),
+        ...(r.clientOrderId === undefined ? {} : { client_order_id: r.clientOrderId }),
+        ...(r.updatedClientOrderId === undefined ? {} : { updated_client_order_id: r.updatedClientOrderId }),
+      };
+      const route = `/margin/orders/${encodeURIComponent(orderId)}/amend${accountQuery(r.subaccount)}`;
+      const early = placeKey();
+      if (typeof early === 'string') return refusedLocally('amend', early);
+      const wire = await writeOnce('amend', 'order', MARGIN_AMEND_COST, () => send('POST', route, placeKey, body), opts?.mayStillSend);
+      if (wire.kind === 'answer' && wire.status >= 200 && wire.status < 300) {
+        const parsed = parseJson(wire.body);
+        // The answer must name the order asked for: an answer about another order is not an answer.
+        if (wire.status !== 200 || !isRecord(parsed) || parsed.order_id !== orderId) {
+          log('amend', `answer ${wire.status} could not be read; outcome unknown`);
+          return { kind: 'unknown' };
+        }
+        const amended: Extract<MarginAmendOutcome, { kind: 'amended' }> = { kind: 'amended', orderId };
+        for (const [key, field] of [['fill_count', 'filledByAmend'], ['remaining_count', 'remainingCount']] as const) {
+          const v = parsed[key];
+          // Absent is unknown, never 0.
+          if (v === undefined || v === null) continue;
+          const n = countOf(v);
+          if (n === null) {
+            log('amend', 'answer 200 has a count that could not be read; outcome unknown');
+            return { kind: 'unknown' };
+          }
+          amended[field] = n;
+        }
+        // What the amend filled and what rests after it add up to no more than was asked to rest, or the answer proves nothing.
+        if ((amended.filledByAmend ?? 0) + (amended.remainingCount ?? 0) > askedRemaining) {
+          log('amend', 'answer 200 counted more than the amend asked; outcome unknown');
+          return { kind: 'unknown' };
+        }
+        log('amend', 'amended');
+        return amended;
+      }
+      return refusedOrUnknown('amend', wire);
+    },
+
+    async decrease(orderId, reduceTo, q = {}) {
+      if (typeof orderId !== 'string' || !KALSHI_ID.test(orderId) || !isCount(reduceTo, 0) || !isRecord(q)) return refusedLocally('decrease', 'bad-request');
+      const early = retriedEarly(q.priority, q.subaccount);
+      if (early !== undefined) return refusedLocally('decrease', early);
+      const route = `/margin/orders/${encodeURIComponent(orderId)}/decrease${accountQuery(q.subaccount)}`;
+      const body = { reduce_to: marginCountText(reduceTo) };
+      const { answer, lost, local } = await writeWithRetry('decrease', q.priority ?? 'cancel', MARGIN_DECREASE_COST, () => send('POST', route, writeKey, body));
+      if (answer?.status === 200) {
+        const parsed = parseJson(answer.body);
+        const remaining = isRecord(parsed) ? countOf(parsed.remaining_count) : null;
+        if (!isRecord(parsed) || parsed.order_id !== orderId || remaining === null) {
+          log('decrease', 'answer 200 could not be read; outcome unknown');
+          return { kind: 'unknown' };
+        }
+        log('decrease', 'decreased');
+        return { kind: 'decreased', remainingCount: remaining };
+      }
+      return endOfRetried('decrease', answer, lost, local);
+    },
+
+    async cancel(orderId, q = {}) {
+      if (typeof orderId !== 'string' || !KALSHI_ID.test(orderId) || !isRecord(q)) return refusedLocally('cancel', 'bad-request');
+      const early = retriedEarly(q.priority, q.subaccount);
+      if (early !== undefined) return refusedLocally('cancel', early);
+      const route = `/margin/orders/${encodeURIComponent(orderId)}${accountQuery(q.subaccount)}`;
+      const { answer, lost, local } = await writeWithRetry('cancel', q.priority ?? 'cancel', MARGIN_CANCEL_COST, () => send('DELETE', route, writeKey));
+      if (answer?.status === 200) {
+        const parsed = parseJson(answer.body);
+        const reducedBy = isRecord(parsed) ? countOf(parsed.reduced_by) : null;
+        if (!isRecord(parsed) || parsed.order_id !== orderId || reducedBy === null) {
+          log('cancel', 'answer 200 could not be read; outcome unknown');
+          return { kind: 'unknown' };
+        }
+        log('cancel', 'canceled');
+        return { kind: 'canceled', reducedBy };
+      }
+      return endOfRetried('cancel', answer, lost, local);
+    },
+
+    async getOrder(orderId) {
+      if (typeof orderId !== 'string' || !KALSHI_ID.test(orderId)) {
+        log('get-order', 'not sent (bad-request)');
+        return { kind: 'failed', code: 'bad-request' };
+      }
+      const got = await readWithRetry('get-order', `/margin/orders/${encodeURIComponent(orderId)}`);
+      if ('failed' in got) return { kind: 'failed', code: got.failed };
+      if (got.answer.status === 404) return { kind: 'not-found' };
+      if (got.answer.status !== 200) {
+        const code = codeOf(got.answer.status, got.answer.body);
+        log('get-order', `read failed (${got.answer.status}, ${code})`);
+        return { kind: 'failed', code };
+      }
+      const parsed = parseJson(got.answer.body);
+      const order = isRecord(parsed) ? parseMarginOrder(parsed.order) : null;
+      if (order === null || order.orderId !== orderId) {
+        log('get-order', 'the answer could not be read');
+        return { kind: 'failed', code: 'unreadable' };
+      }
+      return { kind: 'ok', order };
+    },
+
+    async getOrders(q) {
+      const params = new URLSearchParams();
+      if (!isRecord(q)) return { kind: 'failed', code: 'bad-request' };
+      if (q.ticker !== undefined) {
+        if (typeof q.ticker !== 'string' || !TICKER.test(q.ticker)) return { kind: 'failed', code: 'bad-request' };
+        params.set('ticker', q.ticker);
+      }
+      if (q.status !== undefined) {
+        if (q.status !== 'resting' && q.status !== 'canceled' && q.status !== 'executed') return { kind: 'failed', code: 'bad-request' };
+        params.set('status', q.status);
+      }
+      for (const [key, v] of [['min_ts', q.minTs], ['max_ts', q.maxTs]] as const) {
+        if (v === undefined) continue;
+        if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > MAX_QUERY_SECONDS) return { kind: 'failed', code: 'bad-request' };
+        params.set(key, String(v));
+      }
+      if (q.limit !== undefined) {
+        if (typeof q.limit !== 'number' || !Number.isInteger(q.limit) || q.limit < 1 || q.limit > MAX_ORDERS_LIMIT) return { kind: 'failed', code: 'bad-request' };
+        params.set('limit', String(q.limit));
+      }
+      if (q.cursor !== undefined && q.cursor !== '') {
+        if (typeof q.cursor !== 'string' || q.cursor.length > 2000) return { kind: 'failed', code: 'bad-request' };
+        params.set('cursor', q.cursor);
+      }
+      if (q.subaccount !== undefined) {
+        if (!isAccount(q.subaccount)) return { kind: 'failed', code: 'bad-request' };
+        params.set('subaccount', String(q.subaccount));
+      }
+      const query = params.toString();
+      const got = await readWithRetry('get-orders', `/margin/orders${query === '' ? '' : `?${query}`}`);
+      if ('failed' in got) return { kind: 'failed', code: got.failed };
+      if (got.answer.status !== 200) {
+        const code = codeOf(got.answer.status, got.answer.body);
+        log('get-orders', `read failed (${got.answer.status}, ${code})`);
+        return { kind: 'failed', code };
+      }
+      const parsed = parseJson(got.answer.body);
+      if (!isRecord(parsed) || !Array.isArray(parsed.orders) || (parsed.cursor !== undefined && parsed.cursor !== null && typeof parsed.cursor !== 'string')) {
+        log('get-orders', 'the answer could not be read');
+        return { kind: 'failed', code: 'unreadable' };
+      }
+      const orders: KalshiMarginOrder[] = [];
+      let skipped = 0;
+      for (const item of parsed.orders as unknown[]) {
+        const order = parseMarginOrder(item);
+        if (order === null) skipped += 1;
+        else orders.push(order);
+      }
+      if (skipped > 0) log('get-orders', `${skipped} order(s) could not be read`);
+      return { kind: 'ok', orders, cursor: typeof parsed.cursor === 'string' ? parsed.cursor : '', skipped };
+    },
+  };
+}

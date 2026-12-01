@@ -103,6 +103,12 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    - margin order groups.
 
    The money key signs. Perps writes have their own rate-limit bucket.
+
+   *The orders are built (2026-11-30; `kalshi/orders-margin.ts`): create, amend, decrease (by `reduce_to` only) and cancel, and the
+   two order reads an unknown outcome needs. They follow the event client's rules, without sharing its code. A create or an amend is
+   never resent, and a cancel or a decrease is retried 3 times. It is not wired into the core yet: the gateway (step 5) is its first
+   caller, and nothing reaches Kalshi before a production check the owner approves. Next: the exit triggers, then the margin order
+   groups.*
 5. **The perps gateway:**
    - the owner's limits (decision 30);
    - isolated margin only;
