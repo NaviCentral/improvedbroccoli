@@ -1,10 +1,10 @@
 /**
  * Kalshi's margin (perps) order calls (the perps phase's step 4; docs/kalshi-facts.md, "Perpetuals: orders, exit triggers and the account";
  * Kalshi's `perps_openapi.yaml` and margin guide, read 2026-11-30): create, amend, decrease and cancel a margin order, and the two order reads
- * an unknown outcome needs; set, read and delete an isolated position's exit trigger. Guarded: with the event client (orders.ts), the only
- * code that sends an order. Nothing here decides whether an order may go (the perps gateway does); this client refuses only what it cannot
- * or must not send, and tells apart what Kalshi did from what it may have done. It follows the event client's rules, which have traded in
- * production; it shares none of its code, so the event path is untouched.
+ * an unknown outcome needs; set, read and delete an isolated position's exit trigger; and the margin order groups. Guarded: with the event
+ * client (orders.ts), the only code that sends an order. Nothing here decides whether an order may go (the perps gateway does); this client
+ * refuses only what it cannot or must not send, and tells apart what Kalshi did from what it may have done. It follows the event client's
+ * rules, which have traded in production; it shares none of its code, so the event path is untouched.
  *
  * - **Before anything is sent**, a call is refused locally (`status` 0, nothing sent): a synthetic client, a request that fails its own checks
  *   (`bad-request`), no key. The key is taken again inside the writer's task, right before signing: a key removed while a write waited is
@@ -25,10 +25,10 @@
  *   margin itself). A 200 must name the order asked for, or it is `unknown`; its counts are optional (absent is unknown, never 0).
  *   Its `fill_count` is what the amend itself filled as it crossed the book, not the order's fills: a count, or the two together, above what
  *   was asked to rest is `unknown`, as on the event client, whichever way margin reads `count`.
- * - **A decrease sends `reduce_to` only,** never `reduce_by`, so sending it twice can't take off twice: it is retried as a cancel is. A cancel is
- *   retried on a 429, a 5xx, a 408, an unknown-outcome code, a timeout or no answer: 3 attempts, 500 ms then 1 s apart, then `unknown`. After a
- *   lost attempt any answer but a 200 is `unknown` (the lost attempt may have done it; stricter than the event client, which reports a later
- *   refusal as one). A `not-found` (a 404, or the `not_found` code) proves nothing alone either: read the order before counting it gone. A
+ * - **A decrease sends `reduce_to` only,** never `reduce_by`, so sending it twice can't take off twice: it is retried as a cancel is. A
+ *   cancel is retried on a 429, a 5xx, a 408, an unknown-outcome code, a 4xx whose body failed mid-read (its code may have been one), a
+ *   timeout or no answer: 3 attempts, 500 ms then 1 s apart, then `unknown`. After a lost attempt any answer but a 200 is `unknown` (the
+ *   lost attempt may have done it; stricter than the event client, which reports a later refusal as one). A `not-found` (a 404, or the `not_found` code) proves nothing alone either: read the order before counting it gone. A
  *   sweep loops on `unknown` itself.
  * - **The isolated exit trigger** (`/margin/isolated/positions/{ticker}/exit_trigger`, Kalshi's stop): a position holds at most one bracket
  *   (a stop-loss, a take-profit or both) and one trailing stop, each closing it in full, and Kalshi takes one only on an open position. A set
@@ -45,13 +45,34 @@
  *   delete that was retried or came back `unknown`, a later set counts only once a read of the triggers shows it.
  * - **A read of the triggers** fails whole for a trigger of another market or kind, and counts one it can't read: with `skipped > 0`, no
  *   stop in the list proves nothing. The isolated routes take no subaccount: the market names the position.
+ * - **Margin order groups** (`/margin/order_groups`, Kalshi's backstop: a contracts limit over a rolling 15 s, and a trigger that cancels
+ *   the group's orders and refuses new ones in it until a reset; a group may hold orders on any perps market) go as the event client's
+ *   do. Every write is signed with the trading key, even one held for cancels only, so a trigger always goes. The get and the list use the
+ *   read key but go through the writer, since Kalshi counts order-group calls as writes (on event contracts; unverified on margin).
+ *   Priorities: a trigger `kill`; a get, a list, a delete (which cancels the group's orders) and a limit's update `cancel`; a create and a
+ *   reset `order`. Each costs 10, Kalshi's default (unverified). A create is sent once: after no answer a group may have been made, so list
+ *   the groups before making another. The rest are retried as a cancel is, and after a lost attempt any 4xx is `unknown`. A 404 carries
+ *   its code: only `order_group_not_found` says Kalshi has no such group, and only in the account the call names, so a kill switch names
+ *   the group's own account (the one its create answered). A trigger and a reset send an empty JSON body (Kalshi refused an event group's
+ *   sent with none). Reads lag writes: a get or a list just after a create or a delete proves nothing alone.
+ * - **A group's trigger always wins.** A reset or a limit's update that a trigger of the same group overtook (in the queue, or between its
+ *   attempts) sends nothing more: `withdrawn` if no attempt was lost, else `unknown`. After a reset that came back `unknown`, the kill switch
+ *   triggers again: Kalshi may apply a lost attempt late. One group's resets and limit updates go one after another; a trigger never waits.
+ * - **Who holds what:** the trigger, the reset, the delete and the limit's update are on `MarginOrderGroupAdmin`, apart from
+ *   `MarginOrderClient`, so the code that trades never holds them: a reset, a delete or a raised limit (which may un-trigger a group,
+ *   unverified) could undo the backstop without the owner, and no perps group keeper is decided. Whether a trigger also takes away a
+ *   position's exit trigger is unverified (decision 32's check).
  * - **The account:** an order names `subaccount` only when the request gives one (0 to 4095); left out, Kalshi uses the primary account. A
- *   cancel, a decrease and an amend name it in the query when given. How an API order opens an isolated position is unverified (decision 32's
+ *   cancel, a decrease, an amend and the order-group writes name it in the query (a group's create, in the body) when given; left out,
+ *   Kalshi uses the primary account (a key restricted to a subaccount, its own). A group read always names one, the primary account when
+ *   none is given, so a group call left without one means the same account throughout. How an API order opens an isolated position is
+ *   unverified (decision 32's
  *   minimum-quantity check settles it), so nothing here assumes one numbering or the other.
  * - **Units:** prices and dollars in $0.000001 units, sent as dollar text with 4 decimals (Kalshi takes 2 to 4; a price that isn't a whole
- *   $0.0001 is `bad-request`); counts in 0.01-contract units, sent with 2 decimals.
- * - **Logging** is fixed phrases (prefix `perps order `): the call, the outcome and Kalshi's code when it is a plain word. Never a price, a count,
- *   an ID, a key, Kalshi's message or its details.
+ *   $0.0001 is `bad-request`); counts in 0.01-contract units, sent with 2 decimals (a group's limit, as a JSON integer of whole contracts).
+ * - **Logging** is fixed phrases (prefix `perps order `): the call, the outcome and the code it maps to (a group call also gives Kalshi's own
+ *   code when it is a plain word the list doesn't know, as the event client's do). Never a price, a count, an ID, a key, Kalshi's message or
+ *   its details.
  */
 import { addressVerdict, authHeaders, REST_SCHEMES } from '@improvedbroccoli/kalshi-sign';
 import type { Environment } from '@improvedbroccoli/protocol';
@@ -98,6 +119,8 @@ export type MarginOrderErrorCode =
   | 'stop_loss_already_breached'
   | 'stop_loss_past_liquidation'
   | 'close_order_blocks_exit_trigger'
+  /** The only 404 code that says Kalshi has no such order group (a route it lacks is a 404 too). */
+  | 'order_group_not_found'
   | 'invalid_parameters'
   | 'missing_parameters'
   | 'not_found'
@@ -233,6 +256,34 @@ export type ExitTriggersRead =
   | { kind: 'ok'; triggers: KalshiExitTrigger[]; skipped: number }
   | { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' };
 
+/**
+ * A margin order group as Kalshi reads it. `autoCancel` is `is_auto_cancel_enabled`, whose meaning Kalshi's docs don't give (the event
+ * groups' reads showed no "triggered" state).
+ */
+export interface KalshiMarginOrderGroup {
+  id: string;
+  autoCancel: boolean;
+  /** Its orders' IDs: a get gives them, a list doesn't. */
+  orderIds?: string[];
+  /** `contracts_limit_fp`, in 0.01-contract units, when Kalshi gives a readable one. */
+  contractsLimit?: number;
+}
+/**
+ * `unknown`: a group may have been made, empty; list the groups before making another. With `orderGroupId`, one was made but its answer didn't
+ * name the account asked for: delete it, or read it in that account.
+ */
+export type MarginGroupCreated = { kind: 'created'; orderGroupId: string; subaccount?: number } | MarginRefused | { kind: 'unknown'; orderGroupId?: string };
+/** A 404 carries its code: only `order_group_not_found` says Kalshi has no such group in the account the call names. Reads lag writes. */
+export type MarginGroupRead =
+  | { kind: 'ok'; group: KalshiMarginOrderGroup }
+  | { kind: 'not-found'; code: MarginOrderErrorCode }
+  | { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' };
+export type MarginGroupsRead = { kind: 'ok'; groups: KalshiMarginOrderGroup[] } | { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' };
+/** A trigger, a reset, a delete or a limit's update. After a lost attempt any 4xx is `unknown`; otherwise a 404 is `not-found`, with its code. */
+export type MarginGroupDone = { kind: 'done' } | { kind: 'not-found'; code: MarginOrderErrorCode } | MarginRefused | { kind: 'unknown' };
+/** A group call's account: `subaccount` 0 to 4095 when given (Kalshi documents 0 to 63). Left out, a write goes to the primary account (a key restricted to a subaccount: its own) and a read names the primary account. */
+export type MarginGroupAccount = { subaccount?: number };
+
 export interface MarginOrderClient {
   create(r: MarginOrderRequest, opts?: { mayStillSend?: () => boolean }): Promise<MarginCreateOutcome>;
   amend(r: MarginAmendRequest, opts?: { mayStillSend?: () => boolean }): Promise<MarginAmendOutcome>;
@@ -258,6 +309,23 @@ export interface MarginOrderClient {
   deleteExitTriggers(ticker: string, kind?: ExitTriggerKind): Promise<ExitTriggerDeleteOutcome>;
   /** The isolated position's live triggers, of `kind` or every kind. */
   getExitTriggers(ticker: string, kind?: ExitTriggerKind): Promise<ExitTriggersRead>;
+  /** `POST /margin/order_groups/create`: a group of `contractsLimit` (0.01-contract units, whole contracts: 100 to `MAX_MARGIN_COUNT`). Sent once. */
+  createGroup(contractsLimit: number, q?: MarginGroupAccount): Promise<MarginGroupCreated>;
+  getGroup(orderGroupId: string, q?: MarginGroupAccount): Promise<MarginGroupRead>;
+  listGroups(q?: MarginGroupAccount): Promise<MarginGroupsRead>;
+}
+
+/**
+ * The calls that change a group's state, kept off `MarginOrderClient` so the code that trades never holds them: a reset, a delete or a raised
+ * limit from it could undo the backstop without the owner (no perps group keeper is decided). The kill switch and a production check of the
+ * group calls take them. A trigger overtaking a reset or a limit's update of its group stops it (the header's "A group's trigger always wins").
+ */
+export interface MarginOrderGroupAdmin {
+  triggerGroup(orderGroupId: string, q?: MarginGroupAccount): Promise<MarginGroupDone>;
+  resetGroup(orderGroupId: string, q?: MarginGroupAccount): Promise<MarginGroupDone>;
+  deleteGroup(orderGroupId: string, q?: MarginGroupAccount): Promise<MarginGroupDone>;
+  /** `PUT /margin/order_groups/{id}/limit`: whole contracts, as a create's. Kalshi triggers the group at once if the new limit is already reached. */
+  updateGroupLimit(orderGroupId: string, contractsLimit: number, q?: MarginGroupAccount): Promise<MarginGroupDone>;
 }
 
 export interface MarginOrderClientOptions {
@@ -290,6 +358,8 @@ export const MARGIN_AMEND_COST = 10;
 export const MARGIN_CANCEL_COST = 1;
 export const MARGIN_DECREASE_COST = 1;
 export const MARGIN_EXIT_TRIGGER_COST = 10;
+/** Each order-group call, the reads included (Kalshi counts them as writes): Kalshi's default (unverified). */
+export const MARGIN_GROUP_COST = 10;
 const READ_COST = 10;
 export const MARGIN_WRITE_ATTEMPTS = 3;
 const READ_ATTEMPTS = 5;
@@ -342,6 +412,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<MarginOrderErrorCode>([
   'stop_loss_already_breached',
   'stop_loss_past_liquidation',
   'close_order_blocks_exit_trigger',
+  'order_group_not_found',
   'invalid_parameters',
   'missing_parameters',
   'not_found',
@@ -350,7 +421,24 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<MarginOrderErrorCode>([
 
 type Wire = { kind: 'answer'; status: number; body: string | undefined } | { kind: 'no-answer' } | { kind: 'redirect' } | { kind: 'local'; code: MarginLocalRefusal };
 type Answer = { status: number; body: string | undefined };
-type Call = 'create' | 'amend' | 'decrease' | 'cancel' | 'get-order' | 'get-orders' | 'set-trigger' | 'delete-trigger' | 'get-triggers';
+type Call =
+  | 'create'
+  | 'amend'
+  | 'decrease'
+  | 'cancel'
+  | 'get-order'
+  | 'get-orders'
+  | 'set-trigger'
+  | 'delete-trigger'
+  | 'get-triggers'
+  | 'group-create'
+  | 'group-get'
+  | 'group-list'
+  | 'group-trigger'
+  | 'group-reset'
+  | 'group-delete'
+  | 'group-update';
+type GroupWrite = 'group-trigger' | 'group-reset' | 'group-delete' | 'group-update';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isAccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_SUBACCOUNT;
@@ -358,6 +446,8 @@ const isCount = (v: unknown, min: number): v is number => typeof v === 'number' 
 const isPrice = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= MAX_MARGIN_PRICE && v % 100 === 0;
 const isTrailBps = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_TRAIL_BPS;
 const isTriggerKind = (v: unknown): v is ExitTriggerKind => v === 'bracket' || v === 'trailing';
+/** A group's limit: whole contracts, in 0.01-contract units. */
+const isGroupLimit = (v: unknown): v is number => isCount(v, 100) && v % 100 === 0;
 
 /** $0.000001 units as dollar text with 4 decimals (the price is a whole $0.0001: checked by `isPrice`). */
 export function marginPriceText(micro: number): string {
@@ -548,7 +638,26 @@ export function parseExitTrigger(v: unknown): KalshiExitTrigger | null {
   return trigger;
 }
 
-export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrderClient {
+/**
+ * A group's fields, or null when its ID or `is_auto_cancel_enabled` can't be read. `id` is the ID asked for (a get) or the item's own (a list).
+ * With `withOrders`, a null `orders` is an empty group (a Go nil slice); a missing one is unreadable (Kalshi's spec requires it), and a present
+ * one must be a list of order IDs.
+ */
+function parseMarginGroup(v: unknown, id: unknown, withOrders: boolean): KalshiMarginOrderGroup | null {
+  if (!isRecord(v)) return null;
+  if (typeof id !== 'string' || !KALSHI_ID.test(id) || typeof v.is_auto_cancel_enabled !== 'boolean') return null;
+  const group: KalshiMarginOrderGroup = { id, autoCancel: v.is_auto_cancel_enabled };
+  if (withOrders) {
+    const orders = v.orders === null ? [] : v.orders;
+    if (!Array.isArray(orders) || !orders.every((x) => typeof x === 'string' && KALSHI_ID.test(x))) return null;
+    group.orderIds = [...(orders as string[])];
+  }
+  const limit = countOf(v.contracts_limit_fp);
+  if (limit !== null) group.contractsLimit = limit;
+  return group;
+}
+
+export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrderClient & MarginOrderGroupAdmin {
   if (o?.environment !== 'production') throw new Error('the perps order client needs its environment: production');
   const baseUrl = o.baseUrl.replace(/\/+$/, '');
   const verdict = addressVerdict(baseUrl, o.environment, REST_SCHEMES);
@@ -667,7 +776,8 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
         return { lost: true };
       }
       tellWriter(wire);
-      const attemptLost = wire.kind === 'no-answer' || wire.status >= 500 || outcomeUnknown(wire.status, wire.body);
+      // A 4xx whose body failed mid-read hides its code, which could have said the outcome is unknown.
+      const attemptLost = wire.kind === 'no-answer' || wire.status >= 500 || (wire.status >= 400 && wire.body === undefined) || outcomeUnknown(wire.status, wire.body);
       const retryable = attemptLost || (wire.kind === 'answer' && wire.status === 429);
       if (!retryable) return { answer: wire as Answer, lost };
       if (attemptLost) lost = true;
@@ -761,21 +871,101 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
   };
 
   const accountQuery = (subaccount: number | undefined): string => (subaccount === undefined ? '' : `?subaccount=${subaccount}`);
-  /** A position's trigger writes, one after another: each waits for the one before it to end (a delete with all its attempts). */
-  const triggerTurns = new Map<string, Promise<void>>();
-  const inTurn = <T>(ticker: string, task: () => Promise<T>): Promise<T> => {
-    const key = ticker.toUpperCase();
-    const before = triggerTurns.get(key) ?? Promise.resolve();
+  /**
+   * Writes that share a key, one after another: each waits for the one before it to end (a retried write with all its attempts). A position's
+   * exit-trigger writes share one, and so do a group's resets and limit updates.
+   */
+  const turns = new Map<string, Promise<void>>();
+  const inTurn = <T>(key: string, task: () => Promise<T>): Promise<T> => {
+    const before = turns.get(key) ?? Promise.resolve();
     const run = before.then(task);
     const after = run.then(
       () => undefined,
       () => undefined,
     );
-    triggerTurns.set(key, after);
+    turns.set(key, after);
     void after.then(() => {
-      if (triggerTurns.get(key) === after) triggerTurns.delete(key);
+      if (turns.get(key) === after) turns.delete(key);
     });
     return run;
+  };
+  const exitTurn = (ticker: string): string => `exit:${ticker.toUpperCase()}`;
+  const groupTurn = (orderGroupId: string): string => `group:${orderGroupId}`;
+  /** Each group's triggers so far: a reset or a limit's update that one overtook sends nothing more. */
+  const groupTriggers = new Map<string, number>();
+  const triggersOf = (orderGroupId: string): number => groupTriggers.get(orderGroupId) ?? 0;
+  /** A request that sends nothing once a trigger of its group has come since `seen`. */
+  const unlessTriggered = (orderGroupId: string, seen: number, request: () => Promise<Wire>) => (): Promise<Wire> =>
+    triggersOf(orderGroupId) !== seen ? Promise.resolve<Wire>({ kind: 'local', code: 'withdrawn' }) : request();
+  /** A group call's checks before it queues: its account, the group's ID when it names one, then the key. */
+  const groupEarly = (keyNow: () => TradingKey | MarginLocalRefusal, q: unknown, ...orderGroupId: [] | [unknown]): MarginLocalRefusal | undefined => {
+    if (!isRecord(q) || (q.subaccount !== undefined && !isAccount(q.subaccount))) return 'bad-request';
+    if (orderGroupId.length > 0 && (typeof orderGroupId[0] !== 'string' || !KALSHI_ID.test(orderGroupId[0]))) return 'bad-request';
+    const key = keyNow();
+    return typeof key === 'string' ? key : undefined;
+  };
+  const groupRoute = (orderGroupId: string, tail: string, subaccount: number | undefined): string =>
+    `/margin/order_groups/${encodeURIComponent(orderGroupId)}${tail}${accountQuery(subaccount)}`;
+  /** A group call's code for its log line: the code, and Kalshi's own when it is a plain word the list doesn't know (as the event client's group calls log it). */
+  const shownCode = (code: MarginOrderErrorCode, body: string | undefined): string => {
+    const own = kalshiCode(body);
+    return own !== undefined && own !== code ? `${code}, Kalshi's code ${own}` : code;
+  };
+  /** A group read that failed: logged, with its code. */
+  const groupReadFailed = (call: Call, why: string, code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable'): { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' } => {
+    log(call, `read failed (${why})`);
+    return { kind: 'failed', code };
+  };
+  /**
+   * A trigger, a reset, a delete or a limit's update, retried as a cancel is: a 200 is done. After a lost attempt any 4xx proves nothing (the
+   * lost attempt may have done it), so it is unknown; otherwise a 404 is not-found, with its code, and another 4xx refused. The rest is unknown.
+   */
+  const groupWrite = async (call: GroupWrite, priority: WritePriority, request: () => Promise<Wire>): Promise<MarginGroupDone> => {
+    const { answer, lost, local } = await writeWithRetry(call, priority, MARGIN_GROUP_COST, request);
+    if (answer?.status === 200) {
+      log(call, 'done');
+      return { kind: 'done' };
+    }
+    if (answer === undefined) {
+      if (local === undefined) return { kind: 'unknown' };
+      if (lost) {
+        log(call, `not sent (${local}) after a lost attempt; outcome unknown`);
+        return { kind: 'unknown' };
+      }
+      return refusedLocally(call, local);
+    }
+    if (answer.status >= 400 && answer.status < 500) {
+      const code = codeOf(answer.status, answer.body);
+      if (lost) {
+        log(call, `answer ${answer.status} after a lost attempt; outcome unknown`);
+        return { kind: 'unknown' };
+      }
+      if (answer.status === 404) {
+        log(call, `not found (404, ${shownCode(code, answer.body)})`);
+        return { kind: 'not-found', code };
+      }
+      log(call, `refused (${answer.status}, ${shownCode(code, answer.body)})`);
+      return { kind: 'refused', status: answer.status, code };
+    }
+    log(call, `answer ${answer.status}; outcome unknown`);
+    return { kind: 'unknown' };
+  };
+  /** A trigger, a reset or a delete: the checks, then the write. */
+  const groupChange = async (call: 'group-trigger' | 'group-reset' | 'group-delete', orderGroupId: string, q: MarginGroupAccount = {}): Promise<MarginGroupDone> => {
+    const early = groupEarly(writeKey, q, orderGroupId);
+    if (early !== undefined) return refusedLocally(call, early);
+    const account = q.subaccount;
+    if (call === 'group-delete') return groupWrite(call, 'cancel', () => send('DELETE', groupRoute(orderGroupId, '', account), writeKey));
+    // An empty JSON body, so the request carries `Content-Type: application/json`: Kalshi refused an event group's trigger and reset sent with none.
+    if (call === 'group-trigger') {
+      // Counted before it queues: a reset or a limit's update of the group still waiting, or between its attempts, sends nothing more.
+      groupTriggers.set(orderGroupId, triggersOf(orderGroupId) + 1);
+      return groupWrite(call, 'kill', () => send('PUT', groupRoute(orderGroupId, '/trigger', account), writeKey, {}));
+    }
+    const seen = triggersOf(orderGroupId);
+    return inTurn(groupTurn(orderGroupId), () =>
+      groupWrite(call, 'order', unlessTriggered(orderGroupId, seen, () => send('PUT', groupRoute(orderGroupId, '/reset', account), writeKey, {}))),
+    );
   };
   const triggerRoute = (ticker: string, kind: ExitTriggerKind | undefined): string =>
     `/margin/isolated/positions/${encodeURIComponent(ticker)}/exit_trigger${kind === undefined ? '' : `?kind=${kind}`}`;
@@ -1073,7 +1263,7 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
       const route = triggerRoute(sent.ticker, undefined);
       const early = placeKey();
       if (typeof early === 'string') return refusedLocally('set-trigger', early);
-      const wire = await inTurn(sent.ticker, () => writeOnce('set-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('PUT', route, placeKey, body), opts?.mayStillSend));
+      const wire = await inTurn(exitTurn(sent.ticker), () => writeOnce('set-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('PUT', route, placeKey, body), opts?.mayStillSend));
       if (wire.kind === 'answer' && wire.status >= 200 && wire.status < 300) {
         const trigger = wire.status === 200 ? parseExitTrigger(parseJson(wire.body)) : null;
         if (trigger === null) {
@@ -1104,7 +1294,7 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
       const early = placeKey();
       if (typeof early === 'string') return refusedLocally('delete-trigger', early);
       const route = triggerRoute(ticker, kind);
-      const { answer, lost, local } = await inTurn(ticker, () => writeWithRetry('delete-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('DELETE', route, placeKey)));
+      const { answer, lost, local } = await inTurn(exitTurn(ticker), () => writeWithRetry('delete-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('DELETE', route, placeKey)));
       if (answer?.status === 204) {
         log('delete-trigger', 'deleted');
         return { kind: 'deleted' };
@@ -1147,5 +1337,98 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
       if (unread > 0) log('get-triggers', `${unread} trigger(s) could not be read`);
       return { kind: 'ok', triggers, skipped: unread };
     },
+
+    async createGroup(contractsLimit, q = {}) {
+      const early = groupEarly(writeKey, q);
+      if (early !== undefined) return refusedLocally('group-create', early);
+      if (!isGroupLimit(contractsLimit)) return refusedLocally('group-create', 'bad-request');
+      // Read once: a caller changing its object while the create waits changes nothing.
+      const sentAccount = q.subaccount;
+      const body = { contracts_limit: contractsLimit / 100, ...(sentAccount === undefined ? {} : { subaccount: sentAccount }) };
+      // Never resent: a second create could make a second group, and the first would be left without its ID.
+      const wire = await writeOnce('group-create', 'order', MARGIN_GROUP_COST, () => send('POST', '/margin/order_groups/create', writeKey, body));
+      if (wire.kind === 'answer' && (wire.status === 200 || wire.status === 201)) {
+        const v = parseJson(wire.body);
+        const id = isRecord(v) ? v.order_group_id : undefined;
+        if (!isRecord(v) || typeof id !== 'string' || !KALSHI_ID.test(id)) {
+          log('group-create', `answer ${wire.status} gave no group ID it could read; outcome unknown`);
+          return { kind: 'unknown' };
+        }
+        const answered = isAccount(v.subaccount) ? v.subaccount : undefined;
+        // A group in another account than the one asked for can't hold that account's orders.
+        if (sentAccount !== undefined && answered !== sentAccount) {
+          log('group-create', answered === undefined ? 'the answer gives no account it could read; outcome unknown' : 'the answer names another account; outcome unknown');
+          return { kind: 'unknown', orderGroupId: id };
+        }
+        log('group-create', 'created');
+        return { kind: 'created', orderGroupId: id, ...(answered === undefined ? {} : { subaccount: answered }) };
+      }
+      if (wire.kind === 'answer' && wire.status >= 200 && wire.status < 300) {
+        log('group-create', `answer ${wire.status}; outcome unknown`);
+        return { kind: 'unknown' };
+      }
+      return refusedOrUnknown('group-create', wire);
+    },
+
+    async getGroup(orderGroupId, q = {}) {
+      const early = groupEarly(readKey, q, orderGroupId);
+      if (early !== undefined) return groupReadFailed('group-get', `not sent, ${early}`, early);
+      // The primary account when none is given, as the writes go: left out, Kalshi would read every account.
+      const route = groupRoute(orderGroupId, '', q.subaccount ?? 0);
+      const { answer, local } = await writeWithRetry('group-get', 'cancel', MARGIN_GROUP_COST, () => send('GET', route, readKey));
+      if (answer === undefined) return groupReadFailed('group-get', local ?? 'no answer', local ?? 'other');
+      if (answer.status === 404) {
+        const code = codeOf(answer.status, answer.body);
+        log('group-get', `not found (404, ${shownCode(code, answer.body)})`);
+        return { kind: 'not-found', code };
+      }
+      if (answer.status !== 200) {
+        const code = codeOf(answer.status, answer.body);
+        return groupReadFailed('group-get', `${answer.status}, ${shownCode(code, answer.body)}`, code);
+      }
+      const group = parseMarginGroup(parseJson(answer.body), orderGroupId, true);
+      if (group === null) return groupReadFailed('group-get', '200, unreadable', 'unreadable');
+      return { kind: 'ok', group };
+    },
+
+    async listGroups(q = {}) {
+      const early = groupEarly(readKey, q);
+      if (early !== undefined) return groupReadFailed('group-list', `not sent, ${early}`, early);
+      // The primary account when none is given, as getGroup's.
+      const route = `/margin/order_groups${accountQuery(q.subaccount ?? 0)}`;
+      const { answer, local } = await writeWithRetry('group-list', 'cancel', MARGIN_GROUP_COST, () => send('GET', route, readKey));
+      if (answer === undefined) return groupReadFailed('group-list', local ?? 'no answer', local ?? 'other');
+      if (answer.status !== 200) {
+        const code = codeOf(answer.status, answer.body);
+        return groupReadFailed('group-list', `${answer.status}, ${shownCode(code, answer.body)}`, code);
+      }
+      const v = parseJson(answer.body);
+      // No group may answer without the list, or with null: an empty list (Kalshi's spec requires no field here). Another type is unreadable.
+      const items = isRecord(v) ? (v.order_groups ?? []) : undefined;
+      if (!Array.isArray(items)) return groupReadFailed('group-list', '200, unreadable', 'unreadable');
+      const groups: KalshiMarginOrderGroup[] = [];
+      for (const item of items as unknown[]) {
+        // One group it can't read fails the list: a missing group could be the one a caller looks for.
+        const group = parseMarginGroup(item, isRecord(item) ? item.id : undefined, false);
+        if (group === null) return groupReadFailed('group-list', '200, unreadable', 'unreadable');
+        groups.push(group);
+      }
+      return { kind: 'ok', groups };
+    },
+
+    async updateGroupLimit(orderGroupId, contractsLimit, q = {}) {
+      const early = groupEarly(writeKey, q, orderGroupId);
+      if (early !== undefined) return refusedLocally('group-update', early);
+      if (!isGroupLimit(contractsLimit)) return refusedLocally('group-update', 'bad-request');
+      const route = groupRoute(orderGroupId, '/limit', q.subaccount);
+      const body = { contracts_limit: contractsLimit / 100 };
+      const seen = triggersOf(orderGroupId);
+      // 'cancel': it can tighten the backstop, and it never waits behind the orders it guards. A trigger overtaking it stops it.
+      return inTurn(groupTurn(orderGroupId), () => groupWrite('group-update', 'cancel', unlessTriggered(orderGroupId, seen, () => send('PUT', route, writeKey, body))));
+    },
+
+    triggerGroup: (orderGroupId, q) => groupChange('group-trigger', orderGroupId, q),
+    resetGroup: (orderGroupId, q) => groupChange('group-reset', orderGroupId, q),
+    deleteGroup: (orderGroupId, q) => groupChange('group-delete', orderGroupId, q),
   };
 }

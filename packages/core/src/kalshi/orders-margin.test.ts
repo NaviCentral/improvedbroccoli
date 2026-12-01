@@ -10,6 +10,7 @@ import {
   parseMarginOrder,
   type ExitTriggerRequest,
   type MarginAmendRequest,
+  type MarginOrderClient,
   type MarginOrderRequest,
 } from './orders-margin';
 import type { PriorityWriter, WritePriority } from './priority-writer';
@@ -152,7 +153,7 @@ function setup(replies: Reply[], s: Setup = {}) {
 function expectCleanLogs(logs: string[]): void {
   for (const line of logs) {
     expect(line.startsWith('perps order ')).toBe(true);
-    for (const secret of ['SECRET', 'mo-1', 'mo-2', 'trig-', '5.96', '5.90', '6.10', 'u-']) expect(line).not.toContain(secret);
+    for (const secret of ['SECRET', 'mo-1', 'mo-2', 'trig-', 'grp-', '5.96', '5.90', '6.10', 'u-']) expect(line).not.toContain(secret);
   }
 }
 
@@ -558,6 +559,12 @@ describe('cancel', () => {
     expect(await t.client.cancel('mo-1')).toEqual({ kind: 'not-found' });
     expect(await t.client.cancel('mo-1')).toEqual({ kind: 'refused', status: 403, code: 'permission_denied' });
     expect([t.seen.length, t.sleeps.length]).toEqual([3, 0]);
+  });
+  it('a 4xx whose body failed mid-read is a lost attempt (its code may have said the outcome is unknown): retried, and never refused or not-found after it', async () => {
+    const retried = setup([{ status: 400, body: {}, textFails: true }, ok({ order_id: 'mo-1', reduced_by: '1.00' })]);
+    expect(await retried.client.cancel('mo-1')).toEqual({ kind: 'canceled', reducedBy: 100 });
+    expect(retried.sleeps).toEqual([500]);
+    expect(await setup([{ status: 400, body: {}, textFails: true }, { status: 404, raw: '' }]).client.cancel('mo-1')).toEqual({ kind: 'unknown' });
   });
   it('retries a 429, a 5xx, a 408, an unknown-outcome code, a timeout and no answer, 500 ms then 1 s apart, each attempt through the writer', async () => {
     const t = setup([{ status: 429 }, 'timeout', ok({ order_id: 'mo-1', reduced_by: '1.00' })]);
@@ -1019,5 +1026,237 @@ describe('reading an exit trigger', () => {
       'x',
     ];
     for (const v of bad) expect(parseExitTrigger(v)).toBeNull();
+  });
+});
+
+const GROUPS_PATH = `${BASE_PATH}/margin/order_groups`;
+const GROUP_PATH = `${GROUPS_PATH}/grp-1`;
+const GROUP = { is_auto_cancel_enabled: true, contracts_limit_fp: '2.00', orders: ['mo-1', 'mo-2'] };
+
+describe('the margin order groups: create', () => {
+  it('POSTs the limit in whole contracts, the account only when given, with the trading key (one held for cancels only too), at order priority and cost 10', async () => {
+    const t = setup([ok({ order_group_id: 'grp-1', subaccount: 0 }, 201), ok({ order_group_id: 'grp-2', subaccount: 0 }, 201)], { ordersAllowed: () => false });
+    expect(await t.client.createGroup(200)).toEqual({ kind: 'created', orderGroupId: 'grp-1', subaccount: 0 });
+    expect(await t.client.createGroup(300, { subaccount: 0 })).toEqual({ kind: 'created', orderGroupId: 'grp-2', subaccount: 0 });
+    expect(t.seen.map((x) => [x.method, x.path, x.body, x.headers['KALSHI-ACCESS-KEY']])).toEqual([
+      ['POST', `${GROUPS_PATH}/create`, { contracts_limit: 2 }, KEY_ID],
+      ['POST', `${GROUPS_PATH}/create`, { contracts_limit: 3, subaccount: 0 }, KEY_ID],
+    ]);
+    expect(t.signed[0]).toBe(`${NOW}POST${GROUPS_PATH}/create`);
+    expect(t.runs).toEqual([{ priority: 'order', cost: 10 }, { priority: 'order', cost: 10 }]);
+    expectCleanLogs(t.logs);
+  });
+  it('is sent once: unknown for an answer with no ID it can read, one in another account than asked, another 2xx, a 5xx, an unknown-outcome code or no answer', async () => {
+    // A group made in another account than asked, or in one the answer doesn't name, keeps its ID: the caller can delete it.
+    const cases: [Reply, number | undefined, object][] = [
+      [ok({ subaccount: 0 }, 201), undefined, { kind: 'unknown' }],
+      [ok({ order_group_id: 'a/b' }, 201), undefined, { kind: 'unknown' }],
+      [ok({ order_group_id: 'grp-1', subaccount: 1 }, 201), 0, { kind: 'unknown', orderGroupId: 'grp-1' }],
+      [ok({ order_group_id: 'grp-1' }, 201), 0, { kind: 'unknown', orderGroupId: 'grp-1' }],
+      [ok({ order_group_id: 'grp-1' }, 202), undefined, { kind: 'unknown' }],
+      [{ status: 503 }, undefined, { kind: 'unknown' }],
+      [ERR('context_canceled', 400), undefined, { kind: 'unknown' }],
+      ['timeout', undefined, { kind: 'unknown' }],
+    ];
+    for (const [reply, subaccount, outcome] of cases) {
+      const t = setup([reply, ok({ order_group_id: 'grp-1', subaccount: 0 }, 201)]);
+      expect(await t.client.createGroup(200, subaccount === undefined ? {} : { subaccount })).toEqual(outcome);
+      expect([t.seen.length, t.sleeps.length]).toEqual([1, 0]);
+      expectCleanLogs(t.logs);
+    }
+  });
+  it('is refused with its code, a 429 included (nothing made), and refused locally: synthetic, no key, a limit not in whole contracts, a bad account', async () => {
+    const t = setup([ERR('invalid_parameters', 400), { status: 429 }]);
+    expect(await t.client.createGroup(200)).toEqual({ kind: 'refused', status: 400, code: 'invalid_parameters' });
+    expect(await t.client.createGroup(200)).toEqual({ kind: 'refused', status: 429, code: 'too_many_requests' });
+    for (const [s, code] of [[{ synthetic: true }, 'synthetic'], [{ trading: false }, 'no-trading-key']] as [Setup, string][]) {
+      expect(await setup([], s).client.createGroup(200)).toEqual({ kind: 'refused', status: 0, code });
+    }
+    const bad = setup([]);
+    for (const [limit, q] of [[0, {}], [50, {}], [150, {}], [MAX_MARGIN_COUNT + 100, {}], [200, { subaccount: -1 }], [200, null]] as [number, object][]) {
+      expect(await bad.client.createGroup(limit, q as never)).toEqual({ kind: 'refused', status: 0, code: 'bad-request' });
+    }
+    expect(bad.runs).toHaveLength(0);
+  });
+});
+
+describe('the margin order groups: reads', () => {
+  it('getGroup GETs with the read key, through the writer at cancel priority and cost 10, the primary account when none is given, and reads its orders', async () => {
+    const t = setup([ok(GROUP), ok({ is_auto_cancel_enabled: false, orders: null })], { ordersAllowed: () => false });
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'ok', group: { id: 'grp-1', autoCancel: true, contractsLimit: 200, orderIds: ['mo-1', 'mo-2'] } });
+    expect(await t.client.getGroup('grp-1', { subaccount: 3 })).toEqual({ kind: 'ok', group: { id: 'grp-1', autoCancel: false, orderIds: [] } });
+    expect(t.seen.map((x) => [x.method, x.path, x.headers['KALSHI-ACCESS-KEY']])).toEqual([
+      ['GET', `${GROUP_PATH}?subaccount=0`, READ_KEY_ID],
+      ['GET', `${GROUP_PATH}?subaccount=3`, READ_KEY_ID],
+    ]);
+    expect(t.signed[1]).toBe(`${NOW}GET${GROUP_PATH}`);
+    expect(t.runs).toEqual([{ priority: 'cancel', cost: 10 }, { priority: 'cancel', cost: 10 }]);
+  });
+  it('getGroup: a 404 is not-found with its code; it fails for orders it cannot read or that are missing, another 4xx, three 5xx, or no read key', async () => {
+    const t = setup([
+      ERR('order_group_not_found', 404),
+      { status: 404, raw: '' },
+      ok({ ...GROUP, orders: ['mo-1', 7] }),
+      ok({ orders: [] }),
+      ok({ is_auto_cancel_enabled: true, contracts_limit_fp: '2.00' }),
+      ERR('permission_denied', 403),
+      ERR('insufficient_scope', 403),
+    ]);
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'not-found', code: 'order_group_not_found' });
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'not-found', code: 'not_found' });
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'failed', code: 'unreadable' });
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'failed', code: 'unreadable' });
+    // `orders` is required: a missing list could hide the group's resting orders.
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'failed', code: 'unreadable' });
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'failed', code: 'permission_denied' });
+    // Kalshi's own plain-word code the list doesn't know is logged beside it, as the event client's group calls log it.
+    expect(await t.client.getGroup('grp-1')).toEqual({ kind: 'failed', code: 'other' });
+    expect(t.logs.at(-1)).toBe("perps order group-get: read failed (403, other, Kalshi's code insufficient_scope)");
+    const down = setup([{ status: 503 }, { status: 503 }, { status: 503 }, ok(GROUP)]);
+    expect(await down.client.getGroup('grp-1')).toEqual({ kind: 'failed', code: 'other' });
+    expect(down.seen).toHaveLength(3);
+    expect(await setup([], { read: false }).client.getGroup('grp-1')).toEqual({ kind: 'failed', code: 'no-read-key' });
+    expect(await setup([]).client.getGroup('a/b')).toEqual({ kind: 'failed', code: 'bad-request' });
+    expectCleanLogs(t.logs);
+  });
+  it('listGroups reads each group through the writer at cancel priority, takes no list or null as none, and fails whole for a group it cannot read', async () => {
+    const t = setup([
+      ok({ order_groups: [{ id: 'grp-1', is_auto_cancel_enabled: true, contracts_limit_fp: '2.00' }, { id: 'grp-2', is_auto_cancel_enabled: false }] }),
+      ok({}),
+      ok({ order_groups: null }),
+      ok({ order_groups: [{ id: 'grp-1', is_auto_cancel_enabled: true }, { id: 'grp-2' }] }),
+      ok({ order_groups: 'x' }),
+      ok({ order_groups: [{ is_auto_cancel_enabled: true }] }),
+      ok({ order_groups: [{ id: 'a/b', is_auto_cancel_enabled: true }] }),
+    ]);
+    expect(await t.client.listGroups({ subaccount: 0 })).toEqual({
+      kind: 'ok',
+      groups: [
+        { id: 'grp-1', autoCancel: true, contractsLimit: 200 },
+        { id: 'grp-2', autoCancel: false },
+      ],
+    });
+    expect(await t.client.listGroups()).toEqual({ kind: 'ok', groups: [] });
+    expect(await t.client.listGroups()).toEqual({ kind: 'ok', groups: [] });
+    for (let i = 0; i < 4; i++) expect(await t.client.listGroups()).toEqual({ kind: 'failed', code: 'unreadable' });
+    expect(t.seen.map((x) => [x.path, x.headers['KALSHI-ACCESS-KEY']]).slice(0, 3)).toEqual([
+      [`${GROUPS_PATH}?subaccount=0`, READ_KEY_ID],
+      [`${GROUPS_PATH}?subaccount=0`, READ_KEY_ID],
+      [`${GROUPS_PATH}?subaccount=0`, READ_KEY_ID],
+    ]);
+    expect(t.runs.every((r) => r.priority === 'cancel' && r.cost === 10)).toBe(true);
+    expect(t.runs).toHaveLength(7);
+    expectCleanLogs(t.logs);
+  });
+  it('listGroups: a refusal, three 5xx or no read key fails, never reads as no groups', async () => {
+    expect(await setup([ERR('permission_denied', 403)]).client.listGroups()).toEqual({ kind: 'failed', code: 'permission_denied' });
+    expect(await setup([{ status: 400, body: { error: {} } }]).client.listGroups()).toEqual({ kind: 'failed', code: 'other' });
+    const down = setup([{ status: 503 }, { status: 503 }, { status: 503 }, ok({})]);
+    expect(await down.client.listGroups()).toEqual({ kind: 'failed', code: 'other' });
+    expect(down.seen).toHaveLength(3);
+    expect(await setup([], { read: false }).client.listGroups()).toEqual({ kind: 'failed', code: 'no-read-key' });
+  });
+});
+
+describe('the margin order groups: trigger, reset, delete and the limit', () => {
+  it('a trigger PUTs an empty JSON body at kill priority, with the trading key even when it is held for cancels only; a reset at order priority', async () => {
+    const t = setup([ok({}), ok({})], { ordersAllowed: () => false });
+    expect(await t.client.triggerGroup('grp-1')).toEqual({ kind: 'done' });
+    expect(await t.client.resetGroup('grp-1', { subaccount: 2 })).toEqual({ kind: 'done' });
+    expect(t.seen.map((x) => [x.method, x.path, x.rawBody, x.headers['KALSHI-ACCESS-KEY'], x.headers['Content-Type']])).toEqual([
+      ['PUT', `${GROUP_PATH}/trigger`, '{}', KEY_ID, 'application/json'],
+      ['PUT', `${GROUP_PATH}/reset?subaccount=2`, '{}', KEY_ID, 'application/json'],
+    ]);
+    expect(t.signed).toEqual([`${NOW}PUT${GROUP_PATH}/trigger`, `${NOW}PUT${GROUP_PATH}/reset`]);
+    expect(t.runs).toEqual([{ priority: 'kill', cost: 10 }, { priority: 'order', cost: 10 }]);
+  });
+  it('a delete DELETEs with no body at cancel priority; the limit PUTs whole contracts at cancel priority; both with the trading key, one held for cancels only too', async () => {
+    const t = setup([ok({}), ok({})], { ordersAllowed: () => false });
+    expect(await t.client.deleteGroup('grp-1', { subaccount: 0 })).toEqual({ kind: 'done' });
+    expect(await t.client.updateGroupLimit('grp-1', 300)).toEqual({ kind: 'done' });
+    expect(t.seen.map((x) => [x.method, x.path, x.body, x.headers['KALSHI-ACCESS-KEY']])).toEqual([
+      ['DELETE', `${GROUP_PATH}?subaccount=0`, undefined, KEY_ID],
+      ['PUT', `${GROUP_PATH}/limit`, { contracts_limit: 3 }, KEY_ID],
+    ]);
+    expect(t.runs).toEqual([{ priority: 'cancel', cost: 10 }, { priority: 'cancel', cost: 10 }]);
+  });
+  it('is retried as a cancel is; a 404 is not-found with its code, another 4xx refused; after a lost attempt any 4xx is unknown; another 2xx is unknown', async () => {
+    const retried = setup([{ status: 503 }, ok({})]);
+    expect(await retried.client.triggerGroup('grp-1')).toEqual({ kind: 'done' });
+    expect(retried.sleeps).toEqual([500]);
+    const t = setup([ERR('order_group_not_found', 404), ERR('invalid_parameters', 400), { status: 204, raw: '' }]);
+    expect(await t.client.triggerGroup('grp-1')).toEqual({ kind: 'not-found', code: 'order_group_not_found' });
+    expect(await t.client.deleteGroup('grp-1')).toEqual({ kind: 'refused', status: 400, code: 'invalid_parameters' });
+    expect(await t.client.resetGroup('grp-1')).toEqual({ kind: 'unknown' });
+    expect(t.sleeps).toHaveLength(0);
+    for (const later of [ERR('order_group_not_found', 404), ERR('invalid_parameters', 400)]) {
+      expect(await setup(['timeout', later]).client.deleteGroup('grp-1')).toEqual({ kind: 'unknown' });
+    }
+    expect(await setup([{ status: 503 }, { status: 503 }, { status: 503 }]).client.triggerGroup('grp-1')).toEqual({ kind: 'unknown' });
+    expectCleanLogs(t.logs);
+  });
+  it("a trigger overtaking a reset between its attempts stops it: the reset sends nothing more, and is unknown (its lost attempt may land)", async () => {
+    let trigger: Promise<unknown> | undefined;
+    const t = setup(['timeout', ok({}), ok({})], { onSleep: () => void (trigger = t.client.triggerGroup('grp-1')) });
+    expect(await t.client.resetGroup('grp-1')).toEqual({ kind: 'unknown' });
+    expect(await trigger).toEqual({ kind: 'done' });
+    expect(t.seen.map((x) => x.path)).toEqual([`${GROUP_PATH}/reset`, `${GROUP_PATH}/trigger`]);
+  });
+  it("a trigger overtaking a limit's update in the queue stops it: withdrawn, nothing sent; a reset after a trigger goes", async () => {
+    let trigger: Promise<unknown> | undefined;
+    let started = false;
+    // The flag is set first: the trigger's own turn in the writer runs this hook too.
+    const t = setup([ok({}), ok({})], {
+      onQueued: () => {
+        if (started) return;
+        started = true;
+        trigger = t.client.triggerGroup('grp-1');
+      },
+    });
+    expect(await t.client.updateGroupLimit('grp-1', 500)).toEqual({ kind: 'refused', status: 0, code: 'withdrawn' });
+    expect(await trigger).toEqual({ kind: 'done' });
+    expect(await t.client.resetGroup('grp-1')).toEqual({ kind: 'done' });
+    expect(t.seen.map((x) => x.path)).toEqual([`${GROUP_PATH}/trigger`, `${GROUP_PATH}/reset`]);
+  });
+  it("one group's limit updates go one after another, every attempt of each; another group's goes at once", async () => {
+    const t = setup(['timeout', ok({}), ok({}), ok({})]);
+    await Promise.all([t.client.updateGroupLimit('grp-1', 300), t.client.updateGroupLimit('grp-1', 200), t.client.updateGroupLimit('grp-2', 400)]);
+    expect(t.seen.map((x) => [x.path, x.body])).toEqual([
+      [`${GROUP_PATH}/limit`, { contracts_limit: 3 }],
+      [`${GROUPS_PATH}/grp-2/limit`, { contracts_limit: 4 }],
+      [`${GROUP_PATH}/limit`, { contracts_limit: 3 }],
+      [`${GROUP_PATH}/limit`, { contracts_limit: 2 }],
+    ]);
+  });
+  it("logs Kalshi's own code beside the one it maps to, when the list doesn't know it", async () => {
+    const t = setup([ERR('insufficient_scope', 403)]);
+    expect(await t.client.triggerGroup('grp-1')).toEqual({ kind: 'refused', status: 403, code: 'other' });
+    expect(t.logs).toEqual(["perps order group-trigger: refused (403, other, Kalshi's code insufficient_scope)"]);
+  });
+  it('keeps the trigger, the reset, the delete and the limit off the trading interface', () => {
+    const trading: MarginOrderClient = setup([]).client;
+    // @ts-expect-error the code that trades never holds a group's trigger
+    expect(typeof trading.triggerGroup).toBe('function');
+    // @ts-expect-error nor its reset
+    expect(typeof trading.resetGroup).toBe('function');
+    // @ts-expect-error nor its delete
+    expect(typeof trading.deleteGroup).toBe('function');
+    // @ts-expect-error nor its limit's update
+    expect(typeof trading.updateGroupLimit).toBe('function');
+  });
+  it('is refused locally before the writer: synthetic, no key, a bad group ID, account or limit; a key gone after a lost attempt is unknown', async () => {
+    for (const [s, code] of [[{ synthetic: true }, 'synthetic'], [{ trading: false }, 'no-trading-key']] as [Setup, string][]) {
+      const t = setup([], s);
+      expect(await t.client.triggerGroup('grp-1')).toEqual({ kind: 'refused', status: 0, code });
+      expect(await t.client.updateGroupLimit('grp-1', 200)).toEqual({ kind: 'refused', status: 0, code });
+      expect(t.runs).toHaveLength(0);
+    }
+    const t = setup([]);
+    expect(await t.client.deleteGroup('a/b')).toEqual({ kind: 'refused', status: 0, code: 'bad-request' });
+    expect(await t.client.resetGroup('grp-1', { subaccount: 4096 })).toEqual({ kind: 'refused', status: 0, code: 'bad-request' });
+    expect(await t.client.updateGroupLimit('grp-1', 250)).toEqual({ kind: 'refused', status: 0, code: 'bad-request' });
+    expect(t.runs).toHaveLength(0);
+    const gone = setup(['timeout'], { onSleep: () => void (gone.state.trading = false) });
+    expect(await gone.client.triggerGroup('grp-1')).toEqual({ kind: 'unknown' });
   });
 });

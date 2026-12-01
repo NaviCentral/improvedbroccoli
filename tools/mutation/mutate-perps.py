@@ -22,10 +22,16 @@ What the entries aim at, one per rule whose failure would cost the most:
   leg the set cleared still there), a bracket never leaves a leg out unasked (Kalshi would clear it), a set and a delete go only with a key
   that may place orders, and a request Kalshi would refuse or misread isn't sent; one position's trigger writes go in turn; a delete keeps
   its kind and is signed with the trading key, and a 200, a 404 or a lost attempt is never deleted; a read fails whole for another market
-  or kind, counts what it can't read, and never reads a price of 0 as a stop at 0.
+  or kind, counts what it can't read, and never reads a price of 0 as a stop at 0;
+- the margin order groups: a trigger goes at kill priority, with an empty JSON body, and with a key held for cancels only, as do a
+  delete and a limit's update; a trigger overtaking a reset or a limit's update stops it, and one group's resets and updates go in turn;
+  a reset never jumps the queue; a limit is sent in whole contracts; a group made in another account than asked is unknown; after a lost
+  attempt a 4xx is unknown; the reads use the read key, name the primary account when none is given, check a group's orders (a missing
+  list included), and fail whole for a group they can't read or a refusal;
+- the shared retry: a 4xx whose body failed mid-read is a lost attempt.
 
 Added with the perps phase's step 3 (2026-11-30): 7 entries; the margin feed's on the same day (15); the order client's (step 4) on the same
-day (45); the exit triggers' (step 4b) on the same day (69).
+day (45); the exit triggers' (step 4b) on the same day (69); the order groups' (step 4c) on the same day (89).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -256,6 +262,66 @@ M = [
  ("orders: a trigger status Kalshi doesn't name is read", ORD,
   "  if (typeof status !== 'string' || !TRIGGER_STATUSES.has(status)) return null;",
   "  if (typeof status !== 'string') return null;", [T_ORD]),
+ ('orders: a group trigger waits at order priority', ORD,
+  "return groupWrite(call, 'kill',",
+  "return groupWrite(call, 'order',", [T_ORD]),
+ ('orders: a group trigger needs a key that may place orders', ORD,
+  "groupRoute(orderGroupId, '/trigger', account), writeKey, {}));",
+  "groupRoute(orderGroupId, '/trigger', account), placeKey, {}));", [T_ORD]),
+ ('orders: a group trigger is sent with no body, which Kalshi refuses', ORD,
+  "groupRoute(orderGroupId, '/trigger', account), writeKey, {}));",
+  "groupRoute(orderGroupId, '/trigger', account), writeKey));", [T_ORD]),
+ ('orders: a group reset jumps the queue', ORD,
+  "      groupWrite(call, 'order', unlessTriggered(",
+  "      groupWrite(call, 'cancel', unlessTriggered(", [T_ORD]),
+ ('orders: a group reset or limit update a trigger overtook still goes', ORD,
+  "    triggersOf(orderGroupId) !== seen ? Promise.resolve<Wire>({ kind: 'local', code: 'withdrawn' }) : request();",
+  "    request();", [T_ORD]),
+ ("orders: a group trigger isn't counted, so a reset it overtook still goes", ORD,
+  "      groupTriggers.set(orderGroupId, triggersOf(orderGroupId) + 1);",
+  "", [T_ORD]),
+ ("orders: a group's resets and limit updates go side by side", ORD,
+  "  const groupTurn = (orderGroupId: string): string => `group:${orderGroupId}`;",
+  "  const groupTurn = (orderGroupId: string): string => `group:${orderGroupId}:${Math.random()}`;", [T_ORD]),
+ ('orders: a group delete needs a key that may place orders', ORD,
+  "send('DELETE', groupRoute(orderGroupId, '', account), writeKey)",
+  "send('DELETE', groupRoute(orderGroupId, '', account), placeKey)", [T_ORD]),
+ ("orders: a group's limit update needs a key that may place orders", ORD,
+  "() => send('PUT', route, writeKey, body)",
+  "() => send('PUT', route, placeKey, body)", [T_ORD]),
+ ('orders: a group write after a lost attempt reads a 4xx as Kalshi meant it', ORD,
+  "      const code = codeOf(answer.status, answer.body);" + NL + "      if (lost) {",
+  "      const code = codeOf(answer.status, answer.body);" + NL + "      if (false) {", [T_ORD]),
+ ('orders: a group limit not in whole contracts is sent', ORD,
+  "const isGroupLimit = (v: unknown): v is number => isCount(v, 100) && v % 100 === 0;",
+  "const isGroupLimit = (v: unknown): v is number => isCount(v, 100);", [T_ORD]),
+ ("orders: a group's new limit is sent in 0.01-contract units", ORD,
+  "      const body = { contracts_limit: contractsLimit / 100 };",
+  "      const body = { contracts_limit: contractsLimit };", [T_ORD]),
+ ('orders: a group made in another account than asked is taken', ORD,
+  "        if (sentAccount !== undefined && answered !== sentAccount) {",
+  "        if (false) {", [T_ORD]),
+ ('orders: a group read is signed with the trading key', ORD,
+  "writeWithRetry('group-get', 'cancel', MARGIN_GROUP_COST, () => send('GET', route, readKey))",
+  "writeWithRetry('group-get', 'cancel', MARGIN_GROUP_COST, () => send('GET', route, writeKey))", [T_ORD]),
+ ("orders: a group list skips a group it can't read", ORD,
+  "        if (group === null) return groupReadFailed('group-list', '200, unreadable', 'unreadable');",
+  "        if (group === null) continue;", [T_ORD]),
+ ('orders: a group read with no account given covers every account', ORD,
+  "      const route = groupRoute(orderGroupId, '', q.subaccount ?? 0);",
+  "      const route = groupRoute(orderGroupId, '', q.subaccount);", [T_ORD]),
+ ("orders: a group get reads a missing order list as none", ORD,
+  "    const orders = v.orders === null ? [] : v.orders;",
+  "    const orders = v.orders ?? [];", [T_ORD]),
+ ('orders: a refused group list reads as no groups', ORD,
+  "      if (answer.status !== 200) {" + NL + "        const code = codeOf(answer.status, answer.body);" + NL + "        return groupReadFailed('group-list',",
+  "      if (false) {" + NL + "        const code = codeOf(answer.status, answer.body);" + NL + "        return groupReadFailed('group-list',", [T_ORD]),
+ ("orders: a 4xx whose body failed mid-read is taken as Kalshi's word", ORD,
+  "(wire.status >= 400 && wire.body === undefined) || ",
+  "", [T_ORD]),
+ ("orders: a group's order IDs are taken unchecked", ORD,
+  "    if (!Array.isArray(orders) || !orders.every((x) => typeof x === 'string' && KALSHI_ID.test(x))) return null;",
+  "    if (!Array.isArray(orders)) return null;", [T_ORD]),
  ("orders: a trigger read counts none it can't read", ORD,
   "          unread += 1;",
   "          unread += 0;", [T_ORD]),
@@ -266,7 +332,7 @@ GROUPS = {
     'check': "the account check speaks only for the key held now",
     'feed': 'the margin feed signs for its path, reads with its own readers, and reads a fill exactly',
     'core': 'the core gives the margin feed each read key, stops it, and never builds it in a simulated run',
-    'orders': 'the perps order client never resends a create, tells refused from unknown, sends only what it should, and never takes a stop as set unless it is',
+    'orders': 'the perps order client never resends a create, tells refused from unknown, sends only what it should, never takes a stop as set unless it is, and always lets a group trigger go',
 }
 
 if __name__ == '__main__':

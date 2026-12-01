@@ -788,6 +788,22 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
 - **Order groups on margin:** `/margin/order_groups` create (`contracts_limit`, a rolling 15 s), list, read, delete (it cancels the
   group's orders), `trigger` (cancels them and blocks new ones until a reset), `reset` and `limit`. A group may hold orders on any perps
   market. **Unverified: whether a trigger or a cancel also removes a position's exit trigger.** [docs: `perps_openapi.yaml`, order_groups.md]
+- **The margin order groups' requests and answers** (read for the order client, 2026-11-30):
+  - The create (`POST /margin/order_groups/create`) takes `contracts_limit` (whole contracts, at least 1) or `contracts_limit_fp` (if
+    both, they must match), and `subaccount` (documented 0 to 63). Its `exchange_index` is "Deprecated: ignored". Its `201` requires
+    `order_group_id` and `subaccount`.
+  - The get answers `is_auto_cancel_enabled` and `orders` (required) and `contracts_limit_fp`. The list answers `order_groups`, each with
+    `id`, `is_auto_cancel_enabled` and `contracts_limit_fp`; the list's own field isn't required. Their `subaccount` query left out
+    covers every subaccount.
+  - The trigger, the reset and the limit (`PUT`, the limit with `contracts_limit` or `contracts_limit_fp`) and the delete answer `200`
+    with an empty body. Their `subaccount` query defaults to 0. The trigger's and the reset's body is documented as optional.
+  - **Unverified on margin:** the calls' cost (the client counts Kalshi's default, 10, and sends the reads through the write queue, as
+    the event groups'); whether a trigger or a reset sent with no body is refused, as the event groups' were (the client sends `{}`);
+    whether a group in one subaccount can hold an isolated position's orders; which `404` code a call naming another account than the
+    group's gets; whether raising a triggered group's limit un-triggers it; whether a create's `201` gives `subaccount: 0` or leaves it
+    out; whether a get ever leaves `orders` out (the client fails it; `null` reads as empty).
+
+  [docs: `perps_openapi.yaml`, read 2026-11-30]
 - **Cancel-all:** `DELETE /margin/orders` cancels every resting margin order of the member (of one subaccount when `subaccount` is
   given), and "newly placed orders may also be cancelled" for a while after: it would reach another app's margin orders. [docs:
   `perps_openapi.yaml`]

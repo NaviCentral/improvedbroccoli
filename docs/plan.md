@@ -108,7 +108,9 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    two order reads an unknown outcome needs. They follow the event client's rules, without sharing its code. A create or an amend is
    never resent, and a cancel or a decrease is retried 3 times. It is not wired into the core yet: the gateway (step 5) is its first
    caller, and nothing reaches Kalshi before a production check the owner approves. The isolated exit triggers are built on the same
-   client: set (sent once, as a create), read, and delete (retried, as a cancel). Next: the margin order groups.*
+   client: set (sent once, as a create), read, and delete (retried, as a cancel). So are the margin order groups, as the event groups
+   go: create, get and list on the client, and the trigger, the reset, the delete and the limit apart from it, for the kill switch
+   (step 6); a trigger stops a reset or a limit's update it overtakes. Step 4 is built.*
 5. **The perps gateway:**
    - the owner's limits (decision 30);
    - isolated margin only;
@@ -124,7 +126,9 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
 
    Mutation tests.
 6. **The kill switch for perps:**
-   - improvedbroccoli's own margin order groups, triggered with the event ones;
+   - improvedbroccoli's own margin order groups, triggered with the event ones (from the order client's review, 2026-11-30: each
+     trigger names its group's own account, the one its create answered, since a `not-found` holds only for the account named; and
+     after a reset that came back `unknown`, the group is triggered again);
    - a sweep of its own resting perps orders;
    - the exit triggers left in place.
 
