@@ -24,7 +24,7 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   turned on first). Its second, 5c-2, is in too (2026-12-01): a press of the kill switch cancels, triggers and resets the order
   groups, and trading goes on, with no latch and no re-arm; the order groups have a file of their own; the trading lock lets an
   immediate close through. Its production check passed the same day (a far bid cancelled by a press, then another placed).
-  Next: 5d, the perps gateway.
+  Step 5d, the perps gateway, is built in three parts (decision 44); next: 5d-1, an entry and its stop.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

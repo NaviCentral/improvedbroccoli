@@ -135,7 +135,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    Mutation tests. In parts, each reviewed and approved: **5a** the reads its limits need (the account's fills, funding history and
    risk, and the margin exchange status); **5b** the limits as pure functions; **5c** the latch and the production-orders switch
    removed from the whole app (decision 41: the kill switch, main, the event gateway, the screens and their docs and tests); **5d** the
-   gateway; **5e** its wiring into the core, with a way to place the minimum-quantity check's order before step 8's chart tool.
+   gateway, in three parts (decision 44): **5d-1** an entry and its stop, **5d-2** the closes, **5d-3** the start and the margin group;
+   **5e** its wiring into the core, with a way to place the minimum-quantity check's order before step 8's chart tool.
 
    5c's map, its two commits and the choices it settled (decision 43) are in [latch-removal.md](latch-removal.md).
 
@@ -144,8 +145,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    yet. 5c-1 is built (2026-12-01): the production-orders switch is gone, and in production the app's orders go with nothing turned on;
    its production check passed the same day ([perps-checks.md](perps-checks.md), "Check 5c-1"). 5c-2 is built (2026-12-01): the kill
    switch without a latch (decision 43, [latch-removal.md](latch-removal.md), "As built"); its production check passed the same day
-   ([perps-checks.md](perps-checks.md), "Check 5c-2").
-   Next: 5d, the perps gateway.*
+   ([perps-checks.md](perps-checks.md), "Check 5c-2"). 5d's build is settled (decision 44, 2026-12-01). Next: 5d-1, an entry and its
+   stop.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`

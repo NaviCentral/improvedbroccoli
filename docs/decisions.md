@@ -505,3 +505,30 @@ The owner, 2026-11-30, in this repo's chat, on the points the map of decision 41
     a group's trigger and its reset; with no latch nothing else would reset a tripped group; and one lock and one kill switch behave the
     same in both markets. Shard funding moves cash once the start-up check settles, with no switch in front of it; the old saved
     production-orders and latch files stay on disk, unread.
+
+## How the perps gateway is built (2026-12-01)
+
+The owner, 2026-12-01, in this repo's chat, on the points put to them at step 5d's start (77 to 84): "all as recommended".
+
+44. **The perps gateway's build** (77a to 84a):
+    - **In three parts** (77a), each reviewed at xhigh, mutation-tested and committed with the owner's approval: **5d-1** an entry and
+      its stop (the checks, fresh reads, decision 35's limits, the create with the app's margin group, and at the first fill the stop set
+      and confirmed active and the position confirmed isolated, or a close at once); **5d-2** the closes (decisions 33, 37 and 38, the
+      Close, never-flip); **5d-3** the start and the group (the margin order group made, saved and checked; decision 39 at start).
+    - **The app's own perps orders are those carrying its margin order group** (78a): at start it cancels the resting ones (decision 39).
+      There is no perps ledger before step 7, and Kalshi holds the group on each order, so a hand-placed order is never taken for the app's.
+    - **Self-trade prevention** (79a): entries go `taker_at_cross` (the entry is cancelled, as event orders do); closes go `maker` (the
+      account's own resting order is cancelled and the close goes on). A long's close sells into the bids, which can hold the entry's own
+      remainder, and an entry should never cancel an order placed by hand.
+    - **A resting entry goes with `cancel_order_on_pause`** (80a): a pause cancels it, so it can't fill on a stale price.
+    - **A resting entry's first fill** (81a): a resting entry is placed only while the margin feed is live; the gateway reads each one
+      every 5 seconds as the feed's backstop; when the feed drops, the app cancels its resting entries. The stop goes on at the first fill
+      (decision 33), so a missed fill would be a position with no stop.
+    - **One error alarm for both gateways** (82a): 5 failed order requests within 60 seconds, in either market, stop new orders in both.
+    - **The margin group** (83a, decision 40's one group at 100 contracts per 15 s) is saved in main's order groups file, marked as the
+      margin group; main triggers and resets it with the event groups at a press (step 6 wires that); with no saved group, no entry goes.
+    - **The production checks** (84a): none for 5d-1 and 5d-2 alone, since nothing places a perps order before step 5e wires the gateway
+      in; decision 32's minimum-quantity check at 5e is the first perps order, put to the owner with its exact orders and worst case.
+
+    Why: the owner, 77a to 84a. Each keeps a position's bare time short, or a money lever on the safe side, without new state to store
+    before the perps ledger.
