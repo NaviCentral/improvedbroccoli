@@ -86,13 +86,16 @@ describe('the last looks right before the send (mayStillSend)', () => {
     expect(h.m.amends.map((a) => a.mayStillSend)).toEqual([true]);
   });
 
-  type Flags = { group: string };
+  type Flags = { group: string; alarm: boolean };
   it.each<[string, (h: MoveHarness, f: Flags) => void]>([
     ['a press of the kill switch is under way', (h) => h.s.stopping.set(true)],
     ["the order group of the order's market is replaced", (_h, f) => void (f.group = 'GRP2')],
+    // decision 47 lets an immediate close through the alarm; a move stays refused
+    ['the error alarm turns on', (_h, f) => void (f.alarm = true)],
   ])('%s between the commit and the send: false, the move is withdrawn, and the amended row stays', async (_name, stop) => {
-    const flags: Flags = { group: 'GRP1' };
+    const flags: Flags = { group: 'GRP1', alarm: false };
     const h: MoveHarness = moveSetup({
+      alarm: { on: () => flags.alarm, note: () => undefined },
       groups: { orderGroupId: () => flags.group, onOrderRefused: () => undefined, isTripped: () => false },
       ledger: {
         addOrderStep: async (row) => {

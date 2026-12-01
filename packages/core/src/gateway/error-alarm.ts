@@ -5,7 +5,8 @@
  * It counts the order requests that reached Kalshi and failed: a create, an amend (a move, fluffyfiesta's decision 29 point 1) or a cancel Kalshi answered with an
  * error (a post-only cross included), or whose outcome is unknown. A call refused before anything was sent (status 0: no key, withdrawn, synthetic) is no request and doesn't
  * count, and neither does a cancel answered "not found" (the order had ended, which is what a cancel wants). While `ALARM_FAILURES` fall within
- * the last `ALARM_WINDOW_MS`, the alarm is on: the gateway refuses new orders (`error-alarm`), without latching, and cancels still go. It goes off
+ * the last `ALARM_WINDOW_MS`, the alarm is on: the gateway refuses new orders (`error-alarm`), without latching, and cancels and immediate closes
+ * still go (decision 47; decision 45's 90a for a perps close). It goes off
  * by itself as the failures age out.
  *
  * Its clock should never step back (the gateway gives it `performance.now`): a PC clock set forward would otherwise age the failures out early.

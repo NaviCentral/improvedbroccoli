@@ -95,7 +95,10 @@ def chain(*fs):
 ON_CATCH = L("    } catch {", "      return true;", "    }", "    if (ownAlarm && alarmWasOn && !on) {")
 
 # ---- gateway.ts: the alarm's places in `place`
-ALARM = "    if (alarmOn()) return { refused: 'error-alarm' };"
+ALARM = "    if (kind !== 'close' && alarmOn()) return { refused: 'error-alarm' };"
+# decision 47: an immediate close goes through the alarm, as through the lock
+ALARM_ALL = "    if (alarmOn()) return { refused: 'error-alarm' };"
+MAY_ALARM = "          (close || !alarmOn()) &&" + NL
 # step 9e-i: the group's looks have a branch for an immediate close; these aim at the passage after the whole look (the first look's refusal sits in an else)
 # decision 43's 65a: both looks let an immediate close through; a take, a move and a Close's resting put-back are refused
 LOCK = "    if (kind !== 'close' && lockSet()) return { refused: 'locked' };"
@@ -153,10 +156,17 @@ M = [
  ('sharedlines: the on line is never said', EA, "          wasOn = true;" + NL + "          say(SHARED_ON_LINE);", "          wasOn = true;", [TE, TA]),
  ('sharedlines: the off line is never said', EA, "        wasOn = false;" + NL + "        say(SHARED_OFF_LINE);", "        wasOn = false;", [TE, TA]),
  ('sharedlines: the on line at every note while on', EA, "        if (!before && alarm.on()) {" + NL + "          wasOn = true;", "        if (alarm.on()) {" + NL + "          wasOn = true;", [TE, TA]),
- ('sharedlines: a clock that throws at a look counts as off', EA, "      } catch {" + NL + "        return true;" + NL + "      }" + NL + "      if (wasOn && !on) {", "      } catch {" + NL + "        return false;" + NL + "      }" + NL + "      if (wasOn && !on) {", [TE])
+ ('sharedlines: a clock that throws at a look counts as off', EA, "      } catch {" + NL + "        return true;" + NL + "      }" + NL + "      if (wasOn && !on) {", "      } catch {" + NL + "        return false;" + NL + "      }" + NL + "      if (wasOn && !on) {", [TE]),
+ # ---- decision 47: an immediate close goes through the error alarm
+ ('closes: check 2 refuses an immediate close while the alarm is on', G, None, nth(ALARM + NL, ALARM_ALL + NL, 1), [TL]),
+ ('closes: the look before the commit refuses an immediate close while the alarm is on', G, None, nth(ALARM + NL, ALARM_ALL + NL, 2), [TL]),
+ ('closes: the alarm at the signing withdraws an immediate close', G, MAY_ALARM, "          !alarmOn() &&" + NL, [TL]),
+ ('closes: the alarm at the signing lets a resting order go', G, MAY_ALARM, "          (close || true) &&" + NL, [TL, TA]),
+ ("closes: the alarm at a move's signing lets the move go", G, "        mayStillSend: () => !stopped && o.stopping.isStopping() === false && !alarmOn() && !lockSet() && tradingAccount() === request.subaccount", "        mayStillSend: () => !stopped && o.stopping.isStopping() === false && !lockSet() && tradingAccount() === request.subaccount", ['packages/core/src/gateway/gateway-amend-outcomes.test.ts'])
 ]
 
 GROUPS = {
+    'closes': 'an immediate close goes through the error alarm, at both looks and the signing (decision 47)',
     'sharedlines': "the shared alarm's on and off lines, once each (decision 46)",
     'shared': "the alarm given is the gateway's own (decision 44's 82a: one alarm for both gateways)",
     'on': 'when it is on: 5 failures, the oldest of them less than 60 s old, `>=` and `<` exactly',

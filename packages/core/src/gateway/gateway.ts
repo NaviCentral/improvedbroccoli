@@ -5,7 +5,7 @@
  *
  * **An immediate close** (step 9e-i, KaDesk's decision 46; KaDesk's decision 12 point 2 and KaDesk's decision 15 point 6): an intent with `close: true` goes as an
  * immediate-or-cancel, `reduce_only` order with no order group, and differs from a resting order only where the list below says so: it goes
- * through while the trading lock is set (3; decision 43's 65a), it needs no saved group but is refused while the group is tripped (4), it skips the per-order cap and the position and open-orders caps (10: `judgeClose`
+ * through while the trading lock is set (3; decision 43's 65a) and while the error alarm is on (2; decision 47), it needs no saved group but is refused while the group is tripped (4), it skips the per-order cap and the position and open-orders caps (10: `judgeClose`
  * in their place), adds only its fee to the day's cost (no daily cap), faces the slippage limit (3 ticks through the best opposite price; 11), is exempt from the identical-order
  * rule (12). It needs no extra press (fluffyfiesta's decision 15, cut 1: one press of Close sends it). A post-only resting order is refused when it would cross
  * the book (`would-cross`); one sent without post-only is not (13).
@@ -41,7 +41,10 @@
  *  2. a press of the kill switch under way (`stopping`; decisions 41 and 43: main sets it with `kill` and clears it with `kill-over`, and there is
  *     no latch and no re-arm): while it is set, every new order is refused, closes included (fail closed: anything but a plain false is
  *     stopping); then the error alarm (step 9c-iii, error-alarm.ts, KaDesk's decision 43 point 2): 5 order requests that reached Kalshi
- *     and failed within 60 s refuse new orders (`error-alarm`) until they age out;
+ *     and failed within 60 s, in either market (decision 44's 82a), refuse new orders (`error-alarm`) until they age out, every order but
+ *     an immediate close, which goes through (decision 47: a close only reduces risk, and a perps close Kalshi keeps refusing must not
+ *     stop an event position's close; a resend of a stored close is one). New resting orders, takes, moves and a Close's resting
+ *     put-backs are refused;
  *  3. the trading lock (step 9c-iii, KaDesk's decision 43 point 4): set, or not told yet, refuses (`locked`; fail closed: anything but a plain false)
  *     every order but an immediate close, which goes through (decision 43's 65a; a resend of a stored close is one). New resting orders, takes,
  *     moves and a Close's resting put-backs are refused;
@@ -104,7 +107,7 @@
  *      `group-tripped`: the first it sees is the reason);
  *  14. the request rate: the order client's write queue;
  *  15. the commit (the day's cost saved, a lifted order's included), then the send. Right before it, a press of the kill switch under way
- *      (`stopping`), the error alarm, the trading lock (not for an immediate close), the key's own limit (`cancels-only`), the caps' lift (an order checked while lifted is refused `caps-restored` if the caps were restored meanwhile), the group (for an immediate close: not tripped), the private feed and the day's orders are looked
+ *      (`stopping`), the error alarm and the trading lock (neither for an immediate close), the key's own limit (`cancels-only`), the caps' lift (an order checked while lifted is refused `caps-restored` if the caps were restored meanwhile), the group (for an immediate close: not tripped), the private feed and the day's orders are looked
  *      at once more; then the order is committed with a new key and sent.
  *
  * **No native confirmation** (fluffyfiesta's decision 15, cut 2): the gateway never asks the owner about an order. `place` runs the checks and the commit in one
@@ -125,8 +128,8 @@
  * left to the order lookup (order-lookup.ts, step 9d-i), which ends it `not-sent` once the store can be read. Either way nothing is sent, the
  * key is kept as abandoned, and the intent is refused `store-failed`.
  *
- * **The send.** Right before the create is signed, the order client asks `mayStillSend`: no press of the kill switch under way (stopping), the error alarm off, the trading lock off
- * (an immediate close goes while it is set: decision 43's 65a), the trading account
+ * **The send.** Right before the create is signed, the order client asks `mayStillSend`: no press of the kill switch under way (stopping), the error alarm off and the trading lock off
+ * (an immediate close goes while either is set: decisions 43's 65a and 47), the trading account
  * (read again; a throw is no) still the request's `subaccount`, and the keeper's group
  * for the order's exchange index (its market's) still the one the order carries (an immediate close carries none: the group must not be tripped), or the create is withdrawn (refused, `withdrawn`, nothing sent). The answer becomes the order's steps
  * (order-steps.ts `stepsFromCreate`), written through the order tracker so they stay in order with the private feed's. The caller is told
@@ -1167,9 +1170,10 @@ export function createGateway(o: GatewayOptions): Gateway {
     if (amendOf !== undefined && amendOf.held.subaccount !== account) return { refused: 'no-subaccount' };
     // 1, continued: whether the caps are lifted (KaDesk's decision 59 points 5 to 7), read ONCE here with the account and used for the whole order.
     const lifted = capsAreLifted();
-    // 2. A press of the kill switch under way (decision 43; fail closed: anything but a plain false is stopping), closes included, then the error alarm.
+    // 2. A press of the kill switch under way (decision 43; fail closed: anything but a plain false is stopping), closes included, then the error
+    // alarm, for every order but an immediate close (decision 47).
     if (o.stopping.isStopping() !== false) return { refused: 'stopping' };
-    if (alarmOn()) return { refused: 'error-alarm' };
+    if (kind !== 'close' && alarmOn()) return { refused: 'error-alarm' };
     // 3. The trading lock (fail closed), for every order but an immediate close (decision 43's 65a: a close, a resend of a stored one included,
     // goes through while it is set; a take, a move and a Close's resting put-back are refused).
     if (kind !== 'close' && lockSet()) return { refused: 'locked' };
@@ -1445,10 +1449,10 @@ export function createGateway(o: GatewayOptions): Gateway {
       if (again === TIMED_OUT) return { refused: 'store-failed' };
       if (again === undefined || again.state !== 'accepted') return { refused: 'not-resting' };
     }
-    // A press of the kill switch under way (stopping), the error alarm, the trading lock (not for an immediate close: decision 43's 65a), the
-    // group, the private feed and the day's orders again, right before the commit: the reads above took time.
+    // A press of the kill switch under way (stopping), the error alarm and the trading lock (neither for an immediate close: decisions 47 and
+    // 43's 65a), the group, the private feed and the day's orders again, right before the commit: the reads above took time.
     if (o.stopping.isStopping() !== false) return { refused: 'stopping' };
-    if (alarmOn()) return { refused: 'error-alarm' };
+    if (kind !== 'close' && alarmOn()) return { refused: 'error-alarm' };
     if (kind !== 'close' && lockSet()) return { refused: 'locked' };
     // The key's own limit too: the keys may have been replaced with a cancels-only one while the reads ran.
     if (!ordersKeyAllows()) return { refused: 'cancels-only' };
@@ -1672,11 +1676,12 @@ export function createGateway(o: GatewayOptions): Gateway {
       outcome = await o.orders.create(request, {
         // The group again: a resting order's must still be the one it carries; an immediate close carries none, and its group must not be tripped.
         // The account again too (step 12b): main's keys may have changed it since the commit, and the order goes only to the account it was committed for.
-        // No press of the kill switch under way (stopping), closes included; the trading lock refuses all but an immediate close (decision 43's 65a).
+        // No press of the kill switch under way (stopping), closes included; the error alarm and the trading lock refuse all but an immediate close
+        // (decisions 47 and 43's 65a).
         mayStillSend: () =>
           !stopped &&
           o.stopping.isStopping() === false &&
-          !alarmOn() &&
+          (close || !alarmOn()) &&
           (close || !lockSet()) &&
           tradingAccount() === request.subaccount &&
           (close ? !groupTripped() : groupId !== undefined && exchangeIndex !== undefined && groupOf(exchangeIndex) === groupId),

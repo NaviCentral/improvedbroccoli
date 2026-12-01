@@ -178,9 +178,10 @@ DAILY = DAY()
 NO_CHANGE = "      if (count === amendNow.remainingCount && yesPrice === amendNow.yesPrice) return { refused: 'no-change' };"
 
 # step 12b: the trading account, read once right after check 1 (`tradingAccount`: an integer 0 to 63, else undefined)
-C_STOP1 = "    // 2. A press of the kill switch under way (decision 43; fail closed: anything but a plain false is stopping), closes included, then the error alarm.\n"
-C_SECOND = ("    // A press of the kill switch under way (stopping), the error alarm, the trading lock (not for an immediate close: decision 43's 65a), the\n"
-            "    // group, the private feed and the day's orders again, right before the commit: the reads above took time.\n")
+C_STOP1 = ("    // 2. A press of the kill switch under way (decision 43; fail closed: anything but a plain false is stopping), closes included, then the error\n"
+           "    // alarm, for every order but an immediate close (decision 47).\n")
+C_SECOND = ("    // A press of the kill switch under way (stopping), the error alarm and the trading lock (neither for an immediate close: decisions 47 and\n"
+            "    // 43's 65a), the group, the private feed and the day's orders again, right before the commit: the reads above took time.\n")
 # the first look at the day's orders, with its neighbours (the line above, and the line below)
 # the second look
 # the identical rule's whole block (check 12), for the entry that moves it

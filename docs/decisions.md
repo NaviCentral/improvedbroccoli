@@ -580,3 +580,15 @@ and step 6").
 
     Why: the owner, 98a to 100a. Each part fits one fresh review; the owner checks perps in the app as they will trade; and no app's
     perps order can rest while a press can't cancel it.
+
+## Event closes and the error alarm (2026-12-01)
+
+The owner, 2026-12-01, in this repo's chat, on the third finding of step 5e-1's review (101): "all as recommended".
+
+47. **An immediate close goes through the error alarm** (101a), in the event gateway as a perps close already does (decision 45's 90a):
+    at the first look, at the look before the commit and at the signing, as it goes through the trading lock (decision 43's 65a). The
+    alarm still refuses new resting orders, takes, moves and a Close's resting put-backs, in both markets (decision 44's 82a); a press
+    of the kill switch under way still refuses a close.
+
+    Why: the owner, 101a. One alarm serves both gateways, and a perps close Kalshi keeps refusing (tried every 5 seconds) would otherwise
+    keep it on and stop every event close. A close only reduces risk, and a close sent through a run of failures can't grow a position.

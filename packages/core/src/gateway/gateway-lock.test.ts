@@ -2,8 +2,8 @@
  * The order gateway's trading lock (gateway.ts, check 3; step 9c-iii, KaDesk's decision 43 point 4; decision 43's 65a): which answers count as locked
  * (anything but a plain false, and a throw), what it refuses and where in the checks, the look right before the commit, and the look when the
  * create is signed. While it is set an immediate close goes through (a resend of a stored close included); a resting order, a take, a Close's
- * resting put-back and a move are refused. A press of the kill switch under way (stopping) refuses a close all the same. Every other check passes
- * here.
+ * resting put-back and a move are refused. A press of the kill switch under way (stopping) refuses a close all the same. The error alarm lets an
+ * immediate close through the same way (decision 47), and refuses the rest. Every other check passes here.
  */
 import { describe, expect, it } from 'vitest';
 import { parseExactDecimal } from '../kalshi/decimal';
@@ -303,9 +303,10 @@ describe('where the lock is in the checks', () => {
 });
 
 describe('the look right before the commit', () => {
-  function gated() {
+  function gated(over: Overrides = {}) {
     const gate = deferred();
     const x = setup({
+      ...over,
       market: async (ticker) => {
         x.s.markets.push(ticker);
         if (ticker === 'KXTEST-9') await gate.promise;
@@ -314,6 +315,27 @@ describe('the look right before the commit', () => {
     });
     return { x, gate };
   }
+
+  it("the error alarm turning on during a close's reads does not refuse it at the commit; it refuses a resting order there", async () => {
+    const alarm = { on: false };
+    const { x, gate } = gated({ alarm: { on: () => alarm.on, note: () => undefined } });
+    x.s.positions = { 'KXTEST-9': 200 };
+    const a = x.gateway.place(closeOf(9));
+    await flush();
+    alarm.on = true;
+    gate.resolve();
+    expect(await a).toMatchObject({ kind: 'placed' });
+    expect(x.s.creates).toHaveLength(1);
+    alarm.on = false;
+    x.s.positions = {};
+    const g2 = gated({ alarm: { on: () => alarm.on, note: () => undefined } });
+    const b = g2.x.gateway.place(intentOf(9));
+    await flush();
+    alarm.on = true;
+    g2.gate.resolve();
+    expect(await b).toEqual({ kind: 'refused', reason: 'error-alarm' });
+    expect(g2.x.s.creates).toEqual([]);
+  });
 
   it('the lock set while an order\'s reads are under way refuses that order, nothing committed or created', async () => {
     const { x, gate } = gated();
@@ -497,6 +519,39 @@ describe('the look when the create is signed (mayStillSend)', () => {
       expect(await x.gateway.place(closeOf(1))).toMatchObject({ kind: 'placed' });
       expect(state.asked).toEqual([true]);
     }
+  });
+
+  // ---- the error alarm lets an immediate close through as the lock does (decision 47: a stuck perps close must not stop an event close)
+  const alarmAt = (state: { on: boolean }): NonNullable<Overrides['alarm']> => ({ on: () => state.on, note: () => undefined });
+
+  it('the error alarm on (decision 47): an immediate close is placed, a resting order and a take are refused error-alarm', async () => {
+    const alarm = { on: true };
+    const x = setup({ alarm: alarmAt(alarm) });
+    x.s.positions = { 'KXTEST-1': 200 };
+    expect(await x.gateway.place(closeOf(1))).toMatchObject({ kind: 'placed' });
+    expect(x.s.creates.map((r) => [r.ticker, r.reduceOnly, r.timeInForce])).toEqual([['KXTEST-1', true, 'immediate_or_cancel']]);
+    x.s.positions = {};
+    expect(await x.gateway.place(intentOf(2))).toEqual({ kind: 'refused', reason: 'error-alarm' });
+    expect(await x.gateway.place({ ...intentOf(3), take: true } as never)).toEqual({ kind: 'refused', reason: 'error-alarm' });
+    expect(x.s.creates).toHaveLength(1);
+  });
+
+  it('the error alarm turning on between the commit and the signing does not withdraw an immediate close, but withdraws a resting order', async () => {
+    const alarm = { on: false };
+    const state = { asked: [] as (boolean | undefined)[], before: undefined as undefined | (() => void) };
+    const holder: { s?: Setup['s'] } = {};
+    const x = setup({ orders: realisticCreate(holder, state), alarm: alarmAt(alarm) });
+    holder.s = x.s;
+    x.s.positions = { 'KXTEST-1': 200 };
+    state.before = () => {
+      alarm.on = true;
+    };
+    expect(await x.gateway.place(closeOf(1))).toMatchObject({ kind: 'placed' });
+    expect(state.asked).toEqual([true]);
+    alarm.on = false;
+    x.s.positions = {};
+    expect(await x.gateway.place(intentOf(9))).toMatchObject({ kind: 'not-placed', code: 'withdrawn' });
+    expect(state.asked).toEqual([true, false]);
   });
 
   it('a press begun between the commit and the signing withdraws an immediate close, locked or not', async () => {

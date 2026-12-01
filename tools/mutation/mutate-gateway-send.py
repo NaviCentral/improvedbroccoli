@@ -25,8 +25,8 @@ change). The rules are the file's header and docs/order-entry.md, "The gateway" 
 - step 9e-i's immediate close, in its own section at the end of the list (test: gateway-close.test.ts; KaDesk\'s decision 46 point 2, docs/order-entry.md, "As built (step 9e-i)"):
   a close's request (immediate-or-cancel, not post-only, reduce-only, no `cancel_order_on_pause`, no `orderGroupId` key), `sendOnce` telling a close by
   the kind the checks hand `send`, `mayStillSend`'s group term for a close (not tripped, no group to equal) and the keeper told of a refusal only when the order carried a group.
-  The close's other terms of `mayStillSend` (stop, stopping, alarm) are the same lines a resting order has: the entries above change both; the lock's term lets a close
-  through (decision 43's 65a), and its entries are mutate-gateway-stops.py's.
+  The close's other terms of `mayStillSend` (stop, stopping) are the same lines a resting order has: the entries above change both; the alarm's and the lock's terms let
+  a close through (decisions 47 and 43's 65a), and their entries are mutate-gateway-stops.py's.
 - the take order (Kenning's decision 46), at the end of the list (test: gateway-take.test.ts): its request goes immediate-or-cancel, never post-only. Its price (exactly the
   intent's price, its slippage limit), `reduce_only` (only against a held position on the other side), its group, and `sendOnce` telling it from a close (the kind handed to `send`) are
   asserted by that file's tests but have no entries of their own (the 300 cap, Kenning's decision 22); its slippage limit at check 11, caps, identical rule and group pick are the
@@ -81,7 +81,6 @@ def L(*lines):
 MAY_GROUP = "(close ? !groupTripped() : groupId !== undefined && exchangeIndex !== undefined && groupOf(exchangeIndex) === groupId)"
 STOP_LINE = "          !stopped &&"
 STOPPING_LINE = "          o.stopping.isStopping() === false &&"  # decision 43: no press of the kill switch under way, closes included
-ALARM_LINE = "          !alarmOn() &&"
 LOCK_LINE = "          (close || !lockSet()) &&"  # decision 43's 65a: an immediate close goes while locked
 ACCT_LINE = "          tradingAccount() === request.subaccount &&"  # step 12b: the trading account again right before the send (a throw is no)
 GROUP_LINE = "          " + MAY_GROUP + ","
