@@ -282,7 +282,7 @@ function start(over: Partial<CoreDeps> = {}): void {
 
 /** A good `init`, then a turn for the simulated run's REST client to be built. */
 const init = async (over: Record<string, unknown> = {}): Promise<void> => {
-  control.deliver({ type: 'init', environment: 'production', latched: false, dataDir: tmp.dir, synthetic: true, ...over });
+  control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: true, ...over });
   await settle();
 };
 // The storage's writer says ready, and the reader follows it: the order the wiring reports them in.
@@ -421,7 +421,7 @@ describe('the snapshot tracking in the core', () => {
 
     control = new FakeControl();
     start({ startSnapshotTracking: standInTracking });
-    control.deliver({ type: 'init', environment: 'staging', latched: false, dataDir: tmp.dir, synthetic: true });
+    control.deliver({ type: 'init', environment: 'staging', dataDir: tmp.dir, synthetic: true });
     expect(storageStarts).toEqual([]);
     expect(tracked).toEqual([]);
     await shutdown();
@@ -628,8 +628,8 @@ describe('the snapshot tracking at the shutdown: what fails or hangs', () => {
 });
 
 describe('a quit that waits for the kill switch\'s sweep (the shutdown has begun, its synchronous step has not run)', () => {
-  /** The owner's quit, held back by a sweep under way in a latched real run, with every stand-in the order side and the sweep need. */
-  function startLatchedRun(setTimer: NonNullable<CoreDeps['setTimer']>): void {
+  /** The owner's quit, held back by a sweep under way in a real run with a press of the kill switch under way, with every stand-in the order side and the sweep need. */
+  function startStoppingRun(setTimer: NonNullable<CoreDeps['setTimer']>): void {
     const never = (): never => {
       throw new Error('not built in this test');
     };
@@ -659,8 +659,9 @@ describe('a quit that waits for the kill switch\'s sweep (the shutdown has begun
 
   it('builds no tracking and hands out no track-record reader meanwhile, and the quit goes on when the wait ends', async () => {
     const { timers, setTimer } = collectTimers();
-    startLatchedRun(setTimer);
-    await init({ synthetic: false, latched: true });
+    startStoppingRun(setTimer);
+    await init({ synthetic: false });
+    control.deliver({ type: 'kill', id: 1 }); // a press of the kill switch: the core stops, and its sweep is under way
     const port = attach();
     // Before the quit the reader answers (a real run's REST client exists).
     port.send({ type: 'track-record', id: 1, seriesTicker: SERIES });

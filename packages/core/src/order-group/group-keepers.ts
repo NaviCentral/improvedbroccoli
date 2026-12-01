@@ -14,7 +14,7 @@
  * - **Kenning's decision 62.** `statuses()` answers one entry per index in `ORDER_GROUP_EXCHANGE_INDEXES` order (a slot that throws is `checking`, an index with no slot `none`),
  *   `onStatus` is forwarded from every slot, `tripWhileClosed(i)` goes to that index's slot, and a slot's `tripped(why)` is the manager's, with the same `why`.
  *   `tripWhileClosed(i)` answers true only when that index's slot took the trip (its call returned); an index with no slot, or a slot that throws, answers false, and
- *   the core then tells main itself, so main latches.
+ *   the core then tells main itself, so main runs a press (decision 43, 63a).
  * - It never triggers, resets or deletes a group (main's). It never throws. It logs fixed phrases only: never a group ID.
  */
 import type { PrivateGroupUpdate } from '../live/private-messages';

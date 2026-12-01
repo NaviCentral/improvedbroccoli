@@ -237,7 +237,7 @@ const REASONS: Readonly<Record<string, string>> = {
   // Neutral: it also follows a subaccount main sent that isn't one, or comes before main's first keys (KaDesk's decision 57).
   'no-subaccount': 'improvedbroccoli has no account to trade in: restart improvedbroccoli, and if it stays, set up the keys again',
   'caps-restored': 'the caps came back on while the order was being checked; check it and send it again',
-  latched: 'improvedbroccoli is latched: re-arm after review',
+  stopping: 'the kill switch is stopping: no new order goes until its press ends (a few seconds)',
   locked: 'trading is locked: unlock it first',
   'error-alarm': 'improvedbroccoli’s error alarm is on',
   'no-order-group': 'improvedbroccoli has no order group for this market’s exchange shard (it keeps them on shards 0, 2 and 3, and the market must say which shard it is on)',
@@ -290,7 +290,7 @@ const REASONS: Readonly<Record<string, string>> = {
   insufficient_balance: 'Kalshi says the cash on this market’s exchange shard doesn’t cover the order (improvedbroccoli moves cash itself when its key can, or move cash by hand on Kalshi’s site)',
   insufficient_shard_balance: 'Kalshi says there is no cash on this market’s exchange shard (improvedbroccoli moves cash itself when its key can, or move cash by hand on Kalshi’s site)',
   'store-failed': 'improvedbroccoli could not read or write its records',
-  stopped: 'improvedbroccoli is stopping',
+  stopped: 'improvedbroccoli is quitting',
   // the preview's reasons
   'no-live-book': 'there is no live book for this market, or none heard from in the last 30 seconds',
   'over-per-order-cap': 'the order is over the per-order cap (1 contract; 100 while the caps are lifted)',

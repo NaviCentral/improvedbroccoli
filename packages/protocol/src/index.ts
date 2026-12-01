@@ -499,7 +499,7 @@ export const CAPS_LIFT_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The caps' lift as main holds it (KaDesk's decision 59 points 5 to 7): in memory only, never saved, so every run starts with the caps on. It ends by itself
- * at `liftedUntil`, at the kill switch's latch, at the owner's click on the CAPS LIFTED chip and when improvedbroccoli quits.
+ * at `liftedUntil`, at a press of the kill switch (decision 43), at the owner's click on the CAPS LIFTED chip and when improvedbroccoli quits.
  */
 export interface CapsLiftState {
   /** Unix ms the lift ends at; null: the caps hold. */
@@ -512,63 +512,40 @@ export interface CapsLiftApi {
   state(): Promise<CapsLiftState | null>;
   /** Every change of the state. Returns the way to stop listening. */
   onState(listener: (state: CapsLiftState) => void): () => void;
-  /** Lifts the caps for 24 hours, after the page's own confirmation: `lifted`, or `refused` (latched, a quit begun, the holder not built,
+  /** Lifts the caps for 24 hours, after the page's own confirmation: `lifted`, or `refused` (a press of the kill switch under way, a quit begun, the holder not built,
    *  or not the main window's page). */
   lift(): Promise<'lifted' | 'refused'>;
   /** Restores the caps at once: true when main took the request. */
   restore(): Promise<boolean>;
 }
 
-/** The kill switch as main holds it (docs/stopping.md, "The kill switch and the latch"). */
+/**
+ * The kill switch as main holds it (decisions 41 and 43; docs/stopping.md, "The kill switch"). It never latches: a press cancels the app's
+ * resting orders, triggers its order groups and resets them, and trading goes on. Nothing of it is saved.
+ */
 export interface KillSwitchState {
-  /** The latch is set: no new order goes, closes included, until the owner re-arms after review. */
-  latched: boolean;
-  /** A latch in memory that is not saved yet (main keeps trying, and makes a last attempt at quit). */
-  saving: boolean;
-  /** A trigger main has sent (or must send) to an order group that Kalshi hasn't confirmed yet. */
-  triggerPending: boolean;
-  /** A re-arm is under way (its native confirmation is open). */
-  rearming: boolean;
+  /** A press is under way: the core refuses every new order, closes included, until it ends (the STOPPING chip). */
+  stopping: boolean;
+  /**
+   * What the press under way waits for, while `stopping`: Kalshi's confirmation of the order groups' triggers (`triggers`), the core's
+   * cancels (`cancels`), or Kalshi's confirmation of the groups' resets (`resets`). Absent while not stopping.
+   */
+  waitingFor?: 'triggers' | 'cancels' | 'resets';
+  /**
+   * Why the press under way, or the run's last one, began: the owner's press (`owner`: the button, the tray or the hotkey), an order group that
+   * tripped while improvedbroccoli ran (`trip`), or the start-up check's finding that fills while improvedbroccoli was closed may have tripped one
+   * (`while-closed`, Kenning's decision 62). Absent before the run's first press.
+   */
+  cause?: 'owner' | 'trip' | 'while-closed';
+  /** The run's last press that ended: when (Unix ms) and how many order groups it reset. Absent before one has ended. */
+  done?: { atMs: number; groupsReset: number };
   /** The global hotkey (Ctrl+Alt+Shift+J): 'unavailable' while another program holds it (the tray and the button still work). Main adds it; absent before it is known. */
   hotkey?: 'registered' | 'unavailable';
-  /**
-   * An order group tripped and latched improvedbroccoli (KaDesk's decision 32 point 2): set when the core reports a trip, cleared by the owner's re-arm. Kept in
-   * memory only, so after a restart the band shows LATCHED alone. Absent means not tripped.
-   */
-  tripped?: boolean;
-  /** Why the trip latched, when it wasn't seen live: 'while-closed', the start-up check (Kenning's decision 62). Set and cleared with `tripped`; absent otherwise. */
-  trippedWhy?: 'while-closed';
 }
 
 /**
- * What became of a re-arm: `rearmed`; `not-latched` (nothing to re-arm); `trigger-pending` (refused until Kalshi confirms every trigger);
- * `cancelled` (the owner said no to the confirmation); `busy` (a re-arm is already open); `latched-again` (the kill switch was pressed
- * during it: still latched); `not-saved` (the re-arm couldn't be saved: still latched); `not-asked` (the confirmation couldn't be shown: still latched);
- * `reset-failed` (an order group couldn't be reset on Kalshi: still latched); `orders-rest` (an order of improvedbroccoli's still rests on Kalshi: still latched;
- * step 8b-ii); `rest-unchecked` (the check that none rests couldn't be made: still latched; KaDesk's decision 32 point 3).
- */
-export type RearmOutcome =
-  | 'rearmed'
-  | 'not-latched'
-  | 'trigger-pending'
-  | 'cancelled'
-  | 'busy'
-  | 'latched-again'
-  | 'not-saved'
-  | 'not-asked'
-  | 'reset-failed'
-  | 'orders-rest'
-  | 'rest-unchecked';
-
-/**
- * The core's answer to main's re-arm check (step 8b-ii, KaDesk's decisions 30 point 4, 32 point 3 and 33): `none` (none of improvedbroccoli's orders rests on Kalshi),
- * `rests` (one or more does), `unchecked` (the check couldn't be made).
- */
-export type RestCheckOutcome = 'none' | 'rests' | 'unchecked';
-
-/**
- * The trading lock as main holds it (docs/stopping.md, "The trading lock"; step 9c-iii, KaDesk's decision 43 point 4). While it is locked no new order goes,
- * closes included; cancels still go. The owner sets it from the status line's widget, and unlocks it there after the page's own confirmation.
+ * The trading lock as main holds it (docs/stopping.md, "The trading lock"; step 9c-iii, KaDesk's decision 43 point 4). While it is locked no new order goes
+ * but an immediate close (the Close's close and a resend of a stored close included, decision 43's 65a); cancels still go. The owner sets it from the status line's widget, and unlocks it there after the page's own confirmation.
  */
 export interface TradingLockState {
   /** The lock is set (or its file could not be read, which counts as locked). */
@@ -600,7 +577,7 @@ export type PauseStatus = 'none' | 'trading' | 'exchange' | 'unknown';
 /**
  * An order group's state as the status line shows it (Kenning's decision 62), per exchange shard 0, 2 and 3: `checking` (not known yet: after a
  * start, until the start-up check and its reset, or a group event, settle it), `live` (known untripped), `tripped` (Kalshi reported it
- * tripped, the start-up check found fills that may have tripped it, or the kill switch is latched, which triggers every group), or
+ * tripped, the start-up check found fills that may have tripped it, or a press of the kill switch is under way, which triggers every group), or
  * `none` (no group on the shard yet). Display only: the gateway and the keeper decide what is sent.
  */
 export type OrderGroupShardState = 'checking' | 'live' | 'tripped' | 'none';
@@ -630,10 +607,8 @@ export interface KillSwitchApi {
   state(): Promise<KillSwitchState | null>;
   /** Every change of the state. Returns the way to stop listening. */
   onState(listener: (state: KillSwitchState) => void): () => void;
-  /** Asks main to latch now (the top-bar button; it only asks). True when the kill switch is latched after the press; false when main didn't accept the request or the latch isn't set. */
+  /** Asks main to press now (the top-bar button; it only asks): true when main took the press, false when it didn't accept the request. */
   press(): Promise<boolean>;
-  /** Asks main to re-arm; main asks a native confirmation first. Null when main didn't accept the request. */
-  rearm(): Promise<RearmOutcome | null>;
 }
 
 /** Exposed to the page as `window.improvedbroccoli.keys`. */
@@ -654,19 +629,17 @@ export interface KeysApi {
 // ---- Control channel (main <-> core) --------------------------------------
 
 export type MainToCore =
-  /** Must be the first message at every core start (kill-switch latch state). */
+  /** Must be the first message at every core start. */
   | {
       type: 'init';
       /** The Kalshi environment of this core run (KaDesk's decision 16): always production. */
       environment: Environment;
-      /** The kill switch's latch state. The core refuses an `init` whose `latched` or `synthetic` isn't a boolean. */
-      latched: boolean;
       /** The shared data folder (the settings). Each environment's own files go in `<dataDir>/<environment>` (KaDesk's decisions 16 and 18). */
       dataDir: string;
-      /** Serve the synthetic Kalshi instead of the real one. `dataDir` is then a separate folder. */
+      /** Serve the synthetic Kalshi instead of the real one. `dataDir` is then a separate folder. The core refuses an `init` whose `synthetic` isn't a boolean. */
       synthetic: boolean;
       /**
-       * The order groups main holds for this environment (its latch file's), oldest first (step 8b-i, KaDesk's decision 30 point 2). The core uses the
+       * The order groups main holds for this environment (its order groups file's), oldest first (step 8b-i, KaDesk's decision 30 point 2). The core uses the
        * newest and makes one only when there is none. Absent, or not a list of strings, counts as none.
        */
       groups?: string[];
@@ -703,11 +676,17 @@ export type MainToCore =
   /** The computer woke from sleep (or the network changed): the live feed reconnects at once. */
   | { type: 'resume' }
   /**
-   * The kill switch's latch changed (docs/stopping.md, "The kill switch and the latch"). Main saves the latch itself and sends this after `init`, which
-   * carries the first state. While it is set the core refuses every new order, closes included; cancels may still go. The core reads a `latched` that
-   * is not a boolean as latched, and nothing but main sending `false` clears it.
+   * A press of the kill switch (decision 43; docs/stopping.md, "The kill switch"): the core refuses every new order, closes included, from now until
+   * `kill-over` with the same `id`, and cancels improvedbroccoli's resting orders (the sweep), then answers `kill-swept` with that `id`. Main sends it
+   * at each press, and again right after `init` to a core that starts while a press is under way. A press during a press sends a new `id`: the
+   * core sweeps again, and only a sweep that began after the newest `kill` counts. Applies even after a shutdown began (the safe direction).
    */
-  | { type: 'latch'; latched: boolean }
+  | { type: 'kill'; id: number }
+  /**
+   * The press with this `id` ended (main has reset every order group): the core takes new orders again. One that doesn't name the newest
+   * `kill`'s `id` changes nothing; applied only after a good `init` and while no shutdown has begun.
+   */
+  | { type: 'kill-over'; id: number }
   /**
    * The trading lock changed (step 9c-iii, KaDesk's decision 43 point 4). Main sends it after `init` and at every change. Until it arrives, and for a
    * `locked` that is not a boolean, the core counts the lock as set (fail closed): no new order goes, closes included; cancels still go.
@@ -720,17 +699,13 @@ export type MainToCore =
    */
   | { type: 'caps-lift'; until: number | null }
   /**
-   * One of main's rows for the audit log (step 9c-iii, KaDesk's decision 43 point 6): the trading lock set or cleared, the latch, a re-arm. Main sends each
+   * One of main's rows for the audit log (step 9c-iii, KaDesk's decision 43 point 6): the trading lock set or cleared, a press of the kill switch (kind
+   * `latch`, outcome `pressed`, decision 43's 69a; `latch` and `rearm` rows of earlier runs stay readable). Main sends each
    * as it happens, keeps up to 100 while no core is running, and sends those at the next core's start, with their own times. Fixed words only.
    */
   | { type: 'audit'; atMs: number; kind: 'lock' | 'unlock' | 'latch' | 'rearm'; outcome: string; code?: string }
-  /** Main has saved the core's new order group in its latch file (step 8b-i, KaDesk's decision 30 point 2): from now on orders may carry it. */
+  /** Main has saved the core's new order group in its order groups file (step 8b-i, KaDesk's decision 30 point 2): from now on orders may carry it. */
   | { type: 'order-group-saved'; id: string }
-  /**
-   * The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33), sent after the owner's confirmation and before the resets.
-   * `groups` are the order groups main holds; the core answers `rest-check-result` with the same `id`, and answers `unchecked` to one it can't make.
-   */
-  | { type: 'rest-check'; id: number; groups: string[] }
   /** Hands the core its end of the data channel (the port itself travels alongside). */
   | { type: 'attach-data-port' };
 
@@ -748,7 +723,7 @@ export type CoreToMain =
   /** The catalog sync's progress and results, for main to log. Counts only, no market data. */
   | { type: 'catalog'; ok: boolean; detail: string }
   /**
-   * The core made its order group (step 8b-i, KaDesk's decision 30 point 2): main saves the ID in its latch file and answers `order-group-saved`. The core
+   * The core made its order group (step 8b-i, KaDesk's decision 30 point 2): main saves the ID in its order groups file and answers `order-group-saved`. The core
    * repeats it until then. `replaces` lists the groups the core reported and has since found gone (Kalshi deleted them, or no longer has them),
    * whether or not main had saved them: main drops each once the new one is saved.
    *
@@ -756,8 +731,8 @@ export type CoreToMain =
    */
   | { type: 'order-group'; id: string; exchangeIndex: number; replaces?: string[] }
   /**
-   * The core's order group tripped (KaDesk's decision 31): main latches, as a press of the kill switch does (KaDesk's decision 32 point 2). The core repeats it while
-   * it stays unlatched. `why`: 'while-closed' when the start-up check found fills, while improvedbroccoli was closed, that may have tripped a group (Kenning's decision 62); absent
+   * The core's order group tripped on its own (KaDesk's decision 31): main runs a press's steps (decision 43, 63a). The core repeats it while no press is
+   * under way. `why`: 'while-closed' when the start-up check found fills, while improvedbroccoli was closed, that may have tripped a group (Kenning's decision 62); absent
    * for a trip seen live.
    */
   | { type: 'order-group-tripped'; why?: 'while-closed' }
@@ -771,10 +746,10 @@ export type CoreToMain =
   /** Each order group's state for the status line, at every change (Kenning's decision 62). */
   | { type: 'order-group-status'; status: OrderGroupStatus }
   /** The start-up check found nothing that could have tripped a group while improvedbroccoli was closed, and none is tripped now: main resets
-   *  the groups it holds unless it is latched (Kenning's decision 62). */
+   *  the groups it holds unless a press is under way, whose own resets cover them (Kenning's decision 62; decision 43, 64a). */
   | { type: 'order-groups-clean' }
-  /** The answer to main's `rest-check` with the same `id` (step 8b-ii). Main reads anything but `none` or `rests` as `unchecked`. */
-  | { type: 'rest-check-result'; id: number; outcome: RestCheckOutcome };
+  /** The core's sweep for the press `kill` named with this `id` found none of improvedbroccoli's orders resting (decision 43): main resets the order groups. */
+  | { type: 'kill-swept'; id: number };
 
 // ---- Data channel (UI <-> core) -------------------------------------------
 
@@ -1797,7 +1772,7 @@ export interface FundingStatus {
   /** The mover's StopReason word when `state` is 'stopped', else null. */
   stopReason:
     | 'shutdown'
-    | 'latched'
+    | 'stopping'
     | 'locked'
     | 'group-tripped'
     | 'no-money-key'

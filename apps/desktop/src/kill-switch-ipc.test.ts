@@ -1,31 +1,26 @@
 import { readFileSync } from 'node:fs';
-import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
+import type { KillSwitchState } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import type { KillSwitch } from './kill-switch';
-import {
-  KILL_SWITCH_BROADCAST_CHANNEL,
-  KILL_SWITCH_PRESS_CHANNEL,
-  KILL_SWITCH_REARM_CHANNEL,
-  KILL_SWITCH_STATE_CHANNEL,
-  registerKillSwitchHandlers,
-} from './kill-switch-ipc';
+import type { KillSwitch, KillSwitchSource } from './kill-switch';
+import { KILL_SWITCH_BROADCAST_CHANNEL, KILL_SWITCH_PRESS_CHANNEL, KILL_SWITCH_STATE_CHANNEL, registerKillSwitchHandlers } from './kill-switch-ipc';
 
 type Ev = { ok: boolean };
 type Listener = (e: Ev, ...args: unknown[]) => unknown;
 
-const STATE: KillSwitchState = { latched: true, saving: false, triggerPending: false, rearming: false };
+const STATE: KillSwitchState = { stopping: true, waitingFor: 'cancels', cause: 'owner' };
 const GOOD: Ev = { ok: true };
 const BAD: Ev = { ok: false };
 /** A page's text that must never reach a log: the error's text below. */
 const SECRET = 'C:\\Users\\someone\\secret-path';
 
-function fakeKillSwitch(over: Partial<{ press: () => Promise<void>; rearm: () => Promise<RearmOutcome>; state: () => KillSwitchState }> = {}) {
+function fakeKillSwitch(over: Partial<{ press: (source: KillSwitchSource) => void; state: () => KillSwitchState }> = {}) {
   const ks = {
-    press: vi.fn(over.press ?? (async () => undefined)),
-    rearm: vi.fn(over.rearm ?? (async (): Promise<RearmOutcome> => 'rearmed')),
+    press: vi.fn(over.press ?? ((_source: KillSwitchSource) => undefined)),
+    onSwept: vi.fn(),
+    pressUnderWay: vi.fn(() => undefined),
     state: vi.fn(over.state ?? (() => STATE)),
     onState: vi.fn(() => () => undefined),
-    resumeAtStart: vi.fn(),
+    onPress: vi.fn(() => () => undefined),
     stop: vi.fn(),
   };
   return ks;
@@ -52,14 +47,13 @@ describe('the channels', () => {
   it('are named as the preload and main expect', () => {
     expect(KILL_SWITCH_STATE_CHANNEL).toBe('improvedbroccoli:kill-switch:state');
     expect(KILL_SWITCH_PRESS_CHANNEL).toBe('improvedbroccoli:kill-switch:press');
-    expect(KILL_SWITCH_REARM_CHANNEL).toBe('improvedbroccoli:kill-switch:rearm');
     expect(KILL_SWITCH_BROADCAST_CHANNEL).toBe('improvedbroccoli:kill-switch-state');
   });
 
-  it('exactly the three request channels are registered, once each', () => {
+  it('exactly the two request channels are registered, once each: the state and the press (no re-arm, decision 43)', () => {
     const calls: string[] = [];
     registerKillSwitchHandlers<Ev>({ handle: (c) => void calls.push(c), isTrusted: () => true, killSwitch: () => undefined });
-    expect(calls).toEqual([KILL_SWITCH_STATE_CHANNEL, KILL_SWITCH_PRESS_CHANNEL, KILL_SWITCH_REARM_CHANNEL]);
+    expect(calls).toEqual([KILL_SWITCH_STATE_CHANNEL, KILL_SWITCH_PRESS_CHANNEL]);
   });
 });
 
@@ -109,9 +103,9 @@ describe('improvedbroccoli:kill-switch:state', () => {
     expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual(STATE);
   });
 
-  it('what main adds never hides the latch', async () => {
+  it('what main adds never hides stopping', async () => {
     const { call } = setup({ extraState: () => ({ hotkey: 'registered' }) });
-    expect(((await call(KILL_SWITCH_STATE_CHANNEL, GOOD)) as KillSwitchState).latched).toBe(true);
+    expect(((await call(KILL_SWITCH_STATE_CHANNEL, GOOD)) as KillSwitchState).stopping).toBe(true);
   });
 
   it('answers null to an untrusted sender, and asks main for nothing extra', async () => {
@@ -121,20 +115,20 @@ describe('improvedbroccoli:kill-switch:state', () => {
     expect(extra).not.toHaveBeenCalled();
   });
 
-  it('what main adds cannot override the latch: an extra of { latched: false } on a latched kill switch still answers latched', async () => {
-    const { call } = setup({ extraState: (() => ({ latched: false, saving: true, triggerPending: true, rearming: true, hotkey: 'registered' })) as unknown as () => Pick<KillSwitchState, 'hotkey'> });
+  it('what main adds cannot override the press under way: an extra of { stopping: false } on a stopping kill switch still answers stopping', async () => {
+    const { call } = setup({ extraState: (() => ({ stopping: false, waitingFor: 'resets', cause: 'trip', hotkey: 'registered' })) as unknown as () => Pick<KillSwitchState, 'hotkey'> });
     expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual({ ...STATE, hotkey: 'registered' });
   });
 
   it('a kill switch that says nothing of the hotkey leaves it as main adds it, and the kill switch own fields come last', async () => {
     const { call } = setup({
-      ks: fakeKillSwitch({ state: () => ({ ...STATE, latched: false }) }),
-      extraState: (() => ({ latched: true, hotkey: 'unavailable' })) as unknown as () => Pick<KillSwitchState, 'hotkey'>,
+      ks: fakeKillSwitch({ state: () => ({ stopping: false }) }),
+      extraState: (() => ({ stopping: true, hotkey: 'unavailable' })) as unknown as () => Pick<KillSwitchState, 'hotkey'>,
     });
-    expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual({ ...STATE, latched: false, hotkey: 'unavailable' });
+    expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual({ stopping: false, hotkey: 'unavailable' });
   });
 
-  it('what main adds throwing still answers the latch, without the hotkey (not null), and logs one fixed phrase without the error text', async () => {
+  it('what main adds throwing still answers the state, without the hotkey (not null), and logs one fixed phrase without the error text', async () => {
     const { call, logs } = setup({
       extraState: () => {
         throw new Error(SECRET);
@@ -145,7 +139,7 @@ describe('improvedbroccoli:kill-switch:state', () => {
     expect(logs.join('\n')).not.toContain(SECRET);
   });
 
-  it('what main adds throwing with a logger that throws too still answers the latch', async () => {
+  it('what main adds throwing with a logger that throws too still answers the state', async () => {
     const { call } = setup({
       extraState: () => {
         throw new Error('x');
@@ -157,73 +151,43 @@ describe('improvedbroccoli:kill-switch:state', () => {
     expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual(STATE);
   });
 
-  it('what main adds returning nothing answers the latch alone', async () => {
+  it('what main adds returning nothing answers the state alone', async () => {
     const { call } = setup({ extraState: (() => undefined) as unknown as () => Pick<KillSwitchState, 'hotkey'> });
     expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD)).toEqual(STATE);
   });
 
   it('ignores its arguments', async () => {
     const { call, ks } = setup();
-    expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD, 'x', { latched: false })).toEqual(STATE);
+    expect(await call(KILL_SWITCH_STATE_CHANNEL, GOOD, 'x', { stopping: false })).toEqual(STATE);
     expect(ks!.state).toHaveBeenCalledWith();
   });
 });
 
 describe('improvedbroccoli:kill-switch:press', () => {
-  it("awaits press('button') and answers true (latched) to a trusted sender", async () => {
-    let done = false;
-    const { call, ks } = setup({
-      ks: fakeKillSwitch({
-        press: async () => {
-          await Promise.resolve();
-          await Promise.resolve();
-          done = true;
-        },
-      }),
-    });
+  it("calls press('button') once and answers true (main took it) to a trusted sender", async () => {
+    const { call, ks } = setup();
     expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(true);
-    expect(done).toBe(true); // true only after the press finished
     expect(ks!.press).toHaveBeenCalledTimes(1);
     expect(ks!.press).toHaveBeenCalledWith('button');
   });
 
-  it('answers what the state says after the press: true when latched, false when not', async () => {
-    const latched = setup({ ks: fakeKillSwitch({ state: () => ({ ...STATE, latched: true }) }) });
-    expect(await latched.call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(true);
-    const notLatched = setup({ ks: fakeKillSwitch({ state: () => ({ ...STATE, latched: false }) }) });
-    expect(await notLatched.call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(false);
-    expect(notLatched.ks!.press).toHaveBeenCalledWith('button'); // the press was made all the same
+  it('answers true whatever the state is: the answer says main took the press, and the state says how it goes', async () => {
+    for (const state of [{ stopping: false }, { stopping: true, waitingFor: 'triggers' }] as const) {
+      const { call, ks } = setup({ ks: fakeKillSwitch({ state: () => state }) });
+      expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(true);
+      expect(ks!.press).toHaveBeenCalledWith('button');
+      expect(ks!.state).not.toHaveBeenCalled();
+    }
   });
 
-  it('reads the state after the press has finished, not before', async () => {
-    let latched = false;
-    const { call } = setup({
-      ks: fakeKillSwitch({
-        press: async () => {
-          await Promise.resolve();
-          latched = true;
-        },
-        state: () => ({ ...STATE, latched }),
-      }),
-    });
+  it("answers at once: it never waits on the press's rounds", async () => {
+    const { call } = setup({ ks: fakeKillSwitch({ press: (() => new Promise<void>(() => undefined)) as unknown as (s: KillSwitchSource) => void }) });
     expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(true);
-  });
-
-  it('answers false when the state cannot be read after the press, and logs one fixed phrase', async () => {
-    const { call, logs } = setup({
-      ks: fakeKillSwitch({
-        state: () => {
-          throw new Error(SECRET);
-        },
-      }),
-    });
-    expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(false);
-    expect(logs).toEqual(['improvedbroccoli:kill-switch:press failed unexpectedly']);
   });
 
   it('the page cannot choose the source', async () => {
     const { call, ks } = setup();
-    await call(KILL_SWITCH_PRESS_CHANNEL, GOOD, 'hotkey', 'tray');
+    await call(KILL_SWITCH_PRESS_CHANNEL, GOOD, 'hotkey', 'tray', 'trip', 'while-closed');
     expect(ks!.press.mock.calls).toEqual([['button']]);
   });
 
@@ -240,14 +204,7 @@ describe('improvedbroccoli:kill-switch:press', () => {
     expect(logs).toEqual([]);
   });
 
-  it('answers false on a rejection and logs one fixed phrase without the error text', async () => {
-    const { call, logs } = setup({ ks: fakeKillSwitch({ press: () => Promise.reject(new Error(SECRET)) }) });
-    expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(false);
-    expect(logs).toEqual(['improvedbroccoli:kill-switch:press failed unexpectedly']);
-    expect(logs.join('\n')).not.toContain(SECRET);
-  });
-
-  it('answers false on a synchronous throw too', async () => {
+  it('answers false on a throw and logs one fixed phrase without the error text', async () => {
     const { call, logs } = setup({
       ks: fakeKillSwitch({
         press: () => {
@@ -256,41 +213,8 @@ describe('improvedbroccoli:kill-switch:press', () => {
       }),
     });
     expect(await call(KILL_SWITCH_PRESS_CHANNEL, GOOD)).toBe(false);
-    expect(logs).toHaveLength(1);
-  });
-});
-
-describe('improvedbroccoli:kill-switch:rearm', () => {
-  it.each(['rearmed', 'not-latched', 'trigger-pending', 'cancelled', 'busy', 'latched-again', 'not-saved', 'not-asked', 'reset-failed'] as const)('answers the outcome %s to a trusted sender', async (outcome) => {
-    const { call, ks } = setup({ ks: fakeKillSwitch({ rearm: async () => outcome }) });
-    expect(await call(KILL_SWITCH_REARM_CHANNEL, GOOD)).toBe(outcome);
-    expect(ks!.rearm).toHaveBeenCalledTimes(1);
-  });
-
-  it('answers null to an untrusted sender, and re-arms nothing', async () => {
-    const { call, ks, logs } = setup();
-    expect(await call(KILL_SWITCH_REARM_CHANNEL, BAD)).toBeNull();
-    expect(ks!.rearm).not.toHaveBeenCalled();
-    expect(logs).toEqual([]);
-  });
-
-  it('answers null before the kill switch is built', async () => {
-    const { call, logs } = setup({ ks: null });
-    expect(await call(KILL_SWITCH_REARM_CHANNEL, GOOD)).toBeNull();
-    expect(logs).toEqual([]);
-  });
-
-  it('answers null on a rejection and logs one fixed phrase without the error text', async () => {
-    const { call, logs } = setup({ ks: fakeKillSwitch({ rearm: () => Promise.reject(new Error(SECRET)) }) });
-    expect(await call(KILL_SWITCH_REARM_CHANNEL, GOOD)).toBeNull();
-    expect(logs).toEqual(['improvedbroccoli:kill-switch:rearm failed unexpectedly']);
+    expect(logs).toEqual(['improvedbroccoli:kill-switch:press failed unexpectedly']);
     expect(logs.join('\n')).not.toContain(SECRET);
-  });
-
-  it('ignores its arguments', async () => {
-    const { call, ks } = setup();
-    await call(KILL_SWITCH_REARM_CHANNEL, GOOD, 'yes', true);
-    expect(ks!.rearm).toHaveBeenCalledWith();
   });
 });
 
@@ -298,7 +222,6 @@ describe('every handler', () => {
   const channels = [
     [KILL_SWITCH_STATE_CHANNEL, null],
     [KILL_SWITCH_PRESS_CHANNEL, false],
-    [KILL_SWITCH_REARM_CHANNEL, null],
   ] as const;
 
   it.each(channels)('%s: a logger that throws does not change the answer', async (channel, fallback) => {
@@ -307,8 +230,9 @@ describe('every handler', () => {
         state: () => {
           throw new Error('x');
         },
-        press: () => Promise.reject(new Error('x')),
-        rearm: () => Promise.reject(new Error('x')),
+        press: () => {
+          throw new Error('x');
+        },
       }),
       log: () => {
         throw new Error('log failed');
@@ -326,7 +250,6 @@ describe('every handler', () => {
     expect(await call(channel, GOOD)).toBe(fallback);
     expect(ks!.state).not.toHaveBeenCalled();
     expect(ks!.press).not.toHaveBeenCalled();
-    expect(ks!.rearm).not.toHaveBeenCalled();
   });
 
   it.each(channels)('%s: the sender is checked before the kill switch is looked up', async (channel) => {
@@ -352,6 +275,7 @@ describe('every handler', () => {
     expect(await handlers.get(KILL_SWITCH_PRESS_CHANNEL)!(GOOD)).toBe(false);
     ks = fakeKillSwitch();
     expect(await handlers.get(KILL_SWITCH_PRESS_CHANNEL)!(GOOD)).toBe(true);
+    expect(ks.press).toHaveBeenCalledWith('button');
   });
 });
 
@@ -396,17 +320,17 @@ describe('the comment stripper used by the pins', () => {
   });
 
   it('a commented-out call is gone, and an escaped quote does not end a string early', () => {
-    expect(stripComments("killSwitch?.stop(); // was: dialog.showMessageBox(\n// built.resumeAtStart();\nconst s = 'it\\'s // here';\n")).toBe(
+    expect(stripComments("killSwitch?.stop(); // was: dialog.showMessageBox(\n// built.press('tray');\nconst s = 'it\\'s // here';\n")).toBe(
       "killSwitch?.stop();\n\nconst s = 'it\\'s // here';\n",
     );
   });
 });
 
 /** The text of a source file in this folder, comments left out. */
-const sourceOf = (name: string): string => stripComments(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
+const sourceOf = (name: string): string => stripComments(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n'));
 
 describe('what main adds to the state', () => {
-  it('is typed as the hotkey alone, so it cannot name the latch, and the kill switch own fields are spread last', () => {
+  it('is typed as the hotkey alone, so it cannot name stopping, and the kill switch own fields are spread last', () => {
     const src = sourceOf('kill-switch-ipc.ts');
     expect(src).toContain("extraState?: () => Pick<KillSwitchState, 'hotkey'>;");
     expect(src).toContain('return { ...extra, ...state };');
@@ -417,32 +341,29 @@ describe("the preload's channel names", () => {
   const preload = sourceOf('preload.ts');
   const killSwitchStrings = [...preload.matchAll(/'(improvedbroccoli:kill-switch[^']*)'/g)].map((m) => m[1]);
 
-  it('its four kill-switch strings are exactly the four exported constants (the request and the broadcast differ by one character)', () => {
-    expect([...killSwitchStrings].sort()).toEqual(
-      [KILL_SWITCH_STATE_CHANNEL, KILL_SWITCH_PRESS_CHANNEL, KILL_SWITCH_REARM_CHANNEL, KILL_SWITCH_BROADCAST_CHANNEL].sort(),
-    );
+  it('its three kill-switch strings are exactly the three exported constants (the request and the broadcast differ by one character)', () => {
+    expect([...killSwitchStrings].sort()).toEqual([KILL_SWITCH_STATE_CHANNEL, KILL_SWITCH_PRESS_CHANNEL, KILL_SWITCH_BROADCAST_CHANNEL].sort());
   });
 
-  it('each is on the right call: the three invokes and the subscribe', () => {
+  it('each is on the right call: the two invokes and the subscribe, and there is no re-arm', () => {
     expect(preload).toContain(`state: () => ipcRenderer.invoke('${KILL_SWITCH_STATE_CHANNEL}')`);
     expect(preload).toContain(`press: () => ipcRenderer.invoke('${KILL_SWITCH_PRESS_CHANNEL}')`);
-    expect(preload).toContain(`rearm: () => ipcRenderer.invoke('${KILL_SWITCH_REARM_CHANNEL}')`);
     expect(preload).toContain(`onState: (listener) => subscribe<KillSwitchState>('${KILL_SWITCH_BROADCAST_CHANNEL}', listener)`);
+    expect(preload).not.toMatch(/rearm|re-arm/i);
   });
 });
 
 describe('main.ts wiring of the kill switch', () => {
   const stripped = sourceOf('main.ts');
   const build = stripped.indexOf('createKillSwitch({');
-  const buildBlock = stripped.slice(build, stripped.indexOf('built.resumeAtStart();', build));
-  const confirm = buildBlock.slice(buildBlock.indexOf('confirmRearm: async () => {'), buildBlock.indexOf('log: (line)'));
+  const buildBlock = stripped.slice(build, stripped.indexOf('killSwitch = built;', build));
   const exit = stripped.match(/exit: \(\) => \{[\s\S]*?app\.exit\(0\);/)?.[0] ?? '';
-  const shutdown = stripped.match(/function beginShutdown\([\s\S]*?\n {2}\}\n/)?.[0] ?? '';
-  const userQuit = stripped.match(/function startUserQuit\(\)[\s\S]*?\n {2}\}\n/)?.[0] ?? '';
   /** What a quit and a failed start both release (a function of its own, so the two paths cannot differ). */
   const release = stripped.match(/function releaseWhatIsHeld\(\): void \{[\s\S]*?\n {2}\}\n/)?.[0] ?? '';
   /** The start-up's failure path: from its fixed line to the exit. */
   const startFailure = stripped.match(/\.catch\(async \(\) => \{\s*console\.log\('\[main\] start-up failed'\);[\s\S]*?app\.exit\(1\);/)?.[0] ?? '';
+  /** What main does when a core says it is ready. */
+  const ready = stripped.slice(stripped.indexOf("case 'ready':"), stripped.indexOf("case 'storage':"));
 
   it('the handlers are registered once, with ipcMain.handle, the trusted-sender check and a getter that is undefined until built', () => {
     expect(stripped.match(/registerKillSwitchHandlers\(/g)).toHaveLength(1);
@@ -453,35 +374,56 @@ describe('main.ts wiring of the kill switch', () => {
     expect(stripped).toMatch(/let killSwitch: KillSwitch \| undefined;/);
   });
 
-  it('the kill switch is built once, on the holder, after loadAtStart and the second quit check, before the keys, the window and the core', () => {
+  it("the kill switch is built once, on the order groups main holds, after the loads and their quit checks, before the keys, the window and the core", () => {
     expect(stripped.match(/createKillSwitch\(/g)).toHaveLength(1);
+    expect(stripped.match(/const holder = createOrderGroupsHolder\(\{/g)).toHaveLength(1);
     const load = stripped.indexOf('await holder.loadAtStart()');
     const check = stripped.indexOf('if (quitBegun())', load);
-    expect(build).toBeGreaterThan(check);
     expect(check).toBeGreaterThan(load);
+    expect(build).toBeGreaterThan(check);
+    // the start's last await before the build is the trading lock's load, and its quit check follows it: a start a quit overtook builds none
+    const lastAwait = stripped.lastIndexOf('await ', build);
+    expect(stripped.slice(lastAwait, build)).toMatch(
+      /^await lockHolder\.loadAtStart\(\);[\s\S]*?if \(quitBegun\(\)\) \{\s*console\.log\('\[main\] a quit began during the trading lock load; starting nothing'\);\s*return;\s*\}/,
+    );
     expect(build).toBeLessThan(stripped.indexOf('startDesktopKeys({'));
     expect(build).toBeLessThan(stripped.indexOf('createWindow();'));
     expect(build).toBeLessThan(stripped.indexOf('supervisor.start()'));
-    expect(buildBlock).toMatch(/\bholder,/);
+    expect(buildBlock).toMatch(/\bgroups: \(\) => holder\.groups\(\),/);
     expect(buildBlock).toMatch(/log: \(line\) => console\.log\(`\[main\] \$\{line\}`\)/);
   });
 
   it('the order-group trigger and reset are passed (step 8a), from one set of group calls that looks the key service up at each call', () => {
     expect(stripped.match(/createOrderGroupCalls\(/g)).toHaveLength(1);
-    expect(stripped).toMatch(/const groupCalls = createOrderGroupCalls\(\{ caller: \(\) => keyService, indexOf: \(id\) => latchHolder\?\.groupIndex\(id\), log: \(line\) => console\.log\(`\[main\] \$\{line\}`\) \}\);/);
+    expect(stripped).toMatch(/const groupCalls = createOrderGroupCalls\(\{ caller: \(\) => keyService, indexOf: \(id\) => groupsHolder\?\.groupIndex\(id\), log: \(line\) => console\.log\(`\[main\] \$\{line\}`\) \}\);/);
     expect(stripped.indexOf('createOrderGroupCalls(')).toBeLessThan(build);
     // Kenning's decision 39: the core is told each held group's exchange index at every fork
-    expect(stripped).toContain('groupIndexes: latchHolder?.savedGroupIndexes() ?? {},');
+    expect(stripped).toContain('groupIndexes: groupsHolder?.savedGroupIndexes() ?? {},');
     expect(buildBlock).toMatch(/\btriggerGroup: groupCalls\.trigger,/);
     expect(buildBlock).toMatch(/\bresetGroup: groupCalls\.reset,/);
   });
 
-  it('resumeAtStart is called on the kill switch just built, after it is built', () => {
-    expect(stripped.match(/resumeAtStart\(\)/g)).toHaveLength(1);
-    expect(stripped.indexOf('built.resumeAtStart();')).toBeGreaterThan(build);
-    expect(stripped).toMatch(/killSwitch = built;/);
-    expect(stripped.indexOf('killSwitch = built;')).toBeLessThan(stripped.indexOf('built.resumeAtStart();'));
-    expect(stripped.indexOf('built.resumeAtStart();')).toBeLessThan(stripped.indexOf('startDesktopKeys({'));
+  it('the kill switch tells the core running now, and is kept for the handlers at once, before the hotkey, the tray and the keys', () => {
+    expect(buildBlock).toMatch(/\btellCore: \(m\) => supervisor\.send\(m\),/);
+    expect(stripped.match(/killSwitch = built;/g)).toHaveLength(1);
+    expect(stripped.slice(build, stripped.indexOf('killSwitch = built;'))).toMatch(/^createKillSwitch\(\{[\s\S]*?\n {4}\}\);\s*$/); // straight after the build
+    expect(stripped.indexOf('killSwitch = built;')).toBeLessThan(stripped.indexOf('registerKillSwitchHotkey({'));
+    expect(stripped.indexOf('killSwitch = built;')).toBeLessThan(stripped.indexOf('startDesktopKeys({'));
+  });
+
+  it("a core that becomes ready while a press is under way is told `kill` with the press's id before it gets a key (decision 43)", () => {
+    expect(ready).toMatch(/const pressId = killSwitch\?\.pressUnderWay\(\);\s*if \(pressId !== undefined\) supervisor\.send\(\{ type: 'kill', id: pressId \}\);/);
+    expect(ready.indexOf("supervisor.send({ type: 'kill', id: pressId })")).toBeLessThan(ready.indexOf('keyService?.onCoreReady()'));
+    expect(stripped.match(/type: 'kill'/g)).toHaveLength(1); // the kill switch's own `tellCore` sends the rest
+  });
+
+  it("the core's `kill-swept` goes to the kill switch with its id, and nothing else answers for it", () => {
+    expect(stripped).toMatch(/case 'kill-swept':\s*killSwitch\?\.onSwept\(msg\.id\);\s*break;/);
+    expect(stripped.match(/\.onSwept\(/g)).toHaveLength(1);
+  });
+
+  it('has no re-arm: no handler, dialog or resume of its own (decision 43: nothing waits on the owner, nothing is saved)', () => {
+    expect(stripped).not.toMatch(/rearm|re-arm|resumeAtStart|latchHolder/i);
   });
 
   it('every state change is sent to the main window on the broadcast channel, a destroyed window guarded, with the hotkey added', () => {
@@ -493,12 +435,10 @@ describe('main.ts wiring of the kill switch', () => {
     expect(stripped).toMatch(/import \{ KILL_SWITCH_BROADCAST_CHANNEL, registerKillSwitchHandlers \} from '\.\/kill-switch-ipc';/);
   });
 
-  it('stop() is wrapped in its own try/catch and comes before flushOnQuit, which is followed by the exit with no await between', () => {
+  it("stop() is wrapped in its own try/catch and comes before the trading lock's last save; the release and the exit have no await", () => {
     expect(release).toMatch(/try \{\s*killSwitch\?\.stop\(\);\s*\} catch \{/);
-    expect(release).toContain('latchHolder?.flushOnQuit();');
-    expect(release.indexOf('killSwitch?.stop()')).toBeLessThan(release.indexOf('latchHolder?.flushOnQuit()'));
-    expect(release.lastIndexOf('catch {')).toBeLessThan(release.indexOf('latchHolder?.flushOnQuit()')); // the flush is outside the try
-    expect(release).toMatch(/latchHolder\?\.flushOnQuit\(\);\s*\}\s*$/); // the function ends with the flush, so the exit follows it at once
+    expect(release).toContain('tradingLockHolder?.flushOnQuit();');
+    expect(release.indexOf('killSwitch?.stop()')).toBeLessThan(release.indexOf('tradingLockHolder?.flushOnQuit()'));
     expect(exit).toMatch(/releaseWhatIsHeld\(\);\s*supervisor\.kill\(\);\s*app\.exit\(0\);/);
     expect(exit).not.toMatch(/\bawait\b/);
     expect(release).not.toMatch(/\bawait\b/);
@@ -509,21 +449,19 @@ describe('main.ts wiring of the kill switch', () => {
     expect(release).not.toBe('');
     expect(exit).toMatch(/releaseWhatIsHeld\(\);\s*supervisor\.kill\(\);\s*app\.exit\(0\);/);
     expect(startFailure).toMatch(/releaseWhatIsHeld\(\);\s*app\.exit\(1\);/);
-    // the one await is the log file's bounded flush, ahead of the release (the latch's last save and the exit stay adjacent)
+    // the one await is the log file's bounded flush, ahead of the release (the trading lock's last save and the exit stay adjacent)
     expect(startFailure).toMatch(/console\.log\('\[main\] start-up failed'\);\s*await logFile\.flush\(1000\);[^\n]*\n\s*releaseWhatIsHeld\(\);/);
     expect(startFailure.match(/\bawait\b/g)).toHaveLength(1);
     expect(exit).not.toContain('flushOnQuit'); // the flush is only in the release
     expect(startFailure).not.toContain('flushOnQuit');
-    expect(stripped.match(/latchHolder\?\.flushOnQuit\(\)/g)).toHaveLength(1); // the latch's last save, once (the trading lock's is its own, in its own try)
     expect(stripped.match(/tradingLockHolder\?\.flushOnQuit\(\)/g)).toHaveLength(1);
-    expect(release.indexOf('tradingLockHolder?.flushOnQuit()')).toBeLessThan(release.indexOf('latchHolder?.flushOnQuit()'));
   });
 
-  it('the release lets go of the hotkey, then the tray, then the kill switch retries, then the latch save, each of the first three in its own try', () => {
+  it("the release lets go of the hotkey, then the tray, then the kill switch's rounds, then the trading lock's last save, each in its own try", () => {
     expect(release).toMatch(/try \{\s*hotkey\?\.dispose\(\);\s*\} catch \{/);
     expect(release).toMatch(/try \{\s*tray\?\.destroy\(\);\s*\} catch \{/);
     expect(release).toMatch(/try \{\s*killSwitch\?\.stop\(\);\s*\} catch \{/);
-    const order = ['hotkey?.dispose()', 'tray?.destroy()', 'killSwitch?.stop()', 'latchHolder?.flushOnQuit()'].map((s) => release.indexOf(s));
+    const order = ['hotkey?.dispose()', 'tray?.destroy()', 'killSwitch?.stop()', 'tradingLockHolder?.flushOnQuit()'].map((s) => release.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(stripped.match(/hotkey\?\.dispose\(\)/g)).toHaveLength(1);
@@ -531,72 +469,19 @@ describe('main.ts wiring of the kill switch', () => {
     expect(stripped.match(/killSwitch\?\.stop\(\)/g)).toHaveLength(1);
   });
 
-  it('the re-arm confirmation is a native warning box on the live window that defaults to Cancel', () => {
-    expect(confirm).toMatch(/dialog\.showMessageBox\(win, \{/);
-    expect(confirm).toMatch(/type: 'warning',/);
-    expect(confirm).toMatch(/title: 'improvedbroccoli',/);
-    expect(confirm).toContain(
-      "message: `Re-arm trading in ${synthetic ? 'SIMULATED ' : ''}PRODUCTION?`",
-    );
-    expect(confirm).toContain(
-      "detail: 'The kill switch has latched improvedbroccoli: no new order goes until you re-arm. Re-arm only after you have looked at the account and at every order that rests.',",
-    );
-    expect(confirm).toMatch(/buttons: \['Cancel', 'Re-arm trading'\],/);
-    expect(confirm).toMatch(/defaultId: 0,/);
-    expect(confirm).toMatch(/cancelId: 0,/);
-    expect(confirm).toMatch(/noLink: true,/);
-  });
-
-  it("the re-arm confirmation answers 'unavailable' when a quit has begun, before it looks for a window or opens a box", () => {
-    expect(confirm).toMatch(/if \(quitBegun\(\)\) return 'unavailable';/);
-    expect(confirm.indexOf("if (quitBegun()) return 'unavailable';")).toBeLessThan(confirm.indexOf('liveWindow()'));
-    expect(confirm.indexOf("if (quitBegun()) return 'unavailable';")).toBeLessThan(confirm.indexOf('dialog.showMessageBox'));
-  });
-
-  it("the re-arm confirmation answers 'unavailable' with no window or a window that is not focused, before it opens a box", () => {
-    expect(confirm).toMatch(/const win = liveWindow\(\);\s*if \(!win \|\| !win\.isFocused\(\)\) return 'unavailable';/);
-    expect(confirm.indexOf('isFocused()')).toBeLessThan(confirm.indexOf('dialog.showMessageBox'));
-  });
-
-  it("the re-arm confirmation is 'confirmed' only for the re-arm button with no quit begun, else 'cancelled', and a throw is 'unavailable'", () => {
-    expect(confirm).toMatch(/return response === 1 && !quitBegun\(\) \? 'confirmed' : 'cancelled';/);
-    expect(confirm).toMatch(/\} catch \{\s*return 'unavailable';\s*\}/);
-    expect(confirm.indexOf("'confirmed'")).toBeGreaterThan(confirm.indexOf('dialog.showMessageBox'));
-    expect(confirm.match(/'confirmed'/g)).toHaveLength(1);
-    expect(confirm).not.toMatch(/return true|return false/);
-  });
-
-  it('the box gets the signal of an AbortController made per dialog, kept for the quit to abort and cleared when the box ends', () => {
-    expect(confirm).toMatch(/const controller = new AbortController\(\);\s*rearmDialog = controller;/);
-    expect(confirm.indexOf('rearmDialog = controller')).toBeLessThan(confirm.indexOf('dialog.showMessageBox'));
-    expect(confirm).toMatch(/signal: controller\.signal,/);
-    expect(confirm).toMatch(/finally \{\s*if \(rearmDialog === controller\) rearmDialog = undefined;\s*\}/);
-    expect(stripped).toMatch(/let rearmDialog: AbortController \| undefined;/);
-  });
-
-  it("the open box is aborted at the start of the shutdown, before its other steps, and at the start of the owner's quit", () => {
-    expect(stripped).toMatch(/function abortRearmDialog\(\): void \{\s*try \{\s*rearmDialog\?\.abort\(\);\s*\} catch \{/);
-    expect(shutdown).toContain('abortRearmDialog();');
-    expect(shutdown.indexOf('abortRearmDialog();')).toBeLessThan(shutdown.indexOf('keyService?.beginClosing()'));
-    expect(shutdown.indexOf('abortRearmDialog();')).toBeLessThan(shutdown.indexOf('supervisor.stop()'));
-    expect(shutdown.indexOf('abortRearmDialog();')).toBeLessThan(shutdown.indexOf('coordinator.request(reason)'));
-    expect(userQuit).toMatch(/flushing = true;\s*abortRearmDialog\(\);/);
-    expect(stripped.match(/abortRearmDialog\(\)/g)).toHaveLength(3); // its definition and the two calls
-  });
-
   describe('the hotkey and the tray', () => {
-    const resume = stripped.indexOf('built.resumeAtStart();');
+    const followed = stripped.indexOf('built.onState(publish);');
     const hotkeyAt = stripped.indexOf('registerKillSwitchHotkey({');
     const trayAt = stripped.indexOf('createKillSwitchTray({');
     const hotkeyBlock = stripped.slice(stripped.lastIndexOf('try {', hotkeyAt), trayAt);
     const trayBlock = stripped.slice(stripped.lastIndexOf('try {', trayAt), stripped.indexOf('startDesktopKeys({'));
     const publish = stripped.match(/const publish = \(state: KillSwitchState\): void => \{[\s\S]*?\n {4}\};/)?.[0] ?? '';
 
-    it('each is built once, after the kill switch is built and resumed, the hotkey first, before the keys, the window and the core', () => {
+    it("each is built once, after the kill switch is built and its state followed, the hotkey first, before the keys, the window and the core", () => {
       expect(stripped.match(/registerKillSwitchHotkey\(/g)).toHaveLength(1);
       expect(stripped.match(/createKillSwitchTray\(/g)).toHaveLength(1);
-      expect(hotkeyAt).toBeGreaterThan(resume);
-      expect(resume).toBeGreaterThan(build);
+      expect(followed).toBeGreaterThan(build);
+      expect(hotkeyAt).toBeGreaterThan(followed);
       expect(trayAt).toBeGreaterThan(hotkeyAt);
       expect(trayAt).toBeLessThan(stripped.indexOf('startDesktopKeys({'));
       expect(trayAt).toBeLessThan(stripped.indexOf('createWindow();'));
@@ -646,13 +531,13 @@ describe('main.ts wiring of the kill switch', () => {
       expect(stripped).toMatch(/let hotkey: KillSwitchHotkey \| undefined;/);
     });
 
-    it('the hotkey and the tray are released by the one release (the exit block and a failed start), each in its own try, before stop() and the flush', () => {
+    it("the hotkey and the tray are released by the one release (the exit block and a failed start), each in its own try, before stop() and the trading lock's last save", () => {
       expect(release).toMatch(/try \{\s*hotkey\?\.dispose\(\);\s*\} catch \{/);
       expect(release).toMatch(/try \{\s*tray\?\.destroy\(\);\s*\} catch \{/);
       expect(release.indexOf('hotkey?.dispose()')).toBeLessThan(release.indexOf('killSwitch?.stop()'));
       expect(release.indexOf('tray?.destroy()')).toBeLessThan(release.indexOf('killSwitch?.stop()'));
-      expect(release.indexOf('hotkey?.dispose()')).toBeLessThan(release.indexOf('latchHolder?.flushOnQuit()'));
-      expect(release.indexOf('tray?.destroy()')).toBeLessThan(release.indexOf('latchHolder?.flushOnQuit()'));
+      expect(release.indexOf('hotkey?.dispose()')).toBeLessThan(release.indexOf('tradingLockHolder?.flushOnQuit()'));
+      expect(release.indexOf('tray?.destroy()')).toBeLessThan(release.indexOf('tradingLockHolder?.flushOnQuit()'));
       expect(exit).toMatch(/releaseWhatIsHeld\(\);\s*supervisor\.kill\(\);\s*app\.exit\(0\);/);
       expect(startFailure).toMatch(/releaseWhatIsHeld\(\);\s*app\.exit\(1\);/);
     });

@@ -121,7 +121,7 @@ function setup(overrides: Overrides = {}) {
       },
       cancel: async () => ({ kind: 'unknown' }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: {
       orderGroupId: (i) => s.groupFor(i),
@@ -579,7 +579,7 @@ describe('a take: the order group (checks 4 and 9), and the stops', () => {
   });
 
   it.each([
-    ['latched', { latch: { isLatched: () => true, onChange: () => () => undefined } }],
+    ['stopping', { stopping: { isStopping: () => true, onChange: () => () => undefined } }],
     ['locked', { tradingLocked: () => true }],
     ['no-subaccount', { account: () => undefined }],
     ['trading-paused', { exchangeStatus: async () => ({ exchangeActive: true, tradingActive: false, shards: [] }) }],
@@ -594,14 +594,14 @@ describe('a take: the order group (checks 4 and 9), and the stops', () => {
     await expectRefused(h, takeIntent(), reason);
   });
 
-  it('the latch set while the checks ran (the look again before the commit) refuses it, and nothing is committed', async () => {
-    let latched = false;
-    const h = setup({ latch: { isLatched: () => latched, onChange: () => () => undefined } });
+  it('a press of the kill switch started while the checks ran (the look again before the commit) refuses it, and nothing is committed', async () => {
+    let stopping = false;
+    const h = setup({ stopping: { isStopping: () => stopping, onChange: () => () => undefined } });
     h.s.positions = {};
     h.s.onBook = (n) => {
-      if (n === 2) latched = true;
+      if (n === 2) stopping = true;
     };
-    await expectRefused(h, takeIntent(), 'latched');
+    await expectRefused(h, takeIntent(), 'stopping');
   });
 
   it('the group lost while the checks ran (the look again before the commit) refuses it, and nothing is committed', async () => {
@@ -660,15 +660,15 @@ describe('a take: shard funding applies (Kenning\'s decision 42)', () => {
   });
 
   it('a stop set while the cash moved reports the stop word, not a funding word', async () => {
-    let latched = false;
+    let stopping = false;
     const f = funding([{ kind: 'short' }]);
     f.moveFor.mockImplementation(async () => {
-      latched = true;
+      stopping = true;
       return { kind: 'moved' };
     });
-    const h = setup({ funding: f.funding, latch: { isLatched: () => latched, onChange: () => () => undefined } });
+    const h = setup({ funding: f.funding, stopping: { isStopping: () => stopping, onChange: () => () => undefined } });
     h.s.positions = {};
-    expect(await h.gateway.place(takeIntent())).toEqual({ kind: 'refused', reason: 'latched' });
+    expect(await h.gateway.place(takeIntent())).toEqual({ kind: 'refused', reason: 'stopping' });
     expect(h.s.creates).toEqual([]);
   });
 });

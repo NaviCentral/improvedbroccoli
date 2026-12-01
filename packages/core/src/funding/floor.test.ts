@@ -3,7 +3,7 @@ import { createFloor, FAILED_HOLD_MS, FILL_DEBOUNCE_MS, HEARTBEAT_MS, LOG_KEPT, 
 import type { FloorDeps } from './floor';
 import { FLOOR_MICRO, ORDER_WAIT_MS } from './limits';
 // StopReason and the topUp result are the contract's section 3 shapes (declared here so the test needs no mover).
-type StopReason = 'shutdown' | 'latched' | 'locked' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
+type StopReason = 'shutdown' | 'stopping' | 'locked' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
 type TopUp = { kind: 'sent' | 'none' } | { kind: 'refused'; reason: string };
 
 const flush = async (): Promise<void> => {
@@ -230,7 +230,7 @@ describe('floor: stops', () => {
     expect(t.floor.state()).toBe('kept');
   });
 
-  it('a throwing stopped() counts as stopped (latched), and resumes when it stops throwing', async () => {
+  it('a throwing stopped() counts as stopped (stopping), and resumes when it stops throwing', async () => {
     const t = setup();
     t.s.stoppedThrows = true;
     t.s.ready = true;
@@ -238,7 +238,7 @@ describe('floor: stops', () => {
     await t.advance(5_000);
     expect(t.calls).toEqual([]);
     expect(t.floor.state()).toBe('stopped');
-    expect(t.logs).toEqual([logStopped('latched')]);
+    expect(t.logs).toEqual([logStopped('stopping')]);
     t.s.stoppedThrows = false;
     await t.advance(1_000);
     expect(t.calls).toEqual([2, 3]);
@@ -250,7 +250,7 @@ describe('floor: stops', () => {
     t.s.ready = true;
     t.floor.start();
     await flush();
-    t.s.stopped = 'latched';
+    t.s.stopped = 'stopping';
     t.pending[0]!.resolve({ kind: 'none' });
     await flush();
     expect(t.calls).toEqual([2]);
@@ -490,7 +490,7 @@ describe("floor: the hold after a move Kalshi failed (decision 28, the owner's 1
   it('still says stopped while moves are stopped during the hold', async () => {
     const t = await running();
     t.floor.onMoveFailed();
-    t.s.stopped = 'latched';
+    t.s.stopped = 'stopping';
     t.floor.kick();
     await t.advance(0);
     expect(t.floor.state()).toBe('stopped');

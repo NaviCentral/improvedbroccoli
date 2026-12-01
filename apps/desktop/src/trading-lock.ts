@@ -1,15 +1,15 @@
 /**
- * The trading lock, saved by main (docs/stopping.md, "The trading lock"; KaDesk's decision 43 point 4). Main keeps it in a file of its own beside
- * the latch's, so the lock holds while the core is hung, restarting or dead, and across restarts of the app.
+ * The trading lock, saved by main (docs/stopping.md, "The trading lock"; KaDesk's decision 43 point 4). Main keeps it in a file of its own in
+ * its user-data folder, so the lock holds while the core is hung, restarting or dead, and across restarts of the app.
  *
- * What the file holds: `{"locked":true}` or `{"locked":false}`, nothing else. One file per environment, and a simulated run has its own
- * (named like the latch's, with `trading-lock` in place of the latch's word), so a simulated run never changes what a real run reads.
+ * What the file holds: `{"locked":true}` or `{"locked":false}`, nothing else. One file per environment, `trading-lock-<environment>.json`,
+ * and a simulated run has its own (`trading-lock-synthetic-<environment>.json`), so a simulated run never changes what a real run reads.
  *
  * Reads fail closed. A missing file means never locked, and reads unlocked, with the notice `missing` so the caller can log it. A file that can't be read (after the tries) reads LOCKED with
  * the notice `unreadable`; one that isn't exactly the saved shape reads LOCKED with the notice `damaged`. A temporary file left behind by
  * a crash is read too, and the stricter wins: locked if either file is locked, unreadable or damaged.
  *
- * Writes go to a temporary file first (main's file operations flush it to disk before it resolves, `LatchFileIo.writeFile`), then a
+ * Writes go to a temporary file first (main's file operations flush it to disk before it resolves, `StateFileIo.writeFile`), then a
  * rename over the file, so a crash leaves the old file or the new one whole. A busy file (EPERM, EBUSY, EACCES) is tried again, and every
  * operation is cut off after `opTimeoutMs`. Changes run one at a time, in order. A save removes nothing: a leftover temporary file can
  * only make the lock tighter, and the next save replaces it. An operation that timed out may still finish later, so while one hasn't
@@ -17,14 +17,14 @@
  *
  * The last attempt at quit, `lockSync()`: when a lock is in memory but not saved (its save failed and waits for a retry), the quit would
  * lose it and the next start would read unlocked. `lockSync()` writes `{"locked":true}` straight to the temporary file, synchronously
- * (`LatchFileIo.writeFileSync`), whatever is pending and without a rename: `load` reads a leftover temporary file too, and the stricter
+ * (`StateFileIo.writeFileSync`), whatever is pending and without a rename: `load` reads a leftover temporary file too, and the stricter
  * wins, so the next start reads locked. True once written, false on any throw; it never throws.
  *
  * Guarded path (guarded-paths.txt): a change here needs the owner's approval and a fresh-eyes review. Logs, where a caller writes them,
  * are fixed phrases only.
  */
 import type { Environment } from '@improvedbroccoli/protocol';
-import { OP_TIMEOUT_MS, RETRY_MS, TRIES, type LatchFileIo } from './latch';
+import { OP_TIMEOUT_MS, RETRY_MS, TRIES, type StateFileIo } from './state-file';
 
 /**
  * Why a read isn't a plain saved lock: `missing` (no file, and nothing locked in a leftover: reads unlocked), `unreadable` (a read error
@@ -52,17 +52,17 @@ export function tradingLockFileName(environment: Environment, synthetic: boolean
 }
 
 export interface TradingLockOptions {
-  io: LatchFileIo;
-  /** The folder the file is in (Electron's user-data folder, beside the latch's file); it must already exist. */
+  io: StateFileIo;
+  /** The folder the file is in (Electron's user-data folder); it must already exist. */
   dir: string;
   environment: Environment;
   /** Whether this is a simulated run, which keeps its own file. */
   synthetic: boolean;
-  /** The longest one file operation may take, in milliseconds (default the latch's). */
+  /** The longest one file operation may take, in milliseconds (default `OP_TIMEOUT_MS`). */
   opTimeoutMs?: number;
-  /** How many times a failed read or a busy write is tried in all (default the latch's). */
+  /** How many times a failed read or a busy write is tried in all (default `TRIES`). */
   tries?: number;
-  /** The pause between tries, in milliseconds (default the latch's). */
+  /** The pause between tries, in milliseconds (default `RETRY_MS`). */
   retryMs?: number;
   /** Waits this many milliseconds; tests pass one that doesn't wait. */
   sleep?: (ms: number) => Promise<void>;
@@ -82,7 +82,7 @@ function parseLock(text: string): boolean | undefined {
   return keys.length === 1 && keys[0] === 'locked' && typeof locked === 'boolean' ? locked : undefined;
 }
 
-/** Joins with a forward slash, as the latch store does. */
+/** Joins with a forward slash, as Windows takes it and as the tests' fake files are keyed. */
 const join = (dir: string, name: string): string => `${dir.replace(/[\\/]+$/, '')}/${name}`;
 
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

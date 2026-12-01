@@ -580,7 +580,7 @@ export class KeyService {
   }
 
   /**
-   * One order-group call signed with the trading key, for main's kill switch and re-arm (KaDesk's decision 30 point 5; docs/stopping.md, "The kill switch and the latch"):
+   * One order-group call signed with the trading key, for main's kill switch: a press's triggers and resets, and the start-up reset (KaDesk's decision 30 point 5; docs/stopping.md, "The kill switch"):
    * `PUT /portfolio/order_groups/{id}/trigger` or `/reset`. The trading key is decrypted for this call alone, and
    * dropped when the call ends; it is never kept, and this is the only use main makes of it. Never rejects.
    *

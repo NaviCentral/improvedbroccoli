@@ -88,7 +88,7 @@ describe('the last looks right before the send (mayStillSend)', () => {
 
   type Flags = { group: string };
   it.each<[string, (h: MoveHarness, f: Flags) => void]>([
-    ['the latch is set', (h) => void (h.s.latched = true)],
+    ['a press of the kill switch is under way', (h) => h.s.stopping.set(true)],
     ["the order group of the order's market is replaced", (_h, f) => void (f.group = 'GRP2')],
   ])('%s between the commit and the send: false, the move is withdrawn, and the amended row stays', async (_name, stop) => {
     const flags: Flags = { group: 'GRP1' };

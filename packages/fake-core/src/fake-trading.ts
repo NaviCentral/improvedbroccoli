@@ -175,6 +175,11 @@ export class FakeTrading {
   balance: { cashMicro: number; portfolioMicro: number } | null = null;
   /** The fee stand-in for the checks, $0.000001 per order. */
   fee = 0;
+  /**
+   * A press of the kill switch under way (decisions 41 and 43: the core's stopping state, from main's `kill` to its `kill-over`; the fake desk's press
+   * sets it with `setStopping`): every new order, take and move is refused `stopping`, and the account view's funding shows moves stopped (`stopping`).
+   */
+  stopping = false;
 
   private readonly o: FakeTradingOptions;
   private readonly open: OpenOrder[] = [];
@@ -344,6 +349,28 @@ export class FakeTrading {
     this.changed([ticker]);
   }
 
+  /** Sets the stopping state (a press of the kill switch under way, or ended) and pushes the account view now, its funding line changed. */
+  setStopping(on: boolean): void {
+    if (this.stopping === on) return;
+    this.stopping = on;
+    this.pushAccount();
+  }
+
+  /**
+   * The kill switch's sweep (the core's, at a press): every one of improvedbroccoli's open orders is cancelled, ended `canceled-by-improvedbroccoli` (its
+   * unfilled cost and fee given back to the day), and the change pushed. Orders placed elsewhere stay. Returns how many it cancelled.
+   */
+  sweep(): number {
+    const keys = this.open.map((c) => c.orderKey);
+    const tickers = new Set<string>();
+    for (const key of keys) {
+      const c = this.take(key, 'canceled-by-improvedbroccoli');
+      if (c !== undefined) tickers.add(c.ticker);
+    }
+    if (tickers.size > 0) this.changed([...tickers]);
+    return keys.length;
+  }
+
   /** Sets the funding status the account view carries (null: none) and pushes the view now. */
   setFunding(status: FundingStatus | null): void {
     this.funding = status === null ? null : { ...status, shards: status.shards.map((x) => ({ ...x })) };
@@ -496,7 +523,7 @@ export class FakeTrading {
   }
 
   private context(ticker: string): CheckContext {
-    return { market: this.o.market(ticker), feed: this.o.feed(), account: this.account, spent: this.spent, fee: this.fee };
+    return { market: this.o.market(ticker), feed: this.o.feed(), account: this.account, spent: this.spent, fee: this.fee, stopping: this.stopping };
   }
 
   /**
@@ -631,7 +658,7 @@ export class FakeTrading {
     const readAtMs = this.o.now();
     const account = this.account;
     if (account === null) {
-      return { account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs, funding: this.funding, day: null, balance: null };
+      return { account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs, funding: this.fundingNow(), day: null, balance: null };
     }
     const u = this.unreadable;
     const orders: AccountOrder[] | null =
@@ -664,10 +691,20 @@ export class FakeTrading {
       positions,
       ended,
       readAtMs,
-      funding: this.funding,
+      funding: this.fundingNow(),
       day: this.day === null ? null : { ...this.day },
       balance: this.balance === null ? null : { ...this.balance, readAtMs },
     };
+  }
+
+  /**
+   * The funding status as the real one words it (funding.ts): 'off' and 'waiting' come first, then the funding's own stops, where only a shutdown
+   * comes before a press of the kill switch under way (`stopped`, `stopping`). Otherwise the status a script set.
+   */
+  private fundingNow(): FundingStatus | null {
+    const f = this.funding;
+    if (f === null || !this.stopping || f.state === 'off' || f.state === 'waiting' || (f.state === 'stopped' && f.stopReason === 'shutdown')) return f;
+    return { ...f, state: 'stopped', stopReason: 'stopping' };
   }
 
   // ---- shared -----------------------------------------------------------------------------------------------------

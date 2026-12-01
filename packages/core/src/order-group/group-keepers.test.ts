@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLatchState, latchView } from '../gateway/latch-state';
+import { createStoppingState, stoppingView } from '../gateway/stopping-state';
 import type { OrderClient } from '../kalshi/orders';
 import type { PrivateGroupUpdate } from '../live/private-messages';
 import type { createGroupKeeper, GroupKeeper, GroupKeeperOptions } from './group-keeper';
@@ -53,7 +53,7 @@ function setup(over: Partial<GroupKeepersOptions> = {}) {
   }) as typeof createGroupKeeper;
   const keepers = createGroupKeepers({
     orders: {} as Pick<OrderClient, 'createGroup' | 'getGroup' | 'updateGroupLimit'>,
-    latch: latchView(createLatchState(false)),
+    stopping: stoppingView(createStoppingState(false)),
     held: [],
     heldIndexes: undefined,
     report: (id, index, replaces) => reports.push([id, index, replaces]),
@@ -278,7 +278,7 @@ describe('createGroupKeepers', () => {
     const keepers = createGroupKeepers({
       orders,
       capsLifted: () => lifted,
-      latch: latchView(createLatchState(false)),
+      stopping: stoppingView(createStoppingState(false)),
       held: ['a', 'b', 'c'],
       heldIndexes: { a: 0, b: 2, c: 3 },
       report: () => undefined,

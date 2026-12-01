@@ -58,16 +58,26 @@ export function feedStale(feed: FeedInfo | null): boolean {
   return feed !== null && (feed.state === 'reconnecting' || feed.state === 'stopped' || feed.state === 'auth-failed');
 }
 
-/** A tripped order group: the kill switch's state says latched and tripped, both exactly true (as the LATCHED band's TRIPPED does). */
-export function tripped(state: KillSwitchState | null): boolean {
-  return typeof state === 'object' && state !== null && state.latched === true && state.tripped === true;
+/** The cause of the kill switch's press under way, or of its last one, read as this page knows it (anything else: none). */
+function causeOf(state: KillSwitchState | null): unknown {
+  return typeof state === 'object' && state !== null ? (state.cause as unknown) : undefined;
 }
 
-/** The trip alert's words: a trip found at start-up (`trippedWhy === 'while-closed'`, Kenning's decision 62) says fills may have caused it while improvedbroccoli was closed. */
+/**
+ * A tripped order group (decision 43, 63a's alarm): the kill switch's press under way, or its last one, began at a trip, a `cause` of
+ * exactly 'trip' or 'while-closed', whether the press still runs or has ended. An owner's press, a state with no cause and one this page
+ * can't read are no trip.
+ */
+export function tripped(state: KillSwitchState | null): boolean {
+  const cause = causeOf(state);
+  return cause === 'trip' || cause === 'while-closed';
+}
+
+/** The trip alert's words: a trip found at start-up (`cause === 'while-closed'`, Kenning's decision 62) says fills may have caused it while improvedbroccoli was closed. */
 export function tripText(state: KillSwitchState | null): string {
-  return typeof state === 'object' && state !== null && state.trippedWhy === 'while-closed'
-    ? 'Fills while improvedbroccoli was closed may have tripped an order group: the kill switch is latched'
-    : 'An order group tripped: the kill switch is latched';
+  return causeOf(state) === 'while-closed'
+    ? 'Fills while improvedbroccoli was closed may have tripped an order group: improvedbroccoli cancelled its resting orders and reset the groups'
+    : 'An order group tripped: improvedbroccoli cancelled its resting orders and reset the groups';
 }
 
 // ---- the account's changes -----------------------------------------------------------------------------------------------

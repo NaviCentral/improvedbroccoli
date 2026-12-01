@@ -48,7 +48,7 @@ function setup(overrides: Overrides = {}) {
     orders: new Map<string, CommittedOrder>(),
     queue: [] as CreateOutcome[],
     cancelQueue: [] as CancelOutcome[],
-    latched: false,
+    stopping: false,
     group: 'GRP1' as string | undefined,
     base: 0,
     /** Runs inside `create`, before `mayStillSend` is asked. */
@@ -75,7 +75,7 @@ function setup(overrides: Overrides = {}) {
       },
       ...ordersOverrides,
     },
-    latch: { isLatched: () => s.latched, onChange: () => () => undefined },
+    stopping: { isStopping: () => s.stopping, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: {
       orderGroupId: () => s.group,
@@ -188,10 +188,10 @@ describe('mayStillSend', () => {
     expect(s.creates[0]?.mayStillSend).toBe(true);
   });
 
-  it('is false when the latch was set after the commit, and the create is withdrawn', async () => {
+  it('is false when a press of the kill switch started after the commit, and the create is withdrawn', async () => {
     const { s, gateway } = setup();
     s.onCreate = () => {
-      s.latched = true;
+      s.stopping = true;
     };
     const result = await gateway.place(INTENT);
     expect(s.commits).toHaveLength(1);
@@ -200,10 +200,10 @@ describe('mayStillSend', () => {
     expect(s.steps).toEqual([[{ orderKey: 'key-1', kind: 'refused', atMs: NOW, code: 'withdrawn' }]]);
   });
 
-  it.each([[undefined], [null], [1], ['false']])('is false when the latch answers %s after the commit (fail closed: only a plain false lets it go)', async (answer) => {
+  it.each([[undefined], [null], [1], ['false']])('is false when the stopping state answers %s after the commit (fail closed: only a plain false lets it go)', async (answer) => {
     const { s, gateway } = setup();
     s.onCreate = () => {
-      (s as unknown as { latched: unknown }).latched = answer;
+      (s as unknown as { stopping: unknown }).stopping = answer;
     };
     const result = await gateway.place(INTENT);
     expect(s.creates[0]?.mayStillSend).toBe(false);
@@ -282,9 +282,9 @@ describe('mayStillSend', () => {
     expect(ask?.()).toBe(false);
     s.group = 'GRP1';
     expect(ask?.()).toBe(true);
-    s.latched = true;
+    s.stopping = true;
     expect(ask?.()).toBe(false);
-    s.latched = false;
+    s.stopping = false;
     expect(ask?.()).toBe(true);
     gateway.stop();
     expect(ask?.()).toBe(false);
@@ -564,7 +564,7 @@ describe('place and cancel never reject', () => {
       { feeOf: boom },
       { ledger: { isReady: () => true, commitOrder: boom, dayCost: async () => 0, latestLocalDate: async () => undefined, getOrder: async () => undefined } },
       { ledger: { isReady: () => true, commitOrder: async () => 'committed', dayCost: boom, latestLocalDate: async () => undefined, getOrder: async () => undefined } },
-      { latch: { isLatched: boom, onChange: () => () => undefined } },
+      { stopping: { isStopping: boom, onChange: () => () => undefined } },
       { groups: { orderGroupId: boom, onOrderRefused: () => undefined } },
       { privateLive: boom },
       { ordersChecked: boom },
@@ -707,11 +707,11 @@ describe('the turn: one order at a time', () => {
   it('a throw in the first does not block the second', async () => {
     let calls = 0;
     const { s, gateway } = setup({
-      latch: {
-        isLatched: () => {
+      stopping: {
+        isStopping: () => {
           calls += 1;
           if (calls === 1) throw new Error('boom');
-          return s.latched;
+          return s.stopping;
         },
         onChange: () => () => undefined,
       },
@@ -1136,9 +1136,9 @@ describe('cancel', () => {
     expect(s.steps).toEqual([]);
   });
 
-  it('is never refused by the latch, an absent group or a down private feed (cancels always go through)', async () => {
+  it('is never refused by a press of the kill switch under way, an absent group or a down private feed (cancels always go through)', async () => {
     const { s, gateway } = setup({ privateLive: () => false });
-    s.latched = true;
+    s.stopping = true;
     s.group = undefined;
     s.orders.set('K1', held());
     expect(await gateway.cancel('K1')).toEqual({ kind: 'canceled' });

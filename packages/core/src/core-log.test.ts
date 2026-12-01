@@ -14,7 +14,7 @@ describe("the core's log line", () => {
   it('falls back to the console, with the same text as before, when the post throws or there is no port', () => {
     const fallback = vi.fn();
     createCoreLog({ postMessage: () => { throw new Error('closed'); } }, fallback)('init: production');
-    createCoreLog(undefined, fallback)('latch: latched');
-    expect(fallback.mock.calls).toEqual([['[core] init: production'], ['[core] latch: latched']]);
+    createCoreLog(undefined, fallback)('kill switch: stopping; cancelling the resting orders');
+    expect(fallback.mock.calls).toEqual([['[core] init: production'], ['[core] kill switch: stopping; cancelling the resting orders']]);
   });
 });

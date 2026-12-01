@@ -43,19 +43,17 @@ export const nodeLogFs: LogFs = {
  */
 export const SEVERITY_WORDS = {
   error: ['failed', 'could not', 'error', 'unreadable', 'damaged', 'crashed', 'unresponsive', 'giving up'],
-  warning: ['refused', 'refusing', 'latched', 'stale', 'gap', 'missed', 'trying again', 'retry', 'problem', 'did not'],
+  warning: ['refused', 'refusing', 'stale', 'gap', 'missed', 'trying again', 'retry', 'problem', 'did not'],
 } as const;
 
 const wordsPattern = (words: readonly string[]): RegExp => new RegExp(`\\b(?:${words.join('|')})\\b`, 'i');
 const ERROR_RE = wordsPattern(SEVERITY_WORDS.error);
 const WARNING_RE = wordsPattern(SEVERITY_WORDS.warning);
-/** "not latched" is the good state, not a warning: it is taken out before the warning words are looked for. */
-const NOT_LATCHED_RE = /\bnot latched\b/gi;
 
 /** CMTrace's type for a message: 3 error, 2 warning, 1 information. */
 export function severityOf(message: string): 1 | 2 | 3 {
   if (ERROR_RE.test(message)) return 3;
-  if (WARNING_RE.test(message.replace(NOT_LATCHED_RE, ''))) return 2;
+  if (WARNING_RE.test(message)) return 2;
   return 1;
 }
 

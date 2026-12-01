@@ -1,14 +1,14 @@
 import type { ResetGroup, TriggerGroup } from './kill-switch';
-import { isExchangeIndex } from './latch';
+import { isExchangeIndex } from './order-groups-file';
 
 /**
- * Main's trigger and reset of an order group on Kalshi, for the kill switch's trigger loop and the re-arm (money path step 8a, KaDesk's decision 30 point 5;
- * docs/stopping.md, "The kill switch and the latch"). Money-path code, guarded.
+ * Main's trigger and reset of an order group on Kalshi, for a press of the kill switch (its triggers and its resets) and the start-up reset (money path step 8a,
+ * KaDesk's decision 30 point 5; decision 43; docs/stopping.md, "The kill switch"). Money-path code, guarded.
  *
  * Each call first looks up the group's exchange index (Kenning's decision 39: Kalshi's trigger and reset name it, and a group lives on one index), then asks the key
  * service for one signed call and answers the kill switch's two words: 'confirmed' once Kalshi has dealt with the group, 'retry' otherwise. An index that is
  * unknown, invalid or whose lookup throws is 'retry' with no call, never confirmed: the group stays held and the kill switch tries again. A 'not-found' confirms
- * because the call named the group's own saved index, so Kalshi has no such group there. The key service is looked up through a getter at call time, because `resumeAtStart()` can trigger before main has built it:
+ * because the call named the group's own saved index, so Kalshi has no such group there. The key service is looked up through a getter at call time, because a press can trigger before main has built it:
  * a key service that isn't there yet (or failed to start) is 'retry'. A signal that is already aborted is 'retry' with no call, and an abort while
  * the call is pending is 'retry' at once, so a call that never settles can't hold the kill switch's loop. Nothing here rejects, a logger that
  * throws harms nothing, and no log line carries a group ID.

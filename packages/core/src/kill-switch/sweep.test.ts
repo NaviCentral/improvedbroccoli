@@ -1,4 +1,4 @@
-// The kill switch's sweep, step 9d-ii, KaDesk's decision 45 points 5 and 6.
+// The kill switch's sweep, step 9d-ii, KaDesk's decision 45 points 5 and 6; decision 43 (a press, not a latch).
 import { describe, expect, it, vi } from 'vitest';
 import type {
   BatchCancelEntry,
@@ -96,13 +96,13 @@ interface SetupOptions {
   ts?: number | 'reject' | 'sync-throw';
   offset?: number | undefined;
   size?: number;
-  latched?: boolean;
+  stopping?: boolean;
   throwLog?: boolean;
   throwSetTimer?: boolean;
   throwRecord?: boolean;
   throwOffset?: boolean;
   throwSize?: boolean;
-  throwLatched?: boolean;
+  throwStopping?: boolean;
 }
 
 const DONE = "kill switch: sweep: nothing of improvedbroccoli's rests";
@@ -110,7 +110,7 @@ const ROUND = (n: number, m: number, s: number, k = 0): string =>
   `kill switch: sweep: ${n} of improvedbroccoli's orders cancelled, ${m} still to cancel or check${k > 0 ? ` (${k} not found on Kalshi)` : ''}; again in ${s} s`;
 const WAITING = (s: number): string => `kill switch: sweep: nothing left to cancel; waiting for Kalshi's lists to catch up; again in ${s} s`;
 const ROUND_LINE =/^kill switch: sweep: \d+ of improvedbroccoli's orders cancelled, \d+ still to cancel or check( \(\d+ not found on Kalshi\))?; again in \d+ s$/;
-const REARMED = 'kill switch: sweep: the latch was cleared, so the sweep stopped';
+const PRESS_ENDED = 'kill switch: sweep: the press ended, so the sweep stopped';
 const UUID_A = '11111111-1111-4111-8111-111111111111';
 const UUID_B = '22222222-2222-4222-8222-222222222222';
 
@@ -123,10 +123,14 @@ function setup(opts: SetupOptions = {}) {
     ts: opts.ts ?? CAUGHT_UP_TS,
     offset: 'offset' in opts ? opts.offset : 0,
     size: opts.size ?? 100,
-    latched: opts.latched ?? true,
+    stopping: opts.stopping ?? true,
     nowMs: START_MS,
     account: opts.account,
+    /** What onDone does after it is recorded (a test sets it). */
+    onDone: undefined as ((startedAtMs: number) => void) | undefined,
   };
+  /** Each onDone call: its start time, and whether the sweep had ended when it came. */
+  const dones: { startedAtMs: number; sweeping: boolean; current: boolean }[] = [];
   const pages: PageStep[] = [...(opts.pages ?? [])];
   const batches: BatchStep[] = [...(opts.batches ?? [])];
   const listCalls: unknown[] = [];
@@ -205,9 +209,13 @@ function setup(opts: SetupOptions = {}) {
       if (opts.throwSize) throw new Error('size boom');
       return st.size;
     },
-    latched: () => {
-      if (opts.throwLatched) throw new Error('latched boom');
-      return st.latched;
+    stopping: () => {
+      if (opts.throwStopping) throw new Error('stopping boom');
+      return st.stopping;
+    },
+    onDone: (startedAtMs) => {
+      dones.push({ startedAtMs, sweeping: sweep.sweeping(), current: sweep.current() !== undefined });
+      st.onDone?.(startedAtMs);
     },
     log: (line) => {
       lines.push(line);
@@ -236,7 +244,7 @@ function setup(opts: SetupOptions = {}) {
     await flush();
   };
   const entryIds = (call = 0): string[] => (batchCalls[call]?.entries ?? []).map((e) => e.orderId).sort();
-  return { st, sweep, openOrders, getOrders, batchCancel, getOrder, ledgerGetOrder, ledgerReads, record, userDataTimestamp, clearTimer, listCalls, batchCalls, readCalls, steps, lines, timers, pending, fire, run, entryIds };
+  return { st, sweep, openOrders, getOrders, batchCancel, getOrder, ledgerGetOrder, ledgerReads, record, userDataTimestamp, clearTimer, listCalls, batchCalls, readCalls, steps, lines, timers, pending, fire, run, entryIds, dones };
 }
 
 const unlisted = (n: string): CommittedOrder => held({ key: `k${n}`, id: `O${n}`, ticker: `T${n}` });
@@ -863,12 +871,12 @@ describe('the backoff', () => {
   });
 });
 
-describe('the latch clearing', () => {
+describe('the press ending (stopping() turning false)', () => {
   it('ends the sweep: no round, no timer, said once', async () => {
     const s = setup({ open: [held({ key: 'kC', state: 'committed' })] });
     await s.run();
     expect(s.lines).toHaveLength(1);
-    s.st.latched = false;
+    s.st.stopping = false;
     await s.fire(0);
     expect(s.getOrders).toHaveBeenCalledTimes(1);
     expect(s.openOrders).toHaveBeenCalledTimes(1);
@@ -892,7 +900,7 @@ describe('the latch clearing', () => {
     const s = setup({ open: [unlisted('A')], batches: [d] });
     s.sweep.start();
     await flush();
-    s.st.latched = false;
+    s.st.stopping = false;
     d.resolve({ kind: 'unknown' });
     await flush();
     expect(s.pending()).toHaveLength(0);
@@ -901,13 +909,13 @@ describe('the latch clearing', () => {
     expect(s.sweep.current()).toBeUndefined();
   });
 
-  it('a start after the latch was set again begins a fresh sweep', async () => {
+  it('a start at a later press begins a fresh sweep', async () => {
     const s = setup({ open: [held({ key: 'kC', state: 'committed' })] });
     await s.run();
-    s.st.latched = false;
+    s.st.stopping = false;
     await s.fire(0);
     expect(s.sweep.sweeping()).toBe(false);
-    s.st.latched = true;
+    s.st.stopping = true;
     await s.run();
     expect(s.openOrders).toHaveBeenCalledTimes(2);
     expect(s.sweep.sweeping()).toBe(true);
@@ -1144,31 +1152,31 @@ describe("the targets also include an order the store ties to improvedbroccoli a
   });
 });
 
-describe('the latch before the first batch (W5)', () => {
-  it('a latch cleared while the list is read stops the round before any cancel', async () => {
+describe('stopping() before the first batch (W5)', () => {
+  it('a press that ends while the list is read stops the round before any cancel', async () => {
     const d = deferred<OrdersRead>();
     const s = setup({ open: [unlisted('A')], pages: [d] });
     s.sweep.start();
     await flush();
-    s.st.latched = false;
+    s.st.stopping = false;
     d.resolve(page([]));
     await flush();
     expect(s.batchCancel).not.toHaveBeenCalled();
     expect(s.steps).toEqual([]);
-    expect(s.lines).toEqual([REARMED]);
+    expect(s.lines).toEqual([PRESS_ENDED]);
     expect(s.sweep.sweeping()).toBe(false);
     expect(s.timers).toHaveLength(0);
   });
 });
 
 describe('halt (W6)', () => {
-  it('while the next round is armed: clears the timer, says the re-arm line once, ends the sweep', async () => {
+  it('while the next round is armed: clears the timer, says the press-ended line once, ends the sweep', async () => {
     const s = setup({ open: [held({ key: 'kC', state: 'committed' })] });
     await s.run();
     s.sweep.halt();
     expect(s.timers[0]?.cleared).toBe(true);
     expect(s.sweep.sweeping()).toBe(false);
-    expect(s.lines).toEqual([ROUND(0, 0, 1), REARMED]);
+    expect(s.lines).toEqual([ROUND(0, 0, 1), PRESS_ENDED]);
     s.sweep.halt();
     s.timers[0]?.fn(); // a timer that fires late runs nothing
     await flush();
@@ -1183,14 +1191,14 @@ describe('halt (W6)', () => {
     await flush();
     s.sweep.halt();
     expect(s.sweep.sweeping()).toBe(false);
-    expect(s.lines).toEqual([REARMED]);
+    expect(s.lines).toEqual([PRESS_ENDED]);
     d.resolve([unlisted('A')]);
     await flush();
     expect(s.getOrders).not.toHaveBeenCalled();
     expect(s.batchCancel).not.toHaveBeenCalled();
     expect(s.steps).toEqual([]);
     expect(s.timers).toHaveLength(0);
-    expect(s.lines).toEqual([REARMED]);
+    expect(s.lines).toEqual([PRESS_ENDED]);
     expect(s.sweep.current()).toBeUndefined();
   });
 
@@ -1204,7 +1212,7 @@ describe('halt (W6)', () => {
     await flush();
     expect(s.steps).toEqual([]);
     expect(s.timers).toHaveLength(0);
-    expect(s.lines).toEqual([REARMED]);
+    expect(s.lines).toEqual([PRESS_ENDED]);
   });
 
   it('does not end the sweep for good: the next start begins a fresh one (a new start time, batchSize(), the line said again)', async () => {
@@ -1214,7 +1222,7 @@ describe('halt (W6)', () => {
     expect(s.batchCalls.map((c) => c.entries.length)).toEqual([4, 2, 1, 1, 1, 1]);
     expect(s.lines).toEqual([ROUND(3, 1, 1)]);
     s.sweep.halt();
-    expect(s.lines).toEqual([ROUND(3, 1, 1), REARMED]);
+    expect(s.lines).toEqual([ROUND(3, 1, 1), PRESS_ENDED]);
     // started again: the clock moved on, so the bar is later
     s.st.nowMs = 50_000;
     await s.run();
@@ -1242,8 +1250,50 @@ describe('halt (W6)', () => {
     d.resolve([]);
     await flush();
     expect(s.openOrders).toHaveBeenCalledTimes(2);
-    expect(s.lines).toEqual([REARMED, DONE]);
+    expect(s.lines).toEqual([PRESS_ENDED, DONE]);
     expect(s.sweep.sweeping()).toBe(false);
+  });
+
+  it("a start while the halted round is at a batch is not lost: once that round ends, a fresh sweep runs from the new start time, and only it is done", async () => {
+    const d = deferred<BatchCancelOutcome>();
+    const s = setup({ open: [unlisted('A')], batches: [d] });
+    s.sweep.start();
+    await flush();
+    expect(s.batchCancel).toHaveBeenCalledTimes(1);
+    s.sweep.halt();
+    s.st.nowMs = 30_000;
+    s.st.ts = 30_000 + SWEEP_CAUGHT_UP_MARGIN_MS;
+    s.sweep.start();
+    expect(s.sweep.sweeping()).toBe(true);
+    expect(s.openOrders).toHaveBeenCalledTimes(1); // the fresh round waits for the halted one
+    d.resolve(allCanceled([{ orderId: 'OA', marketTicker: 'TA' }]));
+    await flush();
+    // The halted round's answer wrote nothing; the fresh round cancelled the order again and is done.
+    expect(s.openOrders).toHaveBeenCalledTimes(2);
+    expect(s.batchCancel).toHaveBeenCalledTimes(2);
+    expect(s.steps).toEqual([{ orderKey: 'kA', kind: 'canceled', atMs: 30_000, count: 100, orderId: 'OA' }]);
+    expect(s.lines).toEqual([PRESS_ENDED, DONE]);
+    expect(s.dones.map((x) => x.startedAtMs)).toEqual([30_000]);
+    expect(s.sweep.sweeping()).toBe(false);
+  });
+
+  it('halt and start twice while one round runs: one fresh round after it, from the last start time', async () => {
+    const d = deferred<CommittedOrder[]>();
+    const s = setup({ open: d });
+    s.sweep.start();
+    await flush();
+    s.sweep.halt();
+    s.st.nowMs = 20_000;
+    s.sweep.start();
+    s.sweep.halt();
+    s.st.nowMs = 30_000;
+    s.st.ts = 30_000 + SWEEP_CAUGHT_UP_MARGIN_MS;
+    s.sweep.start();
+    d.resolve([]);
+    await flush();
+    expect(s.openOrders).toHaveBeenCalledTimes(2);
+    expect(s.lines).toEqual([PRESS_ENDED, PRESS_ENDED, DONE]);
+    expect(s.dones.map((x) => x.startedAtMs)).toEqual([30_000]);
   });
 
   it('does nothing before a start, after the sweep ended, and after stop; never throws', async () => {
@@ -1268,6 +1318,169 @@ describe('halt (W6)', () => {
     });
     expect(() => u.sweep.halt()).not.toThrow();
     expect(u.sweep.sweeping()).toBe(false);
+  });
+});
+
+describe('onDone (decision 43: the done ends the press\'s cancels)', () => {
+  it('is called once when a sweep is done, with its start time, after the sweep has ended', async () => {
+    const s = setup({ open: [unlisted('A')] });
+    await s.run();
+    expect(s.lines).toEqual([DONE]);
+    expect(s.dones).toEqual([{ startedAtMs: START_MS, sweeping: false, current: false }]);
+    await flush();
+    expect(s.dones).toHaveLength(1);
+  });
+
+  it('carries the start time, not the time of the round that was done', async () => {
+    const s = setup({ open: [unlisted('A')], ts: CAUGHT_UP_TS - 1 });
+    await s.run();
+    expect(s.dones).toEqual([]);
+    s.st.nowMs = 50_000;
+    s.st.open = [];
+    s.st.ts = CAUGHT_UP_TS;
+    await s.fire();
+    expect(s.lines.at(-1)).toBe(DONE);
+    expect(s.dones).toEqual([{ startedAtMs: START_MS, sweeping: false, current: false }]);
+  });
+
+  it('is not called for a round that is not done: the next round is armed', async () => {
+    const s = setup({ open: [held({ key: 'kC', state: 'committed' })] });
+    await s.run();
+    await s.fire();
+    expect(s.sweep.sweeping()).toBe(true);
+    expect(s.dones).toEqual([]);
+    s.sweep.stop();
+  });
+
+  it('is not called for a sweep halted while the next round is armed, nor by a late timer', async () => {
+    const s = setup({ open: [held({ key: 'kC', state: 'committed' })] });
+    await s.run();
+    s.st.open = [];
+    s.sweep.halt();
+    s.timers[0]?.fn();
+    await flush();
+    expect(s.dones).toEqual([]);
+    expect(s.lines).toEqual([ROUND(0, 0, 1), PRESS_ENDED]);
+  });
+
+  it.each([['halt'], ['stop']] as const)('is not called for a round that would have been done but was cut by %s', async (how) => {
+    const d = deferred<OrdersRead>();
+    const s = setup({ pages: [d] });
+    s.sweep.start();
+    await flush();
+    s.sweep[how]();
+    d.resolve(page([]));
+    await flush();
+    expect(s.dones).toEqual([]);
+    expect(s.lines).not.toContain(DONE);
+    expect(s.sweep.sweeping()).toBe(false);
+  });
+
+  it('is not called when the press ends (stopping() turns false), before a round or before a batch', async () => {
+    const s = setup({ open: [held({ key: 'kC', state: 'committed' })] });
+    await s.run();
+    s.st.stopping = false;
+    s.st.open = [];
+    await s.fire();
+    expect(s.lines).toEqual([ROUND(0, 0, 1), PRESS_ENDED]);
+    expect(s.dones).toEqual([]);
+
+    const d = deferred<OrdersRead>();
+    const t = setup({ open: [unlisted('A')], pages: [d] });
+    t.sweep.start();
+    await flush();
+    t.st.stopping = false;
+    d.resolve(page([]));
+    await flush();
+    expect(t.batchCancel).not.toHaveBeenCalled();
+    expect(t.lines).toEqual([PRESS_ENDED]);
+    expect(t.dones).toEqual([]);
+  });
+
+  it('a start from inside it begins a fresh sweep, with a new start time and the backoff from 1 s', async () => {
+    const s = setup();
+    let restarted = false;
+    let after: { sweeping: boolean; current: boolean } | undefined;
+    s.st.onDone = () => {
+      if (restarted) return;
+      restarted = true;
+      s.st.nowMs = 20_000;
+      s.sweep.start();
+      after = { sweeping: s.sweep.sweeping(), current: s.sweep.current() !== undefined };
+    };
+    await s.run();
+    expect(after).toEqual({ sweeping: true, current: true });
+    // The first sweep was done; the fresh one isn't caught up with its own later start, so it waits.
+    expect(s.openOrders).toHaveBeenCalledTimes(2);
+    expect(s.lines).toEqual([DONE, WAITING(1)]);
+    expect(s.sweep.sweeping()).toBe(true);
+    expect(s.timers.map((t) => t.ms)).toEqual([1000]);
+    s.st.ts = 20_000 + SWEEP_CAUGHT_UP_MARGIN_MS;
+    await s.fire();
+    expect(s.lines).toEqual([DONE, WAITING(1), DONE]);
+    expect(s.dones.map((x) => x.startedAtMs)).toEqual([START_MS, 20_000]);
+    expect(s.sweep.sweeping()).toBe(false);
+  });
+
+  it('a throwing onDone harms nothing: the sweep has ended cleanly, and a later start sweeps again', async () => {
+    const s = setup({ open: [unlisted('A')] });
+    s.st.onDone = () => {
+      throw new Error('onDone boom');
+    };
+    s.sweep.start();
+    await expect(s.sweep.current()).resolves.toBeUndefined();
+    await flush();
+    expect(s.lines).toEqual([DONE]);
+    expect(s.sweep.sweeping()).toBe(false);
+    expect(s.sweep.current()).toBeUndefined();
+    expect(s.timers).toHaveLength(0);
+    s.st.nowMs = 20_000;
+    s.st.ts = 20_000 + SWEEP_CAUGHT_UP_MARGIN_MS;
+    await s.run();
+    expect(s.lines).toEqual([DONE, DONE]);
+    expect(s.dones.map((x) => x.startedAtMs)).toEqual([START_MS, 20_000]);
+  });
+
+  it('a start from inside it that then throws still begins the fresh sweep', async () => {
+    const s = setup();
+    let restarted = false;
+    s.st.onDone = () => {
+      if (restarted) return;
+      restarted = true;
+      s.st.nowMs = 20_000;
+      s.sweep.start();
+      throw new Error('onDone boom');
+    };
+    await s.run();
+    expect(s.openOrders).toHaveBeenCalledTimes(2);
+    expect(s.sweep.sweeping()).toBe(true);
+    expect(s.lines).toEqual([DONE, WAITING(1)]);
+    s.sweep.stop();
+  });
+
+  it('is optional: a sweep without it is done as before', async () => {
+    const lines: string[] = [];
+    const sweep = createSweep({
+      orders: {
+        batchCancel: () => Promise.resolve(done([])),
+        getOrder: () => Promise.resolve({ kind: 'not-found' } as OrderRead),
+        getOrders: () => Promise.resolve(page([])),
+      } as unknown as Pick<OrderClient, 'batchCancel' | 'getOrder' | 'getOrders'>,
+      ledger: { openOrders: () => Promise.resolve([]), getOrder: () => Promise.resolve(undefined) },
+      groupIds: () => [],
+      account: () => undefined,
+      record: () => undefined,
+      userDataTimestamp: () => Promise.resolve(CAUGHT_UP_TS),
+      offsetMs: () => 0,
+      batchSize: () => 10,
+      stopping: () => true,
+      log: (l) => lines.push(l),
+      now: () => START_MS,
+    });
+    sweep.start();
+    await sweep.current();
+    expect(lines).toEqual([DONE]);
+    expect(sweep.sweeping()).toBe(false);
   });
 });
 
@@ -1299,7 +1512,7 @@ describe('the round line (W7)', () => {
     expect(s.lines).toEqual([ROUND(0, 0, 1)]);
     s.sweep.halt();
     await s.run();
-    expect(s.lines).toEqual([ROUND(0, 0, 1), REARMED, ROUND(0, 0, 1)]);
+    expect(s.lines).toEqual([ROUND(0, 0, 1), PRESS_ENDED, ROUND(0, 0, 1)]);
   });
 
   it('carries the count of targets both the cancel and Get Order found absent, the parenthesis only when it is above 0', async () => {
@@ -1474,7 +1687,7 @@ describe('the lines', () => {
     for (const f of flows) {
       const s = setup(f);
       await s.run();
-      s.st.latched = false;
+      s.st.stopping = false;
       if (s.timers.length > 0) await s.fire(0);
       expect(s.lines.length).toBeGreaterThan(0);
       for (const line of s.lines) {
@@ -1678,8 +1891,8 @@ describe('the batch size, whatever batchSize() gives (mutation survivors, step 9
   it.each([[0], [Number.NaN], [Number.POSITIVE_INFINITY], [-1], [0.5]])('a batchSize() of %s is made 1: one entry a batch, never an empty one', async (size) => {
     const s = setup({ size, open: ['A', 'B', 'C'].map(unlisted) });
     s.batchCancel.mockImplementation((entries: BatchCancelEntry[]) => {
-      // an empty batch would go round for ever: clear the latch so the round ends instead
-      if (entries.length === 0) s.st.latched = false;
+      // an empty batch would go round for ever: end the press so the round ends instead
+      if (entries.length === 0) s.st.stopping = false;
       return Promise.resolve(allCanceled(entries));
     });
     await s.run();
@@ -1695,23 +1908,23 @@ describe('the batch size, whatever batchSize() gives (mutation survivors, step 9
   });
 });
 
-describe('the latch as the sweep reads it (mutation survivors, step 9d-ii)', () => {
-  it('a latched() that throws counts as set: the round runs and cancels', async () => {
-    const s = setup({ throwLatched: true, open: [unlisted('A')] });
+describe('stopping() as the sweep reads it (mutation survivors, step 9d-ii)', () => {
+  it('a stopping() that throws counts as stopping: the round runs and cancels', async () => {
+    const s = setup({ throwStopping: true, open: [unlisted('A')] });
     await s.run();
     expect(s.entryIds()).toEqual(['OA']);
     expect(s.steps).toHaveLength(1);
     expect(s.lines).toEqual([DONE]);
-    expect(s.lines).not.toContain(REARMED);
+    expect(s.lines).not.toContain(PRESS_ENDED);
   });
 
-  it.each([[undefined], [null], [0], ['false'], ['']])('a latched() of %j is not a plain false: the latch counts as set, and the round cancels', async (value) => {
+  it.each([[undefined], [null], [0], ['false'], ['']])('a stopping() of %j is not a plain false: it counts as stopping, and the round cancels', async (value) => {
     const s = setup({ open: [unlisted('A')] });
-    s.st.latched = value as unknown as boolean;
+    s.st.stopping = value as unknown as boolean;
     await s.run();
     expect(s.entryIds()).toEqual(['OA']);
     expect(s.lines).toEqual([DONE]);
-    expect(s.lines).not.toContain(REARMED);
+    expect(s.lines).not.toContain(PRESS_ENDED);
   });
 });
 
@@ -1801,7 +2014,7 @@ describe('nothing throws out', () => {
     ['record', { throwRecord: true, open: [unlisted('A')] }],
     ['offsetMs', { throwOffset: true }],
     ['batchSize', { throwSize: true, open: [unlisted('A')] }],
-    ['latched', { throwLatched: true }],
+    ['stopping', { throwStopping: true }],
     ['log', { throwLog: true }],
     ['groupIds', { groups: 'throw', open: [unlisted('A')] }],
     ['ledger.getOrder', { rows: { [UUID_A]: 'reject' }, open: [unlisted('A')], pages: [page([ord('OU', UUID_A, 'TU')])] }],
@@ -1847,7 +2060,7 @@ describe('nothing throws out', () => {
       userDataTimestamp: () => Promise.resolve(Date.now() + 1_000_000),
       offsetMs: () => 0,
       batchSize: () => 10,
-      latched: () => true,
+      stopping: () => true,
       log: (l) => lines.push(l),
     });
     ready.start();
@@ -1864,7 +2077,7 @@ describe('nothing throws out', () => {
       userDataTimestamp: () => Promise.resolve(0),
       offsetMs: () => 0,
       batchSize: () => 10,
-      latched: () => true,
+      stopping: () => true,
       log: (l) => lines.push(l),
     });
     waiting.start();

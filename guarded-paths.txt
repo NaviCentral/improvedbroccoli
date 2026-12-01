@@ -27,12 +27,14 @@ packages/core/src/data-channel.ts
 packages/core/src/kalshi/client.ts
 packages/core/src/kalshi/rate-limiter.ts
 
-# The order group, the kill switch and its latch, the tray and hotkey, and reconciliation
+# The order group, the kill switch and the files main keeps its order groups in (decision 43: the latch's files became these), the tray and
+# hotkey, and reconciliation
 packages/core/src/order-group/**
 packages/core/src/kill-switch/**
 packages/core/src/reconcile/**
 apps/desktop/src/kill-switch*
-apps/desktop/src/latch*
+apps/desktop/src/order-groups-*
+apps/desktop/src/state-file*
 apps/desktop/src/main.ts
 # Main's raw recorder of the kill switch's order-group calls (KaDesk's decision 65 point 2): it must never hold the kill switch back
 apps/desktop/src/main-raw-recorder*
@@ -68,7 +70,7 @@ packages/core/src/track/snapshot-format.ts
 packages/core/src/track/snapshot-wiring.ts
 
 # The core's control channel: it decides every store's folder (KaDesk's decisions 16 and 18) and carries the read key, the feed, the
-# recorders and the kill switch's latch (the owner's choice, 2026-11-17)
+# recorders and the kill switch's stopping state (the latch until decision 43) (the owner's choice, 2026-11-17)
 packages/core/src/core-control.ts
 packages/core/src/core-main.ts
 # The live feed's wiring in the core: the storage it records into, the address that receives the signed headers, the read key,
@@ -109,7 +111,7 @@ packages/ui/src/event-tab/EventTab.tsx
 
 # The money path's new files (the owner's approval of the money-path plan, 2026-11-17 ('1-8 as recommended'), and KaDesk's decision 12 point 3's
 # rule that money-path code is guarded): the order intents and replies, the trading and private-feed code, the orders endpoints, the
-# positions, fills, balance and portfolio reads, the kill switch's latch (already listed above, repeated so this block stands on its own),
+# positions, fills, balance and portfolio reads, the kill switch's order-group and state files (already listed above, repeated so this block stands on its own),
 # and the files the plan names (the trading lock, the priority writer, the audit log, the error alarm, the clock offset, the balance ceiling)
 packages/protocol/**
 packages/core/src/**/trading-*
@@ -124,7 +126,8 @@ packages/core/src/kalshi/balance*
 packages/core/src/kalshi/portfolio*
 packages/core/src/kalshi/subaccount*
 packages/core/src/kalshi/netting*
-apps/desktop/src/latch*
+apps/desktop/src/order-groups-*
+apps/desktop/src/state-file*
 apps/desktop/src/kill-switch*
 apps/desktop/src/trading-*
 apps/desktop/src/tray/**

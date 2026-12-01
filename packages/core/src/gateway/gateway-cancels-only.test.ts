@@ -44,7 +44,7 @@ function setup(overrides: Partial<GatewayOptions> = {}, onMarket?: () => void) {
         return { kind: 'unknown' };
       },
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => 'GRP1', onOrderRefused: () => undefined, isTripped: () => false },
     ledger: {

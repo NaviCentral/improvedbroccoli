@@ -74,7 +74,7 @@ function setup(overrides: Overrides = {}, over: { exchangeIndex?: number } = {})
     restingReads: 0,
     bestBid: 4800 as number | null,
     bestAsk: 5100 as number | null,
-    latched: false,
+    stopping: false,
     locked: false,
     tripped: false,
     positions: {} as Record<string, number>,
@@ -105,7 +105,7 @@ function setup(overrides: Overrides = {}, over: { exchangeIndex?: number } = {})
       },
       cancel: async () => ({ kind: 'unknown' }),
     },
-    latch: { isLatched: () => s.latched, onChange: () => () => undefined },
+    stopping: { isStopping: () => s.stopping, onChange: () => () => undefined },
     tradingLocked: () => s.locked,
     groups: { orderGroupId: () => (s.tripped ? undefined : 'GRP1'), onOrderRefused: () => undefined, isTripped: () => s.tripped },
     ledger: {
@@ -188,7 +188,7 @@ async function expectRefused(h: Harness, raw: unknown, reason: GatewayRefusal): 
 
 /** The ways an order's own stops are set (each one the gateway reads fresh), and the reason each gives. */
 const STOPS: { name: string; set: (h: Harness) => void; reason: GatewayRefusal; later?: GatewayRefusal }[] = [
-  { name: 'the latch', set: (h) => void (h.s.latched = true), reason: 'latched' },
+  { name: 'a press of the kill switch under way', set: (h) => void (h.s.stopping = true), reason: 'stopping' },
   { name: 'the trading lock', set: (h) => void (h.s.locked = true), reason: 'locked' },
   { name: 'a tripped group', set: (h) => void (h.s.tripped = true), reason: 'group-tripped', later: 'no-order-group' },
   { name: 'the gateway stopping', set: (h) => h.gateway.stop(), reason: 'stopped' },
@@ -471,21 +471,21 @@ describe('a key held for cancels only, and two stops at once', () => {
     await expectRefused(h2, intent(), 'cancels-only');
   });
 
-  it('two stops set at once give the first in the order stopped, latched, locked, group-tripped', async () => {
+  it('two stops set at once give the first in the order stopped, stopping, locked, group-tripped', async () => {
     const pairs: [(h: Harness) => void, GatewayRefusal][] = [
       [
         (h) => {
           h.gateway.stop();
-          h.s.latched = true;
+          h.s.stopping = true;
         },
         'stopped',
       ],
       [
         (h) => {
-          h.s.latched = true;
+          h.s.stopping = true;
           h.s.locked = true;
         },
-        'latched',
+        'stopping',
       ],
       [
         (h) => {
@@ -657,13 +657,13 @@ describe('the audit row', () => {
     expect(h.s.audits[0]).toMatchObject({ outcome: 'refused', code: 'funding-short' });
     const g = fakeFunding([{ kind: 'refused', reason: 'funding-limit' }]);
     const h2 = setup({ funding: g.funding });
-    h2.s.latched = false;
+    h2.s.stopping = false;
     g.assess.mockImplementation(async () => {
-      h2.s.latched = true;
+      h2.s.stopping = true;
       return { kind: 'refused', reason: 'funding-limit' };
     });
     await h2.gateway.place(intent());
-    expect(h2.s.audits[0]).toMatchObject({ outcome: 'refused', code: 'latched' });
+    expect(h2.s.audits[0]).toMatchObject({ outcome: 'refused', code: 'stopping' });
   });
 });
 

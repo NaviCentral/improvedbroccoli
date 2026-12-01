@@ -1968,7 +1968,7 @@ describe('the funding status', () => {
     };
     const { views } = await first(s);
     expect(views).toHaveLength(1);
-    status = { ...kept, state: 'stopped', stopReason: 'latched' };
+    status = { ...kept, state: 'stopped', stopReason: 'stopping' };
     [...listeners].forEach((l) => l());
     s.timers.fire(ACCOUNT_REFRESH_MS);
     await flush();

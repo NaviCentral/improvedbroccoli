@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLatchState, latchView, type LatchView } from '../gateway/latch-state';
+import { createStoppingState, stoppingView, type StoppingView } from '../gateway/stopping-state';
 import type { GroupCreated, GroupDone, GroupRead, OrderClient } from '../kalshi/orders';
 import type { PrivateGroupUpdate } from '../live/private-messages';
 import {
@@ -43,7 +43,8 @@ interface SetupOptions {
   /** The slot's exchange index (default 0). */
   exchangeIndex?: number;
   held?: unknown;
-  latched?: boolean;
+  /** Whether a press is under way at the start (default false). */
+  stopping?: boolean;
   steps?: Step[];
   /** The answers of `getGroup`, in order; an `ok` answer after them. */
   reads?: ReadStep[];
@@ -53,7 +54,7 @@ interface SetupOptions {
   throwOnStatus?: boolean;
   throwSetTimer?: boolean;
   throwClearTimer?: boolean;
-  latchOverride?: LatchView;
+  stoppingOverride?: StoppingView;
   /** The answers of `updateGroupLimit`, in order; `done` after them. */
   updates?: UpdateStep[];
   /** What `capsLifted` answers at first (a function: its own answer; absent: no `capsLifted` option at all). */
@@ -76,7 +77,7 @@ async function flush(): Promise<void> {
 }
 
 function setup(opts: SetupOptions = {}) {
-  const latch = createLatchState(opts.latched ?? false);
+  const stopping = createStoppingState(opts.stopping ?? false);
   const steps: Step[] = [...(opts.steps ?? [])];
   let counter = 0;
   const createGroup = vi.fn((limit: number): Promise<GroupCreated> => {
@@ -138,7 +139,7 @@ function setup(opts: SetupOptions = {}) {
       },
     } as Pick<OrderClient, 'createGroup' | 'getGroup' | 'updateGroupLimit'>,
     ...('lifted' in opts ? { capsLifted: () => (typeof caps.lifted === 'function' ? caps.lifted() : caps.lifted) as boolean } : {}),
-    latch: opts.latchOverride ?? latchView(latch),
+    stopping: opts.stoppingOverride ?? stoppingView(stopping),
     held: 'held' in opts ? opts.held : [],
     report: (id, replaces) => {
       reports.push({ id, replaces });
@@ -169,7 +170,7 @@ function setup(opts: SetupOptions = {}) {
     },
     now: () => clock.t,
   });
-  return { keeper, latch, createGroup, getGroup, updateGroupLimit, madeAt, updatedAt, caps, timers, pending, fire, reports, lines, trips: () => trips, tripWhys, statuses, steps, clock };
+  return { keeper, stopping, createGroup, getGroup, updateGroupLimit, madeAt, updatedAt, caps, timers, pending, fire, reports, lines, trips: () => trips, tripWhys, statuses, steps, clock };
 }
 
 describe('the group keeper: the start', () => {
@@ -426,7 +427,7 @@ describe('the group keeper: a make', () => {
 });
 
 describe('the group keeper: a trip', () => {
-  it('a feed triggered for the group while unlatched trips it, and tells main again every REPORT_AGAIN_MS until latched', () => {
+  it('a feed triggered for the group while not stopping trips it, and tells main again every REPORT_AGAIN_MS until a press is under way', () => {
     const s = setup({ held: ['HELDGRP1'] });
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
@@ -439,29 +440,29 @@ describe('the group keeper: a trip', () => {
     s.fire(s.pending()[0]);
     expect(s.trips()).toBe(3);
     expect(s.keeper.orderGroupId()).toBeUndefined();
-    s.latch.set(true); // main latched
+    s.stopping.set(true); // main runs a press
     expect(s.pending()).toEqual([]);
     expect(s.trips()).toBe(3);
-    expect(s.keeper.orderGroupId()).toBeUndefined(); // still held back until the re-arm
+    expect(s.keeper.orderGroupId()).toBeUndefined(); // still held back until the press ends
   });
 
-  it('a stale trip timer firing after the latch is set tells main nothing', () => {
+  it('a stale trip timer firing once a press is under way tells main nothing', () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     const t = s.pending()[0];
-    s.latch.set(true);
+    s.stopping.set(true);
     t?.fn();
     expect(s.trips()).toBe(1);
     expect(s.pending()).toEqual([]);
   });
 
-  it('a triggered while latched is no trip, with its line', () => {
-    const s = setup({ held: ['HELDGRP1'], latched: true });
+  it('a triggered while stopping is no trip (main\'s own trigger), with its line', () => {
+    const s = setup({ held: ['HELDGRP1'], stopping: true });
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     expect(s.trips()).toBe(0);
     expect(s.pending()).toEqual([]);
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
-    expect(s.lines).toContain("order group: triggered while latched (the kill switch's trigger)");
+    expect(s.lines).toContain("order group: triggered while stopping (the kill switch's trigger)");
   });
 
   it('a triggered for another group is ignored', () => {
@@ -481,7 +482,7 @@ describe('the group keeper: a trip', () => {
     expect(s.keeper.orderGroupId()).toBeUndefined(); // saved, but tripped
   });
 
-  it('an order refused with exceeded_order_group_contracts_limit while unlatched is a trip', () => {
+  it('an order refused with exceeded_order_group_contracts_limit while not stopping is a trip', () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.onOrderRefused('HELDGRP1', 'exceeded_order_group_contracts_limit');
     expect(s.trips()).toBe(1);
@@ -489,8 +490,8 @@ describe('the group keeper: a trip', () => {
     expect(s.pending()).toHaveLength(1);
   });
 
-  it('the same refusal while latched is not a trip', () => {
-    const s = setup({ held: ['HELDGRP1'], latched: true });
+  it('the same refusal while stopping is not a trip', () => {
+    const s = setup({ held: ['HELDGRP1'], stopping: true });
     s.keeper.onOrderRefused('HELDGRP1', 'exceeded_order_group_contracts_limit');
     expect(s.trips()).toBe(0);
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
@@ -522,42 +523,42 @@ describe('the group keeper: a trip', () => {
     expect(s.pending()).toHaveLength(1);
   });
 
-  it('latched then unlatched ends the trip, with its line, and the group is ordered with again', () => {
+  it('a press under way then ended ends the trip, with its line, and the group is ordered with again', () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
-    s.latch.set(true);
+    s.stopping.set(true);
     expect(s.keeper.orderGroupId()).toBeUndefined();
-    s.latch.set(false);
-    expect(s.lines).toContain('order group: the re-arm ends the trip');
+    s.stopping.set(false);
+    expect(s.lines).toContain('order group: the end of a press ends the trip');
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
     expect(s.pending()).toEqual([]);
     expect(s.trips()).toBe(1);
   });
 
-  it('a new trip after the re-arm tells main again', () => {
+  it('a new trip after the press ends tells main again', () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     expect(s.trips()).toBe(2);
     expect(s.keeper.orderGroupId()).toBeUndefined();
   });
 
-  it('unlatched alone, without a trip, changes nothing', () => {
-    const s = setup({ held: ['HELDGRP1'], latched: true });
+  it('stopping turning false alone, without a trip, changes nothing', () => {
+    const s = setup({ held: ['HELDGRP1'], stopping: true });
     const linesBefore = s.lines.length;
-    s.latch.set(false);
+    s.stopping.set(false);
     expect(s.lines.length).toBe(linesBefore);
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
     expect(s.trips()).toBe(0);
     expect(s.pending()).toEqual([]);
   });
 
-  it('latched alone, without a trip, changes nothing', () => {
+  it('stopping turning true alone, without a trip, changes nothing', () => {
     const s = setup({ held: ['HELDGRP1'] });
     const linesBefore = s.lines.length;
-    s.latch.set(true);
+    s.stopping.set(true);
     expect(s.lines.length).toBe(linesBefore);
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
     expect(s.trips()).toBe(0);
@@ -565,19 +566,19 @@ describe('the group keeper: a trip', () => {
 });
 
 describe('the group keeper: isTripped (step 9e-i, for an immediate close)', () => {
-  it('is false at the start, with a group held, with none yet, and while latched', () => {
+  it('is false at the start, with a group held, with none yet, and while stopping', () => {
     expect(setup({ held: ['HELDGRP1'] }).keeper.isTripped()).toBe(false);
     expect(setup({ held: [] }).keeper.isTripped()).toBe(false);
-    expect(setup({ held: ['HELDGRP1'], latched: true }).keeper.isTripped()).toBe(false);
+    expect(setup({ held: ['HELDGRP1'], stopping: true }).keeper.isTripped()).toBe(false);
   });
 
-  it('is true from the feed\'s triggered, and stays true while latched, until the re-arm ends the trip', () => {
+  it('is true from the feed\'s triggered, and stays true while stopping, until the press\'s end ends the trip', () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     expect(s.keeper.isTripped()).toBe(true);
-    s.latch.set(true);
+    s.stopping.set(true);
     expect(s.keeper.isTripped()).toBe(true);
-    s.latch.set(false);
+    s.stopping.set(false);
     expect(s.keeper.isTripped()).toBe(false);
   });
 
@@ -597,8 +598,8 @@ describe('the group keeper: isTripped (step 9e-i, for an immediate close)', () =
     expect(s.keeper.isTripped()).toBe(true);
   });
 
-  it('is not made true by a triggered while latched (the kill switch\'s own), another group\'s, or other refusal codes', () => {
-    const s = setup({ held: ['HELDGRP1'], latched: true });
+  it('is not made true by a triggered while stopping (the kill switch\'s own), another group\'s, or other refusal codes', () => {
+    const s = setup({ held: ['HELDGRP1'], stopping: true });
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     s.keeper.onOrderRefused('HELDGRP1', 'exceeded_order_group_contracts_limit');
     expect(s.keeper.isTripped()).toBe(false);
@@ -609,7 +610,7 @@ describe('the group keeper: isTripped (step 9e-i, for an immediate close)', () =
     expect(t.keeper.isTripped()).toBe(false);
   });
 
-  it('stays true when the tripped group is then replaced (only the re-arm ends it), and a group gone alone is no trip', async () => {
+  it('stays true when the tripped group is then replaced (only the press\'s end ends it), and a group gone alone is no trip', async () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     s.keeper.onUpdate(upd('deleted', 'HELDGRP1'));
@@ -786,9 +787,9 @@ describe('the group keeper: the group gone', () => {
     s.keeper.onUpdate(upd('deleted', 'OLDGRP1'));
     await flush();
     s.keeper.onSaved('NEWGRP2');
-    expect(s.keeper.orderGroupId()).toBeUndefined(); // the trip stays until the latch cycle
-    s.latch.set(true);
-    s.latch.set(false);
+    expect(s.keeper.orderGroupId()).toBeUndefined(); // the trip stays until a press has run and ended
+    s.stopping.set(true);
+    s.stopping.set(false);
     expect(s.keeper.orderGroupId()).toBe('NEWGRP2');
   });
 });
@@ -1314,7 +1315,7 @@ describe('the group keeper: stop()', () => {
     expect(s.createGroup).toHaveBeenCalledTimes(1);
   });
 
-  it('after stop nothing more happens: updates, refusals, keys, the latch', async () => {
+  it('after stop nothing more happens: updates, refusals, keys, a press', async () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.stop();
     expect(s.keeper.orderGroupId()).toBeUndefined();
@@ -1323,8 +1324,8 @@ describe('the group keeper: stop()', () => {
     s.keeper.onOrderRefused('HELDGRP1', 'exceeded_order_group_contracts_limit');
     s.keeper.onOrderRefused('HELDGRP1', 'order_group_not_found');
     s.keeper.keysChanged();
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     await flush();
     expect(s.trips()).toBe(0);
     expect(s.createGroup).not.toHaveBeenCalled();
@@ -1357,8 +1358,8 @@ describe('the group keeper: robustness', () => {
     expect(s.keeper.orderGroupId()).toBe('MADEGRP1');
     s.keeper.onUpdate(upd('triggered', 'MADEGRP1'));
     expect(s.trips()).toBe(1);
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     expect(s.keeper.orderGroupId()).toBe('MADEGRP1');
     expect(() => s.keeper.stop()).not.toThrow();
   });
@@ -1414,16 +1415,16 @@ describe('the group keeper: robustness', () => {
     expect(() => s.keeper.stop()).not.toThrow();
   });
 
-  it('a throwing latch.onChange harms nothing; the keeper still trips and reads the latch', () => {
-    const latch = createLatchState(false);
-    const view: LatchView = {
-      isLatched: () => latch.isLatched(),
+  it('a throwing stopping.onChange harms nothing; the keeper still trips and reads stopping', () => {
+    const state = createStoppingState(false);
+    const view: StoppingView = {
+      isStopping: () => state.isStopping(),
       onChange: () => {
         throw new Error('onChange boom');
       },
     };
-    const s = setup({ held: ['HELDGRP1'], latchOverride: view });
-    expect(s.lines).toContain('order group: the latch could not be followed');
+    const s = setup({ held: ['HELDGRP1'], stoppingOverride: view });
+    expect(s.lines).toContain('order group: the stopping state could not be followed');
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     expect(s.trips()).toBe(1);
@@ -1431,8 +1432,8 @@ describe('the group keeper: robustness', () => {
   });
 
   it('a throwing unlisten at stop harms nothing', () => {
-    const view: LatchView = { isLatched: () => false, onChange: () => () => { throw new Error('unlisten boom'); } };
-    const s = setup({ held: ['HELDGRP1'], latchOverride: view });
+    const view: StoppingView = { isStopping: () => false, onChange: () => () => { throw new Error('unlisten boom'); } };
+    const s = setup({ held: ['HELDGRP1'], stoppingOverride: view });
     expect(() => s.keeper.stop()).not.toThrow();
   });
 
@@ -1452,20 +1453,20 @@ describe('the group keeper: robustness', () => {
       held: ['bad id with SECRETGRPbad', 'SECRETGRPheld'],
       steps: [created('SECRETGRPmade1'), refused(500, 'other'), created('SECRETGRPmade2'), created('SECRETGRPmade3')],
     });
-    // the held group is deleted and made1 reported and saved; it trips twice, once while latched; it is not found; a make is refused, then made
+    // the held group is deleted and made1 reported and saved; it trips twice, once while stopping; it is not found; a make is refused, then made
     s.keeper.onUpdate(upd('deleted', 'SECRETGRPheld'));
     await flush();
     s.fire(s.pending()[0]); // a repeated report
     s.keeper.onSaved('SECRETGRPmade1');
     s.keeper.onUpdate(upd('triggered', 'SECRETGRPmade1'));
     s.keeper.onUpdate(upd('triggered', 'SECRETGRPmade1'));
-    s.latch.set(true);
-    s.keeper.onUpdate(upd('triggered', 'SECRETGRPmade1')); // while latched
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.keeper.onUpdate(upd('triggered', 'SECRETGRPmade1')); // while stopping
+    s.stopping.set(false);
     expect(s.keeper.orderGroupId()).toBe('SECRETGRPmade1');
     s.keeper.onOrderRefused('SECRETGRPmade1', 'exceeded_order_group_contracts_limit');
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     s.keeper.onOrderRefused('SECRETGRPmade1', 'order_group_not_found');
     await flush(); // the make is refused
     s.fire(s.pending()[0]);
@@ -1717,12 +1718,12 @@ describe('the group keeper: the check of a held group', () => {
     expect(s.getGroup).toHaveBeenCalledTimes(1);
   });
 
-  it('no check follows a trip or its re-arm, so no read ever learns of a trip', async () => {
+  it('no check follows a trip or the press that ends it, so no read ever learns of a trip', async () => {
     const s = setup({ held: ['HELDGRP1'] });
     await flush();
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     s.keeper.keysChanged();
     await flush();
     expect(s.getGroup).toHaveBeenCalledTimes(1);
@@ -1878,8 +1879,8 @@ describe('the group keeper: a timer that could not be cleared', () => {
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     const stale = s.timers[0];
     expect(s.trips()).toBe(1);
-    s.latch.set(true);
-    s.latch.set(false); // the re-arm: the trip is over, the latch is unset
+    s.stopping.set(true);
+    s.stopping.set(false); // the press ends: the trip is over
     stale?.fn();
     expect(s.trips()).toBe(1);
     expect(s.keeper.orderGroupId()).toBe('HELDGRP1');
@@ -1974,7 +1975,7 @@ describe('the group keeper: no group held, an ID of nothing', () => {
 });
 
 describe('the group keeper: a stopped keeper logs nothing and changes nothing', () => {
-  it('takes no update, refusal, key change or latch change', async () => {
+  it('takes no update, refusal, key change or change of stopping', async () => {
     const s = setup({ held: ['HELDGRP1'] });
     await flush();
     s.keeper.stop();
@@ -1984,8 +1985,8 @@ describe('the group keeper: a stopped keeper logs nothing and changes nothing', 
     s.keeper.onOrderRefused('HELDGRP1', 'exceeded_order_group_contracts_limit');
     s.keeper.onOrderRefused('HELDGRP1', 'order_group_not_found');
     s.keeper.keysChanged();
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     await flush();
     expect(s.lines).toEqual(before);
   });
@@ -2022,16 +2023,16 @@ describe('the group keeper: a stopped keeper logs nothing and changes nothing', 
     expect(s.lines).not.toContain('order group: main saved the group; orders may carry it');
   });
 
-  it('no longer follows the latch: a trip is not ended after stop', async () => {
+  it('no longer follows stopping: a trip is not ended after stop', async () => {
     const s = setup({ held: ['HELDGRP1'] });
     await flush();
     s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     s.keeper.stop();
     const before = [...s.lines];
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     expect(s.lines).toEqual(before);
-    expect(s.lines).not.toContain('order group: the re-arm ends the trip');
+    expect(s.lines).not.toContain('order group: the end of a press ends the trip');
   });
 
   it.each([
@@ -2099,11 +2100,11 @@ describe('the group keeper: the log lines, word for word', () => {
   it('a trip from the feed, and one from a refusal, log their lines', () => {
     const feed = setup({ held: ['HELDGRP1'] });
     feed.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
-    expect(feed.lines).toContain('order group: the group tripped (the feed says triggered); main is told to latch');
+    expect(feed.lines).toContain('order group: the group tripped (the feed says triggered); main is told to run a press');
     const refusal = setup({ held: ['HELDGRP1'] });
     refusal.keeper.onOrderRefused('HELDGRP1', 'exceeded_order_group_contracts_limit');
     expect(refusal.lines).toContain(
-      'order group: the group tripped (an order in it was refused: the group is triggered); main is told to latch',
+      'order group: the group tripped (an order in it was refused: the group is triggered); main is told to run a press',
     );
   });
 
@@ -2159,7 +2160,7 @@ describe('the group keeper: the default timers', () => {
           createGroup: vi.fn(() => Promise.resolve(created('MADEGRP1'))),
           getGroup: vi.fn(() => Promise.resolve(ok('MADEGRP1'))),
         } as unknown as Pick<OrderClient, 'createGroup' | 'getGroup' | 'updateGroupLimit'>,
-        latch: latchView(createLatchState(false)),
+        stopping: stoppingView(createStoppingState(false)),
         exchangeIndex: 0,
         held: [],
         report: (id) => {
@@ -2200,7 +2201,7 @@ describe('the group keeper: the default timers', () => {
           createGroup: vi.fn(() => Promise.resolve(created(`MADEGRP${++made}`))),
           getGroup: vi.fn(() => Promise.resolve(ok('HELDGRP1'))),
         } as unknown as Pick<OrderClient, 'createGroup' | 'getGroup' | 'updateGroupLimit'>,
-        latch: latchView(createLatchState(false)),
+        stopping: stoppingView(createStoppingState(false)),
         exchangeIndex: 0,
         held: ['HELDGRP1'],
         report: (id) => {
@@ -2647,7 +2648,7 @@ describe('the group keeper: the limits', () => {
       expect(s.pending()).toEqual([]);
     });
 
-    it('while the group is tripped (the choice: neither raised nor lowered, then made at the re-arm)', async () => {
+    it('while the group is tripped (the choice: neither raised nor lowered, then made when the press ends)', async () => {
       const s = setup({ held: ['HELDGRP1'], lifted: false });
       await flush();
       s.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
@@ -2655,14 +2656,14 @@ describe('the group keeper: the limits', () => {
       s.keeper.capsChanged();
       await flush();
       expect(s.updateGroupLimit).not.toHaveBeenCalled();
-      expect(s.lines).toContain('order group: the limit is not changed while the group is tripped or main has latched; it is brought to the limit in force at the re-arm');
-      s.latch.set(true); // main latches
-      s.latch.set(false); // the re-arm
+      expect(s.lines).toContain('order group: the limit is not changed while the group is tripped or a press is under way; it is brought to the limit in force when the press ends');
+      s.stopping.set(true); // main runs a press
+      s.stopping.set(false); // the press ends (main reset the groups)
       await flush();
       expect(s.updateGroupLimit.mock.calls).toEqual([['HELDGRP1', 10_000]]);
     });
 
-    it('a lift that ended while tripped is lowered at the re-arm, and a re-arm with nothing skipped sends nothing', async () => {
+    it('a lift that ended while tripped is lowered when the press ends, and a press with nothing skipped sends nothing', async () => {
       const s = setup({ held: ['HELDGRP1'], lifted: true });
       s.keeper.capsChanged();
       await flush();
@@ -2671,39 +2672,39 @@ describe('the group keeper: the limits', () => {
       s.keeper.capsChanged();
       await flush();
       expect(s.updateGroupLimit).toHaveBeenCalledTimes(1);
-      s.latch.set(true);
-      s.latch.set(false);
+      s.stopping.set(true);
+      s.stopping.set(false);
       await flush();
       expect(s.updateGroupLimit.mock.calls).toEqual([
         ['HELDGRP1', 10_000],
         ['HELDGRP1', 300],
       ]);
-      s.latch.set(true);
-      s.latch.set(false);
+      s.stopping.set(true);
+      s.stopping.set(false);
       await flush();
       expect(s.updateGroupLimit).toHaveBeenCalledTimes(2);
     });
 
-    it('while main has latched (the kill switch): none, and the unlatching makes the change', async () => {
-      const s = setup({ held: ['HELDGRP1'], lifted: true, latched: true });
+    it('while a press is under way (the kill switch): none, and its end makes the change', async () => {
+      const s = setup({ held: ['HELDGRP1'], lifted: true, stopping: true });
       s.keeper.capsChanged();
       await flush();
       expect(s.updateGroupLimit).not.toHaveBeenCalled();
-      s.latch.set(false);
+      s.stopping.set(false);
       await flush();
       expect(s.updateGroupLimit.mock.calls).toEqual([['HELDGRP1', 10_000]]);
     });
 
-    it('a latch that cannot be read counts as latched', async () => {
-      const latch = createLatchState(false);
+    it('a stopping state that cannot be read counts as stopping', async () => {
+      const state = createStoppingState(false);
       const s = setup({
         held: ['HELDGRP1'],
         lifted: true,
-        latchOverride: {
-          isLatched: () => {
+        stoppingOverride: {
+          isStopping: () => {
             throw new Error('boom');
           },
-          onChange: latch.onChange,
+          onChange: state.onChange,
         },
       });
       s.keeper.capsChanged();
@@ -2875,11 +2876,11 @@ describe('the group keeper: the limits', () => {
       expect(s.updateGroupLimit.mock.calls).toEqual([['HELDGRP1', 300]]);
     });
 
-    it('the latch guard still applies: no change while main has latched, and the unlatching makes it', async () => {
-      const s = setup({ held: ['HELDGRP1'], reads: [failed('other')], lifted: false, latched: true });
+    it('the press guard still applies: no change while stopping, and the press\'s end makes it', async () => {
+      const s = setup({ held: ['HELDGRP1'], reads: [failed('other')], lifted: false, stopping: true });
       await flush();
       expect(s.updateGroupLimit).not.toHaveBeenCalled();
-      s.latch.set(false);
+      s.stopping.set(false);
       await flush();
       expect(s.updateGroupLimit.mock.calls).toEqual([['HELDGRP1', 300]]);
     });
@@ -2967,10 +2968,10 @@ describe('the group keeper: the limits', () => {
       ]);
     });
 
-    it('nothing is changed while main has latched, the caps are lifted, the check was ended by a trip (a trip clears the check, so nothing is read for) or the keeper has stopped', async () => {
-      const latchedRun = setup({ held: ['HELDGRP1'], reads: [read(200)], lifted: false, latched: true });
+    it('nothing is changed while a press is under way, the caps are lifted, the check was ended by a trip (a trip clears the check, so nothing is read for) or the keeper has stopped', async () => {
+      const stoppingRun = setup({ held: ['HELDGRP1'], reads: [read(200)], lifted: false, stopping: true });
       await flush();
-      expect(latchedRun.updateGroupLimit).not.toHaveBeenCalled();
+      expect(stoppingRun.updateGroupLimit).not.toHaveBeenCalled();
       const liftedRun = setup({ held: ['HELDGRP1'], reads: [read(200)], lifted: true });
       await flush();
       expect(liftedRun.updateGroupLimit).not.toHaveBeenCalled();
@@ -3131,17 +3132,17 @@ describe('the group keeper: a trip while improvedbroccoli was closed, and the st
     expect(refusal.tripWhys).toEqual(['live']);
   });
 
-  it('tripWhileClosed trips, holds the group back, logs its line and tells "while-closed" again until main latches', () => {
+  it('tripWhileClosed trips, holds the group back, logs its line and tells "while-closed" again until a press is under way', () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.onSaved('HELDGRP1');
     s.keeper.tripWhileClosed();
     expect(s.keeper.isTripped()).toBe(true);
     expect(s.keeper.orderGroupId()).toBeUndefined();
-    expect(s.lines).toContain('order group: the group may have tripped while improvedbroccoli was closed; main is told to latch');
+    expect(s.lines).toContain('order group: the group may have tripped while improvedbroccoli was closed; main is told to run a press');
     expect(s.tripWhys).toEqual(['while-closed']);
     s.fire(s.pending()[0]);
     expect(s.tripWhys).toEqual(['while-closed', 'while-closed']);
-    s.latch.set(true);
+    s.stopping.set(true);
     expect(s.pending()).toEqual([]);
     expect(s.tripWhys).toHaveLength(2);
   });
@@ -3166,11 +3167,11 @@ describe('the group keeper: a trip while improvedbroccoli was closed, and the st
     expect(stopped.tripWhys).toEqual([]);
   });
 
-  it('a trip while closed ends at the re-arm like any trip', () => {
+  it('a trip while closed ends with the press like any trip', () => {
     const s = setup({ held: ['HELDGRP1'] });
     s.keeper.tripWhileClosed();
-    s.latch.set(true);
-    s.latch.set(false);
+    s.stopping.set(true);
+    s.stopping.set(false);
     expect(s.keeper.isTripped()).toBe(false);
     expect(s.keeper.status()).toBe('live');
   });
@@ -3205,23 +3206,23 @@ describe('the group keeper: a trip while improvedbroccoli was closed, and the st
     expect(made.keeper.status()).toBe('live');
   });
 
-  it('tripped while the trip is set, and checking or live again after the re-arm as the group was known', async () => {
+  it('tripped while the trip is set, and live again once the press ends (main reset the groups)', async () => {
     const held = setup({ held: ['HELDGRP1'] });
     held.keeper.onUpdate(upd('triggered', 'HELDGRP1'));
     expect(held.keeper.status()).toBe('tripped');
     expect(held.statuses).toEqual(['tripped']);
-    held.latch.set(true); // main latched: still tripped, no change told
-    held.latch.set(false); // the re-arm resets the groups
+    held.stopping.set(true); // main runs a press: still tripped, no change told
+    held.stopping.set(false); // the press ends: main reset the groups first
     expect(held.keeper.status()).toBe('live');
     expect(held.statuses).toEqual(['tripped', 'live']);
   });
 
-  it("main's latch makes it tripped without a trip, and the latch going unset makes it live", () => {
+  it('a press under way makes it tripped without a trip, and stopping turning false makes it live', () => {
     const s = setup({ held: ['HELDGRP1'] });
-    s.latch.set(true);
+    s.stopping.set(true);
     expect(s.keeper.isTripped()).toBe(false);
     expect(s.keeper.status()).toBe('tripped');
-    s.latch.set(false);
+    s.stopping.set(false);
     expect(s.keeper.status()).toBe('live');
     expect(s.statuses).toEqual(['tripped', 'live']);
   });
@@ -3236,9 +3237,9 @@ describe('the group keeper: a trip while improvedbroccoli was closed, and the st
     expect(s.statuses).toEqual(['none', 'live']);
   });
 
-  it('a started run that is latched at the start says tripped; a throwing onStatus harms nothing', async () => {
-    const latched = setup({ held: ['HELDGRP1'], latched: true });
-    expect(latched.keeper.status()).toBe('tripped');
+  it('a run that starts while stopping says tripped; a throwing onStatus harms nothing', async () => {
+    const stoppingAtStart = setup({ held: ['HELDGRP1'], stopping: true });
+    expect(stoppingAtStart.keeper.status()).toBe('tripped');
     const s = setup({ held: ['HELDGRP1'], throwOnStatus: true });
     s.keeper.onUpdate(upd('reset', 'HELDGRP1'));
     expect(s.keeper.status()).toBe('live');

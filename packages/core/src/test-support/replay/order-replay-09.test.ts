@@ -116,6 +116,8 @@ describe('replay sequence 09: the core trades in subaccount 1', () => {
     expect(bodyOf('POST', '/portfolio/events/orders')).toMatchObject({ ticker: 'KXTEST-26NOV20-B50', side: 'bid', subaccount: 1 });
     // The order is in an event the account holds no position in, and the primary account's netting entry is ON: it was placed on subaccount 1's entry.
     expect(c.player.results.get('a')).toMatchObject({ kind: 'placed' });
+    // The press (main's `kill` with id 1) is answered once, with its id, after the sweep begun for it ended done (decision 43).
+    expect(c.control.posted.filter((m) => m.type === 'kill-swept')).toEqual([{ type: 'kill-swept', id: 1 }]);
     await closeWindow(c);
     expect(c.player.failures).toEqual([]);
     c.player.assertClean();

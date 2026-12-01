@@ -103,7 +103,7 @@ function setup(overrides: Overrides = {}) {
       },
       cancel: async () => ({ kind: 'unknown' }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: {
       orderGroupId: () => 'GRP1',

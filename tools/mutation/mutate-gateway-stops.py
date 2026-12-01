@@ -1,22 +1,27 @@
 """Mutation checks for the gateway's error alarm and its trading lock, a guarded path (the order gateway's stops): each entry changes one thing, and the named tests must then fail.
 
 Step 13b: the $30 cash ceiling and the balance's age look are gone (KaDesk\'s decision 60), and so are their entries.
-`place` looks at the latch, the alarm and the lock twice with the same lines, so the entries that aim at one of the two use `nth` and `chain` (a change of the nth of two
-places, and several changes in a row), which keeps the passages free of the comments between the lines.
+`place` looks at the stopping state (a press of the kill switch under way; decisions 41 and 43: it replaced the latch), the alarm and the lock twice with the same lines,
+so the entries that aim at one of the two use `nth` and `chain` (a change of the nth of two places, and several changes in a row), which keeps the passages free of the
+comments between the lines.
 
 Covers packages/core/src/gateway/error-alarm.ts (the whole module; test: error-alarm.test.ts) and, in packages/core/src/gateway/gateway.ts, step 9c-iii's
 code: `lockSet` and check 3 (the trading lock, below), the alarm (`monoNow`, `alarm`, `alarmWasOn`,
-`noteFailure`, `alarmOn`: its on and off lines), the alarm's place after the latch and again before the commit,
+`noteFailure`, `alarmOn`: its on and off lines), the alarm's place after the stopping state and again before the commit,
 the alarm in `mayStillSend`, and the two places a failed request is noted (`createFailed` after the send, `cancelFailed` after a cancel)
 (tests: gateway-alarm.test.ts for the alarm, gateway-cap-production.test.ts for the injected clock in a production gateway). The trading
-lock is check 3 (`lockSet`, the look after the alarm, the look again before the commit, and `!lockSet()` in `mayStillSend`; test: gateway-lock.test.ts). The rest of
+lock is check 3 (`lockSet`, the look after the alarm, the look again before the commit, and `(close || !lockSet())` in `mayStillSend`; test: gateway-lock.test.ts);
+since decision 43's 65a the three let an immediate close through (`kind !== 'close' &&` at the two looks, `close ||` in `mayStillSend`), and a take, a move and a
+Close's resting put-back are still refused. The rest of
 `place` is mutate-gateway-checks.py's and mutate-gateway-state.py's. The rules are error-alarm.ts's header, gateway.ts's header (checks 1 to 3),
 docs/order-entry.md ("Kalshi's errors and the clock") and KaDesk's decisions 21 point 4 and 43 points 2 to 4.
 What the entries aim at:
 - the trading lock: `lockSet` (a plain `!== false`: `=== true` lets an answer that is not told through, `=== false` turns it round; a throw counted as not set;
-  never or always set), check 3 (removed; made before the latch, before the alarm, after the group, or after the first read; its reason: latched, no-order-group
-  or error-alarm), the look right before the commit (removed; before the latch, before the alarm, after the group; its reason), and `!lockSet()` in
+  never or always set), check 3 (removed; made before the stopping state, before the alarm, after the group, or after the first read; its reason: stopping, no-order-group
+  or error-alarm), the look right before the commit (removed; before the stopping state, before the alarm, after the group; its reason), and `!lockSet()` in
   `mayStillSend` (dropped, inverted). The alarm's entries below keep the lock where it stands, so they move only what they name;
+- the close's exemption (decision 43's 65a): dropped at check 3, at the look before the commit and in `mayStillSend` (each refuses or withdraws a close while locked),
+  and widened to a take at all three (a take while locked goes);
 - the alarm's values (`ALARM_FAILURES`, 5: tried at 4 and 6; `ALARM_WINDOW_MS`, 60 s: tried at 30 s and 120 s);
 - which outcomes are failed requests, for a create and for a cancel: unknown counted, status 0 (nothing was sent) not counted, any other refusal counted
   (a refusal of status 500 and over, or of status 0 only, is not all of them), a placed or canceled order not counted, and a cancel's `not-found` not counted;
@@ -29,8 +34,8 @@ What the entries aim at:
   sending noted, a cancel's `not-found` noted), the alarm's `note` called, the injected clock used, a clock that throws (at a failure: swallowed; at a look: counted as on),
   the on line said once as the alarm turns on and the off line once as it is found off (every time, or never), the state cleared when it goes off, and the
   on line judged from `before = alarm.on()` before the note (dropped, taken after the note, always off or on, or the remembered state);
-- the alarm's place in `place`: after the latch and before the group, again after the latch before the group's second look (each removed, each before the
-  latch, the first one after the group, each giving the latched reason), and cancels still going while the alarm is on (a cancel refused);
+- the alarm's place in `place`: after the stopping state and before the group, again after the stopping state before the group's second look (each removed, each before the
+  stopping state, the first one after the group, each giving the stopping reason), and cancels still going while the alarm is on (a cancel refused);
 - the alarm in `mayStillSend` (right before the create is signed): dropped, inverted.
 
 Not entries, on purpose (no test could see a difference, or each of two guards covers the other):
@@ -41,7 +46,9 @@ Not entries, on purpose (no test could see a difference, or each of two guards c
 
 An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
 
-Cut to the money path by Kenning's decision 22: 8 entries, one per rule that guards money.
+Cut to the money path by Kenning's decision 22: 8 entries, one per rule that guards money. Decision 43 (the latch removed; its 65a: the trading lock lets an immediate
+close through) re-anchored the lock's three entries on the lines as they stand and added four: the close's exemption dropped at each of the three looks, and widened to
+a take: 12 entries.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -73,6 +80,15 @@ def nth(old, new, n, total=2):
     return f
 
 
+def chain(*fs):
+    """Several changes in a row, each made to the text the one before it left."""
+    def f(text):
+        for g in fs:
+            text = g(text)
+        return text
+    return f
+
+
 # ---- error-alarm.ts
 
 # ---- gateway.ts: the alarm's state and its lines
@@ -81,10 +97,15 @@ ON_CATCH = L("    } catch {", "      return true;", "    }", "    if (alarmWasOn
 # ---- gateway.ts: the alarm's places in `place`
 ALARM = "    if (alarmOn()) return { refused: 'error-alarm' };"
 # step 9e-i: the group's looks have a branch for an immediate close; these aim at the passage after the whole look (the first look's refusal sits in an else)
-LOCK = "    if (lockSet()) return { refused: 'locked' };"
-# `place` looks at the latch, the alarm and the lock twice with the same lines (the first look and the one right before the commit): `nth(..., 1)` and `nth(..., 2)` aim at one of them
-# `mayStillSend` in `sendOnce` is a multi-line arrow now (step 9e-i): each entry aims at the line of its own check
-MAY_LOCK = "          !lockSet() &&" + NL
+# decision 43's 65a: both looks let an immediate close through; a take, a move and a Close's resting put-back are refused
+LOCK = "    if (kind !== 'close' && lockSet()) return { refused: 'locked' };"
+LOCK_ALL = "    if (lockSet()) return { refused: 'locked' };"  # the exemption dropped: a close while locked refused
+LOCK_TAKE = "    if (kind !== 'close' && kind !== 'take' && lockSet()) return { refused: 'locked' };"  # the exemption widened to a take
+# `place` looks at the stopping state, the alarm and the lock twice with the same lines (the first look and the one right before the commit): `nth(..., 1)` and `nth(..., 2)` aim at one of them
+# `mayStillSend` in `sendOnce` is a multi-line arrow now (step 9e-i): each entry aims at the line of its own check (`close` is `kind === 'close'` there)
+MAY_LOCK = "          (close || !lockSet()) &&" + NL
+MAY_LOCK_ALL = "          !lockSet() &&" + NL  # the exemption dropped: a close withdrawn while locked
+MAY_LOCK_TAKE = "          (close || kind === 'take' || !lockSet()) &&" + NL  # the exemption widened to a take
 LOCK_SET = "      return o.tradingLocked() !== false;"
 LOCK_SET_CATCH = L(LOCK_SET, "    } catch {", "      return true;")
 
@@ -105,7 +126,7 @@ M = [
  # ---- gateway.ts: the on line and the off line
 
  # ---- gateway.ts: the alarm in `place`
- ('place: the alarm is not looked at after the latch', G, None, nth(ALARM + NL, "", 1), [TA]),
+ ('place: the alarm is not looked at after the stopping state', G, None, nth(ALARM + NL, "", 1), [TA]),
 
  # ---- gateway.ts: the alarm when the send is about to be signed
 
@@ -118,13 +139,19 @@ M = [
  ('lock: check 3 is removed', G, None, nth(LOCK + NL, "", 1), [TL]),
  ('lock: the look before the commit is removed', G, None, nth(LOCK + NL, "", 2), [TL]),
  ('lock: the lock is not asked right before the create is signed', G, MAY_LOCK, "", [TL]),
+ # decision 43's 65a: only an immediate close goes while the lock is set (gateway-lock.test.ts: "what the lock lets through", and each look's 65a test)
+ ('lock: check 3 refuses an immediate close too', G, None, nth(LOCK + NL, LOCK_ALL + NL, 1), [TL]),
+ ('lock: the look before the commit refuses an immediate close too', G, None, nth(LOCK + NL, LOCK_ALL + NL, 2), [TL]),
+ ('lock: the signing withdraws an immediate close too', G, MAY_LOCK, MAY_LOCK_ALL, [TL]),
+ # a take let through at all three looks, as a close is ("locked, a take is refused locked; unlocked, the same take goes")
+ ('lock: a take goes while locked, as a close does', G, None, chain(nth(LOCK + NL, LOCK_TAKE + NL, 1), nth(LOCK + NL, LOCK_TAKE + NL, 1, total=1), sub((MAY_LOCK, MAY_LOCK_TAKE))), [TL]),
 ]
 
 GROUPS = {
     'on': 'when it is on: 5 failures, the oldest of them less than 60 s old, `>=` and `<` exactly',
     'hooks': 'the gateway\'s hooks: a failure noted after a create and a cancel, the injected clock, a clock that throws, the on line and the off line once each',
-    'place': 'the alarm after the latch and again before the commit, and cancels still going',
-    'lock': 'the trading lock (check 3): `lockSet` (anything but a plain false, and a throw, is set), its place after the alarm and before the group, the look before the commit, `mayStillSend`, the reason',
+    'place': 'the alarm after the stopping state and again before the commit, and cancels still going',
+    'lock': 'the trading lock (check 3): `lockSet` (anything but a plain false, and a throw, is set), its place after the alarm and before the group, the look before the commit, `mayStillSend`, the reason, and only an immediate close let through (decision 43\'s 65a)',
 }
 
 if __name__ == '__main__':

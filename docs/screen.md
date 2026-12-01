@@ -52,7 +52,12 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
   Two of the markers are widgets (Kenning's decision 55): TRADING / LOCKED and CAPS (always shown; CAPS LIFTED until
   HH:MM while lifted). A click sets what each shows: the safe direction at once (lock, restore), the other after the page's
   confirmation, Cancel first (unlock, lift for 24 hours); one that can't act now ([stopping.md](stopping.md)) can't be clicked,
-  and a refusal says why beside it. The tray keeps the kill switch, the latch's state, Show and Quit.
+  and a refusal says why beside it. The tray keeps the kill switch ("Kill switch: cancel everything now"), its state, the hotkey, Show and Quit.
+  The kill switch has no LATCHED band and no Re-arm (decisions 41 and 43, 67a): while a press runs, a red STOPPING chip, whose tooltip says
+  what the press waits for (the groups' triggers, the cancels, the groups' resets) and that new orders, closes included, are refused until it
+  ends; after it, a note of what the last press did ("Kill switch at HH:MM: improvedbroccoli's resting orders cancelled; N order group(s)
+  reset", or that an order group tripped). A press a trip began also puts a trip alert in the alerts list. A state the page can't get from
+  main shows KILL SWITCH STATUS UNKNOWN ([stopping.md](stopping.md), "The status markers").
 - **Clicking an outcome row** selects that market: the chart, the book and the ticket follow it.
 - **There are no sub-tabs** and no panels to add.
 - **Where each section comes from.**
@@ -139,12 +144,12 @@ These are Kenning's decision 2's twelve rules.
     - Delete cancels the selected order in the event's list. The kill switch's hotkey stops everything.
     - Keys that place orders work only once the owner turns them on.
 12. **Confirmations.**
-    - **Two always ask** (Kenning's five less the Close's "Close now / Keep", as KaDesk's was: fluffyfiesta's decision 15, cut 1, sends a Close at
-      the first press; and less placing a package and quitting while one works, since there are no packages: decision 11):
-      - re-arming the kill switch;
+    - **One always asks** (Kenning's five less the Close's "Close now / Keep", as KaDesk's was: fluffyfiesta's decision 15, cut 1, sends a Close at
+      the first press; less placing a package and quitting while one works, since there are no packages: decision 11; and less re-arming
+      the kill switch, since nothing latches: decisions 41 and 43):
       - closing a tab with something at stake (rule 10).
     - **No order asks** (fluffyfiesta's decision 15, cut 2): a check that fires refuses the order and names why; no box asks to let an
-      order through. The status line's widgets still ask in the page before their other direction (unlock, turn on, lift).
+      order through. The status line's widgets still ask in the page before their other direction (unlock, lift).
     - **The ticket's cost** always comes from the core, and reads "unavailable" rather than showing a default, as KaDesk's already does.
 
 ## Settings
@@ -502,10 +507,12 @@ messages as the real one. The names below are improvedbroccoli's.*
     actions the page took (`desk.bridgeCalls()`: the names only, never a key ID).
   - Each can also be `'unknown'`: present, with no state until a test sets one, as when main hasn't answered (the page's fail-closed
     branches).
-  - A test can give the kill switch the state a press or a re-arm leads to (`pressState`, `rearmState`). `quit` is always there, as in
-    the app.
+  - The desk runs a press itself, as main does: its steps (triggers, cancels, then resets, each `killSwitchStepMs` long), the sweep
+    of the fake's resting orders, and the end with `done`; a test can hold it at a step (`killSwitchHoldAt`, `holdKillSwitchAt`), let it end
+    (`releaseKillSwitch`), press as the tray or the hotkey would (`pressKillSwitch`), trip a group (`tripOrderGroup`) and read the state
+    (`killSwitchState`). `quit` is always there, as in the app.
 - **The fake core runs in the test's Node process** (`packages/fake-core/src/`: `fake-core.ts`, `fake-trading.ts`, `fake-checks.ts` and
-  one file per view). The shim relays the port's messages to it through two Playwright bindings. Its replies go back in order through
+  one file per view). The shim relays the port's messages to it through three Playwright bindings. Its replies go back in order through
   `page.evaluate` (`desk.ts`).
 - **It speaks the real core's messages:**
   - the settings, search, one market and live pushes;
@@ -535,7 +542,7 @@ messages as the real one. The names below are improvedbroccoli's.*
     change no state by themselves (a test sets the state that follows);
   - a search reply is never `filling`, and its hits have no sub-title;
   - the keys' progress lines never come, and their actions answer at once;
-  - a reload of the page starts the shim again from its configured values, where main keeps the latch and the lock across a reload;
+  - a reload of the page starts the shim again from its configured values, where main keeps the kill switch's state and the lock across a reload;
   - an event's view is the test's (`eventView` builds a ready one with no pricing: the coverage unproven, the probability and every
     value figure withheld; `emptyEventView` builds the `reading`, `failed` and `not-found` ones); the owner's probabilities and method
     are recorded but change no view;
@@ -636,7 +643,7 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
   follow toggle sends the change and the record isn't read again); a ready record shows its settled events at the smallest horizon
   with the figures, and the other horizon shows its own; Refresh reads again and shows what changed, and a refused refresh keeps the
   record with a note; a refused first read says so in the core's words; outcomes not read, and partly read.
-- `markers.e2e.ts`: the kill switch's states, its press (taken or refused) and every re-arm outcome's words; the trading lock;
+- `markers.e2e.ts`: the kill switch's states (STOPPING and its tooltip, the note after a press, the unknown state) and its press (taken or refused); the trading lock;
   the exchange and trading pauses.
 - **Scripts for the tabs (Kenning's page phase):** one script per page section (Kenning's decision 21), on the main path and the one failure that
   matters. Where an order could be touched, they are thorough: a tab with something at stake is never replaced (rule 4), a ticket per

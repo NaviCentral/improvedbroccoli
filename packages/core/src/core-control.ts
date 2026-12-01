@@ -4,7 +4,7 @@
  * so this is tested without Electron; `core-main.ts` is the thin entry that hands it the real ones.
  *
  * Wired so far: `init` (the owner's files, the market-data storage when a worker path is given, and the live module), `ping`, `keys` and
- * `resume` (both go to the live module, and only after a good `init`), `latch` (kept in the core's latch state, same guards), the data channel, the shutdown, the parent watch and the opt-in
+ * `resume` (both go to the live module, and only after a good `init`), `kill` and `kill-over` (the core's stopping state, decision 43; below), the data channel, the shutdown, the parent watch and the opt-in
  * heartbeat. The derived recorder (docs/raw-feed.md) is wired from here: the live module is given the storage's api and is told when the
  * storage's writer is up; it is given the settings and the markets flagged Record, once at start (each read is retried with a growing pause
  * until it works, or until a quit begins) and again whenever the page changes them; and its stop runs ahead of the storage's.
@@ -16,16 +16,16 @@
  * keys to the account keys, which hold them in memory only, and the order client is built once, after
  * a good `init`, apart from the catalog and the storage, with its own read limiter and its own write queue. Orders are placed only through the gateway (below).
  * The order groups' keepers (`order-group/group-keepers.ts`, one slot per exchange index, Kenning's decision 39; step 8b-i, KaDesk's decisions 30 to 32) are built once, right after the order client, when the client was built: they are
- * given the client, the latch's read-only view and `init`'s `groups` and `groupIndexes`, and tell main of a new group (`order-group`) and of a trip (`order-group-tripped`). They hear the
+ * given the client, the stopping state's read-only view and `init`'s `groups` and `groupIndexes`, and tell main of a new group (`order-group`) and of a trip (`order-group-tripped`). They hear the
  * private feed's group updates through a listener of its own (not the ledger's), main's `order-group-saved`, and each `keys` message; they stop in the shutdown's
  * synchronous step, ahead of the order writer. Their lines go to main as diagnostics. The gateway asks them for the group a new order carries, by the market's exchange index, and gets none while any slot is tripped.
  * The order gateway (`gateway/gateway.ts`; step 9a, KaDesk's decision 34) is built once in a real run, right after the order reconciler, when the group keeper and the
- * latch exist too: it checks, commits and sends every new order. It stops first in the shutdown's synchronous step, so nothing new is sent while the rest stops.
+ * stopping state exist too: it checks, commits and sends every new order. It stops first in the shutdown's synchronous step, so nothing new is sent while the rest stops.
  * In production its orders are live: there is no production-orders switch (decision 41).
  * Its order keys (the client order IDs) are the gateway's own random UUIDs; the test seam `newOrderKey` (step 10c-i, the replay tests) replaces them, and left out it
  * leaves the gateway's own in place. The other test seams are `CoreDeps`' optional builders and starters, each marked "Tests give" there.
  * The never-flip guard (`gateway/flip-guard.ts`; step 9d-iii, KaDesk's decision 45 point 7) is built right after the gateway, in a real run: it is given the gateway's portfolio reads, the
- * order client, the ledger, the gateway's cancel, the same fill floor, the latch and the order reconciler's readiness. The private feed's events feed it through the gateway's fill-time listener
+ * order client, the ledger, the gateway's cancel, the same fill floor, the stopping state and the order reconciler's readiness. The private feed's events feed it through the gateway's fill-time listener
  * (looked up at each event, so the listener's registration does not depend on it): a fill, or an order update that shows a fill, calls `afterFill` for its market; a stream start or a missed message on the fill or order channel calls `recheckAll`.
  * Each call is guarded. It stops in the shutdown's synchronous step, just ahead of the gateway.
  * The one-action Close (`gateway/one-action-close.ts`; step 9e-iii, KaDesk's decision 46 point 6) is built right after the never-flip guard, in a real run, from the same pieces the guard
@@ -37,15 +37,20 @@
  * market's ticker). A failed build is one fixed line and leaves everything else standing. It is handed to the data channel (until the shutdown), and stopped at the start of the shutdown's synchronous step, ahead of the Close.
  * Once it is built and the ledger is ready too (whichever comes last, once a run, never after the shutdown began), the core asks it to look up the orders a past run
  * may have left open or unknown (`lookUpOpen`; step 9d-i, KaDesk's decision 45); the ledger's `ledger: ready` line is what the core waits for. A failure to start that is one fixed line.
+ * **A press of the kill switch** (decision 43; docs/stopping.md, "The kill switch"). Main's `kill` (with the press's id) sets the core's stopping state, after a good
+ * `init` and even after a shutdown began (the safe direction): the gateway, the never-flip guard, funding and the group keepers read it, and while it is set the
+ * gateway refuses every new order, closes included (a `triggered` group is then main's own trigger, no trip). Main's `kill-over` with the newest `kill`'s id clears
+ * it, only after a good `init` and before a shutdown; one with another id changes nothing. The state starts clear at every core start: main sends `kill` right
+ * after `init` to a core that starts while a press is under way.
  * The kill switch's sweep (`kill-switch/sweep.ts`; step 9d-ii, KaDesk's decision 45 points 5 and 6) is built once in a real run, when the order client, its writer, the ledger,
- * the order tracker and the REST client all exist: it is started whenever the latch turns set, and once at once, when it is built, if improvedbroccoli is latched then, and it is stopped
- * in the shutdown's synchronous step. The owner's quit waits for it: a `shutdown` with `reason: 'user'` that begins with the latch set and a sweep under way nudges the sweep
+ * the order tracker and the REST client all exist. Each `kill` asks it for a sweep that begins after that `kill`: one begins now unless one is under way, and a
+ * sweep that ends done answers main `kill-swept` with the newest id only when it began after the newest `kill` (`sweepFor`); otherwise a fresh one begins.
+ * No order is committed while stopping, so a sweep begun after the press finds every order placed before it. A `kill` that comes before the sweep is built is
+ * swept at its build. A simulated run places nothing, so it answers `kill-swept` at once. The state clearing halts the sweep (`halt()`). It is stopped in the
+ * shutdown's synchronous step. The owner's quit waits for it: a `shutdown` with `reason: 'user'` that begins while stopping with a sweep under way nudges the sweep
  * (an armed retry runs now) and waits for its round, at most `QUIT_WAIT_MS`, before that synchronous step stops the gateway and the order writer, and says so if
  * the sweep is still going. A session end, a message with no reason and the parent-gone path don't wait (their graces are too short), and a second `shutdown` with
- * `reason: 'session-end'` ends the wait at once. The latch clearing halts the sweep (`halt()`); its `groupIds` are the order groups main holds (`init`'s, those the
- * keepers reported, and every slot's saved group).
- * The re-arm's check that none of improvedbroccoli's orders rests (`kill-switch/rest-check.ts`; step 8b-ii, KaDesk's decision 33) answers main's `rest-check` with `rest-check-result`,
- * from the order client's list of resting orders and the ledger's open orders; without a good `init`, or once a shutdown has begun, it answers `unchecked` at once.
+ * `reason: 'session-end'` ends the wait at once. Its `groupIds` are the order groups main holds (`init`'s, those the keepers reported, and every slot's saved group).
  * The hourly account-records reader (settlements, deposits, withdrawals and credits into the trade ledger; step 6b) is built once, when the ledger and the REST client
  * both exist (whether or not the market-data storage started), signing with the read key the account keys hold; it stops in the shutdown's synchronous step, ahead of the ledger's stop.
  * The ledger's daily backup schedule (step 6c) is built with the ledger, needing nothing else, and stops beside the reader, ahead of the ledger's stop.
@@ -83,7 +88,7 @@
  * no series here.
  */
 import { CAPS_LIFT_MS } from '@improvedbroccoli/protocol';
-import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore, RestCheckOutcome } from '@improvedbroccoli/protocol';
+import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore } from '@improvedbroccoli/protocol';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -101,8 +106,7 @@ import { createGateway, ORDER_PAGE_LIMIT, type Gateway } from './gateway/gateway
 import { createOneActionClose, type OneActionClose } from './gateway/one-action-close';
 import { createAccountView, type AccountViewService } from './account/account-view';
 import { createTicketService, type TicketService } from './ticket/ticket-service';
-import { createLatchState, latchView, type LatchState, type LatchView } from './gateway/latch-state';
-import { checkNothingRests } from './kill-switch/rest-check';
+import { createStoppingState, stoppingView, type StoppingState, type StoppingView } from './gateway/stopping-state';
 import { createSweep, QUIT_WAIT_MS, type Sweep } from './kill-switch/sweep';
 import { createGroupKeepers, ORDER_GROUP_EXCHANGE_INDEXES, type GroupKeepers } from './order-group/group-keepers';
 import { createStartUpCheck } from './order-group/closed-trips';
@@ -496,14 +500,11 @@ export interface CoreDeps {
    * gateway as its `newOrderKey`; not given, the gateway gets none and draws its own (a random UUID).
    */
   newOrderKey?: () => string;
-  /** Tests give a stand-in for the re-arm's check (default: the real one, `kill-switch/rest-check.ts`). */
-  checkNothingRests?: typeof checkNothingRests;
   /**
-   * Given a read-only view of the core's latch state once, after a good `init` (docs/stopping.md, "The kill switch and the latch"). The order gateway
-   * (step 9 of KaDesk's decision 21) will take it here and check it first; tests take it to see what `init` and the `latch` message did. The view has no `set`:
-   * only this module changes the state. Nothing places orders yet.
+   * Given a read-only view of the core's stopping state once, after a good `init` (decision 43): tests take it to see what `kill` and `kill-over` did. The view
+   * has no `set`: only this module changes the state.
    */
-  onLatchState?: (state: LatchView) => void;
+  onStoppingState?: (state: StoppingView) => void;
   /** The pause before the next try of the start-up reads that failed, given the number of failed tries so far (tests shorten it). Default 1 s, 2 s, 4 s ... up to 30 s. */
   startupRetryDelayMs?: (failures: number) => number;
   /**
@@ -755,11 +756,14 @@ export function startCore(deps: CoreDeps): void {
   let dataPort: DataPort | undefined;
   let dropCount = 0;
   let failureCount = 0;
-  // The kill switch's latch as main last said it (docs/stopping.md): set by a good `init` and changed by the `latch` message, both only while the
-  // core may still be told things. The order gateway (step 9) checks it first and refuses every new order while it is set; nothing places orders yet.
-  // The markers (LATCHED, the pending trigger) read main's own latch, which is the one that holds when the core is hung or dead. The core
-  // only reports, as a line in main's terminal, the latch it has applied (`tellMain`: they show that the core received and applied the latch, docs/desktop.md, "Core supervision").
-  let latchState: LatchState | undefined;
+  // A press of the kill switch under way, as main last said it (decision 43): built clear by a good `init`, set by `kill` and cleared by `kill-over`. The order
+  // gateway refuses every new order while it is set. The STOPPING chip reads main's own press, which holds when the core is hung or dead; the core only
+  // reports, as lines in main's terminal, what it has applied.
+  let stoppingState: StoppingState | undefined;
+  // The newest `kill`'s id, and its count in this run (`killSeq`); `sweepFor` is the count a sweep under way, or the last one, began for (see the header).
+  let killId: number | undefined;
+  let killSeq = 0;
+  let sweepFor = 0;
   /**
    * The audit log's writer (step 9c-iii, KaDesk's decision 43 point 6): built with the ledger, stopped with the order tracker. Rows that come before it
    * exists (main's, sent at the core's `ready`) wait here, up to `AUDIT_EARLY_MAX`, and go to it once it is built.
@@ -900,8 +904,8 @@ export function startCore(deps: CoreDeps): void {
       }
     }
   };
-  // The kill switch's sweep (step 9d-ii): built once in a real run, once its parts exist; started when the latch turns set (and at its build if latched);
-  // stopped in the shutdown's synchronous step, after the quit's wait. `sweepUnlisten` removes its latch listener.
+  // The kill switch's sweep (step 9d-ii): built once in a real run, once its parts exist; begun for each `kill` (and at its build while stopping);
+  // stopped in the shutdown's synchronous step, after the quit's wait. `sweepUnlisten` removes its stopping-state listener.
   let sweep: Sweep | undefined;
   let sweepStopped = false;
   let sweepUnlisten: (() => void) | undefined;
@@ -949,7 +953,6 @@ export function startCore(deps: CoreDeps): void {
     initDecided = true;
     if (
       !isEnvironment(msg.environment) ||
-      typeof msg.latched !== 'boolean' ||
       typeof msg.synthetic !== 'boolean' ||
       typeof msg.dataDir !== 'string' ||
       !path.isAbsolute(msg.dataDir)
@@ -959,13 +962,13 @@ export function startCore(deps: CoreDeps): void {
       deps.exit(1);
       return;
     }
-    const latch = createLatchState(msg.latched);
+    const stopping = createStoppingState(false);
     runEnvironment = msg.environment;
     runSynthetic = msg.synthetic;
     runGroups = msg.groups;
     runGroupIndexes = msg.groupIndexes;
     runDataDir = msg.dataDir;
-    // The key holder's lines (fixed phrases) go to main's terminal, as the latch's do.
+    // The key holder's lines (fixed phrases) go to main's terminal, as the kill switch's do.
     accountKeys = createAccountKeys({ environment: msg.environment, log: (line) => tellMain(`keys: ${line}`) });
     // Settings sit in the data folder; the files that name markets sit in the environment's folder.
     const shared = msg.dataDir;
@@ -1098,13 +1101,12 @@ export function startCore(deps: CoreDeps): void {
         dataChannel?.close();
         dataChannel = buildChannel(dataPort);
       }
-      latchState = latch;
+      stoppingState = stopping;
       try {
-        deps.onLatchState?.(latchView(latch)); // read-only: only this module may set the state
+        deps.onStoppingState?.(stoppingView(stopping)); // read-only: only this module may set the state
       } catch {
-        log('the latch state could not be handed on');
+        log('the stopping state could not be handed on');
       }
-      tellMain(latch.isLatched() ? 'latch at start: latched' : 'latch at start: not latched');
       log(`init: ${msg.environment}`);
       // The order client, last: after everything that can fail the `init` (so a failed `init` builds none), and with no dependence on the storage
       // or the catalog (never throws).
@@ -1258,14 +1260,14 @@ export function startCore(deps: CoreDeps): void {
       runStartMs,
       indexes: deps.orderGroupIndexes ?? ORDER_GROUP_EXCHANGE_INDEXES,
       tripWhileClosed: (exchangeIndex) => {
-        // A slot that took the trip tells main itself. When none did (no slot for that index, or its slot threw), the core tells main, so main latches and the funding stops.
+        // A slot that took the trip tells main itself. When none did (no slot for that index, or its slot threw), the core tells main, so main runs a press and the funding stops.
         if (groupKeeper?.tripWhileClosed) {
           if (groupKeeper.tripWhileClosed(exchangeIndex) !== true) toMain({ type: 'order-group-tripped', why: 'while-closed' });
         } else toMain({ type: 'order-group-tripped', why: 'while-closed' });
       },
       clean: () => {
-        // A trip seen live in the run's first seconds, or main's latch, keeps the groups as they are: the re-arm resets them.
-        if (groupKeeper?.isTripped() !== false || latchState?.isLatched() !== false) return;
+        // A trip seen live in the run's first seconds, or a press under way, keeps the groups as they are: the press's own resets cover them.
+        if (groupKeeper?.isTripped() !== false || stoppingState?.isStopping() !== false) return;
         toMain({ type: 'order-groups-clean' });
       },
       log: (line) => tellMain(line),
@@ -1374,7 +1376,7 @@ export function startCore(deps: CoreDeps): void {
 
   /**
    * Builds the order gateway once (step 9a; gateway/gateway.ts), in a real run only, right after the order reconciler (so the ledger, the tracker,
-   * the order client and the REST client exist), when the group keeper and the latch state exist too. A failure is one fixed line to main and the
+   * the order client and the REST client exist), when the group keeper and the stopping state exist too. A failure is one fixed line to main and the
    * core goes on with no gateway: no order can then be placed. Never throws.
    */
   function startGateway(): void {
@@ -1386,11 +1388,11 @@ export function startCore(deps: CoreDeps): void {
     const amender: (OrderAmender & Pick<OrderClient, 'getOrder'>) | undefined = orders;
     const rest = restForOrders;
     const keeper = groupKeeper;
-    const latch = latchState;
+    const stopState = stoppingState;
     const reconciler = orderReconciler;
     const environment = runEnvironment;
     if (target === undefined || tracker === undefined || client === undefined || rest === undefined) return;
-    if (keeper === undefined || latch === undefined || reconciler === undefined || environment === undefined) return;
+    if (keeper === undefined || stopState === undefined || reconciler === undefined || environment === undefined) return;
     // The portfolio of the account each caller names (the trading account it read once), signed with the read key at each read (a read with none
     // rejects, and the gateway refuses); the never-flip guard and the Close read it too (the ticket has its own, at a lower priority).
     const portfolio = {
@@ -1411,7 +1413,7 @@ export function startCore(deps: CoreDeps): void {
       return lastFillMs;
     };
     // The shard funding (Kenning's decision 42), in a real run with a data folder: built before the gateway, which asks it about cash. Its own failure leaves the gateway as it was before funding.
-    const fund = buildFunding({ rest, client, ledger: target, keeper, latch, fillFloor });
+    const fund = buildFunding({ rest, client, ledger: target, keeper, stopState, fillFloor });
     funding = fund;
     try {
       const built = (deps.createGateway ?? createGateway)({
@@ -1419,7 +1421,7 @@ export function startCore(deps: CoreDeps): void {
         synthetic: runSynthetic,
         orders: client,
         ...(amender === undefined ? {} : { amender }),
-        latch: latchView(latch),
+        stopping: stoppingView(stopState),
         // The audit log (step 9c-iii): each intent and each cancel, with its outcome.
         audit,
         // The trading lock (step 9c-iii): set until main has told the core otherwise (fail closed).
@@ -1501,8 +1503,8 @@ export function startCore(deps: CoreDeps): void {
           cancel: (orderKey) => built.cancel(orderKey),
           // Undefined before any fill is heard: nothing to wait for (the guard asks only after a fill, a start or a reconnect).
           lastFillMs: () => fillFloor() ?? 0,
-          // Fails closed: with no latch state the guard counts it as set.
-          latched: () => latchState?.isLatched() !== false,
+          // Fails closed: with no stopping state the guard counts a press as under way.
+          stopping: () => stoppingState?.isStopping() !== false,
           ordersChecked: () => reconciler.ready(),
           log: (line) => tellMain(line),
         });
@@ -1655,7 +1657,7 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * Builds the shard funding (Kenning's decision 42; funding/funding.ts) from the gateway's own sources: its stops (latch, trading lock, tripped groups) and its
+   * Builds the shard funding (Kenning's decision 42; funding/funding.ts) from the gateway's own sources: its stops (a press, the trading lock, tripped groups) and its
    * reads (the fees, the fill floor, the resting orders and the ledger's open orders). A real run with a data folder only; a simulated run gets none. The money key is
    * asked at each use (`accountKeys.moneyKey()`): keys that come later, or go, change what funding does, not whether it exists. A failure is one fixed line to main and the
    * gateway goes on without funding. Never throws.
@@ -1665,7 +1667,7 @@ export function startCore(deps: CoreDeps): void {
     client: OrderClient;
     ledger: LedgerServiceLike;
     keeper: GroupKeepers;
-    latch: LatchState;
+    stopState: StoppingState;
     fillFloor: () => number | undefined;
   }): Funding | undefined {
     const keys = accountKeys;
@@ -1674,7 +1676,7 @@ export function startCore(deps: CoreDeps): void {
     const dataDir = runDataDir;
     if (runSynthetic || keys === undefined || send === undefined || environment === undefined || dataDir === undefined) return undefined;
     try {
-      const { rest, client, ledger: target, keeper, latch, fillFloor } = o;
+      const { rest, client, ledger: target, keeper, stopState, fillFloor } = o;
       const store = new FundingStore({ dir: path.join(dataDir, 'funding'), log: tellMain });
       const built = (deps.createFunding ?? createFunding)({
         client: createTransferClient({
@@ -1721,7 +1723,7 @@ export function startCore(deps: CoreDeps): void {
         capsLifted: () => capsLiftedUntil() !== null,
         canMove: () => keys.canMove(),
         account: () => keys.account(),
-        latched: () => latch.isLatched(),
+        stopping: () => stopState.isStopping(),
         locked: () => tradingLocked !== false,
         // The start-up check (Kenning's decision 62) not yet settled: a group may have tripped while improvedbroccoli was closed (fluffyfiesta's decision 27 point 1).
         // Undone, the check never settles and no cash moves this run; funding names the wait 'start-up-check' (fluffyfiesta's decision 28 point 6).
@@ -1746,7 +1748,7 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
-  /** Tells the shard funding one of the core's own stops changed (the latch, the trading lock, a tripped group): its floor checks now. Never throws. */
+  /** Tells the shard funding one of the core's own stops changed (a press, the trading lock, a tripped group): its floor checks now. Never throws. */
   function fundingStopsChanged(): void {
     try {
       funding?.onStopsChanged();
@@ -1931,8 +1933,8 @@ export function startCore(deps: CoreDeps): void {
 
   /**
    * Builds the kill switch's sweep once (step 9d-ii, KaDesk's decision 45 point 5; kill-switch/sweep.ts), in a real run only, once the order client, its writer, the
-   * ledger, the order tracker, the REST client and the latch state all exist (called wherever one of them may come last). The sweep starts whenever the latch
-   * turns set, and now if improvedbroccoli is latched already. A failure is one fixed line to main and the core goes on without one. Never throws.
+   * ledger, the order tracker, the REST client and the stopping state all exist (called wherever one of them may come last). It is begun for each `kill`
+   * (`sweepForKill`), and now if a press is under way already. A failure is one fixed line to main and the core goes on without one. Never throws.
    */
   function startSweep(): void {
     if (sweep !== undefined || sweepStopped || shuttingDown || runSynthetic) return;
@@ -1941,8 +1943,8 @@ export function startCore(deps: CoreDeps): void {
     const target = ledger;
     const tracker = orderTracker;
     const rest = restForOrders;
-    const latch = latchState;
-    if (client === undefined || writer === undefined || target === undefined || tracker === undefined || rest === undefined || latch === undefined) return;
+    const stopState = stoppingState;
+    if (client === undefined || writer === undefined || target === undefined || tracker === undefined || rest === undefined || stopState === undefined) return;
     try {
       const built = (deps.createSweep ?? createSweep)({
         orders: client,
@@ -1959,38 +1961,80 @@ export function startCore(deps: CoreDeps): void {
         offsetMs: () => kalshiClock.offsetMs(),
         // Half the write bucket: each entry costs CANCEL_COST, and a batch must fit the bucket.
         batchSize: () => Math.max(1, Math.floor(writer.capacity() / CANCEL_COST)),
-        // Fails closed: anything but a plain false is set.
-        latched: () => latch.isLatched() !== false,
-        // The order groups main holds, as a request of the re-arm's check carries them: `init`'s `groups` and `groupIndexes`, those the keepers reported, and every slot's saved group.
+        // Fails closed: anything but a plain false is a press under way.
+        stopping: () => stopState.isStopping() !== false,
+        // The order groups main holds: `init`'s `groups` and `groupIndexes`, those the keepers reported, and every slot's saved group.
         groupIds: heldGroupIds,
+        // A sweep that ended done: it answers the newest `kill` only if it began after it (see the header).
+        onDone: () => sweepDone(),
         log: (line) => tellMain(line),
       });
       sweep = built;
-      // `start` and `halt` never throw; the guard keeps a failure from reaching the latch's own listeners or the build.
-      const begin = (): void => {
-        try {
-          built.start();
-        } catch {
-          tellMain('kill switch: the sweep could not be started');
-        }
-      };
-      sweepUnlisten = latch.onChange((latched) => {
-        if (sweepStopped) return;
-        if (latched) {
-          begin();
-          return;
-        }
-        // The latch cleared: the sweep halts (its timer is cleared and a round under way is the last), and the next set latch starts a fresh one.
+      sweepUnlisten = stopState.onChange((on) => {
+        if (sweepStopped || on) return;
+        // The press ended: the sweep halts (its timer is cleared and a round under way is the last), and the next `kill` begins a fresh one.
         try {
           built.halt();
         } catch {
           log('the sweep could not be halted cleanly');
         }
       });
-      if (latch.isLatched() !== false) begin();
+      if (stopState.isStopping() !== false) sweepForKill();
     } catch {
       sweep = undefined;
       tellMain('kill switch: the sweep could not be set up');
+    }
+  }
+
+  /**
+   * Asks for a sweep that begins after the newest `kill` (decision 43): one begins now unless one is under way (then its end begins another, `sweepDone`), and
+   * the count it began for is kept in `sweepFor`. A `kill` with an unusable id sweeps too, but nothing answers it. A simulated run answers at once: it places
+   * nothing. With no sweep built yet, its build begins one. Never throws.
+   */
+  function sweepForKill(): void {
+    if (killSeq === 0 || stoppingState?.isStopping() === false) return;
+    if (runSynthetic) {
+      answerKill();
+      return;
+    }
+    const s = sweep;
+    if (s === undefined || sweepStopped) {
+      // Its build begins it; until then main's press waits at the cancels, and says so in its terminal.
+      if (s === undefined && !sweepStopped) tellMain('kill switch: no sweep yet; the cancels wait for it');
+      return;
+    }
+    let fresh = false;
+    try {
+      fresh = s.sweeping() !== true;
+      s.start();
+    } catch {
+      tellMain('kill switch: the sweep could not be started');
+      return;
+    }
+    if (fresh) sweepFor = killSeq;
+  }
+
+  /** A sweep ended done: `kill-swept` for the newest `kill` when it began after it, else a fresh sweep. Never throws. */
+  function sweepDone(): void {
+    try {
+      if (sweepStopped || killSeq === 0 || stoppingState?.isStopping() === false) return;
+      // Answered only for a usable id (`answerKill` says nothing without one).
+      if (sweepFor === killSeq) answerKill();
+      else sweepForKill();
+    } catch {
+      log('the end of a sweep could not be handled');
+    }
+  }
+
+  /** Tells main the newest `kill`'s sweep is done. Never throws. */
+  function answerKill(): void {
+    const id = killId;
+    if (id === undefined) return;
+    try {
+      toMain({ type: 'kill-swept', id });
+      tellMain("kill switch: nothing of improvedbroccoli's rests; main resets the order groups");
+    } catch {
+      log('the kill switch could not be answered');
     }
   }
 
@@ -2027,14 +2071,14 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * The quit's wait for the sweep (KaDesk's decision 45 point 6): when the latch is set and a sweep is under way, the shutdown waits for its round, at most
+   * The quit's wait for the sweep (KaDesk's decision 45 point 6): when a press is under way and a sweep with it, the shutdown waits for its round, at most
    * `QUIT_WAIT_MS`, before its synchronous step stops the gateway and the order writer; a sweep still going then is said. Resolves in every case, never
-   * rejects. Without the latch or with no sweep it is not called (`quitWaitsForSweep`), so nothing waits.
+   * rejects. Without a press or with no sweep it is not called (`quitWaitsForSweep`), so nothing waits.
    */
   let endSweepWait: (() => void) | undefined;
   function quitWaitsForSweep(): boolean {
     try {
-      return !sweepStopped && sweep !== undefined && latchState?.isLatched() !== false && sweep.sweeping() === true;
+      return !sweepStopped && sweep !== undefined && stoppingState?.isStopping() !== false && sweep.sweeping() === true;
     } catch {
       return false;
     }
@@ -2589,17 +2633,17 @@ export function startCore(deps: CoreDeps): void {
 
   /**
    * Builds the order groups' keepers (one slot per exchange index, Kenning's decision 39) once, right after the order client was built (`orders` is set). They are given the
-   * client, the latch's read-only view, and `init`'s `groups` and `groupIndexes` as received; a report to main names the group's exchange index. A failure is one fixed line to main and the core goes on without a keeper (the gateway, step 9, will then have no group to
+   * client, the stopping state's read-only view, and `init`'s `groups` and `groupIndexes` as received; a report to main names the group's exchange index. A failure is one fixed line to main and the core goes on without a keeper (the gateway, step 9, will then have no group to
    * carry and place only an immediate close). Never throws.
    */
   function startGroupKeeper(): void {
     const client = orders;
-    const latch = latchState;
-    if (groupKeeper !== undefined || client === undefined || latch === undefined || shuttingDown) return;
+    const stopState = stoppingState;
+    if (groupKeeper !== undefined || client === undefined || stopState === undefined || shuttingDown) return;
     try {
       groupKeeper = (deps.createGroupKeepers ?? createGroupKeepers)({
         orders: client,
-        latch: latchView(latch),
+        stopping: stoppingView(stopState),
         held: runGroups,
         heldIndexes: runGroupIndexes,
         indexes: deps.orderGroupIndexes,
@@ -2649,37 +2693,6 @@ export function startCore(deps: CoreDeps): void {
     } catch {
       log('the order group keeper could not be stopped cleanly');
     }
-  }
-
-  /**
-   * The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33; `kill-switch/rest-check.ts`): main asks it after the owner's
-   * confirmation, and the core answers `rest-check-result` with the request's `id`. Without a good `init`, or once a shutdown has begun, the answer is
-   * `unchecked` at once. A request whose `id` isn't a safe integer is dropped: main's wait ends it. Each request runs its own check. Never throws.
-   */
-  function answerRestCheck(id: unknown, groups: unknown): void {
-    if (typeof id !== 'number' || !Number.isSafeInteger(id)) {
-      tellMain('re-arm check: a request with an unusable ID was dropped');
-      return;
-    }
-    const answer = (outcome: RestCheckOutcome): void => {
-      try {
-        toMain({ type: 'rest-check-result', id, outcome });
-      } catch {
-        log('the re-arm check could not be answered');
-      }
-    };
-    if (files === undefined || shuttingDown) {
-      tellMain('re-arm check: could not be made (the core is not running its work)');
-      answer('unchecked');
-      return;
-    }
-    let pending: Promise<RestCheckOutcome>;
-    try {
-      pending = (deps.checkNothingRests ?? checkNothingRests)({ synthetic: runSynthetic, orders, ledger, groups, log: (line) => tellMain(line) });
-    } catch {
-      pending = Promise.resolve('unchecked');
-    }
-    void pending.then(answer, () => answer('unchecked'));
   }
 
   /** Stops the order client's write queue, once. Never throws. */
@@ -3223,7 +3236,7 @@ export function startCore(deps: CoreDeps): void {
     } catch {
       log('perps feed: it could not be stopped');
     }
-    // The quit's wait (KaDesk's decision 45 point 6): with the latch set and a sweep under way, the sweep gets up to QUIT_WAIT_MS before the synchronous step
+    // The quit's wait (KaDesk's decision 45 point 6): with a press and a sweep under way, the sweep gets up to QUIT_WAIT_MS before the synchronous step
     // stops the gateway and the order writer. Without either, or for any quit but the owner's, the shutdown begins at once (not a tick later). Every call gets the same answer.
     return (shutdownPromise ??= reason === 'user' && quitWaitsForSweep() ? waitForSweepAtQuit().then(() => shutdownCore()) : shutdownCore());
   };
@@ -3277,30 +3290,33 @@ export function startCore(deps: CoreDeps): void {
           // Main has saved the group the core reported. The same guards as `keys`: a good `init` and no shutdown begun.
           if (files !== undefined && !shuttingDown) groupKeeper?.onSaved(msg.id);
           break;
-        case 'rest-check':
-          // The re-arm's check (step 8b-ii): answered `unchecked` without a good `init` or once a shutdown has begun, so main's re-arm never waits on it.
-          answerRestCheck(msg.id, msg.groups);
-          break;
         case 'resume':
           // Main sends it when the machine wakes: the feed reconnects. The same guards as `keys`.
           if (files !== undefined && !shuttingDown) live?.resume();
           break;
-        case 'latch':
-          // The state exists only after a good `init`. Latching is the safe direction (docs/stopping.md), so a `latch: true` always applies, even
-          // after a shutdown began: an order could still be in flight while the core stops. A value that is not a boolean latches too (fail
-          // closed: an unreadable value must not leave the core unlatched), also after a shutdown. Only `latch: false` keeps the guards of
-          // `keys`: a good `init` and no shutdown begun; the way out of "latched" is never taken while the core is stopping.
-          if (latchState !== undefined) {
-            if (typeof msg.latched !== 'boolean') {
-              latchState.set(true);
-              tellMain('latch refused: the value is not a boolean, so the core is latched');
-            } else if (msg.latched) {
-              latchState.set(true);
-              tellMain('latch: latched');
-            } else if (files !== undefined && !shuttingDown) {
-              latchState.set(false);
-              tellMain('latch: not latched');
+        case 'kill':
+          // A press of the kill switch (decision 43). The state exists only after a good `init`. Stopping is the safe direction, so `kill` applies even after a
+          // shutdown began (an order could still be in flight while the core stops). An id that isn't a safe integer still stops, but can't be answered.
+          if (stoppingState !== undefined) {
+            stoppingState.set(true);
+            killSeq++;
+            if (typeof msg.id !== 'number' || !Number.isSafeInteger(msg.id)) {
+              // It still cancels; with no id to name, no sweep answers it, and no `kill-over` can clear it.
+              killId = undefined;
+              tellMain('kill switch: a press with an unusable id; the core stops taking orders and cancels all the same');
+            } else {
+              killId = msg.id;
+              tellMain('kill switch: stopping; cancelling the resting orders');
             }
+            sweepForKill();
+            fundingStopsChanged();
+          }
+          break;
+        case 'kill-over':
+          // The press ended (main reset every group): only after a good `init`, before a shutdown, and only for the newest `kill`'s id.
+          if (stoppingState !== undefined && files !== undefined && !shuttingDown && typeof msg.id === 'number' && killId !== undefined && msg.id === killId) {
+            stoppingState.set(false);
+            tellMain('kill switch: the press is over; orders go again');
             fundingStopsChanged();
           }
           break;
@@ -3320,7 +3336,7 @@ export function startCore(deps: CoreDeps): void {
           break;
         case 'trading-lock':
           // The trading lock (step 9c-iii, KaDesk's decision 43 point 4). Locking is the safe direction, so a `locked: true`, or a value that is not a
-          // boolean, always applies; `locked: false` only after a good `init` and while no shutdown has begun, as for the latch.
+          // boolean, always applies; `locked: false` only after a good `init` and while no shutdown has begun, as for `kill-over`.
           if (typeof msg.locked !== 'boolean') {
             tradingLocked = true;
             tellMain('trading lock refused: the value is not a boolean, so trading is locked');

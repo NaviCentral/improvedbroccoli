@@ -1,8 +1,8 @@
 /**
  * improvedbroccoli's main process: the first runnable app (docs/desktop.md). It starts nothing until the start-up gates pass, serves the page,
  * opens the main window, keeps the core (a utility process) alive, hands the core the owner's read key (the key service, built when the
- * app is ready, in electron-keys.ts), and ends everything cleanly: a quit during a key setup asks first. The kill switch is built after the latch
- * loads and answers the page's button and re-arm (kill-switch-ipc.ts); the tray, hotkeys, menus, pop-outs, window bounds and start switches come later.
+ * app is ready, in electron-keys.ts), and ends everything cleanly: a quit during a key setup asks first. The kill switch is built after the order
+ * groups load and answers the page's button (kill-switch-ipc.ts); the tray, hotkeys, menus, pop-outs, window bounds and start switches come later.
  */
 import { writeSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -32,14 +32,13 @@ import { CoreStateTracker } from './core-state';
 import { forkCore } from './core-fork';
 import { CoreSupervisor, type ChildLike } from './core-supervisor';
 import { startDesktopKeys } from './electron-keys';
-import { createLatchStore } from './latch';
+import { createOrderGroupsStore } from './order-groups-file';
 import { createRecordsFile, nodeRecordsFileFs, registerRecordsFileHandlers } from './records-file';
 import { createLedgerExport, nodeLedgerExportFs, registerLedgerExportHandlers, writeXlsxWithLibrary } from './ledger-export';
 import { createLogFile, improvedbroccoliLogDir, teeConsole } from './log-file';
-import { createLatchHolder, type LatchHolder } from './latch-holder';
+import { createOrderGroupsHolder, type OrderGroupsHolder } from './order-groups-holder';
 import { registerKillSwitchHotkey, type HotkeyStatus, type KillSwitchHotkey } from './hotkey';
 import { createKillSwitch, type KillSwitch } from './kill-switch';
-import { createRestCheck, type RestCheck } from './kill-switch-rest-check';
 import { createOrderGroupCalls } from './order-group-calls';
 import { createOrderGroupReports, type OrderGroupReports } from './order-group-reports';
 import { createOrderGroupStartReset, type OrderGroupStartReset } from './order-group-start-reset';
@@ -54,8 +53,8 @@ import { createCapsLiftHolder, type CapsLiftHolder } from './caps-lift-holder';
 import { CAPS_LIFT_BROADCAST_CHANNEL, registerCapsLiftHandlers } from './caps-lift-ipc';
 import { createPauseState, PAUSE_BROADCAST_CHANNEL, registerPauseHandlers } from './pause-state';
 import { createAuditOutbox } from './audit-outbox';
-import { createLatchAudit, createLockAudit } from './main-audit';
-import { createNodeLatchFileIo } from './latch-node-io';
+import { createLockAudit, createPressAudit } from './main-audit';
+import { createNodeStateFileIo } from './state-file-node-io';
 import { createMainRawRecorder, type MainRawRecorder } from './main-raw-recorder';
 import type { KeyService } from './key-service';
 import { ENVIRONMENT_SWITCH, SYNTHETIC_SWITCH } from './preload-args';
@@ -137,11 +136,11 @@ function run(): void {
   const dataDir = path.join(app.getPath('userData'), synthetic ? 'data-synthetic' : 'data');
   let mainWindow: BrowserWindow | undefined;
   /**
-   * Main's one latch, in memory (latch-holder.ts; docs/stopping.md, "The kill switch and the latch"): built when the app is ready.
-   * Until then it is read as latched, the safe side.
+   * The app's order groups, as main holds them (order-groups-holder.ts; decision 43's 64a): built and loaded when the app is ready, before the core starts, so
+   * `init` hands the core the groups saved. Until then main holds none.
    */
-  let latchHolder: LatchHolder | undefined;
-  /** The trading lock (step 9c-iii, KaDesk's decision 43 point 4): built after the latch's load, before the core starts. */
+  let groupsHolder: OrderGroupsHolder | undefined;
+  /** The trading lock (step 9c-iii, KaDesk's decision 43 point 4): built after the order groups' load, before the core starts. */
   let tradingLockHolder: TradingLockHolder | undefined;
   /** The audit rows for the trading lock (main-audit.ts), built with the lock's holder; the page's unlock request reports a refused unlock to it. */
   let lockAudit: ReturnType<typeof createLockAudit> | undefined;
@@ -150,19 +149,15 @@ function run(): void {
    * trading lock's load, before the kill switch; undefined until then. The page's widget lifts and restores it, after the page's own confirmation (Kenning's decision 55).
    */
   let capsLiftHolder: CapsLiftHolder | undefined;
-  /** The kill switch (kill-switch.ts; docs/stopping.md): built right after the holder's load, so undefined until then, and the page's requests are not accepted. */
+  /** The kill switch (kill-switch.ts; docs/stopping.md, decision 43): built right after the holders' loads, so undefined until then, and the page's requests are not accepted. */
   let killSwitch: KillSwitch | undefined;
   /** What main does with the core's order-group reports (order-group-reports.ts): built right after the kill switch, so undefined until then. */
   let orderGroupReports: OrderGroupReports | undefined;
   /** The start-up reset of the order groups (order-group-start-reset.ts; Kenning's decision 62): built with the group calls, so undefined until then. */
   let orderGroupStartReset: OrderGroupStartReset | undefined;
-  /** The re-arm's check that none of improvedbroccoli's orders rests (kill-switch-rest-check.ts; step 8b-ii): built with the kill switch, so undefined until then. */
-  let restCheck: RestCheck | undefined;
   /** The global hotkey (hotkey.ts) and the tray (tray.ts): built right after the kill switch. The tray is kept here so it is not garbage-collected. */
   let hotkey: KillSwitchHotkey | undefined;
   let tray: KillSwitchTray | undefined;
-  /** The re-arm confirmation box that is open, if any: a quit aborts it (the box then behaves as cancelled), so a quit never waits on it nor re-arms through it. */
-  let rearmDialog: AbortController | undefined;
   /** The key service (docs/desktop.md, "Keys"): built when the app is ready, before the window and the core start. */
   let keyService: KeyService | undefined;
   /**
@@ -198,7 +193,7 @@ function run(): void {
   });
   ipcMain.handle('improvedbroccoli:core-state-get', (event) => (trusted(event) ? coreState.state : undefined));
 
-  // ---- The kill switch's requests from the page (docs/stopping.md, "The kill switch and the latch") ----------
+  // ---- The kill switch's requests from the page (docs/stopping.md, "The kill switch") ----------
   // Registered once; each handler checks its sender, and answers "not accepted" until the kill switch is built.
   registerKillSwitchHandlers({
     handle: (channel, listener) => ipcMain.handle(channel, listener),
@@ -290,7 +285,7 @@ function run(): void {
       fs: nodeRecordsFileFs,
     }),
   });
-  // Main's rows for the audit log (step 9c-iii, KaDesk's decision 43 point 6): the trading lock set or cleared, the latch, a re-arm. Sent to the core as
+  // Main's rows for the audit log (step 9c-iii, KaDesk's decision 43 point 6): the trading lock set or cleared, a press of the kill switch. Sent to the core as
   // they happen; kept (up to 100) while no core is ready, and sent at the next core's `ready`.
   const auditOutbox = createAuditOutbox({ send: (m) => supervisor.send(m), log: (line) => console.log(`[main] ${line}`) });
 
@@ -313,15 +308,14 @@ function run(): void {
         // The core takes no arguments.
         spawn: () =>
           utilityProcess.fork(path.join(__dirname, 'core.cjs'), [], coreForkOptions(app.isPackaged, process.env)) as unknown as ChildLike,
-        // `latched` and `groups` are main's latch and the order groups the latch file is known to hold (latch-holder.ts), worked out at every fork, so a restarted core never gets stale ones or ones main holds only in memory.
+        // `groups` are the order groups the groups file is known to hold (order-groups-holder.ts), worked out at every fork, so a restarted core never gets stale ones or ones main holds only in memory.
         init: {
           type: 'init',
           environment,
-          latched: latchHolder?.isLatched() ?? true,
           dataDir,
           synthetic,
-          groups: latchHolder?.savedGroups() ?? [],
-          groupIndexes: latchHolder?.savedGroupIndexes() ?? {},
+          groups: groupsHolder?.savedGroups() ?? [],
+          groupIndexes: groupsHolder?.savedGroupIndexes() ?? {},
         },
         attach: attachDataPort,
         started: () => coreState.set('starting'),
@@ -330,7 +324,6 @@ function run(): void {
     log: (line) => console.log(`[main] ${line}`),
     onMessage: handleCoreMessage,
     onExit: (_code, next) => {
-      restCheck?.onCoreGone(); // first, so a re-arm waiting on the core's check is refused at once whatever follows
       coreShutdownDone?.(); // a core that exits during a shutdown has nothing more to confirm
       keyService?.onCoreGone();
       pauseState.reset(); // the next core says the pause afresh
@@ -347,10 +340,13 @@ function run(): void {
         // The core's process ID, so the owner can find it (Task Manager names every child process "Electron" in a development run).
         console.log(`[main] core process ${Number.isSafeInteger(msg.pid) ? msg.pid : '?'}`);
         coreState.set('ready');
+        // A press under way (decision 43): the new core stops taking orders before it gets a key, and sweeps; its `kill-swept` lets the press go on.
+        {
+          const pressId = killSwitch?.pressUnderWay();
+          if (pressId !== undefined) supervisor.send({ type: 'kill', id: pressId });
+        }
         // After the core's `init`, which went first at launch: the core knows which Kalshi it is talking to before it gets a key.
         void keyService?.onCoreReady().catch(() => console.log('[main] could not hand the keys to the core'));
-        // The latch as main holds it now, for a core that started before a change.
-        supervisor.send({ type: 'latch', latched: latchHolder?.isLatched() ?? true });
         // The trading lock likewise (locked while main has none built: the core counts it as set until told anyway).
         supervisor.send({ type: 'trading-lock', locked: tradingLockHolder?.state().locked ?? true });
         // The caps' lift likewise (never saved, so a core that started before a change is told again; the caps hold while main has none built).
@@ -389,7 +385,7 @@ function run(): void {
         orderGroupStatus.set(msg.status); // a malformed status is ignored by the holder, which keeps the last one
         break;
       case 'order-groups-clean':
-        // Kenning's decision 62: the core's start-up check found nothing tripped while improvedbroccoli was closed; main resets the groups it holds, unless it is latched.
+        // Kenning's decision 62: the core's start-up check found nothing tripped while improvedbroccoli was closed; main resets the groups it holds, unless a press is under way (decision 43, 64a).
         if (orderGroupStartReset) orderGroupStartReset.onClean();
         else console.log('[main] order group: the start-up reset is skipped: it came before it could be handled');
         break;
@@ -397,9 +393,9 @@ function run(): void {
         // Step 9c-i: the core's measure of improvedbroccoli's offset from Kalshi's clock, for main's own signatures. A figure that isn't one is ignored.
         if (typeof msg.offsetMs === 'number' && Number.isFinite(msg.offsetMs)) kalshiOffsetMs = msg.offsetMs;
         break;
-      case 'rest-check-result':
-        // Step 8b-ii: the core's answer to the re-arm's check. One for no check that is waiting is dropped.
-        restCheck?.onCoreMessage(msg);
+      case 'kill-swept':
+        // Decision 43: the core's sweep for a press is done; the kill switch resets the groups once every trigger is confirmed. One for another press is ignored.
+        killSwitch?.onSwept(msg.id);
         break;
       default:
         break; // `pong` is the supervisor's
@@ -409,8 +405,8 @@ function run(): void {
   // ---- Shutting down (docs/desktop.md, "Shutting down") ---------------------------------------------
 
   /**
-   * Releases what the start holds, for the exit and for a failed start: the hotkey, the tray, the kill switch's retries, then the latch's last save (a latch that is
-   * held but not yet saved; synchronous and cheap, it never throws). Each step in its own try, in this order, and no await: the caller exits at once after it.
+   * Releases what the start holds, for the exit and for a failed start: the hotkey, the tray, the kill switch's rounds, the trading lock's last save, the caps' lift
+   * and the order groups' background reload. Each step in its own try, in this order, and no await: the caller exits at once after it.
    */
   function releaseWhatIsHeld(): void {
     try {
@@ -424,7 +420,12 @@ function run(): void {
       console.log('[main] could not remove the tray icon');
     }
     try {
-      killSwitch?.stop(); // no more retries of a trigger: the latch's last save is next
+      orderGroupStartReset?.stop(); // no more start-up reset tries: the next start resets the groups again
+    } catch {
+      console.log('[main] could not stop the start-up reset');
+    }
+    try {
+      killSwitch?.stop(); // no more trigger or reset rounds: a press cut short is reset at the next start
     } catch {
       console.log('[main] could not stop the kill switch'); // never in the way of the save, the core's kill or the exit
     }
@@ -439,7 +440,11 @@ function run(): void {
     } catch {
       console.log('[main] could not stop the caps lift');
     }
-    latchHolder?.flushOnQuit();
+    try {
+      groupsHolder?.stop(); // no more background reload of the order groups' file
+    } catch {
+      console.log('[main] could not stop the order groups holder');
+    }
   }
 
   const coordinator = new ShutdownCoordinator({
@@ -455,27 +460,17 @@ function run(): void {
     },
     exit: () => {
       console.log('[main] exiting');
-      // Every quit ends here, a session end included. releaseWhatIsHeld ends with the latch's last save, which must stay immediately followed by the exit,
-      // with no await between: nothing may latch or re-arm after the last save.
+      // Every quit ends here, a session end included. releaseWhatIsHeld makes the trading lock's last save, and after it only synchronous stops, so the save
+      // stays immediately followed by the exit, with no await between: nothing may change the lock after the last save.
       releaseWhatIsHeld();
       supervisor.kill();
       app.exit(0);
     },
   });
 
-  /** Closes the re-arm confirmation box if one is open (it answers as cancelled). Never throws. */
-  function abortRearmDialog(): void {
-    try {
-      rearmDialog?.abort();
-    } catch {
-      console.log('[main] could not close the re-arm confirmation for the quit');
-    }
-  }
-
   function beginShutdown(reason: ShutdownReason): void {
     if (!coordinator.started || reason === 'session-end') console.log(`[main] shutdown requested (${reason})`);
     if (reason === 'session-end') sessionEnding = true;
-    abortRearmDialog(); // a re-arm box open during a quit must not stay, nor re-arm
     capsLiftHolder?.restore('quit'); // before the core's shutdown message: the core is told the caps hold again, so it can lower the order group's limit during the quit's wait (never throws)
     // Each pre-step has its own guard, so one that fails never stops the shutdown below from running.
     try {
@@ -525,7 +520,6 @@ function run(): void {
   function startUserQuit(): boolean {
     if (quitBegun()) return false;
     flushing = true;
-    abortRearmDialog(); // the owner's quit has begun: no re-arm box stays open through the page's flush
     try {
       keyService?.beginClosing(); // the owner's quit has begun: no key setup from here
     } catch {
@@ -706,35 +700,26 @@ function run(): void {
       return;
     }
     console.log(`[main] environment ${environment}`);
-    // The latch: loaded before the core starts, so its `init` says whether the latch is set. Latched until the load says otherwise.
-    // The store lives only inside the holder's construction and is reachable from nowhere else in main: step 2 changes the latch only through the holder.
-    const holder = createLatchHolder({
-      store: createLatchStore({ dir: app.getPath('userData'), fs: createNodeLatchFileIo(), environment, synthetic }),
+    // The order groups (decision 43's 64a): loaded before the core starts, so its `init` hands it the groups saved. The store lives only inside the holder's construction.
+    const holder = createOrderGroupsHolder({
+      store: createOrderGroupsStore({ dir: app.getPath('userData'), io: createNodeStateFileIo(), environment, synthetic }),
       log: (line) => console.log(`[main] ${line}`),
     });
-    latchHolder = holder;
-    holder.onChange((latched) => {
-      supervisor.send({ type: 'latch', latched });
-    });
-    // The kill switch ends the caps' lift, a press or a trip alike (never throws). A listener of its own, added after the one above: the holder
-    // tells its listeners in the order they were added, so the core hears the latch first and its keeper sees it before the caps' restore.
-    holder.onChange((nowLatched) => {
-      if (nowLatched) capsLiftHolder?.onLatched();
-    });
+    groupsHolder = holder;
     try {
       await holder.loadAtStart();
     } catch {
-      console.log('[main] the saved latch could not be loaded; starting latched');
+      console.log('[main] the saved order groups could not be loaded; starting with none');
     }
     // A quit (or a session end) that began during the load: start nothing, as above.
     if (quitBegun()) {
-      console.log('[main] a quit began during the latch load; starting nothing');
+      console.log('[main] a quit began during the order groups load; starting nothing');
       return;
     }
-    // The trading lock (step 9c-iii, KaDesk's decision 43 point 4): loaded here, before the core starts, as the latch is. Locked until the load says otherwise;
+    // The trading lock (step 9c-iii, KaDesk's decision 43 point 4): loaded here, before the core starts, as the order groups are. Locked until the load says otherwise;
     // every change goes to the core and the page.
     const lockHolder = createTradingLockHolder({
-      store: createTradingLockStore({ io: createNodeLatchFileIo(), dir: app.getPath('userData'), environment, synthetic }),
+      store: createTradingLockStore({ io: createNodeStateFileIo(), dir: app.getPath('userData'), environment, synthetic }),
       log: (line) => console.log(`[main] ${line}`),
     });
     tradingLockHolder = lockHolder;
@@ -766,22 +751,22 @@ function run(): void {
       return;
     }
     // The caps' 24-hour lift (step 13b, KaDesk's decision 59 points 5 to 7): never saved, so there is nothing to load and every run starts with the caps on. Each change goes to
-    // the core and the page (caps-lift-holder.ts); the latch's listener above ends it (`onLatched`), and the core's `ready` sends it again.
+    // the core and the page (caps-lift-holder.ts); each press of the kill switch ends it (`onPress`, below), and the core's `ready` sends it again.
     capsLiftHolder = createCapsLiftHolder({
       tellCore: (until) => supervisor.send({ type: 'caps-lift', until }),
       tellWindow: (state) => liveWindow()?.webContents.send(CAPS_LIFT_BROADCAST_CHANNEL, state),
       tellTray: () => undefined, // the tray no longer shows the lift (Kenning's decision 55); the holder's dep stays until it is dropped there
-      isLatched: () => latchHolder?.isLatched() ?? true,
+      isPressing: () => killSwitch?.pressUnderWay() !== undefined,
       log: (line) => console.log(line), // the holder's lines carry the "[main]" prefix themselves
     });
-    // The kill switch (docs/stopping.md): on the holder, after the load and the quit check, so a start-up a quit overtook builds none.
+    // The kill switch (docs/stopping.md, decision 43): after the loads and the quit check, so a start-up a quit overtook builds none.
     // Its order-group trigger and reset (step 8a, KaDesk's decision 30 point 5) sign with the trading key through the key service, looked up at each call:
-    // the key service is built after the kill switch, and `resumeAtStart()` may trigger before it exists (a call then counts as a retry).
-    const groupCalls = createOrderGroupCalls({ caller: () => keyService, indexOf: (id) => latchHolder?.groupIndex(id), log: (line) => console.log(`[main] ${line}`) });
-    // The start-up reset of the groups main holds (Kenning's decision 62), on a clean report from the core: the latch and the groups are looked up at each call.
+    // the key service is built after the kill switch, so a press before it exists counts each call as a retry.
+    const groupCalls = createOrderGroupCalls({ caller: () => keyService, indexOf: (id) => groupsHolder?.groupIndex(id), log: (line) => console.log(`[main] ${line}`) });
+    // The start-up reset of the groups main holds (Kenning's decision 62; decision 43's 64a), on a clean report from the core, unless a press is under way: looked up at each call.
     orderGroupStartReset = createOrderGroupStartReset({
-      latched: () => latchHolder?.isLatched() ?? true,
-      groups: () => latchHolder?.groups() ?? [],
+      pressing: () => killSwitch?.pressUnderWay() !== undefined,
+      groups: () => groupsHolder?.groups() ?? [],
       reset: groupCalls.reset,
       log: (line) => console.log(`[main] ${line}`),
     });
@@ -798,66 +783,36 @@ function run(): void {
       mainRawRecorder = undefined;
       console.log('[main] the raw recorder could not be built; the order-group calls are not recorded');
     }
-    // The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33): main asks the core, which reads Kalshi. A core that isn't ready
-    // answers nothing, so the check is then not made and the re-arm is refused (KaDesk's decision 32 point 3).
-    const rests = createRestCheck({
-      send: (m) => supervisor.send(m),
-      coreReady: () => coreState.state === 'ready' && supervisor.current !== undefined,
-      log: (line) => console.log(`[main] ${line}`),
-    });
-    restCheck = rests;
     const built = createKillSwitch({
-      holder,
+      groups: () => holder.groups(),
       triggerGroup: groupCalls.trigger,
       resetGroup: groupCalls.reset,
-      // A quit that began during the check ends the re-arm before any reset: the kill switch's own `stop()` comes only at the exit, after the core's
-      // shutdown, so the quit is looked at here once the core has answered.
-      checkNothingRests: async (groups, signal) => {
-        const answer = await rests.check(groups, signal);
-        if (quitBegun()) {
-          console.log('[main] re-arm check: a quit began during the check; not re-armed');
-          return 'unchecked';
-        }
-        return answer;
-      },
-      confirmRearm: async () => {
-        if (quitBegun()) return 'unavailable'; // a quit has begun: no box, no re-arm
-        const win = liveWindow();
-        // The page's Re-arm... button focuses the window, so a request that finds it unfocused is not one the owner just made.
-        if (!win || !win.isFocused()) return 'unavailable';
-        const controller = new AbortController();
-        rearmDialog = controller;
-        try {
-          const { response } = await dialog.showMessageBox(win, {
-            type: 'warning',
-            title: 'improvedbroccoli',
-            message: `Re-arm trading in ${synthetic ? 'SIMULATED ' : ''}PRODUCTION?`,
-            detail: 'The kill switch has latched improvedbroccoli: no new order goes until you re-arm. Re-arm only after you have looked at the account and at every order that rests.',
-            buttons: ['Cancel', 'Re-arm trading'],
-            defaultId: 0,
-            cancelId: 0,
-            noLink: true,
-            signal: controller.signal, // a quit aborts the box: it then answers as cancelled
-          });
-          return response === 1 && !quitBegun() ? 'confirmed' : 'cancelled';
-        } catch {
-          return 'unavailable'; // the box couldn't be shown: not re-armed
-        } finally {
-          if (rearmDialog === controller) rearmDialog = undefined;
-        }
-      },
+      // To the core running now; none running drops it, and the next core's `ready` is sent the press under way.
+      tellCore: (m) => supervisor.send(m),
       log: (line) => console.log(`[main] ${line}`),
     });
     killSwitch = built;
-    // The core's order-group reports (order-group-reports.ts; step 8b-i): built right after the kill switch, which a trip presses. Looked up at each message.
+    // The core's order-group reports (order-group-reports.ts; step 8b-i): built right after the kill switch, which a trip presses (decision 43, 63a). Looked up at each message.
     orderGroupReports = createOrderGroupReports({
-      holder: () => latchHolder,
+      holder: () => groupsHolder,
       send: (m) => supervisor.send(m),
       press: (s, why) => void killSwitch?.press(s, why), // a trip found at start-up carries its reason (Kenning's decision 62)
       log: (line) => console.log(`[main] ${line}`),
     });
-    // The audit log gets the latch and the re-arm as the kill switch's state changes (not its first look at start).
-    const latchAudit = createLatchAudit((r) => auditOutbox.add(r), built.state().latched);
+    // Each press ends the caps' lift (66a) and writes one audit row (69a), before the core is told.
+    const pressAudit = createPressAudit((r) => auditOutbox.add(r));
+    built.onPress((cause) => {
+      try {
+        capsLiftHolder?.onPress();
+      } catch {
+        console.log('[main] the caps lift could not be ended for the press');
+      }
+      try {
+        pressAudit.onPress(cause);
+      } catch {
+        console.log('[main] the press could not be given to the audit log');
+      }
+    });
     // Every change of the state, and every change of the hotkey's status, goes to the main window, as the core's state does, and to the tray.
     const publish = (state: KillSwitchState): void => {
       let composed: KillSwitchState = state; // the kill switch's own state alone if what main adds cannot be read
@@ -876,14 +831,8 @@ function run(): void {
       } catch {
         console.log('[main] the tray could not be updated');
       }
-      try {
-        latchAudit.onState(state);
-      } catch {
-        console.log('[main] the latch could not be given to the audit log');
-      }
     };
     built.onState(publish);
-    built.resumeAtStart();
     // The global hotkey, then the tray: other ways to press, from outside the window. A failure to build either is logged and never stops the start (the button still works).
     try {
       hotkey = registerKillSwitchHotkey({
@@ -951,8 +900,8 @@ function run(): void {
     });
   }).catch(async () => {
     console.log('[main] start-up failed');
-    await logFile.flush(1000); // bounded; the latch's last save and the exit stay adjacent below
-    releaseWhatIsHeld(); // the hotkey, the tray, the kill switch's retries and the latch's last save, then the exit at once
+    await logFile.flush(1000); // bounded; the trading lock's last save and the exit stay adjacent below
+    releaseWhatIsHeld(); // the hotkey, the tray, the kill switch's rounds and the trading lock's last save, then the exit at once
     app.exit(1);
   });
 }

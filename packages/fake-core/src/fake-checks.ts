@@ -5,8 +5,9 @@
 // - packages/core/src/gateway/price-band.ts (`slippageLimit`, `slippageBase`, `judgeSlippage`, `wouldCross`): a take's slippage limit (fluffyfiesta's decision 28; a
 //   resting order has no band);
 // - packages/core/src/ledger/order-cost.ts (`maxOrderCost`) and pricing/ticks.ts (`priceValidity`): the cost and the grid.
-// Left out, because the fake core has nothing to judge them by: the lock, the latch, the alarm, the pauses, the clock, the order group, the exchange
+// Left out, because the fake core has nothing to judge them by: the lock, the alarm, the pauses, the clock, the order group, the exchange
 // index, the fee read (`unpriced`), the identical-order rule, the exposure checks, the book's silence, the caps' lift and a native confirmation.
+// A press of the kill switch under way (`stopping`, decisions 41 and 43) is judged: the fake desk's press sets it (CheckContext.stopping).
 import type { FeedState, LiveBook, LiveMarketStatus, LiveQuote, MarketInfo, TicketIntent, TicketPreview, TicketSlippage } from '@improvedbroccoli/protocol';
 
 /** One market as the fake core holds it now (fake-core.ts builds it). */
@@ -28,6 +29,8 @@ export interface CheckContext {
   spent: number;
   /** The fee stand-in, $0.000001 per order. */
   fee: number;
+  /** A press of the kill switch under way (gateway.ts check 2): every new order is refused `stopping`. Absent: none. */
+  stopping?: boolean;
 }
 
 /** One contract an order, 0.01-contract units: `PER_ORDER_CAP` in gateway.ts. */
@@ -206,7 +209,7 @@ export function previewOf(intent: TicketIntent, ctx: CheckContext, take = false)
 }
 
 /**
- * gateway.ts `checkAndCommit`'s refusal, in its order, for what the fake holds: `no-subaccount` (1), the book guard (8: `book-not-live`, which an unknown
+ * gateway.ts `checkAndCommit`'s refusal, in its order, for what the fake holds: `no-subaccount` (1), `stopping` (2), the book guard (8: `book-not-live`, which an unknown
  * market and an unheard one get too), `market-not-active`, `off-grid` (9), `per-order-cap`, `daily-cap` (10: spent + maxCost + maxFee over the cap),
  * `book-not-live` (11: `bookReadable`), then `would-cross` (13), only while `postOnly` is on: as the gateway, only an explicit `false` turns it off, and a
  * resting order sent without it that crosses is placed and fills at once (fluffyfiesta's decision 28 point 4). A resting order has no band (fluffyfiesta's decision 28). Null: the order
@@ -228,6 +231,8 @@ export function placeRefusal(intent: TicketIntent, ctx: CheckContext, take = fal
     order = { ...intent, price: limit.price };
   }
   if (ctx.account === null) return 'no-subaccount';
+  // 2. A press of the kill switch under way, right after the account (gateway.ts): every new order, takes and moves included.
+  if (ctx.stopping === true) return 'stopping';
   // The ticket always watches the book first (ticket-service.ts), which makes its entry at once, so a book never heard of (or a ticker the feed knows
   // nothing of) is simply unreliable: `book-not-live`. The gateway's book guard runs before its market read (gateway.ts).
   if (market === null || market.book === null) return 'book-not-live';

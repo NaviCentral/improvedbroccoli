@@ -39,7 +39,7 @@ describe('the busiest 15 seconds per shard', () => {
 });
 
 describe('the start-up check (Kenning\'s decision 62)', () => {
-  it("latches the shard where improvedbroccoli's own grouped fills reached 3 contracts within 15 s while it was closed (the 10 at 94c of 2026-11-25)", async () => {
+  it("trips the shard where improvedbroccoli's own grouped fills reached 3 contracts within 15 s while it was closed (the 10 at 94c of 2026-11-25)", async () => {
     const r = await run([fill(10, START - 60_000)]);
     expect(r).toMatchObject({ shards: [0], tripped: [0], cleaned: 0 });
   });
@@ -123,7 +123,7 @@ describe('the start-up check (Kenning\'s decision 62)', () => {
       expect(await steps(make(), [])).toEqual([false, false, true]);
     });
 
-    it('settles at a trip told, which the keeper latches', async () => {
+    it('settles at a trip told, for which the keeper runs a press', async () => {
       const tripped: number[] = [];
       expect(await steps(make({ tripWhileClosed: (s) => void tripped.push(s) }), [fill(10, START - 60_000, { exchangeIndex: 2 })])).toEqual([false, false, true]);
       expect(tripped).toEqual([2]);
@@ -156,7 +156,7 @@ describe('the start-up check (Kenning\'s decision 62)', () => {
     });
   });
 
-  it('does nothing, neither latch nor reset, when the ledger can\'t be read', async () => {
+  it('does nothing, neither a press nor a reset, when the ledger can\'t be read', async () => {
     const r = await run([fill(10, START - 60_000)], { held: async () => null });
     expect(r).toMatchObject({ shards: [], tripped: [], cleaned: 0 });
     expect(r.lines).toEqual(['order group: the start-up check could not read the ledger; the groups are left as they are']);

@@ -1,12 +1,12 @@
 /**
  * Preload: a narrow bridge (docs/desktop.md, "Windows and pages"). It forwards the data channel's MessagePort to the page (the only way
  * to get a port across the isolated world) and exposes `window.improvedbroccoli`: the environment, the core's state, the keys
- * (status, setup, removal, the attestation page; main answers only the main window), the kill switch (its state, the top-bar button's press and
- * the re-arm; main answers only the main window, docs/stopping.md), the trading lock and the caps' lift (their states, and the page's requests to change them after its own confirmation, Kenning's decision 55), the quit handshake, `alert` (the page's alert call: the kind only, answered by main for the main window's top frame alone) and `zoom` (this window's zoom factor, read and set; display only). The page never gets
+ * (status, setup, removal, the attestation page; main answers only the main window), the kill switch (its state and the top-bar button's press;
+ * main answers only the main window, docs/stopping.md), the trading lock and the caps' lift (their states, and the page's requests to change them after its own confirmation, Kenning's decision 55), the quit handshake, `alert` (the page's alert call: the kind only, answered by main for the main window's top frame alone) and `zoom` (this window's zoom factor, read and set; display only). The page never gets
  * `ipcRenderer` itself.
  */
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron';
-import type { CapsLiftApi, CapsLiftState, CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, KillSwitchApi, KillSwitchState, OrderGroupStatus, OrderGroupStatusApi, PauseApi, PauseStatus, QuitApi, RearmOutcome, RecordsFileApi, RecordsFileOutcome, TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
+import type { CapsLiftApi, CapsLiftState, CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, KillSwitchApi, KillSwitchState, OrderGroupStatus, OrderGroupStatusApi, PauseApi, PauseStatus, QuitApi, RecordsFileApi, RecordsFileOutcome, TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
 import { readEnvironment, readSynthetic } from './preload-args';
 
 // Main puts the run's environment, and whether it is synthetic, on the window's command line; preload-args.ts reads them.
@@ -43,12 +43,11 @@ if (environment) {
     onProgress: (listener) => subscribe<string>('improvedbroccoli:keys-progress', listener),
   };
 
-  // The kill switch (docs/stopping.md): the page only asks; main latches, and answers null or false to anyone but the main window's page.
+  // The kill switch (decision 43; docs/stopping.md): the page only asks for a press; main presses, and answers null or false to anyone but the main window's page.
   const killSwitch: KillSwitchApi = {
     state: () => ipcRenderer.invoke('improvedbroccoli:kill-switch:state') as Promise<KillSwitchState | null>,
     onState: (listener) => subscribe<KillSwitchState>('improvedbroccoli:kill-switch-state', listener),
     press: () => ipcRenderer.invoke('improvedbroccoli:kill-switch:press') as Promise<boolean>,
-    rearm: () => ipcRenderer.invoke('improvedbroccoli:kill-switch:rearm') as Promise<RearmOutcome | null>,
   };
 
   // The trading lock (docs/stopping.md; Kenning's decision 55): the page shows it and asks to lock or unlock after its own confirmation; main acts (the tray works too), and answers null or false to anyone but the main window's page.

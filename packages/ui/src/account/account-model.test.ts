@@ -333,7 +333,9 @@ describe('the funding line', () => {
 
   it('says why moves are stopped, in plain words', () => {
     const why = (stopReason: string | null) => line(status({ state: 'stopped', stopReason }));
-    expect(why('latched')).toBe('Funding stopped (latched)');
+    expect(why('stopping')).toBe('Funding stopped (a press of the kill switch)');
+    // The latch is gone (decisions 41 and 43): its old word has no words of its own.
+    expect(why('latched')).toBe('Funding stopped');
     expect(why('locked')).toBe('Funding stopped (trading locked)');
     expect(why('group-tripped')).toBe('Funding stopped (an order group tripped)');
     expect(why('shutdown')).toBe('Funding stopped (shutting down)');
@@ -361,8 +363,8 @@ describe('the funding line', () => {
   });
 
   it('keeps the in-flight, stuck and order-waiting additions when moves are stopped', () => {
-    expect(line(status({ state: 'stopped', stopReason: 'latched', orderWaiting: true, inFlight: 2, stuck: true }))).toBe(
-      'Funding stopped (latched) · moving cash for an order · 2 moves in flight · a move has been pending over 30 minutes (look on Kalshi’s site)',
+    expect(line(status({ state: 'stopped', stopReason: 'stopping', orderWaiting: true, inFlight: 2, stuck: true }))).toBe(
+      'Funding stopped (a press of the kill switch) · moving cash for an order · 2 moves in flight · a move has been pending over 30 minutes (look on Kalshi’s site)',
     );
   });
 

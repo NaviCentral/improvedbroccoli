@@ -5,6 +5,7 @@ import {
   disarmOneClick,
   oneClickArmed,
   oneClickBlocks,
+  oneClickChip,
   oneClickStops,
   oneClickStopsFromStatus,
   resetOneClickForTests,
@@ -14,8 +15,8 @@ import {
   type OneClickBlock,
 } from './one-click';
 
-const CLEAR = { latched: false, tripped: false, locked: false, coreReady: true };
-const BLOCKS: OneClickBlock[] = ['latched', 'tripped', 'locked', 'core-not-ready'];
+const CLEAR = { stopping: false, tripped: false, locked: false, coreReady: true };
+const BLOCKS: OneClickBlock[] = ['stopping', 'tripped', 'locked', 'core-not-ready'];
 
 beforeEach(() => resetOneClickForTests());
 
@@ -29,15 +30,15 @@ describe('one-click', () => {
   });
 
   it.each([
-    ['latched', { latched: true }, 'latched'],
-    ['latch unknown', { latched: null }, 'latched'],
+    ['stopping', { stopping: true }, 'stopping'],
+    ['stopping unknown', { stopping: null }, 'stopping'],
     ['tripped', { tripped: true }, 'tripped'],
     ['trip unknown', { tripped: null }, 'tripped'],
     ['locked', { locked: true }, 'locked'],
     ['lock unknown', { locked: null }, 'locked'],
     ['core not ready', { coreReady: false }, 'core-not-ready'],
     ['core unknown', { coreReady: null }, 'core-not-ready'],
-    ['latch undefined', { latched: undefined as unknown as null }, 'latched'],
+    ['stopping undefined', { stopping: undefined as unknown as null }, 'stopping'],
     ['core undefined', { coreReady: undefined as unknown as null }, 'core-not-ready'],
   ] as const)('maps %s to its stop', (_name, change, block) => {
     expect(oneClickStops({ ...CLEAR, ...change })).toEqual([block]);
@@ -45,7 +46,7 @@ describe('one-click', () => {
 
   it('finds no stop when every stop is clear, and every stop when nothing is known', () => {
     expect(oneClickStops(CLEAR)).toEqual([]);
-    expect(oneClickStops({ latched: null, tripped: null, locked: null, coreReady: null })).toEqual(BLOCKS);
+    expect(oneClickStops({ stopping: null, tripped: null, locked: null, coreReady: null })).toEqual(BLOCKS);
   });
 
   it.each(BLOCKS)('refuses to arm under %s, and disarms if it was armed', (block) => {
@@ -83,7 +84,7 @@ describe('one-click', () => {
 });
 
 describe('the stops from the states the status line follows', () => {
-  const ks = { latched: false, saving: false, triggerPending: false, rearming: false };
+  const ks = { stopping: false };
   const og = { shards: [{ exchangeIndex: 0, state: 'live' as const }, { exchangeIndex: 2, state: 'none' as const }] };
   const ALL_CLEAR = { killSwitch: ks, orderGroups: og, tradingLock: { locked: false, saving: false }, coreState: 'ready' as const };
   type Status = Parameters<typeof oneClickStopsFromStatus>[0];
@@ -91,6 +92,19 @@ describe('the stops from the states the status line follows', () => {
   it('finds no stop when every state is plainly clear, and every stop when none is known', () => {
     expect(oneClickStopsFromStatus(ALL_CLEAR)).toEqual([]);
     expect(oneClickStopsFromStatus({ killSwitch: null, orderGroups: null, tradingLock: null, coreState: null })).toEqual(BLOCKS);
+  });
+
+  it('finds no kill switch stop once a press has ended, whatever it was for: trading goes on (decisions 41 and 43)', () => {
+    for (const cause of ['owner', 'trip', 'while-closed'] as const) {
+      const after = { stopping: false, cause, done: { atMs: 1_700_000_000_000, groupsReset: 3 }, hotkey: 'registered' as const };
+      expect(oneClickStopsFromStatus({ ...ALL_CLEAR, killSwitch: after }), cause).toEqual([]);
+    }
+  });
+
+  it('reads only `stopping`: the old latch fields neither block nor clear it', () => {
+    const old = { latched: true, tripped: true, triggerPending: true, rearming: true };
+    expect(oneClickStopsFromStatus({ ...ALL_CLEAR, killSwitch: { ...old, stopping: false } as never })).toEqual([]);
+    expect(oneClickStopsFromStatus({ ...ALL_CLEAR, killSwitch: { latched: false, tripped: false } as never })).toEqual(['stopping']);
   });
 
   it('finds no order-group stop when every shard is live or has no group', () => {
@@ -104,11 +118,13 @@ describe('the stops from the states the status line follows', () => {
   });
 
   it.each([
-    ['latched', { killSwitch: { ...ks, latched: true } }, ['latched']],
-    ['a pending trigger', { killSwitch: { ...ks, triggerPending: true } }, ['latched']],
-    ['a latch not a boolean', { killSwitch: { ...ks, latched: 'no' as never } }, ['latched']],
-    ['the kill switch unknown', { killSwitch: null }, ['latched']],
-    ['a trip on the latch', { killSwitch: { ...ks, latched: true, tripped: true } }, ['latched', 'tripped']],
+    ['a press under way', { killSwitch: { stopping: true, waitingFor: 'cancels' as const, cause: 'owner' as const } }, ['stopping']],
+    ['a press for a trip under way', { killSwitch: { stopping: true, waitingFor: 'triggers' as const, cause: 'trip' as const } }, ['stopping']],
+    ['a stopping not a boolean', { killSwitch: { stopping: 'no' as never } }, ['stopping']],
+    ['a stopping absent', { killSwitch: {} as never }, ['stopping']],
+    ['the kill switch unknown', { killSwitch: null }, ['stopping']],
+    ['the kill switch malformed', { killSwitch: 'x' as never }, ['stopping']],
+    ['a press under way while a shard is tripped', { killSwitch: { stopping: true }, orderGroups: { shards: [{ exchangeIndex: 0, state: 'tripped' as const }] } }, ['stopping', 'tripped']],
     ['a shard tripped', { orderGroups: { shards: [{ exchangeIndex: 3, state: 'tripped' as const }] } }, ['tripped']],
     ['a shard still checking', { orderGroups: { shards: [{ exchangeIndex: 0, state: 'live' as const }, { exchangeIndex: 2, state: 'checking' as const }] } }, ['tripped']],
     ['no shards at all', { orderGroups: { shards: [] } }, ['tripped']],
@@ -124,6 +140,27 @@ describe('the stops from the states the status line follows', () => {
     ['the core unknown', { coreState: null }, ['core-not-ready']],
   ] as [string, Partial<Status>, OneClickBlock[]][])('maps %s to its stop', (_name, change, blocks) => {
     expect(oneClickStopsFromStatus({ ...ALL_CLEAR, ...change })).toEqual(blocks);
+  });
+});
+
+describe("the toolbar chip's words", () => {
+  it('says One-click is blocked while a press of the kill switch is under way, in the new words, with no latch', () => {
+    expect(oneClickChip(false, ['stopping'])).toEqual({ blocked: true, title: 'One-click is blocked: the kill switch is stopping' });
+    expect(oneClickChip(false, BLOCKS).title).toBe(
+      'One-click is blocked: the kill switch is stopping; an order group is tripped or not checked yet; trading is locked; the core is not ready',
+    );
+    expect(oneClickChip(false, BLOCKS).title).not.toMatch(/latch/i);
+  });
+
+  it('is blocked when the stops are unknown or not a list, and names a stop it has no words for as unknown', () => {
+    expect(oneClickChip(false, undefined as never)).toEqual({ blocked: true, title: 'One-click is blocked: its stops are unknown' });
+    expect(oneClickChip(false, ['latched' as never])).toEqual({ blocked: true, title: 'One-click is blocked: a stop is unknown' });
+    expect(oneClickChip(false, ['toString' as never]).title).toBe('One-click is blocked: a stop is unknown');
+  });
+
+  it('is never blocked while armed, so it can be disarmed; off with no stop, it offers to arm', () => {
+    expect(oneClickChip(true, ['stopping'])).toEqual({ blocked: false, title: 'One-click is armed: a click on the chart places at once; press to disarm' });
+    expect(oneClickChip(false, [])).toEqual({ blocked: false, title: 'One-click is off: a click on the chart fills the ticket; press to arm' });
   });
 });
 
@@ -169,7 +206,7 @@ describe('the stops as the app last saw them', () => {
   it('never arm: clearing every stop leaves it disarmed, and an armed one-click stays armed', () => {
     setOneClickBlocks([]);
     expect(oneClickArmed()).toBe(false);
-    setOneClickBlocks(['latched']);
+    setOneClickBlocks(['stopping']);
     setOneClickBlocks([]);
     expect(oneClickArmed()).toBe(false);
     armOneClick(oneClickBlocks());
@@ -275,7 +312,7 @@ describe('one-click listeners', () => {
     disarmOneClick();
     applyOneClickStops(['locked']);
     applyOneClickStops([]);
-    armOneClick(['latched']);
+    armOneClick(['stopping']);
     expect(heard).toHaveBeenCalledTimes(0);
     armOneClick([]);
     armOneClick([]);

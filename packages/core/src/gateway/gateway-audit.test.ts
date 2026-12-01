@@ -27,7 +27,7 @@ function setup(overrides: Overrides = {}) {
     queue: [] as CreateOutcome[],
     cancelQueue: [] as CancelOutcome[],
     orders: new Map<string, CommittedOrder>(),
-    latched: false,
+    stopping: false,
     locked: false,
   };
   const { ledger: ledgerOverrides, orders: ordersOverrides, ...rest } = overrides;
@@ -46,7 +46,7 @@ function setup(overrides: Overrides = {}) {
       },
       ...ordersOverrides,
     },
-    latch: { isLatched: () => s.latched, onChange: () => () => undefined },
+    stopping: { isStopping: () => s.stopping, onChange: () => () => undefined },
     tradingLocked: () => s.locked,
     groups: { orderGroupId: () => 'GRP1', onOrderRefused: () => undefined },
     ledger: {
@@ -212,9 +212,9 @@ describe('one row for each place', () => {
 
   it('a check that throws something unexpected is caught as store-failed, with one row', async () => {
     const x = setup({
-      latch: {
-        isLatched: () => {
-          throw new Error('latch');
+      stopping: {
+        isStopping: () => {
+          throw new Error('stopping');
         },
         onChange: () => () => undefined,
       },

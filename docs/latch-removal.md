@@ -5,7 +5,7 @@ and what changes. Made on 2026-11-30 from a read of the tree at `591c114`; line 
 guide. Two commits, each reviewed at xhigh, with its production check put to the owner first:
 
 - **5c-1, the production-orders switch goes** (decision 41: in production the app's orders are live). Committed on 2026-12-01; its production check passed the same day.
-- **5c-2, the kill switch without a latch** (decisions 41 and 43).
+- **5c-2, the kill switch without a latch** (decisions 41 and 43). Committed on 2026-12-01.
 
 Main and the core change together in each: the core counts the switch off until main tells it otherwise, so a main that stopped sending
 it before the core stopped needing it would see every order refused; the latch is the same.
@@ -82,3 +82,75 @@ press by STOPPING and its note (68a); `guarded-paths.txt` and `budgets.mts` lose
 
 **Docs:** `stopping.md` ("The kill switch and the latch", the order group's trip, the lock, the markers), `desktop.md`, `order-entry.md`,
 `screen.md`, `positions.md`, `open-items.md`.
+
+## 5c-2 as designed (2026-12-01)
+
+The interfaces 5c-2's parts meet at, settled before the work was split. Everything else is each file's own.
+
+**A press, end to end.** Main's kill switch (`kill-switch.ts`) is the press's one owner, in memory only:
+1. A press (the button, the tray, the hotkey, or `order-group-tripped` from the core) takes a new id (1, 2, ...), sets `stopping`, and
+   at once tells the core `{ type: 'kill', id }` and triggers every order group main holds (the trigger loop, as before: retried, 1 s
+   doubling to 30 s, each call cut off at 10 s). The caps' lift ends, and the audit gets one row (`latch` / `pressed`; a trip's carries
+   the code `trip` or `while-closed`).
+2. The core sets its stopping state (the gateway refuses every new order, closes included, `stopping`), and sweeps: the sweep, as
+   before, cancels every resting order of improvedbroccoli's until Kalshi's caught-up list shows none. Only a sweep that began after the
+   newest `kill` counts: when it is done the core answers `{ type: 'kill-swept', id }` with the newest id; a sweep that began before it
+   is followed by a fresh one. No order is committed while stopping, so "the orders placed before the press" are every one the sweep
+   finds. A simulated run answers at once (it places nothing).
+3. Once every trigger is confirmed and the core's `kill-swept` names the press's id, main resets every group it holds, retried (1 s
+   doubling to 30 s, each call cut off at 10 s) until Kalshi confirms each. Then it clears `stopping`, records `done` (the time and the
+   groups reset), and tells the core `{ type: 'kill-over', id }`; the core takes orders again.
+4. A press during a press starts over at 1 with a new id; the earlier one's loops are dropped. Nothing waits on the owner, and nothing is
+   saved: a quit ends the press, and the next start resets every group (below).
+
+`waitingFor` says what the press waits on: `triggers` while a trigger isn't confirmed, then `cancels` until the core's answer, then
+`resets`. A press with no core running waits at `cancels`; main sends `kill` right after `init` to a core that starts while a press
+is under way (so no order can slip in first), and `kill-over` only to a core that has had the press's `kill`.
+
+**The core.** `gateway/latch-state.ts` becomes `gateway/stopping-state.ts`:
+`StoppingState { isStopping(): boolean; set(on: boolean): void; onChange(l: (on: boolean) => void): () => void }`,
+`StoppingView = Pick<StoppingState, 'isStopping' | 'onChange'>`, `stoppingView(state)`, `createStoppingState(initial: boolean)`; a value
+that isn't a boolean counts as stopping. It starts `false` (no `init` field). Every reader of the latch reads it the same way, with
+the same fail-closed rule (anything but a plain `false` is stopping): the gateway (option `stopping`; refusal word `stopping` in place
+of `latched`), the group keeper (a `triggered` while stopping is main's own and no trip; the trip is told again while not stopping, and
+ends when stopping turns false, since main resets the groups before it ends a press), funding (stop reason `stopping`), the flip
+guard (skips while stopping) and the sweep (option `stopping`; `onDone(startedAtMs)` once a sweep has ended with nothing left, called
+after `sweeping()` turns false, so a `start()` inside it begins a fresh one). `kill-switch/rest-check.ts` goes. The core's `kill`
+applies after a good `init`, even after a shutdown began; `kill-over` only after a good `init`, before a shutdown, and only for the
+newest `kill`'s id.
+
+**The trading lock lets closes through** (65a): the gateway's three lock looks (check 3, right before the commit, and `mayStillSend`)
+refuse only what isn't an immediate close (`kind !== 'close'`; a resend of a stored close is one). New orders, takes, amends and the
+Close's resting put-backs are still refused while locked.
+
+**Main.** `latch.ts` goes. Its file pieces that the trading lock uses move to `state-file.ts` (`StateFileIo`, the old `LatchFileIo`;
+`OP_TIMEOUT_MS`, `RETRY_MS`, `TRIES`), and `latch-node-io.ts` becomes `state-file-node-io.ts` (`createNodeStateFileIo`). The order
+groups get a file of their own (64a), `order-groups-<environment>.json` (`order-groups-synthetic-<environment>.json` in a simulated run),
+kept by `order-groups-file.ts` (modelled on the trading lock's store; it also holds `isExchangeIndex`), and held by
+`order-groups-holder.ts` (the latch holder's group half: `loadAtStart`, `groups`, `savedGroups`, `savedGroupIndexes`, `groupIndex`,
+`addGroup`, `removeGroup`, `onStatus`, `stop`). The latch file's groups aren't carried over: the first start makes new groups, and the
+old ones stay on Kalshi, reset and empty, as the cut-over's first ones do. `kill-switch-rest-check.ts` goes. The start-up reset
+(`order-group-start-reset.ts`) runs on the core's clean report unless a press is under way; a trip found at start runs a press,
+whose resets cover it, so every group is reset at every start. The caps' lift ends at each press and is refused during one. The tray's
+item reads "Kill switch: cancel everything now"; the re-arm item and dialog go.
+
+**The page.** No LATCHED band and no Re-arm: while `stopping`, a STOPPING chip (its tooltip says what it waits for); afterwards a note
+of what the last press did ("Kill switch at HH:MM: improvedbroccoli's resting orders cancelled; N order group(s) reset"). A `cause` of
+`trip` or `while-closed` is the alarm (63a): the alerts list shows it. One-click, the caps' lift and the ticket read `stopping` where they
+read the latch.
+
+**As built (2026-12-01), beyond the design above:**
+- A `kill` whose id isn't a safe integer still stops and sweeps, but nothing answers it, and no `kill-over` can clear it (main always
+  sends a good id).
+- The trip's alert is raised for each trip's press, so a runaway that trips again after its group is reset alarms each time.
+- The core's shutdown refusal reads "improvedbroccoli is quitting", so it isn't confused with the kill switch's `stopping`.
+- `mutate-order-group-start-reset.py` is new: the start-up reset had no mutation script.
+- The start-up reset tries a reset Kalshi doesn't confirm again, 1 s doubling to 30 s, until it is confirmed, a press begins, main no longer
+  holds the group, or the quit (the first review: it is what resets a group a quit left triggered mid-press).
+- A press during a press aborts the earlier press's calls still in flight.
+- A `kill` that finds no sweep yet in a real run says so in main's terminal ("no sweep yet; the cancels wait for it"). A real run whose
+  sweep is never built leaves a press waiting at the cancels until a quit, refusing orders all the while: with no ledger there is no
+  gateway either; a build that fails says "the sweep could not be set up" in main's terminal.
+- **A known limit:** a press ends only when the sweep is done, and the sweep, as before, counts an order gone only when Kalshi proves
+  it (cancelled, or ended by Get Order). An order the store holds as resting that Kalshi answers "not found" to both its cancel and Get
+  Order stays a target, so the press would stay STOPPING until a quit. Under the latch nothing waited on the sweep's end.

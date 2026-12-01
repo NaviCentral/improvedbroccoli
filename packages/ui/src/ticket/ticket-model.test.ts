@@ -841,7 +841,7 @@ describe('stateView', () => {
 describe('result texts', () => {
   it('placeText', () => {
     expect(placeText({ kind: 'placed' }, true)).toBe('Placed: it rests on the book until it fills or you cancel it.');
-    expect(placeText({ kind: 'refused', reason: 'latched' })).toBe('Not placed: improvedbroccoli is latched: re-arm after review.');
+    expect(placeText({ kind: 'refused', reason: 'stopping' })).toBe('Not placed: the kill switch is stopping: no new order goes until its press ends (a few seconds).');
     expect(placeText({ kind: 'refused', reason: 'not-sent' })).toBe('Not placed: the request was not sent: nothing reached Kalshi.');
     expect(placeText({ kind: 'not-placed', code: 'off-grid' })).toBe('Not placed: the price is not on this market’s price grid.');
     expect(placeText({ kind: 'not-placed', code: 'something-new' })).toBe('Not placed: refused (something-new).');
@@ -851,7 +851,7 @@ describe('result texts', () => {
     expect(placeText({ kind: 'placed' }, false)).toBe('Placed: any part that did not fill at once rests until it fills or you cancel it.');
     expect(placeText({ kind: 'placed' }, true)).toBe('Placed: it rests on the book until it fills or you cancel it.');
     // The other results read the same either way.
-    for (const r of [{ kind: 'refused', reason: 'latched' }, { kind: 'not-placed', code: 'off-grid' }, { kind: 'unknown' }] as const) {
+    for (const r of [{ kind: 'refused', reason: 'stopping' }, { kind: 'not-placed', code: 'off-grid' }, { kind: 'unknown' }] as const) {
       expect(placeText(r, false)).toBe(placeText(r, true));
     }
   });
@@ -971,7 +971,7 @@ describe('result texts', () => {
 
 describe('reasonText', () => {
   const KNOWN = [
-    'malformed', 'simulated', 'cancels-only', 'no-subaccount', 'caps-restored', 'latched', 'locked', 'error-alarm',
+    'malformed', 'simulated', 'cancels-only', 'no-subaccount', 'caps-restored', 'stopping', 'locked', 'error-alarm',
     'no-order-group', 'group-tripped', 'status-unreadable', 'exchange-paused', 'trading-paused', 'clock-unknown', 'clock-off',
     'private-feed-down', 'private-feed-stale', 'book-not-watched', 'book-not-live', 'book-stale', 'market-unreadable', 'market-not-active',
     'off-grid', 'per-order-cap', 'orders-not-checked', 'positions-unreadable', 'orders-unreadable', 'positions-behind', 'portfolio-stale',
@@ -1012,7 +1012,10 @@ describe('reasonText', () => {
     expect(reasonText('no-press')).toBe('refused (no-press)');
   });
   it('says what the owner needs for the main ones', () => {
-    expect(reasonText('latched')).toBe('improvedbroccoli is latched: re-arm after review');
+    expect(reasonText('stopping')).toBe('the kill switch is stopping: no new order goes until its press ends (a few seconds)');
+    // The latch and its re-arm are gone (decisions 41 and 43): the old word shows its code, and nothing tells the owner to re-arm.
+    expect(reasonText('latched')).toBe('refused (latched)');
+    expect(reasonText('stopping')).not.toMatch(/re-?arm|latch/i);
     expect(reasonText('locked')).toContain('locked');
     expect(reasonText('daily-cap')).toContain('cap');
     expect(reasonText('market-cap')).toContain('cap');
@@ -1098,7 +1101,7 @@ describe('reasonText', () => {
 describe('fixed phrases carry no ticker, price, ID or key', () => {
   it('no text for a known code, or a result, holds a run of four digits or a ticker', () => {
     const texts: string[] = [];
-    for (const code of ['latched', 'locked', 'slippage', 'daily-cap', 'no-live-book', 'busy', 'no-such-order', 'unknown', 'xyz-new']) {
+    for (const code of ['stopping', 'locked', 'slippage', 'daily-cap', 'no-live-book', 'busy', 'no-such-order', 'unknown', 'xyz-new']) {
       texts.push(
         reasonText(code),
         placeText({ kind: 'refused', reason: code }),

@@ -1,15 +1,17 @@
 /**
- * The kill switch's sweep (GUARDED: the kill switch and the order gateway's neighbour; step 9d-ii, KaDesk's decision 45 points 5 and 6; docs/stopping.md,
- * "The kill switch and the latch", point 4 and "A rule for step 9"). While the latch is set the core cancels every resting order of improvedbroccoli's,
- * in rounds, until Kalshi's own list, caught up with the sweep's start, shows none of them.
+ * The kill switch's sweep (GUARDED: the kill switch and the order gateway's neighbour; step 9d-ii, KaDesk's decision 45 points 5 and 6; decisions 41
+ * and 43; docs/latch-removal.md, "5c-2 as designed"). While a press of the kill switch is under way (main's `kill`), the core cancels every resting
+ * order of improvedbroccoli's, in rounds, until Kalshi's own list, caught up with the sweep's start, shows none of them. That done ends the press's
+ * cancels: the core answers main `kill-swept`.
  *
- * - **It runs while the latch is set.** `start()` begins it (its start time `startedAt` is `now()`) and runs a round at once; a start while one
- *   is under way does nothing. It ends when a round finds nothing left, when `latched()` turns false (the owner re-armed: it says so once and
- *   arms nothing), or at `stop()`. `halt()` is the latch cleared as the core hears it: it clears the armed timer, says the re-arm line once and
- *   lets a round under way finish without arming another; unlike `stop()` it doesn't end the sweep for good, and the next `start()` begins a
- *   fresh one (a new start time, the batch size from `batchSize()` again). `nudge()` runs the armed round now (the quit's retry).
- * - **A round** reads the store's open orders of improvedbroccoli's (source `improvedbroccoli`), then Kalshi's resting list (`SWEEP_PAGES` pages of 1000; the re-arm's
- *   check reads every subaccount). KaDesk's decision 57 point 1: the sweep is limited to the trading account, which `account()` gives at each round. An
+ * - **It runs while a press is under way.** `start()` begins it (its start time `startedAt` is `now()`) and runs a round at once; a start while one
+ *   is under way does nothing. It ends when a round finds nothing left (done), when `stopping()` turns false (the press ended: it says so once and
+ *   arms nothing), or at `stop()`. `halt()` is the press ended as the core hears it: it clears the armed timer, says the press-ended line once and
+ *   lets a round under way finish without a step, a line or a timer; unlike `stop()` it doesn't end the sweep for good, and the next `start()`
+ *   begins a fresh one (a new start time, the batch size from `batchSize()` again), whose first round runs once a halted round still under way
+ *   has ended. `nudge()` runs the armed round now (the quit's retry).
+ * - **A round** reads the store's open orders of improvedbroccoli's (source `improvedbroccoli`), then Kalshi's resting list (`SWEEP_PAGES` pages of
+ *   1000). KaDesk's decision 57 point 1: the sweep is limited to the trading account, which `account()` gives at each round. An
  *   account of 1 to 63 is named as `subaccount` in the list read; account 0 (the primary, or a run whose main named none while a restricted
  *   key is held) and anything else, as when no account is set, read every subaccount, as before 12b, so the group and ID matching sees every
  *   such order. The restricted trading key can't cancel in another account, so when the account is an integer 0 to 63 the store-derived targets
@@ -19,10 +21,9 @@
  *   whose client order ID is a lower-case UUID that the store holds as improvedbroccoli's (read with `ledger.getOrder`, ended rows included, so an order
  *   the store wrongly ended is still found; a read that fails makes the round not done); and the store's orders of improvedbroccoli's in the trading
  *   account (any account when none is set) in state `accepted` or `cancel-asked` with an order ID that the list doesn't show (Kalshi's reads lag
- *   its writes). An order Kalshi lists that isn't improvedbroccoli's is never a target (KaDesk's decision 15 point 6). So the sweep and the re-arm's check
- *   (rest-check.ts) agree on what is improvedbroccoli's. A row `committed` or `unknown` in any account still holds `done` back: the order lookup settles it
- *   in its own account and a later round cancels it.
- * - **The cancels** go in batches of `batchSize()` entries, each with its market, at the `kill` priority; the latch is checked before every
+ *   its writes). An order Kalshi lists that isn't improvedbroccoli's is never a target (KaDesk's decision 15 point 6). A row `committed` or `unknown`
+ *   in any account still holds `done` back: the order lookup settles it in its own account and a later round cancels it.
+ * - **The cancels** go in batches of `batchSize()` entries, each with its market, at the `kill` priority; `stopping()` is read before every
  *   batch. A `canceled` entry writes the cancel's step; a `not-found` one is checked with `getOrder` (canceled or executed writes that step and
  *   counts the order gone; resting, not found or a failed read proves nothing, so it stays for the next round); a refused or unknown entry
  *   stays for the next round. A batch refused whole for a reason about the batch itself (`SPLIT_ON`: its size, or one odd entry) halves the
@@ -33,10 +34,14 @@
  * - **Done** only when the list was complete; Kalshi's `user_data_timestamp` (read before the list) is at or after the start plus the clock
  *   offset plus `SWEEP_CAUGHT_UP_MARGIN_MS` (an offset not measured, or a read that fails, isn't caught up); the list shows none of improvedbroccoli's
  *   orders; every target of the round was cancelled or proved gone; and the store holds none of improvedbroccoli's in state `committed` or `unknown`
- *   (one may still land: the lookup settles it and a later round cancels it). Otherwise the next round is armed: 1 s, doubling to 30 s.
+ *   (one may still land: the lookup settles it and a later round cancels it). Otherwise the next round is armed: 1 s, doubling to 30 s. A sweep
+ *   done calls `onDone(startedAt)` once, with its start time, after it has ended (`sweeping()` false, `current()` undefined), so a `start()` from
+ *   inside it begins a fresh sweep with a new start time: only a sweep that began after the newest `kill` counts, so the core starts one when
+ *   the newest `kill` came after that start time. A throw from it harms nothing. It isn't called for a sweep ended by `halt()`, `stop()`,
+ *   `stopping()` turning false or a round that couldn't be armed.
  * - **The quit** (KaDesk's decision 45 point 6) calls `nudge()`, then waits on `current()` for up to `QUIT_WAIT_MS` before the gateway and the write queue stop.
  * - **Lines** are fixed phrases with counts only, never a key, an ID, a ticker or Kalshi's text. The lines are: `nothing of improvedbroccoli's rests` (done),
- *   `the latch was cleared, so the sweep stopped`, `the next round could not be armed, so the sweep stopped`, the round line (`N of improvedbroccoli's orders
+ *   `the press ended, so the sweep stopped`, `the next round could not be armed, so the sweep stopped`, the round line (`N of improvedbroccoli's orders
  *   cancelled, M still to cancel or check[ (K not found on Kalshi)]; again in S s`, with K the count of targets both the cancel and Get Order
  *   found absent) and, for a round with no targets that isn't done only because Kalshi's portfolio hadn't caught up or the resting list wasn't
  *   read whole (none of the store's orders unsettled), the waiting line (`nothing left to cancel; waiting for Kalshi's lists to catch up; again in
@@ -51,7 +56,7 @@ import type { CommittedOrder, OrderStepInput } from '../ledger/types';
 export const SWEEP_RETRY_FIRST_MS = 1_000;
 export const SWEEP_RETRY_CAP_MS = 30_000;
 export const SWEEP_CAUGHT_UP_MARGIN_MS = 2_000;
-/** The resting list, 1000 a page, as the rest check reads it. */
+/** The resting list's pages of 1000 a round reads at most. */
 export const SWEEP_PAGES = 20;
 /** KaDesk's decision 45 point 6: how long the quit waits for a round. */
 export const QUIT_WAIT_MS = 2_000;
@@ -59,7 +64,7 @@ export const QUIT_WAIT_MS = 2_000;
 const PAGE_LIMIT = 1000;
 const PREFIX = 'kill switch: sweep: ';
 const DONE = `${PREFIX}nothing of improvedbroccoli's rests`;
-const REARMED = `${PREFIX}the latch was cleared, so the sweep stopped`;
+const PRESS_ENDED = `${PREFIX}the press ended, so the sweep stopped`;
 const NOT_ARMED = `${PREFIX}the next round could not be armed, so the sweep stopped`;
 
 export interface SweepOptions {
@@ -69,7 +74,7 @@ export interface SweepOptions {
     /** One row by its key, ended rows included (undefined when the store holds none). */
     getOrder(orderKey: string): Promise<CommittedOrder | undefined>;
   };
-  /** The order groups main holds, as the re-arm's check gets them; a throw counts as none. */
+  /** The order groups main holds; a throw counts as none. */
   groupIds: () => readonly string[];
   /**
    * The trading account (KaDesk's decision 57 point 1), asked at each round: the resting list is read for it when it is an integer 1 to 63, else (0 included)
@@ -84,8 +89,14 @@ export interface SweepOptions {
   offsetMs: () => number | undefined;
   /** Entries a batch may hold: half the write bucket (the core passes floor(writer.capacity() / CANCEL_COST), at least 1). */
   batchSize: () => number;
-  /** Whether the latch is set now (anything but a plain false is set). */
-  latched: () => boolean;
+  /** Whether a press of the kill switch is under way now (anything but a plain false is stopping; a throw is stopping). */
+  stopping: () => boolean;
+  /**
+   * Called once when a sweep ends done (a round found nothing left), with its start time (`now()` at `start()`), after the sweep has ended:
+   * `sweeping()` is false and `current()` undefined, so a `start()` from inside it begins a fresh sweep. A throw harms nothing. Not called for a
+   * sweep ended by `halt()`, `stop()`, `stopping()` turning false or a round that couldn't be armed.
+   */
+  onDone?: (startedAtMs: number) => void;
   log: (line: string) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -93,7 +104,7 @@ export interface SweepOptions {
 }
 
 export interface Sweep {
-  /** The latch was set (or improvedbroccoli started latched): sweep now, unless a sweep is under way. Never throws. */
+  /** A press is under way: sweep now, unless a sweep is under way. Never throws. */
   start(): void;
   /** Whether a sweep is under way (a round running or the next one armed). */
   sweeping(): boolean;
@@ -104,8 +115,9 @@ export interface Sweep {
   /** When the next round is armed and none runs: clears the timer and runs the round now. Otherwise nothing. Never throws. */
   nudge(): void;
   /**
-   * The latch was cleared: clears the armed timer, says the re-arm line once, and lets a round under way finish without arming another. The next
-   * `start()` begins a fresh sweep. Unlike `stop()`, it doesn't end the sweep for good. Never throws.
+   * The press ended: clears the armed timer, says the press-ended line once, and lets a round under way finish without arming another. The next
+   * `start()` begins a fresh sweep, whose first round runs once a halted round still under way has ended. Unlike `stop()`, it doesn't end the
+   * sweep for good. Never throws.
    */
   halt(): void;
 }
@@ -119,7 +131,7 @@ interface Target {
 
 type RoundOutcome =
   | { kind: 'cut' } // stopped meanwhile: nothing more is done
-  | { kind: 'rearmed' }
+  | { kind: 'press-ended' }
   | { kind: 'failed' }
   | { kind: 'ran'; done: boolean; cancelled: number; pending: number; absent: number; waiting: boolean };
 
@@ -161,10 +173,10 @@ export function createSweep(o: SweepOptions): Sweep {
       // a line that can't be written is lost
     }
   };
-  /** Anything but a plain false is set. */
-  const latchedNow = (): boolean => {
+  /** Anything but a plain false is stopping. */
+  const stoppingNow = (): boolean => {
     try {
-      return o.latched() !== false;
+      return o.stopping() !== false;
     } catch {
       return true;
     }
@@ -207,7 +219,7 @@ export function createSweep(o: SweepOptions): Sweep {
   };
 
   const round = async (): Promise<RoundOutcome> => {
-    if (!latchedNow()) return { kind: 'rearmed' };
+    if (!stoppingNow()) return { kind: 'press-ended' };
     const myEpoch = epoch;
     /** Stopped for good, or halted (and maybe started again) meanwhile: nothing more is done. */
     const cut = (): boolean => stopped || epoch !== myEpoch;
@@ -354,7 +366,7 @@ export function createSweep(o: SweepOptions): Sweep {
     let absent = 0;
     const queue = [...targets.values()];
     while (queue.length > 0) {
-      if (!latchedNow()) return { kind: 'rearmed' };
+      if (!stoppingNow()) return { kind: 'press-ended' };
       const limit = batchLimit();
       const size = sizeCap === undefined ? limit : Math.min(sizeCap, limit);
       const batch = queue.splice(0, size);
@@ -449,19 +461,27 @@ export function createSweep(o: SweepOptions): Sweep {
         return;
       }
       if (outcome.kind === 'cut') return;
-      if (outcome.kind === 'rearmed') {
+      if (outcome.kind === 'press-ended') {
         end();
-        log(REARMED);
+        log(PRESS_ENDED);
         return;
       }
       if (outcome.kind === 'ran' && outcome.done) {
+        const doneStartedAt = startedAt;
         end();
         log(DONE);
+        // After the sweep has ended (not sweeping, no round under way), so a start from inside it begins a fresh sweep.
+        if (o.onDone === undefined) return;
+        try {
+          o.onDone(doneStartedAt);
+        } catch {
+          // a throwing onDone harms nothing
+        }
         return;
       }
-      if (!latchedNow()) {
+      if (!stoppingNow()) {
         end();
-        log(REARMED);
+        log(PRESS_ENDED);
         return;
       }
       const cancelled = outcome.kind === 'ran' ? outcome.cancelled : 0;
@@ -554,7 +574,7 @@ export function createSweep(o: SweepOptions): Sweep {
           }
           timer = undefined;
         }
-        log(REARMED);
+        log(PRESS_ENDED);
       } catch {
         // never throws
       }

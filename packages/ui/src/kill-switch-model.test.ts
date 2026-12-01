@@ -1,174 +1,163 @@
 import { describe, expect, it } from 'vitest';
-import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
-import { hotkeyNote, latchBand, pressText, rearmNote, rearmText, stateKey, usableKillSwitch } from './kill-switch-model';
+import type { KillSwitchState } from '@improvedbroccoli/protocol';
+import { doneNote, hotkeyNote, killSwitchChip, pressText, usableKillSwitch, waitingText } from './kill-switch-model';
 
-const st = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ latched: false, saving: false, triggerPending: false, rearming: false, ...over });
+const st = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ stopping: false, ...over });
 const bad = (over: Record<string, unknown>): KillSwitchState => ({ ...st(), ...over }) as unknown as KillSwitchState;
 
-describe('latchBand', () => {
-  it('shows LATCH STATUS UNKNOWN, amber, when the state is not known', () => {
-    expect(latchBand(null)).toEqual({ text: 'LATCH STATUS UNKNOWN', tone: 'unknown' });
+/** A local time today, as Unix ms: the note shows the PC's local time, so the expected HH:MM doesn't depend on the test's time zone. */
+const at = (h: number, m: number): number => new Date(2026, 11, 1, h, m, 30).getTime();
+
+const UNKNOWN = { text: 'KILL SWITCH STATUS UNKNOWN', tone: 'unknown', title: "This window can't get the kill switch's state from main." };
+const REFUSED = 'New orders, closes included, are refused until it ends.';
+
+describe('killSwitchChip', () => {
+  it('shows no chip only for a stopping of exactly false', () => {
+    expect(killSwitchChip(st())).toBeNull();
+    expect(killSwitchChip(st({ cause: 'trip', done: { atMs: at(9, 5), groupsReset: 2 }, hotkey: 'unavailable' }))).toBeNull();
   });
 
-  it('shows LATCH STATUS UNKNOWN for a state that is not an object, or whose latched is not a boolean', () => {
-    const unknown = { text: 'LATCH STATUS UNKNOWN', tone: 'unknown' };
-    expect(latchBand('latched' as unknown as KillSwitchState)).toEqual(unknown);
-    expect(latchBand(bad({ latched: undefined }))).toEqual(unknown);
-    expect(latchBand(bad({ latched: 'false' }))).toEqual(unknown);
-    expect(latchBand(bad({ latched: 0 }))).toEqual(unknown);
-    expect(latchBand(bad({ latched: null }))).toEqual(unknown);
-    expect(latchBand(bad({ latched: 'yes' }))).toEqual(unknown);
+  it('shows STOPPING, red, while a press is under way', () => {
+    expect(killSwitchChip(st({ stopping: true, waitingFor: 'triggers' }))).toMatchObject({ text: 'STOPPING', tone: 'stopping' });
   });
 
-  it('shows LATCHED, red, for a latch', () => {
-    expect(latchBand(st({ latched: true }))).toEqual({ text: 'LATCHED', tone: 'latched' });
+  it("says in the tooltip what the press waits for, and that new orders are refused until it ends", () => {
+    expect(killSwitchChip(st({ stopping: true, waitingFor: 'triggers' }))?.title).toBe(`Waiting for Kalshi to confirm the order groups' triggers. ${REFUSED}`);
+    expect(killSwitchChip(st({ stopping: true, waitingFor: 'cancels' }))?.title).toBe(`Cancelling improvedbroccoli's resting orders. ${REFUSED}`);
+    expect(killSwitchChip(st({ stopping: true, waitingFor: 'resets' }))?.title).toBe(`Waiting for Kalshi to confirm the order groups' resets. ${REFUSED}`);
   });
 
-  it('shows LATCHED only for a latched that is exactly true', () => {
-    expect(latchBand(bad({ latched: 1 }))?.tone).toBe('unknown');
-    expect(latchBand(bad({ latched: 'true' }))?.tone).toBe('unknown');
-  });
-
-  it('adds TRIGGER PENDING and SAVING when they apply', () => {
-    expect(latchBand(st({ latched: true, triggerPending: true }))?.text).toBe('LATCHED · TRIGGER PENDING');
-    expect(latchBand(st({ latched: true, saving: true }))?.text).toBe('LATCHED · SAVING');
-    expect(latchBand(st({ latched: true, triggerPending: true, saving: true }))).toEqual({ text: 'LATCHED · TRIGGER PENDING · SAVING', tone: 'latched' });
-  });
-
-  it('adds TRIPPED beside LATCHED for a tripped of exactly true', () => {
-    expect(latchBand(st({ latched: true, tripped: true }))).toEqual({ text: 'LATCHED · TRIPPED', tone: 'latched' });
-  });
-
-  it('says TRIPPED WHILE CLOSED only for a latched, tripped state whose trippedWhy is exactly while-closed', () => {
-    expect(latchBand(st({ latched: true, tripped: true, trippedWhy: 'while-closed' }))?.text).toBe('LATCHED · TRIPPED WHILE CLOSED');
-    expect(latchBand(st({ latched: true, tripped: true, triggerPending: true, trippedWhy: 'while-closed' }))?.text).toBe('LATCHED · TRIPPED WHILE CLOSED · TRIGGER PENDING');
-    expect(latchBand(bad({ latched: true, tripped: true, trippedWhy: 'other' }))?.text).toBe('LATCHED · TRIPPED');
-    expect(latchBand(st({ latched: true, tripped: false, trippedWhy: 'while-closed' }))?.text).toBe('LATCHED');
-    expect(latchBand(st({ latched: false, tripped: true, trippedWhy: 'while-closed' }))).toBeNull();
-  });
-
-  it('shows TRIPPED right after LATCHED, before TRIGGER PENDING and SAVING', () => {
-    expect(latchBand(st({ latched: true, tripped: true, triggerPending: true }))?.text).toBe('LATCHED · TRIPPED · TRIGGER PENDING');
-    expect(latchBand(st({ latched: true, tripped: true, saving: true }))?.text).toBe('LATCHED · TRIPPED · SAVING');
-    expect(latchBand(st({ latched: true, tripped: true, triggerPending: true, saving: true }))).toEqual({ text: 'LATCHED · TRIPPED · TRIGGER PENDING · SAVING', tone: 'latched' });
-  });
-
-  it('shows no TRIPPED for a latched that is not exactly true, even with a pending trigger and a trip', () => {
-    for (const latched of ['true', 1, {}]) {
-      expect(latchBand(st({ latched: latched as never, tripped: true, triggerPending: true }))?.text, String(latched)).toBe('LATCHED · TRIGGER PENDING');
+  it('still shows STOPPING when what the press waits for is missing or a value this page does not know', () => {
+    for (const waitingFor of [undefined, 'TRIGGERS', 'groups', '', null, 3, {}]) {
+      expect(killSwitchChip(bad({ stopping: true, waitingFor })), String(waitingFor)).toEqual({
+        text: 'STOPPING',
+        tone: 'stopping',
+        title: `A press of the kill switch is under way. ${REFUSED}`,
+      });
     }
   });
 
-  it('shows no TRIPPED for a tripped that is absent, false or not exactly true', () => {
-    expect(latchBand(st({ latched: true }))?.text).toBe('LATCHED');
-    expect(latchBand(st({ latched: true, tripped: false }))?.text).toBe('LATCHED');
-    for (const tripped of ['yes', 'true', 1, null, {}]) {
-      expect(latchBand(bad({ latched: true, tripped }))?.text).toBe('LATCHED');
+  it('shows STOPPING whatever the cause, and the same chip for a trip as for the owner', () => {
+    for (const cause of ['owner', 'trip', 'while-closed', undefined]) {
+      expect(killSwitchChip(bad({ stopping: true, waitingFor: 'resets', cause }))?.text).toBe('STOPPING');
     }
   });
 
-  it('shows no TRIPPED without LATCHED, whatever tripped says', () => {
-    expect(latchBand(st({ latched: false, tripped: true }))).toBeNull();
-    expect(latchBand(st({ latched: false, tripped: true, saving: true }))).toBeNull();
-    expect(latchBand(st({ latched: false, tripped: true, triggerPending: true }))?.text).toBe('LATCHED · TRIGGER PENDING');
-    expect(latchBand(bad({ latched: undefined, tripped: true }))).toEqual({ text: 'LATCH STATUS UNKNOWN', tone: 'unknown' });
-    expect(latchBand(bad({ latched: 'true', tripped: true }))).toEqual({ text: 'LATCH STATUS UNKNOWN', tone: 'unknown' });
+  it('shows KILL SWITCH STATUS UNKNOWN, amber, when the state is not known', () => {
+    expect(killSwitchChip(null)).toEqual(UNKNOWN);
   });
 
-  it('shows LATCH STATUS UNKNOWN, not TRIPPED, when the state is null', () => {
-    expect(latchBand(null)).toEqual({ text: 'LATCH STATUS UNKNOWN', tone: 'unknown' });
+  it('shows KILL SWITCH STATUS UNKNOWN for a state that is not an object, or whose stopping is not a boolean', () => {
+    expect(killSwitchChip('stopping' as unknown as KillSwitchState)).toEqual(UNKNOWN);
+    expect(killSwitchChip(true as unknown as KillSwitchState)).toEqual(UNKNOWN);
+    for (const stopping of [undefined, 'true', 'false', 1, 0, null, {}]) {
+      expect(killSwitchChip(bad({ stopping })), String(stopping)).toEqual(UNKNOWN);
+      expect(killSwitchChip(bad({ stopping, waitingFor: 'cancels' })), String(stopping)).toEqual(UNKNOWN);
+    }
   });
 
-  it('shows no band only for a latched of exactly false with no pending trigger, whatever saving and rearming say', () => {
-    expect(latchBand(st())).toBeNull();
-    expect(latchBand(st({ saving: true, rearming: true }))).toBeNull();
+  it("shows KILL SWITCH STATUS UNKNOWN for a latch-era state (a main from before decision 43), never no chip", () => {
+    expect(killSwitchChip({ latched: false, saving: false, triggerPending: false, rearming: false } as unknown as KillSwitchState)).toEqual(UNKNOWN);
+    expect(killSwitchChip({ latched: true, tripped: true } as unknown as KillSwitchState)).toEqual(UNKNOWN);
+  });
+});
+
+describe('waitingText', () => {
+  it('has the fixed phrase for each thing a press waits for, and a plain one for anything else', () => {
+    expect(waitingText('triggers')).toBe("Waiting for Kalshi to confirm the order groups' triggers");
+    expect(waitingText('cancels')).toBe("Cancelling improvedbroccoli's resting orders");
+    expect(waitingText('resets')).toBe("Waiting for Kalshi to confirm the order groups' resets");
+    expect(waitingText(undefined)).toBe('A press of the kill switch is under way');
+    expect(waitingText('trigger')).toBe('A press of the kill switch is under way');
+  });
+});
+
+describe('doneNote', () => {
+  it("says what an owner's press did, in local time", () => {
+    expect(doneNote(st({ cause: 'owner', done: { atMs: at(14, 7), groupsReset: 3 } }))).toBe(
+      "Kill switch at 14:07: improvedbroccoli's resting orders cancelled; 3 order groups reset",
+    );
   });
 
-  it('shows a pending trigger as LATCHED · TRIGGER PENDING even when latched says false', () => {
-    expect(latchBand(st({ triggerPending: true }))).toEqual({ text: 'LATCHED · TRIGGER PENDING', tone: 'latched' });
-    expect(latchBand(st({ triggerPending: true, saving: true, rearming: true }))).toEqual({ text: 'LATCHED · TRIGGER PENDING · SAVING', tone: 'latched' });
-    expect(latchBand(bad({ latched: undefined, triggerPending: true }))?.tone).toBe('latched');
+  it('says a trip began the press', () => {
+    expect(doneNote(st({ cause: 'trip', done: { atMs: at(14, 7), groupsReset: 3 } }))).toBe(
+      "An order group tripped at 14:07: improvedbroccoli's resting orders cancelled; 3 order groups reset",
+    );
   });
 
-  it('keeps showing LATCHED while a re-arm is open', () => {
-    expect(latchBand(st({ latched: true, rearming: true }))?.text).toBe('LATCHED');
+  it('says fills while improvedbroccoli was closed may have tripped a group, for a press the start-up check began', () => {
+    expect(doneNote(st({ cause: 'while-closed', done: { atMs: at(14, 7), groupsReset: 3 } }))).toBe(
+      "Fills while improvedbroccoli was closed may have tripped an order group; at 14:07: improvedbroccoli's resting orders cancelled; 3 order groups reset",
+    );
+  });
+
+  it("is the kill switch's note for a cause that is missing or one this page does not know", () => {
+    const owner = "Kill switch at 14:07: improvedbroccoli's resting orders cancelled; 3 order groups reset";
+    for (const cause of [undefined, 'TRIP', 'tripped', 'closed', null, 1, {}]) {
+      expect(doneNote(bad({ cause, done: { atMs: at(14, 7), groupsReset: 3 } })), String(cause)).toBe(owner);
+    }
+  });
+
+  it('writes the time as HH:MM on a 24-hour clock, with leading zeros, without seconds', () => {
+    const note = (atMs: number) => doneNote(st({ cause: 'owner', done: { atMs, groupsReset: 2 } }));
+    expect(note(at(0, 0))).toMatch(/^Kill switch at 00:00: /);
+    expect(note(at(9, 5))).toMatch(/^Kill switch at 09:05: /);
+    expect(note(at(13, 0))).toMatch(/^Kill switch at 13:00: /);
+    expect(note(at(23, 59))).toMatch(/^Kill switch at 23:59: /);
+  });
+
+  it('counts the groups reset, one group in the singular', () => {
+    const note = (groupsReset: number) => doneNote(st({ cause: 'owner', done: { atMs: at(9, 5), groupsReset } }));
+    expect(note(0)).toBe("Kill switch at 09:05: improvedbroccoli's resting orders cancelled; 0 order groups reset");
+    expect(note(1)).toBe("Kill switch at 09:05: improvedbroccoli's resting orders cancelled; 1 order group reset");
+    expect(note(2)).toBe("Kill switch at 09:05: improvedbroccoli's resting orders cancelled; 2 order groups reset");
+  });
+
+  it('says nothing while a press runs, even with an earlier press done', () => {
+    expect(doneNote(st({ stopping: true, waitingFor: 'cancels', cause: 'owner', done: { atMs: at(9, 5), groupsReset: 2 } }))).toBe('');
+  });
+
+  it('says nothing before a press has ended', () => {
+    expect(doneNote(st())).toBe('');
+    expect(doneNote(st({ cause: 'owner' }))).toBe('');
+  });
+
+  it('says nothing for a state that is not known: null, not an object, or a stopping that is not exactly false', () => {
+    const done = { atMs: at(9, 5), groupsReset: 2 };
+    expect(doneNote(null)).toBe('');
+    expect(doneNote('done' as unknown as KillSwitchState)).toBe('');
+    for (const stopping of [undefined, 'false', 0, null]) {
+      expect(doneNote(bad({ stopping, cause: 'owner', done })), String(stopping)).toBe('');
+    }
+  });
+
+  it('says nothing for a done it cannot read', () => {
+    const note = (done: unknown) => doneNote(bad({ cause: 'owner', done }));
+    for (const done of [null, 'done', 3, {}, { atMs: at(9, 5) }, { groupsReset: 2 }]) {
+      expect(note(done), JSON.stringify(done)).toBe('');
+    }
+    for (const atMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, at(9, 5) + 0.5, String(at(9, 5)), null]) {
+      expect(note({ atMs, groupsReset: 2 }), String(atMs)).toBe('');
+    }
+    for (const groupsReset of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '2', null]) {
+      expect(note({ atMs: at(9, 5), groupsReset }), String(groupsReset)).toBe('');
+    }
   });
 });
 
 describe('usableKillSwitch', () => {
-  const ok = { state: () => {}, onState: () => {}, press: () => {}, rearm: () => {} };
-  it('returns the kill switch when it has all four functions', () => {
+  const ok = { state: () => {}, onState: () => {}, press: () => {} };
+  it('returns the kill switch when it has all three functions', () => {
     expect(usableKillSwitch(ok)).toBe(ok);
   });
+  it('needs no re-arm: a bridge with one is still usable', () => {
+    const withRearm = { ...ok, rearm: () => {} };
+    expect(usableKillSwitch(withRearm)).toBe(withRearm);
+  });
   it('returns undefined for a missing or malformed one', () => {
-    for (const v of [undefined, null, 'x', 3, {}, { ...ok, press: 1 }, { ...ok, rearm: undefined }, { ...ok, state: null }, { ...ok, onState: 'f' }]) {
+    for (const v of [undefined, null, 'x', 3, {}, { ...ok, press: 1 }, { ...ok, press: undefined }, { ...ok, state: null }, { ...ok, onState: 'f' }]) {
       expect(usableKillSwitch(v)).toBeUndefined();
     }
-  });
-});
-
-describe('stateKey', () => {
-  it('differs when latched, triggerPending or rearming differ, and not when saving does', () => {
-    const keys = [st(), st({ latched: true }), st({ triggerPending: true }), st({ rearming: true })].map(stateKey);
-    expect(new Set(keys).size).toBe(4);
-    expect(stateKey(st({ saving: true }))).toBe(stateKey(st()));
-  });
-  it('is its own key for an unknown state', () => {
-    expect(stateKey(null)).toBe('unknown');
-    expect(stateKey(null)).not.toBe(stateKey(st()));
-  });
-});
-
-describe('rearmText', () => {
-  const cases: [string | null, string][] = [
-    ['rearmed', 'Re-armed.'],
-    ['not-latched', 'Not latched: nothing to re-arm.'],
-    ['trigger-pending', "Can't re-arm while a trigger is pending: Kalshi hasn't confirmed it yet."],
-    ['cancelled', ''],
-    ['busy', 'A re-arm is already open.'],
-    ['latched-again', 'The kill switch was pressed during the re-arm: still latched.'],
-    ['not-saved', "The re-arm couldn't be saved: still latched."],
-    ['not-asked', "The confirmation couldn't be shown: still latched."],
-    ['reset-failed', "An order group couldn't be reset on Kalshi: still latched. Try again."],
-    ['orders-rest', 'An order improvedbroccoli placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.'],
-    ['rest-unchecked', "improvedbroccoli couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again."],
-    [null, "Main didn't accept the request."],
-  ];
-  it.each(cases)('says the fixed phrase for %s', (outcome, text) => {
-    expect(rearmText(outcome as RearmOutcome | null)).toBe(text);
-  });
-
-  it('fails closed on a value it does not know', () => {
-    for (const v of ['ok', '', 'REARMED', undefined, 3, {}]) {
-      expect(rearmText(v as unknown as RearmOutcome)).toBe("Main didn't accept the request.");
-    }
-  });
-
-  it('never says Re-armed for anything but rearmed', () => {
-    for (const [outcome] of cases) {
-      if (outcome !== 'rearmed') expect(rearmText(outcome as RearmOutcome | null)).not.toContain('Re-armed');
-    }
-  });
-});
-
-describe('rearmNote', () => {
-  it('shows Re-armed. only while the state says not latched', () => {
-    expect(rearmNote('rearmed', st())).toBe('Re-armed.');
-    expect(rearmNote('rearmed', st({ latched: true }))).toBe('');
-    expect(rearmNote('rearmed', null)).toBe('');
-    expect(rearmNote('rearmed', bad({ latched: undefined }))).toBe('');
-  });
-  it('shows the other outcomes whatever the state says', () => {
-    expect(rearmNote('not-saved', st({ latched: true }))).toBe("The re-arm couldn't be saved: still latched.");
-    expect(rearmNote(null, null)).toBe("Main didn't accept the request.");
-    expect(rearmNote('cancelled', st())).toBe('');
-  });
-  it('passes the re-arm check outcomes through for a latched state', () => {
-    expect(rearmNote('orders-rest', st({ latched: true }))).toBe(rearmText('orders-rest'));
-    expect(rearmNote('rest-unchecked', st({ latched: true }))).toBe(rearmText('rest-unchecked'));
-    expect(rearmNote('orders-rest', st({ latched: true }))).toContain('still latched');
-    expect(rearmNote('rest-unchecked', st({ latched: true }))).toContain('still latched');
-    expect(rearmNote('orders-rest', null)).toBe(rearmText('orders-rest'));
   });
 });
 
@@ -189,7 +178,7 @@ describe('pressText', () => {
   });
   it('leaves the hotkey out of the phrase while the state says it is unavailable', () => {
     expect(pressText(false, st({ hotkey: 'unavailable' }))).toBe("Main didn't accept the kill switch. Use the tray.");
-    expect(pressText(false, st({ latched: true, hotkey: 'unavailable' }))).toBe("Main didn't accept the kill switch. Use the tray.");
+    expect(pressText(false, st({ stopping: true, waitingFor: 'triggers', hotkey: 'unavailable' }))).toBe("Main didn't accept the kill switch. Use the tray.");
   });
   it('says nothing for an accepted press, whatever the hotkey', () => {
     expect(pressText(true, st({ hotkey: 'unavailable' }))).toBe('');
@@ -200,7 +189,7 @@ describe('hotkeyNote', () => {
   const WARNING = 'The kill switch hotkey Ctrl+Alt+Shift+J is unavailable: another program holds it. Use the KILL SWITCH button or the tray.';
   it('warns only when the hotkey is unavailable', () => {
     expect(hotkeyNote(st({ hotkey: 'unavailable' }))).toBe(WARNING);
-    expect(hotkeyNote(st({ latched: true, hotkey: 'unavailable' }))).toBe(WARNING);
+    expect(hotkeyNote(st({ stopping: true, waitingFor: 'cancels', hotkey: 'unavailable' }))).toBe(WARNING);
   });
   it('says nothing for a registered hotkey, one not known yet, or no state', () => {
     expect(hotkeyNote(st({ hotkey: 'registered' }))).toBe('');

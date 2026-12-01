@@ -1,117 +1,108 @@
-"""Mutation checks for main's kill switch logic, a guarded path: each entry changes one thing, and the named tests must then fail.
+"""Mutation checks for main's kill switch, a guarded path: each entry changes one thing, and the named tests must then fail.
 
-Covers apps/desktop/src/kill-switch.ts (test: kill-switch.test.ts). The rules are docs/stopping.md, "How the parts fit" (the re-arm), "The kill switch and the
-latch" (the sequence) and "As built (step 8a): the trigger and the reset" (the resets of the re-arm). What the entries aim at:
-- the press: logs its fixed phrase, bumps its counter before any await, calls the holder without awaiting (latch, then flag, then the loop, so a trigger never waits behind
-  a file save, and a failed latch never skips the trigger), sets the flag and starts the loop only when groups are live, and emits its state at the end;
-- the trigger loop: each round triggers the groups not yet confirmed (a throw, a timeout after 10 s or anything but 'confirmed' counts as a retry), clears the flag once all
-  are confirmed (a failed clear is tried again; no group at all clears it too; a press or a group during the clear sets it again and triggers afresh), backs off 1 s doubling
-  to 30 s, never saves the flag itself (the holder retries that), starts no second loop, hurries the next round at a second press during a backoff, and with no trigger
-  function (and groups) logs once and stays pending;
-- late groups: the holder's status calls start the loop for an unconfirmed group when latched, after a press, with a pending flag or after `resumeAtStart()` (whose
-  groups are counted as confirmed), and never for a plain start; while the loop runs they set a flag that a failed clear left false, and a group the loop has not called yet
-  hurries a waiting loop; a round with a group to trigger and no flag sets it again;
-- group calls (`callGroup`, the trigger's and the reset's): each gets an AbortSignal, aborted at its 10 s timeout and at `stop()`; an abort settles the call as a retry, so a re-arm
-  waiting on a reset does not hang at `stop()`; a logger that throws harms neither the press nor the loop;
-- `rearm()`: not latched, busy, trigger-pending (also while the loop runs), the dialog (cancelled, or 'not-asked' for anything else, a throw included), a quit (`stopped`) during the dialog
-  ends it 'not-asked' before any reset, a press during the dialog wins, the re-checks after the dialog, the holder's rejections mapped to their outcomes, and `rearming` back to false at the end;
-- the resets (step 8a): after the confirmation and its checks and before `holder.rearm()`, one per group (a copy of the list), none and no `resetGroup` needed with no group, 'reset-failed'
-  with groups and no `resetGroup`, with a group list that cannot be read, or when any reset is not 'confirmed' (a throw, a timeout and an abort included), `rearming` true throughout; the
-  groups just reset are forgotten as confirmed; a press during them is looked at first (before the reset results): `endLoop`, `confirmed.clear`, the flag and a new loop, 'latched-again';
-  every end of the re-arm after the resets began other than 'rearmed' (a failed reset, a trigger that became pending, a latch no longer set, the holder's failure) triggers the groups again
-  (`triggerAgain`, which replaces a running loop except after the holder's failure); the log lines carry counts, never a group ID;
-- "only once nothing rests" (step 8b-ii; KaDesk's decisions 30 point 4, 32 point 3 and 33): after the confirmation and its checks and before any reset, `checkNothingRests` is asked once with a copy of
-  the groups (`callCheck`: a signal, a 30 s timeout and a tracked controller, so `stop()` aborts it; a timeout, an abort, a rejection, a throw and any value but 'none' or 'rests' are
-  'unchecked'); no check given, an unreadable group list or 'unchecked' end `rest-unchecked`, 'rests' ends `orders-rest`, `stop()` and a press during it end `not-asked` and
-  `latched-again` (before the answer is looked at), then a trigger pending or a latch no longer set are looked at again, and a group that appeared during the check ends
-  `rest-unchecked`; each leaves the latch set and resets nothing; the fixed log lines;
-- the trip (KaDesk's decision 32 point 2): a press from 'trip' sets the in-memory `tripped` flag (no other source does, whether or not the latch was already set), before the holder's latch so a
-  state told during the press already carries it; only a successful re-arm (`rearmed`) clears it, and every other outcome of the re-arm and a later press of any source leave it set;
-  a new kill switch and `resumeAtStart()` leave it false;
-- `state()` and `onState`: the five fields (`tripped` included, and compared by `emit`), one emit per change, a throwing listener harms nothing;
-- `resumeAtStart()` retries any pending flag (groups or not); `stop()` clears the timers and stops the rounds.
+Covers apps/desktop/src/kill-switch.ts (test: kill-switch.test.ts), as step 5c-2 rebuilt it without the latch (decisions 41 and 43; docs/stopping.md, "The kill
+switch"; docs/latch-removal.md, "5c-2 as designed"). A press is held in memory only: it tells the core `kill`, triggers every order group main holds until Kalshi
+confirms each, waits for the core's sweep (`kill-swept` with its id), resets every group until Kalshi confirms each, and then tells the core `kill-over`. What the
+entries aim at:
+- the press: it tells the core `kill` with its id, and starts triggering the groups at once;
+- the triggers: only 'confirmed' counts a group triggered (a 'retry' does not), and a round whose groups can't be read (`groups()` throwing) is not done;
+- the resets wait for both the triggers (every one confirmed) and the core's sweep (`onSwept` with the press's id); `onSwept` takes only the id of the press under
+  way, so an answer for an earlier press, or any other number, starts no reset;
+- the end: `kill-over` is sent with the press's id, and the press is no longer under way (`stopping` false);
+- a press during a press: the earlier press's late trigger and reset answers are dropped (the `pressOf(id) !== p` check after each round's calls), so they neither
+  count for the new press nor end the earlier one (which would send its `kill-over` while the new press runs);
+- a call's cut-off: `TRIGGER_CALL_TIMEOUT_MS` (10 s), and the cut-off settling a hung call as a retry and aborting its signal, so a call that never answers can't
+  stall the press; `stop()` aborts every call in flight;
+- `pressUnderWay()` gives the id of the press under way, so main sends `kill` to a core that starts during a press.
 
-An entry that changes two places does so because the code guards the same thing twice (a stale loop id and `stopped`): the mutant removes both, so a test can see it.
-
-Not entries, on purpose (the change is equivalent, so no test could catch it):
-- `stop()`'s clearing of the call timeouts (`callTimers`, its `add`, its `delete` and its `clear`): `stop()` then aborts every call, an abort settles the call, and settling clears its
-  own timeout, so the timeout is cleared either way (the entry 'stop: the timeouts of the calls in flight are not cleared' went for this reason);
-- `finish('retry')` before `abortCall(controller)` in the timeout's callback taken alone: the abort settles the call as a retry just the same (the entry 'loop: a call has no timeout' removes both);
-- `{ once: true }` on the abort listener: an AbortSignal fires `abort` once, and `finish` ignores a second call;
-- `r !== 'confirmed'` against `r === 'retry'` in the reset results: `callGroup` answers only 'confirmed' or 'retry';
-- the `catch` in `abortCall`: `AbortController.abort()` does not throw;
-- step 8b-ii's `callCheck`, as for `callGroup`: its timer's `callTimers.add` and `callTimers.delete`, and its controller's `callControllers.delete` (`stop()` aborts every
-  check, an abort settles it, and settling clears its own timeout; aborting a settled one changes nothing), and the `if (done) return;` in its `finish` (a second call
-  only resolves a settled promise again, clears a cleared timer and deletes a deleted controller);
-- `callCheck`'s abort listener answering 'none' instead of 'unchecked': the abort comes from the timeout (which has already finished the check 'unchecked') or from
-  `stop()`, and the re-arm's `stopped` test, made first, then gives 'not-asked' whatever the check said;
-- `callCheck` passing on any value (`finish(r)`), and the re-arm's `rests !== 'none'` written as `rests === 'unchecked'`: the re-arm refuses everything but 'none',
-  and `callCheck` answers only 'none', 'rests' or 'unchecked', so each change refuses the same answers the same way.
+Not entries, on purpose (no test could see a difference, or the line is not lean):
+- the lines' wording, the order of the listeners' calls, `emit`'s once-per-change test and the `waitingFor` and `cause` of `state()` (what the page shows);
+- the defensive `catch` blocks around code that can't throw (the review found them unreachable): the rounds' outer `catch` in `triggerRound` and `resetRound`
+  (`heldNow` never throws, `callGroup` never rejects, `log` and `emit` are guarded) and `abortCall`'s (`AbortController.abort()` does not throw); and the
+  `clearTimer` catches in `clearPressTimer`, `callGroup`'s `finish` and `stop()`, which a test reaches but which guard no money (a timer that wasn't cleared
+  finds its press ended or replaced, or its call settled);
+- `p.resetting` and `pressOf(p.id) !== p` in `maybeReset`: it is called only right after its caller's own `pressOf` check, and at most twice per press, once by
+  `triggerRound` and once by `onSwept` (whose `p.swept` turns a second answer away), so only the second call passes both flags;
+- `{ once: true }` on the abort listener and `if (done) return;` in `callGroup`'s `finish`: an abort after the cut-off's `finish` only resolves a settled promise
+  again and deletes a deleted controller;
+- `finish('retry')` alone in the cut-off's callback: the `abortCall` after it fires the abort listener, which finishes the call as a retry just the same (the entry
+  'cutoff: a hung call is never cut off' removes both);
+- `stop()`'s clearing of the call timers (`callTimers`): `stop()` aborts every call, an abort settles it, and settling clears its own cut-off;
+- `clearPressTimer(current)` at a press during a press: the earlier press's timer finds its press replaced (`pressOf`) and runs no round;
+- the backoff (1 s doubling to 30 s; its constants are pinned by a test) and the reset rounds' own `groups()` check (`after !== undefined`): a reset round that
+  can't read the groups ending the press is the safe way round, as a group not reset stays triggered and Kalshi refuses its orders.
 
 An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
 
-Cut to the money path by Kenning's decision 22: 26 entries, one per rule that guards money.
+Cut to the money path by Kenning's decision 22: 26 entries, one per rule that guards money. Step 5c-2 (decisions 41 and 43) rebuilt the kill switch without the latch,
+the re-arm, the trigger flag and `resumeAtStart`, so the script was rewritten: 15 entries.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
-from _mutlib import main, sub, NL
+from _mutlib import main, NL
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 K = 'apps/desktop/src/kill-switch.ts'
 T = 'apps/desktop/src/kill-switch.test.ts'
 
 GROUPS = {
-    'press': 'the press logs its phrase, counts itself first, calls the holder without awaiting (latch, flag, loop), sets the flag and starts the loop only with live groups, and emits at its end',
-    'loop': 'each round triggers the unconfirmed groups, a throw or a 10 s timeout is a retry, and the flag is cleared only once all are confirmed (an empty round clears it too)',
-    'late': 'a group that is not triggered yet is triggered when the holder says so (not at a plain start), the flag is set again while the loop runs, and a late group hurries a waiting loop',
-    'rearm': 'the re-arm refuses when not latched, busy or pending, asks the owner, ends at a quit, lets a press during the dialog win, looks again and maps the holder outcomes',
-    'reset': 'the re-arm resets every group after the confirmation and its checks and before the holder re-arms, refuses on any failure, lets a press during the resets win, and triggers the groups again at any end but rearmed',
-    'rests': "the re-arm asks the core's check that nothing rests once, after the dialog's checks and before the resets: rests is orders-rest, anything but none is rest-unchecked, a quit or a press during it wins, and a group that appeared is refused",
-    'resume': 'resumeAtStart retries any pending flag, with groups or without, and counts the groups of a file with no pending trigger as confirmed',
-    'trip': "a 'trip' press (and no other) sets the in-memory tripped flag before the holder latches, nothing but a successful re-arm clears it, and a later press of any source keeps it",
+    'press': 'a press tells the core `kill` with its id and starts triggering the groups at once',
+    'trigger': "only 'confirmed' counts a group triggered, and a round whose groups can't be read is not done",
+    'reset': "the resets begin only once every trigger is confirmed and the core's sweep has answered",
+    'swept': "only the id of the press under way counts as the core's sweep answer",
+    'end': 'the end sends `kill-over` with the id and leaves no press under way',
+    'again': "a press during a press drops the earlier press's late trigger and reset answers",
+    'cutoff': 'each call is cut off at TRIGGER_CALL_TIMEOUT_MS as a retry, its signal aborted',
+    'stop': 'stop() aborts every call in flight',
+    'underway': 'pressUnderWay() gives the id of the press under way, for a core that starts during it',
 }
 
-LATCH = "      latchDone = quiet(holder.latch(), 'the kill switch press failed');"
-FLAG = "        void quiet(holder.setTriggerPending(true), 'the kill switch press failed');"
-START = "        startLoop();"
-NO_CHECK = "      if (!checkNothingRests) return done('rest-unchecked', \"re-arm refused: the check that none of improvedbroccoli's orders rests is not available; still latched\");" + NL
-CK_CALL = "      const rests = await callCheck(checkNothingRests, checkGroups);" + NL
-UNCH_LINE = "      if (rests !== 'none') return done('rest-unchecked', \"re-arm refused: the check that none of improvedbroccoli's orders rests could not be made; still latched\");" + NL
-PRESS_CHK = "      if (pressCount !== pressesBefore) return done('latched-again', 're-arm: the kill switch was pressed during the check');" + NL
-PRESS_BLOCK = ("        if (pressCount !== pressesBefore) {" + NL + "          endLoop();" + NL + "          confirmed.clear();" + NL + "          setFlag();" + NL
-               + "          startLoop();" + NL + "          return done('latched-again', 're-arm: the kill switch was pressed during the reset');" + NL + "        }" + NL)
-TRIP_SET = "      tripped = true;"
+TRIGGERED = "          if (results[i] === 'confirmed') {" + NL + "            p.triggered.add(g);"
+MAYBE_RESET = "    if (!p.triggersDone || !p.swept || p.resetting || pressOf(p.id) !== p) return;"
+CUTOFF = "        t = setTimer(() => {" + NL + "          finish('retry');" + NL + "          abortCall(controller);" + NL + "        }, TRIGGER_CALL_TIMEOUT_MS);"
 
 M = [
- ('press: the latch is left out', K, LATCH + NL, "", [T]),
- ('press: the latch is awaited before the trigger', K, LATCH, "      await (latchDone = quiet(holder.latch(), 'the kill switch press failed'));", [T]),
- ('press: a failed latch skips the trigger', K, None, sub(
-  ("    } catch {" + NL + "      log('the kill switch press failed');" + NL + "    }" + NL + "    log(`kill switch pressed (${source})`);" + NL + "    // Apart from the latch: a failure of it never skips the trigger." + NL + "    try {" + NL, "    log(`kill switch pressed (${source})`);" + NL)), [T]),
- ('press: no flag with live groups', K, FLAG + NL + START, START, [T]),
- ('press: the loop is not started', K, FLAG + NL + START, FLAG, [T]),
- ('trip: tripped is never set', K, TRIP_SET + NL, "", [T]),
- ('trip: tripped is cleared at any end of the re-arm', K, "      rearming = false;" + NL + "      emit();", "      rearming = false;" + NL + "      tripped = false;" + NL + "      emit();", [T]),
- ('loop: a rejected call counts as confirmed', K, "          () => finish('retry')," + NL + "        );", "          () => finish('confirmed')," + NL + "        );", [T]),
- ('loop: a call that throws at once counts as confirmed', K, "      } catch {" + NL + "        finish('retry');", "      } catch {" + NL + "        finish('confirmed');", [T]),
- ('loop: anything but confirmed counts as confirmed', K, "(r) => finish(r === 'confirmed' ? 'confirmed' : 'retry'),", "(r) => finish(r === 'retry' ? 'retry' : 'confirmed'),", [T]),
- ('loop: a timeout counts as confirmed', K, "          finish('retry');" + NL + "          abortCall(controller);", "          finish('confirmed');" + NL + "          abortCall(controller);", [T]),
- ('loop: the flag is cleared when any group is confirmed', K, "if (holder.groups().every((g) => confirmed.has(g))) {", "if (holder.groups().some((g) => confirmed.has(g))) {", [T]),
- ('loop: a press during the clear does not trigger afresh', K, "            confirmed.clear();" + NL + "            void quiet(", "            void quiet(", [T]),
- ('loop: a retry is not scheduled', K, "    if (id === loopId && !stopped) scheduleNext(id);" + NL + "  };" + NL + NL + "  const startLoop", "  };" + NL + NL + "  const startLoop", [T]),
- ('late: the status change does not start the loop', K, "    startLoop();" + NL + "  });", "  });", [T]),
- ('resume: the loop is not started', K, "      if (holder.triggerPending()) startLoop();", "      if (holder.triggerPending()) void 0;", [T]),
- ('rearm: not latched is not checked', K, "    if (!holder.isLatched()) return done('not-latched', 're-arm: not latched');", "", [T]),
- ('rearm: a running loop does not refuse the re-arm', K, "    if (holder.triggerPending() || loopRunning) return done('trigger-pending', 're-arm refused: a trigger is pending');", "    if (holder.triggerPending()) return done('trigger-pending', 're-arm refused: a trigger is pending');", [T]),
- ('rearm: any answer confirms', K, "      if (answer !== 'confirmed') return done('not-asked', 're-arm: the confirmation could not be shown');" + NL, "", [T]),
- ('rearm: a press during the dialog is not noticed', K, "      if (pressCount !== pressesBefore) return done('latched-again', 're-arm: the kill switch was pressed during the confirmation');" + NL, "", [T]),
- ('reset: groups with no reset function are re-armed without a reset', K, "if (groups.length > 0) {", "if (groups.length > 0 && resetGroup) {", [T]),
- ('reset: a press during the resets is not noticed', K, PRESS_BLOCK, "", [T]),
- ('reset: one failed reset is not enough to refuse', K, "if (failed > 0) {", "if (failed > 1) {", [T]),
- ('rests: no check given is re-armed without a check', K, None, sub(
-  (NO_CHECK, ""),
-  (CK_CALL, "      const rests = checkNothingRests ? await callCheck(checkNothingRests, checkGroups) : 'none' as const;" + NL)), [T]),
- ('rests: a press during the check is not noticed', K, PRESS_CHK, "", [T]),
- ('rests: an answer that is not none is not refused', K, UNCH_LINE, "", [T]),
+ # ---- the press
+ ('press: the core is not told `kill`', K, "    tell({ type: 'kill', id: p.id });" + NL, "", [T]),
+ ('press: the groups are not triggered', K, "    void triggerRound(p.id);" + NL, "", [T]),
+
+ # ---- the triggers
+ ("trigger: a 'retry' counts as confirmed", K, TRIGGERED,
+  "          if (results[i] === 'confirmed' || results[i] === 'retry') {" + NL + "            p.triggered.add(g);", [T]),
+ ("trigger: a round whose groups can't be read is done", K, "      if (after !== undefined && after.every((g) => p.triggered.has(g))) {",
+  "      if (after === undefined || after.every((g) => p.triggered.has(g))) {", [T]),
+
+ # ---- the resets wait for the triggers and the sweep
+ ('reset: the resets begin before every trigger is confirmed', K, MAYBE_RESET,
+  "    if (!p.swept || p.resetting || pressOf(p.id) !== p) return;", [T]),
+ ("reset: the resets begin before the core's sweep has answered", K, MAYBE_RESET,
+  "    if (!p.triggersDone || p.resetting || pressOf(p.id) !== p) return;", [T]),
+
+ # ---- the core's answer
+ ("swept: an answer with any number counts for the press under way", K, "      const p = typeof id === 'number' ? pressOf(id) : undefined;",
+  "      const p = typeof id === 'number' ? current : undefined;", [T]),
+
+ # ---- the end
+ ('end: `kill-over` is not sent', K, "    tell({ type: 'kill-over', id: p.id });" + NL, "", [T]),
+ ('end: the press stays under way (still stopping)', K, "    clearPressTimer(p);" + NL + "    current = undefined;" + NL, "    clearPressTimer(p);" + NL, [T]),
+
+ # ---- a press during a press
+ ("again: the earlier press's late trigger answers count", K, "callGroup(p, o.triggerGroup, g)));" + NL + "        if (pressOf(id) !== p) return;" + NL,
+  "callGroup(p, o.triggerGroup, g)));" + NL, [T]),
+ ("again: the earlier press's late reset answers count (and can end it)", K, "callGroup(p, o.resetGroup, g)));" + NL + "        if (pressOf(id) !== p) return;" + NL,
+  "callGroup(p, o.resetGroup, g)));" + NL, [T]),
+ # a press during a press aborts the earlier press's calls in flight (the first review's nit, 2026-12-01)
+ ("again: a new press leaves the earlier press's calls running", K, "      for (const c of [...earlier.calls]) abortCall(c);" + NL, "", [T]),
+
+ # ---- a call's cut-off
+ ('cutoff: TRIGGER_CALL_TIMEOUT_MS is not 10 s', K, "export const TRIGGER_CALL_TIMEOUT_MS = 10000;", "export const TRIGGER_CALL_TIMEOUT_MS = 60000;", [T]),
+ ('cutoff: a hung call is never cut off', K, CUTOFF, "        t = setTimer(() => {" + NL + "        }, TRIGGER_CALL_TIMEOUT_MS);", [T]),
+
+ # ---- stop()
+ ('stop: the calls in flight are not aborted', K, "      for (const c of [...callControllers]) abortCall(c);" + NL, "", [T]),
+
+ # ---- pressUnderWay()
+ ('underway: no press is ever under way for a core that starts', K, "    pressUnderWay: () => (stopped ? undefined : current?.id),", "    pressUnderWay: () => undefined,", [T]),
 ]
 
 if __name__ == '__main__':

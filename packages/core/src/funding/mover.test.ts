@@ -280,7 +280,7 @@ describe('forOrder: pending moves are joined', () => {
 });
 
 describe('forOrder: stops', () => {
-  it.each(['shutdown', 'latched', 'locked', 'start-up-check', 'group-tripped', 'no-money-key'] as const)('a %s stop at the first ask is funding-off with no plan and no move', async (reason) => {
+  it.each(['shutdown', 'stopping', 'locked', 'start-up-check', 'group-tripped', 'no-money-key'] as const)('a %s stop at the first ask is funding-off with no plan and no move', async (reason) => {
     const t = setup({ cash: { 2: [ok(0)] }, stops: () => reason });
     expect(await t.mover.forOrder(order())).toEqual({ kind: 'refused', reason: 'funding-off' });
     expect(t.events).not.toContain('plan');
@@ -288,7 +288,7 @@ describe('forOrder: stops', () => {
   });
   it('a stop that appears before the journal write sends nothing and writes nothing', async () => {
     // asks: 1 at the decision, 2 before the first append
-    const t = setup({ cash: { 2: [ok(0)] }, stops: (n) => (n >= 2 ? 'latched' : undefined) });
+    const t = setup({ cash: { 2: [ok(0)] }, stops: (n) => (n >= 2 ? 'stopping' : undefined) });
     expect(await t.mover.forOrder(order())).toEqual({ kind: 'refused', reason: 'funding-off' });
     expect(t.events).not.toContain('append');
     expect(t.events).not.toContain('move');
@@ -305,7 +305,7 @@ describe('forOrder: stops', () => {
     const t = setup({ cash: { 2: [ok(0), ok(5_000_000)] } });
     await t.mover.forOrder(order());
     expect(t.mayStill()!()).toBe(true);
-    const u = setup({ cash: { 2: [ok(0)] }, stops: (n) => (n >= 3 ? 'latched' : undefined) });
+    const u = setup({ cash: { 2: [ok(0)] }, stops: (n) => (n >= 3 ? 'stopping' : undefined) });
     await u.mover.forOrder(order());
     expect(u.mayStill()!()).toBe(false);
   });
@@ -425,8 +425,8 @@ describe('topUp', () => {
     expect(t.followed).toEqual(['id-1']);
   });
   it('is refused with the stop when stopped, and sends nothing', async () => {
-    const t = setup({ cash: { 2: [ok(0)] }, stops: () => 'latched' });
-    expect(await t.mover.topUp(2)).toEqual({ kind: 'refused', reason: 'latched' });
+    const t = setup({ cash: { 2: [ok(0)] }, stops: () => 'stopping' });
+    expect(await t.mover.topUp(2)).toEqual({ kind: 'refused', reason: 'stopping' });
     expect(t.events).not.toContain('move');
   });
   it('is refused journal-blocked when the journal is blocked', async () => {
@@ -653,7 +653,7 @@ describe('journal write failures and other odd answers', () => {
     const t = setup({
       cash: { 2: [ok(0)] },
       plan: { ok: true, localDate: DATE, moves: [{ from: 0, to: 2, amountMicro: 1_000_000 }, { from: 3, to: 2, amountMicro: 1_000_000 }] },
-      stops: (n) => (n >= 4 ? 'latched' : undefined),
+      stops: (n) => (n >= 4 ? 'stopping' : undefined),
     });
     expect(await t.mover.forOrder(order())).toEqual({ kind: 'refused', reason: 'funding-off' });
     expect(t.entries.map((e) => e.state)).toEqual(['accepted']);

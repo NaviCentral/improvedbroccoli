@@ -66,7 +66,7 @@ function setup(overrides: Overrides = {}) {
       },
       cancel: async () => ({ kind: 'unknown' }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: (i) => (i === 0 ? 'GRP1' : undefined), onOrderRefused: () => undefined, isTripped: () => false },
     ledger: {

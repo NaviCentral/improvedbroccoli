@@ -52,7 +52,7 @@ function setup(marketExtra: Record<string, unknown>, position = 0, groupOverride
       },
       cancel: () => Promise.resolve({ kind: 'unknown' }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: {
       orderGroupId: (index) => {

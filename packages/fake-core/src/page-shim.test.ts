@@ -5,13 +5,14 @@ import { usableKillSwitch } from '../../ui/src/kill-switch-model';
 import { usablePause } from '../../ui/src/pause-model';
 import { usableTradingLock } from '../../ui/src/trading-lock-model';
 import { portFromEvent, type PortLike, type PortMessageEvent } from '../../ui/src/data-port';
-import { installFakePreload, SHIM_CONNECTED, SHIM_RECEIVE, type ShimConfig, type ShimControl } from './page-shim';
+import { installFakePreload, SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, type ShimConfig, type ShimControl } from './page-shim';
 
 type Listener = (event: PortMessageEvent) => void;
 
 interface Bindings {
   receive?: (data: unknown) => unknown;
   connected?: (id: string) => unknown;
+  killSwitch?: () => unknown;
 }
 
 interface Harness {
@@ -35,9 +36,6 @@ const NO_OPT_IN = {
   keysOutcome: null,
   killSwitch: null,
   killSwitchPress: true,
-  pressState: null,
-  rearmOutcome: null,
-  rearmState: null,
   tradingLock: null,
   pause: null,
 } satisfies Partial<ShimConfig>;
@@ -53,7 +51,8 @@ const KEYS: KeyStatus = {
   syntheticKeyId: null,
   makesTradingKey: true,
 };
-const KILL: KillSwitchState = { latched: false, saving: false, triggerPending: false, rearming: false };
+const KILL: KillSwitchState = { stopping: false };
+const STOPPING: KillSwitchState = { stopping: true, waitingFor: 'triggers', cause: 'owner' };
 
 const openPorts: PortLike[] = [];
 let installed: string[] = [];
@@ -89,6 +88,7 @@ function install(config: Partial<ShimConfig> = {}, readyState = 'loading', bindi
       received.push(data);
       return bindings.receive?.(data);
     },
+    ...(bindings.killSwitch ? { [SHIM_KILL_SWITCH]: bindings.killSwitch } : {}),
   };
   // The page's side, as data-port.ts does it: take the port from the hand-over.
   (win.addEventListener as (t: string, l: Listener) => void)('message', (event) => {
@@ -137,6 +137,7 @@ describe('the page shim', () => {
       'calls',
       'connect',
       'deliver',
+      'endCapsLift',
       'error', 'failNext',
       'idle',
       'setCapsLift',
@@ -161,6 +162,15 @@ describe('the page shim', () => {
     h.fake().setCapsLift({ liftedUntil: null });
     expect(seen).toEqual([9]);
     await expect(bridge?.capsLift?.state()).resolves.toEqual({ liftedUntil: null });
+  });
+
+  it("capsLift.lift lifts only while the kill switch is known not stopping; endCapsLift (main's, at a press) restores lifted caps", async () => {
+    for (const [killSwitch, answer] of [[KILL, 'lifted'], [STOPPING, 'refused'], ['unknown', 'refused'], [null, 'refused']] as const) {
+      const { win, fake } = install({ capsLift: { liftedUntil: null }, killSwitch });
+      await expect(readBridge(win)?.capsLift?.lift()).resolves.toBe(answer);
+      fake().endCapsLift();
+      await expect(readBridge(win)?.capsLift?.state()).resolves.toEqual({ liftedUntil: null });
+    }
   });
 
   it('has each opt-in API only when configured, and then readBridge accepts the bridge', () => {
@@ -238,27 +248,36 @@ describe('the page shim', () => {
     await expect(bareApi.remove()).resolves.toEqual({ ok: false, message: 'not in the fake core' });
   });
 
-  it('killSwitch: state() and onState follow setKillSwitch; press() and rearm() resolve their configured answers, change no state, and are recorded', async () => {
-    const h = install({ killSwitch: KILL, killSwitchPress: false, rearmOutcome: 'orders-rest' });
+  it('killSwitch: state() and onState follow setKillSwitch; a refused press (killSwitchPress false) answers false, asks the desk nothing and is recorded', async () => {
+    let asked = 0;
+    const h = install({ killSwitch: KILL, killSwitchPress: false }, 'loading', { killSwitch: () => void asked++ });
     const api = (h.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
-    expect(Object.keys(api).sort()).toEqual(['onState', 'press', 'rearm', 'state']);
-    await expect(api.state()).resolves.toEqual(KILL);
+    expect(Object.keys(api).sort()).toEqual(['onState', 'press', 'state']);
     const seen: boolean[] = [];
-    const off = api.onState((s) => seen.push(s.latched));
+    const off = api.onState((s) => seen.push(s.stopping));
     await expect(api.press()).resolves.toBe(false);
-    await expect(api.rearm()).resolves.toBe('orders-rest');
-    await expect(api.state()).resolves.toEqual(KILL);
-    expect(seen).toEqual([]);
-    h.fake().setKillSwitch({ ...KILL, latched: true });
+    h.fake().setKillSwitch(STOPPING);
     off();
     h.fake().setKillSwitch(KILL);
-    expect(seen).toEqual([true]);
-    expect(h.fake().calls()).toEqual(['killSwitch.press', 'killSwitch.rearm']);
+    expect([asked, seen, h.fake().calls()]).toEqual([0, [true], ['killSwitch.press']]);
+    await expect(api.state()).resolves.toEqual(KILL);
+  });
 
-    const d = install({ killSwitch: KILL });
-    const dApi = (d.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
-    await expect(dApi.press()).resolves.toBe(true);
-    await expect(dApi.rearm()).resolves.toBeNull();
+  it("killSwitch: a press main takes answers true once the desk's binding has settled; failNext refuses the next one only, asking nothing", async () => {
+    let asked = 0;
+    let settle: () => void = () => undefined;
+    const h = install({ killSwitch: KILL }, 'loading', { killSwitch: () => new Promise<void>((resolve) => ((asked += 1), (settle = resolve))) });
+    const api = (h.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
+    let answer: boolean | undefined;
+    const press = api.press().then((a) => (answer = a));
+    await tick(5);
+    expect([asked, answer]).toEqual([1, undefined]);
+    settle();
+    await expect(press).resolves.toBe(true);
+    h.fake().failNext('killSwitch.press');
+    await expect(api.press()).resolves.toBe(false);
+    void api.press(); // the one after asks the desk again
+    expect(asked).toBe(2);
   });
 
   it('tradingLock and pause: state() and onState follow their setters', async () => {
@@ -349,23 +368,6 @@ describe('the page shim', () => {
     await refusedApi.bootstrap('x');
     expect(refusedHeard).toEqual([]);
     await expect(refusedApi.status()).resolves.toEqual(KEYS);
-  });
-
-  it('killSwitch: rearmState and pressState are set (listeners hear them) before the answer resolves', async () => {
-    const latched = { ...KILL, latched: true };
-    const h = install({ killSwitch: latched, rearmState: KILL, rearmOutcome: 'rearmed', pressState: latched, killSwitchPress: true });
-    const api = (h.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
-    const heard: boolean[] = [];
-    api.onState((s) => heard.push(s.latched));
-    const rearm = api.rearm();
-    expect(heard).toEqual([false]);
-    await expect(rearm).resolves.toBe('rearmed');
-    await expect(api.state()).resolves.toEqual(KILL);
-    const press = api.press();
-    expect(heard).toEqual([false, true]);
-    await expect(press).resolves.toBe(true);
-    await expect(api.state()).resolves.toEqual(latched);
-    expect(h.fake().calls()).toEqual(['killSwitch.rearm', 'killSwitch.press']);
   });
 
   it('quit is always there: onPending registers and is never called, flushed and request return nothing and are recorded', () => {
@@ -633,10 +635,11 @@ describe('installFakePreload as Playwright serializes it', () => {
   it("repeats the binding names as literals, equal to the module's constants", () => {
     expect(source).toMatch(quoted(SHIM_RECEIVE));
     expect(source).toMatch(quoted(SHIM_CONNECTED));
+    expect(source).toMatch(quoted(SHIM_KILL_SWITCH));
   });
 
-  it('refers to neither constant by name', () => {
-    expect(source).not.toMatch(/\bSHIM_(RECEIVE|CONNECTED)\b/);
+  it('refers to none of the constants by name', () => {
+    expect(source).not.toMatch(/\bSHIM_(RECEIVE|CONNECTED|KILL_SWITCH)\b/);
   });
 
   it('runs from its own source alone, with no module scope: every action, setter and the calls list work on the rebuilt shim', async () => {
@@ -649,7 +652,6 @@ describe('installFakePreload as Playwright serializes it', () => {
     // The opt-in APIs, too, are made from the rebuilt source alone.
     delete h.win.improvedbroccoli;
     const next: KeyStatus = { ...KEYS, capability: 'read-only' };
-    const latched = { ...KILL, latched: true };
     rebuilt({
       environment: 'production',
       synthetic: false,
@@ -660,9 +662,6 @@ describe('installFakePreload as Playwright serializes it', () => {
       keys: KEYS,
       keysOutcome: { ok: true, status: next },
       killSwitch: KILL,
-      pressState: latched,
-      rearmOutcome: 'rearmed',
-      rearmState: KILL,
       tradingLock: { locked: false, saving: false },
       pause: 'none',
     });
@@ -681,26 +680,25 @@ describe('installFakePreload as Playwright serializes it', () => {
     await bridge.keys.openAttestationPage();
     expect(keysHeard).toEqual(['read-only', 'read-only']);
     const stateHeard: boolean[] = [];
-    bridge.killSwitch.onState((s) => stateHeard.push(s.latched));
+    bridge.killSwitch.onState((s) => stateHeard.push(s.stopping));
+    h.win[SHIM_KILL_SWITCH] = () => fake.setKillSwitch(STOPPING); // the desk's press binding, which sets the press's first state
     await expect(bridge.killSwitch.press()).resolves.toBe(true);
-    await expect(bridge.killSwitch.rearm()).resolves.toBe('rearmed');
-    expect(stateHeard).toEqual([true, false]);
+    expect(stateHeard).toEqual([true]);
     bridge.quit.flushed();
     bridge.quit.request();
     fake.setCoreState('restarting');
     fake.setCapsLift({ liftedUntil: 3 });
     fake.setKeys(KEYS);
-    fake.setKillSwitch(latched);
+    fake.setKillSwitch(STOPPING);
     fake.setTradingLock({ locked: true, saving: false });
     fake.setPause('exchange');
     await expect(bridge.keys.status()).resolves.toEqual(KEYS);
-    await expect(bridge.killSwitch.state()).resolves.toEqual(latched);
+    await expect(bridge.killSwitch.state()).resolves.toEqual(STOPPING);
     expect(fake.calls()).toEqual([
       'keys.bootstrap',
       'keys.remove',
       'keys.openAttestationPage',
       'killSwitch.press',
-      'killSwitch.rearm',
       'quit.flushed',
       'quit.request',
     ]);

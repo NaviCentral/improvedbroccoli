@@ -1,8 +1,8 @@
 // Main's wiring of the caps' 24-hour lift (step 13b, KaDesk's decision 59 points 5 to 7; Kenning's decision 55: the page's widget lifts and restores, main acts on its request). The holder, the IPC
 // handlers and the tray each have their own tests; these read main.ts's source (it needs Electron), comments left out, to pin what no unit test reaches: that the holder is built
-// once and given the core, the page and the latch's state; that the latch's listener tells the core and calls `onLatched` (a press or a trip alike), in that order; that core ready
-// sends the state again; that the handlers are registered with the quit check, and nothing in main lifts on its own; that a quit restores the caps; and that a wake from sleep reads
-// the holder's state. A dropped call would leave every unit test green.
+// once and given the core, the page and whether a press of the kill switch is under way (decision 43's 66a: a lift can't start during one); that the kill switch's press listener
+// calls `onPress` (a press or a trip alike), added before anything can press; that core ready sends the state again; that the handlers are registered with the quit check, and
+// nothing in main lifts on its own; that a quit restores the caps; and that a wake from sleep reads the holder's state. A dropped call would leave every unit test green.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -48,12 +48,16 @@ const count = (re: RegExp): number => MAIN.match(re)?.length ?? 0;
 describe("main's caps lift holder", () => {
   const build = between('capsLiftHolder = createCapsLiftHolder({', '\n    });');
 
-  it('is built once, with the core and the page told, and the latch read as latched while unknown', () => {
+  it('is built once, with the core and the page told', () => {
     expect(count(/createCapsLiftHolder\(/g)).toBe(1);
     expect(build).toContain("tellCore: (until) => supervisor.send({ type: 'caps-lift', until }),");
     expect(build).toContain('tellWindow: (state) => liveWindow()?.webContents.send(CAPS_LIFT_BROADCAST_CHANNEL, state),');
     expect(build).not.toContain('updateCapsLift');
-    expect(build).toContain('isLatched: () => latchHolder?.isLatched() ?? true,');
+  });
+
+  it("reads a press under way from the kill switch, looked up at each request, so a lift is refused during a press (decision 43's 66a)", () => {
+    expect(build).toContain('isPressing: () => killSwitch?.pressUnderWay() !== undefined,');
+    expect(build).not.toMatch(/latch/i);
   });
 
   it('is given no clock, timer or time of its own: the 24 hours are the protocol constant, in the holder', () => {
@@ -84,17 +88,24 @@ describe("main's caps lift holder", () => {
   });
 });
 
-describe("the kill switch's latch ends the lift", () => {
-  const listener = between('holder.onChange((latched) => {', 'await holder.loadAtStart();');
+describe('each press of the kill switch ends the lift', () => {
+  const listener = between('built.onPress((cause) => {', '\n    });');
 
-  it("a latch holder's listener of its own, added after the one that tells the core, calls onLatched when the latch is set", () => {
-    expect(listener).toMatch(/supervisor\.send\(\{ type: 'latch', latched \}\);\n {4}\}\);\s*holder\.onChange\(\(nowLatched\) => \{\n {6}if \(nowLatched\) capsLiftHolder\?\.onLatched\(\);\n {4}\}\);/);
-    expect(count(/\.onLatched\(\)/g)).toBe(1);
+  it("the kill switch's press listener calls onPress, in a try of its own, and closes no box", () => {
+    expect(listener).toMatch(/try \{\s*capsLiftHolder\?\.onPress\(\);\s*\} catch \{\s*console\.log\('\[main\] the caps lift could not be ended for the press'\);\s*\}/);
+    expect(count(/\.onPress\(\)/g)).toBe(1);
+    expect(listener).not.toContain('capsLiftBox');
+    expect(MAIN).not.toMatch(/onLatched|isLatched/);
   });
 
-  it('the listener tells the core first, and closes no box', () => {
-    expect(listener).toContain("supervisor.send({ type: 'latch', latched });");
-    expect(listener).not.toContain('capsLiftBox');
+  it('is added on the kill switch just built, with no await between, before anything can press: the hotkey, the tray, the window and the core', () => {
+    const at = MAIN.indexOf('built.onPress((cause) => {');
+    expect(at).toBeGreaterThan(MAIN.indexOf('killSwitch = built;'));
+    expect(MAIN.slice(MAIN.indexOf('createKillSwitch({'), at)).not.toMatch(/\bawait\b/);
+    expect(at).toBeLessThan(MAIN.indexOf('registerKillSwitchHotkey({'));
+    expect(at).toBeLessThan(MAIN.indexOf('createKillSwitchTray({'));
+    expect(at).toBeLessThan(MAIN.indexOf('createWindow();'));
+    expect(at).toBeLessThan(MAIN.indexOf('supervisor.start();'));
   });
 
   it('nothing in main lifts the caps, and only the quit restores them (the page asks through its handler)', () => {
@@ -134,11 +145,14 @@ describe('a quit and the exit', () => {
     expect(between('function startUserQuit(): boolean {', 'void waitForFlush({')).not.toMatch(/abortCaps/);
   });
 
-  it("the shutdown restores the caps right after closing the re-arm box, before the core's shutdown message and before anything is stopped", () => {
+  it("the shutdown restores the caps first, before the core's shutdown message and before anything is stopped", () => {
     const shutdown = between('function beginShutdown(reason: ShutdownReason): void {', 'void coordinator.request(reason);');
-    expect(shutdown).toMatch(/abortRearmDialog\(\);[^\n]*\n    capsLiftHolder\?\.restore\('quit'\);/);
-    expect(shutdown.indexOf("capsLiftHolder?.restore('quit')")).toBeLessThan(shutdown.indexOf('supervisor.stop()'));
-    expect(shutdown.indexOf("capsLiftHolder?.restore('quit')")).toBeLessThan(shutdown.indexOf('try {'));
+    const at = shutdown.indexOf("capsLiftHolder?.restore('quit');");
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(shutdown.indexOf('try {'));
+    expect(at).toBeLessThan(shutdown.indexOf('keyService?.beginClosing()'));
+    expect(at).toBeLessThan(shutdown.indexOf('supervisor.stop()'));
+    expect(MAIN).not.toMatch(/abortRearmDialog|rearmDialog/); // no re-arm box to close first (decision 43)
   });
 
   it("a wake from sleep reads the holder's state, so a lift whose time ran out ends at once", () => {
@@ -147,10 +161,11 @@ describe('a quit and the exit', () => {
     expect(resume).toContain("supervisor.send({ type: 'resume' });");
   });
 
-  it('the exit stops the holder, guarded, before the latch\'s last save', () => {
+  it('the exit stops the holder, guarded, in the one release, which has no await (the exit follows it at once)', () => {
     const release = between('function releaseWhatIsHeld(): void {', '  const coordinator = new ShutdownCoordinator({');
     expect(release).toMatch(/try \{\s*capsLiftHolder\?\.stop\(\);\s*\} catch \{/);
-    expect(release.indexOf('capsLiftHolder?.stop()')).toBeLessThan(release.indexOf('latchHolder?.flushOnQuit()'));
+    expect(count(/capsLiftHolder\?\.stop\(\)/g)).toBe(1);
+    expect(release).not.toMatch(/\bawait\b/);
   });
 
   it('the page asks through its own handlers, built once, with the quit check so none is acted on once a quit has begun', () => {

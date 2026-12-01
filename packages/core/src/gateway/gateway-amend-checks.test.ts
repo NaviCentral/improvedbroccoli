@@ -94,7 +94,7 @@ describe('a move faces the checks of a new resting order', () => {
   const cases: [string, MoveOverrides, ((h: MoveHarness) => void) | undefined][] = [
     ['simulated', { synthetic: true }, undefined],
     ['cancels-only', { ordersAllowed: () => false }, undefined],
-    ['latched', {}, (h) => void (h.s.latched = true)],
+    ['stopping', {}, (h) => void h.s.stopping.set(true)],
     ['locked', { tradingLocked: () => true }, undefined],
     ['no-order-group', { groups: { orderGroupId: () => undefined, onOrderRefused: () => undefined, isTripped: () => false } }, undefined],
     ['trading-paused', { exchangeStatus: async () => ({ exchangeActive: true, tradingActive: false, shards: [] }) }, undefined],

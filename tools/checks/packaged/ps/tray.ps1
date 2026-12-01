@@ -14,7 +14,7 @@ param(
 #       physical pixels; pid is the process that owns the window at that point, which is explorer) or {"found":false}. The icon is
 #       reported only once it holds still: 300 ms after the first find it is found again and its centre must be the same within 2 px
 #       (3 tries), else {"found":false,"detail":"the icon kept moving"}.
-#   -Action menuitem -ProcId N -Item "Kill switch: latch now" [-WaitMs 3000]
+#   -Action menuitem -ProcId N -Item "Kill switch: cancel everything now" [-WaitMs 3000]
 #       Polls for a UI Automation MenuItem, in a visible top-level window of the process (Electron's tray menu is a popup window of
 #       the app's own process), whose name, without '&' and trimmed, equals Item. Prints {"found":true,"name":"..","x":n,"y":n,
 #       "enabled":bool} or {"found":false,"items":["every menu item name seen"]}.

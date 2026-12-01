@@ -43,7 +43,7 @@ function setup(overrides: Overrides = {}) {
   const bookCalls: string[] = [];
   const marketCalls: string[] = [];
   const placed: CreateOutcome = { kind: 'placed', orderId: 'order-1', fillCount: 0, remainingCount: 100, tsMs: NOW };
-  const state = { now: NOW, latched: false, groupId: 'group-1' as string | undefined, lastPrice: null as number | null | undefined };
+  const state = { now: NOW, stopping: false, groupId: 'group-1' as string | undefined, lastPrice: null as number | null | undefined };
   const ledgerStandIn: GatewayLedger = {
     isReady: () => true,
     commitOrder: (input): Promise<OrderCommitResult> => {
@@ -69,7 +69,7 @@ function setup(overrides: Overrides = {}) {
       cancel: () => Promise.resolve({ kind: 'unknown' }),
       getOrders: () => Promise.resolve({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),
     },
-    latch: { isLatched: () => state.latched, onChange: () => () => undefined },
+    stopping: { isStopping: () => state.stopping, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => state.groupId, hasGroup: () => state.groupId !== undefined && state.groupId !== '', onOrderRefused: () => undefined },
     ledger: ledgerStandIn,
@@ -295,10 +295,10 @@ describe('check 8, its place in the order of the checks', () => {
     expect(s.bookCalls).toEqual([]);
   });
 
-  it('comes after the latch, the group and the pauses', async () => {
-    const latched = setup({ privateLive: () => false });
-    latched.state.latched = true;
-    await expectRefused(latched, GOOD, 'latched');
+  it('comes after a press of the kill switch under way, the group and the pauses', async () => {
+    const stopping = setup({ privateLive: () => false });
+    stopping.state.stopping = true;
+    await expectRefused(stopping, GOOD, 'stopping');
     const noGroup = setup({ privateLive: () => false });
     noGroup.state.groupId = undefined;
     await expectRefused(noGroup, GOOD, 'no-order-group');

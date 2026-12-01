@@ -117,7 +117,7 @@ function setup(overrides: Overrides = {}) {
       },
       cancel: async () => ({ kind: 'unknown' }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: {
       orderGroupId: () => s.group,
@@ -336,13 +336,14 @@ describe('an immediate close: the order group (check 4)', () => {
     expect(h.s.logs).toEqual([refusedLine('group-tripped')]);
   });
 
-  it('the latch, the trading lock and the environment are before it', async () => {
-    const latched = setup({ latch: { isLatched: () => true, onChange: () => () => undefined } });
-    latched.s.tripped = true;
-    await expectRefused(latched, closeIntent(), 'latched');
+  it('a press of the kill switch under way and the environment are before it; the trading lock is not (decision 43, 65a)', async () => {
+    const stopping = setup({ stopping: { isStopping: () => true, onChange: () => () => undefined } });
+    stopping.s.tripped = true;
+    await expectRefused(stopping, closeIntent(), 'stopping');
+    // The trading lock lets an immediate close through, so the tripped group is what refuses it.
     const locked = setup({ tradingLocked: () => true });
     locked.s.tripped = true;
-    await expectRefused(locked, closeIntent(), 'locked');
+    await expectRefused(locked, closeIntent(), 'group-tripped');
     const simulated = setup({ synthetic: true });
     simulated.s.tripped = true;
     await expectRefused(simulated, closeIntent(), 'simulated');
@@ -403,11 +404,11 @@ describe('an immediate close: the order group (check 4)', () => {
     expect(h.s.creates[0]?.mayStillSend).toBe(true);
   });
 
-  it('a close\'s mayStillSend is also withdrawn by a latch set after the commit, as for any order', async () => {
-    let latched = false;
-    const h = setup({ latch: { isLatched: () => latched, onChange: () => () => undefined } });
+  it('a close\'s mayStillSend is also withdrawn by a press of the kill switch starting after the commit, as for any order', async () => {
+    let stopping = false;
+    const h = setup({ stopping: { isStopping: () => stopping, onChange: () => () => undefined } });
     h.s.onCommit = () => {
-      latched = true;
+      stopping = true;
     };
     expect(await h.gateway.place(closeIntent())).toMatchObject({ kind: 'not-placed', code: 'withdrawn' });
     expect(h.s.creates[0]?.mayStillSend).toBe(false);

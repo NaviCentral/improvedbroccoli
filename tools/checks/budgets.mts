@@ -11,7 +11,7 @@
  * lines then passed its source lines has a ceiling (TEST_LINE_CEILINGS); its line budget is the larger of its source lines and its
  * ceiling, and a package with no ceiling keeps test lines at or below source lines. The pre-push hook passes `--enforce`, so a breach
  * of the line budgets or of the unit tests' minute stops the push. Funding (Kenning's decision 42) is on the money path. The money path (Kenning's decision 21's list: the gateway and limits, the money arithmetic, the committed-orders
- * store, order groups, the kill switch and latch with its triggers (the tray and hotkey), the order write queue, reconciliation, packages
+ * store, order groups, the kill switch with its triggers (the tray and hotkey) and main's files of its order groups (the latch's until decision 43), the order write queue, reconciliation, packages
  * and the fill policy, the ledger, and the ticket and the account panel's Cancel, which guard money directly) is left out of both
  * sides of the count: its tests come over whole. A package is each folder under `packages/` and `apps/`, and `tools/`; the
  * Playwright scripts count with `packages/ui`. Lines are counted in .ts, .tsx and .mts files; a test file is one named *.test.* or
@@ -51,7 +51,8 @@ export const MONEY_PATH = [
   '**/*gateway*',
   '**/*ticket*',
   '**/*kill-switch*',
-  '**/*latch*',
+  'apps/desktop/src/state-file*',
+  'apps/desktop/src/order-groups-*',
   '**/*ledger*',
   '**/*order-group*',
   '**/*reconcil*',

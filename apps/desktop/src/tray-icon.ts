@@ -1,5 +1,5 @@
 /**
- * The tray icon (docs/stopping.md, "The kill switch and the latch"): a 32x32 PNG, a solid red circle (about #c62828, edge softened) on a transparent
+ * The tray icon (docs/stopping.md, "The kill switch"): a 32x32 PNG, a solid red circle (about #c62828, edge softened) on a transparent
  * background, with a white "K" (a vertical bar and two arms). Drawn once by a small script (zlib and struct, no libraries) and pasted here as a data URL,
  * so the app needs no image file at run time. main builds it with `nativeImage.createFromDataURL(TRAY_ICON_DATA_URL)`.
  */

@@ -91,7 +91,7 @@ function setup(mod: GatewayModule, opts: Opts = {}) {
       cancel: () => Promise.resolve({ kind: 'unknown' }),
       getOrders: () => Promise.resolve({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => 'group-1', onOrderRefused: () => undefined },
     ledger: {
@@ -305,10 +305,10 @@ describe('the gateway: the caps\' lift (KaDesk\'s decision 59 points 5 to 7)', (
   });
 
   describe('the other checks stay while lifted', () => {
-    it('the latch still refuses', async () => {
+    it('a press of the kill switch under way still refuses', async () => {
       const mod = await loadGateway();
-      const s = setup(mod, { over: { ...LIFTED, latch: { isLatched: () => true, onChange: () => () => undefined } } });
-      expect(await s.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'latched' });
+      const s = setup(mod, { over: { ...LIFTED, stopping: { isStopping: () => true, onChange: () => () => undefined } } });
+      expect(await s.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'stopping' });
     });
 
     it('the trading lock still refuses', async () => {

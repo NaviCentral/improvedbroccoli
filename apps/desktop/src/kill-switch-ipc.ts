@@ -1,16 +1,15 @@
 /**
- * The IPC handlers behind `window.improvedbroccoli.killSwitch` (docs/stopping.md, "The kill switch and the latch"), with Electron's parts passed in,
+ * The IPC handlers behind `window.improvedbroccoli.killSwitch` (decision 43; docs/stopping.md, "The kill switch"), with Electron's parts passed in,
  * so they are tested in Node (`main.ts` wires the real ones). Every handler checks its sender first. An untrusted sender, a kill switch
- * that isn't built yet, or an unexpected throw answers the fixed "not accepted" value (`null`, or `false` for a press), and a throw logs one
- * fixed phrase, never the error's text. Arguments from the page are ignored: the page can only ask for a press (always from the button)
- * or a re-arm, which main confirms in a native box of its own. A press answers whether the kill switch is latched afterwards.
+ * that isn't built yet, or an unexpected throw answers the fixed "not accepted" value (`null` for the state, `false` for a press), and a throw
+ * logs one fixed phrase, never the error's text. Arguments from the page are ignored: the page can only read the state and ask for a press
+ * (always from the button). A press answers true when main took it; what the press does after that, the state says.
  */
-import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
+import type { KillSwitchState } from '@improvedbroccoli/protocol';
 import type { KillSwitch } from './kill-switch';
 
 export const KILL_SWITCH_STATE_CHANNEL = 'improvedbroccoli:kill-switch:state';
 export const KILL_SWITCH_PRESS_CHANNEL = 'improvedbroccoli:kill-switch:press';
-export const KILL_SWITCH_REARM_CHANNEL = 'improvedbroccoli:kill-switch:rearm';
 /** Main sends the state to the main window on this channel at every change. */
 export const KILL_SWITCH_BROADCAST_CHANNEL = 'improvedbroccoli:kill-switch-state';
 
@@ -27,9 +26,8 @@ export interface KillSwitchHandlerDeps<E> {
   log?: (line: string) => void;
 }
 
-/** Registers the three handlers behind `window.improvedbroccoli.killSwitch`. */
+/** Registers the two handlers behind `window.improvedbroccoli.killSwitch`. */
 export function registerKillSwitchHandlers<E>({ handle, isTrusted, killSwitch, extraState, log }: KillSwitchHandlerDeps<E>): void {
-  /** Registers a handler; an untrusted sender or a kill switch not built answers `fallback`, and so does a throw (only the channel is logged). */
   /** One fixed line for a channel; a logger that throws must not change the answer. */
   const logFailure = (channel: string): void => {
     try {
@@ -39,13 +37,14 @@ export function registerKillSwitchHandlers<E>({ handle, isTrusted, killSwitch, e
     }
   };
 
-  const guarded = <T>(channel: string, fallback: T, run: (ks: KillSwitch) => T | Promise<T>): void =>
+  /** Registers a handler; an untrusted sender or a kill switch not built answers `fallback`, and so does a throw (only the channel is logged). */
+  const guarded = <T>(channel: string, fallback: T, run: (ks: KillSwitch) => T): void =>
     handle(channel, async (e) => {
       try {
         if (!isTrusted(e)) return fallback;
         const ks = killSwitch();
         if (!ks) return fallback;
-        return await run(ks);
+        return run(ks);
       } catch {
         logFailure(channel);
         return fallback;
@@ -58,15 +57,13 @@ export function registerKillSwitchHandlers<E>({ handle, isTrusted, killSwitch, e
     try {
       extra = extraState?.() ?? {};
     } catch {
-      logFailure(KILL_SWITCH_STATE_CHANNEL); // the latch is still answered, without the hotkey
+      logFailure(KILL_SWITCH_STATE_CHANNEL); // the kill switch's state is still answered, without the hotkey
     }
     return { ...extra, ...state }; // the kill switch's own fields last: what main adds can never hide or override them
   });
 
-  guarded<boolean>(KILL_SWITCH_PRESS_CHANNEL, false, async (ks) => {
-    await ks.press('button'); // the button only asks; main does the latching
-    return ks.state().latched; // true means latched, not merely that the request was accepted
+  guarded<boolean>(KILL_SWITCH_PRESS_CHANNEL, false, (ks) => {
+    ks.press('button'); // the button only asks; main's kill switch does the rest, and its state says how it goes
+    return true; // main took the press
   });
-
-  guarded<RearmOutcome | null>(KILL_SWITCH_REARM_CHANNEL, null, (ks) => ks.rearm());
 }

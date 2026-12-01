@@ -1,13 +1,14 @@
 /**
  * The floor loop (design 4.3): keeps shards 2 and 3 at their floor by asking the mover to top each up, once the core is ready, after
- * fills and ended moves, on a kick (the order path's second pass, or the core's latch, lock or group-trip change) and on a
+ * fills and ended moves, on a kick (the order path's second pass, or a press, the lock or a group trip) and on a
  * 60 s heartbeat. It makes no move itself and decides no amount: the mover
  * measures the shortfall (fresh), applies the $1 minimum, joins nothing and sends nothing while a move to the shard is unresolved.
  *
  * A check runs the shards one after the other (2, then 3), never two checks at once (one asked meanwhile runs once more after), and
- * never while moves are stopped (the latch, the lock, the start-up check not settled, a tripped group, no money key, a blocked journal,
- * shutdown): `stopped()` is asked before each top-up and a throw counts as stopped ('latched'). While stopped the check is tried
- * again every second, so the floor resumes within a second of the stop clearing. Nothing here throws or rejects.
+ * never while moves are stopped (a press of the kill switch under way ('stopping'), the lock, the start-up check not settled, a
+ * tripped group, no money key, a blocked journal, shutdown): `stopped()` is asked before each top-up and a throw counts as stopped
+ * ('stopping'). While stopped the check is tried again every second, so the floor resumes within a second of the stop clearing.
+ * Nothing here throws or rejects.
  *
  * **After a move Kalshi failed** (`onMoveFailed`; decision 28, the owner's 18a) no top-up is asked for `FAILED_HOLD_MS` (60 s, the
  * heartbeat's period): checks in that time ask the mover nothing and leave the state as the last check left it (a stop the floor sees
@@ -44,7 +45,7 @@ export interface Floor {
   onMoveEnded(): void;
   /** A move Kalshi failed (decision 28): no top-up for `FAILED_HOLD_MS`, then a check (the owner's 18a). */
   onMoveFailed(): void;
-  /** A check now (the order path's second pass found a shard short, or a stop changed: the core's latch, lock or a trip). */
+  /** A check now (the order path's second pass found a shard short, or a stop changed: a press, the lock or a group trip). */
   kick(): void;
   stop(): void;
   /**
@@ -66,7 +67,7 @@ export const LOG_KEPT = 'funding: the floor is kept';
 export const LOG_UNDER = 'funding: a shard is under the floor';
 export const logStopped = (reason: StopReason): string => `funding: moves are stopped (${reason})`;
 
-const STOP_REASONS: ReadonlySet<string> = new Set(['shutdown', 'latched', 'locked', 'start-up-check', 'group-tripped', 'no-money-key', 'journal-blocked']);
+const STOP_REASONS: ReadonlySet<string> = new Set(['shutdown', 'stopping', 'locked', 'start-up-check', 'group-tripped', 'no-money-key', 'journal-blocked']);
 
 export function createFloor(deps: FloorDeps): Floor {
   let started = false;
@@ -121,7 +122,7 @@ export function createFloor(deps: FloorDeps): Floor {
     try {
       return deps.stopped();
     } catch {
-      return 'latched';
+      return 'stopping';
     }
   };
 

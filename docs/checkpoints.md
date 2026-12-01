@@ -5,6 +5,43 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-01: the kill switch without a latch (step 5c-2)
+
+**What changed:**
+- **A press no longer latches** (decisions 41 and 43). The KILL SWITCH button, the tray's "Kill switch: cancel everything now" and the
+  hotkey (Ctrl+Alt+Shift+J) each press: the status line shows a red STOPPING chip while improvedbroccoli triggers its order groups,
+  cancels its resting orders and resets the groups (new orders, closes included, are refused meanwhile, a few seconds); then the chip
+  goes and a note says "Kill switch at HH:MM: improvedbroccoli's resting orders cancelled; N order group(s) reset". Trading goes on:
+  there is no LATCHED band and no Re-arm.
+- **An order group that trips on its own runs a press** and raises an alert (63a).
+- **The order groups have a file of their own** (64a), and every group is reset at every start. The first start after this change
+  makes three new groups (index 0, 2 and 3); the old ones stay on Kalshi, reset and empty.
+- **The trading lock lets an immediate close through** (65a): the Close and a close from the ticket go while locked; new orders, takes
+  and moves don't.
+
+**Try it** (production; this is 5c-2's proposed production check; it places two far orders):
+1. In a new PowerShell window at `c:\Users\stebe\dev\improvedbroccoli`: `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction
+   SilentlyContinue; $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`. No LATCHED band; the window logs `order groups:
+   no saved file; starting with none`, then for each of index 0, 2 and 3 `order group: a group is made` and `main saved the group`, and
+   `order group: reset at start-up (confirmed)`; G0, G2 and G3 turn green.
+2. Type `KXNFLMVP-27` in the toolbar's field, press Enter, pick "Brock Purdy" (`KXNFLMVP-27-BPUR`; 22¢ / 23¢ at 17:30 UTC), and in the
+   ticket buy 1 YES, **Post-only**, at **1¢**: `Placed:`, and the order is on Kalshi's site.
+3. Press **KILL SWITCH**. STOPPING shows for a few seconds; the window logs `kill switch pressed (button)`, `kill switch: every order
+   group is triggered`, `kill switch: nothing of improvedbroccoli's rests; main resets the order groups` and `kill switch: done; 3 order
+   group(s) reset; trading goes on`. The chip goes, the note shows, and the bid is gone from the app's orders and from Kalshi's site.
+4. Place the same 1¢ bid again: `Placed:` with nothing to re-arm (the reset groups take orders). Then its Cancel: `Cancelled.`, gone
+   from Kalshi's site.
+5. Close improvedbroccoli, then the PowerShell window.
+
+Fallback market: `KXNFLMVP-27-JBUR`, "Joe Burrow" (48¢ / 49¢), the same orders. Worst case, if both bids filled: 2 × (1¢ plus a 1¢
+fee), **$0.04**. A filled far order is a 1-contract position, closed with the one-action Close; the worst case already counts it as lost.
+
+**Not done, or known:**
+- Packaged part A, reworked to check a press by its STOPPING chip and note (68a), hasn't run yet; its next run is at the perps gate.
+- A press ends only when the sweep is done; an order Kalshi answers "not found" to both its cancel and Get Order would keep it at
+  STOPPING until a quit ([latch-removal.md](latch-removal.md), "As built").
+- Perps orders aren't wired yet (step 5e).
+
 ### 2026-12-01: production orders go with no switch (step 5c-1)
 
 **What changed:**

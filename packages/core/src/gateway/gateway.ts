@@ -4,8 +4,8 @@
  * cost counts it) and only then sends it, carrying the core's order group, and writes what Kalshi answered as the order's later steps.
  *
  * **An immediate close** (step 9e-i, KaDesk's decision 46; KaDesk's decision 12 point 2 and KaDesk's decision 15 point 6): an intent with `close: true` goes as an
- * immediate-or-cancel, `reduce_only` order with no order group, and differs from a resting order only where the list below says so: it needs no
- * saved group but is refused while the group is tripped (4), it skips the per-order cap and the position and open-orders caps (10: `judgeClose`
+ * immediate-or-cancel, `reduce_only` order with no order group, and differs from a resting order only where the list below says so: it goes
+ * through while the trading lock is set (3; decision 43's 65a), it needs no saved group but is refused while the group is tripped (4), it skips the per-order cap and the position and open-orders caps (10: `judgeClose`
  * in their place), adds only its fee to the day's cost (no daily cap), faces the slippage limit (3 ticks through the best opposite price; 11), is exempt from the identical-order
  * rule (12). It needs no extra press (fluffyfiesta's decision 15, cut 1: one press of Close sends it). A post-only resting order is refused when it would cross
  * the book (`would-cross`); one sent without post-only is not (13).
@@ -38,9 +38,13 @@
  *     more right before the commit (`capsLifted`: absent, a throw or anything but exactly `true` is off; while on, the per-order cap is 100
  *     contracts (KaDesk's decision 61), the market, event, open-orders and daily caps are skipped, and never-flip and every other check stay;
  *     restored meanwhile: `caps-restored`);
- *  2. the kill switch's latch; then the error alarm (step 9c-iii, error-alarm.ts, KaDesk's decision 43 point 2): 5 order requests that reached Kalshi
- *     and failed within 60 s refuse new orders (`error-alarm`) until they age out, without latching;
- *  3. the trading lock (step 9c-iii, KaDesk's decision 43 point 4): set, or not told yet, refuses (`locked`; fail closed: anything but a plain false);
+ *  2. a press of the kill switch under way (`stopping`; decisions 41 and 43: main sets it with `kill` and clears it with `kill-over`, and there is
+ *     no latch and no re-arm): while it is set, every new order is refused, closes included (fail closed: anything but a plain false is
+ *     stopping); then the error alarm (step 9c-iii, error-alarm.ts, KaDesk's decision 43 point 2): 5 order requests that reached Kalshi
+ *     and failed within 60 s refuse new orders (`error-alarm`) until they age out;
+ *  3. the trading lock (step 9c-iii, KaDesk's decision 43 point 4): set, or not told yet, refuses (`locked`; fail closed: anything but a plain false)
+ *     every order but an immediate close, which goes through (decision 43's 65a; a resend of a stored close is one). New resting orders, takes,
+ *     moves and a Close's resting put-backs are refused;
  *  4. the order group (Kenning's decision 39): a resting order needs a group on some exchange index, so `hasGroup` (when given) answering anything but a plain true, or
  *     throwing, refuses early (`no-order-group`); which group it carries is picked at 9, by the market's own index. An immediate close carries none and
  *     needs none, but a tripped group refuses it (`group-tripped`): the keeper's `isTripped`, where absent, a throw or anything but a plain false counts as tripped;
@@ -96,11 +100,11 @@
  *      the cash moved outside the turn (`moveFor`, within `FUNDING_MOVE_DEADLINE_MS`: past it, `funding-unknown`) and run the whole gateway again, marked
  *      funded; `short` on a funded pass is `funding-short` (never a second move). A closing-only order (step 9e-iii) skips the step, as a close does
  *      (owner's decision, 2026-11-23): it only reduces a position, so it needs no new cash on its shard.
- *      Whenever an order is refused with a funding word, the gateway's own stops come first (`stopped`, `latched`, `locked`, `cancels-only`,
+ *      Whenever an order is refused with a funding word, the gateway's own stops come first (`stopped`, `stopping`, `locked`, `cancels-only`,
  *      `group-tripped`: the first it sees is the reason);
  *  14. the request rate: the order client's write queue;
- *  15. the commit (the day's cost saved, a lifted order's included), then the send. Right before it, the latch, the error alarm, the trading lock,
- *      the key's own limit (`cancels-only`), the caps' lift (an order checked while lifted is refused `caps-restored` if the caps were restored meanwhile), the group (for an immediate close: not tripped), the private feed and the day's orders are looked
+ *  15. the commit (the day's cost saved, a lifted order's included), then the send. Right before it, a press of the kill switch under way
+ *      (`stopping`), the error alarm, the trading lock (not for an immediate close), the key's own limit (`cancels-only`), the caps' lift (an order checked while lifted is refused `caps-restored` if the caps were restored meanwhile), the group (for an immediate close: not tripped), the private feed and the day's orders are looked
  *      at once more; then the order is committed with a new key and sent.
  *
  * **No native confirmation** (fluffyfiesta's decision 15, cut 2): the gateway never asks the owner about an order. `place` runs the checks and the commit in one
@@ -113,7 +117,7 @@
  * order placed elsewhere that the reconciler adds between a check and the commit can take the day a little past $10; it was placed anyway, and
  * the cap can't stop it (KaDesk's decision 24 point 4). Each read the checks make (the market, the portfolio, the store's open orders, its fee, the day's
  * cost) has a deadline of 20 s (`READ_DEADLINE_MS`): one that doesn't answer refuses the order and its late answer is ignored, so a stalled read
- * can't hold every later order. The commit has none: it is never abandoned. Right before the commit, the latch, the group, the private feed,
+ * can't hold every later order. The commit has none: it is never abandoned. Right before the commit, a press of the kill switch under way (stopping), the group, the private feed,
  * the day's orders and the latest fill are looked at again, since the reads took time.
  *
  * **A commit that fails** may still have landed (the store's call timed out while its worker wrote). The order is then looked up once by its key
@@ -121,7 +125,8 @@
  * left to the order lookup (order-lookup.ts, step 9d-i), which ends it `not-sent` once the store can be read. Either way nothing is sent, the
  * key is kept as abandoned, and the intent is refused `store-failed`.
  *
- * **The send.** Right before the create is signed, the order client asks `mayStillSend`: the latch must still be clear, the error alarm off, the trading lock off, the trading account
+ * **The send.** Right before the create is signed, the order client asks `mayStillSend`: no press of the kill switch under way (stopping), the error alarm off, the trading lock off
+ * (an immediate close goes while it is set: decision 43's 65a), the trading account
  * (read again; a throw is no) still the request's `subaccount`, and the keeper's group
  * for the order's exchange index (its market's) still the one the order carries (an immediate close carries none: the group must not be tripped), or the create is withdrawn (refused, `withdrawn`, nothing sent). The answer becomes the order's steps
  * (order-steps.ts `stepsFromCreate`), written through the order tracker so they stay in order with the private feed's. The caller is told
@@ -167,7 +172,7 @@
  * store counts: a move to a lower price frees nothing); at 13 a move that would trade at once is `would-cross` whatever post-only says; no cash
  * is moved; and right before the commit the store must still hold it accepted (`not-resting`). The commit is the amended row, awaited straight to
  * the store before the send, so the next order's day's cost counts it; it stays whatever Kalshi answers. The amend is sent outside the turn with
- * create's last looks (and the group of the order's market still the one checked), never resent. Kalshi's `amended` and `not-amended` (a
+ * a resting order's last looks, the trading lock's included (a move is never let through while locked), and the group of the order's market still the one checked; never resent. Kalshi's `amended` and `not-amended` (a
  * refusal or a withdrawal: the order as it was) free the order for another move; an unknown outcome holds it unmoved for the run, and a
  * cancel still goes. A failed amend counts toward the error alarm. Each move gives one audit row, an intent's, with the outcome `amended`,
  * `amend-refused`, `not-amended` or `amend-unknown`.
@@ -194,9 +199,9 @@ import type { AuditInput, CommittedOrder, OrderCommitInput, OrderCommitResult, O
 import { priceValidity } from '../pricing/ticks';
 import { amendFailed, cancelFailed, createFailed, ErrorAlarm } from './error-alarm';
 import { farSide, judgeClose, judgeExposure, type CountedOrder } from './exposure';
-import type { LatchView } from './latch-state';
 import { createOrderLookup } from './order-lookup';
 import { bookReadable, judgeSlippage, wouldCross } from './price-band';
+import type { StoppingView } from './stopping-state';
 
 /**
  * An exchange index Kalshi's answers may name: a whole number from 0 to 1000. A group takes only orders on markets of its own exchange index (an order
@@ -255,7 +260,8 @@ export type GatewayRefusal =
   | 'simulated'
   | 'no-subaccount'
   | 'caps-restored'
-  | 'latched'
+  // A press of the kill switch is under way (decision 43): every new order is refused, closes included.
+  | 'stopping'
   | 'locked'
   | 'error-alarm'
   | 'no-order-group'
@@ -413,10 +419,15 @@ export interface GatewayOptions {
   orders: Pick<OrderClient, 'create' | 'cancel' | 'getOrders'> & Partial<Pick<OrderClient, 'getHistoricalOrders' | 'historicalCutoff'>>;
   /** The order client's amend and its single-order read, for a move (fluffyfiesta's decision 29 point 1). Absent: every move is refused `amend-off`. */
   amender?: OrderAmender & Pick<OrderClient, 'getOrder'>;
-  latch: LatchView;
+  /**
+   * Whether a press of the kill switch is under way (decision 43; stopping-state.ts): main sets it with `kill` and clears it with `kill-over`.
+   * While it is set every new order is refused (`stopping`), closes included; cancels still go. Anything but a plain false counts as
+   * stopping, and a throw refuses the order too.
+   */
+  stopping: StoppingView;
   /**
    * Whether the trading lock is set (step 9c-iii): main's lock, as the core was last told it; true until it is told. Anything but a plain false
-   * counts as locked, and so does a throw.
+   * counts as locked, and so does a throw. While it is set an immediate close still goes (decision 43's 65a); every other order is refused.
    */
   tradingLocked: () => boolean;
   /**
@@ -886,15 +897,15 @@ export function createGateway(o: GatewayOptions): Gateway {
 
   /**
    * The reason an order refused with a funding word is refused with: the gateway's own stops come first (shard funding), in this order,
-   * the first found: `stopped`, `latched`, `locked`, `cancels-only` (the key is held for cancels only), `group-tripped`; else the funding word. A look that throws counts
-   * as the stop it looks for (fail closed).
+   * the first found: `stopped`, `stopping` (a press of the kill switch under way), `locked`, `cancels-only` (the key is held for cancels only), `group-tripped`; else the
+   * funding word. A look that throws counts as the stop it looks for (fail closed).
    */
   const fundingRefusalReason = (word: GatewayRefusal): GatewayRefusal => {
     if (stopped) return 'stopped';
     try {
-      if (o.latch.isLatched() !== false) return 'latched';
+      if (o.stopping.isStopping() !== false) return 'stopping';
     } catch {
-      return 'latched';
+      return 'stopping';
     }
     if (lockSet()) return 'locked';
     if (!ordersKeyAllows()) return 'cancels-only';
@@ -1143,11 +1154,12 @@ export function createGateway(o: GatewayOptions): Gateway {
     if (amendOf !== undefined && amendOf.held.subaccount !== account) return { refused: 'no-subaccount' };
     // 1, continued: whether the caps are lifted (KaDesk's decision 59 points 5 to 7), read ONCE here with the account and used for the whole order.
     const lifted = capsAreLifted();
-    // 2. The latch (fail closed: anything but a plain false is latched), then the error alarm.
-    if (o.latch.isLatched() !== false) return { refused: 'latched' };
+    // 2. A press of the kill switch under way (decision 43; fail closed: anything but a plain false is stopping), closes included, then the error alarm.
+    if (o.stopping.isStopping() !== false) return { refused: 'stopping' };
     if (alarmOn()) return { refused: 'error-alarm' };
-    // 3. The trading lock (fail closed).
-    if (lockSet()) return { refused: 'locked' };
+    // 3. The trading lock (fail closed), for every order but an immediate close (decision 43's 65a: a close, a resend of a stored one included,
+    // goes through while it is set; a take, a move and a Close's resting put-back are refused).
+    if (kind !== 'close' && lockSet()) return { refused: 'locked' };
     // 4. The order group. An immediate close carries none and needs none, but a tripped group refuses it (KaDesk's decision 15 point 1; fail closed).
     // A resting order needs some index's group: `hasGroup` anything but a plain true, or a throw, refuses early; which group is picked at 9 (Kenning's decision 39).
     let groupId: string | undefined;
@@ -1420,10 +1432,11 @@ export function createGateway(o: GatewayOptions): Gateway {
       if (again === TIMED_OUT) return { refused: 'store-failed' };
       if (again === undefined || again.state !== 'accepted') return { refused: 'not-resting' };
     }
-    // The latch, the error alarm, the group, the private feed and the day's orders again, right before the commit: the reads above took time.
-    if (o.latch.isLatched() !== false) return { refused: 'latched' };
+    // A press of the kill switch under way (stopping), the error alarm, the trading lock (not for an immediate close: decision 43's 65a), the
+    // group, the private feed and the day's orders again, right before the commit: the reads above took time.
+    if (o.stopping.isStopping() !== false) return { refused: 'stopping' };
     if (alarmOn()) return { refused: 'error-alarm' };
-    if (lockSet()) return { refused: 'locked' };
+    if (kind !== 'close' && lockSet()) return { refused: 'locked' };
     // The key's own limit too: the keys may have been replaced with a cancels-only one while the reads ran.
     if (!ordersKeyAllows()) return { refused: 'cancels-only' };
     // The caps' lift too (KaDesk's decision 59): an order checked while lifted does not go on if the caps were restored while the reads ran.
@@ -1646,11 +1659,12 @@ export function createGateway(o: GatewayOptions): Gateway {
       outcome = await o.orders.create(request, {
         // The group again: a resting order's must still be the one it carries; an immediate close carries none, and its group must not be tripped.
         // The account again too (step 12b): main's keys may have changed it since the commit, and the order goes only to the account it was committed for.
+        // No press of the kill switch under way (stopping), closes included; the trading lock refuses all but an immediate close (decision 43's 65a).
         mayStillSend: () =>
           !stopped &&
-          o.latch.isLatched() === false &&
+          o.stopping.isStopping() === false &&
           !alarmOn() &&
-          !lockSet() &&
+          (close || !lockSet()) &&
           tradingAccount() === request.subaccount &&
           (close ? !groupTripped() : groupId !== undefined && exchangeIndex !== undefined && groupOf(exchangeIndex) === groupId),
       });
@@ -1912,10 +1926,11 @@ export function createGateway(o: GatewayOptions): Gateway {
     const key = intent.orderKey;
     let outcome: AmendOutcome;
     try {
-      // Right before it is signed: create's looks, the group of the order's market still the one checked (the amend carries none, but a tripped or
+      // Right before it is signed: a resting order's create looks, the trading lock's included (decision 43's 65a lets only an immediate close
+      // through it), and the group of the order's market still the one checked (the amend carries none, but a tripped or
       // replaced group means Kalshi is cancelling the group's orders, and a move would only race it).
       outcome = await amender.amend(request, {
-        mayStillSend: () => !stopped && o.latch.isLatched() === false && !alarmOn() && !lockSet() && tradingAccount() === request.subaccount && groupOf(exchangeIndex) === groupId,
+        mayStillSend: () => !stopped && o.stopping.isStopping() === false && !alarmOn() && !lockSet() && tradingAccount() === request.subaccount && groupOf(exchangeIndex) === groupId,
       });
     } catch {
       outcome = { kind: 'unknown' };

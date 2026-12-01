@@ -3,10 +3,12 @@
 //
 // It needs a quiet machine: it moves the real mouse and presses the hotkey. Every click is guarded by the PowerShell helpers (the window
 // under the pointer must belong to improvedbroccoli, or to explorer for the tray icon); the hotkey is pressed only while improvedbroccoli's window has the
-// foreground. Sections: 1 fuses, 2 start, 3 the strict page policy (with an event's tab and its candles drawn under it), 4 the app user model ID, 5 re-arm from the fresh start, 6 the tray's
-// kill switch, 7 the hotkey, 8 key setup in the simulated Kalshi, 9 quit. A step that fails does not stop the later ones where that is safe.
+// foreground. Sections: 1 fuses, 2 start, 3 the strict page policy (with an event's tab and its candles drawn under it), 4 the app user model ID, 5 the tray's
+// kill switch, 6 the hotkey, 7 key setup in the simulated Kalshi, 8 quit. A step that fails does not stop the later ones where that is safe.
+// The kill switch has no latch and no re-arm (decisions 41 and 43): a press is checked by the page's STOPPING chip coming and going, main's
+// line that it is done, and the page's note of what it did (decision 43's 68a).
 //
-// Every text a step waits for is quoted from the app's code: the log lines from apps/desktop/src (main.ts, kill-switch.ts, latch-holder.ts,
+// Every text a step waits for is quoted from the app's code: the log lines from apps/desktop/src (main.ts, kill-switch.ts, order-groups-holder.ts,
 // hotkey.ts), the boxes' words from main.ts, key-paths.ts and key-service.ts, the page's words and labels from
 // packages/ui/src (App.tsx, shell/, account-tab/AccountTab.tsx, event-tab/EventTab.tsx, MarketPicker.tsx, KillSwitch.tsx, KeyPanel.tsx, kill-switch-model.ts, key-panel-text.ts, status-chip.ts, capability-label.ts).
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -102,13 +104,17 @@ async function waitText(p: Page, test: (text: string) => boolean, ms: number, wh
 const btn = (text: string): string => `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
 /** A JS expression for the element with this exact aria-label. */
 const byLabel = (label: string): string => `document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)})`;
-/** True while the page shows the LATCHED band (aria-label "Kill switch: LATCHED", with TRIPPED, TRIGGER PENDING or SAVING after it:
- * packages/ui/src/KillSwitch.tsx and kill-switch-model.ts `latchBand`). */
-const LATCHED_BAND = `!!document.querySelector('[aria-label^="Kill switch: LATCHED"]')`;
-/** True while the page shows no band of the kill switch at all (not latched: `latchBand` returns null; an unknown state shows "LATCH STATUS UNKNOWN"). */
-const NO_BAND = `!document.querySelector('[aria-label^="Kill switch: "]')`;
-/** The re-arm control while latched (KillSwitch.tsx: `Re-arm…`, with the real ellipsis character). */
-const REARM_LABEL = 'Re-arm…';
+/** True while the page shows the STOPPING chip, a press of the kill switch under way (aria-label "Kill switch: STOPPING": packages/ui/src/KillSwitch.tsx
+ * and kill-switch-model.ts `killSwitchChip`; decision 43's 67a). */
+const STOPPING_CHIP = `${byLabel('Kill switch: STOPPING')} !== null`;
+/** True while the page shows no chip of the kill switch at all (no press under way: `killSwitchChip` returns null; a state the page can't tell
+ * shows "KILL SWITCH STATUS UNKNOWN"). */
+const NO_CHIP = `!document.querySelector('[aria-label^="Kill switch: "]')`;
+/** The page's global that `watchStopping` sets once it has seen the STOPPING chip. */
+const SAW_STOPPING = '__improvedbroccoliCheckSawStopping';
+/** The note of the last press once it has ended, an owner's press (kill-switch-model.ts `doneNote`, in local time): "Kill switch at HH:MM:
+ * improvedbroccoli's resting orders cancelled; N order group(s) reset", with "1 order group" or "N order groups". */
+const DONE_NOTE = /Kill switch at \d\d:\d\d: improvedbroccoli's resting orders cancelled; \d+ order groups? reset/;
 
 type Box = Awaited<ReturnType<typeof nativeDialog>>;
 
@@ -125,42 +131,41 @@ function checkBox(label: string, box: Box, message: string, button: string): voi
 /** The words to require of a box when its button is clicked: the box's message, when the helper could read the box's words at all. */
 const requireWords = (box: Box, message: string): string | undefined => (box.text.trim() === '' ? undefined : message);
 
-/**
- * The re-arm by real clicks: the page's `Re-arm…` button, main's native box ("Re-arm trading in SIMULATED PRODUCTION?", from main.ts's
- * confirmRearm: `Re-arm trading in ${synthetic ? 'SIMULATED ' : ''}PRODUCTION?`, buttons Cancel and "Re-arm trading"), main's line
- * `[main] re-arm: done` (kill-switch.ts), and the page without its band. The simulated core answers the re-arm's check ("none") with no key.
- */
-async function rearm(label: string): Promise<boolean> {
-  const a = app;
-  const p = page;
-  if (!a || !p) return c.check(`${label}: re-arm`, false, 'no running app');
-  try {
-    await waitFor(p, `(() => { const b = ${btn(REARM_LABEL)}; return !!b && !b.disabled; })()`, 10000, 'the "Re-arm…" button, enabled');
-    const from = a.mark();
-    await realClick(p, btn(REARM_LABEL), [a.pid]);
-    const box = await nativeDialog(a.pid, 10000, BOX_TITLE);
-    checkBox(`${label}: re-arm`, box, 'Re-arm trading in SIMULATED PRODUCTION?', 'Re-arm trading');
-    await clickDialogButton(a.pid, 'Re-arm trading', 5000, BOX_TITLE, requireWords(box, 'Re-arm trading in SIMULATED PRODUCTION?'));
-    await a.waitLine(/\[main\] re-arm: done/, 20000, from);
-    c.check(`${label}: main says "re-arm: done"`, true);
-    await waitFor(p, NO_BAND, 10000, 'the LATCHED band to go');
-    c.check(`${label}: the page no longer shows the LATCHED band`, true);
-    await waitText(p, (t) => t.includes('Re-armed.'), 5000, '"Re-armed." on the page');
-    c.check(`${label}: the page says "Re-armed."`, true);
-    return true;
-  } catch (e) {
-    return c.check(`${label}: re-arm completed`, false, msg(e));
-  }
-}
-
-/** Makes sure the app is armed (a re-arm if it is not), so a latch that follows is one the step made. Armed means no band of the kill
- * switch at all: a latched page and one whose status is unknown (LATCH STATUS UNKNOWN) both count as not armed. */
-async function ensureArmed(label: string): Promise<boolean> {
+/** Waits for no press under way, so a press that follows is one the step made: no chip of the kill switch at all (a STOPPING chip and KILL
+ * SWITCH STATUS UNKNOWN both count as not ready). There is nothing to re-arm (decision 43): a press ends by itself. */
+async function ensureNoPress(label: string): Promise<boolean> {
   const p = page;
   if (!p) return false;
-  if ((await p.eval<boolean>(NO_BAND)) === true) return true;
-  c.note(`${label}: the page does not show an armed state (latched, or its status is unknown); re-arming first`);
-  return rearm(`${label} (first)`);
+  return ok(`${label}: no press of the kill switch is under way (the page shows no kill switch chip)`, () => waitFor(p, NO_CHIP, 30000, 'no kill switch chip'));
+}
+
+/** Starts watching the page for the STOPPING chip before a press, so a press that ends between two polls is still seen to have shown it. */
+async function watchStopping(p: Page): Promise<void> {
+  await p.eval(`(() => {
+    window.${SAW_STOPPING} = false;
+    const look = () => { if (${STOPPING_CHIP}) window.${SAW_STOPPING} = true; };
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    // The page receiving STOPPING from main counts too: a press with no group and no order resting can end before React draws the chip
+    // (both states rendered in one batch); the chip's drawing is the unit and Playwright tests' to check.
+    try {
+      window.improvedbroccoli.killSwitch.onState((s) => { if (s && s.stopping === true) window.${SAW_STOPPING} = true; });
+    } catch {}
+    look();
+    return true;
+  })()`);
+}
+
+/**
+ * A press seen through to its end (decision 43's 68a): the page's STOPPING chip while it runs, or the page receiving STOPPING from main (seen
+ * by `watchStopping`, which must have been started before the press), main's line `kill switch: done; N order group(s) reset; trading goes on` (kill-switch.ts), the chip gone, and
+ * the page's note of what the press did ("Kill switch at HH:MM: improvedbroccoli's resting orders cancelled; N order group(s) reset"). Trading
+ * goes on by itself once the press ends: there is no latch and no re-arm.
+ */
+async function pressSeenThrough(label: string, a: App, p: Page, from: number): Promise<void> {
+  await ok(`${label}: the page shows the STOPPING chip`, () => waitFor(p, `window.${SAW_STOPPING} === true || ${STOPPING_CHIP}`, 10000, 'the STOPPING chip'));
+  await ok(`${label}: main says "kill switch: done; N order group(s) reset; trading goes on"`, () => a.waitLine(/\[main\] kill switch: done; \d+ order group\(s\) reset; trading goes on/, 30000, from));
+  await ok(`${label}: the STOPPING chip goes`, () => waitFor(p, NO_CHIP, 10000, 'the STOPPING chip to go'));
+  await ok(`${label}: the page notes "Kill switch at HH:MM: improvedbroccoli's resting orders cancelled; N order group(s) reset"`, () => waitText(p, (t) => DONE_NOTE.test(t), 5000, 'the kill switch note'));
 }
 
 // ---- 1. The fuses -----------------------------------------------------------------------------------------------------------------
@@ -202,8 +207,9 @@ async function startSection(): Promise<void> {
   curMain = a.pid;
   c.check('improvedbroccoli.exe started and main says "core ready"', true);
   await ok('main says "environment production" (a simulated run: no order reaches Kalshi)', () => a.waitLine(/\[main\] environment production/, 10000));
-  // latch-holder.ts: `no saved latch; starting latched until armed`, a fresh profile starting as a first install does.
-  await ok('a fresh profile starts latched ("no saved latch; starting latched until armed")', () => a.waitLine(/\[main\] no saved latch; starting latched until armed/, 10000));
+  // order-groups-holder.ts: `order groups: no saved file; starting with none`, a fresh profile starting as a first install does. Nothing
+  // starts latched: the kill switch has no latch and nothing to re-arm (decisions 41 and 43).
+  await ok('a fresh profile starts with no saved order groups ("order groups: no saved file; starting with none")', () => a.waitLine(/\[main\] order groups: no saved file; starting with none/, 10000));
   const p = await connectPage(PORT, 30000);
   page = p;
   c.check('the page (improvedbroccoli://app/) is there', true);
@@ -211,7 +217,9 @@ async function startSection(): Promise<void> {
   // The status line (App.tsx, Kenning's decision 50): no environment marker (production is the only one), the live feed's chip first.
   await ok('the page shows the status line, the live feed first, and no environment marker', () => waitFor(p, `document.querySelector('[data-improvedbroccoli-status] > [role="status"]')?.getAttribute('aria-label')?.startsWith('Live feed: ') === true && !document.querySelector('[aria-label^="Environment:"]')`, 15000, 'the status line'));
   await ok('the page shows the SIMULATED KALSHI band', () => waitFor(p, `${byLabel('SIMULATED KALSHI')}?.textContent === 'SIMULATED KALSHI'`, 15000, 'the SIMULATED KALSHI band'));
-  await ok('the page shows the LATCHED band from the fresh start', () => waitFor(p, LATCHED_BAND, 15000, 'the LATCHED band'));
+  // KillSwitch.tsx: no chip while no press is under way (KILL SWITCH STATUS UNKNOWN only until main's state arrives), and the KILL SWITCH button.
+  await ok('the page shows no kill switch chip from the fresh start (no press under way, nothing to re-arm)', () => waitFor(p, NO_CHIP, 15000, 'no kill switch chip'));
+  await ok('the page shows the KILL SWITCH button', () => waitFor(p, `!!${btn('KILL SWITCH')}`, 15000, 'the KILL SWITCH button'));
 }
 
 /**
@@ -265,7 +273,7 @@ const CHART_COLOUR = `(() => {
  * from the toolbar's field, as the owner opens one: its tab comes into view with its six parts on screen and its candles drawn. The
  * chart is a canvas drawn by Lightweight Charts, and only the packaged page keeps the strict style policy (the dev server loosens it for
  * its own styles: apps/desktop/vite.renderer.config.mts), so this is where the chart is seen to draw under it; the log judged next holds
- * whatever the drawing logged. Last, the Account tab back in view, for the sections after this one (its keys and its re-arm).
+ * whatever the drawing logged. Last, the Account tab back in view, for the sections after this one (its keys).
  */
 async function pageParts(p: Page): Promise<void> {
   const shell = await p.eval<Record<string, number>>(onScreen({
@@ -384,16 +392,7 @@ async function appIdSection(): Promise<void> {
   c.check("the process's app user model ID is com.improvedbroccoli.app, set explicitly", r.process === 'com.improvedbroccoli.app' && r.processExplicit === true, `process: ${r.process}, explicit: ${r.processExplicit}`);
 }
 
-// ---- 5. Re-arm from the fresh start -----------------------------------------------------------------------------------------------
-async function firstRearmSection(): Promise<void> {
-  if (!app || !page) {
-    c.note('skipped: no running app');
-    return;
-  }
-  await rearm('from the fresh start');
-}
-
-// ---- 6. The tray's kill switch ----------------------------------------------------------------------------------------------------
+// ---- 5. The tray's kill switch ----------------------------------------------------------------------------------------------------
 interface TrayIcon {
   found: boolean;
   name?: string;
@@ -426,36 +425,37 @@ async function traySection(): Promise<void> {
     c.note('skipped: no running app');
     return;
   }
-  if (!(await ensureArmed('before the tray'))) {
-    c.note('skipped: the app could not be armed');
+  if (!(await ensureNoPress('before the tray'))) {
+    c.note('skipped: a press of the kill switch is under way, or its state is unknown');
     return;
   }
   try {
-    // tray.ts tooltip: `improvedbroccoli · ${envName} · ${latchText}` with envName "SIMULATED PRODUCTION" and latchText "not latched" until pressed. The
-    // icon is matched on SIMULATED PRODUCTION so another improvedbroccoli's icon (a development run's, say) is not taken for this one.
+    // tray.ts tooltip: `improvedbroccoli · ${envName}`, with envName "SIMULATED PRODUCTION", and ` · STOPPING…` after it only while a press is under
+    // way (` · KILL SWITCH STATUS UNKNOWN` while the state is not known). The icon is matched on SIMULATED PRODUCTION so another improvedbroccoli's
+    // icon (a development run's, say) is not taken for this one.
     const icon = await ps<TrayIcon>('tray.ps1', { Action: 'icon', Match: 'SIMULATED PRODUCTION' });
     if (!c.check("improvedbroccoli's tray icon is found", icon.found === true && icon.x !== undefined && icon.y !== undefined && icon.pid !== undefined, icon.found ? `in the ${icon.overflow ? 'overflow' : 'taskbar'}` : 'not found on the taskbar or in the overflow')) return;
     const tip = icon.name ?? '';
     // The right click goes only to an icon whose tooltip names this run's environment.
     if (!c.check('the tray icon found is the simulated production one (its tooltip says SIMULATED PRODUCTION)', tip.includes('SIMULATED PRODUCTION'), `tooltip: ${tip}`)) return;
-    c.check('the tray tooltip says not latched', tip.includes('not latched'), `tooltip: ${tip}`);
+    c.check('the tray tooltip is "improvedbroccoli · SIMULATED PRODUCTION", with no press under way', tip.includes('improvedbroccoli · SIMULATED PRODUCTION') && !tip.includes('STOPPING') && !tip.includes('KILL SWITCH STATUS UNKNOWN'), `tooltip: ${tip}`);
+    await watchStopping(p);
     const from = a.mark();
     await realClickAt(icon.x as number, icon.y as number, [icon.pid as number], 'right');
-    // tray.ts menu: the first item is "Kill switch: latch now" (it presses with the source tray).
-    const item = await ps<MenuItem>('tray.ps1', { Action: 'menuitem', ProcId: a.pid, Item: 'Kill switch: latch now', WaitMs: 5000 });
-    if (!c.check('the tray menu shows "Kill switch: latch now"', item.found === true && item.x !== undefined && item.y !== undefined, item.found ? '' : `menu items seen: ${(item.items ?? []).join(' | ') || '(none)'}`)) return;
-    c.check('"Kill switch: latch now" is enabled', item.enabled === true);
+    // tray.ts menu: the first item is "Kill switch: cancel everything now" (decision 43's 67a; it presses with the source tray).
+    const item = await ps<MenuItem>('tray.ps1', { Action: 'menuitem', ProcId: a.pid, Item: 'Kill switch: cancel everything now', WaitMs: 5000 });
+    if (!c.check('the tray menu shows "Kill switch: cancel everything now"', item.found === true && item.x !== undefined && item.y !== undefined, item.found ? '' : `menu items seen: ${(item.items ?? []).join(' | ') || '(none)'}`)) return;
+    c.check('"Kill switch: cancel everything now" is enabled', item.enabled === true);
     await realClickAt(item.x as number, item.y as number, [a.pid]);
     // kill-switch.ts: `kill switch pressed (${source})`, with the source tray (main.ts: `press: () => void built.press('tray')`).
     await ok('main says "kill switch pressed (tray)"', () => a.waitLine(/\[main\] kill switch pressed \(tray\)/, 10000, from));
-    await ok('the page shows the LATCHED band after the tray press', () => waitFor(p, LATCHED_BAND, 10000, 'the LATCHED band'));
+    await pressSeenThrough('after the tray press', a, p, from);
   } finally {
     await closeOverflow();
   }
-  await rearm('after the tray');
 }
 
-// ---- 7. The hotkey ------------------------------------------------------------------------------------------------------------------
+// ---- 6. The hotkey ------------------------------------------------------------------------------------------------------------------
 async function hotkeySection(): Promise<void> {
   const a = app;
   const p = page;
@@ -472,8 +472,8 @@ async function hotkeySection(): Promise<void> {
   const registered = a.lines.some((l) => l.includes('kill switch hotkey registered (Ctrl+Alt+Shift+J)'));
   if (!c.check('main registered the hotkey Ctrl+Alt+Shift+J', registered,
     registered ? '' : "main's log has no \"kill switch hotkey registered (Ctrl+Alt+Shift+J)\" line: the key isn't pressed")) return;
-  if (!(await ensureArmed('before the hotkey'))) {
-    c.note('skipped: the app could not be armed');
+  if (!(await ensureNoPress('before the hotkey'))) {
+    c.note('skipped: a press of the kill switch is under way, or its state is unknown');
     return;
   }
   // The window needs the foreground (the chord helper refuses otherwise): a real click on the status line itself, whose box spans the
@@ -481,15 +481,16 @@ async function hotkeySection(): Promise<void> {
   await realClick(p, `document.querySelector('[data-improvedbroccoli-status]')`, [a.pid]);
   await sleep(300);
   // hotkey.ts: the first press always goes through; a key event less than 1 s after another is dropped as a held key's repeat. One press only.
+  await watchStopping(p);
   const from = a.mark();
-  const r = await ps<{ result: string; foregroundPid: number; title: string }>('chord.ps1', { AllowPids: String(a.pid), Keys: 'ctrl+alt+shift+k' });
+  // hotkey.ts: KILL_SWITCH_ACCELERATOR, Control+Alt+Shift+J (improvedbroccoli's own, decision 6).
+  const r = await ps<{ result: string; foregroundPid: number; title: string }>('chord.ps1', { AllowPids: String(a.pid), Keys: 'ctrl+alt+shift+j' });
   if (!c.check('the hotkey chord was pressed while improvedbroccoli had the foreground', r.result === 'pressed', `result: ${r.result}, foreground process ${r.foregroundPid}, window "${r.title}"`)) return;
   await ok('main says "kill switch pressed (hotkey)"', () => a.waitLine(/\[main\] kill switch pressed \(hotkey\)/, 10000, from));
-  await ok('the page shows the LATCHED band after the hotkey', () => waitFor(p, LATCHED_BAND, 10000, 'the LATCHED band'));
-  await rearm('after the hotkey');
+  await pressSeenThrough('after the hotkey', a, p, from);
 }
 
-// ---- 8. Key setup in the simulated Kalshi -----------------------------------------------------------------------------------------
+// ---- 7. Key setup in the simulated Kalshi -----------------------------------------------------------------------------------------
 async function keysSection(): Promise<void> {
   const a = app;
   const p = page;
@@ -547,7 +548,7 @@ async function keysSection(): Promise<void> {
   await ok('the page holds a read key and a trading key again', () => waitText(p, (t) => /Read key …\S+ · Trading key …\S+/.test(t), 10000, 'the fingerprints'));
 }
 
-// ---- 9. Quit ---------------------------------------------------------------------------------------------------------------------
+// ---- 8. Quit ---------------------------------------------------------------------------------------------------------------------
 async function quitSection(): Promise<void> {
   if (curMain === 0 || (await improvedbroccoliProcs()).length === 0) {
     c.note('skipped: no improvedbroccoli.exe is running');
@@ -574,11 +575,10 @@ async function main(): Promise<void> {
   await section(2, 'Start in a fresh profile (simulated Kalshi)', startSection);
   await section(3, 'The strict page policy', policySection);
   await section(4, 'The app user model ID', appIdSection);
-  await section(5, 'Re-arm from the fresh start', firstRearmSection);
-  await section(6, "The tray's kill switch", traySection);
-  await section(7, 'The hotkey', hotkeySection);
-  await section(8, 'Key setup in the simulated Kalshi', keysSection);
-  await section(9, 'Quit', quitSection, true); // the quit runs past the time budget: it is what ends the app tidily
+  await section(5, "The tray's kill switch", traySection);
+  await section(6, 'The hotkey', hotkeySection);
+  await section(7, 'Key setup in the simulated Kalshi', keysSection);
+  await section(8, 'Quit', quitSection, true); // the quit runs past the time budget: it is what ends the app tidily
 }
 
 /** The cleanup runs once, whether the run's end or an interrupt reaches it first. */

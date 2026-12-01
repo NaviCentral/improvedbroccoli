@@ -152,7 +152,7 @@ function setup(overrides: Overrides = {}) {
     listed: [] as KalshiOrder[],
     resting: [] as KalshiOrder[],
     lookups: [] as Record<string, unknown>[],
-    latched: false,
+    stopping: false,
     group: 'GRP1' as string | undefined,
     base: 0,
     fee: '0.07',
@@ -163,8 +163,8 @@ function setup(overrides: Overrides = {}) {
     openDown: false,
     applySteps: true,
     held: new Set<string>(),
-    /** Runs inside the latch's question. */
-    onLatch: undefined as undefined | (() => void),
+    /** Runs inside the stopping state's question. */
+    onStopping: undefined as undefined | (() => void),
     keys: 0,
   };
   const { ledger: ledgerOverrides, orders: ordersOverrides, ...rest } = overrides;
@@ -192,10 +192,10 @@ function setup(overrides: Overrides = {}) {
       },
       ...ordersOverrides,
     },
-    latch: {
-      isLatched: () => {
-        s.onLatch?.();
-        return s.latched;
+    stopping: {
+      isStopping: () => {
+        s.onStopping?.();
+        return s.stopping;
       },
       onChange: () => () => undefined,
     },
@@ -742,7 +742,7 @@ describe('an order that is not on Kalshi, within 60 s: the resend', () => {
   });
 
   it.each([
-    ['the latch', 'latched', (s: Harness['s']) => void (s.latched = true), (s: Harness['s']) => void (s.latched = false)],
+    ['a press of the kill switch under way', 'stopping', (s: Harness['s']) => void (s.stopping = true), (s: Harness['s']) => void (s.stopping = false)],
     ['a read that is behind (positions-behind)', 'positions-behind', (s: Harness['s']) => void (s.lastFill = NOW + 300_000), (s: Harness['s']) => void (s.lastFill = undefined)],
     ['an unpriced market', 'unpriced', (s: Harness['s']) => void (s.feeUnread = true), (s: Harness['s']) => void (s.feeUnread = false)],
   ])('goes through the other checks: %s refuses it (nothing sent, no row), and the next pass tries again', async (_name, reason, set, clear) => {
@@ -937,18 +937,18 @@ describe('an order that is not on Kalshi, and is ended', () => {
     const h = await placeUnknown();
     const { s } = h;
     s.nowMs = NOW + RESEND_WITHIN_MS - 1_000;
-    // the clock passes the minute while the checks run, and the latch is set
-    s.onLatch = () => {
+    // the clock passes the minute while the checks run, and a press of the kill switch starts
+    s.onStopping = () => {
       s.nowMs = NOW + RESEND_WITHIN_MS + 1_000;
-      s.latched = true;
+      s.stopping = true;
     };
     await fireNext(h);
     const audits = s.audits.length;
     expect(s.creates).toHaveLength(1);
-    expect(s.logs).toContain('gateway: a resend was refused (latched); the order is looked up once more before it is ended');
+    expect(s.logs).toContain('gateway: a resend was refused (stopping); the order is looked up once more before it is ended');
     expect(s.logs).not.toContain(LINE_NOT_FOUND);
     expect(s.steps.at(-1)).toEqual([unknownStep()]);
-    s.onLatch = undefined;
+    s.onStopping = undefined;
     await fireNext(h, NOW + RESEND_WITHIN_MS + 11_000);
     expect(s.creates).toHaveLength(1);
     expect(s.steps.at(-1)).toEqual([notFoundStep(NOW + RESEND_WITHIN_MS + 11_000)]);
@@ -1025,7 +1025,7 @@ describe('a resend and the tracker (G2, G4)', () => {
   it('G2: the tracker takes a step for the order while the resend checks run: nothing is sent, the order is kept', async () => {
     const h = await placeUnknown();
     const { s, ft } = h;
-    s.onLatch = () => s.held.add('key-1');
+    s.onStopping = () => s.held.add('key-1');
     await fireNext(h, NOW + 3_000);
     expect(s.creates).toHaveLength(1);
     expect(s.steps).toEqual([[unknownStep()]]);
@@ -1040,9 +1040,9 @@ describe('a resend and the tracker (G2, G4)', () => {
   it('G2: the held step settled the order (accepted): the next pass finds the store settled, and sends nothing', async () => {
     const h = await placeUnknown();
     const { s, ft } = h;
-    s.onLatch = () => s.held.add('key-1');
+    s.onStopping = () => s.held.add('key-1');
     await fireNext(h, NOW + 3_000);
-    s.onLatch = undefined;
+    s.onStopping = undefined;
     s.held.clear();
     s.orders.set('key-1', { ...s.orders.get('key-1')!, state: 'accepted', stateAtMs: NOW + 3_500, orderId: 'ORD-T' });
     await fireNext(h, NOW + 13_000);
@@ -1056,10 +1056,10 @@ describe('a resend and the tracker (G2, G4)', () => {
   it('G2: the resend was not spent: released with the order still unknown, the next pass resends it', async () => {
     const h = await placeUnknown();
     const { s } = h;
-    s.onLatch = () => s.held.add('key-1');
+    s.onStopping = () => s.held.add('key-1');
     await fireNext(h, NOW + 3_000);
     expect(s.creates).toHaveLength(1);
-    s.onLatch = undefined;
+    s.onStopping = undefined;
     s.held.clear();
     await fireNext(h, NOW + 13_000);
     expect(s.creates).toHaveLength(2);
@@ -1071,7 +1071,7 @@ describe('a resend and the tracker (G2, G4)', () => {
     const h = await placeUnknown();
     const { s, ft } = h;
     // the lookup's own questions are answered (not held); the resend's recheck, after the checks, throws
-    s.onLatch = () => {
+    s.onStopping = () => {
       s.held.has = () => {
         throw new Error('tracker');
       };
@@ -1090,8 +1090,8 @@ describe('a resend and the tracker (G2, G4)', () => {
     const h = await placeUnknown();
     const { s, ft } = h;
     s.nowMs = NOW + RESEND_WITHIN_MS - 1_000;
-    s.onLatch = () => {
-      s.nowMs = NOW + RESEND_WITHIN_MS + 1_000; // the latch is not set: every check passes
+    s.onStopping = () => {
+      s.nowMs = NOW + RESEND_WITHIN_MS + 1_000; // no press of the kill switch is under way: every check passes
     };
     await fireNext(h);
     const audits = s.audits.length;
@@ -1100,7 +1100,7 @@ describe('a resend and the tracker (G2, G4)', () => {
     expect(s.logs).not.toContain(LINE_NOT_FOUND);
     expect(s.logs).not.toContain(LINE_RESENT);
     expect(ft.waiting()).toHaveLength(1);
-    s.onLatch = undefined;
+    s.onStopping = undefined;
     await fireNext(h, NOW + RESEND_WITHIN_MS + 11_000);
     expect(s.creates).toHaveLength(1);
     expect(s.steps.at(-1)).toEqual([notFoundStep(NOW + RESEND_WITHIN_MS + 11_000)]);
@@ -1113,7 +1113,7 @@ describe('a resend and the tracker (G2, G4)', () => {
     const h = await placeUnknown();
     const { s } = h;
     s.nowMs = NOW + RESEND_WITHIN_MS - 1_000;
-    s.onLatch = () => {
+    s.onStopping = () => {
       s.nowMs = NOW + RESEND_WITHIN_MS + 1_000;
       s.held.add('key-1'); // the first create landed late: the feed's accepted is in the tracker's queue
     };
@@ -1121,7 +1121,7 @@ describe('a resend and the tracker (G2, G4)', () => {
     expect(s.creates).toHaveLength(1);
     expect(s.logs).not.toContain(LINE_NOT_FOUND);
     // the tracker writes its step: the store shows the order accepted, and the next pass leaves it alone
-    s.onLatch = undefined;
+    s.onStopping = undefined;
     s.held.clear();
     s.orders.set('key-1', { ...s.orders.get('key-1')!, state: 'accepted', stateAtMs: NOW + RESEND_WITHIN_MS + 2_000, orderId: 'ORD-LATE' });
     await fireNext(h, NOW + RESEND_WITHIN_MS + 11_000);
@@ -1320,7 +1320,7 @@ describe('stop() and the lookup', () => {
     const h = await placeUnknown();
     const { s, gateway } = h;
     // the pass starts, and the gateway is stopped while the resend's checks run
-    s.onLatch = () => gateway.stop();
+    s.onStopping = () => gateway.stop();
     await fireNext(h, NOW + 3_000);
     expect(s.creates).toHaveLength(1);
     expect(s.commits).toHaveLength(1);

@@ -47,7 +47,7 @@ function setup(overrides: Overrides = {}) {
     queue: [] as CreateOutcome[],
     cancelQueue: [] as CancelOutcome[],
     orders: new Map<string, CommittedOrder>(),
-    latched: false,
+    stopping: false,
     group: 'GRP1' as string | undefined,
     /** The alarm's clock. */
     t: 0,
@@ -72,7 +72,7 @@ function setup(overrides: Overrides = {}) {
       },
       ...ordersOverrides,
     },
-    latch: { isLatched: () => s.latched, onChange: () => () => undefined },
+    stopping: { isStopping: () => s.stopping, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => s.group, onOrderRefused: () => undefined },
     ledger: {
@@ -403,10 +403,10 @@ describe('where the alarm is in the checks', () => {
     return x;
   }
 
-  it('a latched gateway says latched first', async () => {
+  it('a gateway with a press of the kill switch under way says stopping first', async () => {
     const x = await turnedOn();
-    x.s.latched = true;
-    expect(await x.gateway.place(intentOf(6))).toEqual({ kind: 'refused', reason: 'latched' });
+    x.s.stopping = true;
+    expect(await x.gateway.place(intentOf(6))).toEqual({ kind: 'refused', reason: 'stopping' });
   });
 
   it('the alarm comes before the order group: no group and the alarm on says error-alarm', async () => {
@@ -507,7 +507,7 @@ describe('the look right before the commit', () => {
     expect(x.s.creates.map((c) => c.ticker)).not.toContain('KXTEST-9');
   });
 
-  it('the gateway becoming latched while the reads are under way, with the alarm turning on too, is refused latched (the latch is looked at first)', async () => {
+  it('a press of the kill switch starting while the reads are under way, with the alarm turning on too, is refused stopping (the stopping state is looked at first)', async () => {
     const gate = deferred();
     const x = setup({
       market: async (ticker) => {
@@ -525,13 +525,13 @@ describe('the look right before the commit', () => {
     const a = x.gateway.place(intentOf(9));
     await flush();
     expect(x.s.markets).toContain('KXTEST-9');
-    // the 5th failure turns the alarm on, and the latch trips, both while the order waits
+    // the 5th failure turns the alarm on, and a press of the kill switch starts, both while the order waits
     x.s.cancelQueue.push(refusedCancel(500, 'internal_error'));
     expect(await x.gateway.cancel('K1')).toEqual({ kind: 'not-confirmed' });
     expect(onLines(x.s)).toBe(1);
-    x.s.latched = true;
+    x.s.stopping = true;
     gate.resolve();
-    expect(await a).toEqual({ kind: 'refused', reason: 'latched' });
+    expect(await a).toEqual({ kind: 'refused', reason: 'stopping' });
     expect(x.s.commits).toHaveLength(commits);
     expect(x.s.creates).toHaveLength(creates);
   });
@@ -617,12 +617,12 @@ describe('the look when the create is signed (mayStillSend)', () => {
     const holder: { s?: Setup['s'] } = {};
     const x = setup({ orders: realisticCreate(holder as { s: Setup['s'] }, state) });
     holder.s = x.s;
-    x.s.latched = false;
+    x.s.stopping = false;
     state.before = async () => {
-      x.s.latched = true;
+      x.s.stopping = true;
     };
     for (let i = 1; i <= 8; i += 1) {
-      x.s.latched = false;
+      x.s.stopping = false;
       x.s.t = i * 1000;
       expect(await x.gateway.place(intentOf(i))).toMatchObject({ kind: 'not-placed', code: 'withdrawn' });
     }

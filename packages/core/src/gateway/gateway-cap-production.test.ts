@@ -59,7 +59,7 @@ function setup(mod: GatewayModule, environment: Env, spent: number, over: Partia
       cancel: () => Promise.resolve({ kind: 'unknown' }),
       getOrders: () => Promise.resolve({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => 'group-1', onOrderRefused: () => undefined },
     ledger: {
@@ -173,10 +173,10 @@ describe('the gateway: no cash ceiling (KaDesk\'s decision 60, which drops KaDes
     expect(calls).toBe(2);
   });
 
-  it('the refusals the ceiling gave are gone: a latched production gateway says latched', async () => {
+  it('the refusals the ceiling gave are gone: a production gateway with a press of the kill switch under way says stopping', async () => {
     const mod = await loadGateway();
-    const s = setup(mod, 'production', 0, { latch: { isLatched: () => true, onChange: () => () => undefined } });
-    expect(await s.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'latched' });
+    const s = setup(mod, 'production', 0, { stopping: { isStopping: () => true, onChange: () => () => undefined } });
+    expect(await s.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'stopping' });
     expect(s.commits).toEqual([]);
     expect(s.created).toEqual([]);
   });

@@ -8,7 +8,7 @@ change). The rules are the file's header and docs/order-entry.md, "The gateway" 
   group handed on to the send;
 - `settleFailedCommit` and `COMMIT_LOOKUP_MS`: the lookup is awaited, once, by the key, with the 5 s deadline; a held order ends `refused` with `not-sent`, with
   its line; one not held writes nothing; a lookup that rejects, throws or times out leaves a line and writes nothing;
-- `send`: the `mayStillSend` test (the stop flag, the latch only when exactly false, the trading account read again and still the request's (step 12b), the group of the order's own exchange index still the order's (Kenning's decision 39), asked each time; the error alarm's and
+- `send`: the `mayStillSend` test (the stop flag, no press of the kill switch under way (the stopping state, decision 43) only when exactly false, the trading account read again and still the request's (step 12b), the group of the order's own exchange index still the order's (Kenning's decision 39), asked each time; the error alarm's and
   the trading lock's terms in it are in mutate-gateway-stops.py, and stay in the passages here as they stand), a create that rejects or
   throws is `unknown`, the `sent` map (placed outcomes only, by the order key, the order ID and the market), the steps written for each outcome at the
   core's clock;
@@ -25,7 +25,8 @@ change). The rules are the file's header and docs/order-entry.md, "The gateway" 
 - step 9e-i's immediate close, in its own section at the end of the list (test: gateway-close.test.ts; KaDesk\'s decision 46 point 2, docs/order-entry.md, "As built (step 9e-i)"):
   a close's request (immediate-or-cancel, not post-only, reduce-only, no `cancel_order_on_pause`, no `orderGroupId` key), `sendOnce` telling a close by
   the kind the checks hand `send`, `mayStillSend`'s group term for a close (not tripped, no group to equal) and the keeper told of a refusal only when the order carried a group.
-  The close's other terms of `mayStillSend` (stop, latch, alarm, lock) are the same lines a resting order has: the entries above change both.
+  The close's other terms of `mayStillSend` (stop, stopping, alarm) are the same lines a resting order has: the entries above change both; the lock's term lets a close
+  through (decision 43's 65a), and its entries are mutate-gateway-stops.py's.
 - the take order (Kenning's decision 46), at the end of the list (test: gateway-take.test.ts): its request goes immediate-or-cancel, never post-only. Its price (exactly the
   intent's price, its slippage limit), `reduce_only` (only against a held position on the other side), its group, and `sendOnce` telling it from a close (the kind handed to `send`) are
   asserted by that file's tests but have no entries of their own (the 300 cap, Kenning's decision 22); its slippage limit at check 11, caps, identical rule and group pick are the
@@ -57,7 +58,7 @@ and 2 (fluffyfiesta's decision 28): nothing asks, so `place` runs each intent th
 other' is re-anchored on that turn's line: 13 entries. fluffyfiesta's decision 15 cut 4 (post-only as a toggle) added one: a resting request never post-only (its
 `postOnly` from the checks sent as `false`), which would let a crossing order fill at once by mistake (tests: gateway-post-only.test.ts,
 gateway-send.test.ts): 14 entries. Decision 41 (the production-orders switch removed) took out 'send: mayStillSend does not look at the owner's setting
-again': 13 entries.
+again': 13 entries. Decision 43 (the latch removed) re-anchored the latch's line of `mayStillSend` on the stopping state's, as it stands: 13 entries.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -79,9 +80,9 @@ def L(*lines):
 # step 9e-i: the test has a close's term (the group not tripped) and a resting order's (a group, and still the order's), over six lines
 MAY_GROUP = "(close ? !groupTripped() : groupId !== undefined && exchangeIndex !== undefined && groupOf(exchangeIndex) === groupId)"
 STOP_LINE = "          !stopped &&"
-LATCH_LINE = "          o.latch.isLatched() === false &&"
+STOPPING_LINE = "          o.stopping.isStopping() === false &&"  # decision 43: no press of the kill switch under way, closes included
 ALARM_LINE = "          !alarmOn() &&"
-LOCK_LINE = "          !lockSet() &&"
+LOCK_LINE = "          (close || !lockSet()) &&"  # decision 43's 65a: an immediate close goes while locked
 ACCT_LINE = "          tradingAccount() === request.subaccount &&"  # step 12b: the trading account again right before the send (a throw is no)
 GROUP_LINE = "          " + MAY_GROUP + ","
 REQ_TAIL = L("        yesPrice,", "        count,", "        timeInForce: 'good_till_canceled',")
@@ -91,7 +92,7 @@ TURN_LINE = "      const mine = turn.then(() => (stopped ? ({ refused: 'stopped'
 
 GROUPS = {
     'request': "the create request built after the commit: each field as committed, post-only as the checks worked it out, good till cancelled, with the order group",
-    'send': "mayStillSend (stop, latch fail-closed, the same group, asked each time), a create that fails is unknown, the sent map, the steps written",
+    'send': "mayStillSend (stop, stopping fail-closed, the same group, asked each time), a create that fails is unknown, the sent map, the steps written",
     'outcome': "placed, not-placed (decided by provesNothingPlaced) and unknown, each with its result and its line; an order is never resent",
     'place': "malformed, stopped (at the call and at the turn), a checks refusal returned, unknown after a throw, never refused after a commit",
     'turn': "one intent's checks and commit at a time, a refusal or a throw not blocking the next, the send outside the turn",
@@ -111,8 +112,8 @@ M = [
  # fluffyfiesta's decision 15 cut 4: a post-only order (absent or true) would go without post-only, so one that crosses would fill at once by mistake
  ('request: a resting order is never post-only', R, REQ_POST, REQ_POST.replace("        postOnly,", "        postOnly: false,"), [TPO, T]),
  # ---- the send: mayStillSend, a failed create, the sent map and the steps
- ('send: mayStillSend ignores stop', R, L(STOP_LINE, LATCH_LINE), LATCH_LINE, [T]),
- ('send: mayStillSend lets any latch answer but true go', R, LATCH_LINE, "          o.latch.isLatched() !== true &&", [T]),
+ ('send: mayStillSend ignores stop', R, L(STOP_LINE, STOPPING_LINE), STOPPING_LINE, [T]),
+ ('send: mayStillSend lets any stopping answer but true go', R, STOPPING_LINE, "          o.stopping.isStopping() !== true &&", [T]),
  ('send: mayStillSend ignores the group', R, GROUP_LINE, "          (close ? !groupTripped() : true),", [T]),
  # step 12b: the trading account is looked at again right before the send (gateway-send.test.ts: the account changes after the commit)
  ('send: mayStillSend does not look at the trading account again', R, ACCT_LINE + NL, "", [T]),

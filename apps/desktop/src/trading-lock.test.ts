@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LatchFileIo } from './latch';
+import type { StateFileIo } from './state-file';
 import { createTradingLockStore, tradingLockFileName } from './trading-lock';
 
 const DIR = 'C:/fake/improvedbroccoli';
@@ -29,7 +29,7 @@ function fakeIo(files: Record<string, string> = {}, fail: Fail = {}) {
   let writes = 0;
   let renames = 0;
   let release: () => void = () => undefined;
-  const io: LatchFileIo = {
+  const io: StateFileIo = {
     readFile: async (p) => {
       calls.push(`read ${p}`);
       reads++;
@@ -74,7 +74,7 @@ function fakeIo(files: Record<string, string> = {}, fail: Fail = {}) {
   return { io, files, calls, release: () => release() };
 }
 
-function store(io: LatchFileIo, extra: { synthetic?: boolean; opTimeoutMs?: number; tries?: number } = {}) {
+function store(io: StateFileIo, extra: { synthetic?: boolean; opTimeoutMs?: number; tries?: number } = {}) {
   const sleeps: number[] = [];
   const s = createTradingLockStore({
     io,
@@ -97,13 +97,6 @@ describe('tradingLockFileName', () => {
   it('has a file of its own for a real run and for a simulated run', () => {
     expect(tradingLockFileName('production', false)).toBe('trading-lock-production.json');
     expect(tradingLockFileName('production', true)).toBe('trading-lock-synthetic-production.json');
-  });
-
-  it('is named like the latch file with the lock word in place of the latch', async () => {
-    const { latchFileName } = await import('./latch');
-    for (const synthetic of [false, true]) {
-      expect(tradingLockFileName('production', synthetic)).toBe(latchFileName('production', synthetic).replace('latch', 'trading-lock'));
-    }
   });
 
   it('reads and writes the file for its environment and run', async () => {

@@ -12,9 +12,9 @@ export interface KillSwitchFollower {
 export const RETRY_FIRST_MS = 1000;
 export const RETRY_CAP_MS = 30000;
 
-/** A state the page can show as a known one: an object whose `latched` is a boolean. Anything else is "unknown". */
+/** A state the page can show as a known one: an object whose `stopping` is a boolean. Anything else is "unknown". */
 function isKnown(s: unknown): s is KillSwitchState {
-  return typeof s === 'object' && s !== null && typeof (s as { latched?: unknown }).latched === 'boolean';
+  return typeof s === 'object' && s !== null && typeof (s as { stopping?: unknown }).stopping === 'boolean';
 }
 
 /**
@@ -25,7 +25,7 @@ function isKnown(s: unknown): s is KillSwitchState {
  * - While the state is unknown (a null, rejected, throwing or malformed read, a read that never settles, or a subscribe that threw), the
  *   read is retried: after 1 s, then doubling to 30 s, until a state is known. The retry is armed before a read is awaited, so a read
  *   that never settles still gets retried. A read that answers unknown never replaces what the page already shows.
- * - A read also happens on every focus the caller reports, and on `refresh()` (after a press or a re-arm settles).
+ * - A read also happens on every focus the caller reports, and on `refresh()` (after a press settles).
  * - If subscribing throws, no `state()` answer is accepted (later changes would never arrive), so the state stays unknown until a
  *   retry or a refresh manages to subscribe.
  * - Nothing here throws out: a throwing `state`, `onState`, `apply` or focus subscription leaves the state as it was.

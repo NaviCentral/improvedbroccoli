@@ -282,7 +282,7 @@ describe('order-group-tripped', () => {
     t.reports.onCoreMessage({ type: 'order-group-tripped' });
     expect(t.press).toHaveBeenCalledTimes(1);
     expect(t.press).toHaveBeenCalledWith('trip');
-    expect(t.logs).toEqual(['an order group tripped; latching (KaDesk\'s decision 32)']);
+    expect(t.logs).toEqual(['an order group tripped; pressing the kill switch (decision 43)']);
     expect(t.holder.addGroup).not.toHaveBeenCalled();
     expect(t.send).not.toHaveBeenCalled();
   });
@@ -292,7 +292,7 @@ describe('order-group-tripped', () => {
     t.reports.onCoreMessage({ type: 'order-group-tripped', why: 'while-closed' });
     expect(t.press).toHaveBeenCalledTimes(1);
     expect(t.press).toHaveBeenCalledWith('trip', 'while-closed');
-    expect(t.logs).toEqual(['an order group may have tripped while improvedbroccoli was closed; latching (Kenning\'s decision 62)']);
+    expect(t.logs).toEqual(['an order group may have tripped while improvedbroccoli was closed; pressing the kill switch (Kenning\'s decision 62)']);
     expect(t.holder.addGroup).not.toHaveBeenCalled();
     expect(t.send).not.toHaveBeenCalled();
   });
@@ -303,11 +303,11 @@ describe('order-group-tripped', () => {
       t.reports.onCoreMessage({ type: 'order-group-tripped', why });
       expect(t.press).toHaveBeenCalledTimes(1);
       expect(t.press).toHaveBeenCalledWith('trip');
-      expect(t.logs).toEqual(["an order group tripped; latching (KaDesk's decision 32)"]);
+      expect(t.logs).toEqual(["an order group tripped; pressing the kill switch (decision 43)"]);
     }
   });
 
-  it('presses at every report (the core repeats it while unlatched)', () => {
+  it('presses at every report (the core repeats it while no press is under way)', () => {
     const t = setup();
     t.reports.onCoreMessage({ type: 'order-group-tripped' });
     t.reports.onCoreMessage({ type: 'order-group-tripped' });
@@ -409,8 +409,8 @@ const LINE = {
   notSaved: 'an order group is not saved (refused or failed); the core repeats its report',
   addFailed: 'an order group could not be saved; the core repeats its report',
   noIndex: 'an order group report with a missing or unusable exchange index was refused; the core repeats its report',
-  noHolder: 'an order group report came before the latch holder was ready; not saved',
-  tripped: 'an order group tripped; latching (KaDesk\'s decision 32)',
+  noHolder: 'an order group report came before the order groups holder was ready; not saved',
+  tripped: 'an order group tripped; pressing the kill switch (decision 43)',
   pressThrew: 'the press for an order group that tripped threw',
   lastCatch: 'an order group report could not be handled',
 };
@@ -622,11 +622,12 @@ function stripComments(src: string): string {
 describe('main.ts wiring of the order-group reports', () => {
   const stripped = stripComments(readFileSync(new URL('./main.ts', import.meta.url), 'utf8'));
 
-  it('init carries the holder groups, worked out at the fork, empty without a holder', () => {
+  it('init carries the holder groups, worked out at the fork, empty without a holder, and no latch', () => {
     const init = stripped.match(/init: \{\s*type: 'init',[\s\S]*?\n {8}\},/)?.[0] ?? '';
-    expect(init).toContain("latched: latchHolder?.isLatched() ?? true,");
-    expect(init).toContain('groups: latchHolder?.savedGroups() ?? [],');
-    expect(init).not.toContain('latchHolder?.groups()');
+    expect(init).toContain('groups: groupsHolder?.savedGroups() ?? [],');
+    expect(init).toContain('groupIndexes: groupsHolder?.savedGroupIndexes() ?? {},');
+    expect(init).not.toContain('groupsHolder?.groups()');
+    expect(init).not.toContain('latched');
   });
 
   it('the module is built once, after createKillSwitch, with the holder looked up at each message, the send, a trip press and main log lines', () => {
@@ -637,7 +638,7 @@ describe('main.ts wiring of the order-group reports', () => {
     expect(reports).toBeGreaterThan(ks);
     expect(stripped.indexOf('killSwitch = built;')).toBeLessThan(reports);
     const block = stripped.slice(reports, stripped.indexOf('});', reports));
-    expect(block).toContain('holder: () => latchHolder,');
+    expect(block).toContain('holder: () => groupsHolder,');
     expect(block).toContain('send: (m) => supervisor.send(m),');
     expect(block).toContain('press: (s, why) => void killSwitch?.press(s, why),');
     expect(block).toContain('log: (line) => console.log(`[main] ${line}`),');

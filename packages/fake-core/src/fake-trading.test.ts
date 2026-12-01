@@ -120,8 +120,8 @@ describe('subscriptions', () => {
     const s = setup();
     s.send({ type: 'account-subscribe', id: 3 });
     expect(s.lastAccount(3).funding).toEqual(FAKE_FUNDING_OFF);
-    s.trading.setFunding({ ...FAKE_FUNDING_KEPT, state: 'stopped', stopReason: 'latched' });
-    expect(s.lastAccount(3).funding).toMatchObject({ state: 'stopped', stopReason: 'latched' });
+    s.trading.setFunding({ ...FAKE_FUNDING_KEPT, state: 'stopped', stopReason: 'stopping' });
+    expect(s.lastAccount(3).funding).toMatchObject({ state: 'stopped', stopReason: 'stopping' });
     s.trading.setFunding(null);
     expect(s.lastAccount(3).funding).toBeNull();
   });
@@ -364,6 +364,26 @@ describe('cancel, fill and end', () => {
     expect(s.lastTicket(7).orders).toEqual([]);
     expect(s.lastAccount(3).orders).toEqual([]);
     expect(s.lastAccount(3).ended).toEqual([{ ticker: T, side: 'yes', action: 'buy', price: 4000, count: 100, how: 'canceled-by-improvedbroccoli', endedAtMs: 1_000_500 }]);
+  });
+
+  it('while stopping (a press of the kill switch) a place, a take and a move are refused stopping, a cancel goes, and funding shows stopped', () => {
+    const s = withOrder();
+    s.trading.setFunding(FAKE_FUNDING_KEPT);
+    s.trading.setStopping(true);
+    expect(s.lastAccount(3).funding).toMatchObject({ state: 'stopped', stopReason: 'stopping' });
+    s.send({ type: 'ticket-place', id: 10, intent: { ...buy, price: 3800 } });
+    s.send({ type: 'ticket-take', id: 11, intent: { ...buy, price: 5100 } });
+    s.send({ type: 'ticket-amend', id: 12, orderKey: KEY1, price: 4500, count: 100 });
+    s.send({ type: 'ticket-cancel', id: 13, orderKey: KEY1 });
+    const stop = { kind: 'refused', reason: 'stopping' };
+    expect(s.sent.flatMap((m) => ('result' in m ? [m.result] : []))).toEqual([stop, stop, stop, { kind: 'canceled' }]);
+  });
+
+  it("the sweep cancels every one of improvedbroccoli's orders, ended canceled-by-improvedbroccoli, and leaves an order placed elsewhere", () => {
+    const s = withOrder();
+    s.trading.addElsewhere({ ticker: T, side: 'yes', action: 'buy', price: 3000, count: 100, state: 'resting' });
+    expect(s.trading.sweep()).toBe(1);
+    expect(s.lastAccount(3)).toMatchObject({ orders: [], elsewhereCount: 1, ended: [{ price: 4000, how: 'canceled-by-improvedbroccoli' }] });
   });
 
   it('a cancel of an unknown key is not-sent with the gateway reason word and pushes nothing', () => {

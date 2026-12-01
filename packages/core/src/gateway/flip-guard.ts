@@ -13,8 +13,8 @@
  * (a burst of fills is one check). A start or reconnect of the private feed checks every such market once the order reconciler is ready.
  * One market is checked at a time. A check waits until Kalshi's portfolio has caught up with the fill floor (the gateway's own margin), reads
  * the event's positions, Kalshi's resting orders for the event (de-duplicated by order ID across the pages) and the store's open orders, and
- * skips while the latch is set (the sweep has improvedbroccoli's orders). A read, a page or a cancel that doesn't come through is tried again later:
- * never a guess. Its lines are fixed phrases with at most counts: never a key, a ticker, an ID, a price or an error's text. Nothing here throws.
+ * skips while a press of the kill switch is under way (stopping: the sweep has improvedbroccoli's orders). A read, a page or a cancel that
+ * doesn't come through is tried again later: never a guess. Its lines are fixed phrases with at most counts: never a key, a ticker, an ID, a price or an error's text. Nothing here throws.
  *
  * An excess made only by improvedbroccoli's own orders in flight (Kalshi's listed far-side orders alone fit the position) cancels nothing: an order
  * not yet listed never costs a resting one its place. The market is checked again in FLIP_RECHECK_MS, when the order in flight has listed
@@ -68,8 +68,8 @@ export interface FlipGuardOptions {
   cancel: (orderKey: string) => Promise<CancelResult>;
   /** The fill floor the gateway uses (`lastFillMs`); throws while the fills aren't heard. */
   lastFillMs: () => number;
-  /** Whether the latch is set (anything but a plain false is set). */
-  latched: () => boolean;
+  /** Whether a press of the kill switch is under way (the core's stopping state; anything but a plain false is stopping). */
+  stopping: () => boolean;
   /** Whether the order reconciler is ready (the gateway's `ordersChecked`). */
   ordersChecked: () => boolean;
   log: (line: string) => void;
@@ -231,9 +231,9 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
     retryIn(ticker, FLIP_RECHECK_MS);
   };
 
-  const isLatched = (): boolean => {
+  const isStopping = (): boolean => {
     try {
-      return o.latched() !== false;
+      return o.stopping() !== false;
     } catch {
       return true;
     }
@@ -322,8 +322,8 @@ export function createFlipGuard(o: FlipGuardOptions): FlipGuard {
     const account = accountNow();
     if (account === undefined) return 'done';
 
-    // 1. Latched: the sweep has improvedbroccoli's orders.
-    if (isLatched()) return 'done';
+    // 1. Stopping (a press of the kill switch under way): the sweep has improvedbroccoli's orders.
+    if (isStopping()) return 'done';
 
     // 2. Caught up with the fills.
     if (!(await caughtUp())) {

@@ -76,12 +76,29 @@ describe('the format', () => {
     for (const word of SEVERITY_WORDS.error) expect(severityOf(`it ${word.toUpperCase()} here`), word).toBe(3);
     for (const word of SEVERITY_WORDS.warning) expect(severityOf(`it ${word} here`), word).toBe(2);
     for (const m of ['it failed', 'we could not', 'An ERROR came', 'file unreadable', 'file damaged', 'the core crashed', 'window unresponsive', 'giving up on it']) expect(severityOf(m), m).toBe(3);
-    for (const m of ['refused', 'Refusing to start', 'starting latched', 'a stale read', 'a gap', 'missed one', 'trying again', 'will retry', 'catalog PROBLEM', 'it Did Not start']) expect(severityOf(m), m).toBe(2);
+    for (const m of ['refused', 'Refusing to start', 'a stale read', 'a gap', 'missed one', 'trying again', 'will retry', 'catalog PROBLEM', 'it Did Not start']) expect(severityOf(m), m).toBe(2);
     for (const m of ['core ready', 'errors are counted', 'gaps', 'retrying', 'unfailed', 'core could notify', 'did nothing', 'problems', 'crashes']) expect(severityOf(m), m).toBe(1);
     expect(severityOf('refused after it failed')).toBe(3);
-    expect(severityOf('latch: not latched')).toBe(1);
-    expect(severityOf('latch: latched')).toBe(2);
-    expect(severityOf('latch: not latched, refused')).toBe(2);
+  });
+
+  it("types the kill switch's lines (decision 43) by the same words: a press and its steps are information, a retry a warning, a failure an error", () => {
+    expect(SEVERITY_WORDS.warning).not.toContain('latched'); // nothing logs the latch any more
+    // main's kill switch (kill-switch.ts) and the core's answers to it (core-control.ts), as main writes them
+    for (const m of [
+      'kill switch pressed (tray)',
+      'kill switch pressed (an order group tripped)',
+      'kill switch pressed (a trip found at start)',
+      'kill switch: every order group is triggered',
+      "kill switch: the core found none of improvedbroccoli's orders resting",
+      'kill switch: done; 2 order group(s) reset; trading goes on',
+      'kill switch: stopping; cancelling the resting orders',
+      "kill switch: nothing of improvedbroccoli's rests; main resets the order groups",
+      'kill switch: the press is over; orders go again',
+    ]) expect(severityOf(m), m).toBe(1);
+    expect(severityOf('kill switch: order group triggers: 1 confirmed, 1 to retry')).toBe(2);
+    expect(severityOf('kill switch: order group resets: 0 confirmed, 2 to retry')).toBe(2);
+    expect(severityOf('kill switch: a trigger round failed; trying again')).toBe(3);
+    expect(severityOf('kill switch: the next round could not be armed')).toBe(3);
   });
 
   it('makes a message safe: newlines become spaces and the closing marker loses its ">"', () => {

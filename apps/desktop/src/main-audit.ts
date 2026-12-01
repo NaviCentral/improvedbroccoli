@@ -1,11 +1,15 @@
 /**
- * Which audit row each change of the trading lock and of the kill switch makes in main (step 9c-iii, KaDesk's decision 43 point 6).
+ * Which audit row each change of the trading lock and each press of the kill switch makes in main (step 9c-iii, KaDesk's decision 43 point 6;
+ * decision 43's 69a).
  *
  * The rows: `lock` / `locked` and `unlock` / `unlocked` when the trading lock changes; `unlock` / `refused` with code `not-unlocked` when an
- * unlock ended still locked; `latch` / `latched` (code `tripped` when a trip made it) and `rearm` / `rearmed` when the kill switch changes.
+ * unlock ended still locked; `latch` / `pressed` at each press of the kill switch, with the code `trip` for an order group seen to trip and
+ * `while-closed` for one the start-up check found, and no code for the owner's press (the button, the tray or the hotkey). The kill switch
+ * no longer latches (decision 43), so no `rearm` row is made; the `latch` / `latched` and `rearm` / `rearmed` rows of earlier runs stay
+ * readable, with no ledger migration.
  *
- * The state loaded at start is not a row; only changes after it are. A press that changes nothing (a lock while locked, a trip while
- * latched) leaves no row, because the state it looks at has not changed. Nothing here throws: a failing `add` is swallowed.
+ * The trading lock's state loaded at start is not a row; only changes after it are, and a lock while locked leaves no row, because the state
+ * it looks at has not changed. Every press is a row, a press during a press included. Nothing here throws: a failing `add` is swallowed.
  */
 
 export type AuditRowFromMain = { kind: 'lock' | 'unlock' | 'latch' | 'rearm'; outcome: string; code?: string };
@@ -46,18 +50,15 @@ export function createLockAudit(add: (row: AuditRowFromMain) => void, initialLoc
   };
 }
 
-export interface LatchAudit {
-  /** The kill switch's state after a change: `latch` / `latched` (with `code: 'tripped'` when `tripped === true`) when it became latched, `rearm` / `rearmed` when it became unlatched. */
-  onState(state: { latched: boolean; tripped?: boolean }): void;
+export interface PressAudit {
+  /** A press of the kill switch: one `latch` / `pressed` row, with the code `trip` or `while-closed` for a trip, and none for the owner's press. */
+  onPress(cause: 'owner' | 'trip' | 'while-closed'): void;
 }
 
-export function createLatchAudit(add: (row: AuditRowFromMain) => void, initialLatched: boolean): LatchAudit {
-  let was = initialLatched;
+export function createPressAudit(add: (row: AuditRowFromMain) => void): PressAudit {
   return {
-    onState(state) {
-      if (state.latched === was) return;
-      was = state.latched;
-      safeAdd(add, state.latched ? { kind: 'latch', outcome: 'latched', ...(state.tripped === true ? { code: 'tripped' } : {}) } : { kind: 'rearm', outcome: 'rearmed' });
+    onPress(cause) {
+      safeAdd(add, cause === 'trip' || cause === 'while-closed' ? { kind: 'latch', outcome: 'pressed', code: cause } : { kind: 'latch', outcome: 'pressed' });
     },
   };
 }

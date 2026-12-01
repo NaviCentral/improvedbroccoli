@@ -40,7 +40,7 @@ function setup(overrides: Overrides = {}) {
   const marketCalls: string[] = [];
   const localDateCalls: number[] = [];
   /** `mid` is the default book's midpoint: a test with an order priced far from 100 moves it (the band is 10 cents around it). */
-  const state = { now: NOW, latched: false, groupId: 'group-1' as string | undefined, mid: 100 };
+  const state = { now: NOW, stopping: false, groupId: 'group-1' as string | undefined, mid: 100 };
   const ledgerStandIn: GatewayLedger = {
     isReady: () => true,
     commitOrder: (input): Promise<OrderCommitResult> => {
@@ -71,7 +71,7 @@ function setup(overrides: Overrides = {}) {
       cancel: () => Promise.resolve({ kind: 'unknown' }),
       getOrders: () => Promise.resolve({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),
     },
-    latch: { isLatched: () => state.latched, onChange: () => () => undefined },
+    stopping: { isStopping: () => state.stopping, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => state.groupId, hasGroup: () => state.groupId !== undefined && state.groupId !== '', onOrderRefused: () => undefined },
     ledger: ledgerStandIn,
@@ -212,10 +212,10 @@ describe('the gateway: the refusals, in the working order', () => {
     expect(s.marketCalls).toEqual([]);
   });
 
-  it('refuses while the kill switch is latched', async () => {
+  it('refuses while a press of the kill switch is under way', async () => {
     const s = setup();
-    s.state.latched = true;
-    await expectRefused(s, GOOD, 'latched');
+    s.state.stopping = true;
+    await expectRefused(s, GOOD, 'stopping');
     expect(s.marketCalls).toEqual([]);
   });
 
@@ -466,25 +466,25 @@ describe('the gateway: an earlier failing check wins over a later one', () => {
     ledger: { isReady: () => false, dayCost: () => Promise.reject(new Error('db')) },
   });
 
-  it('simulated beats latched and everything after', async () => {
+  it('simulated beats stopping and everything after', async () => {
     const s = setup(allFailing());
-    s.state.latched = true;
+    s.state.stopping = true;
     s.state.groupId = undefined;
     await expectRefused(s, GOOD, 'simulated');
   });
 
-  it('an environment that is not production is simulated too, and beats latched and everything after', async () => {
+  it('an environment that is not production is simulated too, and beats stopping and everything after', async () => {
     const s = setup({ ...allFailing(), synthetic: false });
-    s.state.latched = true;
+    s.state.stopping = true;
     s.state.groupId = undefined;
     await expectRefused(s, GOOD, 'simulated');
   });
 
-  it('latched beats no-order-group and everything after', async () => {
+  it('stopping beats no-order-group and everything after', async () => {
     const s = setup({ ...allFailing(), synthetic: false, environment: 'production' });
-    s.state.latched = true;
+    s.state.stopping = true;
     s.state.groupId = undefined;
-    await expectRefused(s, GOOD, 'latched');
+    await expectRefused(s, GOOD, 'stopping');
   });
 
   it('no-order-group beats private-feed-down and everything after', async () => {
@@ -720,9 +720,9 @@ describe('the gateway: the identical-order rule', () => {
 
   it('does not count a refused order as recent', async () => {
     const s = setup();
-    s.state.latched = true;
+    s.state.stopping = true;
     expect((await s.gateway.place(GOOD)).kind).toBe('refused');
-    s.state.latched = false;
+    s.state.stopping = false;
     expect((await s.gateway.place(GOOD)).kind).toBe('placed');
   });
 
@@ -747,8 +747,8 @@ describe('the gateway: the identical-order rule', () => {
   });
 });
 
-describe('the gateway: the latch and the group, checked again before the commit', () => {
-  /** A gateway whose reads change the latch or the group, as one would between the first checks and the commit. */
+describe('the gateway: the stopping state and the group, checked again before the commit', () => {
+  /** A gateway whose reads start a press of the kill switch or change the group, as one would between the first checks and the commit. */
   function changing(during: (state: ReturnType<typeof setup>['state']) => void, where: 'market' | 'feeOf' | 'dayCost') {
     // eslint-disable-next-line prefer-const
     let s: ReturnType<typeof setup>;
@@ -776,11 +776,11 @@ describe('the gateway: the latch and the group, checked again before the commit'
   }
 
   for (const where of ['market', 'feeOf', 'dayCost'] as const) {
-    it(`refuses (latched) when the latch closes during the ${where} read`, async () => {
+    it(`refuses (stopping) when a press of the kill switch starts during the ${where} read`, async () => {
       const s = changing((st) => {
-        st.latched = true;
+        st.stopping = true;
       }, where);
-      await expectRefused(s, GOOD, 'latched');
+      await expectRefused(s, GOOD, 'stopping');
     });
 
     if (where === 'market') {
@@ -809,30 +809,30 @@ describe('the gateway: the latch and the group, checked again before the commit'
     });
   }
 
-  it('checks the latch before the group when both changed', async () => {
+  it('checks the stopping state before the group when both changed', async () => {
     const s = changing((st) => {
-      st.latched = true;
+      st.stopping = true;
       st.groupId = undefined;
     }, 'feeOf');
-    await expectRefused(s, GOOD, 'latched');
+    await expectRefused(s, GOOD, 'stopping');
   });
 
-  it('is not fooled by a latch that closes and opens again: only the state at the check counts', async () => {
+  it('is not fooled by a press of the kill switch that starts and ends again: only the state at the check counts', async () => {
     const s = changing((st) => {
-      st.latched = true;
-      st.latched = false;
+      st.stopping = true;
+      st.stopping = false;
     }, 'market');
     expect((await s.gateway.place(GOOD)).kind).toBe('placed');
   });
 
   it('does not count an order refused at the second check as recent', async () => {
-    let closing = true;
+    let pressing = true;
     const s = changing((st) => {
-      if (closing) st.latched = true;
+      if (pressing) st.stopping = true;
     }, 'market');
     expect((await s.gateway.place(GOOD)).kind).toBe('refused');
-    closing = false;
-    s.state.latched = false;
+    pressing = false;
+    s.state.stopping = false;
     expect((await s.gateway.place(GOOD)).kind).toBe('placed');
   });
 });
@@ -993,10 +993,10 @@ describe('the gateway: the commit\'s input', () => {
     expect(await s.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'simulated' });
   });
 
-  it('never rejects: a stand-in that throws from the latch gives a refusal', async () => {
+  it('never rejects: a stand-in that throws from the stopping state gives a refusal', async () => {
     const s = setup({
-      latch: {
-        isLatched: () => {
+      stopping: {
+        isStopping: () => {
           throw new Error('boom');
         },
         onChange: () => () => undefined,
@@ -1361,32 +1361,32 @@ describe('the gateway: everything checked again right before the commit', () => 
     }
   });
 
-  it('refuses (latched) when the latch answers false at the first look and not exactly false at the second', async () => {
+  it('refuses (stopping) when the stopping state answers false at the first look and not exactly false at the second', async () => {
     for (const second of [true, undefined, null, 0, 'false'] as unknown[]) {
       let calls = 0;
-      const s = setup({ latch: { isLatched: () => (++calls === 1 ? false : (second as boolean)), onChange: () => () => undefined } });
-      await expectRefused(s, GOOD, 'latched');
+      const s = setup({ stopping: { isStopping: () => (++calls === 1 ? false : (second as boolean)), onChange: () => () => undefined } });
+      await expectRefused(s, GOOD, 'stopping');
       expect(calls).toBe(2);
     }
   });
 
-  it('the second look is in the order latch, group, private feed, day\'s orders: the first of several changes names the refusal', async () => {
-    const state = { latched: false, groupId: 'group-1', live: true, checked: true };
-    const change = (...keys: ('latched' | 'groupId' | 'live' | 'checked')[]): void => {
+  it('the second look is in the order stopping, group, private feed, day\'s orders: the first of several changes names the refusal', async () => {
+    const state = { stopping: false, groupId: 'group-1', live: true, checked: true };
+    const change = (...keys: ('stopping' | 'groupId' | 'live' | 'checked')[]): void => {
       for (const k of keys) {
-        if (k === 'latched') state.latched = true;
+        if (k === 'stopping') state.stopping = true;
         if (k === 'groupId') state.groupId = 'group-2';
         if (k === 'live') state.live = false;
         if (k === 'checked') state.checked = false;
       }
     };
-    const make = (keys: ('latched' | 'groupId' | 'live' | 'checked')[]) => {
-      state.latched = false;
+    const make = (keys: ('stopping' | 'groupId' | 'live' | 'checked')[]) => {
+      state.stopping = false;
       state.groupId = 'group-1';
       state.live = true;
       state.checked = true;
       return setup({
-        latch: { isLatched: () => state.latched, onChange: () => () => undefined },
+        stopping: { isStopping: () => state.stopping, onChange: () => () => undefined },
         groups: { orderGroupId: () => state.groupId, onOrderRefused: () => undefined },
         privateLive: () => state.live,
         ordersChecked: () => state.checked,
@@ -1399,7 +1399,7 @@ describe('the gateway: everything checked again right before the commit', () => 
         },
       });
     };
-    await expectRefused(make(['latched', 'groupId', 'live', 'checked']), GOOD, 'latched');
+    await expectRefused(make(['stopping', 'groupId', 'live', 'checked']), GOOD, 'stopping');
     await expectRefused(make(['groupId', 'live', 'checked']), GOOD, 'no-order-group');
     await expectRefused(make(['live', 'checked']), GOOD, 'private-feed-down');
     await expectRefused(make(['checked']), GOOD, 'orders-not-checked');
@@ -1412,17 +1412,17 @@ describe('the gateway: everything checked again right before the commit', () => 
   });
 });
 
-describe('the gateway: the latch is fail-closed', () => {
-  it('refuses (latched) when isLatched answers anything but exactly false', async () => {
+describe('the gateway: the stopping state is fail-closed', () => {
+  it('refuses (stopping) when isStopping answers anything but exactly false', async () => {
     for (const answer of [true, undefined, null, 0, 1, '', 'false', {}, Number.NaN] as unknown[]) {
-      const s = setup({ latch: { isLatched: () => answer as boolean, onChange: () => () => undefined } });
-      await expectRefused(s, GOOD, 'latched');
+      const s = setup({ stopping: { isStopping: () => answer as boolean, onChange: () => () => undefined } });
+      await expectRefused(s, GOOD, 'stopping');
       expect(s.marketCalls).toEqual([]);
     }
   });
 
   it('goes through only on a plain false', async () => {
-    const s = setup({ latch: { isLatched: () => false, onChange: () => () => undefined } });
+    const s = setup({ stopping: { isStopping: () => false, onChange: () => () => undefined } });
     expect((await s.gateway.place(GOOD)).kind).toBe('placed');
   });
 });

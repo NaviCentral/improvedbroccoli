@@ -14,7 +14,7 @@ describe('orderGroupChips', () => {
       ['G2', 'live', 'ok'],
       ['G3', 'checking', 'wait'],
     ]);
-    expect(chips[0]?.title).toBe('Order group on shard 0: tripped (re-arm the kill switch to reset it)');
+    expect(chips[0]?.title).toBe('Order group on shard 0: tripped (it runs the kill switch’s press, which resets it)');
     expect(chips[1]?.title).toBe('Order group on shard 2: live');
     expect(chips[2]?.title).toBe('Order group on shard 3: being checked after the start');
   });

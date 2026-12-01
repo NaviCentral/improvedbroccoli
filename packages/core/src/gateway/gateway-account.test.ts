@@ -105,7 +105,7 @@ function setup(mod: GatewayModule, opts: Opts = {}) {
         return Promise.resolve({ kind: 'ok', orders: [], cursor: '', skipped: 0 });
       },
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => 'group-1', onOrderRefused: () => undefined },
     ledger: {

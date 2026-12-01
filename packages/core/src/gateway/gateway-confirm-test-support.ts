@@ -9,6 +9,7 @@ import type { CreateOutcome, KalshiOrder, OrderRequest } from '../kalshi/orders'
 import type { Market } from '../kalshi/types';
 import type { CommittedOrder, OrderCommitInput, OrderCommitResult, OrderStepInput } from '../ledger/types';
 import { createGateway, type GatewayLedger, type GatewayOptions, type GatewayRefusal } from './gateway';
+import { createStoppingState, stoppingView } from './stopping-state';
 
 export const NOW = 1_800_000_000_000;
 export const DATE = '2026-11-18';
@@ -53,7 +54,8 @@ export function setup(overrides: Overrides = {}) {
     /** A book of its own for a market, instead of the two above. */
     bookOf: undefined as undefined | ((ticker: string) => { bestBid: unknown; bestAsk: unknown }),
     lastPrice: undefined as number | undefined,
-    latched: false as unknown,
+    /** The core's stopping state (a press of the kill switch under way, decision 43): `s.stopping.set(true)` refuses every new order `stopping`. */
+    stopping: createStoppingState(false),
     /** Runs inside the book's read; `n` is its call number (1: the live-feed guard at 8, 2: the book read again at 11). */
     onBook: undefined as undefined | ((n: number) => void),
     bookCalls: 0,
@@ -87,7 +89,7 @@ export function setup(overrides: Overrides = {}) {
       },
       cancel: async () => ({ kind: 'unknown' }),
     },
-    latch: { isLatched: () => s.latched as boolean, onChange: () => () => undefined },
+    stopping: stoppingView(s.stopping),
     tradingLocked: () => false,
     groups: {
       orderGroupId: () => 'GRP1',

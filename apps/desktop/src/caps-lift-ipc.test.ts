@@ -16,7 +16,7 @@ function fakeHolder(state: () => CapsLiftState = () => STATE) {
     state: vi.fn(state),
     lift: vi.fn(() => 'lifted' as const),
     restore: vi.fn(),
-    onLatched: vi.fn(),
+    onPress: vi.fn(),
     resend: vi.fn(),
     stop: vi.fn(),
   } satisfies CapsLiftHolder;
@@ -108,7 +108,7 @@ describe('the caps lift IPC', () => {
   });
 
   describe('lift', () => {
-    it.each(['lifted', 'refused'] as const)("passes the holder's '%s' through (it refuses while latched)", async (held) => {
+    it.each(['lifted', 'refused'] as const)("passes the holder's '%s' through (it refuses while a press is under way)", async (held) => {
       const h = fakeHolder();
       h.lift.mockImplementation(() => held as 'lifted');
       const { lift } = setup({ holder: () => h });

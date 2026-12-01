@@ -1,16 +1,17 @@
 /**
- * The kill switch's tray icon and menu (docs/stopping.md, "The kill switch and the latch", "What sets it off"), with Electron's parts passed in so it is
+ * The kill switch's tray icon and menu (decisions 41 and 43; docs/stopping.md, "The kill switch", "What sets it off"), with Electron's parts passed in so it is
  * tested in Node (`main.ts` wires the real `Tray` and `Menu`). Money-path code, guarded.
  *
- * The menu's first item latches now (it only asks main to press; main latches). There is no re-arm here: the re-arm needs improvedbroccoli's window in focus and its
- * native confirmation. The tooltip and the menu show PRODUCTION (the only environment), whether the run is simulated, the latch and the hotkey's status. Every action is
- * wrapped: a throw is logged as a fixed phrase (never the error's text) and never escapes into Electron.
+ * The menu's first item, "Kill switch: cancel everything now" (decision 43's 67a), presses at once (it only asks main to press; main's kill switch does the rest). The kill
+ * switch never latches, so there is nothing to re-arm. The tooltip and the menu show PRODUCTION (the only environment), whether the run is simulated, STOPPING and what it
+ * waits for while a press is under way, and the hotkey's status. Every action is wrapped: a throw is logged as a fixed phrase (never the error's text) and never escapes
+ * into Electron.
  *
  * The trading lock and the caps' 24-hour lift are not here: the page's status-line widgets set them, after the page's own confirmation (Kenning's decision 55). In production the
- * orders are live (decision 41), with no switch, so the tray has none either. The tray keeps the kill switch, the latch's state, Show and Quit.
+ * orders are live (decision 41), with no switch, so the tray has none either. The tray keeps the kill switch, its state, Show and Quit.
  *
- * A tray that fails is not left stale: an update that fails is retried every 5 s (the latest wanted state, one timer at most) and the tooltip says the latch
- * is unknown meanwhile; a tray that cannot be built is tried again every 60 s. The timers are passed in, so the tests drive them.
+ * A tray that fails is not left stale: an update that fails is retried every 5 s (the latest wanted state, one timer at most) and the tooltip says the kill switch's
+ * state is unknown meanwhile; a tray that cannot be built is tried again every 60 s. The timers are passed in, so the tests drive them.
  */
 import { type KillSwitchState } from '@improvedbroccoli/protocol';
 import { KILL_SWITCH_HOTKEY_LABEL, type HotkeyStatus } from './hotkey';
@@ -36,13 +37,28 @@ export interface KillSwitchTray {
   destroy(): void;
 }
 
-/** The latch as words, the same as the page's marker. */
-export function latchText(state: KillSwitchState | null): string {
-  if (state === null) return 'LATCH STATUS UNKNOWN';
-  if (!state.latched) return 'not latched';
-  // TRIPPED (a tripped order group) only for a `tripped` of exactly true; a state that isn't latched returned above. TRIPPED WHILE CLOSED when the start-up
-  // check found the trip (Kenning's decision 62), only for a `trippedWhy` of exactly 'while-closed'.
-  return 'LATCHED' + (state.tripped === true ? (state.trippedWhy === 'while-closed' ? ' · TRIPPED WHILE CLOSED' : ' · TRIPPED') : '') + (state.triggerPending ? ' · TRIGGER PENDING' : '') + (state.saving ? ' · SAVING' : '');
+/** The kill switch's state not known (main has not said, or the tray's last update failed). */
+export const STATUS_UNKNOWN = 'KILL SWITCH STATUS UNKNOWN';
+/** The menu's status line while no press is under way (the tooltip then says nothing of the kill switch). */
+export const NO_PRESS = 'No press under way';
+
+/**
+ * The kill switch's state as words for the tray: STATUS_UNKNOWN for no state, STOPPING and what it waits for while a press is under way, or undefined
+ * while none is. Anything but a `stopping` of exactly false counts as a press under way, as everywhere else that reads it.
+ */
+export function stoppingText(state: KillSwitchState | null): string | undefined {
+  if (state === null) return STATUS_UNKNOWN;
+  if (state.stopping === false) return undefined;
+  switch (state.waitingFor) {
+    case 'triggers':
+      return 'STOPPING (triggering order groups)';
+    case 'cancels':
+      return 'STOPPING (cancelling orders)';
+    case 'resets':
+      return 'STOPPING (resetting order groups)';
+    default:
+      return 'STOPPING';
+  }
 }
 
 export function createKillSwitchTray(o: {
@@ -58,7 +74,7 @@ export function createKillSwitchTray(o: {
   quit: () => void;
   synthetic: boolean;
   log: (line: string) => void;
-  /** The first look: main's latest state and the hotkey's status. Without it the latch is unknown and the hotkey registered. */
+  /** The first look: main's latest state and the hotkey's status. Without it the kill switch's state is unknown and the hotkey registered. */
   initial?: { state: KillSwitchState | null; hotkey: HotkeyStatus };
   /** Defaults to `setTimeout` (unreferenced). Injected by the tests. */
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -98,20 +114,22 @@ export function createKillSwitchTray(o: {
   const envName = (o.synthetic ? 'SIMULATED ' : '') + 'PRODUCTION';
   const hotkeyDown = `Hotkey ${KILL_SWITCH_HOTKEY_LABEL} unavailable: another program holds it`;
 
-  const tooltipOf = (state: KillSwitchState | null, hotkey: HotkeyStatus): string =>
-    `improvedbroccoli · ${envName} · ${latchText(state)}` + (hotkey === 'unavailable' ? ' · HOTKEY UNAVAILABLE' : '');
+  const tooltipOf = (state: KillSwitchState | null, hotkey: HotkeyStatus): string => {
+    const stopping = stoppingText(state);
+    return `improvedbroccoli · ${envName}` + (stopping !== undefined ? ` · ${stopping}` : '') + (hotkey === 'unavailable' ? ' · HOTKEY UNAVAILABLE' : '');
+  };
 
   const templateOf = (state: KillSwitchState | null, hotkey: HotkeyStatus): TrayMenuItem[] => [
-    { label: 'Kill switch: latch now', click: () => run(o.press, "the tray's kill switch press failed") },
-    { label: latchText(state), enabled: false },
+    { label: 'Kill switch: cancel everything now', click: () => run(o.press, "the tray's kill switch press failed") },
+    { label: stoppingText(state) ?? NO_PRESS, enabled: false },
     { label: hotkey === 'unavailable' ? hotkeyDown : `Hotkey: ${KILL_SWITCH_HOTKEY_LABEL}`, enabled: false },
     { type: 'separator' },
     { label: 'Show improvedbroccoli', click: () => run(o.showWindow, "the tray's show window failed") },
     { label: 'Quit improvedbroccoli', click: () => run(o.quit, "the tray's quit failed") },
   ];
 
-  /** The tooltip when an update failed and the tray may show a stale latch. */
-  const STALE_TOOLTIP = 'improvedbroccoli · LATCH STATUS UNKNOWN';
+  /** The tooltip when an update failed and the tray may show a stale state. */
+  const STALE_TOOLTIP = `improvedbroccoli · ${STATUS_UNKNOWN}`;
   const UPDATE_RETRY_MS = 5_000;
   const BUILD_RETRY_MS = 60_000;
 

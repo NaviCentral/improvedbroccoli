@@ -7,7 +7,7 @@ restore are the safe direction and are never refused, so a mutant of them can on
 - lifting the caps is refused once a quit has begun ('refused'), before the holder is asked.
 
 Not entries, on purpose: the sender check of lift (the same one line as the state handlers' and the unlock's, each fail-closed by its own test, and the page can
-only reach the handlers through the preload, which names them); the holder's own refusal (the lift while latched: its entry is in mutate-gateway-lift.py);
+only reach the handlers through the preload, which names them); the holder's own refusal (the lift while a press of the kill switch is under way, decision 43's 66a: its entry is in mutate-caps-lift.py);
 the fixed log phrase, and `onUnlockRefused` (the audit's note, not a limit).
 
 Added for Kenning's decision 55: 4 entries, one per fail-closed branch that guards the way to orders. The 300-entry cap was held by trimming 4 entries, each subsumed by a sibling (noted in

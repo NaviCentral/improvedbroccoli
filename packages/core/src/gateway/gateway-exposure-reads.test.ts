@@ -94,7 +94,7 @@ function setup(reads: Reads = {}, overrides: Partial<Omit<GatewayOptions, 'ledge
         return (reads.getOrders ?? ((): Promise<OrdersRead> => Promise.resolve(page([]))))(q);
       },
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => 'group-1', onOrderRefused: () => undefined },
     ledger,

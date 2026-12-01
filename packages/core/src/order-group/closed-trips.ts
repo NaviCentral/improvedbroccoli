@@ -4,7 +4,7 @@
  * looks at the fills it hadn't heard of that happened before the run began: fills of its own orders that went in a group (any order
  * of improvedbroccoli's but an immediate close; an order the ledger doesn't know yet counts too, the safe side) on one exchange shard,
  * totalling at least the group's held limit (`GROUP_LIMIT`, 3 contracts) within any 15 seconds by Kalshi's fill times, could have
- * tripped that shard's group. For each such shard the keeper is told (`tripWhileClosed`), which latches as a trip does. When nothing
+ * tripped that shard's group. For each such shard the keeper is told (`tripWhileClosed`), which runs a press as a trip does. When nothing
  * could have tripped, the check is clean (`clean()`), and the groups may be reset to a known state. Only the shards improvedbroccoli keeps a group
  * on count (0, 2 and 3); a fill on another (shard 1, combos) can't trip a group of improvedbroccoli's.
  *
@@ -61,7 +61,7 @@ export interface ClosedTripDeps {
   /** Whether the fill's order was improvedbroccoli's and went in a group: true for any of improvedbroccoli's orders but an immediate close, false for a
    *  close or an order placed elsewhere, null when the ledger doesn't know the order (counted, the safe side). */
   ownGrouped(orderId: string): Promise<boolean | null>;
-  /** The shard's group may have tripped while improvedbroccoli was closed: latch as a trip does. */
+  /** The shard's group may have tripped while improvedbroccoli was closed: run a press as a trip does (decision 43, 63a). */
   tripWhileClosed(exchangeIndex: number): void;
   /** Nothing could have tripped a group while improvedbroccoli was closed. */
   clean(): void;
@@ -73,7 +73,7 @@ export async function checkClosedTrips(fills: readonly PrivateFill[], d: ClosedT
   try {
     const held = await d.held();
     if (held === null) {
-      // Nothing can be told new from old: no latch and no reset; an order into a group that did trip is refused and latches, as before.
+      // Nothing can be told new from old: no press and no reset; an order into a group that did trip is refused and runs a press, as before.
       d.log('order group: the start-up check could not read the ledger; the groups are left as they are');
       return [];
     }

@@ -92,6 +92,8 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
   let snapshot: AlertsSnapshot = { history, unread: 0 };
   let baseline: AccountBaseline = NO_BASELINE;
   let wasTripped = false;
+  /** A trip's press was under way at the last state: a new one starting (a runaway that trips again) is an alarm of its own (decision 43, 63a). */
+  let wasTripPress = false;
   let stale = false;
   let everyActivity = 0;
   let everyInterrupt = 0;
@@ -228,8 +230,12 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
     ingestKillSwitch(state) {
       const now = tripped(state);
       const was = wasTripped;
+      const pressNow = now && state?.stopping === true;
+      const pressWas = wasTripPress;
       wasTripped = now;
-      if (now && !was) raise([{ kind: 'trip', text: tripText(state), tabId: null, everyTab: true }]);
+      wasTripPress = pressNow;
+      // A trip first seen, or a trip's press that starts after the last one ended (the cause stays 'trip' between two trips in a row).
+      if ((now && !was) || (pressNow && !pressWas)) raise([{ kind: 'trip', text: tripText(state), tabId: null, everyTab: true }]);
     },
 
     ingestFeed(feed) {

@@ -376,7 +376,9 @@ function untilText(ms: number): string {
 
 const LIFTED_UNTIL = Date.now() + 2 * 60 * 60 * 1000;
 
-const ARMED = { latched: false, saving: false, triggerPending: false, rearming: false };
+/** No press of the kill switch under way, and one under way (cancelling the app's resting orders): a lift is offered only in the first. */
+const NOT_STOPPING = { stopping: false };
+const STOPPING = { stopping: true, waitingFor: 'cancels', cause: 'owner' } as const;
 const capsChip = (page: Page, text: string) => page.getByRole('button', { name: new RegExp(`^Caps${text}`) });
 
 test.describe('the caps\' lift', () => {
@@ -401,12 +403,12 @@ test('the CAPS chip is there when the desk gives the page no lift, and cannot be
 });
 
 test.describe('the caps\' lift, set while the caps hold', () => {
-  test.use({ deskOptions: { capsLift: { liftedUntil: null }, killSwitch: { ...ARMED, latched: true } } });
+  test.use({ deskOptions: { capsLift: { liftedUntil: null }, killSwitch: STOPPING } });
 
-  test('CAPS follows the desk, waits for the kill switch to be armed, and lifts only after a confirmation', async ({ page, desk }) => {
+  test('CAPS follows the desk, waits for a press of the kill switch to end, and lifts only after a confirmation', async ({ page, desk }) => {
     await watchMarket(page, desk, 'KXFAKE-26NOV22-T58');
     await expect(capsChip(page, ': holding')).toBeDisabled();
-    await desk.setKillSwitch(ARMED);
+    await desk.setKillSwitch(NOT_STOPPING);
     await capsChip(page, ': holding').click();
     await expect(page.getByTestId('confirm-dialog-box')).toContainText('Lift the caps for 24 hours?');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();

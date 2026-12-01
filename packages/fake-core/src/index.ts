@@ -19,7 +19,7 @@ export { FakeTrading, FAKE_ACCOUNT_POLL_MS, FAKE_DAY, FAKE_FUNDING_KEPT, FAKE_FU
 export type { FakeTradingOptions } from './fake-trading';
 export { PER_ORDER_CAP, costOf, dayCapFor, placeRefusal, previewOf, slippageOf } from './fake-checks';
 export type { CheckContext, FakeMarketState } from './fake-checks';
-export { SHIM_CONNECTED, SHIM_RECEIVE, installFakePreload } from './page-shim';
+export { SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, installFakePreload } from './page-shim';
 export type { ShimConfig, ShimControl } from './page-shim';
-export { startFakeDesk } from './desk';
-export type { FakeDesk, FakeDeskOptions } from './desk';
+export { FAKE_KILL_GROUPS, FAKE_KILL_STEP_MS, startFakeDesk } from './desk';
+export type { FakeDesk, FakeDeskOptions, FakeKillSwitchStep } from './desk';

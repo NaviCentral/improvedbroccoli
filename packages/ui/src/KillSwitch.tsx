@@ -1,17 +1,17 @@
 import { useState, type CSSProperties } from 'react';
-import type { KillSwitchState, RearmOutcome } from '@improvedbroccoli/protocol';
-import { hotkeyNote, latchBand, pressText, rearmNote, stateKey, usableKillSwitch, type LatchTone } from './kill-switch-model';
-import { CHIP_BUTTON, FAR_RIGHT, chipStyle } from './status-chip';
+import type { KillSwitchState } from '@improvedbroccoli/protocol';
+import { doneNote, hotkeyNote, killSwitchChip, pressText, usableKillSwitch, type KillSwitchTone } from './kill-switch-model';
+import { FAR_RIGHT, chipStyle } from './status-chip';
 import { disarmOneClick } from './ticket/one-click';
 import { useKillSwitch } from './use-kill-switch';
 
-const BAND_STYLE: Record<LatchTone, { background: string; color: string; border: string }> = {
-  latched: { background: '#7a1f1f', color: '#ffe0e0', border: '#ff4d4d' },
+const CHIP_STYLE: Record<KillSwitchTone, { background: string; color: string; border: string }> = {
+  stopping: { background: '#7a1f1f', color: '#ffe0e0', border: '#ff4d4d' },
   unknown: { background: '#4d4220', color: '#ffe9a8', border: '#e8c766' },
 };
 
-function bandStyle(tone: LatchTone): CSSProperties {
-  return chipStyle(BAND_STYLE[tone]);
+function chipLook(tone: KillSwitchTone): CSSProperties {
+  return chipStyle(CHIP_STYLE[tone]);
 }
 
 /** Calls a bridge function so that a synchronous throw is a rejection like any other failure. */
@@ -33,35 +33,25 @@ export function HotkeyNote({ state }: { state: KillSwitchState | null }) {
   ) : null;
 }
 
-/** A re-arm's outcome, with the state's key when it was noted: a change of that key (latched, trigger pending, re-arm open) clears the note. */
-interface Note {
-  outcome: RearmOutcome | null;
-  key: string;
-}
-
 /**
- * The kill switch in the status line at the bottom of the window (Kenning's decision 50): the LATCHED chip (with Re-arm while latched) among the
- * other markers, and the KILL SWITCH button at the line's far right, where it never moves, with its notes beside it. An amber note
- * beside the button warns when main couldn't register the hotkey. The button only asks main to latch; main handles the rest, and the
- * re-arm's confirmation is main's native dialog (docs/stopping.md). A bridge with no usable kill switch shows the button and LATCH STATUS
- * UNKNOWN: a press then says main can't be reached. It renders as two items of the line, so the line can place them apart.
+ * The kill switch in the status line at the bottom of the window (Kenning's decision 50; decision 43, 67a): the STOPPING chip while a
+ * press runs (its tooltip says what the press waits for) among the other markers, and the KILL SWITCH button at the line's far right,
+ * where it never moves, with its notes beside it: what the last press did once it has ended, and an amber warning when main couldn't
+ * register the hotkey. The button only asks main to press; main runs the press. A bridge with no usable kill switch shows the button
+ * and KILL SWITCH STATUS UNKNOWN: a press then says main can't be reached. It renders as two items of the line, so the line can place
+ * them apart. The words are the model's (`kill-switch-model.ts`).
  */
 export function KillSwitch({ api: candidate }: { api: unknown }) {
   const api = usableKillSwitch(candidate);
   const { state, refresh } = useKillSwitch(api);
   const [pressNote, setPressNote] = useState('');
-  const [note, setNote] = useState<Note | null>(null);
-  const [asking, setAsking] = useState(false);
-  const band = latchBand(state);
-  const key = stateKey(state);
-  // A note belongs to the state it was made in: once latched, trigger pending or re-arm open changes, it is gone.
-  const rearmShown = note && note.key === key ? rearmNote(note.outcome, state) : '';
+  const chip = killSwitchChip(state);
+  const done = doneNote(state);
 
   const onPress = () => {
-    // One-click goes off at the press, before anything else and before main confirms the latch (fluffyfiesta's decision 29 point 2).
+    // One-click goes off at the press, before anything else and before main confirms it (fluffyfiesta's decision 29 point 2).
     disarmOneClick();
     setPressNote('');
-    setNote(null);
     if (!api) {
       setPressNote(pressText(false));
       return;
@@ -71,35 +61,17 @@ export function KillSwitch({ api: candidate }: { api: unknown }) {
       () => setPressNote(pressText(false, state)),
     ).finally(() => void refresh());
   };
-  const onRearm = () => {
-    if (!api) return;
-    setAsking(true);
-    setNote(null);
-    const settle = (outcome: RearmOutcome | null) => {
-      // Read the state again first, so the note is tied to the state it was made in.
-      void refresh().then((latest) => {
-        setNote({ outcome, key: stateKey(latest) });
-        setAsking(false);
-      });
-    };
-    call(() => api.rearm()).then(settle, () => settle(null));
-  };
 
   return (
     <>
-      {band ? (
-        <div role="status" aria-label={`Kill switch: ${band.text}`} style={bandStyle(band.tone)}>
-          <span>{band.text}</span>
-          {state?.latched === true ? (
-            <button type="button" disabled={asking || state.rearming === true} onClick={onRearm} style={CHIP_BUTTON}>
-              Re-arm…
-            </button>
-          ) : null}
+      {chip ? (
+        <div role="status" aria-label={`Kill switch: ${chip.text}`} title={chip.title} style={chipLook(chip.tone)}>
+          <span>{chip.text}</span>
         </div>
       ) : null}
       <div data-improvedbroccoli-kill-switch="" style={FAR_RIGHT}>
         <span aria-live="polite" style={{ fontSize: 12 }}>
-          {rearmShown}
+          {done}
         </span>
         <HotkeyNote state={state} />
         {pressNote ? (

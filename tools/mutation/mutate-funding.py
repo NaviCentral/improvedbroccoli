@@ -6,10 +6,10 @@ core-control.test.ts, the block "the shard funding (Kenning's decision 42)"). Th
 and Kenning's decisions 38, 42 and 62.
 What the 19 entries aim at, one per rule whose failure would cost the most:
 - the limits: the $100 day, checked before any move; the transfer client's own ceiling on one move in centicents; and the client's refusal of a transfer ID already sent;
-- the stops: the latch stops every move; and so does a start-up check (Kenning's decision 62) not yet settled, which the core tells the funding as `startUpSettled`
+- the stops: a press of the kill switch under way (the stopping state; decision 43: it replaced the latch) stops every move; and so does a start-up check (Kenning's decision 62) not yet settled, which the core tells the funding as `startUpSettled`
   and funding names 'start-up-check' (fluffyfiesta's decision 27 point 1, fluffyfiesta's decision 28 point 6: the floor could top up shards 2 and 3 before the check had looked for a group
   tripped while improvedbroccoli was closed), both in the core's wiring and in funding's own look (settled only when exactly true); and a trip the check tells
-  that no slot took (an index with no slot, or a slot that threw) is told to main by the core, so main latches;
+  that no slot took (an index with no slot, or a slot that threw) is told to main by the core, so main presses the kill switch (decision 43);
 - the cash view: the cash still leaving a shard (`pendingOut`) is subtracted from what it can give;
 - the mover: the client's in-queue `mayStillSend` ask (right before the request is signed), the journal written before the request (not after), and the order path
   answering `moved` only after every move is complete;
@@ -84,7 +84,7 @@ M = [
  ('client: a transfer ID already sent is sent again', CLIENT, None, sub(("sentIds.has(clientTransferId) ||", "false ||"), ("if (sentIds.has(r.clientTransferId)) return refusedLocally('bad-request');", "if (false) return refusedLocally('bad-request');")), [T_CLIENT]),
 
  # ---- funding.ts: the stops
- ('stops: the latch does not stop a move', FUND, "if (deps.latched() !== false) return 'latched';", "", [T_FUND]),
+ ('stops: a press of the kill switch under way does not stop a move', FUND, "if (deps.stopping() !== false) return 'stopping';", "", [T_FUND]),
  # Settled only when exactly true: under `=== false`, a check not told yet (undefined) or a stray value ('yes', 1, null) lets a move through
  # (killed by "waits for the start-up check (fluffyfiesta's decision 28 point 6): anything but a plain true is not settled")
  ('stops: a start-up check not told yet counts as settled in funding\'s own look', FUND, "if (deps.startUpSettled() !== true) return 'start-up-check';", "if (deps.startUpSettled() === false) return 'start-up-check';", [T_FUND]),
@@ -117,7 +117,7 @@ M = [
 GROUPS = {
     'limits': 'the $100 day is checked before any move',
     'client': 'the transfer client\'s ceiling in centicents and its refusal of an ID already sent',
-    'stops': 'the latch stops every move, and so does a start-up check not yet settled; a trip while closed that no slot took is told to main',
+    'stops': 'a press of the kill switch under way stops every move, and so does a start-up check not yet settled; a trip while closed that no slot took is told to main',
     'cash': 'the cash still leaving a shard is subtracted from what it can give',
     'mover': 'the in-queue ask, the journal before the request, and moved only when every move is complete',
     'gateway': 'a cancels-only key places no order',

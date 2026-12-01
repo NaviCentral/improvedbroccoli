@@ -115,6 +115,8 @@ describe('replay sequence 06: the kill switch sweep leaves an outside order alon
       `GET ${BASE}/historical/cutoff`,
       POSITIONS,
     ]);
+    // The press (main's `kill` with id 1) is answered once, with its id, after the sweep begun for it ended done (decision 43).
+    expect(c.control.posted.filter((m) => m.type === 'kill-swept')).toEqual([{ type: 'kill-swept', id: 1 }]);
     await closeWindow(c);
     await endClean(c);
   });

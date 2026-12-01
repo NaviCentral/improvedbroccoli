@@ -19,7 +19,7 @@ export const ORDER_GROUP_SHARDS = [0, 2, 3] as const;
 const TONE: Record<OrderGroupShardState, OrderGroupTone> = { live: 'ok', tripped: 'bad', checking: 'wait', none: 'off' };
 const WORDS: Record<OrderGroupShardState, string> = {
   live: 'live',
-  tripped: 'tripped (re-arm the kill switch to reset it)',
+  tripped: 'tripped (it runs the kill switch’s press, which resets it)',
   checking: 'being checked after the start',
   none: 'none yet',
 };

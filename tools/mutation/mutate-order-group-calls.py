@@ -1,6 +1,8 @@
 """Mutation checks for main's order group trigger and reset, a guarded path: each entry changes one thing, and the named tests must then fail.
 
-Covers apps/desktop/src/order-group-calls.ts (test: order-group-calls.test.ts). The rules are docs/stopping.md, "The kill switch and the latch".
+Covers apps/desktop/src/order-group-calls.ts (test: order-group-calls.test.ts), the calls a press of the kill switch makes (its triggers and its resets) and the
+start-up reset's (decision 43). The rules are docs/stopping.md, "The kill switch". The group's index is looked up in main's order groups holder
+(order-groups-holder.ts) and checked with `isExchangeIndex` (order-groups-file.ts).
 What the entries aim at:
 - an aborted signal is 'retry' with no call (and no unavailable line);
 - the key service is looked up at call time: a getter that returns undefined or throws is 'retry', and its line is written once until a call is made

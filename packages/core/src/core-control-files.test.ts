@@ -106,7 +106,7 @@ function startAndInit(environment: Environment): FakePort {
     // These tests are about the owner's files: no live module (no feed, recorder or simulated Kalshi) starts here.
     startLive: () => ({ hub: { subscribe: () => () => undefined, onFeedState: () => () => undefined } as never, setReadKey: () => undefined, resume: () => undefined, stopSync: () => undefined, stop: async () => undefined, storageReady: () => undefined, onSettings: () => undefined, onRecorded: () => undefined, stopRecorder: async () => undefined, simulatedRest: async () => undefined, privateLive: () => false, privateSilentMs: () => undefined, recordRest: () => undefined, recordPage: () => undefined, watchBook: () => () => undefined, bookForOrders: () => undefined, onPrivate: () => () => undefined }),
   });
-  control.deliver({ type: 'init', environment, latched: false, dataDir: tmp.dir, synthetic: false });
+  control.deliver({ type: 'init', environment, dataDir: tmp.dir, synthetic: false });
   const port = new FakePort();
   control.deliver({ type: 'attach-data-port' }, [port]);
   return port;

@@ -5,11 +5,12 @@ import { CAPS_LIFT_MS, type CapsLiftState } from '@improvedbroccoli/protocol';
  * It is never saved, so every run starts with the caps on, and a lift ends
  *  - by itself, 24 hours after it began (`CAPS_LIFT_MS`; a timer that waits at most a minute at a time and is set again until `liftedUntil`, and every read of the
  *    state looks at the clock too, and main reads it when the machine wakes, so a sleeping machine or a timer that fired early or late changes nothing),
- *  - at the kill switch's latch (`onLatched()`, which main calls for every latch, a press or a trip),
+ *  - at each press of the kill switch (`onPress()`, which main calls at every press: the button, the tray, the hotkey or a trip; decision 43, 66a),
  *  - at the owner's restore, a click on the CAPS LIFTED chip in the status line (`restore('owner')`), and
  *  - when improvedbroccoli quits (main restores ('quit') as the shutdown begins, so the core is told before it is shut down; nothing is saved; the core's own check of the
  *    time and main's exit end it too).
- * A lift is refused while latched or once the holder is stopped (at exit; from the quit's start, main's own `quitBegun()` check refuses one). Restoring is the safe direction: it applies at once in memory and never waits on a listener.
+ * A lift is refused while a press of the kill switch is under way (decision 43, 66a) or once the holder is stopped (at exit; from the quit's start, main's own `quitBegun()`
+ * check refuses one). Restoring is the safe direction: it applies at once in memory and never waits on a listener.
  *
  * Each change tells the core (`tellCore(until)`), the page (`tellWindow(state)`) and the tray (`tellTray(state)`), the core first, each guarded so one that
  * throws harms neither the others nor the state. A core restart asks `resend()`, which tells the core the state as it is now. Log lines are fixed phrases.
@@ -19,14 +20,14 @@ export interface CapsLiftHolder {
   /** The state now: { liftedUntil }. A lift whose time has passed is restored first ('expired'). */
   state(): CapsLiftState;
   /**
-   * Lifts the caps for 24 hours from now. Answers `lifted` (also when it was lifted already: the end is not extended), or `refused` while the kill switch is
-   * latched (or its state can't be read), once `stop()` was called, or when the clock can't be read. Never throws.
+   * Lifts the caps for 24 hours from now. Answers `lifted` (also when it was lifted already: the end is not extended), or `refused` while a press of the kill
+   * switch is under way (or whether one is can't be read), once `stop()` was called, or when the clock can't be read. Never throws.
    */
   lift(): 'lifted' | 'refused';
   /** Restores the caps at once; a fixed `reason` goes in the log line. Nothing happens when they hold already. Never throws. */
   restore(reason: string): void;
-  /** The kill switch latched (a press or a trip): restores the caps ('kill switch'). Never throws. */
-  onLatched(): void;
+  /** A press of the kill switch (the button, the tray, the hotkey or a trip): restores the caps ('kill switch'). Never throws. */
+  onPress(): void;
   /** A core has just become ready: tells it the state as it is now (null once `stop()` was called; the core counts the caps as held until told). Never throws. */
   resend(): void;
   /** At quit: no more timer, and no lift after it. */
@@ -40,8 +41,8 @@ export interface CapsLiftHolderDeps {
   tellWindow: (state: CapsLiftState) => void;
   /** Tells the tray (its menu and tooltip). */
   tellTray: (state: CapsLiftState) => void;
-  /** Whether the kill switch is latched; a throw reads as latched. */
-  isLatched: () => boolean;
+  /** Whether a press of the kill switch is under way; a throw, or anything but `false`, reads as one under way. */
+  isPressing: () => boolean;
   log: (line: string) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -161,14 +162,14 @@ export function createCapsLiftHolder(o: CapsLiftHolderDeps): CapsLiftHolder {
         if (stopped) return 'refused';
         expireIfDue();
         if (liftedUntil !== null) return 'lifted';
-        let latched = true;
+        let pressing = true;
         try {
-          latched = o.isLatched() !== false;
+          pressing = o.isPressing() !== false;
         } catch {
-          // read as latched
+          // read as a press under way
         }
-        if (latched) {
-          log('[main] caps: lift refused (latched)');
+        if (pressing) {
+          log('[main] caps: lift refused (a press under way)');
           return 'refused';
         }
         const until = now() + CAPS_LIFT_MS;
@@ -198,7 +199,7 @@ export function createCapsLiftHolder(o: CapsLiftHolderDeps): CapsLiftHolder {
       }
     },
 
-    onLatched() {
+    onPress() {
       try {
         restoreNow('kill switch');
       } catch {

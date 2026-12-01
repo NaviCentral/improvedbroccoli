@@ -72,7 +72,7 @@ function setup(overrides: Overrides = {}) {
       cancel: () => Promise.resolve({ kind: 'unknown' }),
       getOrders: () => Promise.resolve({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),
     },
-    latch: { isLatched: () => false, onChange: () => () => undefined },
+    stopping: { isStopping: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
     groups: { orderGroupId: () => 'group-1', onOrderRefused: () => undefined },
     ledger: ledgerStandIn,

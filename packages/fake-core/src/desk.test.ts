@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Page } from '@playwright/test';
 import type { CoreToUi, KeyStatus, KillSwitchState } from '@improvedbroccoli/protocol';
 import { startFakeDesk, type FakeDesk, type FakeDeskOptions } from './desk';
-import { installFakePreload, SHIM_CONNECTED, SHIM_RECEIVE, type ShimConfig } from './page-shim';
+import { installFakePreload, SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, type ShimConfig } from './page-shim';
 
 type Binding = (source: unknown, ...args: never[]) => unknown;
 
@@ -54,6 +54,7 @@ class StubPage {
         setCapsLift: () => undefined,
         setKeys: (s: unknown) => this.setterCalls.push(['setKeys', s]),
         setKillSwitch: (s: unknown) => this.setterCalls.push(['setKillSwitch', s]),
+        endCapsLift: () => this.setterCalls.push(['endCapsLift', undefined]),
         setTradingLock: (s: unknown) => this.setterCalls.push(['setTradingLock', s]),
         setPause: (s: unknown) => this.setterCalls.push(['setPause', s]),
         calls: () => [...this.bridgeLog],
@@ -139,9 +140,9 @@ afterEach(async () => {
 });
 
 describe('startFakeDesk', () => {
-  it('exposes the two bindings and adds the shim with the config, defaults production / not synthetic / ready / connect / no caps lift', async () => {
+  it('exposes the three bindings and adds the shim with the config, defaults production / not synthetic / ready / connect / no caps lift', async () => {
     await start();
-    expect([...page.bindings.keys()].sort()).toEqual([SHIM_CONNECTED, SHIM_RECEIVE].sort());
+    expect([...page.bindings.keys()].sort()).toEqual([SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE].sort());
     expect(page.initScripts).toHaveLength(1);
     expect(page.initScripts[0]?.script).toBe(installFakePreload);
     expect(page.initScripts[0]?.arg).toEqual({
@@ -154,69 +155,26 @@ describe('startFakeDesk', () => {
       keysOutcome: null,
       killSwitch: null,
       killSwitchPress: true,
-      pressState: null,
-      rearmOutcome: null,
-      rearmState: null,
       tradingLock: null,
       pause: null,
       orderGroups: null,
     } satisfies ShimConfig);
   });
 
-  it('passes its options to the shim', async () => {
-    await start({ environment: 'production', synthetic: true, coreState: 'restarting', connect: false, capsLift: { liftedUntil: 7 } });
-    expect(page.initScripts[0]?.arg).toMatchObject({
-      environment: 'production',
-      synthetic: true,
-      coreState: 'restarting',
-      connect: false,
-      capsLift: { liftedUntil: 7 },
-    });
-  });
-
-  it('passes every opt-in option to the shim as given, the pressState and rearmState and the unknown values included', async () => {
+  it("passes its options to the shim as given, 'unknown' included, and keeps the press's own (steps, hold, groups) on the desk", async () => {
     const keys = { capability: 'trading' } as unknown as KeyStatus;
-    const killSwitch: KillSwitchState = { latched: true, saving: false, triggerPending: false, rearming: false };
-    await start({
-      keys,
-      keysOutcome: { ok: false, message: 'no' },
-      killSwitch,
-      killSwitchPress: false,
-      pressState: { ...killSwitch, latched: true },
-      rearmOutcome: 'rearmed',
-      rearmState: { ...killSwitch, latched: false },
-      tradingLock: { locked: true, saving: false },
-      pause: 'trading',
-    });
-    expect(page.initScripts[0]?.arg).toMatchObject({
-      keys,
-      keysOutcome: { ok: false, message: 'no' },
-      killSwitch,
-      killSwitchPress: false,
-      pressState: { ...killSwitch, latched: true },
-      rearmOutcome: 'rearmed',
-      rearmState: { ...killSwitch, latched: false },
-      tradingLock: { locked: true, saving: false },
-      pause: 'trading',
-    });
-  });
-
-  it("passes 'unknown' for each of the four APIs through, and an unset pressState and rearmState are null", async () => {
-    await start({ keys: 'unknown', killSwitch: 'unknown', tradingLock: 'unknown', pause: 'unknown' });
-    expect(page.initScripts[0]?.arg).toMatchObject({
-      keys: 'unknown',
-      killSwitch: 'unknown',
-      tradingLock: 'unknown',
-      pause: 'unknown',
-      pressState: null,
-      rearmState: null,
-    });
+    const given = {
+      ...{ synthetic: true, coreState: 'restarting', connect: false, capsLift: { liftedUntil: 7 }, keys, keysOutcome: { ok: false, message: 'no' } },
+      ...{ killSwitch: 'unknown', killSwitchPress: false, tradingLock: { locked: true, saving: false }, pause: 'unknown' },
+    } satisfies FakeDeskOptions;
+    await start({ ...given, killSwitchStepMs: 7, killSwitchHoldAt: 'cancels', killSwitchGroups: 2 });
+    expect(page.initScripts[0]?.arg).toEqual({ environment: 'production', orderGroups: null, ...given });
   });
 
   it("each opt-in setter evaluates the shim's setter with its argument, and bridgeCalls() answers the shim's calls()", async () => {
     const d = await start();
     const keys = { capability: 'public' } as unknown as KeyStatus;
-    const killSwitch: KillSwitchState = { latched: false, saving: false, triggerPending: false, rearming: false };
+    const killSwitch: KillSwitchState = { stopping: false };
     await d.setKeys(keys);
     await d.setKillSwitch(killSwitch);
     await d.setTradingLock({ locked: true, saving: false });
@@ -424,5 +382,46 @@ describe('startFakeDesk', () => {
     d.core.setFeed('stopped');
     await sleep(5);
     expect(page.delivered.length).toBe(before);
+  });
+});
+
+describe('the kill switch, as main runs a press (decisions 41 and 43)', () => {
+  const IDLE: KillSwitchState = { stopping: false, hotkey: 'registered' };
+  const pressed = (waitingFor: string, cause = 'owner'): unknown => ['setKillSwitch', { ...IDLE, stopping: true, waitingFor, cause }];
+  async function withOrder(options: FakeDeskOptions = {}): Promise<FakeDesk> {
+    const d = await start({ killSwitch: IDLE, killSwitchStepMs: 5, now: () => 1_234_000, ...options });
+    await d.connect();
+    d.core.addMarket({ ticker: 'KXFAKE-KILL' });
+    d.core.receive({ type: 'ticket-place', id: 1, intent: { ticker: 'KXFAKE-KILL', side: 'yes', action: 'buy', price: 4000, count: 100 } });
+    return d;
+  }
+
+  it("the page's press ends the caps' lift, answers once stopping is set, walks its steps, sweeps and ends with done", async () => {
+    const d = await withOrder();
+    await page.bindings.get(SHIM_KILL_SWITCH)?.({});
+    expect(page.setterCalls).toEqual([['endCapsLift', undefined], pressed('triggers')]);
+    await d.releaseKillSwitch();
+    const done = ['setKillSwitch', { ...IDLE, cause: 'owner', done: { atMs: 1_234_000, groupsReset: 3 } }];
+    expect(page.setterCalls.slice(1)).toEqual([pressed('triggers'), pressed('cancels'), pressed('resets'), done]);
+    expect([d.core.trading.stopping, d.core.trading.openOrders]).toEqual([false, []]);
+  });
+
+  it('a press held at a step stays there, the core stopping and its order resting, until released; release resolves once done is set', async () => {
+    const d = await withOrder({ killSwitchHoldAt: 'cancels', killSwitchGroups: 2 });
+    await d.pressKillSwitch();
+    await sleep(40);
+    expect([page.setterCalls.at(-1), d.core.trading.openOrders.length, d.core.trading.stopping]).toEqual([pressed('cancels'), 1, true]);
+    await d.releaseKillSwitch();
+    expect(page.setterCalls.at(-1)).toEqual(['setKillSwitch', { ...IDLE, cause: 'owner', done: { atMs: 1_234_000, groupsReset: 2 } }]);
+  });
+
+  it('an order group trip runs a press with cause trip, or while-closed; a press during a press starts over at the triggers', async () => {
+    const d = await withOrder();
+    d.holdKillSwitchAt('resets');
+    await d.tripOrderGroup();
+    await sleep(80);
+    expect(page.setterCalls.at(-1)).toEqual(pressed('resets', 'trip'));
+    await d.tripOrderGroup('while-closed');
+    expect(page.setterCalls.at(-1)).toEqual(pressed('triggers', 'while-closed'));
   });
 });

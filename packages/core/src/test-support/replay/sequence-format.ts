@@ -27,7 +27,7 @@ export type Line =
       optional?: boolean;
       repeat?: boolean;
     }
-  | { t: number; k: 'act'; do: 'place' | 'cancel' | 'move' | 'close' | 'put-back' | 'subscribe' | 'account' | 'latch'; as?: string; intent?: Record<string, unknown>; orderKey?: string; ticker?: string }
+  | { t: number; k: 'act'; do: 'place' | 'cancel' | 'move' | 'close' | 'put-back' | 'subscribe' | 'account' | 'kill' | 'kill-over'; as?: string; intent?: Record<string, unknown>; orderKey?: string; ticker?: string; id?: number }
   | {
       t: number;
       k: 'expect';
@@ -80,11 +80,13 @@ const SPEC: Record<string, Record<string, Field>> = {
   },
   act: {
     t: T,
-    do: { type: ['place', 'cancel', 'move', 'close', 'put-back', 'subscribe', 'account', 'latch'] },
+    do: { type: ['place', 'cancel', 'move', 'close', 'put-back', 'subscribe', 'account', 'kill', 'kill-over'] },
     as: { type: 'string', optional: true },
     intent: { type: 'object', optional: true },
     orderKey: { type: 'string', optional: true },
     ticker: { type: 'string', optional: true },
+    // A press's id, for `kill` and `kill-over` (main's `{ type: 'kill' | 'kill-over'; id }`, decision 43); default 1.
+    id: { type: 'int', optional: true },
   },
   expect: {
     t: T,

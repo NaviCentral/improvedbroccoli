@@ -1,44 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { createLatchState, latchView } from './latch-state';
+import { createStoppingState, stoppingView } from './stopping-state';
 
-describe('the core\'s latch state (docs/stopping.md)', () => {
-  it('starts from init\'s value', () => {
-    expect(createLatchState(true).isLatched()).toBe(true);
-    expect(createLatchState(false).isLatched()).toBe(false);
+describe('the core\'s stopping state (decision 43)', () => {
+  it('starts from the value it is given', () => {
+    expect(createStoppingState(true).isStopping()).toBe(true);
+    expect(createStoppingState(false).isStopping()).toBe(false);
   });
 
-  it('starts latched when the first value is not a boolean', () => {
+  it('starts stopping when the first value is not a boolean', () => {
     for (const bad of ['false', 0, 1, null, undefined, {}, []]) {
-      expect(createLatchState(bad as never).isLatched()).toBe(true);
+      expect(createStoppingState(bad as never).isStopping()).toBe(true);
     }
   });
 
-  it('is set by a boolean, both ways', () => {
-    const s = createLatchState(false);
+  it('is set by a boolean, both ways (kill, then kill-over)', () => {
+    const s = createStoppingState(false);
     s.set(true);
-    expect(s.isLatched()).toBe(true);
+    expect(s.isStopping()).toBe(true);
     s.set(false);
-    expect(s.isLatched()).toBe(false);
+    expect(s.isStopping()).toBe(false);
   });
 
-  it('latches on anything but a boolean, and stays latched', () => {
+  it('counts anything but a boolean as stopping, and stays stopping', () => {
     for (const bad of ['false', '', 0, 1, null, undefined, {}, [], NaN]) {
-      const s = createLatchState(false);
+      const s = createStoppingState(false);
       s.set(bad as never);
-      expect(s.isLatched()).toBe(true);
+      expect(s.isStopping()).toBe(true);
       s.set(bad as never);
-      expect(s.isLatched()).toBe(true);
+      expect(s.isStopping()).toBe(true);
     }
   });
 
   it('is not cleared by a value that merely looks false', () => {
-    const s = createLatchState(true);
+    const s = createStoppingState(true);
     for (const bad of ['false', 0, null, undefined, '']) s.set(bad as never);
-    expect(s.isLatched()).toBe(true);
+    expect(s.isStopping()).toBe(true);
   });
 
   it('tells its listeners only when the state changes, and the new state', () => {
-    const s = createLatchState(false);
+    const s = createStoppingState(false);
     const seen: boolean[] = [];
     s.onChange((v) => seen.push(v));
     s.set(false);
@@ -49,8 +49,8 @@ describe('the core\'s latch state (docs/stopping.md)', () => {
     expect(seen).toEqual([true, false]);
   });
 
-  it('tells its listeners when a bad value latches an unlatched state', () => {
-    const s = createLatchState(false);
+  it('tells its listeners when a bad value turns a clear state to stopping', () => {
+    const s = createStoppingState(false);
     const seen: boolean[] = [];
     s.onChange((v) => seen.push(v));
     s.set(undefined as never);
@@ -58,7 +58,7 @@ describe('the core\'s latch state (docs/stopping.md)', () => {
   });
 
   it('stops telling a listener that was removed', () => {
-    const s = createLatchState(false);
+    const s = createStoppingState(false);
     const seen: boolean[] = [];
     const off = s.onChange((v) => seen.push(v));
     off();
@@ -67,30 +67,30 @@ describe('the core\'s latch state (docs/stopping.md)', () => {
   });
 
   it('is not harmed by a listener that throws: the state is set and the others are told', () => {
-    const s = createLatchState(false);
+    const s = createStoppingState(false);
     const seen: boolean[] = [];
     s.onChange(() => {
       throw new Error('boom');
     });
     s.onChange((v) => seen.push(v));
     expect(() => s.set(true)).not.toThrow();
-    expect(s.isLatched()).toBe(true);
+    expect(s.isStopping()).toBe(true);
     expect(seen).toEqual([true]);
   });
 
   it('gives a read-only view: it follows the state and tells listeners, and has no set', () => {
-    const s = createLatchState(false);
-    const view = latchView(s);
+    const s = createStoppingState(false);
+    const view = stoppingView(s);
     expect('set' in view).toBe(false);
-    expect(Object.keys(view).sort()).toEqual(['isLatched', 'onChange']);
+    expect(Object.keys(view).sort()).toEqual(['isStopping', 'onChange']);
     const seen: boolean[] = [];
     const off = view.onChange((v) => seen.push(v));
     s.set(true);
-    expect(view.isLatched()).toBe(true);
+    expect(view.isStopping()).toBe(true);
     expect(seen).toEqual([true]);
     off();
     s.set(false);
-    expect(view.isLatched()).toBe(false);
+    expect(view.isStopping()).toBe(false);
     expect(seen).toEqual([true]);
   });
 });

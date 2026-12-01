@@ -130,7 +130,7 @@ function makeHarness() {
     store: [] as CommittedOrder[],
     ts: 5_000_000,
     lastFill: LAST_FILL as number,
-    latched: false,
+    stopping: false,
     ready: true,
     /** The trading account `account()` answers: a number, undefined, or 'throw' for a throw. */
     account: 0 as unknown,
@@ -170,7 +170,7 @@ function makeHarness() {
       if (state.lastFill === -1) throw new Error('fills not heard');
       return state.lastFill;
     },
-    latched: () => state.latched,
+    stopping: () => state.stopping,
     ordersChecked: () => state.ready,
     log: (l) => lines.push(l),
     now: clk.now,
@@ -501,12 +501,12 @@ describe('recheckAll', () => {
   });
 });
 
-describe('a market\'s check: the latch', () => {
-  it('skips the market while the latch is set, reading nothing and cancelling nothing', async () => {
+describe('a market\'s check: a press of the kill switch (stopping)', () => {
+  it('skips the market while a press is under way (stopping), reading nothing and cancelling nothing', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-a', { rem: 300 });
-    h.state.latched = true;
+    h.state.stopping = true;
     await h.fill();
     await h.clk.advance(30_000);
     expect(h.portfolio.userDataTimestamp).not.toHaveBeenCalled();
@@ -516,24 +516,24 @@ describe('a market\'s check: the latch', () => {
     expect(h.lines).toEqual([]);
   });
 
-  it('skips every market of a recheckAll while the latch is set', async () => {
+  it('skips every market of a recheckAll while stopping', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-a', { rem: 300 });
-    h.state.latched = true;
+    h.state.stopping = true;
     h.guard.recheckAll();
     await h.clk.advance(30_000);
     expect(h.portfolio.positions).not.toHaveBeenCalled();
     expect(h.cancel).not.toHaveBeenCalled();
   });
 
-  it('checks the market again once the latch is clear', async () => {
+  it('checks the market again once the press is over (stopping is false)', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-a', { rem: 300 });
-    h.state.latched = true;
+    h.state.stopping = true;
     await h.fill();
-    h.state.latched = false;
+    h.state.stopping = false;
     await h.fill();
     expect(h.cancel).toHaveBeenCalledWith('secret-key-a');
   });
@@ -542,11 +542,11 @@ describe('a market\'s check: the latch', () => {
     ['undefined', undefined],
     ['null', null],
     ['0', 0],
-  ])('counts a latch that answers %s as set: anything but a plain false is set', async (_n, answer) => {
+  ])('counts a stopping that answers %s as stopping: anything but a plain false is stopping', async (_n, answer) => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-a', { rem: 300 });
-    const g = createFlipGuard({ ...h.opts, latched: () => answer as unknown as boolean });
+    const g = createFlipGuard({ ...h.opts, stopping: () => answer as unknown as boolean });
     g.afterFill(T1);
     await h.clk.advance(FLIP_DEBOUNCE_MS);
     await h.clk.advance(30_000);
@@ -1710,13 +1710,13 @@ describe('nothing throws out', () => {
     g.stop();
   });
 
-  it('survives a throwing latch, fill floor and reconciler', async () => {
+  it('survives a throwing stopping, fill floor and reconciler', async () => {
     const h = makeHarness();
     h.state.store.push(co());
     const boom = () => {
       throw new Error('boom');
     };
-    const g = createFlipGuard({ ...h.opts, latched: boom, ordersChecked: boom, lastFillMs: boom });
+    const g = createFlipGuard({ ...h.opts, stopping: boom, ordersChecked: boom, lastFillMs: boom });
     expect(() => g.afterFill(T1)).not.toThrow();
     expect(() => g.recheckAll()).not.toThrow();
     await h.clk.advance(120_000);
@@ -1724,14 +1724,14 @@ describe('nothing throws out', () => {
     g.stop();
   });
 
-  it('does not cancel when the latch throws (the sweep may have the orders)', async () => {
+  it('does not cancel when stopping throws (the sweep may have the orders)', async () => {
     const h = makeHarness();
     h.state.posMap[T1] = 100;
     h.addOwn('secret-key-a', { rem: 300 });
     const g = createFlipGuard({
       ...h.opts,
-      latched: () => {
-        throw new Error('latch unreadable');
+      stopping: () => {
+        throw new Error('stopping unreadable');
       },
     });
     g.afterFill(T1);

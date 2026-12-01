@@ -115,7 +115,7 @@ function setup(o: { floors?: Record<number, number>; lifted?: () => boolean } = 
   const s = {
     canMove: true as boolean | 'throw',
     account: 0 as number | undefined | 'throw',
-    latched: false as boolean | 'throw' | undefined,
+    stopping: false as boolean | 'throw' | undefined,
     locked: false as boolean | 'throw' | undefined,
     startUpSettled: true as unknown,
     groupTripped: false as boolean | 'throw' | undefined,
@@ -166,7 +166,7 @@ function setup(o: { floors?: Record<number, number>; lifted?: () => boolean } = 
     ...(o.lifted ? { capsLifted: o.lifted } : {}),
     canMove: () => pick(s.canMove),
     account: () => pick(s.account),
-    latched: () => pick(s.latched) as boolean,
+    stopping: () => pick(s.stopping) as boolean,
     locked: () => pick(s.locked) as boolean,
     startUpSettled: () => pick(s.startUpSettled) as boolean,
     groupTripped: () => pick(s.groupTripped) as boolean,
@@ -223,12 +223,12 @@ describe('the stops, in order', () => {
     t.s.groupTripped = true;
     t.s.startUpSettled = false;
     t.s.locked = true;
-    t.s.latched = true;
+    t.s.stopping = true;
     t.s.shuttingDown = true;
     expect(mover().stopped()).toBe('shutdown');
     t.s.shuttingDown = false;
-    expect(mover().stopped()).toBe('latched');
-    t.s.latched = false;
+    expect(mover().stopped()).toBe('stopping');
+    t.s.stopping = false;
     expect(mover().stopped()).toBe('locked');
     t.s.locked = false;
     expect(mover().stopped()).toBe('group-tripped');
@@ -249,9 +249,9 @@ describe('the stops, in order', () => {
 
   it('counts anything but a plain "not set" as set: not told yet is stopped', () => {
     const t = setup();
-    t.s.latched = undefined;
-    expect(mover().stopped()).toBe('latched');
-    t.s.latched = false;
+    t.s.stopping = undefined;
+    expect(mover().stopped()).toBe('stopping');
+    t.s.stopping = false;
     t.s.locked = undefined;
     expect(mover().stopped()).toBe('locked');
     t.s.locked = false;
@@ -285,12 +285,12 @@ describe('the stops, in order', () => {
     expect(mover().stopped()).toBe('start-up-check');
   });
 
-  it('counts a throw anywhere as latched (a money key that throws is no key)', () => {
+  it('counts a throw anywhere as stopping (a money key that throws is no key)', () => {
     const t = setup();
-    for (const k of ['shuttingDown', 'latched', 'locked', 'startUpSettled', 'groupTripped', 'account'] as const) {
+    for (const k of ['shuttingDown', 'stopping', 'locked', 'startUpSettled', 'groupTripped', 'account'] as const) {
       (t.s as Record<string, unknown>)[k] = 'throw';
-      expect(mover().stopped(), k).toBe('latched');
-      expect(floorDeps().stopped(), k).toBe('latched');
+      expect(mover().stopped(), k).toBe('stopping');
+      expect(floorDeps().stopped(), k).toBe('stopping');
       (t.s as Record<string, unknown>)[k] = k === 'account' ? 0 : k === 'startUpSettled' ? true : false;
     }
     t.s.canMove = 'throw';
@@ -722,9 +722,9 @@ describe('status', () => {
     t.s.locked = true;
     expect(t.funding.status()).toMatchObject({ state: 'stopped', stopReason: 'locked' });
     t.s.locked = false;
-    t.s.latched = undefined;
-    expect(t.funding.status()).toMatchObject({ state: 'stopped', stopReason: 'latched' });
-    t.s.latched = false;
+    t.s.stopping = undefined;
+    expect(t.funding.status()).toMatchObject({ state: 'stopped', stopReason: 'stopping' });
+    t.s.stopping = false;
     t.s.startUpSettled = false;
     expect(t.funding.status()).toMatchObject({ state: 'stopped', stopReason: 'start-up-check' });
     t.s.startUpSettled = true;

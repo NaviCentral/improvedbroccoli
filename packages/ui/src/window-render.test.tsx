@@ -60,27 +60,30 @@ describe('the window', () => {
     expect(render({ core: core('production') })).not.toContain('SIMULATED KALSHI');
   });
 
-  it('shows the kill switch button and an unknown latch on the first paint, when the bridge has a kill switch', () => {
-    const killSwitch = { state: async () => null, onState: () => () => {}, press: async () => true, rearm: async () => null };
+  it('shows the kill switch button and an unknown state on the first paint, when the bridge has a kill switch, with no latch and no Re-arm (decisions 41 and 43)', () => {
+    const killSwitch = { state: async () => null, onState: () => () => {}, press: async () => true };
     const html = render({ core: core('production'), killSwitch });
     expect(html).toContain('KILL SWITCH');
-    expect(html).toContain('aria-label="Kill switch: LATCH STATUS UNKNOWN"');
+    expect(html).toContain('aria-label="Kill switch: KILL SWITCH STATUS UNKNOWN"');
     expect(html).not.toContain('Re-arm');
+    expect(html).not.toMatch(/LATCH/i);
+    expect(html).not.toContain('STOPPING');
   });
 
-  it('shows the button and LATCH STATUS UNKNOWN when the bridge has no kill switch, or a malformed one', () => {
-    for (const killSwitch of [undefined, null, 'x', {}, { state: async () => null, onState: () => () => {}, press: 'no', rearm: async () => null }]) {
+  it('shows the button and KILL SWITCH STATUS UNKNOWN when the bridge has no kill switch, or a malformed one', () => {
+    for (const killSwitch of [undefined, null, 'x', {}, { state: async () => null, onState: () => () => {}, press: 'no' }]) {
       const html = render({ core: core('production'), killSwitch });
       expect(html).toContain('KILL SWITCH');
-      expect(html).toContain('aria-label="Kill switch: LATCH STATUS UNKNOWN"');
+      expect(html).toContain('aria-label="Kill switch: KILL SWITCH STATUS UNKNOWN"');
       expect(html).not.toContain('Re-arm');
+      expect(html).not.toMatch(/LATCH/i);
     }
   });
 
   it('puts the KILL SWITCH button at the far right of the line, so it never moves when a marker appears', () => {
     const html = render({ core: core('production') });
     expect(html).toMatch(/<div data-improvedbroccoli-kill-switch="" style="order:99;margin-left:auto;[^"]*">[\s\S]*>KILL SWITCH</);
-    expect(html.indexOf('aria-label="Kill switch: LATCH STATUS UNKNOWN"')).toBeLessThan(html.indexOf('>KILL SWITCH<'));
+    expect(html.indexOf('aria-label="Kill switch: KILL SWITCH STATUS UNKNOWN"')).toBeLessThan(html.indexOf('>KILL SWITCH<'));
   });
 
   it('shows no LIVE feed on the first paint, with no feed message and the core not yet heard from', () => {
@@ -156,7 +159,7 @@ describe('the live feed band', () => {
 // The page's first paint has no kill switch state (effects don't run in a server render), so the amber hotkey note can't show in the whole page.
 // The note is rendered here by its own part with the state main would give, and a source pin shows the bar uses that part with the state it follows.
 describe('the hotkey note', () => {
-  const st = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ latched: false, saving: false, triggerPending: false, rearming: false, ...over });
+  const st = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ stopping: false, ...over });
   const note = (state: KillSwitchState | null): string => renderToStaticMarkup(<HotkeyNote state={state} />);
 
   it('shows the warning as an alert, in amber, while the hotkey is unavailable', () => {

@@ -1,7 +1,9 @@
 /**
- * The order gateway's trading lock (gateway.ts, check 3; step 9c-iii, KaDesk's decision 43 point 4): which answers count as locked (anything but a plain
- * false, and a throw), what it refuses and where in the checks, the look right before the commit, and the look when the create is signed.
- * Every other check passes here.
+ * The order gateway's trading lock (gateway.ts, check 3; step 9c-iii, KaDesk's decision 43 point 4; decision 43's 65a): which answers count as locked
+ * (anything but a plain false, and a throw), what it refuses and where in the checks, the look right before the commit, and the look when the
+ * create is signed. While it is set an immediate close goes through (a resend of a stored close included); a resting order, a take, a Close's
+ * resting put-back and a move are refused. A press of the kill switch under way (stopping) refuses a close all the same. Every other check passes
+ * here.
  */
 import { describe, expect, it } from 'vitest';
 import { parseExactDecimal } from '../kalshi/decimal';
@@ -9,10 +11,15 @@ import type { CancelOutcome, CreateOutcome, OrderRequest } from '../kalshi/order
 import type { Market } from '../kalshi/types';
 import type { CommittedOrder, OrderCommitInput, OrderCommitResult } from '../ledger/types';
 import { createGateway, type GatewayLedger, type GatewayOptions } from './gateway';
+import { LINE_MOVED, moveIntent, moveSetup } from './gateway-amend-test-support';
+import { NOW as FULL_NOW, expectRefused, restingIntent, setup as fullSetup, type Overrides as FullOverrides } from './gateway-confirm-test-support';
+import { createStoppingState } from './stopping-state';
 
 const NOW = 1_700_000_000_000;
 const DATE = '2026-11-18';
 const intentOf = (n: number) => ({ ticker: `KXTEST-${n}`, side: 'yes', action: 'buy', price: 100, count: 100 }) as const;
+/** An immediate close of 1 contract: sell YES at the best bid (1 cent) against a YES position of 2 contracts (`s.positions`). */
+const closeOf = (n: number) => ({ ticker: `KXTEST-${n}`, side: 'yes', action: 'sell', price: 100, count: 100, close: true }) as const;
 
 const LOCKED_LINE = 'gateway: an order was refused (locked)';
 const refusedLocked = { kind: 'refused', reason: 'locked' } as const;
@@ -48,7 +55,10 @@ function setup(overrides: Overrides = {}) {
     queue: [] as CreateOutcome[],
     cancelQueue: [] as CancelOutcome[],
     orders: new Map<string, CommittedOrder>(),
-    latched: false,
+    /** The core's stopping state (a press of the kill switch under way, decision 43). */
+    stopping: createStoppingState(false),
+    /** The signed positions of the event's markets (0.01-contract units): flat unless a test holds one, for an immediate close. */
+    positions: {} as Record<string, number>,
     group: 'GRP1' as string | undefined,
     /** What the lock answers: anything, to test that only a plain false lets an order through. */
     locked: false as unknown,
@@ -76,13 +86,13 @@ function setup(overrides: Overrides = {}) {
       },
       ...ordersOverrides,
     },
-    latch: { isLatched: () => s.latched, onChange: () => () => undefined },
+    stopping: s.stopping,
     tradingLocked: () => {
       s.lockAsked += 1;
       if (s.lockThrows) throw new Error('lock');
       return s.locked as boolean;
     },
-    groups: { orderGroupId: () => s.group, onOrderRefused: () => undefined },
+    groups: { orderGroupId: () => s.group, onOrderRefused: () => undefined, isTripped: () => false },
     ledger: {
       isReady: () => true,
       commitOrder: async (input): Promise<OrderCommitResult> => {
@@ -114,7 +124,7 @@ function setup(overrides: Overrides = {}) {
     portfolio: {
       positions: async () => {
         s.otherReads += 1;
-        return { markets: [], events: [] };
+        return { markets: Object.entries(s.positions).map(([ticker, position]) => ({ ticker, position })), events: [] } as never;
       },
       userDataTimestamp: async () => NOW + 60_000,
     },
@@ -220,12 +230,24 @@ describe('which answers count as locked', () => {
 });
 
 describe('where the lock is in the checks', () => {
-  it('a latched gateway says latched first', async () => {
+  it('a press of the kill switch under way says stopping first', async () => {
     const x = setup();
     x.s.locked = true;
-    x.s.latched = true;
-    expect(await x.gateway.place(intentOf(1))).toEqual({ kind: 'refused', reason: 'latched' });
+    x.s.stopping.set(true);
+    expect(await x.gateway.place(intentOf(1))).toEqual({ kind: 'refused', reason: 'stopping' });
     expect(lockedLines(x.s)).toBe(0);
+  });
+
+  it('a press under way refuses an immediate close too, locked or not: the lock lets a close through, a press does not', async () => {
+    const x = setup();
+    x.s.positions = { 'KXTEST-1': 200 };
+    x.s.stopping.set(true);
+    x.s.locked = true;
+    expect(await x.gateway.place(closeOf(1))).toEqual({ kind: 'refused', reason: 'stopping' });
+    x.s.locked = false;
+    expect(await x.gateway.place(closeOf(1))).toEqual({ kind: 'refused', reason: 'stopping' });
+    expect(x.s.commits).toEqual([]);
+    expect(x.s.creates).toEqual([]);
   });
 
   it('the error alarm comes before the lock: both set says error-alarm', async () => {
@@ -319,15 +341,43 @@ describe('the look right before the commit', () => {
     expect(x.s.creates).toEqual([]);
   });
 
-  it('the lock set and the gateway latched meanwhile is refused latched (the latch is looked at first)', async () => {
+  it('the lock set and a press of the kill switch begun meanwhile is refused stopping (stopping is looked at first)', async () => {
     const { x, gate } = gated();
     const a = x.gateway.place(intentOf(9));
     await flush();
     x.s.locked = true;
-    x.s.latched = true;
+    x.s.stopping.set(true);
     gate.resolve();
-    expect(await a).toEqual({ kind: 'refused', reason: 'latched' });
+    expect(await a).toEqual({ kind: 'refused', reason: 'stopping' });
     expect(x.s.commits).toEqual([]);
+  });
+
+  it('the lock set while an immediate close\'s reads are under way does not refuse it: it is committed and sent (65a)', async () => {
+    const { x, gate } = gated();
+    x.s.positions = { 'KXTEST-9': 200 };
+    const a = x.gateway.place(closeOf(9));
+    await flush();
+    expect(x.s.markets).toContain('KXTEST-9');
+    x.s.locked = true;
+    gate.resolve();
+    expect(await a).toMatchObject({ kind: 'placed', orderKey: 'key-1' });
+    expect(x.s.commits.map((c) => [c.ticker, c.immediateClose])).toEqual([['KXTEST-9', true]]);
+    expect(x.s.creates).toHaveLength(1);
+    expect(lockedLines(x.s)).toBe(0);
+  });
+
+  it('a press begun while an immediate close\'s reads are under way refuses it stopping, nothing committed or created', async () => {
+    const { x, gate } = gated();
+    x.s.positions = { 'KXTEST-9': 200 };
+    const a = x.gateway.place(closeOf(9));
+    await flush();
+    expect(x.s.markets).toContain('KXTEST-9');
+    x.s.locked = true;
+    x.s.stopping.set(true);
+    gate.resolve();
+    expect(await a).toEqual({ kind: 'refused', reason: 'stopping' });
+    expect(x.s.commits).toEqual([]);
+    expect(x.s.creates).toEqual([]);
   });
 
   it('the lock set and the error alarm turned on meanwhile is refused error-alarm (the alarm is looked at first)', async () => {
@@ -415,6 +465,55 @@ describe('the look when the create is signed (mayStillSend)', () => {
     expect(await x.gateway.place(intentOf(10))).toEqual(refusedLocked);
   });
 
+  it('a lock set between the commit and the signing does not withdraw an immediate close (65a), but still withdraws a resting order', async () => {
+    const state = { asked: [] as (boolean | undefined)[], before: undefined as undefined | (() => void) };
+    const holder: { s?: Setup['s'] } = {};
+    const x = setup({ orders: realisticCreate(holder, state) });
+    holder.s = x.s;
+    x.s.positions = { 'KXTEST-1': 200 };
+    state.before = () => {
+      x.s.locked = true;
+    };
+    expect(await x.gateway.place(closeOf(1))).toMatchObject({ kind: 'placed', orderKey: 'key-1' });
+    expect(state.asked).toEqual([true]);
+    expect(x.s.creates.map((r) => [r.ticker, r.reduceOnly, r.timeInForce])).toEqual([['KXTEST-1', true, 'immediate_or_cancel']]);
+    // the same lock, set at the same moment, withdraws a resting order
+    x.s.positions = {};
+    x.s.locked = false;
+    expect(await x.gateway.place(intentOf(9))).toMatchObject({ kind: 'not-placed', code: 'withdrawn' });
+    expect(state.asked).toEqual([true, false]);
+    expect(x.s.creates.map((r) => r.ticker)).toEqual(['KXTEST-1']);
+  });
+
+  it('a lock that throws, or answers anything but a plain false, at the signing does not withdraw an immediate close either', async () => {
+    const turnOn: ((s: Setup['s']) => void)[] = [(s) => void (s.lockThrows = true), (s) => void (s.locked = undefined), (s) => void (s.locked = 'false')];
+    for (const on of turnOn) {
+      const state = { asked: [] as (boolean | undefined)[], before: undefined as undefined | (() => void) };
+      const holder: { s?: Setup['s'] } = {};
+      const x = setup({ orders: realisticCreate(holder, state) });
+      holder.s = x.s;
+      x.s.positions = { 'KXTEST-1': 200 };
+      state.before = () => on(x.s);
+      expect(await x.gateway.place(closeOf(1))).toMatchObject({ kind: 'placed' });
+      expect(state.asked).toEqual([true]);
+    }
+  });
+
+  it('a press begun between the commit and the signing withdraws an immediate close, locked or not', async () => {
+    const state = { asked: [] as (boolean | undefined)[], before: undefined as undefined | (() => void) };
+    const holder: { s?: Setup['s'] } = {};
+    const x = setup({ orders: realisticCreate(holder, state) });
+    holder.s = x.s;
+    x.s.positions = { 'KXTEST-1': 200 };
+    state.before = () => {
+      x.s.locked = true;
+      x.s.stopping.set(true);
+    };
+    expect(await x.gateway.place(closeOf(1))).toMatchObject({ kind: 'not-placed', code: 'withdrawn' });
+    expect(state.asked).toEqual([false]);
+    expect(x.s.creates).toEqual([]);
+  });
+
   it('a lock that starts to throw between the commit and the signing withdraws the create too', async () => {
     const state = { asked: [] as (boolean | undefined)[], before: undefined as undefined | (() => void) };
     const holder: { s?: Setup['s'] } = {};
@@ -458,5 +557,146 @@ describe('the look when the create is signed (mayStillSend)', () => {
     state.before = undefined;
     expect((await x.gateway.place(intentOf(20))).kind).toBe('placed');
     expect(x.s.logs.some((l) => l.startsWith('gateway: the error alarm is on'))).toBe(false);
+  });
+});
+
+describe('what the lock lets through: only an immediate close (decision 43\'s 65a)', () => {
+  /** The shared gateway (gateway-confirm-test-support.ts) with the lock on `lock.on`, a book of 49 bid and 51 ask, and a YES position of 2 contracts. */
+  function lockedSetup(over: FullOverrides = {}) {
+    const lock = { on: true as unknown };
+    const h = fullSetup({ tradingLocked: () => lock.on as boolean, ...over });
+    h.s.positions = { 'KXTEST-1': 200 };
+    h.s.bestBid = 4900;
+    h.s.bestAsk = 5100;
+    return { ...h, lock };
+  }
+  /** An immediate close of 1 contract: sell YES at the best bid of 49 cents. */
+  const closeIntent = { ticker: 'KXTEST-1', side: 'yes', action: 'sell', price: 4900, count: 100, close: true };
+  /** A take of 1 contract: buy YES at the best ask of 51 cents. */
+  const takeIntent = { ticker: 'KXTEST-1', side: 'yes', action: 'buy', price: 5100, count: 100, take: true };
+  /** A Close's resting put-back: a closing-only ask at 52 cents against the YES position, resting above the bid. */
+  const putBackIntent = { ticker: 'KXTEST-1', side: 'yes', action: 'sell', price: 5200, count: 100, closingOnly: true };
+  const LINE_CLOSE_PLACED = 'gateway: an immediate close was placed';
+  const LINE_CLOSE_RESENT = 'gateway: an immediate close was resent and placed';
+
+  it.each([
+    ['true', () => true],
+    ['undefined', () => undefined],
+    ['a throw', () => {
+      throw new Error('lock');
+    }],
+  ])('locked (%s), an immediate close is committed and sent as a close, and asked nothing of the lock', async (_name, answer) => {
+    let asked = 0;
+    const h = lockedSetup({
+      tradingLocked: () => {
+        asked += 1;
+        return answer() as boolean;
+      },
+    });
+    expect(await h.gateway.place(closeIntent)).toEqual({ kind: 'placed', orderKey: 'key-1', orderId: 'ORD1' });
+    expect(h.s.commits).toHaveLength(1);
+    expect(h.s.commits[0]).toMatchObject({ ticker: 'KXTEST-1', bookSide: 'ask', yesPrice: 4900, count: 100, immediateClose: true });
+    expect(h.s.creates).toHaveLength(1);
+    expect(h.s.creates[0]!.request).toMatchObject({ timeInForce: 'immediate_or_cancel', reduceOnly: true, postOnly: false });
+    expect(h.s.creates[0]!.mayStillSend).toBe(true);
+    expect(h.s.logs).toEqual([LINE_CLOSE_PLACED]);
+    expect(asked).toBe(0);
+  });
+
+  it('locked, a resend of a stored close is sent: its checks, its commit again and its create all go', async () => {
+    const h = lockedSetup();
+    h.s.queue.push({ kind: 'unknown' });
+    expect(await h.gateway.place(closeIntent)).toEqual({ kind: 'unknown', orderKey: 'key-1' });
+    expect(h.s.orders.get('key-1')).toMatchObject({ immediateClose: true, state: 'unknown' });
+    // the lookup's next pass finds nothing on Kalshi, within the resend window, with the lock still set
+    h.s.nowMs = FULL_NOW + 3_000;
+    const timer = h.s.timers.find((t) => !t.cleared && !t.fired);
+    expect(timer).toBeDefined();
+    timer!.fired = true;
+    timer!.fn();
+    for (let i = 0; i < 5; i += 1) await new Promise<void>((r) => setImmediate(r));
+    expect(h.s.creates).toHaveLength(2);
+    expect(h.s.creates[1]!.request).toEqual(h.s.creates[0]!.request);
+    expect(h.s.creates[1]!.mayStillSend).toBe(true);
+    expect(h.s.commits).toHaveLength(2);
+    expect(h.s.logs).toContain(LINE_CLOSE_RESENT);
+    expect(h.s.logs.some((l) => l.includes('(locked)'))).toBe(false);
+  });
+
+  it('locked, a resting order is refused locked; unlocked, the same order goes', async () => {
+    const h = lockedSetup();
+    h.s.positions = {};
+    await expectRefused(h, restingIntent(), 'locked');
+    expect(h.s.bookCalls).toBe(0); // refused at check 3, before the live-feed guard's read (8)
+    h.lock.on = false;
+    expect(await h.gateway.place(restingIntent())).toMatchObject({ kind: 'placed' });
+  });
+
+  it('locked, a take is refused locked; unlocked, the same take goes', async () => {
+    const h = lockedSetup();
+    h.s.positions = {};
+    await expectRefused(h, takeIntent, 'locked');
+    expect(h.s.bookCalls).toBe(0); // refused at check 3, before the live-feed guard's read (8)
+    h.lock.on = false;
+    expect(await h.gateway.place(takeIntent)).toMatchObject({ kind: 'placed' });
+  });
+
+  it('locked, a Close\'s resting put-back (closing-only) is refused locked; unlocked, it goes', async () => {
+    const h = lockedSetup();
+    await expectRefused(h, putBackIntent, 'locked');
+    expect(h.s.bookCalls).toBe(0); // refused at check 3, before the live-feed guard's read (8)
+    h.lock.on = false;
+    expect(await h.gateway.place(putBackIntent)).toMatchObject({ kind: 'placed' });
+    expect(h.s.creates[0]!.request).toMatchObject({ timeInForce: 'good_till_canceled', postOnly: true });
+  });
+
+  it('locked, a move is refused locked, with no read, row or amend; unlocked, the same move goes', async () => {
+    const lock = { on: true as unknown };
+    const h = moveSetup({ tradingLocked: () => lock.on as boolean });
+    expect(await h.gateway.amend(moveIntent())).toEqual({ kind: 'refused', reason: 'locked' });
+    expect(h.s.logs).toContain('gateway: a move was refused (locked)');
+    expect(h.m.reads).toEqual([]);
+    expect(h.m.rows).toEqual([]);
+    expect(h.m.amends).toEqual([]);
+    lock.on = false;
+    expect(await h.gateway.amend(moveIntent())).toMatchObject({ kind: 'amended' });
+    expect(h.s.logs).toContain(LINE_MOVED);
+  });
+
+  it('a lock set between a move\'s commit and its signing withdraws the amend (a move is never let through while locked)', async () => {
+    const lock = { on: false as unknown };
+    // the lock is set as the amended row is written, after the look right before the commit
+    const h = moveSetup({
+      tradingLocked: () => lock.on as boolean,
+      ledger: {
+        addOrderStep: async () => {
+          lock.on = true;
+          return 'added';
+        },
+      },
+    });
+    expect(await h.gateway.amend(moveIntent())).toMatchObject({ kind: 'not-amended', code: 'withdrawn' });
+    expect(h.m.amends.map((a) => a.mayStillSend)).toEqual([false]);
+  });
+
+  it('the lock set during a resting order\'s reads refuses it at the commit; the same lock during a close\'s reads lets the close go', async () => {
+    const lockNow = { on: false as unknown };
+    const h = lockedSetup({
+      tradingLocked: () => lockNow.on as boolean,
+    });
+    h.s.onBook = (n) => {
+      if (n === 2) lockNow.on = true; // the book's second read (11), after check 3 and before the look right before the commit
+    };
+    h.s.positions = {};
+    expect(await h.gateway.place(restingIntent())).toEqual({ kind: 'refused', reason: 'locked' });
+    expect(h.s.commits).toEqual([]);
+    expect(h.s.creates).toEqual([]);
+    lockNow.on = false;
+    h.s.bookCalls = 0;
+    h.s.positions = { 'KXTEST-1': 200 };
+    expect(await h.gateway.place(closeIntent)).toMatchObject({ kind: 'placed' });
+    expect(lockNow.on).toBe(true);
+    expect(h.s.commits.map((c) => c.immediateClose)).toEqual([true]);
+    expect(h.s.creates).toHaveLength(1);
   });
 });

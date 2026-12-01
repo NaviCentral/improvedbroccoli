@@ -1,12 +1,13 @@
 """Mutation checks for the kill switch's global hotkey, a guarded path: each entry changes one thing, and the named tests must then fail.
 
-Covers apps/desktop/src/hotkey.ts (test: hotkey.test.ts). The rules are docs/stopping.md, "The kill switch and the latch", "What sets it off". What the entries aim at:
+Covers apps/desktop/src/hotkey.ts (test: hotkey.test.ts). The rules are docs/stopping.md, "The kill switch", "What sets it off". What the entries aim at:
 - the key is Ctrl+Alt+Shift+J (Electron's accelerator and the label shown to the owner), registered at once;
 - a refusal (false), a throw and an `isRegistered` that says false after a true answer all count as unavailable;
 - while unavailable it tries again every 60 s with the injected timers, and a success becomes registered and tells the listeners;
 - the status is logged with fixed phrases, once at the start and at each change, never at every retry;
-- the press calls `onPress` and a throw from it is caught and logged as a fixed phrase;
-- a held key's repeats within 250 ms of the last press that went through are joined into it; the first press always goes through, and a clock that throws or steps back never drops one;
+- the press calls `onPress` (main runs a press of the kill switch; decision 43) and a throw from it is caught and logged as a fixed phrase;
+- a held key's repeats are joined into one press (a key event less than `PRESS_JOIN_MS`, 1 s, after the last key event, dropped or not, is dropped: a second press
+  would only start the press under way over again); the first press always goes through, and a clock that throws or steps back never drops one;
 - a key already held from an earlier try is asked about (`isRegistered`) before it is registered again;
 - `dispose()` stops the retries, unregisters the key it holds, is safe to call twice and never throws;
 - a logger, a listener or a timer that throws harms nothing.

@@ -4,15 +4,15 @@
  *
  * One state for the whole window, for the session: not per tab, in memory only, never saved, so a reload or a restart starts
  * disarmed. Any stop, or a stop's state unknown, blocks arming and disarms; clearing a stop never re-arms, so one-click is on
- * only when the owner last pressed it with every stop clear. The kill switch counts through its latch.
+ * only when the owner last pressed it with every stop clear. The kill switch counts while a press of it is under way (decisions 41 and 43).
  */
 import { useSyncExternalStore } from 'react';
 import type { CoreState, KillSwitchState, OrderGroupShardState, OrderGroupStatus, TradingLockState } from '@improvedbroccoli/protocol';
 
-export type OneClickBlock = 'latched' | 'tripped' | 'locked' | 'core-not-ready';
+export type OneClickBlock = 'stopping' | 'tripped' | 'locked' | 'core-not-ready';
 
 /** Every stop: what the app holds until it has told (fail closed), and after a list that isn't one. */
-const EVERY_STOP: readonly OneClickBlock[] = Object.freeze(['latched', 'tripped', 'locked', 'core-not-ready'] as OneClickBlock[]);
+const EVERY_STOP: readonly OneClickBlock[] = Object.freeze(['stopping', 'tripped', 'locked', 'core-not-ready'] as OneClickBlock[]);
 
 let armed = false;
 const listeners = new Set<() => void>();
@@ -37,13 +37,13 @@ function set(next: boolean): void {
 
 /** The stops that block arming and disarm it. An unknown value (null or undefined) counts as the stop: fail closed. */
 export function oneClickStops(s: {
-  latched: boolean | null;
+  stopping: boolean | null;
   tripped: boolean | null;
   locked: boolean | null;
   coreReady: boolean | null;
 }): OneClickBlock[] {
   const blocks: OneClickBlock[] = [];
-  if (s.latched !== false) blocks.push('latched');
+  if (s.stopping !== false) blocks.push('stopping');
   if (s.tripped !== false) blocks.push('tripped');
   if (s.locked !== false) blocks.push('locked');
   if (s.coreReady !== true) blocks.push('core-not-ready');
@@ -57,10 +57,10 @@ export function oneClickStops(s: {
 const CLEAR_SHARD_STATES: ReadonlySet<unknown> = new Set<OrderGroupShardState>(['live', 'none']);
 
 /**
- * The stops from the states the status line's markers follow from main (null while not known): the kill switch's latch (a pending trigger
- * counts as latched, as the LATCHED band shows it), an order group tripped (the kill switch's `tripped`, or any shard the order-group status
- * doesn't show plainly clear, so a shard still `checking` counts, and so does a list of shards that is empty or isn't one), the trading lock
- * and the core's readiness. A value that isn't plainly clear is not known, or is the stop: fail closed.
+ * The stops from the states the status line's markers follow from main (null while not known): a press of the kill switch under way (its
+ * `stopping`, as the STOPPING chip shows it; a value that isn't a boolean counts as stopping), an order group tripped (any shard the
+ * order-group status doesn't show plainly clear, so a shard `tripped` or still `checking` counts, and so does a list of shards that is empty
+ * or isn't one), the trading lock and the core's readiness. A value that isn't plainly clear is not known, or is the stop: fail closed.
  */
 export function oneClickStopsFromStatus(s: {
   killSwitch: KillSwitchState | null;
@@ -72,13 +72,36 @@ export function oneClickStopsFromStatus(s: {
   const ks = obj(s.killSwitch);
   const og = obj(s.orderGroups);
   const tl = obj(s.tradingLock);
-  const latched = ks === null ? null : ks.latched === true || ks.triggerPending === true ? true : ks.latched === false ? false : null;
+  const stopping = ks === null ? null : (ks.stopping as unknown) === false ? false : true;
   const shards = og !== null && Array.isArray(og.shards) && og.shards.length > 0 ? og.shards : null;
   const shardsClear = shards !== null && shards.every((x) => typeof x === 'object' && x !== null && CLEAR_SHARD_STATES.has(x.state));
-  const tripped = ks?.tripped === true || !shardsClear;
+  const tripped = !shardsClear;
   const locked = tl === null ? null : (tl.locked as unknown) !== false;
   const coreReady = s.coreState === null || s.coreState === undefined ? null : s.coreState === 'ready';
-  return oneClickStops({ latched, tripped, locked, coreReady });
+  return oneClickStops({ stopping, tripped, locked, coreReady });
+}
+
+/** Each stop in words, for the toolbar chip's title. */
+const BLOCK_WORDS: Readonly<Record<OneClickBlock, string>> = {
+  stopping: 'the kill switch is stopping',
+  tripped: 'an order group is tripped or not checked yet',
+  locked: 'trading is locked',
+  'core-not-ready': 'the core is not ready',
+};
+
+/**
+ * The toolbar chip's look (`OneClickChip` draws it): disabled (`blocked`) while disarmed with any stop applying, or with stops that aren't
+ * a list (fail closed); while armed it is never blocked, so it can always be disarmed. Its title names the stops.
+ */
+export function oneClickChip(armed: boolean, blocks: readonly OneClickBlock[]): { blocked: boolean; title: string } {
+  const list: readonly OneClickBlock[] | null = Array.isArray(blocks) ? blocks : null;
+  const blocked = !armed && (list === null || list.length > 0);
+  const title = armed
+    ? 'One-click is armed: a click on the chart places at once; press to disarm'
+    : blocked
+      ? `One-click is blocked: ${list === null ? 'its stops are unknown' : list.map((b) => (Object.hasOwn(BLOCK_WORDS, b) ? BLOCK_WORDS[b] : 'a stop is unknown')).join('; ')}`
+      : 'One-click is off: a click on the chart fills the ticket; press to arm';
+  return { blocked, title };
 }
 
 export function oneClickArmed(): boolean {

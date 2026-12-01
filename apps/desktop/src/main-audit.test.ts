@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLatchAudit, createLockAudit, type AuditRowFromMain } from './main-audit';
+import { createLockAudit, createPressAudit, type AuditRowFromMain } from './main-audit';
 
 const collect = (): { rows: AuditRowFromMain[]; add: (r: AuditRowFromMain) => void } => {
   const rows: AuditRowFromMain[] = [];
@@ -69,58 +69,51 @@ describe('createLockAudit', () => {
   });
 });
 
-describe('createLatchAudit', () => {
-  it('makes a latch row when it became latched, and a rearm row when it became unlatched', () => {
+describe("createPressAudit (decision 43's 69a)", () => {
+  it("makes one latch / pressed row for the owner's press, with no code", () => {
     const { rows, add } = collect();
-    const a = createLatchAudit(add, false);
-    a.onState({ latched: true });
-    a.onState({ latched: false });
+    createPressAudit(add).onPress('owner');
+    expect(rows).toEqual([{ kind: 'latch', outcome: 'pressed' }]);
+    expect(rows[0]).not.toHaveProperty('code');
+  });
+
+  it('carries the code trip for a trip seen live, and while-closed for one the start-up check found', () => {
+    const { rows, add } = collect();
+    const a = createPressAudit(add);
+    a.onPress('trip');
+    a.onPress('while-closed');
     expect(rows).toEqual([
-      { kind: 'latch', outcome: 'latched' },
-      { kind: 'rearm', outcome: 'rearmed' },
+      { kind: 'latch', outcome: 'pressed', code: 'trip' },
+      { kind: 'latch', outcome: 'pressed', code: 'while-closed' },
     ]);
   });
 
-  it('makes no row for the first state when it equals the initial one', () => {
+  it('makes a row for every press, a press during a press included, and never a rearm row', () => {
     const { rows, add } = collect();
-    const a = createLatchAudit(add, true);
-    a.onState({ latched: true });
-    expect(rows).toEqual([]);
-  });
-
-  it('adds the code tripped only when tripped is true', () => {
-    const { rows, add } = collect();
-    const a = createLatchAudit(add, false);
-    a.onState({ latched: true, tripped: true });
-    a.onState({ latched: false, tripped: true }); // a rearm never carries the code
-    a.onState({ latched: true, tripped: false });
+    const a = createPressAudit(add);
+    a.onPress('owner');
+    a.onPress('owner');
+    a.onPress('trip');
+    a.onPress('owner');
     expect(rows).toEqual([
-      { kind: 'latch', outcome: 'latched', code: 'tripped' },
-      { kind: 'rearm', outcome: 'rearmed' },
-      { kind: 'latch', outcome: 'latched' },
+      { kind: 'latch', outcome: 'pressed' },
+      { kind: 'latch', outcome: 'pressed' },
+      { kind: 'latch', outcome: 'pressed', code: 'trip' },
+      { kind: 'latch', outcome: 'pressed' },
     ]);
+    expect(rows.some((r) => r.kind === 'rearm')).toBe(false);
   });
 
-  it('makes no row for a state that does not change latched (tripped added later, a trip while latched)', () => {
-    const { rows, add } = collect();
-    const a = createLatchAudit(add, false);
-    a.onState({ latched: true });
-    a.onState({ latched: true, tripped: true });
-    a.onState({ latched: true });
-    expect(rows).toEqual([{ kind: 'latch', outcome: 'latched' }]);
-  });
-
-  it('swallows an add that throws, and keeps tracking the state', () => {
+  it('swallows an add that throws, and still adds the next press', () => {
     const rows: AuditRowFromMain[] = [];
     let fail = true;
-    const a = createLatchAudit((r) => {
+    const a = createPressAudit((r) => {
       if (fail) throw new Error('boom');
       rows.push(r);
-    }, false);
-    expect(() => a.onState({ latched: true })).not.toThrow();
+    });
+    expect(() => a.onPress('trip')).not.toThrow();
     fail = false;
-    a.onState({ latched: true }); // already seen as latched
-    a.onState({ latched: false });
-    expect(rows).toEqual([{ kind: 'rearm', outcome: 'rearmed' }]);
+    a.onPress('owner');
+    expect(rows).toEqual([{ kind: 'latch', outcome: 'pressed' }]);
   });
 });

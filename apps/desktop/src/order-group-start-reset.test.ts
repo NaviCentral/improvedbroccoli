@@ -4,29 +4,36 @@ import { createOrderGroupStartReset } from './order-group-start-reset';
 import type { ResetGroup } from './kill-switch';
 
 const CONFIRMED = 'order group: reset at start-up (confirmed)';
-const UNCONFIRMED = 'order group: reset at start-up could not be confirmed; it stays as it was';
+const UNCONFIRMED = 'order group: reset at start-up could not be confirmed; trying again';
+const PRESSING = 'order group: the start-up reset is skipped: a press of the kill switch is under way';
 
-function setup(o: { latched?: boolean | (() => boolean); groups?: string[]; reset?: ResetGroup; timeoutMs?: number } = {}) {
+const built: { stop(): void }[] = [];
+
+function setup(o: { pressing?: boolean | (() => boolean); groups?: string[] | (() => string[]); reset?: ResetGroup; timeoutMs?: number } = {}) {
   const lines: string[] = [];
   const reset = vi.fn<ResetGroup>(o.reset ?? (async () => 'confirmed'));
   const sr = createOrderGroupStartReset({
-    latched: () => (typeof o.latched === 'function' ? o.latched() : (o.latched ?? false)),
-    groups: () => o.groups ?? ['g1', 'g2'],
+    pressing: () => (typeof o.pressing === 'function' ? o.pressing() : (o.pressing ?? false)),
+    groups: () => (typeof o.groups === 'function' ? o.groups() : (o.groups ?? ['g1', 'g2'])),
     reset,
     log: (l) => lines.push(l),
     timeoutMs: o.timeoutMs,
   });
+  built.push(sr);
   return { sr, reset, lines };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  for (const sr of built.splice(0)) sr.stop(); // no retry outlives its test
+  vi.useRealTimers();
+});
 
-describe('the start-up reset of the order groups (Kenning\'s decision 62)', () => {
-  it('is skipped while latched, and when the latch cannot be read', async () => {
-    const a = setup({ latched: true });
+describe("the start-up reset of the order groups (Kenning's decision 62; decision 43's 64a)", () => {
+  it("is skipped while a press is under way (its resets cover the groups), and when that can't be read", async () => {
+    const a = setup({ pressing: true });
     a.sr.onClean();
     const b = setup({
-      latched: () => {
+      pressing: () => {
         throw new Error('x');
       },
     });
@@ -34,8 +41,18 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     await Promise.resolve();
     expect(a.reset).not.toHaveBeenCalled();
     expect(b.reset).not.toHaveBeenCalled();
-    expect(a.lines).toEqual(['order group: the start-up reset is skipped: improvedbroccoli is latched']);
-    expect(b.lines).toEqual(['order group: the start-up reset is skipped: improvedbroccoli is latched']);
+    expect(a.lines).toEqual([PRESSING]);
+    expect(b.lines).toEqual([PRESSING]);
+  });
+
+  it('reads any answer but exactly false as a press under way', async () => {
+    for (const answer of [true, undefined, null, 0, 'no']) {
+      const t = setup({ pressing: () => answer as unknown as boolean });
+      t.sr.onClean();
+      await Promise.resolve();
+      expect(t.reset).not.toHaveBeenCalled();
+      expect(t.lines).toEqual([PRESSING]);
+    }
   });
 
   it('resets every group, confirmed or not', async () => {
@@ -57,40 +74,37 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     expect(lines.slice(1)).toEqual(Array(2).fill("order group: the start-up reset is skipped: it runs only on the app's first core run"));
   });
 
-  it('a first report skipped for the latch still uses up the run: a later report does not reset', async () => {
-    let latched = true;
-    const { sr, reset, lines } = setup({ latched: () => latched });
+  it("a first report skipped for a press still uses up the run (the press's resets covered the groups): a later report does not reset", async () => {
+    let pressing = true;
+    const { sr, reset, lines } = setup({ pressing: () => pressing });
     sr.onClean();
-    latched = false;
+    pressing = false;
     sr.onClean();
     await Promise.resolve();
     expect(reset).not.toHaveBeenCalled();
-    expect(lines).toEqual([
-      'order group: the start-up reset is skipped: improvedbroccoli is latched',
-      "order group: the start-up reset is skipped: it runs only on the app's first core run",
-    ]);
+    expect(lines).toEqual([PRESSING, "order group: the start-up reset is skipped: it runs only on the app's first core run"]);
   });
 
-  it('reads the latch again before each group: one latched between sends gets no reset, and the line is logged once', async () => {
-    let latched = false;
+  it('reads whether a press is under way again before each group: no reset is sent once one began, and the line is logged once', async () => {
+    let pressing = false;
     const lines: string[] = [];
     const reset = vi.fn<ResetGroup>(async () => {
-      latched = true; // the first group's send latches improvedbroccoli
+      pressing = true; // a press begins as the first group's reset is sent
       return 'confirmed';
     });
-    createOrderGroupStartReset({ latched: () => latched, groups: () => ['g1', 'g2', 'g3'], reset, log: (l) => lines.push(l) }).onClean();
+    createOrderGroupStartReset({ pressing: () => pressing, groups: () => ['g1', 'g2', 'g3'], reset, log: (l) => lines.push(l) }).onClean();
     await vi.waitFor(() => expect(lines).toHaveLength(2));
     expect(reset.mock.calls.map((c) => c[0])).toEqual(['g1']);
-    expect(lines.filter((l) => l.includes('improvedbroccoli is latched'))).toHaveLength(1);
+    expect(lines.filter((l) => l === PRESSING)).toHaveLength(1);
     expect(lines).toContain(CONFIRMED);
   });
 
-  it('a latch that throws before the second group counts as latched', async () => {
+  it('an answer that throws before the second group counts as a press under way', async () => {
     let n = 0;
     const lines: string[] = [];
     const reset = vi.fn<ResetGroup>(async () => 'confirmed');
     createOrderGroupStartReset({
-      latched: () => {
+      pressing: () => {
         if (++n > 2) throw new Error('x');
         return false;
       },
@@ -100,7 +114,7 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     }).onClean();
     await vi.waitFor(() => expect(lines).toHaveLength(2));
     expect(reset.mock.calls.map((c) => c[0])).toEqual(['g1']);
-    expect(lines).toContain('order group: the start-up reset is skipped: improvedbroccoli is latched');
+    expect(lines).toContain(PRESSING);
   });
 
   it('counts a throwing reset (sync or async) as not confirmed', async () => {
@@ -135,6 +149,94 @@ describe('the start-up reset of the order groups (Kenning\'s decision 62)', () =
     expect(signal?.aborted).toBe(true);
   });
 
+  it('tries an unconfirmed reset again after 1 s, then 2 s, doubling, until Kalshi confirms it (64a)', async () => {
+    vi.useFakeTimers();
+    let answers = ['retry', 'retry', 'retry', 'confirmed'];
+    const { sr, reset, lines } = setup({ groups: ['g1'], reset: async () => answers.shift() as 'confirmed' | 'retry' });
+    sr.onClean();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reset).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(reset).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reset).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reset).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(reset).toHaveBeenCalledTimes(4);
+    expect(lines).toEqual([UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, CONFIRMED]);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reset).toHaveBeenCalledTimes(4); // confirmed: no more tries
+    answers = [];
+  });
+
+  it('caps the wait between tries at 30 s', async () => {
+    vi.useFakeTimers();
+    const { sr, reset } = setup({ groups: ['g1'], reset: async () => 'retry' });
+    sr.onClean();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000 + 8000 + 16000); // tries 2 to 6
+    expect(reset).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(reset).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reset).toHaveBeenCalledTimes(7);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reset).toHaveBeenCalledTimes(8);
+  });
+
+  it('stops trying once a press is under way (its own resets cover the group), with the line once', async () => {
+    vi.useFakeTimers();
+    let pressing = false;
+    const { sr, reset, lines } = setup({ groups: ['g1'], pressing: () => pressing, reset: async () => 'retry' });
+    sr.onClean();
+    await vi.advanceTimersByTimeAsync(0);
+    pressing = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(lines).toEqual([UNCONFIRMED, PRESSING]);
+  });
+
+  it('stops trying a group main no longer holds', async () => {
+    vi.useFakeTimers();
+    let groups = ['g1', 'g2'];
+    const { sr, reset } = setup({ groups: () => groups, reset: async () => 'retry' });
+    sr.onClean();
+    await vi.advanceTimersByTimeAsync(0);
+    groups = ['g2'];
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(reset.mock.calls.map((c) => c[0])).toEqual(['g1', 'g2', 'g2']);
+  });
+
+  it('stop() ends the retries and aborts a reset in flight', async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    let first = true;
+    const { sr, reset } = setup({
+      groups: ['g1'],
+      reset: (_id, s) => {
+        signals.push(s);
+        if (first) {
+          first = false;
+          return Promise.resolve('retry');
+        }
+        return new Promise(() => undefined);
+      },
+    });
+    sr.onClean();
+    await vi.advanceTimersByTimeAsync(1000); // the second try is in flight
+    expect(reset).toHaveBeenCalledTimes(2);
+    sr.stop();
+    expect(signals[1]?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reset).toHaveBeenCalledTimes(2);
+    const later = setup({ groups: ['g1'], reset: async () => 'retry' });
+    later.sr.stop();
+    later.sr.onClean();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(later.reset).not.toHaveBeenCalled(); // nothing starts after stop()
+  });
+
   it('does nothing when there is no group', async () => {
     const { sr, reset, lines } = setup({ groups: [] });
     sr.onClean();
@@ -148,9 +250,10 @@ describe('main.ts wiring of the start-up reset (Kenning\'s decision 62)', () => 
   const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
   const code = main.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ 	]*\/\/.*$/gm, '').replace(/ \/\/ .*$/gm, '');
 
-  it('reads the latch fail-closed, and resets through the order-group calls', () => {
+  it("reads whether the kill switch's press is under way, looks the groups up at the call, and resets through the order-group calls", () => {
     const block = code.match(/orderGroupStartReset = createOrderGroupStartReset\(\{[\s\S]*?\}\);/)?.[0] ?? '';
-    expect(block).toContain('latched: () => latchHolder?.isLatched() ?? true,');
+    expect(block).toContain('pressing: () => killSwitch?.pressUnderWay() !== undefined,');
+    expect(block).toContain('groups: () => groupsHolder?.groups() ?? [],');
     expect(block).toContain('reset: groupCalls.reset,');
   });
 

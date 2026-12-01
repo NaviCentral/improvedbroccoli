@@ -70,7 +70,7 @@ export function TradingLockMarker({ api: candidate, synthetic = false }: { api: 
       {asking ? (
         <ConfirmDialog
           title={`Unlock trading in ${synthetic ? 'SIMULATED ' : ''}PRODUCTION?`}
-          message="The trading lock stops every new order, closes included. Unlock it only when you mean improvedbroccoli to place orders again."
+          message="The trading lock stops every new order but a close: an immediate close and the Close still go. Unlock it only when you mean improvedbroccoli to place orders again."
           confirmLabel="Unlock trading"
           danger
           onConfirm={confirm}

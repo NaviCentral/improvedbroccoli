@@ -216,7 +216,7 @@ function endedSection(list: unknown, keep: Keep): Section<EndedRow> {
 
 const STOP_WORDS: Readonly<Record<string, string>> = {
   shutdown: 'shutting down',
-  latched: 'latched',
+  stopping: 'a press of the kill switch',
   locked: 'trading locked',
   'group-tripped': 'an order group tripped',
   'no-money-key': 'the key can’t move cash',

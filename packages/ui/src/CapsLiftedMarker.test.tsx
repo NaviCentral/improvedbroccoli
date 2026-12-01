@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { CapsLiftState } from '@improvedbroccoli/protocol';
-import { CapsLiftedBand, CapsLiftedMarker, LIFT_DETAIL, capsLiftedMarker, followCapsLift, usableCapsLift } from './CapsLiftedMarker';
+import type { CapsLiftState, KillSwitchState } from '@improvedbroccoli/protocol';
+import { CapsLiftedBand, CapsLiftedMarker, LIFT_DETAIL, LIFT_REFUSED_NOTE, capsLiftAction, capsLiftedMarker, followCapsLift, usableCapsLift } from './CapsLiftedMarker';
 
 // The tests run in Node with no DOM, so the marker's effects are driven by a small hook rig: while a rig is mounted, `useState` and
 // `useEffect` come from it (effects run after each render, in order, with their cleanups and dependency checks); without one the real hooks
@@ -229,6 +229,47 @@ describe('usableCapsLift', () => {
   });
 });
 
+describe('capsLiftAction (decisions 41 and 43: the lift is offered only while no press of the kill switch is under way)', () => {
+  const held: CapsLiftState = { liftedUntil: null };
+  const lifted: CapsLiftState = { liftedUntil: UNTIL };
+  const liftedMarker = { text: 'CAPS LIFTED until 09:03 tomorrow', until: '09:03 tomorrow' };
+  const idle: KillSwitchState = { stopping: false };
+  const act = (over: Partial<Parameters<typeof capsLiftAction>[0]>) => capsLiftAction({ usable: true, state: held, marker: null, killSwitch: idle, ...over });
+
+  it('offers a lift while the caps hold and the kill switch is known not stopping, a press that ended before included', () => {
+    expect(act({})).toBe('lift the caps for 24 hours');
+    expect(act({ killSwitch: { stopping: false, cause: 'trip', done: { atMs: NOW, groupsReset: 3 }, hotkey: 'registered' } })).toBe('lift the caps for 24 hours');
+  });
+
+  it('offers no lift while a press is under way, whatever it waits for or began from', () => {
+    for (const waitingFor of ['triggers', 'cancels', 'resets'] as const) {
+      for (const cause of ['owner', 'trip', 'while-closed'] as const) {
+        expect(act({ killSwitch: { stopping: true, waitingFor, cause } }), `${waitingFor}/${cause}`).toBeNull();
+      }
+    }
+  });
+
+  it('offers no lift while the kill switch is not known, or its state is malformed (fail closed)', () => {
+    for (const killSwitch of [null, undefined, {}, { stopping: 'no' }, { stopping: null }, { stopping: 0 }, 'idle', { latched: false }]) {
+      expect(act({ killSwitch: killSwitch as never }), JSON.stringify(killSwitch)).toBeNull();
+    }
+  });
+
+  it('offers a restore while a lift shows, even during a press (a restore only makes the caps hold)', () => {
+    expect(act({ state: lifted, marker: liftedMarker })).toBe('restore the caps');
+    expect(act({ state: lifted, marker: liftedMarker, killSwitch: { stopping: true, waitingFor: 'cancels', cause: 'owner' } })).toBe('restore the caps');
+    expect(act({ state: lifted, marker: liftedMarker, killSwitch: null })).toBe('restore the caps');
+  });
+
+  it('can do nothing without a usable bridge or a known state, or while a lift main says is on has no band yet', () => {
+    expect(act({ usable: false })).toBeNull();
+    expect(act({ usable: false, state: lifted, marker: liftedMarker })).toBeNull();
+    expect(act({ state: null })).toBeNull();
+    // A lift whose end has passed shows no band, but main hasn't said it ended: no lift is offered on top of it.
+    expect(act({ state: lifted, marker: null })).toBeNull();
+  });
+});
+
 describe("the lift's confirmation", () => {
   it('names what still holds while the caps are lifted: the slippage limit among them, and no price band or confirmations', () => {
     expect(LIFT_DETAIL).toContain(
@@ -237,6 +278,20 @@ describe("the lift's confirmation", () => {
     const all = LIFT_DETAIL.join(' ');
     expect(all).not.toContain('price band');
     expect(all).not.toContain('confirmation');
+  });
+
+  it('says a press of the kill switch ends the lift, and a trip after a restore runs the press (decisions 41 and 43): no latch', () => {
+    expect(LIFT_DETAIL).toContain(
+      'How it ends: after 24 hours, when improvedbroccoli quits, when you click the CAPS chip to restore them, or at a press of the kill switch. It is never saved: the next run starts with the caps on.',
+    );
+    expect(LIFT_DETAIL).toContain(
+      'Restoring the caps right after fills of more than 3 contracts within 15 seconds trips the order group, which cancels its orders and runs the kill switch’s press.',
+    );
+    expect(LIFT_DETAIL.join(' ')).not.toMatch(/latch|re-?arm/i);
+  });
+
+  it('says why a lift was refused: a press under way, or a quit', () => {
+    expect(LIFT_REFUSED_NOTE).toBe("The caps can't be lifted now (a press of the kill switch is under way, or improvedbroccoli is quitting).");
   });
 });
 

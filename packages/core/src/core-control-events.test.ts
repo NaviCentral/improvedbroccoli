@@ -233,7 +233,7 @@ function start(over: Partial<CoreDeps> = {}): void {
 
 /** A good `init`, then a turn for the simulated run's REST client to be built (a simulated run builds it when the live module's fake arrives). */
 const init = async (over: Record<string, unknown> = {}): Promise<void> => {
-  control.deliver({ type: 'init', environment: 'production', latched: false, dataDir: tmp.dir, synthetic: true, ...over });
+  control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: true, ...over });
   await settle();
 };
 

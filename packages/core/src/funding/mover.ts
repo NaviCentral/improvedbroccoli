@@ -27,7 +27,7 @@ import type { ShardCash } from './shard-cash';
 import type { MoveWatch } from './watch';
 import type { FundingRefusal, PlanResult, PlannedTransfer } from './plan';
 
-export type StopReason = 'shutdown' | 'latched' | 'locked' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
+export type StopReason = 'shutdown' | 'stopping' | 'locked' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
 
 export interface MoverDeps {
   client: Pick<TransferClient, 'move'>;
@@ -37,7 +37,7 @@ export interface MoverDeps {
   /** plan.ts's `planMoves`, bound to its deps. */
   plan(q: { to: number; shortfallMicro: number; background?: boolean }): Promise<PlanResult>;
   limits: FundingLimits;
-  /** Undefined when moves may be made; the reason otherwise. A throw counts as 'latched'. */
+  /** Undefined when moves may be made; the reason otherwise. A throw counts as 'stopping'. */
   stopped(): StopReason | undefined;
   now(): number;
   monoNow(): number;
@@ -61,7 +61,7 @@ export interface Mover {
 /** How long the order waits between two fresh reads of the shard's cash, once its moves are complete. */
 const RECHECK_MS = 250;
 
-const STOPS: readonly string[] = ['shutdown', 'latched', 'locked', 'start-up-check', 'group-tripped', 'no-money-key', 'journal-blocked'];
+const STOPS: readonly string[] = ['shutdown', 'stopping', 'locked', 'start-up-check', 'group-tripped', 'no-money-key', 'journal-blocked'];
 const PLAIN_CODE = /^[a-z][a-z_]{1,40}$/;
 
 type Sent = { ok: true; ids: string[] } | { ok: false; ids: string[]; stop?: StopReason; refusal?: FundingRefusal };
@@ -80,9 +80,9 @@ export function createMover(deps: MoverDeps): Mover {
     try {
       const s = deps.stopped();
       if (s === undefined) return undefined;
-      return STOPS.includes(s) ? s : 'latched';
+      return STOPS.includes(s) ? s : 'stopping';
     } catch {
-      return 'latched';
+      return 'stopping';
     }
   };
 
@@ -165,7 +165,7 @@ export function createMover(deps: MoverDeps): Mover {
         if (outcome.status === 0 && outcome.code === 'withdrawn') {
           const s = stopNow();
           if (s !== undefined) return { ok: false, ids, stop: s };
-          return why === 'order' && pastDeadline() ? { ok: false, ids, refusal: 'funding-timeout' } : { ok: false, ids, stop: 'latched' };
+          return why === 'order' && pastDeadline() ? { ok: false, ids, refusal: 'funding-timeout' } : { ok: false, ids, stop: 'stopping' };
         }
         if (outcome.status === 0 && outcome.code === 'no-money-key') return { ok: false, ids, stop: 'no-money-key' };
         return { ok: false, ids, refusal: 'funding-refused' };

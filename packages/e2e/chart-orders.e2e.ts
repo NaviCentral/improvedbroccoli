@@ -22,12 +22,12 @@ const EVENT = eventOf(MARKET);
 const BID = 4000;
 const ASK = 6000;
 
-/** Every stop clear (one-click.ts, `oneClickStopsFromStatus`): the kill switch armed, no order group tripped, unlocked, the core ready. */
-const ARMED_KS: KillSwitchState = { latched: false, saving: false, triggerPending: false, rearming: false };
+/** Every stop clear (one-click.ts, `oneClickStopsFromStatus`): no press of the kill switch under way, no order group tripped, unlocked, the core ready. */
+const NOT_STOPPING: KillSwitchState = { stopping: false };
 test.use({
   deskOptions: {
     environment: 'production',
-    killSwitch: ARMED_KS,
+    killSwitch: NOT_STOPPING,
     tradingLock: { locked: false, saving: false },
     orderGroups: { shards: [{ exchangeIndex: 0, state: 'live' }] },
   },

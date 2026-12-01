@@ -10,17 +10,17 @@ Kalshi's backstop". What the entries aim at:
   confirmation: the cut-over's production check of 2026-11-23 showed the read finds a group on index 2 and 3); a read that finds the group on another exchange index replaces it;
 - the caps' lift (step 13b): a make while lifted is made at LIFTED_GROUP_LIMIT; `capsChanged` raises the held group's limit when lifted and lowers it when
   not (only exactly `true` is lifted); a failed raise or lowering is retried with a doubling wait until it succeeds, and
-  the lift coming back, a key change, a replace and a stop end or hasten the wait; no update with no group, after a stop, while tripped or latched (made
-  at the re-arm); an update that ends after its group was replaced resyncs the new group (and is not taken for the new group's); a held group read at
+  the lift coming back, a key change, a replace and a stop end or hasten the wait; no update with no group, after a stop, while tripped or while a press
+  is under way (`stopping`, decision 43; made when stopping turns false), a stopping state that can't be read counting as a press; an update that ends after its group was replaced resyncs the new group (and is not taken for the new group's); a held group read at
   the start whose limit is not exactly GROUP_LIMIT (below it, above it, one the read does not show, or a failed read) while the caps hold is set to it, raised
   or lowered, and a raise that fails is retried;
 - a make: the limit in force (GROUP_LIMIT unless lifted); one at a time; the report repeated until main has saved the group; `onSaved` matching only the current, unsaved group;
 - the retries: the first wait, the doubling, the cap, the reset after a success; a local refusal waits for the keys, with no timer;
 - a key change during a retry wait (at once, the wait starting over) and during a make (once, not lost; a make that ends created has the new group checked);
-- `orderGroupId()` only when saved and not tripped, and not after stop; `isTripped()` (step 9e-i) the trip flag alone, true from a trip until the re-arm's latch
-  change and not tied to the group being saved or present;
-- a trip: the feed's `triggered` while unlatched only, and `exceeded_order_group_contracts_limit`; `tripped()` repeated until the latch is set; the latch
-  going unset ends the trip (and only a trip);
+- `orderGroupId()` only when saved and not tripped, and not after stop; `isTripped()` (step 9e-i) the trip flag alone, true from a trip until stopping turns
+  false (the press's end) and not tied to the group being saved or present;
+- a trip: the feed's `triggered` while no press is under way only (while stopping it is main's own trigger), and `exceeded_order_group_contracts_limit`
+  likewise; `tripped()` (main is told to run a press) repeated until a press is under way; stopping turning false ends the trip (and only a trip);
 - the group gone: the feed's `deleted`, `order_group_not_found`, the check; `replaces` with its duplicates and its cap, cleared on a save;
 - the order-refusal window (KaDesk's decision 53 point 2): an order's `order_group_not_found` or `not_found` (one shared window) replaces the group at most once in `ORDER_REFUSAL_REPLACE_MIN_MS`;
   a refusal inside it keeps the group, with its fixed line; the first refusal never counts as inside; the window starts at a replace by an order, is
@@ -29,8 +29,8 @@ Kalshi's backstop". What the entries aim at:
   the group (the same `readGroup` as the start's check) decides: `not_found` or `order_group_not_found` replaces it and starts the window, a found group, a
   failed read and any other code keep it (a fixed line, no window started); no read while tripped or while another read runs; the answer of a read that a stop, a
   trip or a replace overtook is of no use; a check the read made skip runs after it; `order_group_not_found` replaces with no read;
-- `stop()`: the flag, the three timers, the latch listener; nothing happens after it;
-- the throws: a log, a report, a tripped, a timer, a clear, a call, a read, the latch's `onChange` and its listener's removal never escape;
+- `stop()`: the flag, the three timers, the stopping listener; nothing happens after it;
+- the throws: a log, a report, a tripped, a timer, a clear, a call, a read, the stopping state's `onChange` and its listener's removal never escape;
 - no group ID in any log line;
 - the default timers (never given by the tests).
 
@@ -58,17 +58,18 @@ Not entries, on purpose (no test could see a difference, or each of two guards c
 - `saved = false;` and the `id === undefined` return in `replace`: `orderGroupId()` and every caller look at `id` too, and a created group sets `saved` itself;
 - `reportTimer = clear(reportTimer);` in `replace` and the one at the start of `sendReport`, each alone: the other clears the timer (the two together are an
   entry);
-- `tripTimer = clear(tripTimer);` at the start of `tellTripped`, and the one where the latch goes unset: the timer fired, or the latch going set cleared it
-  already;
+- `tripTimer = clear(tripTimer);` at the start of `tellTripped`, and the one where stopping turns false: the timer fired, or stopping turning true cleared
+  it already;
 - the start's check capped by the window: the check can never follow an order-driven replace (that replace clears `checkNeeded` and the new group is never
   checked), so a cap there would change nothing the tests could see;
 - `if (t !== undefined)` in `clear`: a clear of nothing is caught by the same try/catch (a real `clearTimeout(undefined)` does nothing).
 - the limit update's `updateDelay = LIMIT_AGAIN_FIRST_MS` after a success: every call that can reach a later failure (a change, a key
-  change, the latch, the start's set) resets it first, so its removal changes nothing a test could see.
+  change, stopping turning false, the start's set) resets it first, so its removal changes nothing a test could see.
 
 An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
 Cut to the money path by Kenning's decision 22: 18 entries, one per rule that guards money (Kenning's decision 39 added three, for the slot's index, and its amendment of 2026-11-23 made the not-found rule one for every index, two entries; it trimmed the feed's `triggered` read as `deleted`,
-which the same test catches as `a triggered while unlatched trips nothing`).
+which the same test catches as `a triggered while no press is under way trips nothing`). Decision 43 put the core's stopping state (a press under way)
+where the latch was: the entries that read the latch read `stopping` now.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -95,11 +96,11 @@ def L(*lines):
 
 GROUPS = {
     'start': 'the newest usable held group is used and saved at once; a group is made only when none is usable',
-    'limits': "the caps' lift (step 13b): a make while lifted is at the lifted limit; capsChanged raises when lifted and lowers when not; a failed raise or lowering is retried with backoff; a stale update resyncs the new group; a held group not known to be at exactly 3 contracts is set to it at the start (raised or lowered); no update with no group, after stop, while tripped or latched",
+    'limits': "the caps' lift (step 13b): a make while lifted is at the lifted limit; capsChanged raises when lifted and lowers when not; a failed raise or lowering is retried with backoff; a stale update resyncs the new group; a held group not known to be at exactly 3 contracts is set to it at the start (raised or lowered); no update with no group, after stop, while tripped or while a press is under way (unreadable counts as one)",
     'make': 'GROUP_LIMIT, one make at a time, a created group reported and unsaved, the refusal lines, local refusals waiting for the keys',
     'id': 'orderGroupId() is the group only when saved, not tripped and not stopped',
     'index': "one slot per exchange index (Kenning's decision 39): a make names the slot's index; a not-found read replaces the group on every index; a read that finds the group on another index replaces it",
-    'trip': "a trip: the feed's triggered while unlatched, the limit refusal, told again until latched, ended by the latch going unset",
+    'trip': "a trip: the feed's triggered while no press is under way, the limit refusal likewise, told again until a press is under way, ended by stopping turning false",
 }
 
 M = [
@@ -108,16 +109,16 @@ M = [
  ('limits: the lifted limit is 200 contracts', R, "export const LIFTED_GROUP_LIMIT = 10_000;", "export const LIFTED_GROUP_LIMIT = 20_000;", [T]),
  ('id: an unsaved group is given', R, "!stopped && id !== undefined && saved && !trip ? id : undefined", "!stopped && id !== undefined && !trip ? id : undefined", [T]),
  ('id: a tripped group is given', R, "!stopped && id !== undefined && saved && !trip ? id : undefined", "!stopped && id !== undefined && saved ? id : undefined", [T]),
- # step 9e-i: `isTripped()` is the trip flag alone (an immediate close needs no group, but a trip refuses it); set by a trip, cleared only by the re-arm (the `trip:` entries)
- ('trip: a triggered while unlatched trips nothing', R, "else tripNow('order group: the group tripped (the feed says triggered); main is told to latch', 'live');", "else void 0;", [T]),
+ # step 9e-i: `isTripped()` is the trip flag alone (an immediate close needs no group, but a trip refuses it); set by a trip, cleared only by stopping turning false (the `trip:` entries)
+ ('trip: a triggered while no press is under way trips nothing', R, "else tripNow('order group: the group tripped (the feed says triggered); main is told to run a press', 'live');", "else void 0;", [T]),
  ('trip: the limit code is another', R, "if (code === 'exceeded_order_group_contracts_limit') {", "if (code === 'exceeded_order_group_contracts') {", [T]),
- ('trip: a refusal while unlatched is no trip', R, "if (!o.latch.isLatched()) tripNow('order group: the group tripped (an order in it was refused: the group is triggered); main is told to latch', 'live');", "if (o.latch.isLatched()) tripNow('order group: the group tripped (an order in it was refused: the group is triggered); main is told to latch', 'live');", [T]),
+ ('trip: a refusal while no press is under way is no trip', R, "if (!o.stopping.isStopping()) tripNow('order group: the group tripped (an order in it was refused: the group is triggered); main is told to run a press', 'live');", "if (o.stopping.isStopping()) tripNow('order group: the group tripped (an order in it was refused: the group is triggered); main is told to run a press', 'live');", [T]),
  ('trip: the trip is not told again', R, "    tripTimer = later(tellTripped, REPORT_AGAIN_MS);", "    tripTimer = undefined;", [T]),
  ('trip: main is not told', R, L("    tellTripped();", "  };", "", "  let unlisten"), L("  };", "", "  let unlisten"), [T]),
  ('limits: anything truthy is taken as lifted', R, "return o.capsLifted?.() === true;", "return Boolean(o.capsLifted?.());", [T]),
  ('limits: a throwing capsLifted is taken as lifted', R, L("      return o.capsLifted?.() === true;", "    } catch {", "      return false;"), L("      return o.capsLifted?.() === true;", "    } catch {", "      return true;"), [T]),
  ('limits: the update always asks for the lifted limit (the caps back never lower)', R, "o.orders.updateGroupLimit(group, target, o.exchangeIndex)", "o.orders.updateGroupLimit(group, LIFTED_GROUP_LIMIT, o.exchangeIndex)", [T]),
- ('limits: a latch that cannot be read is not latched', R, L("      return o.latch.isLatched();", "    } catch {", "      return true;"), L("      return o.latch.isLatched();", "    } catch {", "      return false;"), [T]),
+ ('limits: a stopping state that cannot be read is no press', R, L("      return o.stopping.isStopping();", "    } catch {", "      return true;"), L("      return o.stopping.isStopping();", "    } catch {", "      return false;"), [T]),
  # ---- one slot per exchange index (Kenning's decisions 6 and 39; test: group-keeper.test.ts)
  ('index: a make names index 0 whatever the slot\'s', R, "made = await o.orders.createGroup(limit, o.exchangeIndex);", "made = await o.orders.createGroup(limit, 0);", [T]),
  # the not-found rule is the same on every index: the start's check and an order's confirmation each replace on index 2 and 3 as on index 0 (the tests run index 0, 2 and 3)

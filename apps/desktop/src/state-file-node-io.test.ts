@@ -2,13 +2,13 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createNodeLatchFileIo, type NodeLatchFsDeps } from './latch-node-io';
+import { createNodeStateFileIo, type NodeStateFsDeps } from './state-file-node-io';
 
 type Fail = { write?: Error; sync?: Error; close?: Error };
 
 function fakes(fail: Fail = {}) {
   const calls: string[] = [];
-  const deps: NodeLatchFsDeps = {
+  const deps: NodeStateFsDeps = {
     open: async (path, flags) => {
       calls.push(`open ${path} ${flags}`);
       return {
@@ -59,45 +59,45 @@ function fakes(fail: Fail = {}) {
 
 const coded = (code: string) => Object.assign(new Error(code), { code });
 
-describe('the latch file operations: writeFile', () => {
+describe('the state file operations: writeFile', () => {
   it('opens, writes, flushes, then closes, in that order', async () => {
     const f = fakes();
-    await createNodeLatchFileIo(f.deps).writeFile('a.tmp', 'T');
+    await createNodeStateFileIo(f.deps).writeFile('a.tmp', 'T');
     expect(f.calls).toEqual(['open a.tmp w', 'write T utf8', 'sync', 'close']);
   });
 
   it('closes when the write throws, and rejects with that error', async () => {
     const err = coded('ENOSPC');
     const f = fakes({ write: err });
-    await expect(createNodeLatchFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
+    await expect(createNodeStateFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
     expect(f.calls).toEqual(['open a w', 'write T utf8', 'close']);
   });
 
   it('closes when the flush throws, and rejects with that error', async () => {
     const err = coded('EIO');
     const f = fakes({ sync: err });
-    await expect(createNodeLatchFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
+    await expect(createNodeStateFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
     expect(f.calls).toEqual(['open a w', 'write T utf8', 'sync', 'close']);
   });
 
   it('rejects with the write error, not the close error, when both fail', async () => {
     const first = coded('EBUSY');
     const f = fakes({ write: first, close: coded('EIO') });
-    await expect(createNodeLatchFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(first);
+    await expect(createNodeStateFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(first);
     expect(f.calls).toEqual(['open a w', 'write T utf8', 'close']);
   });
 
   it('rejects with the flush error, not the close error, when both fail', async () => {
     const first = coded('ENOSPC');
     const f = fakes({ sync: first, close: coded('EIO') });
-    await expect(createNodeLatchFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(first);
+    await expect(createNodeStateFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(first);
     expect(f.calls).toEqual(['open a w', 'write T utf8', 'sync', 'close']);
   });
 
   it('rejects when the close fails after a good write', async () => {
     const err = coded('EIO');
     const f = fakes({ close: err });
-    await expect(createNodeLatchFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
+    await expect(createNodeStateFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
   });
 
   it('rejects when the open fails, and does not try to close', async () => {
@@ -106,29 +106,29 @@ describe('the latch file operations: writeFile', () => {
     f.deps.open = async () => {
       throw err;
     };
-    await expect(createNodeLatchFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
+    await expect(createNodeStateFileIo(f.deps).writeFile('a', 'T')).rejects.toBe(err);
     expect(f.calls).toEqual([]);
   });
 });
 
-describe('the latch file operations: writeFileSync', () => {
+describe('the state file operations: writeFileSync', () => {
   it('opens, writes, flushes, then closes, in that order', () => {
     const f = fakes();
-    createNodeLatchFileIo(f.deps).writeFileSync('a.tmp', 'T');
+    createNodeStateFileIo(f.deps).writeFileSync('a.tmp', 'T');
     expect(f.calls).toEqual(['openSync a.tmp w', 'writeSync 7 T utf8', 'fsync 7', 'closeSync 7']);
   });
 
   it('closes when the write throws, and throws that error', () => {
     const err = coded('ENOSPC');
     const f = fakes({ write: err });
-    expect(() => createNodeLatchFileIo(f.deps).writeFileSync('a', 'T')).toThrow(err);
+    expect(() => createNodeStateFileIo(f.deps).writeFileSync('a', 'T')).toThrow(err);
     expect(f.calls).toEqual(['openSync a w', 'writeSync 7 T utf8', 'closeSync 7']);
   });
 
   it('closes when the flush throws, and throws that error', () => {
     const err = coded('EIO');
     const f = fakes({ sync: err });
-    expect(() => createNodeLatchFileIo(f.deps).writeFileSync('a', 'T')).toThrow(err);
+    expect(() => createNodeStateFileIo(f.deps).writeFileSync('a', 'T')).toThrow(err);
     expect(f.calls).toEqual(['openSync a w', 'writeSync 7 T utf8', 'fsync 7', 'closeSync 7']);
   });
 
@@ -137,7 +137,7 @@ describe('the latch file operations: writeFileSync', () => {
     const f = fakes({ write: first, close: coded('EIO') });
     let thrown: unknown;
     try {
-      createNodeLatchFileIo(f.deps).writeFileSync('a', 'T');
+      createNodeStateFileIo(f.deps).writeFileSync('a', 'T');
     } catch (e) {
       thrown = e;
     }
@@ -150,7 +150,7 @@ describe('the latch file operations: writeFileSync', () => {
     const f = fakes({ sync: first, close: coded('EIO') });
     let thrown: unknown;
     try {
-      createNodeLatchFileIo(f.deps).writeFileSync('a', 'T');
+      createNodeStateFileIo(f.deps).writeFileSync('a', 'T');
     } catch (e) {
       thrown = e;
     }
@@ -161,32 +161,32 @@ describe('the latch file operations: writeFileSync', () => {
   it('throws when the close fails after a good write', () => {
     const err = coded('EIO');
     const f = fakes({ close: err });
-    expect(() => createNodeLatchFileIo(f.deps).writeFileSync('a', 'T')).toThrow(err);
+    expect(() => createNodeStateFileIo(f.deps).writeFileSync('a', 'T')).toThrow(err);
   });
 });
 
-describe('the latch file operations: the rest', () => {
+describe('the state file operations: the rest', () => {
   it('reads as utf8', async () => {
     const f = fakes();
-    expect(await createNodeLatchFileIo(f.deps).readFile('a')).toBe('text');
+    expect(await createNodeStateFileIo(f.deps).readFile('a')).toBe('text');
     expect(f.calls).toEqual(['read a utf8']);
   });
 
   it('reads synchronously as utf8', () => {
     const f = fakes();
-    expect(createNodeLatchFileIo(f.deps).readFileSync('a')).toBe('text');
+    expect(createNodeStateFileIo(f.deps).readFileSync('a')).toBe('text');
     expect(f.calls).toEqual(['readSync a utf8']);
   });
 
   it('renames from the first path to the second', async () => {
     const f = fakes();
-    await createNodeLatchFileIo(f.deps).rename('from', 'to');
+    await createNodeStateFileIo(f.deps).rename('from', 'to');
     expect(f.calls).toEqual(['rename from to']);
   });
 
   it('unlinks, async and sync', async () => {
     const f = fakes();
-    const io = createNodeLatchFileIo(f.deps);
+    const io = createNodeStateFileIo(f.deps);
     await io.unlink('a');
     io.unlinkSync('b');
     expect(f.calls).toEqual(['unlink a', 'unlinkSync b']);
@@ -209,7 +209,7 @@ describe('the latch file operations: the rest', () => {
     f.deps.unlinkSync = () => {
       throw coded('EACCES');
     };
-    const io = createNodeLatchFileIo(f.deps);
+    const io = createNodeStateFileIo(f.deps);
     await expect(io.readFile('a')).rejects.toMatchObject({ code: 'ENOENT' });
     expect(() => io.readFileSync('a')).toThrow(expect.objectContaining({ code: 'EISDIR' }));
     await expect(io.rename('a', 'b')).rejects.toMatchObject({ code: 'EPERM' });
@@ -218,19 +218,19 @@ describe('the latch file operations: the rest', () => {
   });
 });
 
-describe('the latch file operations on the real disk', () => {
+describe('the state file operations on the real disk', () => {
   it('writes, reads back, renames and removes files', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'improvedbroccoli-latch-io-'));
+    const dir = await mkdtemp(join(tmpdir(), 'improvedbroccoli-state-file-io-'));
     try {
-      const io = createNodeLatchFileIo();
+      const io = createNodeStateFileIo();
       const a = join(dir, 'a.tmp');
       const b = join(dir, 'b.json');
-      await io.writeFile(a, '{"latched":true}');
-      expect(await io.readFile(a)).toBe('{"latched":true}');
-      expect(io.readFileSync(a)).toBe('{"latched":true}');
+      await io.writeFile(a, '{"locked":true}');
+      expect(await io.readFile(a)).toBe('{"locked":true}');
+      expect(io.readFileSync(a)).toBe('{"locked":true}');
       await io.rename(a, b);
       await expect(stat(a)).rejects.toMatchObject({ code: 'ENOENT' });
-      expect(await readFile(b, 'utf8')).toBe('{"latched":true}');
+      expect(await readFile(b, 'utf8')).toBe('{"locked":true}');
       io.writeFileSync(b, 'second é');
       expect(await io.readFile(b)).toBe('second é');
       expect(io.readFileSync(b)).toBe('second é');

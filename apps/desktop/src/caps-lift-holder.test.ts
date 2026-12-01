@@ -28,7 +28,7 @@ function fakeTimers() {
   };
 }
 
-function setup(over: { latched?: () => boolean; tellCore?: (u: number | null) => void; tellWindow?: (s: CapsLiftState) => void; tellTray?: (s: CapsLiftState) => void; log?: (l: string) => void } = {}) {
+function setup(over: { pressing?: () => boolean; tellCore?: (u: number | null) => void; tellWindow?: (s: CapsLiftState) => void; tellTray?: (s: CapsLiftState) => void; log?: (l: string) => void } = {}) {
   const clock = { now: T0 };
   const timers = fakeTimers();
   const told: string[] = [];
@@ -36,12 +36,12 @@ function setup(over: { latched?: () => boolean; tellCore?: (u: number | null) =>
   const win: CapsLiftState[] = [];
   const tray: CapsLiftState[] = [];
   const logs: string[] = [];
-  const state = { latched: false };
+  const state = { pressing: false };
   const holder = createCapsLiftHolder({
     tellCore: over.tellCore ?? ((u) => void (core.push(u), told.push('core'))),
     tellWindow: over.tellWindow ?? ((s) => void (win.push({ ...s }), told.push('window'))),
     tellTray: over.tellTray ?? ((s) => void (tray.push({ ...s }), told.push('tray'))),
-    isLatched: over.latched ?? (() => state.latched),
+    isPressing: over.pressing ?? (() => state.pressing),
     log: over.log ?? ((l) => void logs.push(l)),
     now: () => clock.now,
     setTimer: timers.setTimer,
@@ -108,22 +108,31 @@ describe('the caps lift holder', () => {
     expect(timers.pending.size).toBe(1);
   });
 
-  it('refuses a lift while the kill switch is latched, and tells nobody', () => {
+  it('refuses a lift while a press of the kill switch is under way, and tells nobody (decision 43, 66a)', () => {
     const { holder, state, told, logs } = setup();
-    state.latched = true;
+    state.pressing = true;
     expect(holder.lift()).toBe('refused');
     expect(holder.state()).toEqual({ liftedUntil: null });
     expect(told).toEqual([]);
-    expect(logs).toEqual(['[main] caps: lift refused (latched)']);
+    expect(logs).toEqual(['[main] caps: lift refused (a press under way)']);
   });
 
-  it('reads a latched answer that is not exactly false, or a throw, as latched', () => {
+  it('lifts once the press is over', () => {
+    const { holder, state } = setup();
+    state.pressing = true;
+    expect(holder.lift()).toBe('refused');
+    state.pressing = false;
+    expect(holder.lift()).toBe('lifted');
+    expect(holder.state()).toEqual({ liftedUntil: T0 + CAPS_LIFT_MS });
+  });
+
+  it('reads an answer that is not exactly false, or a throw, as a press under way', () => {
     for (const answer of [true, undefined, null, 0, 'no']) {
-      const { holder } = setup({ latched: () => answer as unknown as boolean });
+      const { holder } = setup({ pressing: () => answer as unknown as boolean });
       expect(holder.lift()).toBe('refused');
     }
     const { holder } = setup({
-      latched: () => {
+      pressing: () => {
         throw new Error('x');
       },
     });
@@ -146,7 +155,7 @@ describe('the caps lift holder', () => {
   it('restoring while the caps hold does nothing and tells nobody', () => {
     const { holder, told, logs } = setup();
     holder.restore('owner');
-    holder.onLatched();
+    holder.onPress();
     expect(told).toEqual([]);
     expect(logs).toEqual([]);
   });
@@ -192,10 +201,10 @@ describe('the caps lift holder', () => {
     expect(holder.state()).toEqual({ liftedUntil: T0 + CAPS_LIFT_MS });
   });
 
-  it("the kill switch's latch ends it: restored ('kill switch') and the core, the page and the tray told", () => {
+  it("each press of the kill switch ends it: restored ('kill switch') and the core, the page and the tray told", () => {
     const { holder, core, win, tray, timers, logs } = setup();
     holder.lift();
-    holder.onLatched();
+    holder.onPress();
     expect(holder.state()).toEqual({ liftedUntil: null });
     expect(core).toEqual([T0 + CAPS_LIFT_MS, null]);
     expect(win.at(-1)).toEqual({ liftedUntil: null });
@@ -322,7 +331,7 @@ describe('the caps lift holder', () => {
       tellCore: () => undefined,
       tellWindow: () => undefined,
       tellTray: () => undefined,
-      isLatched: () => false,
+      isPressing: () => false,
       log: () => undefined,
       now: () => clock.now,
       setTimer: () => {
@@ -342,7 +351,7 @@ describe('the caps lift holder', () => {
       tellCore: (u) => void told.push(u),
       tellWindow: () => undefined,
       tellTray: () => undefined,
-      isLatched: () => false,
+      isPressing: () => false,
       log: () => undefined,
       now: () => {
         if (broken) throw new Error('clock');

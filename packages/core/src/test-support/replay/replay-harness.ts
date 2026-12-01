@@ -109,9 +109,9 @@ class ReplayPort extends FakePort {
 }
 
 /**
- * Main's end of the control channel. Main saves the order group the core reports (its latch file) and says so with `order-group-saved`: the keeper
+ * Main's end of the control channel. Main saves the order group the core reports (its order-groups file) and says so with `order-group-saved`: the keeper
  * carries a new group on no order until then (the report names the group's `exchangeIndex`, which main saves beside the ID; the replays read it from `control.posted`). That is main's part, not Kalshi's, so it is done here, a tick after the report. Main's other answers
- * (the owner's confirmation, the re-arm) are not made: nothing asks them in the start-up, and a sequence that needs one will say so.
+ * (the owner's confirmation, a press's `kill-over` after its groups are reset) are not made: nothing asks them in the start-up, and a sequence that needs one will say so.
  */
 class ReplayControl extends FakeControl {
   override postMessage(message: CoreToMain): void {
@@ -239,7 +239,7 @@ async function start(o: ReplayOptions, undo: Array<() => Promise<unknown>>): Pro
   startCore(deps);
 
   const toCore = (m: MainToCore): void => control.deliver(m);
-  toCore({ type: 'init', environment: 'production', latched: false, dataDir: o.dir, synthetic: false, ...(o.groups === undefined ? {} : { groups: o.groups }) });
+  toCore({ type: 'init', environment: 'production', dataDir: o.dir, synthetic: false, ...(o.groups === undefined ? {} : { groups: o.groups }) });
   toCore({ type: 'trading-lock', locked: false });
   // A held group is checked once at init, which finds no read key yet (main's keys come after `init`); let that check end before the keys arrive, as it does in a real run.
   if (o.groups !== undefined) for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(0);
@@ -315,9 +315,10 @@ async function start(o: ReplayOptions, undo: Array<() => Promise<unknown>>): Pro
         port.send({ type: 'account-subscribe', id });
         return { subscription: id };
       }
-      case 'latch': {
-        const latched = typeof act.intent?.latched === 'boolean' ? act.intent.latched : true;
-        toCore({ type: 'latch', latched });
+      case 'kill':
+      case 'kill-over': {
+        // A press of the kill switch and its end, as main sends them (decision 43): the press's id, 1 unless the sequence names one.
+        toCore({ type: act.do, id: act.id ?? 1 });
         return undefined;
       }
     }

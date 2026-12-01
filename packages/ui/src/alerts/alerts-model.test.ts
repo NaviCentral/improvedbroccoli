@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountEndedOrder, AccountView } from '@improvedbroccoli/protocol';
+import type { AccountEndedOrder, AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
 import { CLOSING_WITHIN_MS, HISTORY_MAX, NO_BASELINE, closingSoon, diffAccount, feedStale, interrupts, marksFrom, pushHistory, tripText, tripped, type Alert, type AlertKind } from './alerts-model';
 
 const view = (over: Partial<AccountView>): AccountView => ({
@@ -17,17 +17,38 @@ describe('what interrupts (rule 8)', () => {
 });
 
 describe('what raises', () => {
-  it('a tripped order group is the kill switch latched and tripped, both exactly true', () => {
-    expect(tripped({ latched: true, tripped: true } as never)).toBe(true);
-    expect(tripped({ latched: true, tripped: false } as never)).toBe(false);
-    expect(tripped({ latched: false, tripped: true } as never)).toBe(false);
-    expect(tripped(null)).toBe(false);
+  const TRIP = 'An order group tripped: improvedbroccoli cancelled its resting orders and reset the groups';
+  const WHILE_CLOSED = 'Fills while improvedbroccoli was closed may have tripped an order group: improvedbroccoli cancelled its resting orders and reset the groups';
+  const ks = (over: Partial<KillSwitchState>): KillSwitchState => ({ stopping: false, ...over });
+
+  it('a tripped order group is a press whose cause is exactly trip or while-closed, while it runs or after it ended', () => {
+    for (const cause of ['trip', 'while-closed'] as const) {
+      expect(tripped(ks({ stopping: true, waitingFor: 'triggers', cause })), cause).toBe(true);
+      expect(tripped(ks({ stopping: true, waitingFor: 'resets', cause })), cause).toBe(true);
+      expect(tripped(ks({ stopping: false, cause, done: { atMs: 1_700_000_000_000, groupsReset: 2 } })), cause).toBe(true);
+    }
   });
 
-  it('the trip alert says fills while closed only for a trippedWhy of while-closed', () => {
-    expect(tripText({ latched: true, tripped: true, trippedWhy: 'while-closed' } as never)).toBe('Fills while improvedbroccoli was closed may have tripped an order group: the kill switch is latched');
-    expect(tripText({ latched: true, tripped: true } as never)).toBe('An order group tripped: the kill switch is latched');
-    expect(tripText(null)).toBe('An order group tripped: the kill switch is latched');
+  it("an owner's press, a state with no press yet and one this page can't read are no trip", () => {
+    expect(tripped(ks({ stopping: true, waitingFor: 'cancels', cause: 'owner' }))).toBe(false);
+    expect(tripped(ks({ cause: 'owner', done: { atMs: 1_700_000_000_000, groupsReset: 2 } }))).toBe(false);
+    expect(tripped(ks({}))).toBe(false);
+    expect(tripped(null)).toBe(false);
+    expect(tripped('trip' as never)).toBe(false);
+    for (const cause of ['TRIP', 'tripped', 'closed', 'while closed', '', null, true, 1, {}]) {
+      expect(tripped({ stopping: true, cause } as never), String(cause)).toBe(false);
+    }
+    // A latch-era state (a main from before decision 43) says no cause.
+    expect(tripped({ latched: true, tripped: true } as never)).toBe(false);
+    expect(tripped({ latched: true, tripped: true, trippedWhy: 'while-closed' } as never)).toBe(false);
+  });
+
+  it('the trip alert says fills while closed only for a cause of while-closed', () => {
+    expect(tripText(ks({ stopping: true, waitingFor: 'triggers', cause: 'while-closed' }))).toBe(WHILE_CLOSED);
+    expect(tripText(ks({ cause: 'while-closed', done: { atMs: 1_700_000_000_000, groupsReset: 1 } }))).toBe(WHILE_CLOSED);
+    expect(tripText(ks({ stopping: true, waitingFor: 'triggers', cause: 'trip' }))).toBe(TRIP);
+    expect(tripText(ks({ cause: 'trip', done: { atMs: 1_700_000_000_000, groupsReset: 1 } }))).toBe(TRIP);
+    expect(tripText(null)).toBe(TRIP);
   });
 
   it('a feed is stale once it was running and stopped, reconnects or is refused; connecting, no key and silence raise nothing', () => {

@@ -3,9 +3,10 @@
  * users (the watch, the plan, the mover and the floor) from one set of dependencies, answers the gateway's two questions (`assess`
  * inside the turn, `moveFor` outside it) and gives the page its status. Guarded: this is the money path.
  *
- * - **Stops** (`stopped()`), asked by the mover at each of its points and by the floor: shutting down, the latch, the lock, a tripped group, the start-up check for a group tripped while closed not yet settled ('start-up-check', fluffyfiesta's decision 28
+ * - **Stops** (`stopped()`), asked by the mover at each of its points and by the floor: shutting down, a press of the kill switch under
+ *   way ('stopping'), the lock, a tripped group, the start-up check for a group tripped while closed not yet settled ('start-up-check', fluffyfiesta's decision 28
  *   point 6; after the trip, so the wait never hides a trip already seen), no money key or not the primary account. Anything that isn't a plain "not stopped" (a throw,
- *   "not told yet") counts as stopped; a throw anywhere is 'latched'. The journal's own block is the mover's.
+ *   "not told yet") counts as stopped; a throw anywhere is 'stopping'. The journal's own block is the mover's.
  * - **`assess` never moves cash.** It says 'skip' (funding doesn't apply: no money key, not account 0, a shard improvedbroccoli doesn't fund,
  *   not started, or the shard's cash can't be read: the order then goes on with no move and Kalshi's own cash check stands, the
  *   owner's decision of 2026-11-23), 'enough' or 'short'. It no longer answers 'refused' (the type keeps it for the gateway). Never
@@ -48,8 +49,10 @@ export interface FundingDeps {
   canMove(): boolean;
   /** The trading account; only 0 is funded. */
   account(): number | undefined;
-  /** Each as the core was last told by main; anything but a plain false (true, not told yet, a throw) counts as set. */
-  latched(): boolean;
+  /** A press of the kill switch under way (the core's stopping state); anything but a plain false (true, not told yet, a throw)
+   *  counts as stopping. */
+  stopping(): boolean;
+  /** The trading lock, as the core was last told by main; anything but a plain false (true, not told yet, a throw) counts as set. */
   locked(): boolean;
   /** The start-up check for a group tripped while improvedbroccoli was closed (Kenning's decision 62) has settled; anything but exactly true (not
    *  settled, a throw) is not settled, and no cash moves until it is (fluffyfiesta's decision 27 point 1). */
@@ -77,7 +80,7 @@ export interface Funding extends GatewayFunding {
   /** A fill arrived: drop the cash views and tell the floor. */
   onFill(): void;
   /**
-   * One of the core's own stops changed (the latch, the trading lock or a tripped group): the floor checks now, so its
+   * One of the core's own stops changed (a press of the kill switch, the trading lock or a tripped group): the floor checks now, so its
    * state line says so at once instead of at its next check. Nothing before `start()` or after `stop()`. Never throws.
    */
   onStopsChanged(): void;
@@ -170,11 +173,11 @@ export function createFunding(deps: FundingDeps): Funding {
       return undefined;
     }
   };
-  /** Undefined when moves may be made; the reason otherwise. A throw is 'latched'. */
+  /** Undefined when moves may be made; the reason otherwise. A throw is 'stopping'. */
   const stopped = (): StopReason | undefined => {
     try {
       if (ended || deps.shuttingDown() === true) return 'shutdown';
-      if (deps.latched() !== false) return 'latched';
+      if (deps.stopping() !== false) return 'stopping';
       if (deps.locked() !== false) return 'locked';
       // A trip already seen comes first: the wait's own word must not hide a trip the group chip shows (fluffyfiesta's decision 28 point 6).
       if (deps.groupTripped() !== false) return 'group-tripped';
@@ -182,7 +185,7 @@ export function createFunding(deps: FundingDeps): Funding {
       if (!moneyKey() || deps.account() !== 0) return 'no-money-key';
       return undefined;
     } catch {
-      return 'latched';
+      return 'stopping';
     }
   };
 

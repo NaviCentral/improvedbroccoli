@@ -997,7 +997,10 @@ function start(over: Partial<CoreDeps> = {}): void {
 }
 
 const init = (over: Record<string, unknown> = {}) =>
-  control.deliver({ type: 'init', environment: 'production', latched: false, dataDir: tmp.dir, synthetic: false, ...over });
+  control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: false, ...over });
+/** Main's press of the kill switch (decision 43), and its end: the press's id, 1 unless a test names another. */
+const kill = (id: unknown = 1): void => control.deliver({ type: 'kill', id });
+const killOver = (id: unknown = 1): void => control.deliver({ type: 'kill-over', id });
 
 function attach(): FakePort {
   const port = new FakePort();
@@ -1050,8 +1053,6 @@ describe('init and the owner\'s files', () => {
     ['an empty data folder', { dataDir: '' }],
     ['a data folder that is not text', { dataDir: 7 }],
     ['a data folder that is not absolute', { dataDir: path.join('relative', 'folder') }],
-    ['a latched flag that is not a boolean', { latched: 'yes' }],
-    ['no latched flag', { latched: undefined }],
     ['a synthetic flag that is not a boolean', { synthetic: 1 }],
     ['no synthetic flag', { synthetic: undefined }],
   ])('starts nothing for %s, says so without the values, and ends the core with 1', async (_name, over) => {
@@ -3141,185 +3142,219 @@ describe('the catalog', () => {
   });
 });
 
-// The core keeps the kill switch's latch (docs/stopping.md, "The kill switch and the latch"): `init` gives the first state and the `latch`
-// message changes it. Nothing reads it yet (the gateway is step 9); the test seam `onLatchState` hands the state over.
-describe('the latch', () => {
-  let latch: import('./gateway/latch-state').LatchView | undefined;
-  const startLatch = (): void => {
-    latch = undefined;
-    start({ onLatchState: (s) => (latch = s) });
+// A press of the kill switch (decision 43; docs/latch-removal.md, "5c-2 as designed"): main's `kill` sets the core's stopping state and a `kill-over`
+// with the newest `kill`'s id clears it. The state starts clear at every start (`init` has no field for it); the test seam `onStoppingState` hands its
+// read-only view over. The sweep's part (begun for each `kill`, answered with `kill-swept`) is in "the kill switch's sweep" below.
+describe('a press of the kill switch: the stopping state', () => {
+  let state: import('./gateway/stopping-state').StoppingView | undefined;
+  const startStopping = (over: Partial<CoreDeps> = {}): void => {
+    state = undefined;
+    start({ onStoppingState: (s) => (state = s), ...over });
   };
+  /** The kill switch's lines main was sent (the core's own log isn't shown in main's terminal). */
+  const killLines = (): string[] => control.posted.flatMap((m) => (m.type === 'diagnostic' && m.detail.startsWith('kill switch') ? [m.detail] : []));
+  const swept = (): CoreToMain[] => control.posted.filter((m) => m.type === 'kill-swept');
+  const STOPPING = 'kill switch: stopping; cancelling the resting orders';
+  const OVER = 'kill switch: the press is over; orders go again';
+  const BAD_ID = 'kill switch: a press with an unusable id; the core stops taking orders and cancels all the same';
+  const ANSWER = "kill switch: nothing of improvedbroccoli's rests; main resets the order groups";
+  /** A real run here builds no sweep (no order client): a kill says its cancels wait for one. */
+  const NO_SWEEP = 'kill switch: no sweep yet; the cancels wait for it';
 
-  it.each([true, false])('keeps init\'s latched value (%s)', (value) => {
-    startLatch();
-    expect(latch).toBeUndefined(); // nothing is handed on before a good init
-    init({ latched: value });
-    expect(latch?.isLatched()).toBe(value);
+  it('starts clear after a good init, and hands nothing on before it', () => {
+    startStopping();
+    expect(state).toBeUndefined();
+    init();
+    expect(state?.isStopping()).toBe(false);
+    expect(killLines()).toEqual([]);
   });
 
-  /** The latch lines main was sent (the core's own log isn't shown in main's terminal). */
-  const latchLines = (): string[] => control.posted.flatMap((m) => (m.type === 'diagnostic' && m.detail.startsWith('latch') ? [m.detail] : []));
-
-  it.each([
-    [true, 'latch at start: latched'],
-    [false, 'latch at start: not latched'],
-  ])('tells main the latch init gave (%s)', (value, line) => {
-    startLatch();
-    init({ latched: value });
-    expect(latchLines()).toEqual([line]);
+  it('is set by a kill and cleared by a kill-over with its id, and says each in a fixed line', () => {
+    startStopping();
+    init();
+    kill(1);
+    expect(state?.isStopping()).toBe(true);
+    killOver(1);
+    expect(state?.isStopping()).toBe(false);
+    expect(killLines()).toEqual([STOPPING, NO_SWEEP, OVER]);
   });
 
-  it('tells main each latch it applies, and each refused value', () => {
-    startLatch();
-    init({ latched: false });
-    control.deliver({ type: 'latch', latched: true });
-    control.deliver({ type: 'latch', latched: true });
-    control.deliver({ type: 'latch', latched: false });
-    control.deliver({ type: 'latch', latched: 'no' });
-    expect(latchLines()).toEqual([
-      'latch at start: not latched',
-      'latch: latched',
-      'latch: latched',
-      'latch: not latched',
-      'latch refused: the value is not a boolean, so the core is latched',
-    ]);
-  });
-
-  it('changes with a latch message, both ways, and logs fixed phrases', () => {
-    startLatch();
-    init({ latched: false });
-    control.deliver({ type: 'latch', latched: true });
-    expect(latch?.isLatched()).toBe(true);
-    control.deliver({ type: 'latch', latched: false });
-    expect(latch?.isLatched()).toBe(false);
-    expect(latchLines()).toContain('latch: latched');
-    expect(latchLines()).toContain('latch: not latched');
-  });
-
-  it('tells a listener on the state when the message changes it', () => {
-    startLatch();
-    init({ latched: false });
+  it('tells a listener on the state only when it changes: a second kill while stopping changes nothing', () => {
+    startStopping();
+    init();
     const seen: boolean[] = [];
-    latch!.onChange((v) => seen.push(v));
-    control.deliver({ type: 'latch', latched: true });
-    control.deliver({ type: 'latch', latched: true });
+    state!.onChange((v) => seen.push(v));
+    kill(1);
+    kill(2);
     expect(seen).toEqual([true]);
+    killOver(2);
+    expect(seen).toEqual([true, false]);
+  });
+
+  it("is cleared only by the newest kill's id: a kill-over for an earlier press changes nothing", () => {
+    startStopping();
+    init();
+    kill(1);
+    kill(2);
+    killOver(1);
+    expect(state?.isStopping()).toBe(true);
+    expect(killLines()).not.toContain(OVER);
+    killOver(2);
+    expect(state?.isStopping()).toBe(false);
   });
 
   it.each([
-    ['text', 'false'],
-    ['a number', 0],
-    ['null', null],
-    ['missing', undefined],
-    ['an object', { a: 1 }],
-  ])('latches on a latch message whose value is %s, from an unlatched state', (_name, bad) => {
-    startLatch();
-    init({ latched: false });
-    control.deliver({ type: 'latch', latched: bad });
-    expect(latch?.isLatched()).toBe(true);
-    expect(latchLines()).toContain('latch refused: the value is not a boolean, so the core is latched');
+    ['another id', 3],
+    ['an id that is text', '1'],
+    ['no id', undefined],
+    ['an id that is null', null],
+  ])('changes nothing for a kill-over with %s', (_name, id) => {
+    startStopping();
+    init();
+    kill(1);
+    control.deliver({ type: 'kill-over', id }); // as sent, so `undefined` stays no id
+    expect(state?.isStopping()).toBe(true);
+    expect(killLines()).toEqual([STOPPING, NO_SWEEP]);
   });
 
-  it('stays latched on a bad latch message, and on a good false only after', () => {
-    startLatch();
-    init({ latched: true });
-    control.deliver({ type: 'latch', latched: 'false' });
-    expect(latch?.isLatched()).toBe(true);
-    control.deliver({ type: 'latch', latched: false });
-    expect(latch?.isLatched()).toBe(false);
+  it('changes nothing for a kill-over before any kill', () => {
+    startStopping();
+    init();
+    killOver(1);
+    expect(state?.isStopping()).toBe(false);
+    expect(killLines()).toEqual([]);
   });
 
-  it('ignores a latch message before init, and does not change what init then gives', () => {
-    startLatch();
-    control.deliver({ type: 'latch', latched: true });
-    expect(logs.some((l) => l.startsWith('latch') || l.startsWith('a control message failed'))).toBe(false);
-    expect(latchLines()).toEqual([]);
-    init({ latched: false });
-    expect(latch?.isLatched()).toBe(false);
+  it('ignores a kill and a kill-over before init, and starts clear all the same', () => {
+    startStopping();
+    kill(1);
+    killOver(1);
+    expect(state).toBeUndefined();
+    expect(killLines()).toEqual([]);
+    expect(logs.some((l) => l.startsWith('a control message failed'))).toBe(false);
+    init();
+    expect(state?.isStopping()).toBe(false);
+    expect(swept()).toEqual([]);
   });
 
-  it('ignores a latch message after a refused init', () => {
-    startLatch();
-    init({ latched: 'yes' });
-    control.deliver({ type: 'latch', latched: false });
-    expect(latch).toBeUndefined();
-    expect(latchLines()).toEqual([]);
-    expect(logs.some((l) => l.startsWith('latch') || l.startsWith('a control message failed'))).toBe(false);
+  it('ignores a kill after a refused init', () => {
+    startStopping();
+    init({ synthetic: 'yes' });
+    kill(1);
+    expect(state).toBeUndefined();
+    expect(killLines()).toEqual([]);
+    expect(swept()).toEqual([]);
+    expect(logs.some((l) => l.startsWith('a control message failed'))).toBe(false);
   });
 
-  it('hands over a read-only view, which has no set (only the core\'s control module changes the state)', () => {
-    startLatch();
-    init({ latched: false });
-    expect(latch).toBeDefined();
-    expect('set' in latch!).toBe(false);
-    expect(typeof (latch as { set?: unknown }).set).toBe('undefined');
-    control.deliver({ type: 'latch', latched: true });
-    expect(latch?.isLatched()).toBe(true); // the view still follows the state
-  });
-
-  // Latching is the safe direction (docs/stopping.md): an order could still be in flight while the core stops, so a true applies after a shutdown
-  // began. Only a false, the way out of "latched", keeps the guards.
-  it('still latches on a latch: true after a shutdown began, and logs it', async () => {
-    startLatch();
-    init({ latched: false });
+  // Stopping is the safe direction: an order could still be in flight while the core stops, so a kill applies after a shutdown began. Only the
+  // way out of "stopping", a kill-over, keeps the guards.
+  it('still stops for a kill after a shutdown began, and says so', async () => {
+    startStopping();
+    init();
     control.deliver({ type: 'shutdown' });
-    control.deliver({ type: 'latch', latched: true });
-    expect(latch?.isLatched()).toBe(true);
-    expect(latchLines()).toContain('latch: latched');
+    kill(1);
+    expect(state?.isStopping()).toBe(true);
+    expect(killLines()).toContain(STOPPING);
     await until(() => control.count('shutdown-complete') === 1, 'the answer');
   });
 
-  it('latches on a value that is not a boolean after a shutdown began', async () => {
-    startLatch();
-    init({ latched: false });
+  it('ignores a kill-over after a shutdown began, and stays stopping', async () => {
+    startStopping();
+    init();
+    kill(1);
     control.deliver({ type: 'shutdown' });
-    control.deliver({ type: 'latch', latched: 'false' });
-    expect(latch?.isLatched()).toBe(true);
-    expect(latchLines()).toContain('latch refused: the value is not a boolean, so the core is latched');
+    killOver(1);
+    expect(state?.isStopping()).toBe(true);
+    expect(killLines()).not.toContain(OVER);
     await until(() => control.count('shutdown-complete') === 1, 'the answer');
   });
 
-  it('ignores a latch: false after a shutdown began, and stays latched', async () => {
-    startLatch();
-    init({ latched: true });
-    control.deliver({ type: 'shutdown' });
-    control.deliver({ type: 'latch', latched: false });
-    expect(latch?.isLatched()).toBe(true);
-    expect(latchLines()).not.toContain('latch: not latched');
-    await until(() => control.count('shutdown-complete') === 1, 'the answer');
+  it.each([
+    ['a fraction', 1.5],
+    ['text', '1'],
+    ['NaN', Number.NaN],
+    ['an unsafe integer', 2 ** 53],
+    ['infinity', Number.POSITIVE_INFINITY],
+    ['no id', undefined],
+  ])('stops for a kill with %s for its id, says the fixed line, and never answers it', (_name, id) => {
+    startStopping();
+    init({ synthetic: true }); // a simulated run answers a good kill at once: here none comes
+    control.deliver({ type: 'kill', id }); // as sent, so `undefined` stays no id
+    expect(state?.isStopping()).toBe(true);
+    expect(killLines()).toEqual([BAD_ID]);
+    expect(swept()).toEqual([]);
+    control.deliver({ type: 'kill-over', id }); // no press has an id it can name
+    expect(state?.isStopping()).toBe(true);
+  });
+
+  it("a kill with an unusable id after a good one leaves nothing the earlier press's id can clear or answer", () => {
+    startStopping();
+    init({ synthetic: true });
+    kill(1);
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 1 }]);
+    control.deliver({ type: 'kill', id: 'x' });
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 1 }]); // the unusable press is not answered with the earlier id
+    killOver(1);
+    expect(state?.isStopping()).toBe(true);
+  });
+
+  it("answers `kill-swept` at once in a simulated run (it places nothing), with each press's id", () => {
+    startStopping();
+    init({ synthetic: true });
+    kill(4);
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 4 }]);
+    expect(killLines()).toEqual([STOPPING, ANSWER]);
+    kill(5);
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 4 }, { type: 'kill-swept', id: 5 }]);
+    killOver(5);
+    expect(state?.isStopping()).toBe(false);
+  });
+
+  it('hands over a view without a setter, which still follows the state', () => {
+    startStopping();
+    init();
+    expect(state).toBeDefined();
+    expect('set' in state!).toBe(false);
+    expect(Object.keys(state!).sort()).toEqual(['isStopping', 'onChange']);
+    kill(1);
+    expect(state?.isStopping()).toBe(true); // the view still follows the state
   });
 
   it('is not changed by a second init', () => {
-    startLatch();
-    init({ latched: false });
-    const first = latch;
-    init({ latched: true });
-    expect(latch).toBe(first);
-    expect(latch?.isLatched()).toBe(false);
+    startStopping();
+    init();
+    const first = state;
+    kill(1);
+    init();
+    expect(state).toBe(first);
+    expect(state?.isStopping()).toBe(true);
   });
 
-  it('logs only fixed phrases for the latch, never the value it was given', () => {
-    startLatch();
-    init({ latched: false });
-    for (const v of [true, false, 'SECRET-TEXT', { k: 'SECRET-TEXT' }, null]) control.deliver({ type: 'latch', latched: v });
-    const lines = latchLines();
-    expect(lines.length).toBeGreaterThan(0);
-    for (const l of lines) {
-      expect(['latch at start: latched', 'latch at start: not latched', 'latch: latched', 'latch: not latched', 'latch refused: the value is not a boolean, so the core is latched']).toContain(l);
+  it('logs only fixed phrases for a press, never the id it was given', () => {
+    startStopping();
+    init();
+    for (const id of ['SECRET-TEXT', { k: 'SECRET-TEXT' }, 7]) {
+      kill(id);
+      killOver(id);
     }
+    const lines = killLines();
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) expect([STOPPING, OVER, BAD_ID, ANSWER, NO_SWEEP]).toContain(l);
     expect(logs.join(' | ')).not.toContain('SECRET-TEXT');
     expect(JSON.stringify(control.posted)).not.toContain('SECRET-TEXT');
   });
 
   it('keeps the core going when the hand-over throws', () => {
     start({
-      onLatchState: () => {
+      onStoppingState: () => {
         throw new Error('boom');
       },
     });
     init();
     expect(exit).not.toHaveBeenCalled();
     expect(logs).toContain('init: production');
+    expect(logs).toContain('the stopping state could not be handed on');
   });
 });
 
@@ -3582,7 +3617,7 @@ describe('the order side', () => {
     const UPDATE = { eventType: 'triggered', orderGroupId: 'G'.repeat(8) };
     const GROUP_EVENT = { kind: 'group', update: UPDATE };
 
-    it("is built once after init, with the order client, the latch's view and init's groups as received", () => {
+    it("is built once after init, with the order client, the stopping state's view and init's groups as received", () => {
       startWithStorage();
       expect(fakeKeeper.builds).toEqual([]); // not before init
       init({ groups: ['g-old', 'g-new'] });
@@ -3590,8 +3625,8 @@ describe('the order side', () => {
       const o = keeperOptions();
       expect(o.orders).toBe(ORDER_CLIENT);
       expect(o.held).toEqual(['g-old', 'g-new']);
-      expect(o.latch.isLatched()).toBe(false);
-      expect(Object.keys(o.latch).sort()).toEqual(['isLatched', 'onChange']); // read-only
+      expect(o.stopping.isStopping()).toBe(false);
+      expect(Object.keys(o.stopping).sort()).toEqual(['isStopping', 'onChange']); // read-only
     });
 
     it('is built right after the order client', () => {
@@ -3637,18 +3672,18 @@ describe('the order side', () => {
       expect(keeperOptions().held).toBe('not a list');
     });
 
-    it("follows the core's latch: the view shows a latched start and each latch message", () => {
+    it("follows the core's stopping state: the view shows each kill and its kill-over", () => {
       startWithStorage();
-      init({ latched: true });
-      const view = keeperOptions().latch;
+      init();
+      const view = keeperOptions().stopping;
       const seen: boolean[] = [];
       view.onChange((l) => seen.push(l));
-      expect(view.isLatched()).toBe(true);
-      control.deliver({ type: 'latch', latched: false });
-      expect(view.isLatched()).toBe(false);
-      control.deliver({ type: 'latch', latched: true });
-      expect(view.isLatched()).toBe(true);
-      expect(seen).toEqual([false, true]);
+      expect(view.isStopping()).toBe(false);
+      kill(1);
+      expect(view.isStopping()).toBe(true);
+      killOver(1);
+      expect(view.isStopping()).toBe(false);
+      expect(seen).toEqual([true, false]);
     });
 
     it('reports a new group to main, with `replaces` (a list) only when it replaces some', () => {
@@ -3947,255 +3982,6 @@ describe('the order side', () => {
       expect(fakeKeeper.calls).toEqual([]);
     });
   });
-
-  // The re-arm's check that none of improvedbroccoli's orders rests (step 8b-ii, KaDesk's decision 33): main's `rest-check`, answered with `rest-check-result` and the same ID.
-  describe('the re-arm check (step 8b-ii)', () => {
-    type CheckOptions = Parameters<NonNullable<CoreDeps['checkNothingRests']>>[0];
-    const NOT_RUNNING = "re-arm check: could not be made (the core is not running its work)";
-    const BAD_ID = 're-arm check: a request with an unusable ID was dropped';
-    const results = (): CoreToMain[] => control.posted.filter((m) => m.type === 'rest-check-result');
-    const ask = (id: unknown, groups: unknown = ['G1']): void => control.deliver({ type: 'rest-check', id, groups });
-    let calls: CheckOptions[];
-    let impl: (o: CheckOptions) => Promise<'none' | 'rests' | 'unchecked'>;
-    const standIn: NonNullable<CoreDeps['checkNothingRests']> = (o) => {
-      calls.push(o);
-      return impl(o);
-    };
-    const ledgerStub = { begin: () => undefined, record: () => undefined, stop: async () => undefined } as unknown as LedgerServiceLike;
-    const begin = (over: Partial<CoreDeps> = {}): void => startWithStorage({ checkNothingRests: standIn, startLedger: () => ledgerStub, ...over });
-
-    beforeEach(() => {
-      calls = [];
-      impl = async () => 'none';
-    });
-
-    it('answers `unchecked` at once before init, without calling the check', () => {
-      begin();
-      ask(7);
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 7, outcome: 'unchecked' }]);
-      expect(lines('re-arm check:')).toEqual([NOT_RUNNING]);
-      expect(calls).toEqual([]);
-    });
-
-    it('answers `unchecked` at once after a refused or a failed init, without calling the check', () => {
-      begin();
-      init({ environment: 'staging' });
-      expect(exit).toHaveBeenCalledWith(1);
-      ask(1);
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 1, outcome: 'unchecked' }]);
-      expect(lines('re-arm check:')).toEqual([NOT_RUNNING]);
-      expect(calls).toEqual([]);
-    });
-
-    it('answers `unchecked` at once once the shutdown began, without calling the check', async () => {
-      begin();
-      init();
-      control.deliver({ type: 'shutdown' });
-      ask(9);
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 9, outcome: 'unchecked' }]);
-      expect(lines('re-arm check:')).toEqual([NOT_RUNNING]);
-      expect(calls).toEqual([]);
-      await until(() => control.count('shutdown-complete') === 1, 'the answer');
-    });
-
-    it.each([
-      ['a string', '5'],
-      ['a fraction', 1.5],
-      ['NaN', Number.NaN],
-      ['Infinity', Number.POSITIVE_INFINITY],
-      ['a number past the safe integers', 2 ** 53],
-      ['null', null],
-      ['an object', {}],
-      ['missing', undefined],
-    ])('drops a request whose ID is %s, with one line, before and after init', async (_name, id) => {
-      begin();
-      ask(id); // before init
-      init();
-      ask(id); // after a good init
-      await new Promise<void>((r) => setTimeout(r, 10));
-      expect(results()).toEqual([]);
-      expect(lines('re-arm check:')).toEqual([BAD_ID, BAD_ID]);
-      expect(calls).toEqual([]);
-    });
-
-    it('drops a request with no ID at all', () => {
-      begin();
-      init();
-      control.deliver({ type: 'rest-check', groups: ['G1'] });
-      expect(results()).toEqual([]);
-      expect(lines('re-arm check:')).toEqual([BAD_ID]);
-      expect(calls).toEqual([]);
-    });
-
-    it('accepts the safe-integer extremes and zero and negative IDs', async () => {
-      begin();
-      init();
-      for (const id of [0, -3, Number.MAX_SAFE_INTEGER]) ask(id);
-      await until(() => results().length === 3, 'the answers');
-      expect(results().map((m) => (m as { id: number }).id)).toEqual([0, -3, Number.MAX_SAFE_INTEGER]);
-      expect(lines('re-arm check:')).toEqual([]);
-    });
-
-    it("calls the check once per request after a good init, with the run's order client and ledger and the request's groups as they came", async () => {
-      begin();
-      init({ synthetic: false });
-      const groups = ['G1', 'G2'];
-      ask(4, groups);
-      expect(calls).toHaveLength(1);
-      const o = calls[0]!;
-      expect(o.synthetic).toBe(false);
-      expect(o.orders).toBe(ORDER_CLIENT);
-      expect(o.ledger).toBe(ledgerStub);
-      expect(o.groups).toBe(groups);
-      await until(() => results().length === 1, 'the answer');
-      expect(calls).toHaveLength(1);
-      expect(lines('re-arm check:')).toEqual([]);
-    });
-
-    it('gives the check a groups value that is not a list as it came, and one that is missing as undefined', () => {
-      begin();
-      init();
-      ask(1, 'not a list');
-      control.deliver({ type: 'rest-check', id: 2 }); // no `groups` field
-      expect(calls.map((c) => c.groups)).toEqual(['not a list', undefined]);
-    });
-
-    it('gives the check no ledger when the run has none', () => {
-      begin({ startLedger: undefined });
-      init();
-      ask(1);
-      expect(calls).toHaveLength(1);
-      expect(calls[0]!.ledger).toBeUndefined();
-      expect(calls[0]!.orders).toBe(ORDER_CLIENT);
-    });
-
-    it('without a stand-in, the real check answers `unchecked` when it cannot be made (a real run with no ledger)', async () => {
-      startWithStorage({ startLedger: undefined });
-      init({ synthetic: false });
-      ask(5);
-      await until(() => results().length === 1, 'the answer');
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 5, outcome: 'unchecked' }]);
-      expect(calls).toEqual([]);
-    });
-
-    it("gives the check the run's synthetic flag (a simulated run)", async () => {
-      fakeLive.simulatedRestImpl = async () => SIM;
-      begin();
-      init({ synthetic: true });
-      await until(() => fakeKeeper.builds.length === 1, 'the keeper');
-      ask(1);
-      expect(calls).toHaveLength(1);
-      expect(calls[0]!.synthetic).toBe(true);
-      expect(calls[0]!.orders).toBe(ORDER_CLIENT);
-    });
-
-    it.each(['none', 'rests', 'unchecked'] as const)("relays the check's answer `%s` with the request's ID", async (outcome) => {
-      impl = async () => outcome;
-      begin();
-      init();
-      ask(12);
-      await until(() => results().length === 1, 'the answer');
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 12, outcome }]);
-      expect(lines('re-arm check:')).toEqual([]);
-    });
-
-    it("sends the check's lines to main as diagnostics, as they are", () => {
-      impl = async (o) => {
-        o.log("re-arm check: none of improvedbroccoli's orders rests on Kalshi");
-        return 'none';
-      };
-      begin();
-      init();
-      ask(1);
-      expect(control.posted).toContainEqual({ type: 'diagnostic', detail: "re-arm check: none of improvedbroccoli's orders rests on Kalshi" });
-    });
-
-    it('answers `unchecked` when the check rejects', async () => {
-      impl = async () => {
-        throw new Error('KXSECRET boom');
-      };
-      begin();
-      init();
-      ask(3);
-      await until(() => results().length === 1, 'the answer');
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 3, outcome: 'unchecked' }]);
-      expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
-      expect(exit).not.toHaveBeenCalled();
-    });
-
-    it('answers `unchecked` when the check throws at once', async () => {
-      impl = () => {
-        throw new Error('KXSECRET boom');
-      };
-      begin();
-      init();
-      expect(() => ask(3)).not.toThrow();
-      await until(() => results().length === 1, 'the answer');
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 3, outcome: 'unchecked' }]);
-      expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
-      expect(exit).not.toHaveBeenCalled();
-    });
-
-    it('answers two requests each with its own answer and ID, even when they finish out of order', async () => {
-      const gates: Array<(o: 'none' | 'rests' | 'unchecked') => void> = [];
-      impl = () => new Promise((resolve) => gates.push(resolve));
-      begin();
-      init();
-      ask(1, ['A']);
-      ask(2, ['B']);
-      expect(calls.map((c) => c.groups)).toEqual([['A'], ['B']]);
-      expect(results()).toEqual([]);
-      gates[1]!('rests');
-      await until(() => results().length === 1, 'the second answer');
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 2, outcome: 'rests' }]);
-      gates[0]!('none');
-      await until(() => results().length === 2, 'the first answer');
-      expect(results()).toEqual([
-        { type: 'rest-check-result', id: 2, outcome: 'rests' },
-        { type: 'rest-check-result', id: 1, outcome: 'none' },
-      ]);
-      expect(calls).toHaveLength(2);
-    });
-
-    it('answers one request that fails and another that succeeds, each on its own', async () => {
-      let n = 0;
-      impl = async () => {
-        n += 1;
-        if (n === 1) throw new Error('boom');
-        return 'rests';
-      };
-      begin();
-      init();
-      ask(1);
-      ask(2);
-      await until(() => results().length === 2, 'the answers');
-      expect(results()).toEqual([
-        { type: 'rest-check-result', id: 1, outcome: 'unchecked' },
-        { type: 'rest-check-result', id: 2, outcome: 'rests' },
-      ]);
-    });
-
-    it('a failure to post the answer is logged as a fixed phrase and harms nothing', async () => {
-      impl = async () => 'none';
-      begin();
-      init();
-      const realPost = control.postMessage.bind(control);
-      let failNext = true;
-      control.postMessage = (m: CoreToMain) => {
-        if (failNext && m.type === 'rest-check-result') {
-          failNext = false;
-          throw new Error('the port is closed');
-        }
-        realPost(m);
-      };
-      ask(1);
-      await until(() => logs.includes('the re-arm check could not be answered'), 'the log line');
-      expect(exit).not.toHaveBeenCalled();
-      ask(2);
-      await until(() => results().length === 1, 'the next answer');
-      expect(results()).toEqual([{ type: 'rest-check-result', id: 2, outcome: 'none' }]);
-    });
-  });
 });
 
 // The trade ledger (docs/ledger.md; step 6a): built at a good `init` before the live module, given the private feed's fills, stopped in the shutdown.
@@ -4448,11 +4234,11 @@ describe('the trade ledger in the core', () => {
     it("gives main's message to the ledger as a row with source 'main', its fields exact, and a code only when it came with one", async () => {
       startWithLedger();
       init();
-      control.deliver({ type: 'audit', atMs: 1_700_000_000_000, kind: 'latch', outcome: 'latched', code: 'tray' });
+      control.deliver({ type: 'audit', atMs: 1_700_000_000_000, kind: 'latch', outcome: 'pressed', code: 'tray' });
       control.deliver({ type: 'audit', atMs: 1_700_000_000_500, kind: 'unlock', outcome: 'unlocked' });
       await until(() => fakeLedger.audits.length === 2, 'both rows');
       expect(fakeLedger.audits).toEqual([
-        { atMs: 1_700_000_000_000, source: 'main', kind: 'latch', outcome: 'latched', code: 'tray' },
+        { atMs: 1_700_000_000_000, source: 'main', kind: 'latch', outcome: 'pressed', code: 'tray' },
         { atMs: 1_700_000_000_500, source: 'main', kind: 'unlock', outcome: 'unlocked' },
       ]);
       expect('code' in fakeLedger.audits[1]!).toBe(false);
@@ -7105,16 +6891,16 @@ describe('the order gateway (step 9a)', () => {
       expect(diagnostics().filter((d) => d.startsWith('gateway: the order lookup'))).toEqual([]);
     });
 
-    it("gives it the latch's read-only view, read at each call (latched when the core started latched)", () => {
+    it("gives it the stopping state's read-only view, read at each call", () => {
       begin();
-      init({ latched: true });
-      const latch = fakeGateway.builds[0]!.latch;
-      expect(Object.keys(latch).sort()).toEqual(['isLatched', 'onChange']);
-      expect(latch.isLatched()).toBe(true);
-      control.deliver({ type: 'latch', latched: false });
-      expect(latch.isLatched()).toBe(false);
-      control.deliver({ type: 'latch', latched: true });
-      expect(latch.isLatched()).toBe(true);
+      init();
+      const view = fakeGateway.builds[0]!.stopping;
+      expect(Object.keys(view).sort()).toEqual(['isStopping', 'onChange']);
+      expect(view.isStopping()).toBe(false);
+      kill(1);
+      expect(view.isStopping()).toBe(true);
+      killOver(1);
+      expect(view.isStopping()).toBe(false);
     });
 
     it('gives it an `audit` option that writes each row to the ledger as it is, in order', async () => {
@@ -7209,7 +6995,7 @@ describe('the order gateway (step 9a)', () => {
 
       it('a false after a refused init does not unlock or say anything', () => {
         begin();
-        init({ latched: 'yes' });
+        init({ synthetic: 'yes' });
         control.deliver({ type: 'trading-lock', locked: false });
         expect(fakeGateway.builds).toEqual([]);
         expect(lockLines()).toEqual([]);
@@ -7409,7 +7195,7 @@ describe('the order gateway (step 9a)', () => {
 
       it('a lift after a refused init is ignored', () => {
         begin();
-        init({ latched: 'yes' });
+        init({ synthetic: 'yes' });
         deliver(NOW + HOUR);
         expect(fakeGateway.builds).toEqual([]);
         expect(capsLines()).toEqual([]);
@@ -7948,7 +7734,7 @@ describe('the order gateway (step 9a)', () => {
       begin({ createFunding: standIn });
       init();
       const o = builds[0]!;
-      expect([o.canMove(), o.account(), o.locked(), o.latched(), o.shuttingDown(), o.capsLifted?.(), o.startUpSettled(), o.groupTripped()]).toEqual([false, undefined, true, false, false, false, false, false]);
+      expect([o.canMove(), o.account(), o.locked(), o.stopping(), o.shuttingDown(), o.capsLifted?.(), o.startUpSettled(), o.groupTripped()]).toEqual([false, undefined, true, false, false, false, false, false]);
       control.deliver(KEYS);
       expect([o.canMove(), o.account()]).toEqual([true, 0]);
       control.deliver({ ...KEYS, canMove: false });
@@ -7990,13 +7776,15 @@ describe('the order gateway (step 9a)', () => {
       expect(calls).toEqual(['fill']);
     });
 
-    it('tells the funding at each latch and trading lock message, and when a group trips, so its floor checks at once', () => {
+    it('tells the funding at each kill, kill-over and trading lock message, and when a group trips, so its floor checks at once', () => {
       begin({ createFunding: standIn });
       init();
       calls = [];
-      control.deliver({ type: 'latch', latched: true });
+      kill();
       expect(calls).toEqual(['stops']);
-      control.deliver({ type: 'latch', latched: false });
+      killOver(9); // another press's id: refused, nothing changed
+      expect(calls).toEqual(['stops']);
+      killOver();
       expect(calls).toEqual(['stops', 'stops']);
       calls = [];
       control.deliver({ type: 'trading-lock', locked: false });
@@ -8013,20 +7801,38 @@ describe('the order gateway (step 9a)', () => {
       let tripped = false;
       begin({
         ...firstRound(),
-        createFunding: (o) => ({ ...standIn(o), onStopsChanged: () => void seen.push(`${o.latched()} ${o.locked()} ${o.groupTripped()}`) }),
+        createFunding: (o) => ({ ...standIn(o), onStopsChanged: () => void seen.push(`${o.stopping()} ${o.locked()} ${o.groupTripped()}`) }),
         createGroupKeepers: (o) => ({ ...fakeKeeper.create(o), isTripped: () => tripped }) as never,
       });
       init();
       await until(() => builds[0]!.startUpSettled() === true, 'the clean start-up check');
       seen.length = 0;
       control.deliver({ type: 'trading-lock', locked: false });
-      control.deliver({ type: 'latch', latched: true });
-      control.deliver({ type: 'latch', latched: false });
+      kill();
+      killOver();
       control.deliver({ type: 'trading-lock', locked: true });
       tripped = true;
       fakeKeeper.builds[0]!.tripped('live');
-      // latched, locked, a tripped group: each line is the state the message (or the trip) had just made.
+      // stopping, locked, a tripped group: each line is the state the message (or the trip) had just made.
       expect(seen).toEqual(['false false false', 'true false false', 'false false false', 'false true false', 'false true true']);
+    });
+
+    // The start-up check's clean report (`order-groups-clean`) lets main reset the groups at start; a press under way resets them itself (decision 43).
+    it('tells main the order groups are clean once the start-up check is clean, with no press under way', async () => {
+      begin({ ...firstRound(), createFunding: standIn });
+      init();
+      await until(() => control.count('order-groups-clean') > 0, 'the clean report');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(control.count('order-groups-clean')).toBe(1);
+    });
+
+    it('does not tell main the order groups are clean while a press is under way', async () => {
+      begin({ ...firstRound(), createFunding: standIn });
+      init();
+      kill(1);
+      await until(() => builds[0]!.startUpSettled() === true, 'the clean start-up check');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(control.count('order-groups-clean')).toBe(0);
     });
 
     it('is told of a stop that a funding throws on, and goes on', () => {
@@ -8047,23 +7853,23 @@ describe('the order gateway (step 9a)', () => {
       expect(order).toEqual(['reconciler start', 'gateway build', 'gateway stop', 'funding stop', 'reconciler stop', 'tracker stop', 'ledger stop']);
     });
 
-    it('re-reads the core own stops at each use: the lock, the latch, the start-up check settled, a tripped group and the shutdown', async () => {
+    it('re-reads the core own stops at each use: the lock, the stopping state, the start-up check settled, a tripped group and the shutdown', async () => {
       let tripped = false;
       begin({ ...firstRound(), createFunding: standIn, createGroupKeepers: (o) => ({ ...fakeKeeper.create(o), isTripped: () => tripped }) as never });
       init();
       const o = builds[0]!;
-      const stops = (): boolean[] => [o.locked(), o.latched(), o.startUpSettled(), o.groupTripped(), o.shuttingDown()];
+      const stops = (): boolean[] => [o.locked(), o.stopping(), o.startUpSettled(), o.groupTripped(), o.shuttingDown()];
       expect(stops()).toEqual([true, false, false, false, false]); // the start-up check (Kenning's decision 62) runs after the ledger's read: not settled yet
       await until(() => o.startUpSettled() === true, 'the clean start-up check');
       expect(stops()).toEqual([true, false, true, false, false]);
       control.deliver({ type: 'trading-lock', locked: false });
       expect(stops()).toEqual([false, false, true, false, false]);
-      control.deliver({ type: 'latch', latched: true });
+      kill();
       expect(stops()).toEqual([false, true, true, false, false]);
       tripped = true;
       expect(stops()).toEqual([false, true, true, true, false]);
       tripped = false;
-      control.deliver({ type: 'latch', latched: false });
+      killOver();
       control.deliver({ type: 'trading-lock', locked: true });
       expect(stops()).toEqual([true, false, true, false, false]);
       control.deliver({ type: 'shutdown' });
@@ -9544,15 +9350,15 @@ describe('the order gateway (step 9a)', () => {
       }
     });
 
-    it("gives it a latch that follows the latch state, and sets when no state is read", () => {
+    it('gives it a `stopping` that follows the stopping state: set from a kill to its kill-over', () => {
       begin();
-      init({ latched: true });
+      init();
       const o = fakeFlip.builds[0]!;
-      expect(o.latched()).toBe(true);
-      control.deliver({ type: 'latch', latched: false });
-      expect(o.latched()).toBe(false);
-      control.deliver({ type: 'latch', latched: true });
-      expect(o.latched()).toBe(true);
+      expect(o.stopping()).toBe(false);
+      kill(1);
+      expect(o.stopping()).toBe(true);
+      killOver(1);
+      expect(o.stopping()).toBe(false);
     });
 
     it('sends its lines to main as diagnostics', () => {
@@ -11036,8 +10842,9 @@ describe('the order gateway (step 9a)', () => {
   });
 });
 
-// The kill switch's sweep (step 9d-ii, KaDesk's decision 45 points 5 and 6): built once in a real run beside the gateway, started when the latch turns set (and
-// at its build when improvedbroccoli is latched), and stopped in the shutdown's synchronous step after the quit's wait. The sweep is a stand-in here:
+// The kill switch's sweep (step 9d-ii, KaDesk's decision 45 points 5 and 6; decision 43): built once in a real run beside the gateway, begun for each `kill` (and
+// at its build for a `kill` that came before it), answered with `kill-swept` once a sweep begun after the newest `kill` is done, halted by its `kill-over`,
+// and stopped in the shutdown's synchronous step after the quit's wait. The sweep is a stand-in here:
 // `kill-switch/` has its own tests.
 describe("the kill switch's sweep (step 9d-ii)", () => {
   const KEY = { keyId: 'a1b2c3d4-0000-4000-8000-readkeyid-000S', pem: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
@@ -11059,7 +10866,6 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
   let clock: ClockOffset | undefined;
   const diagnostics = (): string[] => control.posted.filter((m) => m.type === 'diagnostic').map((m) => (m as { detail: string }).detail);
   const settle = () => new Promise((r) => setTimeout(r, 20));
-  const latch = (latched: unknown) => control.deliver({ type: 'latch', latched });
   const stopsInOrder = (): string[] => order.filter((e) => e === 'sweep stop' || e === 'gateway stop' || e === 'writer stop');
   const sweepOf = (n = 0) => fakeSweep.sweeps[n]!;
 
@@ -11186,17 +10992,15 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       expect(batchSize()).toBe(20);
     });
 
-    it("gives it a `latched` that reads the latch at each call: set only for a plain true", () => {
+    it('gives it a `stopping` that reads the state at each call: set from a kill to its kill-over', () => {
       begin();
-      init({ latched: false });
-      const { latched } = fakeSweep.builds[0]!;
-      expect(latched()).toBe(false);
-      latch(true);
-      expect(latched()).toBe(true);
-      latch(false);
-      expect(latched()).toBe(false);
-      latch('false'); // not a boolean: latched
-      expect(latched()).toBe(true);
+      init();
+      const { stopping } = fakeSweep.builds[0]!;
+      expect(stopping()).toBe(false);
+      kill(1);
+      expect(stopping()).toBe(true);
+      killOver(1);
+      expect(stopping()).toBe(false);
     });
 
     it("gives it the ledger whole, so its `getOrder` reads the store's order for a key (C4)", async () => {
@@ -11340,15 +11144,17 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       ['no write queue (its builder gives none)', { createPriorityWriter: () => undefined as never }],
     ] as [string, Partial<CoreDeps>][])('is not built with %s, and the core goes on', (_name, over) => {
       begin(over);
-      init({ latched: true });
+      init();
+      kill(1);
       expect(fakeSweep.builds).toEqual([]);
       expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
     });
 
-    it('is not built with no ledger though the tracker, the REST client and the latch state exist (the ledger was dropped for not hearing the private feed)', () => {
+    it('is not built with no ledger though the tracker, the REST client and the stopping state exist (the ledger was dropped for not hearing the private feed)', () => {
       fakeLive.throwOnPrivateListen = true; // the ledger is stopped and dropped; the tracker built for it stays
       begin({ storageWorkerPath: 'storage-worker.cjs', startStorage: () => ({ service: { api: {} } as never, stop: async () => undefined }) });
-      init({ latched: true });
+      init();
+      kill(1);
       expect(diagnostics()).toContain('ledger: could not listen to the private feed');
       expect(fakeOrders.clients).toHaveLength(1); // the order client and its write queue were built all the same
       expect(fakeSweep.builds).toEqual([]);
@@ -11358,118 +11164,171 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
     it('says one fixed line when the builder throws, builds none, and the gateway is built all the same', () => {
       fakeSweep.throwOnBuild = true;
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       expect(diagnostics().filter((d) => d === BUILD_FAILED)).toHaveLength(1);
       expect(fakeSweep.sweeps).toEqual([]);
       expect(fakeGateway.builds).toHaveLength(1);
-      latch(false);
-      latch(true);
+      killOver(1);
+      kill(2);
       expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
     });
   });
 
-  describe('starting it', () => {
-    it('starts it at the build when improvedbroccoli starts latched, once', () => {
-      begin();
-      init({ latched: true });
-      expect(sweepOf().starts).toBe(1);
-      latch(true); // no change
-      expect(sweepOf().starts).toBe(1);
-    });
+  describe('a press: starting it, and answering main (decision 43)', () => {
+    const swept = (): CoreToMain[] => control.posted.filter((m) => m.type === 'kill-swept');
+    const ANSWER = "kill switch: nothing of improvedbroccoli's rests; main resets the order groups";
+    /** The sweep's `onDone`, as the real sweep calls it once a sweep has ended with nothing left (`sweeping()` already false). */
+    const done = (): void => fakeSweep.builds[0]!.onDone!(1_700_000_000_000);
 
-    it('does not start it at the build when improvedbroccoli starts not latched', () => {
+    it('does not start it at the build with no press under way: the state starts clear at every start', () => {
       begin();
-      init({ latched: false });
+      init();
       expect(fakeSweep.builds).toHaveLength(1);
       expect(sweepOf().starts).toBe(0);
+      expect(swept()).toEqual([]);
     });
 
-    it('starts it each time the latch turns set, and not when the latch clears or does not change', () => {
+    it('starts it for a kill, and answers `kill-swept` with that id once the sweep begun for it is done', () => {
       begin();
-      init({ latched: false });
-      latch(true);
+      init();
+      kill(3);
       expect(sweepOf().starts).toBe(1);
-      latch(true);
+      expect(swept()).toEqual([]); // not before the sweep is done
+      done();
+      expect(swept()).toEqual([{ type: 'kill-swept', id: 3 }]);
+      expect(diagnostics().filter((d) => d === ANSWER)).toHaveLength(1);
+    });
+
+    it('sweeps for a kill whose id is unusable, but never answers it, and a later good kill is answered with its own id', () => {
+      begin();
+      init();
+      kill(1.5);
       expect(sweepOf().starts).toBe(1);
-      latch(false);
-      expect(sweepOf().starts).toBe(1);
-      latch(false);
-      expect(sweepOf().starts).toBe(1);
-      latch(true);
+      done();
+      expect(swept()).toEqual([]);
+      kill(4);
       expect(sweepOf().starts).toBe(2);
+      done();
+      expect(swept()).toEqual([{ type: 'kill-swept', id: 4 }]);
     });
 
-    it('does not start it when the latch clears from a start latched', () => {
+    it('begins a fresh sweep for each kill when none is under way, and answers each with its own id', () => {
       begin();
-      init({ latched: true });
-      latch(false);
-      expect(sweepOf().starts).toBe(1);
-    });
-
-    it('starts it for a value that is not a boolean, which latches', () => {
-      begin();
-      init({ latched: false });
-      latch('yes');
-      expect(sweepOf().starts).toBe(1);
-    });
-
-    it('halts it when the latch clears (C6), once for each change, and not when the latch turns set or does not change', () => {
-      begin();
-      init({ latched: true });
-      expect(sweepOf().halts).toBe(0);
-      latch(true); // no change
-      expect(sweepOf().halts).toBe(0);
-      latch(false);
-      expect(sweepOf().halts).toBe(1);
-      expect(sweepOf().stops).toBe(0); // a halt is not the end: the next latch starts a fresh sweep
-      latch(false); // no change
-      expect(sweepOf().halts).toBe(1);
-      latch(true);
-      expect(sweepOf().halts).toBe(1);
+      init();
+      kill(1);
+      done();
+      kill(2);
       expect(sweepOf().starts).toBe(2);
-      latch(false);
-      expect(sweepOf().halts).toBe(2);
-      expect(order.filter((e) => e === 'sweep start' || e === 'sweep halt')).toEqual(['sweep start', 'sweep halt', 'sweep start', 'sweep halt']);
+      expect(swept()).toEqual([{ type: 'kill-swept', id: 1 }]);
+      done();
+      expect(swept()).toEqual([{ type: 'kill-swept', id: 1 }, { type: 'kill-swept', id: 2 }]);
     });
 
-    it('does not halt it for a clear that is refused (a latch of false after the shutdown began), or from a start that was not latched', async () => {
+    it('does not count a sweep under way as begun for a second kill: its done begins a fresh one, and only that one answers, with the newest id', () => {
       begin();
-      init({ latched: false });
-      expect(sweepOf().halts).toBe(0);
+      init();
+      kill(1);
+      sweepOf().sweeping = true; // the sweep begun for press 1 is still under way when press 2 comes
+      kill(2);
+      sweepOf().sweeping = false; // it ends done (the real sweep calls onDone after `sweeping()` turned false)
+      const startsBefore = sweepOf().starts;
+      done();
+      expect(swept()).toEqual([]); // it began before press 2
+      expect(sweepOf().starts).toBe(startsBefore + 1); // a fresh sweep, begun after press 2
+      done();
+      expect(swept()).toEqual([{ type: 'kill-swept', id: 2 }]);
+    });
+
+    it('sends nothing, and begins nothing, for a done while no press is under way', () => {
+      begin();
+      init();
+      done(); // no press yet
+      kill(1);
+      killOver(1);
+      const starts = sweepOf().starts;
+      done(); // the press ended before the sweep's end was told
+      expect(swept()).toEqual([]);
+      expect(sweepOf().starts).toBe(starts);
+      expect(diagnostics()).not.toContain(ANSWER);
+    });
+
+    it('sends nothing for a done after the sweep was stopped in the shutdown', async () => {
+      begin();
+      init();
+      kill(1);
       control.deliver({ type: 'shutdown' });
       await until(() => control.count('shutdown-complete') === 1, 'the answer');
-      latch(false);
+      done();
+      expect(swept()).toEqual([]);
+    });
+
+    it('starts it at its build for a kill that came before the build, only once the sweep is stored', () => {
+      // The kill comes while `init` hands the state over, before the order client and the sweep are built.
+      begin({ onStoppingState: () => kill(5) });
+      init();
+      expect(fakeSweep.sweeps).toHaveLength(1);
+      expect(sweepOf().starts).toBe(1);
+      expect(order).toContain('sweep start');
+      done();
+      expect(swept()).toEqual([{ type: 'kill-swept', id: 5 }]);
+    });
+
+    it('halts it when the press ends (a kill-over with the newest id), once for each change, and not for a kill', () => {
+      begin();
+      init();
+      kill(1);
+      kill(2);
       expect(sweepOf().halts).toBe(0);
+      killOver(2);
+      expect(sweepOf().halts).toBe(1);
+      expect(sweepOf().stops).toBe(0); // a halt is not the end: the next kill begins a fresh sweep
+      killOver(2); // no change
+      expect(sweepOf().halts).toBe(1);
+      kill(3);
+      expect(sweepOf().halts).toBe(1);
+      killOver(3);
+      expect(sweepOf().halts).toBe(2);
+      expect(order.filter((e) => e === 'sweep start' || e === 'sweep halt')).toEqual(['sweep start', 'sweep start', 'sweep halt', 'sweep start', 'sweep halt']);
+    });
+
+    it("does not halt it for a kill-over that is refused: an earlier press's id, or after the shutdown began", async () => {
+      begin();
+      init();
+      kill(1);
+      kill(2);
+      killOver(1);
+      expect(sweepOf().halts).toBe(0);
+      control.deliver({ type: 'shutdown' });
+      killOver(2);
+      expect(sweepOf().halts).toBe(0);
+      await until(() => control.count('shutdown-complete') === 1, 'the answer');
     });
 
     it('says one fixed line when a halt throws, and the core goes on', () => {
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       sweepOf().throwOnHalt = true;
-      expect(() => latch(false)).not.toThrow();
+      expect(() => killOver(1)).not.toThrow();
       expect(sweepOf().halts).toBe(1);
       expect(logs.filter((l) => l === 'the sweep could not be halted cleanly')).toHaveLength(1);
       expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
-      latch(true);
+      kill(2);
       expect(sweepOf().starts).toBe(2);
     });
 
-    it('starts it at the build only after the sweep is stored, so a start that asks `sweeping` finds it', () => {
+    it('says one fixed line when a start throws, answers nothing, and the next kill starts it again', () => {
       begin();
-      init({ latched: true });
-      expect(order).toContain('sweep start');
-      expect(fakeSweep.sweeps).toHaveLength(1);
-    });
-
-    it('says one fixed line when a start throws, at the build or on a latch change, and the core and the other listeners go on', () => {
-      begin();
-      init({ latched: true });
-      expect(diagnostics()).not.toContain(START_FAILED);
+      init();
       sweepOf().throwOnStart = true;
-      latch(false);
-      expect(() => latch(true)).not.toThrow();
+      expect(() => kill(1)).not.toThrow();
       expect(diagnostics().filter((d) => d === START_FAILED)).toHaveLength(1);
+      sweepOf().throwOnStart = false;
+      kill(2);
       expect(sweepOf().starts).toBe(2);
+      done();
+      expect(swept()).toEqual([{ type: 'kill-swept', id: 2 }]);
       expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
     });
 
@@ -11485,21 +11344,34 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
           },
         };
       };
-      begin();
-      init({ latched: true });
+      begin({ onStoppingState: () => kill(1) });
+      init();
       expect(diagnostics().filter((d) => d === START_FAILED)).toHaveLength(1);
       expect(diagnostics()).not.toContain(BUILD_FAILED);
       expect(sweepOf().starts).toBe(1);
-      latch(false);
-      latch(true); // the sweep is still listening
+      kill(2); // the sweep is still there
       expect(sweepOf().starts).toBe(2);
+      expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
+    });
+
+    it('says one fixed line when a done is handled badly (a start that throws in it), and the core goes on', () => {
+      begin();
+      init();
+      kill(1);
+      sweepOf().sweeping = true;
+      kill(2);
+      sweepOf().sweeping = false;
+      sweepOf().throwOnStart = true;
+      expect(() => done()).not.toThrow(); // the fresh sweep's start throws
+      expect(diagnostics().filter((d) => d === START_FAILED)).toHaveLength(1);
+      expect(swept()).toEqual([]);
     });
   });
 
   describe('stopping it', () => {
     it('stops it in the synchronous step, first, ahead of the gateway and the order writer, once', async () => {
       begin();
-      init({ latched: false });
+      init();
       control.deliver({ type: 'shutdown' });
       control.deliver({ type: 'shutdown' });
       await until(() => control.count('shutdown-complete') === 2, 'the answers');
@@ -11507,9 +11379,9 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       expect(stopsInOrder()).toEqual(['sweep stop', 'gateway stop', 'writer stop']);
     });
 
-    it('does not wait for a sweep when the latch is not set, even one under way', async () => {
+    it('does not wait for a sweep under way when no press is', async () => {
       begin();
-      init({ latched: false });
+      init();
       sweepOf().sweeping = true;
       sweepOf().current = new Promise<void>(() => undefined);
       control.deliver({ type: 'shutdown' });
@@ -11531,12 +11403,12 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       expect(JSON.stringify([logs, control.posted])).not.toContain('KXSECRET');
     });
 
-    it('is not started by a latch that turns set after the shutdown, and a sweep is never built after it', async () => {
+    it('is not started by a kill after the shutdown, and a sweep is never built after it', async () => {
       begin();
-      init({ latched: false });
+      init();
       control.deliver({ type: 'shutdown' });
       await until(() => control.count('shutdown-complete') === 1, 'the answer');
-      latch(true);
+      kill(1);
       expect(sweepOf().starts).toBe(0);
     });
 
@@ -11550,10 +11422,11 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
   });
 
   describe('the quit (KaDesk\'s decision 45 point 6)', () => {
-    /** The core latched with a sweep under way whose round ends when `end` is called. */
+    /** A press under way (`kill`) with a sweep under way whose round ends when `end` is called. */
     const underWay = (): { end: () => void } => {
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       let end!: () => void;
       sweepOf().sweeping = true;
       sweepOf().current = new Promise<void>((r) => (end = r));
@@ -11600,7 +11473,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
 
     it('says the line at once, with no wait and no timer, when the sweep is under way with no round running', async () => {
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       sweepOf().sweeping = true;
       sweepOf().current = undefined;
       quit();
@@ -11610,10 +11484,10 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       expect(stopsInOrder()).toEqual(['sweep stop', 'gateway stop', 'writer stop']);
     });
 
-    it('waits when the latch was set after the start (a latch message), not only when it started latched', async () => {
+    it('waits for a sweep begun for a kill', async () => {
       begin();
-      init({ latched: false });
-      latch(true);
+      init();
+      kill(1);
       let end!: () => void;
       sweepOf().sweeping = true;
       sweepOf().current = new Promise<void>((r) => (end = r));
@@ -11625,10 +11499,11 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       await until(() => control.count('shutdown-complete') === 1, 'the answer');
     });
 
-    it('does not wait when the latch was cleared, though a sweep says it is under way', async () => {
+    it('does not wait when the press is over (its kill-over), though a sweep says it is under way', async () => {
       begin();
-      init({ latched: true });
-      latch(false);
+      init();
+      kill(1);
+      killOver(1);
       sweepOf().sweeping = true;
       sweepOf().current = new Promise<void>(() => undefined);
       quit();
@@ -11638,9 +11513,10 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       expect(diagnostics()).not.toContain(CUT_LINE);
     });
 
-    it('does not wait when no sweep is under way, with the latch set', async () => {
+    it('does not wait when no sweep is under way, with a press under way', async () => {
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       sweepOf().sweeping = false;
       quit();
       expect(stopsInOrder()).toEqual(['sweep stop', 'gateway stop', 'writer stop']);
@@ -11649,10 +11525,11 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       expect(diagnostics()).not.toContain(CUT_LINE);
     });
 
-    it('does not wait when there is no sweep (a build that failed), with the latch set', async () => {
+    it('does not wait when there is no sweep (a build that failed), with a press under way', async () => {
       fakeSweep.throwOnBuild = true;
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       quit();
       expect(stopsInOrder()).toEqual(['gateway stop', 'writer stop']);
       await until(() => control.count('shutdown-complete') === 1, 'the answer');
@@ -11661,7 +11538,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
 
     it('goes on when the round rejects (a stand-in that breaks its contract), and a second shutdown during the wait gets the same answer without a second wait', async () => {
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       let fail!: (err: Error) => void;
       sweepOf().sweeping = true;
       sweepOf().current = new Promise<void>((_, r) => (fail = r));
@@ -11679,7 +11557,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
 
     it('goes on when `sweeping` throws', async () => {
       begin();
-      init({ latched: true });
+      init();
+      kill(1);
       // A sweep whose `sweeping` throws counts as not under way: no wait.
       Object.defineProperty(sweepOf(), 'sweeping', {
         get() {
@@ -11717,12 +11596,12 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       await until(() => control.count('shutdown-complete') === 1, 'the answer');
     });
 
-    it('keeps refusing the work a shutdown refuses while it waits (the clearing of the latch included)', async () => {
+    it('keeps refusing the work a shutdown refuses while it waits (the end of a press included)', async () => {
       underWay();
       quit();
       await settle();
-      latch(false); // the way out of "latched" is never taken while the core stops
-      expect(fakeSweep.builds[0]!.latched()).toBe(true);
+      killOver(1); // the end of a press is never taken while the core stops
+      expect(fakeSweep.builds[0]!.stopping()).toBe(true);
       sweepOf().sweeping = false;
       timers[0]!.fn();
       await until(() => control.count('shutdown-complete') === 1, 'the answer');
@@ -11732,7 +11611,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
       vi.useFakeTimers();
       try {
         begin({ setTimer: undefined });
-        init({ latched: true });
+        init();
+        kill(1);
         sweepOf().sweeping = true;
         sweepOf().current = new Promise<void>(() => undefined);
         quit();
@@ -11750,7 +11630,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
     describe('the nudge (C2)', () => {
       it('nudges the sweep first, then waits for the round the nudge started', async () => {
         begin();
-        init({ latched: true });
+        init();
+        kill(1);
         let end!: () => void;
         sweepOf().sweeping = true; // armed between rounds: no round runs
         sweepOf().current = undefined;
@@ -11782,9 +11663,10 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
         await until(() => control.count('shutdown-complete') === 2, 'the answers');
       });
 
-      it('does not nudge when no sweep is under way, though the latch is set', async () => {
+      it('does not nudge when no sweep is under way, though a press is', async () => {
         begin();
-        init({ latched: true });
+        init();
+        kill(1);
         sweepOf().sweeping = false;
         quit();
         await until(() => control.count('shutdown-complete') === 1, 'the answer');
@@ -11815,7 +11697,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
         ['a reason of the wrong case', { reason: 'USER' }],
       ])('does not wait for the sweep for %s', async (_name, extra) => {
         begin();
-        init({ latched: true });
+        init();
+        kill(1);
         sweepOf().sweeping = true;
         sweepOf().current = new Promise<void>(() => undefined);
         control.deliver({ type: 'shutdown', ...extra });
@@ -11866,7 +11749,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
 
       it('does not wait when the first shutdown is a session end, though a user one comes after it', async () => {
         begin();
-        init({ latched: true });
+        init();
+        kill(1);
         sweepOf().sweeping = true;
         sweepOf().current = new Promise<void>(() => undefined);
         control.deliver({ type: 'shutdown', reason: 'session-end' });
@@ -11884,7 +11768,8 @@ describe("the kill switch's sweep (step 9d-ii)", () => {
           },
           parentWatchMs: 10,
         });
-        init({ latched: true });
+        init();
+        kill(1);
         sweepOf().sweeping = true;
         sweepOf().current = new Promise<void>(() => undefined);
         alive = false;

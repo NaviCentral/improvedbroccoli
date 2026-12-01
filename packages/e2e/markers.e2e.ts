@@ -1,20 +1,25 @@
 /**
- * The status markers under the environment band (docs/stopping.md, "The status markers"; KaDesk's decision 62 point 4): the kill switch (its band,
- * its press and its re-arm), the trading lock and the pause marker. Each is a band with role "status" and an aria-label, except the lock
- * chip, which is a button that sets it (Kenning's decision 55); the kill switch's notes are plain text beside its button. Synthetic states only.
- * The fake core's kill switch changes no state by itself: `desk.setKillSwitch` is what main's broadcast would be.
+ * The status markers at the bottom of the window (docs/stopping.md, "The status markers"; KaDesk's decision 62 point 4): the kill switch (its
+ * STOPPING chip, its press and its notes; decisions 41 and 43), the trading lock and the pause marker. Each is a chip with role "status" and an
+ * aria-label, except the lock chip, which is a button that sets it (Kenning's decision 55); the kill switch's notes are plain text beside its
+ * button. Synthetic states only.
+ * The fake desk runs a press of the kill switch by itself, as main does: a press main takes (the button with `killSwitchPress` true,
+ * `desk.pressKillSwitch()` as the tray or the hotkey, `desk.tripOrderGroup()` as an order group's trip) walks the state through its steps
+ * (waiting for the triggers, the cancels, then the resets) to not stopping, with what it did (`done`). `killSwitchHoldAt` and
+ * `desk.holdKillSwitchAt` hold a press at a step, so the STOPPING chip stays to be looked at, and `desk.releaseKillSwitch()` lets it end.
+ * `desk.setKillSwitch` sets the state directly, as a broadcast of main's would.
  */
 import type { Page } from '@playwright/test';
-import { type KillSwitchState, type RearmOutcome } from '@improvedbroccoli/protocol';
-import { expect, test } from './fixtures';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import type { KillSwitchState } from '@improvedbroccoli/protocol';
+import { expect, tabPart, test } from './fixtures';
+import { openSingleMarket, ticketOf } from './trade-setup';
 
-const ARMED: KillSwitchState = { latched: false, saving: false, triggerPending: false, rearming: false };
-const LATCHED: KillSwitchState = { ...ARMED, latched: true };
+const NOT_STOPPING: KillSwitchState = { stopping: false };
 
-const killBand = (page: Page, text: string) => page.getByRole('status', { name: `Kill switch: ${text}`, exact: true });
-const anyKillBand = (page: Page) => page.getByRole('status', { name: /^Kill switch: /, });
+const killChip = (page: Page, text: string) => page.getByRole('status', { name: `Kill switch: ${text}`, exact: true });
+const anyKillChip = (page: Page) => page.getByRole('status', { name: /^Kill switch: / });
 const killButton = (page: Page) => page.getByRole('button', { name: 'KILL SWITCH', exact: true });
-const rearmButton = (page: Page) => page.getByRole('button', { name: 'Re-arm…', exact: true });
 // The lock chip is a button whose label is its state, then what a click does ("Trading lock: LOCKED. Click to unlock trading.").
 const chip = (page: Page, label: string, text: string) =>
   page.getByRole('button', { name: new RegExp(`^${label}: ${text.replace(/[()]/g, '\\$&')}(\\.|$)`) });
@@ -24,75 +29,58 @@ const confirmYes = (page: Page) => page.getByTestId('confirm-ok');
 const cancel = (page: Page) => page.getByRole('button', { name: 'Cancel', exact: true });
 const pauseBand = (page: Page, text: string) => page.getByRole('status', { name: `Pause: ${text}`, exact: true });
 const anyPauseBand = (page: Page) => page.getByRole('status', { name: /^Pause: / });
+const alertsButton = (page: Page) => page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ });
+const historyList = (page: Page) => page.getByRole('region', { name: 'Alert history' }).getByRole('listitem');
 
 /** The kill switch's own group at the status line's far right: the KILL SWITCH button and its notes and warnings. Other alerts on the page are not its. */
 const killBar = (page: Page) => killButton(page).locator('..');
 /** The page's promise chains (a press, then its refresh) are microtasks: a timer's round trip inside the page means they have run. */
 const settle = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
 
-const DIDNT_ACCEPT ="Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+J.";
+const DIDNT_ACCEPT = "Main didn't accept the kill switch. Use the tray or the hotkey Ctrl+Alt+Shift+J.";
 const DIDNT_ACCEPT_NO_HOTKEY = "Main didn't accept the kill switch. Use the tray.";
 
-// The kill switch's bar -----------------------------------------------------------------------------------------------------------------
+/** The STOPPING chip's tooltip at each step of a press. */
+const REFUSED = 'New orders, closes included, are refused until it ends.';
+const WAITING = {
+  triggers: `Waiting for Kalshi to confirm the order groups' triggers. ${REFUSED}`,
+  cancels: `Cancelling improvedbroccoli's resting orders. ${REFUSED}`,
+  resets: `Waiting for Kalshi to confirm the order groups' resets. ${REFUSED}`,
+} as const;
 
-test.describe('the kill switch armed', () => {
-  test.use({ deskOptions: { killSwitch: ARMED } });
+/** What a press that ended did, with the desk's default three order groups. */
+const DID = "improvedbroccoli's resting orders cancelled; 3 order groups reset";
+const TRIP_ALERT = 'An order group tripped: improvedbroccoli cancelled its resting orders and reset the groups';
+const WHILE_CLOSED_ALERT = 'Fills while improvedbroccoli was closed may have tripped an order group: improvedbroccoli cancelled its resting orders and reset the groups';
 
-  test('armed: the KILL SWITCH button is there, and there is no LATCHED band and no Re-arm', async ({ page, desk }) => {
+/** When the desk's last press ended, as the page shows it: local HH:MM (the browser runs on this PC's clock and zone). */
+function doneAt(desk: FakeDesk): string {
+  const done = desk.killSwitchState()?.done;
+  if (done === undefined) throw new Error('no press of the kill switch has ended');
+  const d = new Date(done.atMs);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Nothing of the latch is left on the page: no LATCHED band, no latch status, no Re-arm. */
+async function noLatch(page: Page): Promise<void> {
+  await expect(page.getByText(/LATCHED|LATCH STATUS/)).toHaveCount(0);
+  await expect(page.getByText(/Re-arm/i)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Re-arm/i })).toHaveCount(0);
+}
+
+// The kill switch ---------------------------------------------------------------------------------------------------------------------
+
+test.describe('the kill switch, no press under way', () => {
+  test.use({ deskOptions: { killSwitch: NOT_STOPPING } });
+
+  test('the KILL SWITCH button is there, with no chip and no note, and no LATCHED band or Re-arm anywhere', async ({ page, desk }) => {
     await page.goto('/');
     await desk.flush();
 
     await expect(killButton(page)).toBeVisible();
-    await expect(anyKillBand(page)).toHaveCount(0);
-    await expect(rearmButton(page)).toHaveCount(0);
-  });
-
-  test('a change through setKillSwitch: latched shows the LATCHED band with Re-arm, and armed again takes both away', async ({ page, desk }) => {
-    await page.goto('/');
-    await desk.flush();
-    await expect(anyKillBand(page)).toHaveCount(0);
-
-    await desk.setKillSwitch(LATCHED);
-    await expect(killBand(page, 'LATCHED')).toBeVisible();
-    await expect(killBand(page, 'LATCHED').getByText('LATCHED', { exact: true })).toBeVisible();
-    await expect(killBand(page, 'LATCHED').getByRole('button', { name: 'Re-arm…', exact: true })).toBeEnabled();
-
-    await desk.setKillSwitch(ARMED);
-    await expect(anyKillBand(page)).toHaveCount(0);
-    await expect(rearmButton(page)).toHaveCount(0);
-  });
-
-  test('the band adds TRIPPED, TRIGGER PENDING and SAVING as the state says', async ({ page, desk }) => {
-    await page.goto('/');
-    await desk.flush();
-
-    await desk.setKillSwitch({ ...LATCHED, tripped: true });
-    await expect(killBand(page, 'LATCHED · TRIPPED')).toBeVisible();
-
-    await desk.setKillSwitch({ ...LATCHED, triggerPending: true, saving: true });
-    await expect(killBand(page, 'LATCHED · TRIGGER PENDING · SAVING')).toBeVisible();
-    await expect(killBand(page, 'LATCHED · TRIPPED')).toHaveCount(0);
-  });
-
-  test('a trigger pending with the latch not set still shows the band, with no Re-arm', async ({ page, desk }) => {
-    await page.goto('/');
-    await desk.flush();
-
-    await desk.setKillSwitch({ ...ARMED, triggerPending: true });
-    await expect(killBand(page, 'LATCHED · TRIGGER PENDING')).toBeVisible();
-    await expect(rearmButton(page)).toHaveCount(0);
-  });
-
-  test('a re-arm under way (its confirmation open) turns Re-arm off', async ({ page, desk }) => {
-    await page.goto('/');
-    await desk.flush();
-
-    await desk.setKillSwitch({ ...LATCHED, rearming: true });
-    await expect(killBand(page, 'LATCHED')).toBeVisible();
-    await expect(rearmButton(page)).toBeDisabled();
-
-    await desk.setKillSwitch(LATCHED);
-    await expect(rearmButton(page)).toBeEnabled();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(page.getByText(/^Kill switch at /)).toHaveCount(0);
+    await noLatch(page);
   });
 
   test('a hotkey main could not register is warned about, beside the button', async ({ page, desk }) => {
@@ -101,105 +89,150 @@ test.describe('the kill switch armed', () => {
     const warning = 'The kill switch hotkey Ctrl+Alt+Shift+J is unavailable: another program holds it. Use the KILL SWITCH button or the tray.';
     await expect(page.getByText(warning)).toHaveCount(0);
 
-    await desk.setKillSwitch({ ...ARMED, hotkey: 'unavailable' });
+    await desk.setKillSwitch({ ...NOT_STOPPING, hotkey: 'unavailable' });
     await expect(page.getByRole('alert').filter({ hasText: warning })).toBeVisible();
 
-    await desk.setKillSwitch({ ...ARMED, hotkey: 'registered' });
+    await desk.setKillSwitch({ ...NOT_STOPPING, hotkey: 'registered' });
     await expect(page.getByText(warning)).toHaveCount(0);
   });
 });
 
-test.describe('the kill switch latched', () => {
-  test.use({ deskOptions: { killSwitch: LATCHED } });
+test.describe('a press main takes, held at each step', () => {
+  test.use({ deskOptions: { killSwitch: NOT_STOPPING, killSwitchPress: true, killSwitchHoldAt: 'triggers' } });
 
-  test('latched from the start: the LATCHED band shows with Re-arm', async ({ page, desk }) => {
-    await page.goto('/');
-    await desk.flush();
-
-    await expect(killBand(page, 'LATCHED')).toBeVisible();
-    await expect(rearmButton(page)).toBeEnabled();
-    await expect(killButton(page)).toBeVisible();
-  });
-});
-
-test.describe('no kill switch in the bridge', () => {
-  test('the page says LATCH STATUS UNKNOWN, and a press says main cannot be reached and calls nothing', async ({ page, desk }) => {
-    await page.goto('/');
-    await desk.flush();
-
-    await expect(killBand(page, 'LATCH STATUS UNKNOWN')).toBeVisible();
-    await killButton(page).click();
-    await expect(page.getByRole('alert').filter({ hasText: DIDNT_ACCEPT })).toBeVisible();
-    // With no kill switch API there is nothing for the fake to record: the "calls nothing" side is shown where the API exists (below).
-  });
-});
-
-test.describe('a kill switch in the bridge whose state is unknown', () => {
-  test.describe('and a press main takes', () => {
-    test.use({ deskOptions: { killSwitch: 'unknown', killSwitchPress: true } });
-
-    test('the page says LATCH STATUS UNKNOWN, and a press still asks main', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await expect(killBand(page, 'LATCH STATUS UNKNOWN')).toBeVisible();
-      await expect(rearmButton(page)).toHaveCount(0);
-      expect(await desk.bridgeCalls()).not.toContain('killSwitch.press');
-
-      await killButton(page).click();
-      await expect.poll(() => desk.bridgeCalls()).toContain('killSwitch.press');
-      await settle(page);
-      // Main took it: no refusal. Its state is still unknown, so the band says so.
-      await expect(killBar(page).getByRole('alert')).toHaveCount(0);
-      await expect(killBand(page, 'LATCH STATUS UNKNOWN')).toBeVisible();
-
-      // Once main answers, the band follows the state.
-      await desk.setKillSwitch(LATCHED);
-      await expect(killBand(page, 'LATCHED')).toBeVisible();
-      await expect(killBand(page, 'LATCH STATUS UNKNOWN')).toHaveCount(0);
-    });
-  });
-
-  test.describe('and a press main does not take', () => {
-    test.use({ deskOptions: { killSwitch: 'unknown', killSwitchPress: false } });
-
-    test('a press asks main and the refusal is said, with the band still unknown', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await killButton(page).click();
-      await expect.poll(() => desk.bridgeCalls()).toContain('killSwitch.press');
-      await expect(killBar(page).getByRole('alert').filter({ hasText: DIDNT_ACCEPT })).toBeVisible();
-      await expect(killBand(page, 'LATCH STATUS UNKNOWN')).toBeVisible();
-    });
-  });
-});
-
-// The press ---------------------------------------------------------------------------------------------------------------------------
-
-test.describe('a press that main took', () => {
-  test.use({ deskOptions: { killSwitch: ARMED, killSwitchPress: true } });
-
-  test('records killSwitch.press, says nothing, and shows no band until main says latched', async ({ page, desk }) => {
+  test('STOPPING says what the press waits for at each step; when it ends the chip goes and the note says what it did', async ({ page, desk }) => {
     await page.goto('/');
     await desk.flush();
     expect(await desk.bridgeCalls()).not.toContain('killSwitch.press');
 
     await killButton(page).click();
     await expect.poll(() => desk.bridgeCalls()).toContain('killSwitch.press');
-
-    // The page asked main again after the press: the fake's state did not change, so it shows what main still says, and no refusal.
+    await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.triggers);
+    // Main took it: no refusal.
     await settle(page);
     await expect(killBar(page).getByRole('alert')).toHaveCount(0);
-    await expect(anyKillBand(page)).toHaveCount(0);
 
-    // Main's broadcast of the latch is what the band shows.
-    await desk.setKillSwitch(LATCHED);
-    await expect(killBand(page, 'LATCHED')).toBeVisible();
-    expect((await desk.bridgeCalls()).filter((c) => c === 'killSwitch.press')).toHaveLength(1);
+    desk.holdKillSwitchAt('cancels');
+    await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.cancels);
+    desk.holdKillSwitchAt('resets');
+    await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.resets);
+
+    await desk.releaseKillSwitch();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(killBar(page).getByText(`Kill switch at ${doneAt(desk)}: ${DID}`)).toBeVisible();
+    // The owner's press is no trip: no alert. Nothing to re-arm: the button is there for the next press.
+    await expect(alertsButton(page)).toHaveText('alerts 0');
+    await expect(killButton(page)).toBeEnabled();
+    await noLatch(page);
+  });
+
+  test('trading goes on: the button presses again with no re-arm, and the note follows the last press', async ({ page, desk }) => {
+    await page.goto('/');
+    await desk.flush();
+    await killButton(page).click();
+    await expect(killChip(page, 'STOPPING')).toBeVisible();
+    await desk.releaseKillSwitch();
+    await expect(killBar(page).getByText(/^Kill switch at /)).toBeVisible();
+
+    // A second press: STOPPING again, and no note while it runs.
+    desk.holdKillSwitchAt('triggers');
+    await killButton(page).click();
+    await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.triggers);
+    await expect(page.getByText(/^Kill switch at /)).toHaveCount(0);
+    expect((await desk.bridgeCalls()).filter((c) => c === 'killSwitch.press')).toHaveLength(2);
+
+    await desk.releaseKillSwitch();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(killBar(page).getByText(`Kill switch at ${doneAt(desk)}: ${DID}`)).toBeVisible();
+  });
+
+  test('a press from the tray or the hotkey shows the same STOPPING and note in the window', async ({ page, desk }) => {
+    await page.goto('/');
+    await desk.flush();
+
+    await desk.pressKillSwitch();
+    await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.triggers);
+    await desk.releaseKillSwitch();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(killBar(page).getByText(`Kill switch at ${doneAt(desk)}: ${DID}`)).toBeVisible();
+    // Not this window's button: it asked main nothing.
+    expect(await desk.bridgeCalls()).not.toContain('killSwitch.press');
   });
 });
 
-test.describe('a press that main did not take', () => {
-  test.use({ deskOptions: { killSwitch: ARMED, killSwitchPress: false } });
+test.describe('a press main takes, left to run', () => {
+  test.use({ deskOptions: { killSwitch: NOT_STOPPING, killSwitchPress: true } });
+
+  test('ends by itself: the chip goes and the note says what it did', async ({ page, desk }) => {
+    await page.goto('/');
+    await desk.flush();
+
+    await killButton(page).click();
+    await expect.poll(() => desk.killSwitchState()?.done).toBeDefined();
+    await expect(killBar(page).getByText(`Kill switch at ${doneAt(desk)}: ${DID}`)).toBeVisible();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(killBar(page).getByRole('alert')).toHaveCount(0);
+  });
+});
+
+// What a press does (decision 43), as the owner sees it: the caps' lift ends, a Send is refused while STOPPING shows, and improvedbroccoli's
+// resting order is cancelled. One made-up market, a YES bid of 42¢ and an ask of 46¢: a 1-contract YES buy at the bid rests.
+test.describe('a press main takes, with the caps lifted and an order resting', () => {
+  const TICKER = 'KXFAKEK-26DEC01-T50';
+  const EVENT = 'KXFAKEK-26DEC01';
+  const STOPPING_REFUSAL = 'Not placed: the kill switch is stopping: no new order goes until its press ends (a few seconds).';
+  test.use({
+    deskOptions: { killSwitch: NOT_STOPPING, killSwitchPress: true, killSwitchHoldAt: 'cancels', capsLift: { liftedUntil: Date.now() + 2 * 60 * 60 * 1000 } },
+  });
+
+  test('ends the caps\' lift and refuses a Send while STOPPING shows; when it ends, the resting order is cancelled', async ({ page, desk }) => {
+    const capsChip = (text: string) => page.getByRole('button', { name: new RegExp(`^Caps${text}`) });
+    await openSingleMarket(page, desk, TICKER, { yesBid: 4200, yesAsk: 4600, last: 4400 });
+    const ticket = ticketOf(page, EVENT);
+    await expect(ticket.getByRole('group', { name: 'Market position and orders' }).getByText('Position: flat')).toBeVisible();
+    await expect(capsChip(' lifted until ')).toHaveText(/^CAPS LIFTED until /);
+
+    // One order of improvedbroccoli's resting: a Send at the bid.
+    const send = ticket.getByRole('button', { name: 'Send', exact: true });
+    await expect(ticket.getByText('Cost: up to $0.42 for 1 contract')).toBeVisible();
+    await expect(send).toBeEnabled();
+    await send.click();
+    const orders = ticket.getByRole('list', { name: "improvedbroccoli's orders in this market" });
+    await expect(orders.getByRole('listitem')).toHaveCount(1);
+    await expect(orders.getByText('Buy YES 1 @ 42¢ · accepted')).toBeVisible();
+
+    // The press, held while it cancels: STOPPING shows, and the caps hold again (CAPS, with no lift offered during the press).
+    await killButton(page).click();
+    await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.cancels);
+    await expect(capsChip(' lifted')).toHaveCount(0);
+    await expect(capsChip(': holding')).toHaveText('CAPS');
+    await expect(capsChip(': holding')).toBeDisabled();
+
+    // A Send now is refused with the stopping words, and no order is added.
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(ticket.getByText(STOPPING_REFUSAL)).toBeVisible();
+    await expect(orders.getByRole('listitem')).toHaveCount(1);
+
+    // The press ends: the chip goes, the note says what it did, and the order no longer rests: ended today, cancelled by improvedbroccoli.
+    await desk.releaseKillSwitch();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(killBar(page).getByText(`Kill switch at ${doneAt(desk)}: ${DID}`)).toBeVisible();
+    await expect(ticket.getByText("None of improvedbroccoli's orders rest in this market.")).toBeVisible();
+    await expect(orders).toHaveCount(0);
+    const thisEvent = tabPart(page, EVENT, 'event');
+    await expect(thisEvent.getByRole('group', { name: 'improvedbroccoli’s orders', exact: true })).toContainText('No open orders from improvedbroccoli.');
+    const ended = thisEvent.getByRole('list', { name: 'Ended today', exact: true }).getByRole('listitem');
+    await expect(ended).toHaveCount(1);
+    await expect(ended).toContainText('Buy YES 42¢ × 1');
+    await expect(ended).toContainText('Cancelled by improvedbroccoli');
+    // The caps stay on after the press: the lift is not given back.
+    await expect(capsChip(': holding')).toHaveText('CAPS');
+  });
+});
+
+test.describe('a press main did not take', () => {
+  test.use({ deskOptions: { killSwitch: NOT_STOPPING, killSwitchPress: false } });
 
   test('records killSwitch.press and says to use the tray or the hotkey', async ({ page, desk }) => {
     await page.goto('/');
@@ -208,14 +241,15 @@ test.describe('a press that main did not take', () => {
     await killButton(page).click();
     await expect.poll(() => desk.bridgeCalls()).toContain('killSwitch.press');
     await expect(page.getByRole('alert').filter({ hasText: DIDNT_ACCEPT })).toBeVisible();
-    // Nothing latched: the band stays away.
-    await expect(anyKillBand(page)).toHaveCount(0);
+    // Nothing runs: no STOPPING chip.
+    await settle(page);
+    await expect(anyKillChip(page)).toHaveCount(0);
   });
 
   test('with the hotkey unavailable, the hotkey is not offered as a way out', async ({ page, desk }) => {
     await page.goto('/');
     await desk.flush();
-    await desk.setKillSwitch({ ...ARMED, hotkey: 'unavailable' });
+    await desk.setKillSwitch({ ...NOT_STOPPING, hotkey: 'unavailable' });
     await expect(killBar(page).getByRole('alert')).toHaveCount(1);
 
     await killButton(page).click();
@@ -237,105 +271,95 @@ test.describe('a press that main did not take', () => {
   });
 });
 
-// The re-arm --------------------------------------------------------------------------------------------------------------------------
+test.describe('no kill switch in the bridge', () => {
+  test('the page says KILL SWITCH STATUS UNKNOWN, and a press says main cannot be reached', async ({ page, desk }) => {
+    await page.goto('/');
+    await desk.flush();
 
-/** What the page says for each outcome main can answer a re-arm with, while the state stays latched (the fake's re-arm changes nothing). */
-const REARM_WORDS: ReadonlyArray<{ outcome: RearmOutcome | null; text: string | null }> = [
-  { outcome: 'not-latched', text: 'Not latched: nothing to re-arm.' },
-  { outcome: 'trigger-pending', text: "Can't re-arm while a trigger is pending: Kalshi hasn't confirmed it yet." },
-  { outcome: 'busy', text: 'A re-arm is already open.' },
-  { outcome: 'latched-again', text: 'The kill switch was pressed during the re-arm: still latched.' },
-  { outcome: 'not-saved', text: "The re-arm couldn't be saved: still latched." },
-  { outcome: 'not-asked', text: "The confirmation couldn't be shown: still latched." },
-  { outcome: 'reset-failed', text: "An order group couldn't be reset on Kalshi: still latched. Try again." },
-  { outcome: 'orders-rest', text: 'An order improvedbroccoli placed still rests on Kalshi: still latched. Cancel it on Kalshi, or wait a moment, then try again.' },
-  {
-    outcome: 'rest-unchecked',
-    text: "improvedbroccoli couldn't check that none of its orders rests on Kalshi (the core is hung, dead, can't reach Kalshi, or has no read key): still latched. Try again.",
-  },
-  // No answer from main: the words for a request main did not accept.
-  { outcome: null, text: "Main didn't accept the request." },
-  // A cancelled confirmation says nothing; a 'rearmed' that the state does not back (still latched) says nothing either.
-  { outcome: 'cancelled', text: null },
-  { outcome: 'rearmed', text: null },
-];
+    await expect(killChip(page, 'KILL SWITCH STATUS UNKNOWN')).toHaveAttribute('title', "This window can't get the kill switch's state from main.");
+    await killButton(page).click();
+    await expect(page.getByRole('alert').filter({ hasText: DIDNT_ACCEPT })).toBeVisible();
+    // With no kill switch API there is nothing for the fake to record: the "asks main" side is shown where the API exists (below).
+  });
+});
 
-for (const { outcome, text } of REARM_WORDS) {
-  test.describe(`a re-arm answered ${outcome === null ? 'with nothing (null)' : `'${outcome}'`}`, () => {
-    test.use({ deskOptions: { killSwitch: LATCHED, rearmOutcome: outcome } });
+test.describe('a kill switch in the bridge whose state is unknown', () => {
+  test.describe('and a press main takes', () => {
+    test.use({ deskOptions: { killSwitch: 'unknown', killSwitchPress: true, killSwitchHoldAt: 'triggers' } });
 
-    test(text === null ? 'records killSwitch.rearm and says nothing: the band stays' : `records killSwitch.rearm and says: ${text}`, async ({ page, desk }) => {
+    test('the page says KILL SWITCH STATUS UNKNOWN; a press asks main, and the chip follows main\'s state', async ({ page, desk }) => {
       await page.goto('/');
       await desk.flush();
-      const note = page.getByText(text ?? 'zzz-never-shown');
-      await rearmButton(page).click();
-      await expect.poll(() => desk.bridgeCalls()).toContain('killSwitch.rearm');
-      // The button is off while the page asks and reads the state again; it is back when the outcome has settled.
-      await expect(rearmButton(page)).toBeEnabled();
+      await expect(killChip(page, 'KILL SWITCH STATUS UNKNOWN')).toBeVisible();
+      expect(await desk.bridgeCalls()).not.toContain('killSwitch.press');
 
-      if (text === null) {
-        // No note of any kind (the notes' phrases all end in a full stop or "again."), and the latch band is still up.
-        await expect(page.getByText(/Re-armed|Not latched|still latched|Main didn't accept the request|re-arm is already open|can't re-arm/i)).toHaveCount(0);
-      } else {
-        await expect(note).toBeVisible();
-      }
-      await expect(killBand(page, 'LATCHED')).toBeVisible();
+      await killButton(page).click();
+      await expect.poll(() => desk.bridgeCalls()).toContain('killSwitch.press');
+      // Main took it and says it is stopping: STOPPING replaces the unknown, with no refusal.
+      await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.triggers);
+      await expect(killChip(page, 'KILL SWITCH STATUS UNKNOWN')).toHaveCount(0);
+      await expect(killBar(page).getByRole('alert')).toHaveCount(0);
+
+      await desk.releaseKillSwitch();
+      await expect(anyKillChip(page)).toHaveCount(0);
+      await expect(killBar(page).getByText(`Kill switch at ${doneAt(desk)}: ${DID}`)).toBeVisible();
     });
   });
-}
 
-test.describe('a re-arm that main did carry out', () => {
-  // Main's re-arm unlatches before it answers: the fake's `rearmState` is the state it sets (its listeners hear it) before rearm() resolves
-  // 'rearmed'. The page's own onRearm, refresh and note do the rest.
-  test.use({ deskOptions: { killSwitch: LATCHED, rearmOutcome: 'rearmed', rearmState: ARMED } });
+  test.describe('and a press main does not take', () => {
+    test.use({ deskOptions: { killSwitch: 'unknown', killSwitchPress: false } });
 
-  test("'rearmed' with the state now armed: Re-armed. shows and the band goes", async ({ page, desk }) => {
-    await page.goto('/');
-    await desk.flush();
-    await expect(killBand(page, 'LATCHED')).toBeVisible();
-
-    await rearmButton(page).click();
-    await expect(page.getByText('Re-armed.')).toBeVisible();
-    await expect(anyKillBand(page)).toHaveCount(0);
-    expect(await desk.bridgeCalls()).toContain('killSwitch.rearm');
+    test('a press asks main and the refusal is said, with the chip still unknown', async ({ page, desk }) => {
+      await page.goto('/');
+      await desk.flush();
+      await killButton(page).click();
+      await expect.poll(() => desk.bridgeCalls()).toContain('killSwitch.press');
+      await expect(killBar(page).getByRole('alert').filter({ hasText: DIDNT_ACCEPT })).toBeVisible();
+      await expect(killChip(page, 'KILL SWITCH STATUS UNKNOWN')).toBeVisible();
+    });
   });
 });
 
-test.describe('a re-arm answered rearmed while main still says latched', () => {
-  test.use({ deskOptions: { killSwitch: LATCHED, rearmOutcome: 'rearmed' } });
+// An order group's trip ---------------------------------------------------------------------------------------------------------------
 
-  test('shows no Re-armed. then, and none later either, even when the state goes to armed', async ({ page, desk }) => {
+test.describe("an order group's trip", () => {
+  test.use({ deskOptions: { killSwitch: NOT_STOPPING, killSwitchHoldAt: 'triggers' } });
+
+  test('raises its alert and runs a press: STOPPING while it runs, then the note says the trip began it', async ({ page, desk }) => {
     await page.goto('/');
     await desk.flush();
-    await rearmButton(page).click();
-    await expect(rearmButton(page)).toBeEnabled();
-    // 'rearmed' while the state still says latched shows nothing.
-    await expect(page.getByText('Re-armed.')).toHaveCount(0);
+    await expect(alertsButton(page)).toHaveText('alerts 0');
 
-    // A new state key (a trigger pending) and then back: nothing from the old answer appears.
-    await desk.setKillSwitch({ ...LATCHED, triggerPending: true });
-    await desk.setKillSwitch(LATCHED);
-    await expect(page.getByText('Re-armed.')).toHaveCount(0);
+    await desk.tripOrderGroup();
+    await expect(killChip(page, 'STOPPING')).toHaveAttribute('title', WAITING.triggers);
+    await expect(alertsButton(page)).toHaveText('alerts 1');
+    await alertsButton(page).click();
+    await expect(historyList(page)).toHaveCount(1);
+    await expect(historyList(page).first()).toContainText(TRIP_ALERT);
 
-    // Now armed: the note is keyed to the state it was made in (latched), so the old 'rearmed' answer must not show Re-armed. here.
-    await desk.setKillSwitch(ARMED);
-    await expect(anyKillBand(page)).toHaveCount(0);
-    await expect(page.getByText('Re-armed.')).toHaveCount(0);
+    // The press's end raises nothing more.
+    await desk.releaseKillSwitch();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(killBar(page).getByText(`An order group tripped at ${doneAt(desk)}: ${DID}`)).toBeVisible();
+    await expect(historyList(page)).toHaveCount(1);
+    await noLatch(page);
   });
-});
 
-test.describe('a note belongs to the state it was made in', () => {
-  test.use({ deskOptions: { killSwitch: LATCHED, rearmOutcome: 'busy' } });
-
-  test('a change of the state (trigger pending) takes the re-arm note away', async ({ page, desk }) => {
+  test('a trip found at start-up (fills while improvedbroccoli was closed) says so, in the alert and the note', async ({ page, desk }) => {
     await page.goto('/');
     await desk.flush();
-    await rearmButton(page).click();
-    await expect(page.getByText('A re-arm is already open.')).toBeVisible();
 
-    await desk.setKillSwitch({ ...LATCHED, triggerPending: true });
-    await expect(killBand(page, 'LATCHED · TRIGGER PENDING')).toBeVisible();
-    await expect(page.getByText('A re-arm is already open.')).toHaveCount(0);
+    await desk.tripOrderGroup('while-closed');
+    await expect(killChip(page, 'STOPPING')).toBeVisible();
+    await expect(alertsButton(page)).toHaveText('alerts 1');
+    await alertsButton(page).click();
+    await expect(historyList(page).first()).toContainText(WHILE_CLOSED_ALERT);
+
+    await desk.releaseKillSwitch();
+    await expect(anyKillChip(page)).toHaveCount(0);
+    await expect(
+      killBar(page).getByText(`Fills while improvedbroccoli was closed may have tripped an order group; at ${doneAt(desk)}: ${DID}`),
+    ).toBeVisible();
   });
 });
 

@@ -1,5 +1,5 @@
 {"t":1795112460000,"k":"start","note":"synthetic sequence 06: the kill switch's sweep cancels improvedbroccoli's resting order and leaves an outside order alone"}
-{"t":1795112460000,"k":"note","text":"Grounded in two far bids, the owner pressing the kill switch and the sweep leaving nothing of improvedbroccoli's resting, and in kill-switch/sweep.ts (its targets are the store's orders of improvedbroccoli's and the listed ones that are improvedbroccoli's by key, by order ID or by group; an order Kalshi lists that is not improvedbroccoli's is never a target, KaDesk's decision 15 point 6); the latch reaches the sweep through core-control.ts startSweep (latch.onChange starts it)."}
+{"t":1795112460000,"k":"note","text":"Grounded in two far bids, the owner pressing the kill switch and the sweep leaving nothing of improvedbroccoli's resting, and in kill-switch/sweep.ts (its targets are the store's orders of improvedbroccoli's and the listed ones that are improvedbroccoli's by key, by order ID or by group; an order Kalshi lists that is not improvedbroccoli's is never a target, KaDesk's decision 15 point 6); the press reaches the sweep through main's `kill` (core-control.ts sweepForKill starts it), and the core answers `kill-swept` once a sweep begun after the press has left nothing resting."}
 {"t":1795112460000,"k":"note","text":"Each answer's t is when its request is made (the Date header it carries is Kalshi's clock, which the gateway checks against the PC's), so no status or user_data_timestamp line repeats."}
 {"t":1795112460050,"k":"note","text":"the exchange status (the pause marker's read at start)"}
 {"t":1795112460050,"k":"rest","method":"GET","path":"/trade-api/v2/exchange/status","status":200,"ms":50,"m":"{\"exchange_active\":true,\"trading_active\":true,\"exchange_index_statuses\":[{\"exchange_index\":0,\"exchange_active\":true,\"trading_active\":true}]}"}
@@ -65,7 +65,7 @@
 {"t":1795112495800,"k":"in","s":"private","c":1,"m":"{\"type\":\"user_order\",\"sid\":{{sid:user_orders}},\"msg\":{\"order_id\":\"d1d1d1d1-0000-4000-8000-0000000000a1\",\"client_order_id\":\"{{key:a}}\",\"ticker\":\"KXTEST-26NOV20-B50\",\"status\":\"resting\",\"book_side\":\"bid\",\"yes_price_dollars\":\"0.4500\",\"fill_count_fp\":\"0.00\",\"remaining_count_fp\":\"1.00\",\"initial_count_fp\":\"1.00\",\"order_group_id\":\"c0c0c0c0-0000-4000-8000-0000000000c1\"}}"}
 {"t":1795112497000,"k":"expect","what":"result","of":"a","match":{"kind":"placed"}}
 {"t":1795112497000,"k":"expect","what":"order","key":"a","state":"accepted"}
-{"t":1795112500000,"k":"act","do":"latch"}
+{"t":1795112500000,"k":"act","do":"kill","id":1}
 {"t":1795112500500,"k":"in","s":"private","c":1,"m":"{\"type\":\"user_order\",\"sid\":{{sid:user_orders}},\"msg\":{\"order_id\":\"d1d1d1d1-0000-4000-8000-0000000000a1\",\"client_order_id\":\"{{key:a}}\",\"ticker\":\"KXTEST-26NOV20-B50\",\"status\":\"canceled\",\"book_side\":\"bid\",\"yes_price_dollars\":\"0.4500\",\"fill_count_fp\":\"0.00\",\"remaining_count_fp\":\"0.00\",\"initial_count_fp\":\"1.00\",\"order_group_id\":\"c0c0c0c0-0000-4000-8000-0000000000c1\"}}"}
 {"t":1795112510000,"k":"expect","what":"order","key":"a","state":"canceled"}
 {"t":1795112510000,"k":"expect","what":"requested","method":"DELETE","path":"/trade-api/v2/portfolio/events/orders/batched","count":1}
@@ -77,7 +77,9 @@
 {"t":1795112510000,"k":"expect","what":"not-named","text":"d1d1d1d1-0000-4000-8000-0000000000b1"}
 {"t":1795112510000,"k":"expect","what":"not-named","text":"e0e0e0e0-0000-4000-8000-0000000000f1"}
 {"t":1795112510000,"k":"expect","what":"said","text":"1 of improvedbroccoli's orders cancelled, 0 still to cancel or check","count":1}
-{"t":1795112510000,"k":"expect","what":"said","text":"nothing of improvedbroccoli's rests","count":1}
+{"t":1795112510000,"k":"expect","what":"said","text":"nothing of improvedbroccoli's rests","count":2}
+{"t":1795112510000,"k":"note","text":"the sweep's done line and the core's answer to the press (`kill-swept` with its id, 1), each once: the sweep began after the press, so its end answers it"}
+{"t":1795112510000,"k":"expect","what":"said","text":"nothing of improvedbroccoli's rests; main resets the order groups","count":1}
 {"t":1795112522000,"k":"expect","what":"said","text":"ledger: Kalshi's fills are checked (0 read)","count":1}
 {"t":1795112522000,"k":"expect","what":"not-named","text":"d1d1d1d1-0000-4000-8000-0000000000b1"}
 {"t":1795112522000,"k":"expect","what":"not-named","text":"e0e0e0e0-0000-4000-8000-0000000000f1"}

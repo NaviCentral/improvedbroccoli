@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ALERT_CHANNEL } from './alert';
 import { CAPS_LIFT_BROADCAST_CHANNEL, CAPS_LIFT_LIFT_CHANNEL, CAPS_LIFT_RESTORE_CHANNEL, CAPS_LIFT_STATE_CHANNEL } from './caps-lift-ipc';
+import { KILL_SWITCH_BROADCAST_CHANNEL, KILL_SWITCH_PRESS_CHANNEL, KILL_SWITCH_STATE_CHANNEL } from './kill-switch-ipc';
 import { PAUSE_BROADCAST_CHANNEL, PAUSE_STATE_CHANNEL } from './pause-state';
 import { TRADING_LOCK_BROADCAST_CHANNEL, TRADING_LOCK_LOCK_CHANNEL, TRADING_LOCK_STATE_CHANNEL, TRADING_LOCK_UNLOCK_CHANNEL } from './trading-lock-ipc';
 
 // The preload runs sandboxed and can't import main's modules, so it types its channel strings literally. Nothing in the type
 // system ties them to main's constants, so this test reads preload.ts's source text and checks that each channel string the
-// pause, trading-lock and caps-lift bridges use equals main's constant: a renamed constant can't leave the page on a dead channel.
+// kill-switch, pause, trading-lock and caps-lift bridges use equals main's constant: a renamed constant can't leave the page on a dead channel, and a channel
+// main no longer handles (the kill switch's re-arm, decision 43) can't stay in a bridge.
 const preload = readFileSync(new URL('./preload.ts', import.meta.url), 'utf8');
 
 /** The text of `const <name>: ... = { ... };` in the preload: from the declaration to the first closing `};` at the bridge's indent. */
@@ -29,6 +31,7 @@ describe('the preload keeps the same channel strings as main', () => {
     ['tradingLock', TRADING_LOCK_STATE_CHANNEL, TRADING_LOCK_BROADCAST_CHANNEL, [TRADING_LOCK_LOCK_CHANNEL, TRADING_LOCK_UNLOCK_CHANNEL]],
     ['pause', PAUSE_STATE_CHANNEL, PAUSE_BROADCAST_CHANNEL, []],
     ['capsLift', CAPS_LIFT_STATE_CHANNEL, CAPS_LIFT_BROADCAST_CHANNEL, [CAPS_LIFT_LIFT_CHANNEL, CAPS_LIFT_RESTORE_CHANNEL]],
+    ['killSwitch', KILL_SWITCH_STATE_CHANNEL, KILL_SWITCH_BROADCAST_CHANNEL, [KILL_SWITCH_PRESS_CHANNEL]],
   ])("the %s bridge asks on main's state channel, listens on its broadcast channel and invokes main's action channels", (name, stateChannel, broadcastChannel, actionChannels) => {
     const block = bridgeBlock(name);
     expect(block).toContain(`ipcRenderer.invoke('${stateChannel}')`);
@@ -46,7 +49,7 @@ describe('the preload keeps the same channel strings as main', () => {
   });
 
   it('the page-driven bridges only invoke (no fire-and-forget send), and are exposed on the bridge', () => {
-    for (const name of ['tradingLock', 'capsLift']) {
+    for (const name of ['killSwitch', 'tradingLock', 'capsLift']) {
       expect(bridgeBlock(name), name).not.toMatch(/ipcRenderer\.send/);
       expect(preload, name).toMatch(new RegExp(`const bridge: ImprovedbroccoliBridge = \\{[^}]*\\b${name}\\b[^}]*\\};`));
     }

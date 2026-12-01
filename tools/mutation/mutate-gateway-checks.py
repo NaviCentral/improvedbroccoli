@@ -10,18 +10,19 @@ other lines are aimed at with that line as their neighbour. `settleFailedCommit`
 entries change the helper, so both looks, while the order and `recheck:` entries move or weaken one call. The silence test (`private-feed-stale`,
 `heardLately`), the book's guard (`bookGuard`, check 8 and again at 11) and check 11 (a take's or a close's slippage limit, `judgeSlippage`; a resting order has no band since fluffyfiesta's decision 15, cut 3) are mutate-gateway-book.py's. The rules are the file's header and docs/order-entry.md, "The gateway". What the
 entries aim at:
-- the checks, each with its reason: simulated (a simulated run, or any environment but production), latched, no-order-group, private-feed-down, market-unreadable, market-not-active, off-grid,
+- the checks, each with its reason: simulated (a simulated run, or any environment but production), stopping (a press of the kill switch under way; decisions 41
+  and 43: it replaced the latch), no-order-group, private-feed-down, market-unreadable, market-not-active, off-grid,
   per-order-cap, orders-not-checked, unpriced, store-failed, daily-cap, identical;
 - the order of the checks (a refusal names the first that failed) and of the second look (the trading lock, check 3 and its place in the second look, is
-  mutate-gateway-stops.py's; here it only travels with the latch and the alarm when the group moves);
-- the fail-closed tests (`!== false` for the latch and the environment, `!== true` for the feed (in the helper) and the day's orders, a group that is a string and not empty);
+  mutate-gateway-stops.py's; here it only travels with the stopping state and the alarm when the group moves);
+- the fail-closed tests (`!== false` for the stopping state and the environment, `!== true` for the feed (in the helper) and the day's orders, a group that is a string and not empty);
 - the market read: its ticker, its object, its status, its event ticker; the price on the wire (the YES price of a NO order) judged on the tick grid, with
   `Array.isArray` on the bands (bands that are not a list are unknown bands);
 - the per-order cap (`>`), the fee read and the cost and fee arithmetic's inputs, the day's cost (the local date, `latest > today`, a day's cost that is
   not a non-negative safe integer) and the daily cap (`>`, the fee counted);
 - the identical rule: the window's time (taken at the check, `-`, the 5 s edge), each field compared, the time recorded after the commit, a refused commit
   not counted;
-- the rechecks right before the commit (the latch, the group, the feed, the day's orders, the stop), each with its fail-closed test and its place in the order;
+- the rechecks right before the commit (the stopping state, the group, the feed, the day's orders, the stop), each with its fail-closed test and its place in the order;
 - every field of the commit's input;
 - the reads' deadlines (each read's timer, its 20 s, its clearing on an answer, a rejection and a throw at once, a late answer ignored, a timer that cannot
   be set or cleared) and each read's refusal;
@@ -82,6 +83,10 @@ mutate-gateway-book.py.
 
 Kenning's decision 55 (the page's setting requests, mutate-setting-requests.py) cut one more here, to hold the 300-entry cap: 'latch: the latch is not looked at first', the removal of the first look, kept by 'latch: only a true latch is refused' on the same line (a test that catches the weakened form fails on the removal too).
 
+Decision 43 (the latch removed; a press of the kill switch under way is the stopping state, `o.stopping.isStopping()`, refused `stopping`) re-anchored the two latch
+entries on the stopping state's lines as they stand, aiming at what they aimed at: 'stopping: only a plain true is refused' (the first look) and 'recheck: the
+stopping state is not looked at again'.
+
 fluffyfiesta's decision 15's cuts 3 and 2 (fluffyfiesta's decision 28): no extra press, no native confirmation and no band for a resting order, so the order's subject carries no
 `noConfirmation`; 'grid: the wire price is the typed price for a NO order' and 'cost: the cost is of the typed price' are re-anchored on the subject as it
 stands, changing what they changed, and none goes: 37 entries.
@@ -128,7 +133,7 @@ def X(before, old, new):
 I = '    '
 # check 1 (decision 41): a simulated run, and any environment but production, send no order
 SIMULATED = "if (o.synthetic !== false || (o.environment as unknown) !== 'production') return { refused: 'simulated' };"
-LATCH = "if (o.latch.isLatched() !== false) return { refused: 'latched' };"
+STOPPING = "if (o.stopping.isStopping() !== false) return { refused: 'stopping' };"  # decision 43: a press of the kill switch under way, at both looks
 GROUP_TEST = "return typeof id === 'string' && id !== '' ? id : undefined;"  # `groupOf`, the pick's read of a group (Kenning's decision 39): fail closed, a non-empty string only
 GROUP_NONE = "      if (groupId === undefined) return { refused: 'no-order-group' };\n"  # step 9: an index with no usable group is refused
 FEED_TEST = "if (o.privateLive() !== true) return 'private-feed-down';"  # inside `privateFeedGuard`, which both looks call
@@ -173,8 +178,9 @@ DAILY = DAY()
 NO_CHANGE = "      if (count === amendNow.remainingCount && yesPrice === amendNow.yesPrice) return { refused: 'no-change' };"
 
 # step 12b: the trading account, read once right after check 1 (`tradingAccount`: an integer 0 to 63, else undefined)
-C_LATCH1 = "    // 2. The latch (fail closed: anything but a plain false is latched), then the error alarm.\n"
-C_SECOND = "    // The latch, the error alarm, the group, the private feed and the day's orders again, right before the commit: the reads above took time.\n"
+C_STOP1 = "    // 2. A press of the kill switch under way (decision 43; fail closed: anything but a plain false is stopping), closes included, then the error alarm.\n"
+C_SECOND = ("    // A press of the kill switch under way (stopping), the error alarm, the trading lock (not for an immediate close: decision 43's 65a), the\n"
+            "    // group, the private feed and the day's orders again, right before the commit: the reads above took time.\n")
 # the first look at the day's orders, with its neighbours (the line above, and the line below)
 # the second look
 # the identical rule's whole block (check 12), for the entry that moves it
@@ -182,7 +188,7 @@ C_SECOND = "    // The latch, the error alarm, the group, the private feed and t
 GROUPS = {
     'const': 'the constants hold their values: 1 contract, $10 a day in production (KaDesk\'s decision 54 point 2)',
     'env': 'a simulated run and an environment that is not production send no order, failing closed (check 1)',
-    'latch': 'the kill switch latch refuses everything but a plain false, at the first look',
+    'stopping': 'a press of the kill switch under way (the stopping state) refuses everything but a plain false, at the first look',
     'group': 'a resting order needs a saved group on its market\'s index: a string that is not empty (check 4\'s early look, step 9\'s pick)',
     'feed': 'the private feed must be live: exactly true, in the guard\'s helper (so at both looks)',
     'cap': 'the per-order cap (`>`), the day\'s orders known (the order reconciler and the ledger ready), and where they come',
@@ -193,7 +199,7 @@ GROUPS = {
     'market': 'the fresh market read: its ticker, its object, `active`, its event ticker, and its refusal reasons',
     'postonly': 'post-only fails closed: only an intent\'s explicit false drops it, and never on a closing-only put-back (fluffyfiesta\'s decision 15 cut 4)',
     'grid': 'the wire price (the YES price of a NO order) must be on the tick grid, with bands that are a list, or the order is off-grid',
-    'recheck': 'the latch, the group, the private feed, the day\'s orders and the stop are looked at again right before the commit, fail closed and in order',
+    'recheck': 'the stopping state, the group, the private feed, the day\'s orders and the stop are looked at again right before the commit, fail closed and in order',
     'exindex': 'a resting order carries the group of its market\'s own exchange index, which the market must say; an immediate close, which carries no group, is not judged by it',
     'move': 'a move (fluffyfiesta\'s decision 29 point 1): its amended row awaited before the amend is sent, its raise counted against the daily cap, and an order whose move\'s outcome is unknown never moved again',
 }
@@ -206,8 +212,8 @@ M = [
  ('env: a simulated run is refused only when it is exactly true', R, SIMULATED, "if (o.synthetic === true || (o.environment as unknown) !== 'production') return { refused: 'simulated' };", [T]),
  # moved from mutate-production.py (decision 41): the environment half of check 1
  ('env: an unknown environment is allowed', R, SIMULATED, "if (o.synthetic !== false) return { refused: 'simulated' };", [T]),
- # ---- the latch (the first look)
- ('latch: only a true latch is refused', R, None, X(C_LATCH1, I + LATCH, I + "if (o.latch.isLatched() === true) return { refused: 'latched' };"), [T]),
+ # ---- the stopping state (the first look; decision 43)
+ ('stopping: only a plain true is refused', R, None, X(C_STOP1, I + STOPPING, I + "if (o.stopping.isStopping() === true) return { refused: 'stopping' };"), [T]),
  # ---- the group
  ('group: an index with no usable group is not refused (not a non-empty string, or none)', R, None, sub((GROUP_TEST, "return id !== undefined && id !== '' ? id : undefined;"), (GROUP_NONE, "")), [TX, T]),
  ('group: a resting order is refused early only when hasGroup is false (check 4: anything but a plain true, or a throw, refuses)', R, "      if (has !== true) return { refused: 'no-order-group' };\n", "", [TX]),
@@ -246,12 +252,12 @@ M = [
  ('identical: nothing is identical', R, "if (recent.some(", "if (false && recent.some(", [T, TT]),
 
  # ---- the second look, right before the commit
- ('recheck: the latch is not looked at again', R, None, sub((C_SECOND + I + LATCH + "\n", C_SECOND)), [T]),
+ ('recheck: the stopping state is not looked at again', R, None, sub((C_SECOND + I + STOPPING + "\n", C_SECOND)), [T]),
  ('recheck: the group is not looked at again', R, None, sub((G2L, I + "}")), [T]),
  ('recheck: the private feed is not looked at again', R, None, sub((L(G2L, I + FEED2, ""), L(G2L, ""))), [T]),
  # the second look's own change: its call of the guard becomes a bare test of the feed (the guard itself is the two `feed:` entries' and mutate-gateway-book.py's)
  ('recheck: the day\'s orders are not looked at again', R, None, sub((L(I + FEED2, I + ORD, I + PORT), L(I + FEED2, I + PORT))), [T]),
- # the error alarm stays after the latch; only the group moves
+ # the error alarm stays after the stopping state; only the group moves
 
  # ======== step 9e-i: the immediate close (KaDesk's decision 46; test: gateway-close.test.ts) ========
  # ---- check 4 for a close: no group needed, a tripped group refuses it (`groupTripped`, fail closed); a resting order's branch is as it was

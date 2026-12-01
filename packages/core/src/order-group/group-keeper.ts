@@ -7,7 +7,7 @@
  *   every limit update; Kalshi's reads take no index. Every index follows the same rules: a read that answers not-found replaces the group (the cut-over's
  *   production check of 2026-11-23 showed that a get with no index finds a group on index 2 or 3, which settled Kenning's decision 39's amendment: until then a
  *   not-found on an index other than 0 kept the group), and a read that says the group is on another index replaces it, keeping the old one in main's list.
- * - **One group per slot, kept across runs.** Main holds its ID in the latch file and hands it over in `init`; the keeper uses the newest
+ * - **One group per slot, kept across runs.** Main holds its ID in its order groups' file (decision 43, 64a) and hands it over in `init`; the keeper uses the newest
  *   one main holds, and makes one (at KaDesk's decision 63's limit, 3 contracts; 100 while the caps are lifted) only when main holds none. A group it makes is reported to main and carried
  *   by no order until main says it is saved (`onSaved`), so main can always trigger every group an order carries. The report is repeated until
  *   then. A make that Kalshi refuses, or whose outcome is unknown, is tried again later; one refused locally (no trading key, a simulated run)
@@ -26,9 +26,10 @@
  * - **`replaces` is a list** of every group the keeper reported and has since replaced, main's saved or not (main may have saved one whose
  *   answer is still in flight); it is cleared when the current group is saved, and holds the newest 20.
  * - **A trip** (KaDesk's decision 31) is the private feed's `triggered` for the group, or an order in it refused with
- *   `exceeded_order_group_contracts_limit`. The keeper then holds the group back from orders and tells main, which latches (KaDesk's decision 32 point 2),
- *   and tells it again while the latch stays unset. While latched, a `triggered` is main's own trigger (the kill switch's) and no trip. The owner's
- *   re-arm resets the groups and then clears the latch: the latch going unset ends the trip. A missed feed message changes nothing (KaDesk's decision 31).
+ *   `exceeded_order_group_contracts_limit`. The keeper then holds the group back from orders and tells main, which runs a press's steps (decision 43,
+ *   63a: the core's cancels, then main resets the groups), and tells it again while no press is under way (`stopping` unset). While stopping, a
+ *   `triggered` is main's own trigger (the kill switch's) and no trip. Main resets the groups before it ends a press: stopping turning false ends the
+ *   trip. A missed feed message changes nothing (KaDesk's decision 31).
  * - **The group gone** (the feed's `deleted`, an order refused with `order_group_not_found`, an order refused `not_found` and then confirmed
  *   gone by a read, or a check's `order_group_not_found` or `not_found`, or a read that shows the group on another index (made anew, the old
  *   one kept in main's list)): the keeper makes another and reports it with `replaces`, so main drops the old ones once the new one is saved. A group Kalshi
@@ -43,7 +44,7 @@
  *   `Date.now`): a clock set back after an order-driven replace (a negative time since it) lets the next refusal replace, which starts the
  *   window again, so a set-back clock costs at most one extra replace and never keeps a gone group.
  * - **An order's `not_found` is confirmed before it replaces the group.** The orders client gives `not_found` for any 404 whose code it does not
- *   know (an unknown market, a route Kalshi lacks, an HTML 404 in an incident), and a replaced group leaves main's latch file, so the kill switch
+ *   know (an unknown market, a route Kalshi lacks, an HTML 404 in an incident), and a replaced group leaves main's order groups' file, so the kill switch
  *   could no longer trigger its resting orders. The keeper reads the group once (`orders.getGroup`, which names the trading account) and replaces
  *   only when that read answers not-found (`not_found` or `order_group_not_found`); a found group and a failed read keep it, with a fixed line.
  *   This holds on every index (Kenning's decision 39's amendment, after the check of 2026-11-23), and a found group that names another index is replaced (as at the start,
@@ -56,23 +57,23 @@
  *   fails is tried again with backoff (5 s, doubling to 300 s) until it succeeds, the lift changes, the group is replaced or the keeper stops. The
  *   timer re-checks the limit in force when it fires, so a retry never loosens a group after the lift ended (a raise that failed leaves the group
  *   at its old, lower limit, the safe side). The limit is never
- *   changed while there is no group, while the group is tripped or main has latched (the kill switch's trigger is main's; the re-arm's latch change
+ *   changed while there is no group, while the group is tripped or a press is under way (the kill switch's trigger is main's; stopping turning false
  *   brings the limit to the one in force), or after `stop()`. A held group read at the start whose limit is not known to be exactly `GROUP_LIMIT`
  *   (below it, above it, unreadable, or the read failed) while the caps hold (a lift ended by the app's quitting, or an older, lower limit) is set to
  *   it, raising or lowering, as the lift is never saved; a raise that fails leaves the group at its lower limit (the safe side) and is tried again. An update that
  *   ends after the group was replaced resyncs the new group, as the lift may have changed meanwhile. Kalshi triggers a group at once when the new limit is already reached: that arrives as the feed's `triggered` and is
  *   a trip as any other.
  * - **A trip while improvedbroccoli was closed (Kenning's decision 62).** `tripWhileClosed()` is the start-up check's word that fills which arrived while improvedbroccoli was closed could
- *   have tripped this slot's group: the keeper trips as for a live trip (the group held back, main told, again until it latches) but tells main
- *   `tripped('while-closed')`; a live trip tells `'live'`. A no-op when already tripped or stopped.
- * - **The status (Kenning's decision 62)** is `status()`, `onStatus` told on each change: `tripped` while the trip or main's latch is set; else `none` while there is
- *   no group to use (none made or found yet, or one being made); else `live` once the group is known untripped (made in this run, the feed's `reset` or
- *   `created` for it, or the latch going unset: the re-arm resets the groups); else `checking` (a held group reused at the start). The start's read
- *   finding the group does not make it live: a read can't tell a tripped group.
+ *   have tripped this slot's group: the keeper trips as for a live trip (the group held back, main told, again until a press is under way) but tells
+ *   main `tripped('while-closed')`; a live trip tells `'live'`. A no-op when already tripped or stopped.
+ * - **The status (Kenning's decision 62)** is `status()`, `onStatus` told on each change: `tripped` while the trip or a press (`stopping`) is set; else `none` while
+ *   there is no group to use (none made or found yet, or one being made); else `live` once the group is known untripped (made in this run, the feed's `reset` or
+ *   `created` for it, or stopping turning false: main resets the groups before it ends a press); else `checking` (a held group reused at the start). The
+ *   start's read finding the group does not make it live: a read can't tell a tripped group.
  * - It never triggers, resets or deletes a group: those are main's (KaDesk's decision 30 point 5). It never throws.
  * - It logs fixed phrases only: never a group ID.
  */
-import type { LatchView } from '../gateway/latch-state';
+import type { StoppingView } from '../gateway/stopping-state';
 import type { PrivateGroupUpdate } from '../live/private-messages';
 import { GROUP_ID, type GroupCreated, type GroupDone, type GroupRead, type OrderClient } from '../kalshi/orders';
 import type { OrderGroupShardState } from '@improvedbroccoli/protocol';
@@ -87,13 +88,13 @@ export interface GroupKeeperOptions {
   orders: Pick<OrderClient, 'createGroup' | 'getGroup' | 'updateGroupLimit'>;
   /** Whether the caps are lifted (step 13b): asked at each make and each limit change. Absent, a throw or anything but exactly true: the caps hold. */
   capsLifted?: () => boolean;
-  /** The core's latch, read-only. */
-  latch: LatchView;
+  /** The core's stopping state (a kill switch press under way; decision 43), read-only. */
+  stopping: StoppingView;
   /** `init`'s `groups`: the groups main holds for this environment, oldest first. Anything but a list of group IDs counts as none. */
   held: unknown;
   /** Tells main of a new group to save (`replaces`: the groups it replaces, undefined when none, never an empty list). */
   report: (id: string, replaces?: string[]) => void;
-  /** Tells main the group tripped: main latches. */
+  /** Tells main the group tripped: main runs a press's steps (decision 43, 63a). */
   tripped: (why: TripWhy) => void;
   /** Called, inside a try/catch, whenever the answer of `status()` changes (Kenning's decision 62). */
   onStatus?: () => void;
@@ -109,7 +110,8 @@ export interface GroupKeeper {
   orderGroupId(): string | undefined;
   /**
    * Whether the keeper knows its group tripped (KaDesk's decision 31): true from the moment it learns of the trip (the feed's `triggered`, or an order
-   * refused `exceeded_order_group_contracts_limit`) until the re-arm's latch change ends it. An immediate close carries no group and needs none
+   * refused `exceeded_order_group_contracts_limit`) until stopping turning false ends it (main resets the groups before it ends a press). An immediate
+   * close carries no group and needs none
    * (KaDesk's decision 12 point 2), but a tripped group refuses it (KaDesk's decision 15 point 1); the gateway asks this for a close (step 9e-i, KaDesk's decision 46).
    */
   isTripped(): boolean;
@@ -187,15 +189,15 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
   let makeTimer: unknown;
   let reportTimer: unknown;
   let tripTimer: unknown;
-  /** What the trip is told to main as, until the latch is set. */
+  /** What the trip is told to main as, until a press is under way. */
   let tripWhy: TripWhy = 'live';
-  /** The group is known untripped (made in this run, the feed's `reset` or `created` for it, or the latch's going unset); a group reused at the start is not. */
+  /** The group is known untripped (made in this run, the feed's `reset` or `created` for it, or stopping turning false); a group reused at the start is not. */
   let known = false;
   let lastStatus: OrderGroupShardState = 'none';
   /** The limit the group is known to have (made at, or set to, it); undefined when unknown: a held group, or an update whose outcome is unknown. */
   let groupLimit: number | undefined;
   let updating = false;
-  /** A limit change was skipped while the group was tripped or main had latched: the latch's going unset makes it. */
+  /** A limit change was skipped while the group was tripped or a press was under way: stopping turning false makes it. */
   let limitSkipped = false;
   let updateDelay = LIMIT_AGAIN_FIRST_MS;
   let updateTimer: unknown;
@@ -220,7 +222,7 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
   };
 
   // ---- the status (Kenning's decision 62)
-  const computeStatus = (): OrderGroupShardState => (trip || latched() ? 'tripped' : id === undefined ? 'none' : known ? 'live' : 'checking');
+  const computeStatus = (): OrderGroupShardState => (trip || stoppingNow() ? 'tripped' : id === undefined ? 'none' : known ? 'live' : 'checking');
   /** Tells `onStatus` when the answer of `status()` changed. */
   const notify = (): void => {
     const state = computeStatus();
@@ -255,10 +257,10 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
     }
   };
   const limitInForce = (): number => (isLifted() ? LIFTED_GROUP_LIMIT : GROUP_LIMIT);
-  /** A latch that can't be read counts as latched. */
-  const latched = (): boolean => {
+  /** A stopping state that can't be read counts as stopping. */
+  const stoppingNow = (): boolean => {
     try {
-      return o.latch.isLatched();
+      return o.stopping.isStopping();
     } catch {
       return true;
     }
@@ -273,9 +275,9 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
     if (stopped || id === undefined || updating) return;
     const target = limitInForce();
     if (groupLimit === target) return;
-    if (trip || latched()) {
+    if (trip || stoppingNow()) {
       limitSkipped = true;
-      log('order group: the limit is not changed while the group is tripped or main has latched; it is brought to the limit in force at the re-arm');
+      log('order group: the limit is not changed while the group is tripped or a press is under way; it is brought to the limit in force when the press ends');
       return;
     }
     const group = id;
@@ -428,7 +430,7 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
   /**
    * The held group's limit is not known to be exactly `GROUP_LIMIT` (a lift that ended with the app left it raised, the lift is never saved; or an
    * older, lower limit): while the caps hold it is set to the limit in force now, raised or lowered. Setting a group already at the limit is
-   * harmless; the trip and latch guards are `syncLimit`'s.
+   * harmless; the trip and press guards are `syncLimit`'s.
    */
   const setHeld = (): void => {
     if (isLifted()) return;
@@ -501,7 +503,7 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
   // ---- a trip
   const tellTripped = (): void => {
     tripTimer = clear(tripTimer);
-    if (stopped || !trip || o.latch.isLatched()) return;
+    if (stopped || !trip || o.stopping.isStopping()) return;
     try {
       o.tripped(tripWhy);
     } catch {
@@ -521,20 +523,20 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
 
   let unlisten: () => void = () => undefined;
   try {
-    unlisten = o.latch.onChange((latched) => {
-      if (latched) {
-        tripTimer = clear(tripTimer); // main latched: the trip is told
+    unlisten = o.stopping.onChange((on) => {
+      if (on) {
+        tripTimer = clear(tripTimer); // a press is under way: the trip is told
         notify();
         return;
       }
       if (trip) {
         trip = false;
         tripTimer = clear(tripTimer);
-        log('order group: the re-arm ends the trip');
+        log('order group: the end of a press ends the trip');
       }
-      known = true; // the re-arm resets the groups, then clears the latch
+      known = true; // main resets the groups before it ends a press
       notify();
-      // A limit change that was skipped while tripped or latched is made now.
+      // A limit change that was skipped while tripped or stopping is made now.
       if (limitSkipped) {
         limitSkipped = false;
         updateDelay = LIMIT_AGAIN_FIRST_MS;
@@ -542,7 +544,7 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
       }
     });
   } catch {
-    log('order group: the latch could not be followed');
+    log('order group: the stopping state could not be followed');
   }
 
   // ---- the start: the newest group main holds, or a new one
@@ -574,8 +576,8 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
     onUpdate(update) {
       if (stopped || id === undefined || update?.orderGroupId !== id) return;
       if (update.eventType === 'triggered') {
-        if (o.latch.isLatched()) log("order group: triggered while latched (the kill switch's trigger)");
-        else tripNow('order group: the group tripped (the feed says triggered); main is told to latch', 'live');
+        if (o.stopping.isStopping()) log("order group: triggered while stopping (the kill switch's trigger)");
+        else tripNow('order group: the group tripped (the feed says triggered); main is told to run a press', 'live');
       } else if (update.eventType === 'deleted') {
         replace('Kalshi deleted the group');
       } else if (update.eventType === 'reset' || update.eventType === 'created') {
@@ -586,7 +588,7 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
     onOrderRefused(orderGroupId, code) {
       if (stopped || id === undefined || orderGroupId !== id) return;
       if (code === 'exceeded_order_group_contracts_limit') {
-        if (!o.latch.isLatched()) tripNow('order group: the group tripped (an order in it was refused: the group is triggered); main is told to latch', 'live');
+        if (!o.stopping.isStopping()) tripNow('order group: the group tripped (an order in it was refused: the group is triggered); main is told to run a press', 'live');
       } else if (code === 'order_group_not_found' || code === 'not_found') {
         // Both codes share one window. Kalshi answers `not_found` also when the order's group belongs to another subaccount, and the orders client
         // gives it for any 404 with a code it does not know.
@@ -633,7 +635,7 @@ export function createGroupKeeper(o: GroupKeeperOptions): GroupKeeper {
     },
     tripWhileClosed() {
       if (stopped || trip) return;
-      tripNow('order group: the group may have tripped while improvedbroccoli was closed; main is told to latch', 'while-closed');
+      tripNow('order group: the group may have tripped while improvedbroccoli was closed; main is told to run a press', 'while-closed');
     },
     status: computeStatus,
     stop() {
