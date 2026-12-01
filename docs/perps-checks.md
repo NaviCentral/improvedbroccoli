@@ -57,6 +57,37 @@ nothing turned on first, and its cancel goes as before. **The orders:** one 1-co
 **The steps** are the checkpoint's ([checkpoints.md](checkpoints.md), "2026-12-01: production orders go with no switch").
 
 **The run of 2026-12-01: passed.** Run by the owner on tara at about 09:13 US Mountain, on `KXNFLMVP-27-BPUR`. The owner: "the order
-placing looks good". The screen afterwards: no PRODUCTION ORDERS chip and no LATCHED; TRADING; no open orders, none placed elsewhere
+placing looks good". **The bid went at 14¢, not the 1¢ approved** (Ended today's row, seen in a later screenshot): the ticket fills in its
+own far price, the midpoint less 10¢, and the run sheet didn't say to change it; the worst case was then 14¢ plus a 1¢ fee, $0.15, not
+$0.02. It rested and was cancelled, so it cost nothing. Run sheets now name a price the ticket fills in by itself (CLAUDE.md, "Production
+only"). The screen afterwards: no PRODUCTION ORDERS chip and no LATCHED; TRADING; no open orders, none placed elsewhere
 and no positions; funding moved nothing; and under Ended today the bid's row, "Cancelled by improvedbroccoli" (it showed on the
 panel's next read). The owner lifted the caps by hand during the run; the check didn't need it (a lift ends when the app quits).
+
+## Check 5c-2: a press of the kill switch with no latch: passed on 2026-12-01
+
+**What it shows** (step 5c-2; decisions 41 and 43): in production, a press of the kill switch cancels the app's resting order, triggers
+and resets its order groups, and trading goes on with nothing to re-arm; the first start after the change makes the order groups anew in
+their own file and resets them. **The orders:** two 1-contract post-only YES bids on `KXNFLMVP-27-BPUR` (22¢ / 23¢ at 17:30 UTC), fallback
+`KXNFLMVP-27-JBUR` (48¢ / 49¢): one cancelled by the press, one placed after it and cancelled. **Worst case** as approved: two fills at 1¢
+plus 1¢ fees, **$0.04** (at the ticket's own far price, about 13¢, it would have been about $0.28). No cash moved: the floor was set to
+nothing for the run.
+
+**The steps** are the checkpoint's ([checkpoints.md](checkpoints.md), "2026-12-01: the kill switch without a latch").
+
+**The run of 2026-12-01: passed.** Run by the owner on tara, 11:21 to 11:28 US Mountain. The owner: "everything looks good". The app's
+window: no LATCHED band, G0, G2 and G3 green, TRADING, and afterwards no open orders. The log file (its fixed lines only, read by Claude):
+- 11:21, the start: `order groups: no saved file; starting with none`; a group made and saved on each of index 0, 2 and 3; `the start-up
+  check found nothing that could have tripped a group`; `order group: reset at start-up (confirmed)` three times, and the feed's `reset`
+  three times.
+- 11:23: `gateway: an order was placed`; then the press: `kill switch pressed (button)`, `kill switch: stopping; cancelling the resting
+  orders`, the sweep's `1 of improvedbroccoli's orders cancelled` with the feed's `an order update (canceled)`, `order group triggers: 3
+  confirmed, 0 to retry`, `every order group is triggered`, the core's `triggered while stopping (the kill switch's trigger)` for index 0, 2
+  and 3 (Kalshi's own trigger messages, rightly not taken as a trip), `kill switch: sweep: nothing of improvedbroccoli's rests`, `order
+  group resets: 3 confirmed, 0 to retry`, `kill switch: done; 3 order group(s) reset; trading goes on`, `the press is over; orders go
+  again`, and the feed's `reset` three times.
+- 11:24: `gateway: an order was placed` and the feed's `resting`: the reset groups take orders, with nothing re-armed. 11:28: `gateway: an
+  order was canceled` and the feed's `canceled`.
+
+The bids' price isn't in the log; whether they went at 1¢ or the ticket's own price is in the app's Ended today. The three groups made
+before the change stay on Kalshi, reset and empty.

@@ -143,7 +143,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    (`kalshi/margin-account.ts`), and the limits as pure functions (`perps/limits.ts`: decisions 35 to 37 and 42), neither called
    yet. 5c-1 is built (2026-12-01): the production-orders switch is gone, and in production the app's orders go with nothing turned on;
    its production check passed the same day ([perps-checks.md](perps-checks.md), "Check 5c-1"). 5c-2 is built (2026-12-01): the kill
-   switch without a latch (decision 43, [latch-removal.md](latch-removal.md), "As built"); its production check is the owner's to run.
+   switch without a latch (decision 43, [latch-removal.md](latch-removal.md), "As built"); its production check passed the same day
+   ([perps-checks.md](perps-checks.md), "Check 5c-2").
    Next: 5d, the perps gateway.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the

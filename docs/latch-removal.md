@@ -5,7 +5,7 @@ and what changes. Made on 2026-11-30 from a read of the tree at `591c114`; line 
 guide. Two commits, each reviewed at xhigh, with its production check put to the owner first:
 
 - **5c-1, the production-orders switch goes** (decision 41: in production the app's orders are live). Committed on 2026-12-01; its production check passed the same day.
-- **5c-2, the kill switch without a latch** (decisions 41 and 43). Committed on 2026-12-01.
+- **5c-2, the kill switch without a latch** (decisions 41 and 43). Committed on 2026-12-01; its production check passed the same day.
 
 Main and the core change together in each: the core counts the switch off until main tells it otherwise, so a main that stopped sending
 it before the core stopped needing it would see every order refused; the latch is the same.

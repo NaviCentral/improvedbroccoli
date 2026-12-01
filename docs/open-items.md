@@ -106,6 +106,8 @@ The pricing core counts fees pessimistically until the fee questions are answere
 
 ## The window
 
+- **The candle chart flickers in a corner** (the owner, 2026-12-01, during 5c-2's production check). Left as it is: the chart-first,
+  TradingView-like window replaces it. Where: the event tab's candle chart.
 - **A key change's result line may vanish before it is read (unverified).** The Keys panel shows a setup's result only while the key
   status is unchanged (`KeyPanel.tsx`, `status-same.ts`), so a status change soon after (an attestation read, say) hides it, the
   old-keys line and decision 29's "may still be on Kalshi" line included; main's log keeps the latter. Whether anything changes the

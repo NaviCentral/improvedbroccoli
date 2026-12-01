@@ -36,6 +36,9 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 Fallback market: `KXNFLMVP-27-JBUR`, "Joe Burrow" (48¢ / 49¢), the same orders. Worst case, if both bids filled: 2 × (1¢ plus a 1¢
 fee), **$0.04**. A filled far order is a 1-contract position, closed with the one-action Close; the worst case already counts it as lost.
 
+**Run on 2026-12-01: passed** ([perps-checks.md](perps-checks.md), "Check 5c-2"). The log lines in steps 1 and 3 are in the PowerShell
+window running the app, and in `%LOCALAPPDATA%\improvedbroccoli\logs\improvedbroccoli-2026-12-01.log`; the rest is the app's window.
+
 **Not done, or known:**
 - Packaged part A, reworked to check a press by its STOPPING chip and note (68a), hasn't run yet; its next run is at the perps gate.
 - A press ends only when the sweep is done; an order Kalshi answers "not found" to both its cancel and Get Order would keep it at
