@@ -1605,8 +1605,8 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
       const raw = this.seriesRaw(parts[1]!, now);
       return raw ? { status: 200, body: { series: raw } } : notFound;
     }
-    // The margin account's signed reads (the perps phase's step 3): signed and read-scoped like the portfolio reads. Not Kalshi data: margin is on, the Basic
-    // tier's buckets, a fee rate for every simulated perp and for decision 30's two markets, an empty primary balance and no position.
+    // The margin account's signed reads (the perps phase's step 3, and step 5a's): signed and read-scoped like the portfolio reads. Not Kalshi data: margin is on,
+    // the Basic tier's buckets, a fee rate for every simulated perp and for decision 30's two markets, an empty primary balance, no position, no fill, no funding.
     const marginAccount = this.marginAccountRoute(path);
     if (marginAccount !== undefined) {
       const key = this.signedBy(u, headers);
@@ -1614,6 +1614,8 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
       if (!key.scopes.includes('read')) return fail(403, 'insufficient_scope', 'read required');
       return { status: 200, body: marginAccount };
     }
+    // The margin exchange's status, public: open and trading (step 5a).
+    if (path === 'margin/exchange/status') return { status: 200, body: { exchange_active: true, trading_active: true } };
     if (parts[0] === 'margin') return marginRoute(path, parts, qs, now) ?? notFound;
     return notFound;
   }
@@ -1638,6 +1640,13 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
         };
       case 'margin/positions':
         return { positions: [] };
+      // The perps gateway's reads (step 5a): no fill, no funding payment, no position at risk.
+      case 'margin/fills':
+        return { fills: [], cursor: '' };
+      case 'margin/funding_history':
+        return { funding_history: [] };
+      case 'margin/risk':
+        return { total_position_notional: zero, total_maintenance_margin: zero, positions: [] };
       default:
         return undefined;
     }

@@ -31,7 +31,7 @@ What the entries aim at, one per rule whose failure would cost the most:
 - the shared retry: a 4xx whose body failed mid-read is a lost attempt.
 
 Added with the perps phase's step 3 (2026-11-30): 7 entries; the margin feed's on the same day (15); the order client's (step 4) on the same
-day (45); the exit triggers' (step 4b) on the same day (69); the order groups' (step 4c) on the same day (89).
+day (45); the exit triggers' (step 4b) on the same day (69); the order groups' (step 4c) on the same day (89); step 5a's reads on the same day (99).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -67,6 +67,36 @@ M = [
  ('account: a read is sent without a read key', ACC,
   "    checkAuth(auth);" + NL,
   "", [T_ACC]),
+ ("account: the day's fills stop at the first page", ACC,
+  "        if (got.cursor === '' || got.fills.length === 0) return out;",
+  "        return out;", [T_ACC]),
+ ("account: the day's fills end only at a page with no cursor, an empty one read on", ACC,
+  "        if (got.cursor === '' || got.fills.length === 0) return out;",
+  "        if (got.cursor === '') return out;", [T_ACC]),
+ ('account: a fill read on two pages counts twice', ACC,
+  "          if (seen.has(f.fillId)) continue;",
+  "", [T_ACC]),
+ ('account: a full page of fills with no cursor is taken as the whole day', ACC,
+  "        if (got.cursor === '' && got.fills.length >= MAX_FILLS_LIMIT) throw new Error('margin account: a full page of fills gave no cursor');",
+  "", [T_ACC]),
+ ("account: the day's fills past the pages it reads are taken as the whole day", ACC,
+  "      throw new Error('margin account: more fill pages than it reads');",
+  "      return out;", [T_ACC]),
+ ('account: a fill time in milliseconds is sent', ACC,
+  "!Number.isSafeInteger(v) || v < 0 || v > MAX_SECONDS) throw new Error(`margin account: ${what} is not Unix seconds`);",
+  "!Number.isSafeInteger(v) || v < 0) throw new Error(`margin account: ${what} is not Unix seconds`);", [T_ACC]),
+ ("account: a fill's realized loss is read as a gain", ACC,
+  "    realizedPnl: dollars(raw, 'realized_pnl', what),",
+  "    realizedPnl: Math.abs(dollars(raw, 'realized_pnl', what)),", [T_ACC]),
+ ('account: a fill of no contracts is taken', ACC,
+  "  if (count === 0) throw new TypeError(`${what}: \"count\" is out of range`);",
+  "", [T_ACC]),
+ ('account: a funding payment paid is read as received', ACC,
+  "    amount: dollars(raw, 'funding_amount', what),",
+  "    amount: Math.abs(dollars(raw, 'funding_amount', what)),", [T_ACC]),
+ ('account: no liquidation price is read as one at 0', ACC,
+  "  return v === undefined || v === null ? null : dollarsAtLeast0(raw, key, what);",
+  "  return v === undefined || v === null ? 0 : dollarsAtLeast0(raw, key, what);", [T_ACC]),
 
  # ---- account-check.ts
  ('check: a run says its lines after the keys changed', CHECK,
@@ -328,7 +358,7 @@ M = [
 ]
 
 GROUPS = {
-    'account': 'the margin account reads fail closed, include isolated positions, and need a read key',
+    'account': "the margin account reads fail closed, include isolated positions, read the whole day's fills, keep each sign, and need a read key",
     'check': "the account check speaks only for the key held now",
     'feed': 'the margin feed signs for its path, reads with its own readers, and reads a fill exactly',
     'core': 'the core gives the margin feed each read key, stops it, and never builds it in a simulated run',

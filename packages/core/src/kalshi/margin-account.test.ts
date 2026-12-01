@@ -4,10 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { KalshiPublicClient, type ReadAuth } from './client';
 import {
   createMarginAccount,
+  MAX_FILL_PAGES,
   parseMarginEnabled,
   parsePerpBalance,
+  parsePerpExchangeStatus,
   parsePerpFeeRates,
+  parsePerpFillsPage,
+  parsePerpFundingPayments,
   parsePerpPositions,
+  parsePerpRisk,
   parsePerpsLimits,
 } from './margin-account';
 import { Priority } from './rate-limiter';
@@ -37,6 +42,46 @@ const balance = (o: Record<string, unknown> = {}) => ({
   initial_margin: '0.0000',
   resting_orders_margin: '0.0000',
   available_balance: '0.0000',
+  ...o,
+});
+
+const fill = (o: Record<string, unknown> = {}) => ({
+  fill_id: 'f-1',
+  order_id: 'o-1',
+  is_taker: true,
+  side: 'ask',
+  count: '2.00',
+  created_time: '2026-11-30T15:00:00Z',
+  ticker: 'KXBTCPERP',
+  price: '6.041600',
+  entry_price: '6.050000',
+  fees: '0.014500',
+  realized_pnl: '-0.016800',
+  order_source: 'user',
+  ...o,
+});
+const funding = (o: Record<string, unknown> = {}) => ({
+  market_ticker: 'KXETHPERP',
+  funding_time: '2026-11-30T16:00:00Z',
+  funding_rate: 0.0001,
+  mark_price: '1.703000',
+  funding_amount: '-0.000170',
+  quantity: '-1.00',
+  subaccount_number: 70,
+  subaccount_type: 'isolated',
+  ...o,
+});
+const riskPosition = (o: Record<string, unknown> = {}) => ({
+  subaccount: 64,
+  subaccount_type: 'isolated',
+  market_ticker: 'KXBTCPERP',
+  position: '3.00',
+  mark_price: '6.041300',
+  position_notional: '18.123900',
+  maintenance_margin_required: '1.500000',
+  position_leverage: 12.08,
+  estimated_liquidation_price: '5.250000',
+  is_portfolio: false,
   ...o,
 });
 
@@ -127,11 +172,63 @@ describe('the margin account replies', () => {
     expect(refusal(() => parsePerpBalance({ subaccount_balances: [balance()], settled_funds: 'x' }))).toBe('perp balance: "settled_funds" is not a usable number');
   });
 
+  it('reads a fill exactly (fees and realized P&L signed, the count in 0.01 contracts) and a page with no cursor as the last', () => {
+    expect(parsePerpFillsPage({ fills: [fill(), fill({ fees: '-0.000300', realized_pnl: '0.250000', order_source: undefined, side: 'bid' })], cursor: null })).toEqual({
+      fills: [
+        { fillId: 'f-1', orderId: 'o-1', ticker: 'KXBTCPERP', side: 'ask', isTaker: true, count: 200, price: 6_041_600, entryPrice: 6_050_000, fees: 14_500, realizedPnl: -16_800, createdMs: Date.parse('2026-11-30T15:00:00Z'), orderSource: 'user' },
+        { fillId: 'f-1', orderId: 'o-1', ticker: 'KXBTCPERP', side: 'bid', isTaker: true, count: 200, price: 6_041_600, entryPrice: 6_050_000, fees: -300, realizedPnl: 250_000, createdMs: Date.parse('2026-11-30T15:00:00Z') },
+      ],
+      cursor: '',
+    });
+    expect(parsePerpFillsPage({ fills: [], cursor: 'c-2' })).toEqual({ fills: [], cursor: 'c-2' });
+  });
+
+  it('refuses the whole fills page for one fill it cannot read, never leaving it out of the day', () => {
+    const bad = [{ count: '0.00' }, { count: '-1.00' }, { side: 'buy' }, { fees: 0.01 }, { realized_pnl: undefined }, { created_time: 'yesterday' }, { is_taker: 'yes' }, { order_id: '' }];
+    for (const o of bad) expect(refusal(() => parsePerpFillsPage({ fills: [fill(), fill(o)], cursor: '' }))).toMatch(/^perp fill: /);
+    expect(refusal(() => parsePerpFillsPage({ cursor: '' }))).toBe('perp fills: missing "fills"');
+    expect(refusal(() => parsePerpFillsPage({ fills: [], cursor: 7 }))).toBe('perp fills: "cursor" is not text');
+  });
+
+  it('reads a funding payment signed (paid below 0), a missing subaccount as null, and refuses the whole reply for one it cannot read', () => {
+    expect(parsePerpFundingPayments({ funding_history: [funding(), funding({ subaccount_number: null, funding_amount: '0.000200' })] })).toEqual([
+      { ticker: 'KXETHPERP', fundingMs: Date.parse('2026-11-30T16:00:00Z'), amount: -170, quantity: -100, subaccount: 70, subaccountType: 'isolated' },
+      { ticker: 'KXETHPERP', fundingMs: Date.parse('2026-11-30T16:00:00Z'), amount: 200, quantity: -100, subaccount: null, subaccountType: 'isolated' },
+    ]);
+    for (const o of [{ funding_amount: undefined }, { funding_time: '' }, { subaccount_number: -1 }, { quantity: 'x' }]) {
+      expect(refusal(() => parsePerpFundingPayments({ funding_history: [funding(o)] }))).toMatch(/^perp funding payment: /);
+    }
+    expect(refusal(() => parsePerpFundingPayments({}))).toBe('perp funding payments: missing "funding_history"');
+  });
+
+  it('reads the risk of each position, a liquidation price Kalshi gives none for as null, and refuses one it cannot read', () => {
+    expect(parsePerpRisk({ total_position_notional: '18.123900', total_maintenance_margin: '1.500000', positions: [riskPosition(), riskPosition({ estimated_liquidation_price: null, maintenance_margin_required: null, is_portfolio: true })] })).toEqual({
+      totalPositionNotional: 18_123_900,
+      totalMaintenanceMargin: 1_500_000,
+      positions: [
+        { subaccount: 64, subaccountType: 'isolated', ticker: 'KXBTCPERP', position: 300, markPrice: 6_041_300, positionNotional: 18_123_900, maintenanceMarginRequired: 1_500_000, estimatedLiquidationPrice: 5_250_000, isPortfolio: false },
+        { subaccount: 64, subaccountType: 'isolated', ticker: 'KXBTCPERP', position: 300, markPrice: 6_041_300, positionNotional: 18_123_900, maintenanceMarginRequired: null, estimatedLiquidationPrice: null, isPortfolio: true },
+      ],
+    });
+    for (const o of [{ mark_price: undefined }, { estimated_liquidation_price: '-1.00' }, { is_portfolio: undefined }, { subaccount: 4096 }]) {
+      expect(refusal(() => parsePerpRisk({ total_position_notional: '0', total_maintenance_margin: '0', positions: [riskPosition(o)] }))).toMatch(/^perp risk position: /);
+    }
+    expect(refusal(() => parsePerpRisk({ positions: [] }))).toBe('perp risk: missing "total_position_notional"');
+  });
+
+  it("reads the exchange's status as two booleans, and refuses anything else", () => {
+    expect(parsePerpExchangeStatus({ exchange_active: true, trading_active: false })).toEqual({ exchangeActive: true, tradingActive: false });
+    for (const bad of [{ exchange_active: true }, { exchange_active: 'true', trading_active: true }, null]) expect(refusal(() => parsePerpExchangeStatus(bad))).toMatch(/^perp exchange status: /);
+  });
+
   it("never puts a value or Kalshi's own words in a message", () => {
     const messages = [
       refusal(() => parsePerpPositions({ positions: [position({ entry_price: 'SECRET-9.99' })] })),
       refusal(() => parsePerpBalance({ subaccount_balances: [balance({ account_equity: 'SECRET-123' })] })),
       refusal(() => parsePerpsLimits({ usage_tier: 'x', read: { refill_rate: 'SECRET', bucket_capacity: 1 }, write: {} })),
+      refusal(() => parsePerpFillsPage({ fills: [fill({ realized_pnl: 'SECRET-1' })], cursor: '' })),
+      refusal(() => parsePerpFundingPayments({ funding_history: [funding({ funding_amount: 'SECRET-2' })] })),
+      refusal(() => parsePerpRisk({ total_position_notional: 'SECRET-3', total_maintenance_margin: '0', positions: [] })),
     ];
     for (const m of messages) {
       expect(m).not.toBe('');
@@ -195,6 +292,75 @@ describe('the margin account client', () => {
     expect(t.calls).toHaveLength(0);
   });
 
+  it("reads the day's fills page by page from min_ts, never sending a max_ts, until a page has no cursor", async () => {
+    const pages = [
+      { fills: [fill({ fill_id: 'f-1' })], cursor: 'c-2' },
+      { fills: [fill({ fill_id: 'f-2' })], cursor: 'c-3' },
+      { fills: [fill({ fill_id: 'f-3' })], cursor: '' },
+    ];
+    const calls: Record<string, unknown>[] = [];
+    const http = { get: async (_path: string, query: Record<string, unknown>) => (calls.push(query), pages[calls.length - 1]) };
+    const account = createMarginAccount(http as never);
+    expect((await account.fillsSince(AUTH, 1_796_000_000)).map((f) => f.fillId)).toEqual(['f-1', 'f-2', 'f-3']);
+    expect(calls).toEqual([
+      { limit: 1000, cursor: undefined, min_ts: 1_796_000_000 },
+      { limit: 1000, cursor: 'c-2', min_ts: 1_796_000_000 },
+      { limit: 1000, cursor: 'c-3', min_ts: 1_796_000_000 },
+    ]);
+    for (const c of calls) expect('max_ts' in c).toBe(false);
+  });
+
+  it('keeps a fill read on two pages once, and ends at an empty page even with a cursor', async () => {
+    const pages = [
+      { fills: [fill({ fill_id: 'f-1' }), fill({ fill_id: 'f-2' })], cursor: 'c-2' },
+      { fills: [fill({ fill_id: 'f-2' }), fill({ fill_id: 'f-3' })], cursor: 'c-3' },
+      { fills: [], cursor: 'c-4' },
+      { fills: [fill({ fill_id: 'f-4' })], cursor: '' },
+    ];
+    let n = 0;
+    const account = createMarginAccount({ get: async () => pages[n++] } as never);
+    expect((await account.fillsSince(AUTH, 1_796_000_000)).map((f) => f.fillId)).toEqual(['f-1', 'f-2', 'f-3']);
+    expect(n).toBe(3);
+  });
+
+  it('rejects a full page of fills with no cursor: the rest of the day would be left out', async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => fill({ fill_id: `f-${i}` }));
+    const account = createMarginAccount({ get: async () => ({ fills: full, cursor: '' }) } as never);
+    await expect(account.fillsSince(AUTH, 1_796_000_000)).rejects.toThrow('margin account: a full page of fills gave no cursor');
+  });
+
+  it('rejects past the most fill pages it reads, a time in milliseconds, and a bad limit, rather than count part of the day', async () => {
+    let n = 0;
+    const endless = createMarginAccount({ get: async () => ({ fills: [fill({ fill_id: `f-${n}` })], cursor: `c-${(n += 1)}` }) } as never);
+    await expect(endless.fillsSince(AUTH, 1_796_000_000)).rejects.toThrow('margin account: more fill pages than it reads');
+    expect(n).toBe(MAX_FILL_PAGES);
+    const t = fake({ '/margin/fills': { fills: [], cursor: '' } });
+    await expect(t.account.fillsSince(AUTH, 1_796_000_000_000)).rejects.toThrow('margin account: min_ts is not Unix seconds');
+    await expect(t.account.fills(AUTH, { limit: 1001 })).rejects.toThrow('margin account: a fills limit is 1 to 1,000');
+    expect(t.calls).toHaveLength(0);
+  });
+
+  it('reads funding payments over UTC dates, the risk, and the exchange status unsigned', async () => {
+    const t = fake({
+      '/margin/funding_history': { funding_history: [funding()] },
+      '/margin/risk': { total_position_notional: '0', total_maintenance_margin: '0', positions: [] },
+      '/margin/exchange/status': { exchange_active: true, trading_active: true },
+    });
+    expect(await t.account.fundingPayments(AUTH, { startDate: '2026-11-29', endDate: '2026-11-30' })).toHaveLength(1);
+    expect((await t.account.risk(AUTH)).positions).toEqual([]);
+    expect(await t.account.exchangeStatus()).toEqual({ exchangeActive: true, tradingActive: true });
+    expect(t.calls.map((c) => [c.path, c.query, c.auth === AUTH])).toEqual([
+      ['/margin/funding_history', { start_date: '2026-11-29', end_date: '2026-11-30' }, true],
+      ['/margin/risk', {}, true],
+      ['/margin/exchange/status', {}, false],
+    ]);
+    expect(t.calls[2]!.auth).toBeUndefined();
+    for (const q of [{ startDate: '2026-11-31', endDate: '2026-12-01' }, { startDate: '2026-12-01', endDate: '2026-11-30' }, { startDate: '30/11/2026', endDate: '2026-11-30' }]) {
+      await expect(t.account.fundingPayments(AUTH, q)).rejects.toThrow('margin account: funding dates are YYYY-MM-DD, start no later than end');
+    }
+    expect(t.calls).toHaveLength(3);
+  });
+
   it('passes a caller signal on', async () => {
     const t = fake({ '/margin/enabled': { enabled: false } });
     const signal = new AbortController().signal;
@@ -216,7 +382,7 @@ describe('the margin account against the simulated Kalshi, signed for real', () 
   }
   const auth = (id: string, p: typeof pair): ReadAuth => ({ keyId: id, signer: loadSigner(p.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()) });
 
-  it('reads all five with a read key: the fake checks each signature over its /trade-api/v2 path', async () => {
+  it('reads all of them with a read key: the fake checks each signature over its /trade-api/v2 path', async () => {
     const account = sim();
     const a = auth('sim-read', pair);
     expect(await account.enabled(a)).toBe(true);
@@ -225,6 +391,10 @@ describe('the margin account against the simulated Kalshi, signed for real', () 
     for (const m of ['KXBTCPERP', 'KXETHPERP']) expect([fees.maker.get(m), fees.taker.get(m)]).toEqual(['0.0005', '0.0012']);
     expect((await account.balance(a)).subaccounts).toHaveLength(1);
     expect(await account.positions(a)).toEqual([]);
+    expect(await account.fillsSince(a, 1_796_000_000)).toEqual([]);
+    expect(await account.fundingPayments(a, { startDate: '2026-11-30', endDate: '2026-11-30' })).toEqual([]);
+    expect((await account.risk(a)).positions).toEqual([]);
+    expect(await account.exchangeStatus()).toEqual({ exchangeActive: true, tradingActive: true });
   });
 
   it('is refused without the read scope, or with a key the fake does not know', async () => {

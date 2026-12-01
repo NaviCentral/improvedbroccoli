@@ -1,8 +1,19 @@
 /**
  * The margin (perps) account's signed reads (the perps phase's step 3; decision 32; docs/kalshi-facts.md, "Perpetuals: orders, exit
  * triggers and the account"): whether margin is on for the account, its perps API tier, its fee rates, its balance per subaccount and
- * its positions. Read-only: no order, no transfer. Guarded: the balance, the positions and the fee rates feed the perps gateway's
- * limits (decision 30).
+ * its positions; and, for the perps gateway's limits (step 5a; decisions 30 and 35), its fills, its funding payments, its risk (each
+ * position's mark and estimated liquidation price), and the margin exchange's status (a public read, unsigned). Read-only: no order,
+ * no transfer. Guarded: all of it feeds the perps gateway's limits.
+ *
+ * - **The day's fills** (`fillsSince`): every page from `min_ts` on, never a `max_ts`. Kalshi's spec calls both a "Unix timestamp"
+ *   with no unit (seconds elsewhere in perps, unverified here): were it milliseconds, a `max_ts` in seconds would answer no fill at
+ *   all and the day's loss would read as nothing, while a `min_ts` in seconds only answers more. The caller keeps the fills of its day
+ *   by each fill's own time, and asks from a minute before its day starts (Kalshi filters fills "after" `min_ts`, and a fill in the
+ *   day's first second must not fall out). More pages than `MAX_FILL_PAGES` rejects, and so does a full page with no cursor: a day's
+ *   loss is never counted from part of the day. A fill read on two pages (a list that shifted between them) is kept once, by its ID.
+ * - **Every subaccount?** Left out, `subaccount` reads "all subaccounts" in Kalshi's words, which number them 0 to 63; whether that takes
+ *   in a market's isolated subaccount (64 to 4095), where every position the app opens sits (decision 38), is unverified, and the
+ *   minimum-quantity check settles it (decision 32). A fill carries no subaccount, so nothing here can tell.
  *
  * - **Signed with the read key** the caller gives at each call (`ReadAuth`), never kept here. Every call is a `get` on the perps
  *   `KalshiPublicClient` (rest-wiring.ts: its own limiter, since perps reads have a budget of their own at Kalshi), whose base
@@ -21,6 +32,7 @@ import type { ReadAuth } from './client';
 import { toPlainDecimal } from './decimal';
 import type { MarginHttp } from './margin-client';
 import { PERP_PRICE_SCALE } from './margin-parse';
+import { isoToMs } from './parse';
 import { Priority } from './rate-limiter';
 import type { Raw } from './types';
 
@@ -81,6 +93,80 @@ export interface PerpPosition {
   isPortfolio: boolean;
 }
 
+/** One fill (`GET /margin/fills`). Dollars in $0.000001 units, counts in 0.01-contract units. Kalshi gives no subaccount. */
+export interface PerpFill {
+  fillId: string;
+  orderId: string;
+  ticker: string;
+  side: 'bid' | 'ask';
+  isTaker: boolean;
+  /** Above 0. */
+  count: number;
+  price: number;
+  /** The position's entry price Kalshi used for `realizedPnl`. */
+  entryPrice: number;
+  /** Signed: a maker rebate is below 0. */
+  fees: number;
+  /** Signed, before fees. */
+  realizedPnl: number;
+  createdMs: number;
+  /** Kalshi's word when it gives one: `user`, or `system` (a liquidation, a fired exit trigger, an auto-rebalance). */
+  orderSource?: string;
+}
+export interface PerpFillsPage {
+  fills: PerpFill[];
+  /** `''` on the last page. */
+  cursor: string;
+}
+
+/** One funding payment (`GET /margin/funding_history`). */
+export interface PerpFundingPayment {
+  ticker: string;
+  fundingMs: number;
+  /** $0.000001 units, signed: above 0 received, below 0 paid. */
+  amount: number;
+  /** The position at the time, in 0.01-contract units, signed. */
+  quantity: number;
+  subaccount: number | null;
+  subaccountType: string;
+}
+
+/** One position's risk (`GET /margin/risk`). */
+export interface PerpRiskPosition {
+  subaccount: number;
+  subaccountType: string;
+  ticker: string;
+  /** 0.01-contract units, signed. */
+  position: number;
+  markPrice: number;
+  positionNotional: number;
+  /** Null when Kalshi gives none (no margin config, or a portfolio-margined position). */
+  maintenanceMarginRequired: number | null;
+  /** Null when Kalshi gives none: no valid liquidation price, or a portfolio-margined position. */
+  estimatedLiquidationPrice: number | null;
+  isPortfolio: boolean;
+}
+export interface PerpRisk {
+  positions: PerpRiskPosition[];
+  totalPositionNotional: number;
+  totalMaintenanceMargin: number;
+}
+
+/** The margin exchange's status (`GET /margin/exchange/status`). */
+export interface PerpExchangeStatus {
+  /** False while the exchange takes no state change at all (maintenance). */
+  exchangeActive: boolean;
+  /** False outside trading hours or during a pause. */
+  tradingActive: boolean;
+}
+
+/** A fill page's most, and the most pages `fillsSince` reads before it rejects. */
+export const MAX_FILLS_LIMIT = 1000;
+export const MAX_FILL_PAGES = 20;
+/** The year 2286 in Unix seconds: anything larger is a time in milliseconds by mistake. */
+const MAX_SECONDS = 10_000_000_000;
+const UTC_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 export interface MarginAccountReadOptions {
   /** Default `Priority.Interactive`. */
   priority?: Priority;
@@ -101,6 +187,19 @@ export interface MarginAccount {
   balance(auth: ReadAuth, q?: { computeAvailable?: boolean }, opts?: MarginAccountReadOptions): Promise<PerpBalance>;
   /** `GET /margin/positions`, with no `subaccount`, so isolated positions are included; `ticker` keeps one market's. */
   positions(auth: ReadAuth, q?: { ticker?: string }, opts?: MarginAccountReadOptions): Promise<PerpPosition[]>;
+  /** `GET /margin/fills`, one page, every subaccount's. `minTs` is Unix seconds. Newest first (unverified). */
+  fills(auth: ReadAuth, q?: { minTs?: number; cursor?: string; limit?: number }, opts?: MarginAccountReadOptions): Promise<PerpFillsPage>;
+  /**
+   * Every page of fills from `minTs` (Unix seconds) on, with no `max_ts` (the header): each fill once, by its ID. Rejects past
+   * `MAX_FILL_PAGES` pages, and for a full page with no cursor. The caller passes a `minTs` a minute before its day starts.
+   */
+  fillsSince(auth: ReadAuth, minTs: number, opts?: MarginAccountReadOptions): Promise<PerpFill[]>;
+  /** `GET /margin/funding_history` for every market, from `startDate` to `endDate`, inclusive UTC dates (`YYYY-MM-DD`). */
+  fundingPayments(auth: ReadAuth, q: { startDate: string; endDate: string }, opts?: MarginAccountReadOptions): Promise<PerpFundingPayment[]>;
+  /** `GET /margin/risk`: every subaccount's positions. */
+  risk(auth: ReadAuth, opts?: MarginAccountReadOptions): Promise<PerpRisk>;
+  /** `GET /margin/exchange/status`, a public read, unsigned. */
+  exchangeStatus(opts?: MarginAccountReadOptions): Promise<PerpExchangeStatus>;
 }
 
 // ---- parsing ---------------------------------------------------------------------------------------------------------------------
@@ -251,6 +350,125 @@ export function parsePerpPositions(body: unknown): PerpPosition[] {
   return list.map(parsePerpPosition);
 }
 
+function timeOf(raw: Raw, key: string, what: string): number {
+  const v = raw[key];
+  const ms = typeof v === 'string' ? isoToMs(v) : null;
+  if (ms === null || ms === undefined) throw new TypeError(`${what}: "${key}" is not a usable time`);
+  return ms;
+}
+
+function boolOf(raw: Raw, key: string, what: string): boolean {
+  const v = raw[key];
+  if (typeof v !== 'boolean') throw new TypeError(`${what}: missing "${key}"`);
+  return v;
+}
+
+/** One fill; any field it can't read rejects it (and so its page). */
+export function parsePerpFill(v: unknown): PerpFill {
+  const what = 'perp fill';
+  const raw = objectOf(v, what);
+  const side = raw.side;
+  if (side !== 'bid' && side !== 'ask') throw new TypeError(`${what}: "side" is not bid or ask`);
+  const count = nonNegative(raw, 'count', QUANTITY_SCALE, what);
+  if (count === 0) throw new TypeError(`${what}: "count" is out of range`);
+  const fill: PerpFill = {
+    fillId: reqText(raw, 'fill_id', what),
+    orderId: reqText(raw, 'order_id', what),
+    ticker: reqText(raw, 'ticker', what),
+    side,
+    isTaker: boolOf(raw, 'is_taker', what),
+    count,
+    price: dollarsAtLeast0(raw, 'price', what),
+    entryPrice: dollarsAtLeast0(raw, 'entry_price', what),
+    fees: dollars(raw, 'fees', what),
+    realizedPnl: dollars(raw, 'realized_pnl', what),
+    createdMs: timeOf(raw, 'created_time', what),
+  };
+  if (typeof raw.order_source === 'string' && /^[a-z_]{1,40}$/.test(raw.order_source)) fill.orderSource = raw.order_source;
+  return fill;
+}
+
+/** `{fills: [...], cursor}`: refused whole when any fill can't be read. A missing or null cursor is the last page. */
+export function parsePerpFillsPage(body: unknown): PerpFillsPage {
+  const raw = objectOf(body, 'perp fills');
+  if (!Array.isArray(raw.fills)) throw new TypeError('perp fills: missing "fills"');
+  const cursor = raw.cursor;
+  if (cursor !== undefined && cursor !== null && typeof cursor !== 'string') throw new TypeError('perp fills: "cursor" is not text');
+  return { fills: raw.fills.map(parsePerpFill), cursor: typeof cursor === 'string' ? cursor : '' };
+}
+
+export function parsePerpFundingPayment(v: unknown): PerpFundingPayment {
+  const what = 'perp funding payment';
+  const raw = objectOf(v, what);
+  const sub = raw.subaccount_number;
+  if (sub !== undefined && sub !== null && (typeof sub !== 'number' || !Number.isInteger(sub) || sub < 0 || sub > 4095)) throw new TypeError(`${what}: "subaccount_number" is out of range`);
+  return {
+    ticker: reqText(raw, 'market_ticker', what),
+    fundingMs: timeOf(raw, 'funding_time', what),
+    amount: dollars(raw, 'funding_amount', what),
+    quantity: signedUnits(raw, 'quantity', QUANTITY_SCALE, what),
+    subaccount: typeof sub === 'number' ? sub : null,
+    subaccountType: reqText(raw, 'subaccount_type', what),
+  };
+}
+
+/** `{funding_history: [...]}`: refused whole when any payment can't be read. */
+export function parsePerpFundingPayments(body: unknown): PerpFundingPayment[] {
+  const list = objectOf(body, 'perp funding payments').funding_history;
+  if (!Array.isArray(list)) throw new TypeError('perp funding payments: missing "funding_history"');
+  return list.map(parsePerpFundingPayment);
+}
+
+function nullableDollarsAtLeast0(raw: Raw, key: string, what: string): number | null {
+  const v = raw[key];
+  return v === undefined || v === null ? null : dollarsAtLeast0(raw, key, what);
+}
+
+export function parsePerpRiskPosition(v: unknown): PerpRiskPosition {
+  const what = 'perp risk position';
+  const raw = objectOf(v, what);
+  return {
+    subaccount: subaccountOf(raw, what),
+    subaccountType: reqText(raw, 'subaccount_type', what),
+    ticker: reqText(raw, 'market_ticker', what),
+    position: signedUnits(raw, 'position', QUANTITY_SCALE, what),
+    markPrice: dollarsAtLeast0(raw, 'mark_price', what),
+    positionNotional: dollarsAtLeast0(raw, 'position_notional', what),
+    maintenanceMarginRequired: nullableDollarsAtLeast0(raw, 'maintenance_margin_required', what),
+    estimatedLiquidationPrice: nullableDollarsAtLeast0(raw, 'estimated_liquidation_price', what),
+    isPortfolio: boolOf(raw, 'is_portfolio', what),
+  };
+}
+
+/** `{total_position_notional, total_maintenance_margin, positions: [...]}`: refused whole when any position can't be read. */
+export function parsePerpRisk(body: unknown): PerpRisk {
+  const raw = objectOf(body, 'perp risk');
+  if (!Array.isArray(raw.positions)) throw new TypeError('perp risk: missing "positions"');
+  return {
+    positions: raw.positions.map(parsePerpRiskPosition),
+    totalPositionNotional: dollarsAtLeast0(raw, 'total_position_notional', 'perp risk'),
+    totalMaintenanceMargin: dollarsAtLeast0(raw, 'total_maintenance_margin', 'perp risk'),
+  };
+}
+
+/** `{exchange_active, trading_active}`: both booleans, or refused. */
+export function parsePerpExchangeStatus(body: unknown): PerpExchangeStatus {
+  const raw = objectOf(body, 'perp exchange status');
+  return { exchangeActive: boolOf(raw, 'exchange_active', 'perp exchange status'), tradingActive: boolOf(raw, 'trading_active', 'perp exchange status') };
+}
+
+/** Whether `text` is a real date in `YYYY-MM-DD` form. */
+function isUtcDate(text: unknown): text is string {
+  if (typeof text !== 'string' || !UTC_DATE.test(text)) return false;
+  const ms = Date.parse(`${text}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === text;
+}
+
+function checkSeconds(v: unknown, what: string): number {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > MAX_SECONDS) throw new Error(`margin account: ${what} is not Unix seconds`);
+  return v;
+}
+
 // ---- the client ------------------------------------------------------------------------------------------------------------------
 
 function checkAuth(auth: ReadAuth): void {
@@ -265,7 +483,46 @@ export function createMarginAccount(http: MarginHttp): MarginAccount {
     checkAuth(auth);
     return http.get(path, query, opts.priority ?? Priority.Interactive, auth, opts.signal ? { signal: opts.signal } : {});
   };
+  const fills: MarginAccount['fills'] = async (auth, q = {}, opts = {}) => {
+    const limit = q.limit ?? MAX_FILLS_LIMIT;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_FILLS_LIMIT) throw new Error('margin account: a fills limit is 1 to 1,000');
+    if (q.cursor !== undefined && typeof q.cursor !== 'string') throw new Error('margin account: a cursor is text');
+    const query = { limit, cursor: q.cursor || undefined, min_ts: q.minTs === undefined ? undefined : checkSeconds(q.minTs, 'min_ts') };
+    return parsePerpFillsPage(await get('/margin/fills', query, auth, opts));
+  };
   return {
+    fills,
+    async fillsSince(auth, minTs, opts = {}) {
+      checkSeconds(minTs, 'min_ts');
+      const out: PerpFill[] = [];
+      const seen = new Set<string>();
+      let cursor = '';
+      for (let page = 0; page < MAX_FILL_PAGES; page++) {
+        const got = await fills(auth, { minTs, cursor, limit: MAX_FILLS_LIMIT }, opts);
+        for (const f of got.fills) {
+          // A list that shifted between two pages repeats a fill: it counts once.
+          if (seen.has(f.fillId)) continue;
+          seen.add(f.fillId);
+          out.push(f);
+        }
+        if (got.cursor === '' && got.fills.length >= MAX_FILLS_LIMIT) throw new Error('margin account: a full page of fills gave no cursor');
+        if (got.cursor === '' || got.fills.length === 0) return out;
+        cursor = got.cursor;
+      }
+      throw new Error('margin account: more fill pages than it reads');
+    },
+    async fundingPayments(auth, q, opts = {}) {
+      if (typeof q !== 'object' || q === null || !isUtcDate(q.startDate) || !isUtcDate(q.endDate) || q.startDate > q.endDate) {
+        throw new Error('margin account: funding dates are YYYY-MM-DD, start no later than end');
+      }
+      return parsePerpFundingPayments(await get('/margin/funding_history', { start_date: q.startDate, end_date: q.endDate }, auth, opts));
+    },
+    async risk(auth, opts = {}) {
+      return parsePerpRisk(await get('/margin/risk', {}, auth, opts));
+    },
+    async exchangeStatus(opts = {}) {
+      return parsePerpExchangeStatus(await http.get('/margin/exchange/status', {}, opts.priority ?? Priority.Interactive, undefined, opts.signal ? { signal: opts.signal } : {}));
+    },
     async enabled(auth, opts = {}) {
       return parseMarginEnabled(await get('/margin/enabled', {}, auth, opts));
     },

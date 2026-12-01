@@ -77,8 +77,10 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
      read-only check, once step 3's signed reads exist. *Settled 2026-11-30 (check R): margin is on, the tier is read, and both
      markets have fee rates; the margin feed's signed path is right.*
    - **how an API order opens an isolated position** (isolated positions sit in each market's subaccount, 64 to 4095, but an order's
-     `subaccount` is documented for 0 to 63 only), and **whether a margin order group's trigger also removes a position's exit trigger**:
-     a minimum-quantity check, once steps 3 to 5 can place and guard an order;
+     `subaccount` is documented for 0 to 63 only), **whether a margin order group's trigger also removes a position's exit trigger**,
+     and **whether the account's fills and funding reads take in an isolated position's** (left out, `subaccount` reads "all
+     subaccounts", which Kalshi numbers 0 to 63; if they don't, the day's loss reads nothing of the app's trades): a minimum-quantity
+     check, once steps 3 to 5 can place and guard an order;
    - **whether a gap can lose more than an isolated position's margin:** no check can show it, so it stays unverified unless Kalshi's
      docs come to say.
 
@@ -124,7 +126,8 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    - from the order client's review (2026-11-30): the stop is set before any order that would close the position rests (Kalshi
      refuses a new isolated stop while one does); a stop counts only when its status is `active`; a read showing no stop counts as
      unknown when it couldn't read every trigger (`skipped > 0`); a trailing distance stays below the price; one order's amends go one
-     after another;
+     after another; from step 5a's review: the day's fills are read from a minute before the day, and a position carrying fees with no
+     fill of the day in its market is a day the reads can't see (until the check settles the fact above);
    - never-flip;
    - the trading lock refuses entries, but the stop's set, a close at once and the Close still go; a simulated run and a key held for
      cancels only stop everything (decision 41).

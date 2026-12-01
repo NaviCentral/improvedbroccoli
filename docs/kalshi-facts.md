@@ -788,6 +788,27 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
 - **Order groups on margin:** `/margin/order_groups` create (`contracts_limit`, a rolling 15 s), list, read, delete (it cancels the
   group's orders), `trigger` (cancels them and blocks new ones until a reset), `reset` and `limit`. A group may hold orders on any perps
   market. **Unverified: whether a trigger or a cancel also removes a position's exit trigger.** [docs: `perps_openapi.yaml`, order_groups.md]
+- **The reads the perps gateway's limits use** (read for step 5a, 2026-11-30):
+  - `GET /margin/fills` (`subaccount` left out: every subaccount's; `limit` 1 to 1,000; `cursor`; `min_ts`, `max_ts`) answers `fills`
+    and `cursor`, both required. A fill requires `fill_id`, `order_id`, `is_taker`, `side`, `count`, `created_time`, `ticker`,
+    `price`, `entry_price`, `fees` and `realized_pnl` ("Incremental realized PnL contributed by this fill, ... before fees"); it gives
+    `order_source`, and no subaccount.
+  - `GET /margin/funding_history` takes an inclusive UTC `start_date` and `end_date` (`YYYY-MM-DD`, both required), and answers
+    `funding_history`: each payment's `market_ticker`, `funding_time`, `funding_amount` ("positive = received, negative = paid"),
+    `quantity`, `subaccount_number` (nullable) and `subaccount_type`.
+  - `GET /margin/risk` answers each position's `mark_price`, `position_notional` and `estimated_liquidation_price` (null when there is
+    none, or when the position is portfolio-margined), with the account's totals. `GET /margin/exchange/status` is public and answers
+    `exchange_active` and `trading_active`.
+  - **Unverified:** whether the fills' and the funding history's "all subaccounts" (`subaccount` left out; Kalshi numbers them 0 to 63)
+    take in a market's isolated subaccount, 64 to 4095, where every position the app opens sits: if not, the day's loss would read
+    nothing of them (only `/margin/positions` says it includes them); the unit of the fills' `min_ts` and `max_ts` (the spec says "Unix
+    timestamp"; the client sends seconds, `min_ts` only, a minute before the day, and keeps the day's fills by their own time); the
+    fills' order (newest first, as the trades are) and how their cursor pages (a fill read twice counts once); whether an opening
+    fill gives `entry_price` and `realized_pnl` (the client refuses a page without them); whether the funding history caps its reply
+    (it has no cursor); how a perps fee rounds (event fees move in the account's cents with a rounding fee kept per order, so the
+    limits round each order's fee up to the cent); whether a trailing stop set in basis points is rounded to the tick, and which way.
+
+  [docs: `perps_openapi.yaml`, read 2026-11-30]
 - **The margin order groups' requests and answers** (read for the order client, 2026-11-30):
   - The create (`POST /margin/order_groups/create`) takes `contracts_limit` (whole contracts, at least 1) or `contracts_limit_fp` (if
     both, they must match), and `subaccount` (documented 0 to 63). Its `exchange_index` is "Deprecated: ignored". Its `201` requires
