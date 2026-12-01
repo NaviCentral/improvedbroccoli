@@ -29,10 +29,9 @@
  *     intent says exactly `postOnly: false` (the owner's toggle, off by default in the ticket; absent here is post-only). A post-only order that
  *     would fill at once is refused by Kalshi, never filled. Any `postOnly`, true or false, together with `close`, `take` or `closingOnly` true is
  *     malformed: takes and closes are immediate-or-cancel and never post-only, and a Close's put-backs are always post-only;
- *  1. the environment: a simulated run sends no order; production only while the owner's setting is on (`ordersAllowedIn`, Kenning's decision 38:
- *     `productionOrdersOn`, read fresh at each order; absent, a throw or anything but a plain `true` is off, and it is
- *     looked at again right before the commit and right before the send); then the trading key's own limit (`ordersAllowed`: absent, no check; given, anything
-     but exactly `true` or a throw refuses `cancels-only`, an immediate close included, and again right before the commit); then the trading account (step 12b, KaDesk's decisions 54 point 2 and
+ *  1. the environment: a simulated run sends no order, and nor does any environment but production (`simulated`); in production the orders are
+ *     live, with no switch (decision 41; Kenning's decision 38's switch is gone); then the trading key's own limit (`ordersAllowed`: absent, no check; given, anything
+ *     but exactly `true` or a throw refuses `cancels-only`, an immediate close included, and again right before the commit); then the trading account (step 12b, KaDesk's decisions 54 point 2 and
  *     56 point 2), read ONCE here with `account` and used for the whole order (every read, the in-flight filter, the commit and the
  *     request): undefined, a throw or anything but an integer 0 to 63 refuses (`no-subaccount`), and so does a resend whose stored order
  *     is in another account; then the caps' lift (step 13b, KaDesk's decision 59 points 5 to 7), read ONCE with the account for the checks, and looked at once
@@ -97,11 +96,11 @@
  *      the cash moved outside the turn (`moveFor`, within `FUNDING_MOVE_DEADLINE_MS`: past it, `funding-unknown`) and run the whole gateway again, marked
  *      funded; `short` on a funded pass is `funding-short` (never a second move). A closing-only order (step 9e-iii) skips the step, as a close does
  *      (owner's decision, 2026-11-23): it only reduces a position, so it needs no new cash on its shard.
- *      Whenever an order is refused with a funding word, the gateway's own stops come first (`stopped`, `latched`, `locked`, `production-off`,
- *      `cancels-only`, `group-tripped`: the first it sees is the reason);
+ *      Whenever an order is refused with a funding word, the gateway's own stops come first (`stopped`, `latched`, `locked`, `cancels-only`,
+ *      `group-tripped`: the first it sees is the reason);
  *  14. the request rate: the order client's write queue;
  *  15. the commit (the day's cost saved, a lifted order's included), then the send. Right before it, the latch, the error alarm, the trading lock,
- *      the production setting, the caps' lift (an order checked while lifted is refused `caps-restored` if the caps were restored meanwhile), the group (for an immediate close: not tripped), the private feed and the day's orders are looked
+ *      the key's own limit (`cancels-only`), the caps' lift (an order checked while lifted is refused `caps-restored` if the caps were restored meanwhile), the group (for an immediate close: not tripped), the private feed and the day's orders are looked
  *      at once more; then the order is committed with a new key and sent.
  *
  * **No native confirmation** (fluffyfiesta's decision 15, cut 2): the gateway never asks the owner about an order. `place` runs the checks and the commit in one
@@ -198,7 +197,6 @@ import { farSide, judgeClose, judgeExposure, type CountedOrder } from './exposur
 import type { LatchView } from './latch-state';
 import { createOrderLookup } from './order-lookup';
 import { bookReadable, judgeSlippage, wouldCross } from './price-band';
-import { ordersAllowedIn } from './production';
 
 /**
  * An exchange index Kalshi's answers may name: a whole number from 0 to 1000. A group takes only orders on markets of its own exchange index (an order
@@ -255,7 +253,6 @@ type SendKind = 'resting' | 'take' | 'close';
 export type GatewayRefusal =
   | 'malformed'
   | 'simulated'
-  | 'production-off'
   | 'no-subaccount'
   | 'caps-restored'
   | 'latched'
@@ -423,11 +420,6 @@ export interface GatewayOptions {
    */
   tradingLocked: () => boolean;
   /**
-   * The owner's production-orders setting (KaDesk's decision 51 point 3): main's setting, as the core was last told it, read fresh at each order. It is the
-   * switch for production orders (`ordersAllowedIn`, Kenning's decision 38). Absent, a throw, or anything but exactly `true` is off.
-   */
-  productionOrdersOn?: () => boolean;
-  /**
    * Whether the core's trading key may place orders (`keys.ordersAllowed()`): false when main handed the key for cancels only (its saved access isn't what
    * improvedbroccoli set up). Read fresh at each order, and again in the last look before the commit. Absent: no check. Given, anything but exactly `true`, or a throw,
    * refuses every new order (an immediate close included) as `cancels-only`, with nothing committed. A cancel never asks it.
@@ -469,7 +461,7 @@ export interface GatewayOptions {
   portfolio: GatewayPortfolio;
   /**
    * The trading account (step 12b, KaDesk's decisions 54 point 2, 56 point 2 and 57): the one account the core places orders in, asked once at each
-   * order, right after the production-orders check (check 1). Undefined, a throw, or anything but an integer 0 to 63 refuses the order
+   * order, right after the environment and the key (check 1). Undefined, a throw, or anything but an integer 0 to 63 refuses the order
    * (`no-subaccount`). That one value is the account of every read, filter, commit and request of the order.
    */
   account: () => number | undefined;
@@ -825,15 +817,6 @@ export function createGateway(o: GatewayOptions): Gateway {
     }
   };
 
-  /** The owner's production-orders setting, read fresh: on only when it is exactly `true`; absent, a throw and anything else are off (fail closed). */
-  const productionSettingOn = (): boolean => {
-    try {
-      return (o.productionOrdersOn?.() as unknown) === true;
-    } catch {
-      return false;
-    }
-  };
-
   /**
    * The trading account, asked of `account` (step 12b): an integer 0 to 63, else undefined (undefined, a throw, a fraction, a negative number,
    * 64 or more, a string: fail closed). Asked once at each order (a pass of one, see `checkAndCommit`).
@@ -865,9 +848,6 @@ export function createGateway(o: GatewayOptions): Gateway {
       return false;
     }
   };
-
-  /** Check 1's test again, for the looks after it (right before the commit and right before the send): only while the owner's setting is on. */
-  const productionStillAllowed = (): boolean => ordersAllowedIn(o.environment, productionSettingOn());
 
   /** The saved, untripped group of an exchange index, or undefined when it has none or the keepers throw (fail closed). */
   const groupOf = (exchangeIndex: number): string | undefined => {
@@ -906,7 +886,7 @@ export function createGateway(o: GatewayOptions): Gateway {
 
   /**
    * The reason an order refused with a funding word is refused with: the gateway's own stops come first (shard funding), in this order,
-   * the first found: `stopped`, `latched`, `locked`, `production-off`, `cancels-only` (the key is held for cancels only), `group-tripped`; else the funding word. A look that throws counts
+   * the first found: `stopped`, `latched`, `locked`, `cancels-only` (the key is held for cancels only), `group-tripped`; else the funding word. A look that throws counts
    * as the stop it looks for (fail closed).
    */
   const fundingRefusalReason = (word: GatewayRefusal): GatewayRefusal => {
@@ -917,7 +897,6 @@ export function createGateway(o: GatewayOptions): Gateway {
       return 'latched';
     }
     if (lockSet()) return 'locked';
-    if (!productionStillAllowed()) return 'production-off';
     if (!ordersKeyAllows()) return 'cancels-only';
     if (groupTripped()) return 'group-tripped';
     return word;
@@ -1146,12 +1125,11 @@ export function createGateway(o: GatewayOptions): Gateway {
     const kind: SendKind = close ? 'close' : take ? 'take' : 'resting';
     // Shard funding: the pass after a move never asks for another move (`place` marks the subject in `fundedSubjects`).
     const funded = fundedSubjects.has(subject);
-    // 1. The environment.
-    if (o.synthetic !== false) return { refused: 'simulated' };
-    if (!ordersAllowedIn(o.environment, productionSettingOn())) return { refused: 'production-off' };
+    // 1. The environment: production only, and never a simulated run (decision 41: in production the app's orders are live, with no switch).
+    if (o.synthetic !== false || (o.environment as unknown) !== 'production') return { refused: 'simulated' };
     // 1, continued: a trading key held for cancels only places nothing (an immediate close included).
     if (!ordersKeyAllows()) return { refused: 'cancels-only' };
-    // 1, continued: the trading account (step 12b), read ONCE, right after the production-orders check (check 1), before anything else is read: this one
+    // 1, continued: the trading account (step 12b), read ONCE, right after the environment and the key (check 1), before anything else is read: this one
     // value is the account of the whole order, so no read, filter, commit or request can name another one. Undefined (no subaccount told yet,
     // or none that is usable), a throw and anything but an integer 0 to 63 refuse (fail closed).
     const accountRead = tradingAccount();
@@ -1446,8 +1424,6 @@ export function createGateway(o: GatewayOptions): Gateway {
     if (o.latch.isLatched() !== false) return { refused: 'latched' };
     if (alarmOn()) return { refused: 'error-alarm' };
     if (lockSet()) return { refused: 'locked' };
-    // The owner's setting too: it may have been turned off while the reads above ran.
-    if (!productionStillAllowed()) return { refused: 'production-off' };
     // The key's own limit too: the keys may have been replaced with a cancels-only one while the reads ran.
     if (!ordersKeyAllows()) return { refused: 'cancels-only' };
     // The caps' lift too (KaDesk's decision 59): an order checked while lifted does not go on if the caps were restored while the reads ran.
@@ -1675,7 +1651,6 @@ export function createGateway(o: GatewayOptions): Gateway {
           o.latch.isLatched() === false &&
           !alarmOn() &&
           !lockSet() &&
-          productionStillAllowed() &&
           tradingAccount() === request.subaccount &&
           (close ? !groupTripped() : groupId !== undefined && exchangeIndex !== undefined && groupOf(exchangeIndex) === groupId),
       });
@@ -1940,7 +1915,7 @@ export function createGateway(o: GatewayOptions): Gateway {
       // Right before it is signed: create's looks, the group of the order's market still the one checked (the amend carries none, but a tripped or
       // replaced group means Kalshi is cancelling the group's orders, and a move would only race it).
       outcome = await amender.amend(request, {
-        mayStillSend: () => !stopped && o.latch.isLatched() === false && !alarmOn() && !lockSet() && productionStillAllowed() && tradingAccount() === request.subaccount && groupOf(exchangeIndex) === groupId,
+        mayStillSend: () => !stopped && o.latch.isLatched() === false && !alarmOn() && !lockSet() && tradingAccount() === request.subaccount && groupOf(exchangeIndex) === groupId,
       });
     } catch {
       outcome = { kind: 'unknown' };

@@ -1,7 +1,7 @@
 """Mutation checks for the gateway's caps lift, a guarded path (step 13b, KaDesk's decision 59 points 5 to 7): each entry changes one thing, and the named tests must then fail.
 
 Covers, in packages/core/src/gateway/gateway.ts, `capsAreLifted` (the `capsLifted` option read as exactly `true`: absent, a throw and anything else leave the caps on),
-`lifted` read ONCE in `checkAndCommit` right after the account (not before the production lock and the simulated refusal, and not again at each use), and the
+`lifted` read ONCE in `checkAndCommit` right after the account (not before check 1, the simulated refusal, and not again at each use), and the
 caps it skips: the daily cap, and the per-order cap raised to `LIFTED_PER_ORDER_CAP` (100 contracts, KaDesk's decision 61) (the exposure rules' lift is in mutate-gateway-exposure.py, group 'lift'), the order's cost and fee still committed, and
 the look at the lift right before the commit (`caps-restored`: only for an order checked while lifted). The test is gateway-caps-lift.test.ts.
 Lean on purpose: the five lifted caps, never-flip still applying, the lift read once for the checks and looked at once more, and a throw counting as not lifted.

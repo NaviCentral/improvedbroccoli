@@ -233,7 +233,6 @@ const REASONS: Readonly<Record<string, string>> = {
   // the gateway's refusals
   malformed: 'the order is not in a form improvedbroccoli accepts',
   simulated: 'improvedbroccoli is running against the simulated Kalshi',
-  'production-off': 'production orders are switched off',
   'cancels-only': 'improvedbroccoli uses its trading key only to cancel: the key’s saved access isn’t what improvedbroccoli set up (set up the keys again); the order wasn’t sent',
   // Neutral: it also follows a subaccount main sent that isn't one, or comes before main's first keys (KaDesk's decision 57).
   'no-subaccount': 'improvedbroccoli has no account to trade in: restart improvedbroccoli, and if it stays, set up the keys again',

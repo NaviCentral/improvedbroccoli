@@ -13,7 +13,6 @@ const BLOCK_WORDS: Record<OneClickBlock, string> = {
   latched: 'the kill switch is latched',
   tripped: 'an order group is tripped or not checked yet',
   locked: 'trading is locked',
-  'production-off': 'production orders are off',
   'core-not-ready': 'the core is not ready',
 };
 

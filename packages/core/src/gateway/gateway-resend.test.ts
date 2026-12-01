@@ -4,24 +4,12 @@
  * and `stop`. The lookup's own rules are in order-lookup.test.ts; here the lookup is driven through the gateway with timers
  * fired by hand, and every stand-in lets every check pass.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parseExactDecimal } from '../kalshi/decimal';
 import type { CreateOutcome, KalshiOrder, OrderRequest } from '../kalshi/orders';
 import type { Market } from '../kalshi/types';
 import type { AuditInput, CommittedOrder, OrderCommitInput, OrderCommitResult, OrderStepInput } from '../ledger/types';
 import { createGateway, DAILY_CAP, RESEND_WITHIN_MS, type GatewayLedger, type GatewayOptions } from './gateway';
-
-/**
- * Production takes an order only while the owner's setting is on (Kenning's decision 38). The tests stand the setting in here, for the module the
- * gateway reads: production is allowed only while `lock.open`, which starts on in every test.
- */
-const lock = vi.hoisted(() => ({ open: true }));
-vi.mock('./production', () => ({
-  ordersAllowedIn: (environment: string): boolean => environment === 'production' && lock.open,
-}));
-afterEach(() => {
-  lock.open = true;
-});
 
 const NOW = 1_700_000_000_000;
 const DATE = '2026-11-18';
@@ -1296,38 +1284,6 @@ describe("a resend and the gateway's turn", () => {
     await other;
     await flush();
     expect(gate.reads).toBe(3); // and run after it
-  });
-});
-
-describe("a resend and the owner's setting (no cash ceiling, KaDesk's decision 60)", () => {
-  /** An order placed with the setting on, whose outcome is unknown. */
-  async function inProduction(extra: Overrides = {}): Promise<{ h: Harness }> {
-    lock.open = true;
-    const h = await placeUnknown(extra);
-    return { h };
-  }
-
-  it('the setting turned off meanwhile refuses the resend (nothing sent, no row), and the next pass tries again', async () => {
-    const { h } = await inProduction();
-    const { s, ft } = h;
-    lock.open = false;
-    await fireNext(h, NOW + 3_000);
-    expect(s.logs).toContain(refusedLine('production-off'));
-    expect(s.logs).toContain(LINE_HANDLER_FAILED);
-    expect(s.logs).not.toContain(LINE_NOT_FOUND);
-    expect(s.commits).toHaveLength(1);
-    expect(s.creates).toHaveLength(1);
-    expect(s.steps).toEqual([[unknownStep()]]);
-    expect(s.audits).toHaveLength(1);
-    expect(ft.waiting()).toHaveLength(1);
-    expect(ft.waiting()[0]?.ms).toBe(10_000);
-
-    lock.open = true;
-    await fireNext(h, NOW + 13_000);
-    expect(s.commits).toHaveLength(2);
-    expect(s.creates).toHaveLength(2);
-    expect(s.logs).toContain(LINE_RESENT);
-    expect(s.steps.at(-1)).toEqual([{ orderKey: 'key-1', kind: 'accepted', atMs: NOW + 13_000, orderId: 'ORD2' }]);
   });
 });
 

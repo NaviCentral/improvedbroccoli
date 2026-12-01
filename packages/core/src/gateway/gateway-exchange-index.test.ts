@@ -38,7 +38,6 @@ function setup(marketExtra: Record<string, unknown>, position = 0, groupOverride
   const placed: CreateOutcome = { kind: 'placed', orderId: 'ORD1', fillCount: 0, remainingCount: 100, tsMs: NOW };
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       getOrders: () => Promise.resolve({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),

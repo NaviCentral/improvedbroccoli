@@ -6,8 +6,8 @@
  * native confirmation. The tooltip and the menu show PRODUCTION (the only environment), whether the run is simulated, the latch and the hotkey's status. Every action is
  * wrapped: a throw is logged as a fixed phrase (never the error's text) and never escapes into Electron.
  *
- * The trading lock, the production-orders setting and the caps' 24-hour lift are not here: the page's status-line widgets set them, after the page's own confirmation (Kenning's decision 55). The
- * tray keeps the kill switch, the latch's state, Show and Quit.
+ * The trading lock and the caps' 24-hour lift are not here: the page's status-line widgets set them, after the page's own confirmation (Kenning's decision 55). In production the
+ * orders are live (decision 41), with no switch, so the tray has none either. The tray keeps the kill switch, the latch's state, Show and Quit.
  *
  * A tray that fails is not left stale: an update that fails is retried every 5 s (the latest wanted state, one timer at most) and the tooltip says the latch
  * is unknown meanwhile; a tray that cannot be built is tried again every 60 s. The timers are passed in, so the tests drive them.

@@ -280,7 +280,7 @@ describe('forOrder: pending moves are joined', () => {
 });
 
 describe('forOrder: stops', () => {
-  it.each(['shutdown', 'latched', 'locked', 'production-off', 'start-up-check', 'group-tripped', 'no-money-key'] as const)('a %s stop at the first ask is funding-off with no plan and no move', async (reason) => {
+  it.each(['shutdown', 'latched', 'locked', 'start-up-check', 'group-tripped', 'no-money-key'] as const)('a %s stop at the first ask is funding-off with no plan and no move', async (reason) => {
     const t = setup({ cash: { 2: [ok(0)] }, stops: () => reason });
     expect(await t.mover.forOrder(order())).toEqual({ kind: 'refused', reason: 'funding-off' });
     expect(t.events).not.toContain('plan');
@@ -435,8 +435,8 @@ describe('topUp', () => {
     expect(t.events).not.toContain('move');
   });
   it('a stop that appears while queued withdraws it (refused, given back)', async () => {
-    const t = setup({ cash: { 2: [ok(0)] }, stops: (n) => (n >= 3 ? 'production-off' : undefined) });
-    expect(await t.mover.topUp(2)).toEqual({ kind: 'refused', reason: 'production-off' });
+    const t = setup({ cash: { 2: [ok(0)] }, stops: (n) => (n >= 3 ? 'locked' : undefined) });
+    expect(await t.mover.topUp(2)).toEqual({ kind: 'refused', reason: 'locked' });
     expect(t.entries[0]!.state).toBe('refused');
   });
   it('passes the plan\'s refusal on; an unknown outcome is followed and reported', async () => {

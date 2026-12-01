@@ -18,7 +18,7 @@ export function keysFolder(userData: string, environment: Environment, synthetic
 
 /**
  * Whether a key setup may make the trading key in this environment (KaDesk's decisions 20 and 51 point 5, 2026-11-17; Kenning's decision 38): production yes. Anything
- * else, an unexpected environment included (a value from outside the type system), is no. Whether production orders go is the owner's setting (Kenning's decision 38), not this rule.
+ * else, an unexpected environment included (a value from outside the type system), is no. In production the orders are live (decision 41): there is no switch, in the keys or elsewhere.
  */
 export function mayMakeTradingKey(environment: Environment): boolean {
   return environment === 'production';

@@ -36,8 +36,8 @@
  * (`undefined`) or exactly `false`: anything else (true, "true", 1, null, an object) is cancels only (fail closed). It is replaced with the keys in each `set`, and
  * `moneyKey()` also requires it. `trading()` is unchanged: cancels still sign with the key.
  *
- * A production trading key is held (Kenning's decision 38). Whether production orders go is the owner's setting, which the gateway
- * checks; this holder doesn't.
+ * A production trading key is held (Kenning's decision 38). In production, orders go with no switch (decision 41); the gateway refuses
+ * only a simulated run or another environment, and this holder doesn't check either.
  */
 import type { Environment } from '@improvedbroccoli/protocol';
 import { loadReadKey, type ReadKey } from './read-signer';

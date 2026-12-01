@@ -61,7 +61,6 @@ function setup(overrides: Overrides = {}) {
   void _ledger;
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       create: (r) => {
@@ -207,14 +206,10 @@ describe('the gateway: the refusals, in the working order', () => {
     }
   });
 
-  it("refuses production while the owner's setting is off", async () => {
-    const s = setup({ productionOrdersOn: () => false });
-    await expectRefused(s, GOOD, 'production-off');
-  });
-
-  it('refuses an environment that is not production', async () => {
+  it('refuses an environment that is not production as simulated', async () => {
     const s = setup({ environment: 'demo' as unknown as 'production' });
-    await expectRefused(s, GOOD, 'production-off');
+    await expectRefused(s, GOOD, 'simulated');
+    expect(s.marketCalls).toEqual([]);
   });
 
   it('refuses while the kill switch is latched', async () => {
@@ -463,7 +458,7 @@ describe('the gateway: the refusals, in the working order', () => {
 describe('the gateway: an earlier failing check wins over a later one', () => {
   const allFailing = (): Overrides => ({
     synthetic: true,
-    productionOrdersOn: () => false,
+    environment: 'demo' as unknown as 'production',
     privateLive: () => false,
     ordersChecked: () => false,
     market: () => Promise.reject(new Error('down')),
@@ -471,40 +466,40 @@ describe('the gateway: an earlier failing check wins over a later one', () => {
     ledger: { isReady: () => false, dayCost: () => Promise.reject(new Error('db')) },
   });
 
-  it('simulated beats production-off and everything after', async () => {
+  it('simulated beats latched and everything after', async () => {
     const s = setup(allFailing());
     s.state.latched = true;
     s.state.groupId = undefined;
     await expectRefused(s, GOOD, 'simulated');
   });
 
-  it('production-off beats latched and everything after', async () => {
+  it('an environment that is not production is simulated too, and beats latched and everything after', async () => {
     const s = setup({ ...allFailing(), synthetic: false });
     s.state.latched = true;
     s.state.groupId = undefined;
-    await expectRefused(s, GOOD, 'production-off');
+    await expectRefused(s, GOOD, 'simulated');
   });
 
   it('latched beats no-order-group and everything after', async () => {
-    const s = setup({ ...allFailing(), synthetic: false, productionOrdersOn: () => true });
+    const s = setup({ ...allFailing(), synthetic: false, environment: 'production' });
     s.state.latched = true;
     s.state.groupId = undefined;
     await expectRefused(s, GOOD, 'latched');
   });
 
   it('no-order-group beats private-feed-down and everything after', async () => {
-    const s = setup({ ...allFailing(), synthetic: false, productionOrdersOn: () => true });
+    const s = setup({ ...allFailing(), synthetic: false, environment: 'production' });
     s.state.groupId = undefined;
     await expectRefused(s, GOOD, 'no-order-group');
   });
 
   it('private-feed-down beats market-unreadable and everything after', async () => {
-    const s = setup({ ...allFailing(), synthetic: false, productionOrdersOn: () => true });
+    const s = setup({ ...allFailing(), synthetic: false, environment: 'production' });
     await expectRefused(s, GOOD, 'private-feed-down');
   });
 
   it('market-unreadable beats everything after', async () => {
-    const s = setup({ ...allFailing(), synthetic: false, productionOrdersOn: () => true, privateLive: () => true });
+    const s = setup({ ...allFailing(), synthetic: false, environment: 'production', privateLive: () => true });
     await expectRefused(s, GOOD, 'market-unreadable');
   });
 

@@ -14,8 +14,8 @@ import {
   type OneClickBlock,
 } from './one-click';
 
-const CLEAR = { latched: false, tripped: false, locked: false, productionOn: true, coreReady: true };
-const BLOCKS: OneClickBlock[] = ['latched', 'tripped', 'locked', 'production-off', 'core-not-ready'];
+const CLEAR = { latched: false, tripped: false, locked: false, coreReady: true };
+const BLOCKS: OneClickBlock[] = ['latched', 'tripped', 'locked', 'core-not-ready'];
 
 beforeEach(() => resetOneClickForTests());
 
@@ -35,8 +35,6 @@ describe('one-click', () => {
     ['trip unknown', { tripped: null }, 'tripped'],
     ['locked', { locked: true }, 'locked'],
     ['lock unknown', { locked: null }, 'locked'],
-    ['production off', { productionOn: false }, 'production-off'],
-    ['production unknown', { productionOn: null }, 'production-off'],
     ['core not ready', { coreReady: false }, 'core-not-ready'],
     ['core unknown', { coreReady: null }, 'core-not-ready'],
     ['latch undefined', { latched: undefined as unknown as null }, 'latched'],
@@ -47,7 +45,7 @@ describe('one-click', () => {
 
   it('finds no stop when every stop is clear, and every stop when nothing is known', () => {
     expect(oneClickStops(CLEAR)).toEqual([]);
-    expect(oneClickStops({ latched: null, tripped: null, locked: null, productionOn: null, coreReady: null })).toEqual(BLOCKS);
+    expect(oneClickStops({ latched: null, tripped: null, locked: null, coreReady: null })).toEqual(BLOCKS);
   });
 
   it.each(BLOCKS)('refuses to arm under %s, and disarms if it was armed', (block) => {
@@ -87,12 +85,12 @@ describe('one-click', () => {
 describe('the stops from the states the status line follows', () => {
   const ks = { latched: false, saving: false, triggerPending: false, rearming: false };
   const og = { shards: [{ exchangeIndex: 0, state: 'live' as const }, { exchangeIndex: 2, state: 'none' as const }] };
-  const ALL_CLEAR = { killSwitch: ks, orderGroups: og, tradingLock: { locked: false, saving: false }, productionOrders: { on: true, saving: false }, coreState: 'ready' as const };
+  const ALL_CLEAR = { killSwitch: ks, orderGroups: og, tradingLock: { locked: false, saving: false }, coreState: 'ready' as const };
   type Status = Parameters<typeof oneClickStopsFromStatus>[0];
 
   it('finds no stop when every state is plainly clear, and every stop when none is known', () => {
     expect(oneClickStopsFromStatus(ALL_CLEAR)).toEqual([]);
-    expect(oneClickStopsFromStatus({ killSwitch: null, orderGroups: null, tradingLock: null, productionOrders: null, coreState: null })).toEqual(BLOCKS);
+    expect(oneClickStopsFromStatus({ killSwitch: null, orderGroups: null, tradingLock: null, coreState: null })).toEqual(BLOCKS);
   });
 
   it('finds no order-group stop when every shard is live or has no group', () => {
@@ -121,9 +119,6 @@ describe('the stops from the states the status line follows', () => {
     ['locked', { tradingLock: { locked: true, saving: false } }, ['locked']],
     ['a lock not a boolean', { tradingLock: { locked: 'no', saving: false } as never }, ['locked']],
     ['the lock unknown', { tradingLock: null }, ['locked']],
-    ['production orders off', { productionOrders: { on: false, saving: false } }, ['production-off']],
-    ['production orders not a boolean', { productionOrders: { on: 1, saving: false } as never }, ['production-off']],
-    ['production orders unknown', { productionOrders: null }, ['production-off']],
     ['the core restarting', { coreState: 'restarting' as const }, ['core-not-ready']],
     ['the core starting', { coreState: 'starting' as const }, ['core-not-ready']],
     ['the core unknown', { coreState: null }, ['core-not-ready']],

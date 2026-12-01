@@ -30,7 +30,6 @@ function setup(overrides: Partial<GatewayOptions> = {}, onMarket?: () => void) {
   };
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       getOrders: async () => ({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),

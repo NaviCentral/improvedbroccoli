@@ -81,7 +81,6 @@ function setup(reads: Reads = {}, overrides: Partial<Omit<GatewayOptions, 'ledge
   };
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       create: (r) => {

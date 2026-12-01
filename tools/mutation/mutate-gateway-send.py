@@ -9,8 +9,7 @@ change). The rules are the file's header and docs/order-entry.md, "The gateway" 
 - `settleFailedCommit` and `COMMIT_LOOKUP_MS`: the lookup is awaited, once, by the key, with the 5 s deadline; a held order ends `refused` with `not-sent`, with
   its line; one not held writes nothing; a lookup that rejects, throws or times out leaves a line and writes nothing;
 - `send`: the `mayStillSend` test (the stop flag, the latch only when exactly false, the trading account read again and still the request's (step 12b), the group of the order's own exchange index still the order's (Kenning's decision 39), asked each time; the error alarm's and
-  the trading lock's terms in it are in mutate-gateway-stops.py, and stay in the passages here as they stand; the owner's production-orders setting looked at
-  again right before the send, `productionStillAllowed()`, is here, with two entries, test: gateway-production-setting.test.ts), a create that rejects or
+  the trading lock's terms in it are in mutate-gateway-stops.py, and stay in the passages here as they stand), a create that rejects or
   throws is `unknown`, the `sent` map (placed outcomes only, by the order key, the order ID and the market), the steps written for each outcome at the
   core's clock;
 - the outcomes: `placed` (result, line), a refusal (the group codes told to the keeper with the group, `provesNothingPlaced` deciding `not-placed` against
@@ -57,7 +56,8 @@ Cut to the money path by Kenning's decision 22: 12 entries, one per rule that gu
 and 2 (fluffyfiesta's decision 28): nothing asks, so `place` runs each intent through one turn with no second pass and no approval; 'turn: the intents do not wait for each
 other' is re-anchored on that turn's line: 13 entries. fluffyfiesta's decision 15 cut 4 (post-only as a toggle) added one: a resting request never post-only (its
 `postOnly` from the checks sent as `false`), which would let a crossing order fill at once by mistake (tests: gateway-post-only.test.ts,
-gateway-send.test.ts): 14 entries.
+gateway-send.test.ts): 14 entries. Decision 41 (the production-orders switch removed) took out 'send: mayStillSend does not look at the owner's setting
+again': 13 entries.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -68,7 +68,6 @@ R = 'packages/core/src/gateway/gateway.ts'
 T = 'packages/core/src/gateway/gateway-send.test.ts'
 C = 'packages/core/src/gateway/gateway-checks.test.ts'
 TT = 'packages/core/src/gateway/gateway-take.test.ts'  # Kenning's decision 46: the take order
-TS = 'packages/core/src/gateway/gateway-production-setting.test.ts'  # step 11b: the owner's setting
 TPO = 'packages/core/src/gateway/gateway-post-only.test.ts'  # fluffyfiesta's decision 15 cut 4: post-only as a toggle
 
 
@@ -83,7 +82,6 @@ STOP_LINE = "          !stopped &&"
 LATCH_LINE = "          o.latch.isLatched() === false &&"
 ALARM_LINE = "          !alarmOn() &&"
 LOCK_LINE = "          !lockSet() &&"
-PROD_LINE = "          productionStillAllowed() &&"  # step 11b: the owner's setting again right before the send (production only)
 ACCT_LINE = "          tradingAccount() === request.subaccount &&"  # step 12b: the trading account again right before the send (a throw is no)
 GROUP_LINE = "          " + MAY_GROUP + ","
 REQ_TAIL = L("        yesPrice,", "        count,", "        timeInForce: 'good_till_canceled',")
@@ -118,8 +116,6 @@ M = [
  ('send: mayStillSend ignores the group', R, GROUP_LINE, "          (close ? !groupTripped() : true),", [T]),
  # step 12b: the trading account is looked at again right before the send (gateway-send.test.ts: the account changes after the commit)
  ('send: mayStillSend does not look at the trading account again', R, ACCT_LINE + NL, "", [T]),
- # step 11b (KaDesk's decision 51): the owner's setting is looked at again right before the send (gateway-production-setting.test.ts)
- ('send: mayStillSend does not look at the owner\'s setting again', R, PROD_LINE + NL, "", [TS]),
  # ---- the outcomes
  ('outcome: every refusal proves nothing was placed', R, "if (provesNothingPlaced(outcome.status, code)) {", "if (true) {", [T]),
  ('turn: the intents do not wait for each other', R, TURN_LINE, TURN_LINE.replace("turn.then(", "Promise.resolve().then("), [T, C]),

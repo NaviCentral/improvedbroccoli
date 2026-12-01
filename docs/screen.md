@@ -44,14 +44,14 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 │                                  │ This event: orders,       │                           │
 │                                  │ fills                     │                           │
 ├──────────────────────────────────┴───────────────────────────┴───────────────────────────┤
-│ LIVE  PRODUCTION ORDERS OFF  TRADING                                         KILL SWITCH │
+│ LIVE  TRADING                                                                KILL SWITCH │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **The top row is the toolbar,** then the tab strip; **the bottom row is the status line** (Kenning's decision 50): the live feed at the far left, the other markers after it, the KILL SWITCH at the far right. *(Until Kenning's decision 50 the top row was the status band.)* The order groups' chips, G0, G2 and G3 (Kenning's decision 62; [stopping.md](stopping.md), "The status markers"), sit next to the pause marker.
-  Three of the markers are widgets (Kenning's decision 55): TRADING / LOCKED, PRODUCTION ORDERS ON / OFF and CAPS (always shown; CAPS LIFTED until
-  HH:MM while lifted). A click sets what each shows: the safe direction at once (lock, turn off, restore), the other after the page's
-  confirmation, Cancel first (unlock, turn on, lift for 24 hours); one that can't act now ([stopping.md](stopping.md)) can't be clicked,
+  Two of the markers are widgets (Kenning's decision 55): TRADING / LOCKED and CAPS (always shown; CAPS LIFTED until
+  HH:MM while lifted). A click sets what each shows: the safe direction at once (lock, restore), the other after the page's
+  confirmation, Cancel first (unlock, lift for 24 hours); one that can't act now ([stopping.md](stopping.md)) can't be clicked,
   and a refusal says why beside it. The tray keeps the kill switch, the latch's state, Show and Quit.
 - **Clicking an outcome row** selects that market: the chart, the book and the ticket follow it.
 - **There are no sub-tabs** and no panels to add.
@@ -496,9 +496,9 @@ messages as the real one. The names below are improvedbroccoli's.*
   the page's own script.
   - It gives the page `window.improvedbroccoli` (the core's environment and state, and the caps' lift only when a test sets one).
   - It hands the page a message port the way the preload does.
-  - The page's other APIs (the keys, the kill switch, the trading lock, the pause, production orders) are absent unless a test
+  - The page's other APIs (the keys, the kill switch, the trading lock, the pause) are absent unless a test
     configures them (`deskOptions`: each with its state, and the keys' and the kill switch's answers).
-  - A test then changes them (`desk.setKeys`, `setKillSwitch`, `setTradingLock`, `setPause`, `setProductionOrders`) and reads which
+  - A test then changes them (`desk.setKeys`, `setKillSwitch`, `setTradingLock`, `setPause`) and reads which
     actions the page took (`desk.bridgeCalls()`: the names only, never a key ID).
   - Each can also be `'unknown'`: present, with no state until a test sets one, as when main hasn't answered (the page's fail-closed
     branches).
@@ -531,7 +531,7 @@ messages as the real one. The names below are improvedbroccoli's.*
   - one read again after a change, not the real core's two (300 ms and 2 s);
   - the ticket's fee is a stand-in, 0 unless a test sets one; the caps' lift isn't judged (the band shows, the caps don't lift);
   - the preview's payoff is always a value; the real core withholds it for a market that doesn't settle the usual way;
-  - the page's keys, kill switch, trading lock, pause and production-orders APIs are absent unless configured, and their actions
+  - the page's keys, kill switch, trading lock and pause APIs are absent unless configured, and their actions
     change no state by themselves (a test sets the state that follows);
   - a search reply is never `filling`, and its hits have no sub-title;
   - the keys' progress lines never come, and their actions answer at once;
@@ -637,7 +637,7 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
   with the figures, and the other horizon shows its own; Refresh reads again and shows what changed, and a refused refresh keeps the
   record with a note; a refused first read says so in the core's words; outcomes not read, and partly read.
 - `markers.e2e.ts`: the kill switch's states, its press (taken or refused) and every re-arm outcome's words; the trading lock;
-  production orders (on, off, simulated); the exchange and trading pauses.
+  the exchange and trading pauses.
 - **Scripts for the tabs (Kenning's page phase):** one script per page section (Kenning's decision 21), on the main path and the one failure that
   matters. Where an order could be touched, they are thorough: a tab with something at stake is never replaced (rule 4), a ticket per
   tab (rule 5), closing a tab cancels nothing (rule 10) and the confirmations that always ask (rule 12). Every one runs at 1920×1000.
@@ -648,8 +648,6 @@ Notes on writing them:
   real clock, so a `fastForward` never makes the fake core poll.
 - A field that follows the book (the ticket's price) is typed in one step, not with `fill()`: `fill()` selects, then types, and a
   followed price landing between the two gives "4742" (the page is right: no keystroke had come yet).
-- The production-orders marker says ON only while the owner's setting is on (Kenning's decision 38):
-  `markers.e2e.ts` sets it with `desk.setProductionOrders`.
 - Key statuses, key IDs and outcomes in the scripts are made up: they go into the init script and the evaluates, so into a failed
   run's trace and report.
 - The dev server's page runs in React's StrictMode, which mounts the sections twice at load: a script counts what the page sent from

@@ -29,8 +29,6 @@ import type {
   OrderGroupStatusApi,
   PauseApi,
   PauseStatus,
-  ProductionOrdersApi,
-  ProductionOrdersState,
   QuitApi,
   RearmOutcome,
   RecordsFileApi,
@@ -75,8 +73,6 @@ export interface ShimConfig {
   orderGroups?: OrderGroupStatus | 'unknown' | null;
   /** Not null: `window.improvedbroccoli.pause` exists, with this status to begin with. */
   pause: PauseStatus | 'unknown' | null;
-  /** Not null: `window.improvedbroccoli.productionOrders` exists, with this state to begin with. */
-  productionOrders: ProductionOrdersState | 'unknown' | null;
   /** `window.improvedbroccoli.ledgerExport` (Kenning's decision 66): the folder `defaults()` gives, the folder `chooseFolder` picks (null: cancelled), and the file names that already exist there. Absent or null: no `ledgerExport` on the bridge. */
   ledgerExport?: { folder: string; chosen?: string | null; existing?: string[] } | null;
   /** `window.improvedbroccoli.recordsFile` (the records phase's step 4): what `open()` answers (null: the dialog was cancelled). Absent or null: no `recordsFile` on the bridge. */
@@ -120,16 +116,15 @@ export interface ShimControl {
   setTradingLock(s: TradingLockState | null): void;
   setPause(s: PauseStatus | null): void;
   setOrderGroups(s: OrderGroupStatus | null): void;
-  setProductionOrders(s: ProductionOrdersState | null): void;
   /**
    * Every bridge action the page invoked, in order, by name: 'keys.bootstrap', 'keys.remove', 'keys.openAttestationPage',
-   * 'killSwitch.press', 'killSwitch.rearm', 'tradingLock.lock', 'tradingLock.unlock', 'productionOrders.turnOn', 'productionOrders.turnOff',
-   * 'capsLift.lift', 'capsLift.restore', 'quit.flushed', 'quit.request'. Arguments are never recorded (a key ID never is).
-   * The six setting calls (Kenning's decision 55) change the fake state as main would: lock and unlock flip the lock, turnOn and turnOff answer
-   * 'on' and 'off', lift lifts for 24 hours ('refused' while the fake kill switch is latched) and restore restores.
+   * 'killSwitch.press', 'killSwitch.rearm', 'tradingLock.lock', 'tradingLock.unlock', 'capsLift.lift', 'capsLift.restore', 'quit.flushed',
+   * 'quit.request'. Arguments are never recorded (a key ID never is).
+   * The four setting calls (Kenning's decision 55) change the fake state as main would: lock and unlock flip the lock, lift lifts for 24 hours
+   * ('refused' while the fake kill switch is latched) and restore restores.
    */
   calls(): string[];
-  /** The next call of this name (one of the six above) fails once, as main's refusal: false, 'not-saved' or 'refused', and no change. */
+  /** The next call of this name (one of the four above) fails once, as main's refusal: false or 'refused', and no change. */
   failNext(name: string): void;
 }
 
@@ -376,26 +371,6 @@ export function installFakePreload(config: ShimConfig): void {
     };
     bridge.orderGroups = orderGroupsApi;
   }
-  const productionOrdersHub = config.productionOrders !== null ? makeHub<ProductionOrdersState>(config.productionOrders) : null;
-  if (productionOrdersHub !== null) {
-    const productionOrdersApi: ProductionOrdersApi = {
-      state: (): Promise<ProductionOrdersState | null> => Promise.resolve(productionOrdersHub.get()),
-      onState: (listener: (s: ProductionOrdersState) => void): (() => void) => productionOrdersHub.on(listener),
-      turnOn: () => {
-        record('productionOrders.turnOn');
-        if (fails('productionOrders.turnOn')) return Promise.resolve('not-saved' as const);
-        productionOrdersHub.set({ on: true, saving: false });
-        return Promise.resolve('on' as const);
-      },
-      turnOff: () => {
-        record('productionOrders.turnOff');
-        if (fails('productionOrders.turnOff')) return Promise.resolve('not-saved' as const);
-        productionOrdersHub.set({ on: false, saving: false });
-        return Promise.resolve('off' as const);
-      },
-    };
-    bridge.productionOrders = productionOrdersApi;
-  }
   // The ledger export's bridge (Kenning's decision 66), made only when configured. Its calls are listed on `window.__improvedbroccoliLedgerExportCalls` (not on the
   // control: the rows never get recorded, only their count) and their names go in `calls()` as well.
   const exportConfig = config.ledgerExport ?? null;
@@ -510,7 +485,6 @@ export function installFakePreload(config: ShimConfig): void {
     setTradingLock: (s: TradingLockState | null): void => (tradingLockHub ?? notConfigured('setTradingLock')).set(s),
     setPause: (s: PauseStatus | null): void => (pauseHub ?? notConfigured('setPause')).set(s),
     setOrderGroups: (s: OrderGroupStatus | null): void => (orderGroupsHub ?? notConfigured('setOrderGroups')).set(s),
-    setProductionOrders: (s: ProductionOrdersState | null): void => (productionOrdersHub ?? notConfigured('setProductionOrders')).set(s),
     calls: (): string[] => [...bridgeCalls],
     failNext: (name: string): void => void failing.add(name),
   };

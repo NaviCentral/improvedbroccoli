@@ -38,7 +38,7 @@ const ERROR_CODES: OrderErrorCode[] = [
   'unauthorized',
   'other',
 ];
-const LOCAL_REFUSALS: LocalRefusal[] = ['no-trading-key', 'no-read-key', 'synthetic', 'production-off', 'bad-request', 'too-large', 'withdrawn', 'not-sent'];
+const LOCAL_REFUSALS: LocalRefusal[] = ['no-trading-key', 'no-read-key', 'synthetic', 'bad-request', 'too-large', 'withdrawn', 'not-sent'];
 /** The codes that give `refused` at status 400 (KaDesk's decision 27): every code but the two that never prove nothing was placed. */
 const REFUSED_CODES: Array<OrderErrorCode | LocalRefusal> = [...ERROR_CODES.filter((c) => c !== 'order_already_exists' && c !== 'insufficient_shard_balance'), ...LOCAL_REFUSALS];
 
@@ -196,8 +196,8 @@ describe('stepsFromCreate', () => {
 
   it('is run for every error code and every local refusal listed', () => {
     expect(new Set(ERROR_CODES).size).toBe(21);
-    expect(new Set(LOCAL_REFUSALS).size).toBe(8);
-    expect(REFUSED_CODES).toHaveLength(27);
+    expect(new Set(LOCAL_REFUSALS).size).toBe(7);
+    expect(REFUSED_CODES).toHaveLength(26);
   });
 });
 

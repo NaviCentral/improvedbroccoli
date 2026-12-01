@@ -241,7 +241,6 @@ async function start(o: ReplayOptions, undo: Array<() => Promise<unknown>>): Pro
   const toCore = (m: MainToCore): void => control.deliver(m);
   toCore({ type: 'init', environment: 'production', latched: false, dataDir: o.dir, synthetic: false, ...(o.groups === undefined ? {} : { groups: o.groups }) });
   toCore({ type: 'trading-lock', locked: false });
-  toCore({ type: 'production-orders', on: true }); // the owner's setting: the replays place orders against the simulated Kalshi
   // A held group is checked once at init, which finds no read key yet (main's keys come after `init`); let that check end before the keys arrive, as it does in a real run.
   if (o.groups !== undefined) for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(0);
   const keys = testKeys();

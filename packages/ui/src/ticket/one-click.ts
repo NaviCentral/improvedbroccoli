@@ -7,12 +7,12 @@
  * only when the owner last pressed it with every stop clear. The kill switch counts through its latch.
  */
 import { useSyncExternalStore } from 'react';
-import type { CoreState, KillSwitchState, OrderGroupShardState, OrderGroupStatus, ProductionOrdersState, TradingLockState } from '@improvedbroccoli/protocol';
+import type { CoreState, KillSwitchState, OrderGroupShardState, OrderGroupStatus, TradingLockState } from '@improvedbroccoli/protocol';
 
-export type OneClickBlock = 'latched' | 'tripped' | 'locked' | 'production-off' | 'core-not-ready';
+export type OneClickBlock = 'latched' | 'tripped' | 'locked' | 'core-not-ready';
 
 /** Every stop: what the app holds until it has told (fail closed), and after a list that isn't one. */
-const EVERY_STOP: readonly OneClickBlock[] = Object.freeze(['latched', 'tripped', 'locked', 'production-off', 'core-not-ready'] as OneClickBlock[]);
+const EVERY_STOP: readonly OneClickBlock[] = Object.freeze(['latched', 'tripped', 'locked', 'core-not-ready'] as OneClickBlock[]);
 
 let armed = false;
 const listeners = new Set<() => void>();
@@ -40,14 +40,12 @@ export function oneClickStops(s: {
   latched: boolean | null;
   tripped: boolean | null;
   locked: boolean | null;
-  productionOn: boolean | null;
   coreReady: boolean | null;
 }): OneClickBlock[] {
   const blocks: OneClickBlock[] = [];
   if (s.latched !== false) blocks.push('latched');
   if (s.tripped !== false) blocks.push('tripped');
   if (s.locked !== false) blocks.push('locked');
-  if (s.productionOn !== true) blocks.push('production-off');
   if (s.coreReady !== true) blocks.push('core-not-ready');
   return blocks;
 }
@@ -61,29 +59,26 @@ const CLEAR_SHARD_STATES: ReadonlySet<unknown> = new Set<OrderGroupShardState>([
 /**
  * The stops from the states the status line's markers follow from main (null while not known): the kill switch's latch (a pending trigger
  * counts as latched, as the LATCHED band shows it), an order group tripped (the kill switch's `tripped`, or any shard the order-group status
- * doesn't show plainly clear, so a shard still `checking` counts, and so does a list of shards that is empty or isn't one), the trading lock,
- * the production-orders setting and the core's readiness. A value that isn't plainly clear is not known, or is the stop: fail closed.
+ * doesn't show plainly clear, so a shard still `checking` counts, and so does a list of shards that is empty or isn't one), the trading lock
+ * and the core's readiness. A value that isn't plainly clear is not known, or is the stop: fail closed.
  */
 export function oneClickStopsFromStatus(s: {
   killSwitch: KillSwitchState | null;
   orderGroups: OrderGroupStatus | null;
   tradingLock: TradingLockState | null;
-  productionOrders: ProductionOrdersState | null;
   coreState: CoreState | null;
 }): OneClickBlock[] {
   const obj = <T extends object>(v: T | null | undefined): T | null => (typeof v === 'object' && v !== null ? v : null);
   const ks = obj(s.killSwitch);
   const og = obj(s.orderGroups);
   const tl = obj(s.tradingLock);
-  const po = obj(s.productionOrders);
   const latched = ks === null ? null : ks.latched === true || ks.triggerPending === true ? true : ks.latched === false ? false : null;
   const shards = og !== null && Array.isArray(og.shards) && og.shards.length > 0 ? og.shards : null;
   const shardsClear = shards !== null && shards.every((x) => typeof x === 'object' && x !== null && CLEAR_SHARD_STATES.has(x.state));
   const tripped = ks?.tripped === true || !shardsClear;
   const locked = tl === null ? null : (tl.locked as unknown) !== false;
-  const productionOn = po === null ? null : (po.on as unknown) === true ? true : (po.on as unknown) === false ? false : null;
   const coreReady = s.coreState === null || s.coreState === undefined ? null : s.coreState === 'ready';
-  return oneClickStops({ latched, tripped, locked, productionOn, coreReady });
+  return oneClickStops({ latched, tripped, locked, coreReady });
 }
 
 export function oneClickArmed(): boolean {

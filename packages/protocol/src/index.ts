@@ -235,7 +235,6 @@ export interface ImprovedbroccoliBridge {
   pause?: PauseApi;
   /** Each shard's order group for the status line (Kenning's decision 62). */
   orderGroups?: OrderGroupStatusApi;
-  productionOrders?: ProductionOrdersApi;
   capsLift?: CapsLiftApi;
   /** Writing the ledger export's files (Kenning's decision 66); main does the writing, the page sends the rows. */
   ledgerExport?: LedgerExportApi;
@@ -520,32 +519,6 @@ export interface CapsLiftApi {
   restore(): Promise<boolean>;
 }
 
-/**
- * The owner's setting that turns production orders on, as main holds it (KaDesk's decision 51 point 3; Kenning's decision 38): its own file, off when
- * missing or unreadable; turned on from the status line's widget after the page's own confirmation, only in production; turned off there at once.
- * Production orders go only while it is on.
- */
-export interface ProductionOrdersState {
-  /** The owner's setting is on (a file that can't be read counts as off). */
-  on: boolean;
-  /** A change that is not saved yet (main keeps the new state in memory meanwhile). */
-  saving: boolean;
-}
-
-/** Exposed to the main window's page as `window.improvedbroccoli.productionOrders`: the status line's widget shows it and turns it on and off (Kenning's decision 55). */
-export interface ProductionOrdersApi {
-  /** The state now; null when main didn't accept the request (not the main window, or the setting isn't loaded yet). */
-  state(): Promise<ProductionOrdersState | null>;
-  /** Every change of the state. Returns the way to stop listening. */
-  onState(listener: (state: ProductionOrdersState) => void): () => void;
-  /** Turns production orders on, after the page's own confirmation: the holder's answer (`on`; `not-allowed`: not production, not
-   *  loaded, or a quit begun; `busy`: another turn-on is under way; `not-saved`: the save failed, it stays off), or null when main didn't
-   *  take the request (not the main window's page, or the holder isn't built). */
-  turnOn(): Promise<'on' | 'not-allowed' | 'not-saved' | 'busy' | null>;
-  /** Turns them off at once: `off` once saved, `not-saved` when the save failed (off in memory, retried), or null when main didn't take it. */
-  turnOff(): Promise<'off' | 'not-saved' | null>;
-}
-
 /** The kill switch as main holds it (docs/stopping.md, "The kill switch and the latch"). */
 export interface KillSwitchState {
   /** The latch is set: no new order goes, closes included, until the owner re-arms after review. */
@@ -740,12 +713,6 @@ export type MainToCore =
    * `locked` that is not a boolean, the core counts the lock as set (fail closed): no new order goes, closes included; cancels still go.
    */
   | { type: 'trading-lock'; locked: boolean }
-  /**
-   * The owner's production-orders setting changed (KaDesk's decision 51 point 3; Kenning's decision 38): the switch that turns production orders on. Main sends it after `init` and at
-   * every change. Until it arrives, and for an `on` that is not exactly `true`, the core counts it as off (fail closed): the gateway refuses
-   * every production order (`production-off`).
-   */
-  | { type: 'production-orders'; on: boolean }
   /**
    * The owner's lift of the caps changed (KaDesk's decision 59 points 5 to 7). Main sends it after `init` and at every change (never saved: a run starts with
    * the caps on). `until` is the Unix ms the lift ends at; the core lifts the caps only for a finite `until` still in the future, and null or anything
@@ -1824,7 +1791,7 @@ export interface AccountView {
 }
 /** The shard funding's status, as the account section's funding line shows it. Money in micro-dollars. */
 export interface FundingStatus {
-  /** 'off': no money key, or not the primary account; 'waiting': not ready yet (key, account, production setting, Kalshi's status);
+  /** 'off': no money key, or not the primary account; 'waiting': not ready yet (key, account, Kalshi's status);
    *  'stopped': moves are stopped (`stopReason`); 'kept': every funded shard at or above its floor; 'under': a shard is below its floor. */
   state: 'off' | 'waiting' | 'stopped' | 'kept' | 'under';
   /** The mover's StopReason word when `state` is 'stopped', else null. */
@@ -1832,7 +1799,6 @@ export interface FundingStatus {
     | 'shutdown'
     | 'latched'
     | 'locked'
-    | 'production-off'
     | 'group-tripped'
     | 'no-money-key'
     | 'journal-blocked'

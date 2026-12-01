@@ -102,7 +102,6 @@ function setup(overrides: Overrides = {}) {
   const { ledger: ledgerOverrides, ...rest0 } = overrides;
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       getOrders: async (q) => {
@@ -582,7 +581,6 @@ describe('a take: the order group (checks 4 and 9), and the stops', () => {
   it.each([
     ['latched', { latch: { isLatched: () => true, onChange: () => () => undefined } }],
     ['locked', { tradingLocked: () => true }],
-    ['production-off', { productionOrdersOn: () => false }],
     ['no-subaccount', { account: () => undefined }],
     ['trading-paused', { exchangeStatus: async () => ({ exchangeActive: true, tradingActive: false, shards: [] }) }],
     ['exchange-paused', { exchangeStatus: async () => ({ exchangeActive: false, tradingActive: true, shards: [] }) }],

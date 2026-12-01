@@ -4,7 +4,7 @@ import { followOrderGroups, orderGroupChips, usableOrderGroups, type OrderGroupC
 import { chipStyle } from './status-chip';
 import { onWindowFocus } from './window-focus';
 
-// The tone colours the other chips already use: the lock's green, the pause's red and amber, production orders' grey.
+// The tone colours the other chips already use: the lock's green, the pause's red and amber, the keys chip's grey.
 const TONE_STYLE: Record<OrderGroupTone, { background: string; color: string; border: string }> = {
   ok: { background: '#1f3a24', color: '#d6f2da', border: '#4caf50' },
   bad: { background: '#7a1f1f', color: '#ffe0e0', border: '#ff4d4d' },

@@ -61,8 +61,9 @@ the owner, since each is code that wasn't part of a planned change (CLAUDE.md):
 - **Done (2026-11-30): what the ladder's stand-alone mode and the Strategy cut left unused is deleted** (the owner's 39a): the page's
   `getNextEvents`, the protocol's `next-events` messages, the core's next-events request, handler and reads (and the events read's
   `minCloseTs`, which only it passed), the ladder model's automatic bar size, and the hub's `price_ranges` mark, which had no reader.
-- **Done (2026-11-30): the packaged check's part C has a named use.** It runs on the main build, beside part A, before each gate
-  (`pnpm check:packaged` runs both; the owner's 40a). Not run since; its next run is at the perps phase's gate.
+- **Done (2026-11-30): the packaged check has a named use.** Part A runs on the main build before each gate (`pnpm check:packaged`;
+  the owner's 40a, which now covers part A alone). Part C, the rehearsal of turning production orders on, went with the
+  production-orders switch (decisions 41 and 43). Not run since; its next run is at the perps phase's gate.
 - **Mutation gaps:** the gateway's audit rows and the order lookup have no script of their own (an older docstring named two that were
   never written), and decision 22's Shift+click guard, a money-path behaviour in the grid and the ladder's views, has a Playwright test
   but no mutation entry. For the perps gateway's work, which will add a script.

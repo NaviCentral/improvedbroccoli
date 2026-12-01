@@ -304,7 +304,7 @@ describe('the group keeper: a make', () => {
   });
 
   it('keeps waiting for keys across repeated local refusals', async () => {
-    const s = setup({ steps: [refused(0, 'production-off'), refused(0, 'synthetic'), created('MADEGRP1')] });
+    const s = setup({ steps: [refused(0, 'no-trading-key'), refused(0, 'synthetic'), created('MADEGRP1')] });
     await flush();
     s.keeper.keysChanged();
     await flush();

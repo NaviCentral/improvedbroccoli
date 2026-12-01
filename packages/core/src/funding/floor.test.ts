@@ -3,7 +3,7 @@ import { createFloor, FAILED_HOLD_MS, FILL_DEBOUNCE_MS, HEARTBEAT_MS, LOG_KEPT, 
 import type { FloorDeps } from './floor';
 import { FLOOR_MICRO, ORDER_WAIT_MS } from './limits';
 // StopReason and the topUp result are the contract's section 3 shapes (declared here so the test needs no mover).
-type StopReason = 'shutdown' | 'latched' | 'locked' | 'production-off' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
+type StopReason = 'shutdown' | 'latched' | 'locked' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
 type TopUp = { kind: 'sent' | 'none' } | { kind: 'refused'; reason: string };
 
 const flush = async (): Promise<void> => {
@@ -215,7 +215,7 @@ describe('floor: one at a time', () => {
 describe('floor: stops', () => {
   it('runs no top-up while stopped, and resumes within a second of the stop clearing', async () => {
     const t = setup();
-    t.s.stopped = 'production-off';
+    t.s.stopped = 'locked';
     t.s.ready = true;
     t.floor.start();
     await flush();

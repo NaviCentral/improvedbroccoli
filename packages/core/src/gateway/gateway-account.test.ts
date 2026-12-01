@@ -7,10 +7,10 @@ import type { CommittedOrder, OrderCommitInput, OrderCommitResult } from '../led
 import type { GatewayOptions } from './gateway';
 
 /**
- * The trading account (step 12b; KaDesk's decisions 54 point 2, 56 point 2 and 57): `place` reads `account` ONCE, right after the production-orders check (check 1),
+ * The trading account (step 12b; KaDesk's decisions 54 point 2, 56 point 2 and 57): `place` reads `account` ONCE, right after the environment check (check 1),
  * refuses `no-subaccount` for anything but an integer 0 to 63, and uses that one value for every read, filter, commit and request of the order.
- * There is no cash ceiling (KaDesk's decision 60). Production is allowed by mock here (as gateway-cap-production.test.ts
- * does), or refused, to see that the account is asked after it. A resend's account is in gateway-resend.test.ts.
+ * There is no cash ceiling (KaDesk's decision 60). A simulated run is refused before the account is asked. A resend's account is in
+ * gateway-resend.test.ts.
  */
 
 const MULTIPLIER: ExactDecimal = (() => {
@@ -28,15 +28,13 @@ const refusedLine = (reason: string): string => `gateway: an order was refused (
 type GatewayModule = typeof import('./gateway');
 type OrdersQuery = Parameters<GatewayOptions['orders']['getOrders']>[0];
 
-/** The gateway module with production allowed by mock (`open`) or refused (production refused). */
-async function loadGateway(open = true): Promise<GatewayModule> {
+/** A fresh gateway module. */
+async function loadGateway(): Promise<GatewayModule> {
   vi.resetModules();
-  vi.doMock('./production', () => ({ ordersAllowedIn: (env: unknown) => open && env === 'production' }));
   return import('./gateway');
 }
 
 afterEach(() => {
-  vi.doUnmock('./production');
   vi.resetModules();
 });
 
@@ -240,15 +238,14 @@ describe('the gateway: the trading account (step 12b)', () => {
     expect(s.created).toEqual([]);
   });
 
-  it('is asked after the production-orders check: production-off (and simulated) refuse before the account is asked', async () => {
-    const shut = await loadGateway(false);
-    const off = setup(shut, { account: () => undefined });
-    expect(await off.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'production-off' });
-    expect(off.counts.account).toBe(0);
-    const open = await loadGateway(true);
-    const sim = setup(open, { account: () => undefined, over: { synthetic: true } });
+  it('is asked after the environment check: a simulated run and an environment but production refuse simulated before the account is asked', async () => {
+    const mod = await loadGateway();
+    const sim = setup(mod, { account: () => undefined, over: { synthetic: true } });
     expect(await sim.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'simulated' });
     expect(sim.counts.account).toBe(0);
+    const demo = setup(mod, { account: () => undefined, over: { environment: 'demo' as unknown as GatewayOptions['environment'] } });
+    expect(await demo.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'simulated' });
+    expect(demo.counts.account).toBe(0);
   });
 
   it('a malformed intent is refused before the account is asked', async () => {

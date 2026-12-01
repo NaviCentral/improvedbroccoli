@@ -10,7 +10,7 @@ export interface ChipColors {
 /**
  * A status marker as a chip in the status line at the bottom of the window (docs/stopping.md, "The status markers"; Kenning's decision 50): one
  * line high and coloured by its tone, so the markers take a thin row instead of a band each. `strong` is for the marker that must stand
- * out most (production orders on).
+ * out most (ONE-CLICK armed, CAPS LIFTED).
  */
 export function chipStyle(c: ChipColors, strong = false): CSSProperties {
   return {
@@ -56,7 +56,7 @@ export const FAR_RIGHT: CSSProperties = { order: 99, marginLeft: 'auto', display
 export const CHIP_BUTTON: CSSProperties = { padding: '0 8px', fontSize: 11, lineHeight: '16px', letterSpacing: 0 };
 
 /**
- * A chip that is a button (Kenning's decision 55: the lock, production orders and caps chips set what they show): the chip's look with a pointer,
+ * A chip that is a button (Kenning's decision 55: the lock and caps chips set what they show): the chip's look with a pointer,
  * the page's font, and dimmed while it can't act.
  */
 export function chipButtonStyle(c: ChipColors, strong = false, disabled = false): CSSProperties {

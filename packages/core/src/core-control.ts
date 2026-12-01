@@ -21,8 +21,7 @@
  * synchronous step, ahead of the order writer. Their lines go to main as diagnostics. The gateway asks them for the group a new order carries, by the market's exchange index, and gets none while any slot is tripped.
  * The order gateway (`gateway/gateway.ts`; step 9a, KaDesk's decision 34) is built once in a real run, right after the order reconciler, when the group keeper and the
  * latch exist too: it checks, commits and sends every new order. It stops first in the shutdown's synchronous step, so nothing new is sent while the rest stops.
- * It is given the owner's production-orders setting (step 11b, KaDesk's decision 51 point 3) as main last told it (`production-orders`; off until told, `on: true` only after a good `init`
- * and before a shutdown), the switch for production orders (Kenning's decision 38).
+ * In production its orders are live: there is no production-orders switch (decision 41).
  * Its order keys (the client order IDs) are the gateway's own random UUIDs; the test seam `newOrderKey` (step 10c-i, the replay tests) replaces them, and left out it
  * leaves the gateway's own in place. The other test seams are `CoreDeps`' optional builders and starters, each marked "Tests give" there.
  * The never-flip guard (`gateway/flip-guard.ts`; step 9d-iii, KaDesk's decision 45 point 7) is built right after the gateway, in a real run: it is given the gateway's portfolio reads, the
@@ -816,8 +815,6 @@ export function startCore(deps: CoreDeps): void {
   };
   /** The trading lock as main last told it (step 9c-iii); undefined until told, which counts as locked. */
   let tradingLocked: boolean | undefined;
-  /** The owner's production-orders setting as main last told it (KaDesk's decision 51 point 3); off until told. The gateway reads it fresh at each order. */
-  let productionOrdersOn = false;
   /** The caps' lift (KaDesk's decision 59 points 5 to 7) as main last told it: when it ends, in Unix ms; null while the caps hold. Never saved: a run starts with the caps on. */
   let capsLiftedUntilMs: number | null = null;
   /** When the caps' lift ends, or null while the caps hold (and once the time has come: the lift ends by itself, whatever main has said). Read fresh by each consumer. */
@@ -1441,8 +1438,6 @@ export function startCore(deps: CoreDeps): void {
           onOrderRefused: (orderGroupId: string, code: string) => keeper.onOrderRefused(orderGroupId, code),
           isTripped: () => keeper.isTripped(),
         },
-        // The owner's production-orders setting (KaDesk's decision 51 point 3): off until main has told the core otherwise (fail closed).
-        productionOrdersOn: () => productionOrdersOn === true,
         // A trading key held for cancels only places no order (the cancels-only contract, 2026-11-23): the gateway asks the keys' own answer.
         ordersAllowed: () => accountKeys?.ordersAllowed() === true,
         // The caps' 24-hour lift (KaDesk's decision 59 points 5 to 7): the caps hold until main has told the core otherwise, and again once the lift's time has come.
@@ -1660,7 +1655,7 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * Builds the shard funding (Kenning's decision 42; funding/funding.ts) from the gateway's own sources: its stops (latch, trading lock, production setting, tripped groups) and its
+   * Builds the shard funding (Kenning's decision 42; funding/funding.ts) from the gateway's own sources: its stops (latch, trading lock, tripped groups) and its
    * reads (the fees, the fill floor, the resting orders and the ledger's open orders). A real run with a data folder only; a simulated run gets none. The money key is
    * asked at each use (`accountKeys.moneyKey()`): keys that come later, or go, change what funding does, not whether it exists. A failure is one fixed line to main and the
    * gateway goes on without funding. Never throws.
@@ -1733,7 +1728,6 @@ export function startCore(deps: CoreDeps): void {
         startUpSettled: () => startUpCheck?.settled() === true,
         // The keeper's own trip, as the gateway's look at the groups; funding reads anything but a plain false as tripped.
         groupTripped: () => keeper.isTripped(),
-        productionOn: () => productionOrdersOn === true,
         shuttingDown: () => shuttingDown,
         exchangeStatus: () => rest.exchangeStatus(Priority.Orders),
         now: wallMs,
@@ -1752,7 +1746,7 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
-  /** Tells the shard funding one of the core's own stops changed (the latch, the trading lock, the production setting, a tripped group): its floor checks now. Never throws. */
+  /** Tells the shard funding one of the core's own stops changed (the latch, the trading lock, a tripped group): its floor checks now. Never throws. */
   function fundingStopsChanged(): void {
     try {
       funding?.onStopsChanged();
@@ -3339,26 +3333,11 @@ export function startCore(deps: CoreDeps): void {
           }
           fundingStopsChanged();
           break;
-        case 'production-orders':
-          // The owner's production-orders setting (KaDesk's decision 51 point 3). Off is the safe direction, so `on: false`, or a value that is not a
-          // boolean, always applies; `on: true` only after a good `init` and while no shutdown has begun, as for the trading lock's unlock.
-          if (typeof msg.on !== 'boolean') {
-            productionOrdersOn = false;
-            tellMain('production orders refused: the value is not a boolean, so they stay off');
-          } else if (!msg.on) {
-            productionOrdersOn = false;
-            tellMain('production orders: off');
-          } else if (files !== undefined && !shuttingDown) {
-            productionOrdersOn = true;
-            tellMain('production orders: on');
-          }
-          fundingStopsChanged();
-          break;
         case 'caps-lift': {
           // The caps' 24-hour lift (KaDesk's decision 59 points 5 to 7). The caps holding is the safe direction, so `until: null`, or anything that is not a
           // safe integer after now and within a lift's length (plus a minute) of it (a time past, a fraction, NaN, text, a far-off time), always
-          // applies, even after a shutdown began; a good time lifts only after a good `init` and while no shutdown has begun, as `production-orders`'
-          // `on: true`. Only a change of the stored value says so and tells the group keeper (main sends a null at every core ready); a lift also
+          // applies, even after a shutdown began; a good time lifts only after a good `init` and while no shutdown has begun, as the trading lock's
+          // unlock. Only a change of the stored value says so and tells the group keeper (main sends a null at every core ready); a lift also
           // arms the timer that ends it (replacing the earlier one), and a restore or a refusal stops it.
           const until: unknown = msg.until;
           const was = capsLiftedUntilMs;

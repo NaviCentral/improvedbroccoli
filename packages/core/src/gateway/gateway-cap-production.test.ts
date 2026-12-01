@@ -8,8 +8,8 @@ import type { OrderCommitInput, OrderCommitResult } from '../ledger/types';
 import type { GatewayOptions } from './gateway';
 
 /**
- * The daily cap is $10 in every run (KaDesk's decision 54 point 2, step 12b). Check 1 refuses production while production orders are off, so this
- * file allows production by mock. There is no cash ceiling any more (KaDesk's decision 60): the last tests say so.
+ * The daily cap is $10 in every run (KaDesk's decision 54 point 2, step 12b). In production the orders are live, with no switch (decision 41).
+ * There is no cash ceiling any more (KaDesk's decision 60): the last tests say so.
  */
 
 const MULTIPLIER: ExactDecimal = (() => {
@@ -27,16 +27,14 @@ const GOOD = { ticker: 'KXTEST-1', side: 'yes', action: 'buy', price: 100, count
 type Env = 'production';
 type GatewayModule = typeof import('./gateway');
 
-/** The gateway module with production allowed by mock (production allowed). */
+/** A fresh gateway module. */
 async function loadGateway(): Promise<GatewayModule> {
   vi.resetModules();
-  vi.doMock('./production', () => ({ ordersAllowedIn: (env: unknown) => env === 'production' }));
   return import('./gateway');
 }
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.doUnmock('./production');
   vi.resetModules();
 });
 
@@ -104,7 +102,7 @@ describe('the gateway: the daily cap (KaDesk\'s decision 54 point 2)', () => {
   const fee = maxOrderFee(MULTIPLIER, 'bid', 100, 100);
   if (fee === undefined) throw new Error('test setup: the fee is undefined');
 
-  it('has production allowed (mocked): a production order with nothing spent is placed, not refused production-off', async () => {
+  it('production orders are live (decision 41): a production order with nothing spent is placed', async () => {
     const mod = await loadGateway();
     const s = setup(mod, 'production', 0);
     expect((await s.gateway.place(GOOD)).kind).toBe('placed');

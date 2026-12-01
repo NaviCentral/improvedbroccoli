@@ -106,7 +106,6 @@ export type LocalRefusal =
   | 'no-trading-key'
   | 'no-read-key'
   | 'synthetic'
-  | 'production-off'
   | 'no-subaccount'
   | 'bad-request'
   | 'too-large'

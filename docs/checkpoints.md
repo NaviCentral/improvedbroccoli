@@ -5,6 +5,32 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-01: production orders go with no switch (step 5c-1)
+
+**What changed:**
+- **There is no production-orders switch** (decisions 41 and 43). In production the app's orders are live once the keys are in; the
+  PRODUCTION ORDERS chip and its saved setting are gone (the setting's file is left on disk, unread). A simulated run,
+  or any environment but production, still sends nothing.
+- **The kill switch's latch is still there** until 5c-2: a start may show LATCHED, and nothing is sent until the Re-arm.
+
+**Try it** (production; this is 5c-1's production check, the owner's 72a; it places one far order):
+1. In a new PowerShell window at `c:\Users\stebe\dev\improvedbroccoli`: `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction
+   SilentlyContinue; $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`. No SIMULATED KALSHI band and **no PRODUCTION
+   ORDERS chip**; the status line says TRADING; the window logs `funding: a lowered floor is in force` (so no cash moves) and `live feed
+   live: connected`.
+2. If LATCHED shows: the LATCHED chip's Re-arm and its confirmation, ending `re-arm: done`, and LATCHED is gone.
+3. Type `KXNFLMVP-27` in the toolbar's field, press Enter, and pick "Brock Purdy" (`KXNFLMVP-27-BPUR`; 23¢ / 24¢ at 15:56 UTC). In the
+   ticket: buy 1 YES, **Post-only** ticked, at **1¢**. Send: `Placed:`, with nothing turned on first, and the order is on Kalshi's site.
+4. Its Cancel: `Cancelled.`, and it's gone from the app's orders and from Kalshi's site.
+5. Close improvedbroccoli, then the PowerShell window (which clears the floor setting).
+
+Fallback market: `KXNFLMVP-27-JBUR`, "Joe Burrow" (48¢ / 49¢), the same order. Worst case, if it filled before the cancel: 1¢ plus a
+1¢ fee, **$0.02**. A filled far order is a 1-contract position, closed with the one-action Close; the worst case already counts it as lost.
+
+**Not done, or known:**
+- The latch, the re-arm and the rest check go in 5c-2 (the kill switch without a latch).
+- `order-steps.test.ts`'s list of local refusals doesn't name `no-subaccount` (it was already so before 5c-1).
+
 ### 2026-11-30: the cut-over's gate is complete
 
 **What changed** since the checkpoint below:

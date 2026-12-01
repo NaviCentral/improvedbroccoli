@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLatchAudit, createLockAudit, createProductionOrdersAudit, type AuditRowFromMain } from './main-audit';
+import { createLatchAudit, createLockAudit, type AuditRowFromMain } from './main-audit';
 
 const collect = (): { rows: AuditRowFromMain[]; add: (r: AuditRowFromMain) => void } => {
   const rows: AuditRowFromMain[] = [];
@@ -66,66 +66,6 @@ describe('createLockAudit', () => {
     a.onState(true); // already seen as locked: no row
     a.onState(false);
     expect(rows).toEqual([{ kind: 'unlock', outcome: 'unlocked' }]);
-  });
-});
-
-describe('createProductionOrdersAudit', () => {
-  it('passes on the three fixed rows, rebuilt with exactly those fields', () => {
-    const { rows, add } = collect();
-    const audit = createProductionOrdersAudit(add);
-    audit({ kind: 'unlock', outcome: 'unlocked', code: 'production-orders' });
-    audit({ kind: 'lock', outcome: 'locked', code: 'production-orders' });
-    audit({ kind: 'unlock', outcome: 'refused', code: 'production-orders-not-on' });
-    expect(rows).toEqual([
-      { kind: 'unlock', outcome: 'unlocked', code: 'production-orders' },
-      { kind: 'lock', outcome: 'locked', code: 'production-orders' },
-      { kind: 'unlock', outcome: 'refused', code: 'production-orders-not-on' },
-    ]);
-  });
-
-  it('keeps no field of the holder\'s row beyond the three, so no other word can reach the log', () => {
-    const { rows, add } = collect();
-    const audit = createProductionOrdersAudit(add);
-    audit({ kind: 'unlock', outcome: 'unlocked', code: 'production-orders', ticker: 'KXTEST-1', price: 40 } as never);
-    audit({ kind: 'lock', outcome: 'locked', code: 'production-orders', ticker: 'KXTEST-1', price: 40 } as never);
-    audit({ kind: 'unlock', outcome: 'refused', code: 'production-orders-not-on', ticker: 'KXTEST-1', price: 40 } as never);
-    expect(rows).toHaveLength(3);
-    for (const row of rows) expect(Object.keys(row).sort()).toEqual(['code', 'kind', 'outcome']);
-  });
-
-  it.each([
-    [{ kind: 'unlock', outcome: 'unlocked' }],
-    [{ kind: 'unlock', outcome: 'unlocked', code: 'not-unlocked' }],
-    [{ kind: 'lock', outcome: 'locked' }],
-    [{ kind: 'lock', outcome: 'unlocked', code: 'production-orders' }],
-    [{ kind: 'unlock', outcome: 'locked', code: 'production-orders' }],
-    [{ kind: 'unlock', outcome: 'refused', code: 'production-orders' }],
-    [{ kind: 'unlock', outcome: 'refused', code: 'not-unlocked' }],
-    [{ kind: 'lock', outcome: 'refused', code: 'production-orders-not-on' }],
-    [{ kind: 'latch', outcome: 'latched', code: 'production-orders' }],
-    [{ kind: 'rearm', outcome: 'rearmed', code: 'production-orders' }],
-    [{ kind: 'unlock', outcome: 'unlocked', code: 'production-orders-not-on' }],
-    [{}],
-  ])('drops any other row (%j)', (row) => {
-    const { rows, add } = collect();
-    createProductionOrdersAudit(add)(row);
-    expect(rows).toEqual([]);
-  });
-
-  it('swallows an add that throws, and a row that cannot be read', () => {
-    const audit = createProductionOrdersAudit(() => {
-      throw new Error('boom');
-    });
-    expect(() => audit({ kind: 'lock', outcome: 'locked', code: 'production-orders' })).not.toThrow();
-    const { rows, add } = collect();
-    const unreadable = createProductionOrdersAudit(add);
-    const hostile = {
-      get kind(): never {
-        throw new Error('no kind');
-      },
-    };
-    expect(() => unreadable(hostile)).not.toThrow();
-    expect(rows).toEqual([]);
   });
 });
 

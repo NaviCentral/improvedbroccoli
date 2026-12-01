@@ -76,7 +76,6 @@ function setup(overrides: Overrides = {}, over: { exchangeIndex?: number } = {})
     bestAsk: 5100 as number | null,
     latched: false,
     locked: false,
-    productionOn: true,
     tripped: false,
     positions: {} as Record<string, number>,
     creates: [] as { request: OrderRequest; mayStillSend: boolean | undefined }[],
@@ -90,7 +89,6 @@ function setup(overrides: Overrides = {}, over: { exchangeIndex?: number } = {})
   };
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => s.productionOn,
     synthetic: false,
     orders: {
       getOrders: async (q) => {
@@ -192,7 +190,6 @@ async function expectRefused(h: Harness, raw: unknown, reason: GatewayRefusal): 
 const STOPS: { name: string; set: (h: Harness) => void; reason: GatewayRefusal; later?: GatewayRefusal }[] = [
   { name: 'the latch', set: (h) => void (h.s.latched = true), reason: 'latched' },
   { name: 'the trading lock', set: (h) => void (h.s.locked = true), reason: 'locked' },
-  { name: "the owner's production setting", set: (h) => void (h.s.productionOn = false), reason: 'production-off' },
   { name: 'a tripped group', set: (h) => void (h.s.tripped = true), reason: 'group-tripped', later: 'no-order-group' },
   { name: 'the gateway stopping', set: (h) => h.gateway.stop(), reason: 'stopped' },
 ];
@@ -452,17 +449,17 @@ describe('a key held for cancels only, and two stops at once', () => {
     await expectRefused(h, intent(), 'cancels-only');
   });
 
-  it('cancels-only comes after production-off and before a tripped group', async () => {
+  it('cancels-only comes after locked and before a tripped group', async () => {
     let allowed = true;
     const f = fakeFunding();
     const h = setup({ funding: f.funding, ordersAllowed: () => allowed });
     f.assess.mockImplementation(async () => {
       allowed = false;
-      h.s.productionOn = false;
+      h.s.locked = true;
       h.s.tripped = true;
       return { kind: 'refused', reason: 'funding-limit' };
     });
-    await expectRefused(h, intent(), 'production-off');
+    await expectRefused(h, intent(), 'locked');
     let allowed2 = true;
     const g = fakeFunding();
     const h2 = setup({ funding: g.funding, ordersAllowed: () => allowed2 });
@@ -474,7 +471,7 @@ describe('a key held for cancels only, and two stops at once', () => {
     await expectRefused(h2, intent(), 'cancels-only');
   });
 
-  it('two stops set at once give the first in the order stopped, latched, locked, production-off, group-tripped', async () => {
+  it('two stops set at once give the first in the order stopped, latched, locked, group-tripped', async () => {
     const pairs: [(h: Harness) => void, GatewayRefusal][] = [
       [
         (h) => {
@@ -493,16 +490,9 @@ describe('a key held for cancels only, and two stops at once', () => {
       [
         (h) => {
           h.s.locked = true;
-          h.s.productionOn = false;
-        },
-        'locked',
-      ],
-      [
-        (h) => {
-          h.s.productionOn = false;
           h.s.tripped = true;
         },
-        'production-off',
+        'locked',
       ],
     ];
     for (const [set, reason] of pairs) {

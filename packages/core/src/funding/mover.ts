@@ -27,7 +27,7 @@ import type { ShardCash } from './shard-cash';
 import type { MoveWatch } from './watch';
 import type { FundingRefusal, PlanResult, PlannedTransfer } from './plan';
 
-export type StopReason = 'shutdown' | 'latched' | 'locked' | 'production-off' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
+export type StopReason = 'shutdown' | 'latched' | 'locked' | 'start-up-check' | 'group-tripped' | 'no-money-key' | 'journal-blocked';
 
 export interface MoverDeps {
   client: Pick<TransferClient, 'move'>;
@@ -61,7 +61,7 @@ export interface Mover {
 /** How long the order waits between two fresh reads of the shard's cash, once its moves are complete. */
 const RECHECK_MS = 250;
 
-const STOPS: readonly string[] = ['shutdown', 'latched', 'locked', 'production-off', 'start-up-check', 'group-tripped', 'no-money-key', 'journal-blocked'];
+const STOPS: readonly string[] = ['shutdown', 'latched', 'locked', 'start-up-check', 'group-tripped', 'no-money-key', 'journal-blocked'];
 const PLAIN_CODE = /^[a-z][a-z_]{1,40}$/;
 
 type Sent = { ok: true; ids: string[] } | { ok: false; ids: string[]; stop?: StopReason; refusal?: FundingRefusal };

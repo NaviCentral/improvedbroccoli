@@ -1,8 +1,7 @@
 /**
  * The status markers under the environment band (docs/stopping.md, "The status markers"; KaDesk's decision 62 point 4): the kill switch (its band,
- * its press and its re-arm), the trading lock, the production orders marker and the pause marker. Each is a band with role "status" and an
- * aria-label, except the lock and production orders chips, which are buttons that set them (Kenning's decision 55); the kill switch's notes are plain
- * text beside its button. Synthetic states only.
+ * its press and its re-arm), the trading lock and the pause marker. Each is a band with role "status" and an aria-label, except the lock
+ * chip, which is a button that sets it (Kenning's decision 55); the kill switch's notes are plain text beside its button. Synthetic states only.
  * The fake core's kill switch changes no state by itself: `desk.setKillSwitch` is what main's broadcast would be.
  */
 import type { Page } from '@playwright/test';
@@ -16,11 +15,10 @@ const killBand = (page: Page, text: string) => page.getByRole('status', { name: 
 const anyKillBand = (page: Page) => page.getByRole('status', { name: /^Kill switch: /, });
 const killButton = (page: Page) => page.getByRole('button', { name: 'KILL SWITCH', exact: true });
 const rearmButton = (page: Page) => page.getByRole('button', { name: 'Re-arm…', exact: true });
-// The lock and production orders chips are buttons whose label is their state, then what a click does ("Trading lock: LOCKED. Click to unlock trading.").
+// The lock chip is a button whose label is its state, then what a click does ("Trading lock: LOCKED. Click to unlock trading.").
 const chip = (page: Page, label: string, text: string) =>
   page.getByRole('button', { name: new RegExp(`^${label}: ${text.replace(/[()]/g, '\\$&')}(\\.|$)`) });
 const lockBand = (page: Page, text: string) => chip(page, 'Trading lock', text);
-const productionBand = (page: Page, text: string) => chip(page, 'Production orders', text);
 const confirmBox = (page: Page) => page.getByTestId('confirm-dialog-box');
 const confirmYes = (page: Page) => page.getByTestId('confirm-ok');
 const cancel = (page: Page) => page.getByRole('button', { name: 'Cancel', exact: true });
@@ -406,92 +404,6 @@ test.describe('the trading lock', () => {
     await desk.flush();
     await expect(lockBand(page, 'LOCK STATUS UNKNOWN')).toBeVisible();
   });
-});
-
-// The production orders marker ----------------------------------------------------------------------------------------------------
-
-test.describe('the production orders marker', () => {
-  test.describe('in production, on', () => {
-    test.use({ deskOptions: { environment: 'production', productionOrders: { on: true, saving: false } } });
-
-    test('says ON, and OFF when main turns the setting off', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await expect(productionBand(page, 'ON')).toHaveText('PRODUCTION ORDERS ON');
-
-      await desk.setProductionOrders({ on: false, saving: false });
-      await expect(productionBand(page, 'OFF')).toHaveText('PRODUCTION ORDERS OFF');
-      await expect(productionBand(page, 'ON')).toHaveCount(0);
-    });
-  });
-
-  test.describe('in production, off', () => {
-    test.use({ deskOptions: { environment: 'production', productionOrders: { on: false, saving: false } } });
-
-    test('says PRODUCTION ORDERS OFF, and ON when main turns the setting on', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await expect(productionBand(page, 'OFF')).toHaveText('PRODUCTION ORDERS OFF');
-
-      await desk.setProductionOrders({ on: true, saving: false });
-      await expect(productionBand(page, 'ON')).toHaveText('PRODUCTION ORDERS ON');
-    });
-
-    test('turning on asks first (Cancel changes nothing, Turn production orders on turns it on); a click on ON turns it off at once', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await productionBand(page, 'OFF').click();
-      await expect(confirmBox(page)).toContainText('Turn production orders on?');
-      await cancel(page).click();
-      await expect(confirmBox(page)).toHaveCount(0);
-      expect(await desk.bridgeCalls()).toEqual([]);
-
-      await productionBand(page, 'OFF').click();
-      await confirmYes(page).click();
-      await expect(productionBand(page, 'ON')).toBeVisible();
-      await productionBand(page, 'ON').click();
-      await expect(productionBand(page, 'OFF')).toBeVisible();
-      expect(await desk.bridgeCalls()).toEqual(['productionOrders.turnOn', 'productionOrders.turnOff']);
-    });
-  });
-
-  test.describe('in production with no setting in the bridge', () => {
-    test.use({ deskOptions: { environment: 'production' } });
-
-    test('says PRODUCTION ORDERS OFF (it fails closed)', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await expect(productionBand(page, 'OFF')).toHaveText('PRODUCTION ORDERS OFF');
-    });
-  });
-
-  test.describe('in production with a setting in the bridge whose state is unknown', () => {
-    test.use({ deskOptions: { environment: 'production', productionOrders: 'unknown' } });
-
-    test('says PRODUCTION ORDERS OFF while it is unknown, and follows main once it answers', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await expect(productionBand(page, 'OFF')).toHaveText('PRODUCTION ORDERS OFF');
-      await expect(productionBand(page, 'ON')).toHaveCount(0);
-
-      await desk.setProductionOrders({ on: true, saving: false });
-      await expect(productionBand(page, 'ON')).toHaveText('PRODUCTION ORDERS ON');
-    });
-  });
-
-  test.describe('in a simulated run', () => {
-    test.use({ deskOptions: { environment: 'production', synthetic: true, productionOrders: { on: true, saving: false } } });
-
-    test('says ON (SIMULATED), so it is not read as real', async ({ page, desk }) => {
-      await page.goto('/');
-      await desk.flush();
-      await expect(productionBand(page, 'ON (SIMULATED)')).toHaveText('PRODUCTION ORDERS ON (SIMULATED)');
-
-      await desk.setProductionOrders({ on: false, saving: false });
-      await expect(productionBand(page, 'OFF')).toHaveText('PRODUCTION ORDERS OFF');
-    });
-  });
-
 });
 
 // The pause marker ----------------------------------------------------------------------------------------------------------------

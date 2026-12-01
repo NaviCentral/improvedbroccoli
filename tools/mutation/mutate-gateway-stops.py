@@ -8,7 +8,7 @@ Covers packages/core/src/gateway/error-alarm.ts (the whole module; test: error-a
 code: `lockSet` and check 3 (the trading lock, below), the alarm (`monoNow`, `alarm`, `alarmWasOn`,
 `noteFailure`, `alarmOn`: its on and off lines), the alarm's place after the latch and again before the commit,
 the alarm in `mayStillSend`, and the two places a failed request is noted (`createFailed` after the send, `cancelFailed` after a cancel)
-(tests: gateway-alarm.test.ts for the alarm, gateway-cap-production.test.ts for the injected clock with production mocked open). The trading
+(tests: gateway-alarm.test.ts for the alarm, gateway-cap-production.test.ts for the injected clock in a production gateway). The trading
 lock is check 3 (`lockSet`, the look after the alarm, the look again before the commit, and `!lockSet()` in `mayStillSend`; test: gateway-lock.test.ts). The rest of
 `place` is mutate-gateway-checks.py's and mutate-gateway-state.py's. The rules are error-alarm.ts's header, gateway.ts's header (checks 1 to 3),
 docs/order-entry.md ("Kalshi's errors and the clock") and KaDesk's decisions 21 point 4 and 43 points 2 to 4.

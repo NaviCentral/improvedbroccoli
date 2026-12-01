@@ -60,7 +60,6 @@ function setup(overrides: Overrides = {}) {
   const { ledger: ledgerOverrides, orders: ordersOverrides, ...rest } = overrides;
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       getOrders: async () => {

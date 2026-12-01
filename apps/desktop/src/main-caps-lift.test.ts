@@ -65,9 +65,13 @@ describe("main's caps lift holder", () => {
     expect(MAIN).not.toMatch(/createCapsLiftStore|capsLiftHolder\.load|capsLiftHolder\?\.load|CapsLiftStore/);
   });
 
-  it("is built after the production orders' load and before the kill switch, the keys, the window and the core start", () => {
+  it("is built after the trading lock's load and its quit check, and before the kill switch, the keys, the window and the core start", () => {
     const at = MAIN.indexOf('capsLiftHolder = createCapsLiftHolder({');
-    expect(at).toBeGreaterThan(MAIN.indexOf('await ordersHolder.load();'));
+    expect(count(/await lockHolder\.loadAtStart\(\);/g)).toBe(1);
+    expect(at).toBeGreaterThan(MAIN.indexOf('await lockHolder.loadAtStart();'));
+    const lockQuit = "console.log('[main] a quit began during the trading lock load; starting nothing');";
+    expect(MAIN.split(lockQuit)).toHaveLength(2);
+    expect(at).toBeGreaterThan(MAIN.indexOf(lockQuit));
     expect(at).toBeLessThan(MAIN.indexOf('createKillSwitch({'));
     expect(at).toBeLessThan(MAIN.indexOf('startDesktopKeys({'));
     expect(at).toBeLessThan(MAIN.indexOf('createWindow();'));
@@ -108,8 +112,9 @@ describe('the core is told the lift again when it is ready', () => {
     expect(ready).toContain("if (capsLiftHolder) capsLiftHolder.resend();\n        else supervisor.send({ type: 'caps-lift', until: null });");
   });
 
-  it('after the production orders setting and before the audit rows', () => {
-    expect(ready.indexOf("type: 'production-orders'")).toBeLessThan(ready.indexOf('capsLiftHolder.resend()'));
+  it('after the trading lock and before the audit rows', () => {
+    expect(ready.indexOf("type: 'trading-lock'")).toBeGreaterThanOrEqual(0);
+    expect(ready.indexOf("type: 'trading-lock'")).toBeLessThan(ready.indexOf('capsLiftHolder.resend()'));
     expect(ready.indexOf('capsLiftHolder.resend()')).toBeLessThan(ready.indexOf('auditOutbox.coreReady()'));
   });
 });
@@ -125,8 +130,8 @@ describe('the tray in main has no caps items', () => {
 
 describe('a quit and the exit', () => {
   it('no quit path has a caps box to close', () => {
-    expect(between('function beginShutdown(reason: ShutdownReason): void {', 'void coordinator.request(reason);')).not.toMatch(/abort(Caps|ProductionOrders)/);
-    expect(between('function startUserQuit(): boolean {', 'void waitForFlush({')).not.toMatch(/abort(Caps|ProductionOrders)/);
+    expect(between('function beginShutdown(reason: ShutdownReason): void {', 'void coordinator.request(reason);')).not.toMatch(/abortCaps/);
+    expect(between('function startUserQuit(): boolean {', 'void waitForFlush({')).not.toMatch(/abortCaps/);
   });
 
   it("the shutdown restores the caps right after closing the re-arm box, before the core's shutdown message and before anything is stopped", () => {

@@ -7283,129 +7283,6 @@ describe('the order gateway (step 9a)', () => {
       });
     });
 
-    describe('its production-orders setting (`productionOrdersOn`, step 11b, KaDesk\'s decision 51 point 3)', () => {
-      const orderLines = (): string[] => lines('production orders');
-      const ON = 'production orders: on';
-      const OFF = 'production orders: off';
-      const NOT_BOOLEAN = 'production orders refused: the value is not a boolean, so they stay off';
-      const setting = () => fakeGateway.builds[0]!.productionOrdersOn!();
-
-      it('is given to the gateway, and is off before main has sent any production-orders message, saying nothing', () => {
-        begin();
-        init();
-        expect(typeof fakeGateway.builds[0]!.productionOrdersOn).toBe('function');
-        expect(setting()).toBe(false);
-        expect(orderLines()).toEqual([]);
-      });
-
-      it('follows a production-orders message, both ways, read at each call, and says each', () => {
-        begin();
-        init();
-        control.deliver({ type: 'production-orders', on: true });
-        expect(setting()).toBe(true);
-        control.deliver({ type: 'production-orders', on: false });
-        expect(setting()).toBe(false);
-        control.deliver({ type: 'production-orders', on: true });
-        expect(setting()).toBe(true);
-        expect(orderLines()).toEqual([ON, OFF, ON]);
-      });
-
-      it.each([
-        ['text', 'true'],
-        ['a number', 1],
-        ['null', null],
-        ['missing', undefined],
-        ['an object', { a: 1 }],
-      ])('a value that is %s turns it off, from an on state, and says so', (_name, bad) => {
-        begin();
-        init();
-        control.deliver({ type: 'production-orders', on: true });
-        expect(setting()).toBe(true);
-        control.deliver({ type: 'production-orders', on: bad });
-        expect(setting()).toBe(false);
-        expect(orderLines()).toEqual([ON, NOT_BOOLEAN]);
-      });
-
-      it('a bad value never turns it on', () => {
-        begin();
-        init();
-        control.deliver({ type: 'production-orders', on: 'true' });
-        control.deliver({ type: 'production-orders', on: 1 });
-        expect(setting()).toBe(false);
-        expect(orderLines()).toEqual([NOT_BOOLEAN, NOT_BOOLEAN]);
-      });
-
-      it('a true before init does not turn it on: the gateway is built off, and nothing is said', () => {
-        begin();
-        control.deliver({ type: 'production-orders', on: true });
-        init();
-        expect(setting()).toBe(false);
-        expect(orderLines()).toEqual([]);
-      });
-
-      it('a true after a refused init does not turn it on or say anything', () => {
-        begin();
-        init({ latched: 'yes' });
-        control.deliver({ type: 'production-orders', on: true });
-        expect(fakeGateway.builds).toEqual([]);
-        expect(orderLines()).toEqual([]);
-      });
-
-      it('ignores a true after a shutdown began: it stays off, and nothing is said', async () => {
-        begin();
-        init();
-        control.deliver({ type: 'shutdown' });
-        control.deliver({ type: 'production-orders', on: true });
-        expect(setting()).toBe(false);
-        expect(orderLines()).toEqual([]);
-        await until(() => control.count('shutdown-complete') === 1, 'the answer');
-      });
-
-      it('still turns off on a false after a shutdown began, and says so', async () => {
-        begin();
-        init();
-        control.deliver({ type: 'production-orders', on: true });
-        control.deliver({ type: 'shutdown' });
-        control.deliver({ type: 'production-orders', on: false });
-        expect(setting()).toBe(false);
-        expect(orderLines()).toEqual([ON, OFF]);
-        await until(() => control.count('shutdown-complete') === 1, 'the answer');
-      });
-
-      it('turns off on a value that is not a boolean after a shutdown began, and says so', async () => {
-        begin();
-        init();
-        control.deliver({ type: 'production-orders', on: true });
-        control.deliver({ type: 'shutdown' });
-        control.deliver({ type: 'production-orders', on: 'true' });
-        expect(setting()).toBe(false);
-        expect(orderLines()).toEqual([ON, NOT_BOOLEAN]);
-        await until(() => control.count('shutdown-complete') === 1, 'the answer');
-      });
-
-      it('is independent of the trading lock: neither message moves the other', () => {
-        begin();
-        init();
-        control.deliver({ type: 'production-orders', on: true });
-        expect(fakeGateway.builds[0]!.tradingLocked()).toBe(true);
-        control.deliver({ type: 'trading-lock', locked: false });
-        control.deliver({ type: 'production-orders', on: false });
-        expect(fakeGateway.builds[0]!.tradingLocked()).toBe(false);
-        expect(setting()).toBe(false);
-      });
-
-      it('says only fixed phrases, never the value it was given', () => {
-        begin();
-        init();
-        for (const v of [true, false, 'SECRET-TEXT', { k: 'SECRET-TEXT' }, null]) control.deliver({ type: 'production-orders', on: v });
-        const seen = orderLines();
-        expect(seen.length).toBeGreaterThan(0);
-        for (const l of seen) expect([ON, OFF, NOT_BOOLEAN]).toContain(l);
-        expect(logs.join(' | ')).not.toContain('SECRET-TEXT');
-        expect(JSON.stringify(control.posted)).not.toContain('SECRET-TEXT');
-      });
-    });
-
     describe("its caps' lift (`caps-lift`, step 13b, KaDesk's decision 59 points 5 to 7)", () => {
       const capsLines = (): string[] => lines('caps');
       const LIFTED = 'caps: lifted';
@@ -7743,14 +7620,13 @@ describe('the order gateway (step 9a)', () => {
         });
       });
 
-      it('is independent of the production-orders setting and the trading lock', () => {
+      it('is independent of the trading lock', () => {
         begin();
         init();
         deliver(NOW + HOUR);
-        expect(fakeGateway.builds[0]!.productionOrdersOn!()).toBe(false);
         expect(fakeGateway.builds[0]!.tradingLocked()).toBe(true);
-        control.deliver({ type: 'production-orders', on: true });
-        control.deliver({ type: 'production-orders', on: false });
+        control.deliver({ type: 'trading-lock', locked: false });
+        control.deliver({ type: 'trading-lock', locked: true });
         expect(gatewayView()).toBe(true);
       });
 
@@ -8072,7 +7948,7 @@ describe('the order gateway (step 9a)', () => {
       begin({ createFunding: standIn });
       init();
       const o = builds[0]!;
-      expect([o.canMove(), o.account(), o.productionOn(), o.locked(), o.latched(), o.shuttingDown(), o.capsLifted?.(), o.startUpSettled(), o.groupTripped()]).toEqual([false, undefined, false, true, false, false, false, false, false]);
+      expect([o.canMove(), o.account(), o.locked(), o.latched(), o.shuttingDown(), o.capsLifted?.(), o.startUpSettled(), o.groupTripped()]).toEqual([false, undefined, true, false, false, false, false, false]);
       control.deliver(KEYS);
       expect([o.canMove(), o.account()]).toEqual([true, 0]);
       control.deliver({ ...KEYS, canMove: false });
@@ -8114,7 +7990,7 @@ describe('the order gateway (step 9a)', () => {
       expect(calls).toEqual(['fill']);
     });
 
-    it('tells the funding at each latch, trading lock and production-orders message, and when a group trips, so its floor checks at once', () => {
+    it('tells the funding at each latch and trading lock message, and when a group trips, so its floor checks at once', () => {
       begin({ createFunding: standIn });
       init();
       calls = [];
@@ -8128,11 +8004,6 @@ describe('the order gateway (step 9a)', () => {
       control.deliver({ type: 'trading-lock', locked: true });
       expect(calls).toEqual(['stops', 'stops']);
       calls = [];
-      control.deliver({ type: 'production-orders', on: true });
-      expect(calls).toEqual(['stops']);
-      control.deliver({ type: 'production-orders', on: false });
-      expect(calls).toEqual(['stops', 'stops']);
-      calls = [];
       fakeKeeper.builds[0]!.tripped('live');
       expect(calls).toEqual(['stops']);
     });
@@ -8142,21 +8013,20 @@ describe('the order gateway (step 9a)', () => {
       let tripped = false;
       begin({
         ...firstRound(),
-        createFunding: (o) => ({ ...standIn(o), onStopsChanged: () => void seen.push(`${o.latched()} ${o.locked()} ${o.productionOn()} ${o.groupTripped()}`) }),
+        createFunding: (o) => ({ ...standIn(o), onStopsChanged: () => void seen.push(`${o.latched()} ${o.locked()} ${o.groupTripped()}`) }),
         createGroupKeepers: (o) => ({ ...fakeKeeper.create(o), isTripped: () => tripped }) as never,
       });
       init();
       await until(() => builds[0]!.startUpSettled() === true, 'the clean start-up check');
       seen.length = 0;
       control.deliver({ type: 'trading-lock', locked: false });
-      control.deliver({ type: 'production-orders', on: true });
       control.deliver({ type: 'latch', latched: true });
       control.deliver({ type: 'latch', latched: false });
       control.deliver({ type: 'trading-lock', locked: true });
       tripped = true;
       fakeKeeper.builds[0]!.tripped('live');
-      // latched, locked, production on, a tripped group: each line is the state the message (or the trip) had just made.
-      expect(seen).toEqual(['false false false false', 'false false true false', 'true false true false', 'false false true false', 'false true true false', 'false true true true']);
+      // latched, locked, a tripped group: each line is the state the message (or the trip) had just made.
+      expect(seen).toEqual(['false false false', 'true false false', 'false false false', 'false true false', 'false true true']);
     });
 
     it('is told of a stop that a funding throws on, and goes on', () => {
@@ -8177,28 +8047,25 @@ describe('the order gateway (step 9a)', () => {
       expect(order).toEqual(['reconciler start', 'gateway build', 'gateway stop', 'funding stop', 'reconciler stop', 'tracker stop', 'ledger stop']);
     });
 
-    it('re-reads the core own stops at each use: the lock, the production setting, the latch, the start-up check settled, a tripped group and the shutdown', async () => {
+    it('re-reads the core own stops at each use: the lock, the latch, the start-up check settled, a tripped group and the shutdown', async () => {
       let tripped = false;
       begin({ ...firstRound(), createFunding: standIn, createGroupKeepers: (o) => ({ ...fakeKeeper.create(o), isTripped: () => tripped }) as never });
       init();
       const o = builds[0]!;
-      const stops = (): boolean[] => [o.locked(), o.productionOn(), o.latched(), o.startUpSettled(), o.groupTripped(), o.shuttingDown()];
-      expect(stops()).toEqual([true, false, false, false, false, false]); // the start-up check (Kenning's decision 62) runs after the ledger's read: not settled yet
+      const stops = (): boolean[] => [o.locked(), o.latched(), o.startUpSettled(), o.groupTripped(), o.shuttingDown()];
+      expect(stops()).toEqual([true, false, false, false, false]); // the start-up check (Kenning's decision 62) runs after the ledger's read: not settled yet
       await until(() => o.startUpSettled() === true, 'the clean start-up check');
-      expect(stops()).toEqual([true, false, false, true, false, false]);
+      expect(stops()).toEqual([true, false, true, false, false]);
       control.deliver({ type: 'trading-lock', locked: false });
-      expect(stops()).toEqual([false, false, false, true, false, false]);
-      control.deliver({ type: 'production-orders', on: true });
-      expect(stops()).toEqual([false, true, false, true, false, false]);
+      expect(stops()).toEqual([false, false, true, false, false]);
       control.deliver({ type: 'latch', latched: true });
-      expect(stops()).toEqual([false, true, true, true, false, false]);
+      expect(stops()).toEqual([false, true, true, false, false]);
       tripped = true;
-      expect(stops()).toEqual([false, true, true, true, true, false]);
+      expect(stops()).toEqual([false, true, true, true, false]);
       tripped = false;
       control.deliver({ type: 'latch', latched: false });
-      control.deliver({ type: 'production-orders', on: false });
       control.deliver({ type: 'trading-lock', locked: true });
-      expect(stops()).toEqual([true, false, false, true, false, false]);
+      expect(stops()).toEqual([true, false, true, false, false]);
       control.deliver({ type: 'shutdown' });
       expect(o.shuttingDown()).toBe(true);
       await until(() => control.count('shutdown-complete') === 1, 'the answer');

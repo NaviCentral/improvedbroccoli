@@ -23,7 +23,7 @@ groups" and "Logging" bullets. What the entries aim at:
   `contracts_limit_fp` is left out, the group still reads);
 - the local refusals: the key's refusals first, then the ID's form, with no request;
 - the keys: a create, a trigger, a reset and a delete are checked (`groupEarly(writeKey, ...)`) and signed with the trading key; a get and a list with the read key,
-  since the trade-only trading key can't read groups (so a read works with production orders off); `groupEarly` uses the key function it is given;
+  since the trade-only trading key can't read groups (so a read works with the read key alone); `groupEarly` uses the key function it is given;
 - Kalshi's own code in the log (`kalshiCode`, `shownCode`): shown after the mapped code, as `, Kalshi's code <own>`, only when it is a plain lowercase word
   (`/^[a-z][a-z0-9_]{1,40}$/`, taken from the error's `code`, never its message) and differs from the mapped code, on the seven lines that use `shownCode` (a
   create's refusal, a get's not-found and read-failed, a list's read-failed, a change's lost attempt, not-found and refusal);

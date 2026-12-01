@@ -241,7 +241,7 @@ describe('the tooltip', () => {
     expect(tray.tooltips.at(-1)?.length).toBeLessThan(127);
   });
 
-  it('says nothing of the trading lock, the production orders setting or the caps lift: the page shows those (Kenning\'s decision 55)', () => {
+  it('says nothing of the trading lock or the caps lift: the page shows those (Kenning\'s decision 55)', () => {
     const { ks, tray } = make();
     ks.update(st(), 'registered');
     expect(tray.tooltips.join(' ')).not.toMatch(/LOCK|ORDERS|CAPS/);
@@ -276,7 +276,7 @@ describe('the menu', () => {
     }
   });
 
-  it('has no lock, production orders or caps item: the page sets those (Kenning\'s decision 55)', () => {
+  it('has no lock or caps item: the page sets those (Kenning\'s decision 55)', () => {
     const { ks, labels } = make();
     ks.update(st(), 'registered');
     expect(labels().join('|')).not.toMatch(/lock trading|production orders|caps/i);

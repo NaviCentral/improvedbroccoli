@@ -4,7 +4,10 @@ test('the page connects to the fake core and shows the status line, the toolbar,
   await page.goto('/');
   await desk.flush();
 
-  await expect(page.locator('[data-improvedbroccoli-status]').getByRole('button', { name: /^Production orders: OFF/ })).toHaveText('PRODUCTION ORDERS OFF');
+  // The status line, the live feed first; no production-orders chip (decisions 41 and 43: while the app runs in production, its orders are live).
+  const statusLine = page.locator('[data-improvedbroccoli-status]');
+  await expect(page.locator('[data-improvedbroccoli-status] > [role="status"]').first()).toHaveAttribute('aria-label', /^Live feed: /);
+  await expect(statusLine.getByText(/production orders/i)).toHaveCount(0);
   await expect(page.getByRole('toolbar', { name: 'Page toolbar' })).toBeVisible();
 
   // The window opens on the pinned Account tab, with nothing else in the strip.

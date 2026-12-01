@@ -8,8 +8,8 @@
  *
  * - Keeps NO key in memory: the read key is decrypted for the moment it is sent to the core (at start, after a core restart,
  *   after a change) and dropped. The trading key is too: decrypted for the moment it is sent to the core (KaDesk's decision 21
- *   point 1), and dropped (whether orders go is the owner's setting, Kenning's decision 38,
- *   which the gateway checks). `orderGroupCall` decrypts the trading key for each
+ *   point 1), and dropped (in production the orders are live, decision 41: no switch).
+ *   `orderGroupCall` decrypts the trading key for each
  *   order-group trigger or reset call main makes, and drops it when the call ends (KaDesk's decision 30 point 5); it
  *   is the only use main makes of it (the IDs of the old keys, for a replace, come from their own small file).
  * - The status the page sees (`KeyStatus`) has a capability, 4-character fingerprints, the attestation date and a fixed

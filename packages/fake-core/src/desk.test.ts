@@ -56,7 +56,6 @@ class StubPage {
         setKillSwitch: (s: unknown) => this.setterCalls.push(['setKillSwitch', s]),
         setTradingLock: (s: unknown) => this.setterCalls.push(['setTradingLock', s]),
         setPause: (s: unknown) => this.setterCalls.push(['setPause', s]),
-        setProductionOrders: (s: unknown) => this.setterCalls.push(['setProductionOrders', s]),
         calls: () => [...this.bridgeLog],
       },
     };
@@ -161,7 +160,6 @@ describe('startFakeDesk', () => {
       tradingLock: null,
       pause: null,
       orderGroups: null,
-      productionOrders: null,
     } satisfies ShimConfig);
   });
 
@@ -189,7 +187,6 @@ describe('startFakeDesk', () => {
       rearmState: { ...killSwitch, latched: false },
       tradingLock: { locked: true, saving: false },
       pause: 'trading',
-      productionOrders: { on: true, saving: false },
     });
     expect(page.initScripts[0]?.arg).toMatchObject({
       keys,
@@ -201,18 +198,16 @@ describe('startFakeDesk', () => {
       rearmState: { ...killSwitch, latched: false },
       tradingLock: { locked: true, saving: false },
       pause: 'trading',
-      productionOrders: { on: true, saving: false },
     });
   });
 
-  it("passes 'unknown' for each of the five APIs through, and an unset pressState and rearmState are null", async () => {
-    await start({ keys: 'unknown', killSwitch: 'unknown', tradingLock: 'unknown', pause: 'unknown', productionOrders: 'unknown' });
+  it("passes 'unknown' for each of the four APIs through, and an unset pressState and rearmState are null", async () => {
+    await start({ keys: 'unknown', killSwitch: 'unknown', tradingLock: 'unknown', pause: 'unknown' });
     expect(page.initScripts[0]?.arg).toMatchObject({
       keys: 'unknown',
       killSwitch: 'unknown',
       tradingLock: 'unknown',
       pause: 'unknown',
-      productionOrders: 'unknown',
       pressState: null,
       rearmState: null,
     });
@@ -226,23 +221,19 @@ describe('startFakeDesk', () => {
     await d.setKillSwitch(killSwitch);
     await d.setTradingLock({ locked: true, saving: false });
     await d.setPause('exchange');
-    await d.setProductionOrders({ on: true, saving: true });
     await d.setKeys(null);
     await d.setKillSwitch(null);
     await d.setTradingLock(null);
     await d.setPause(null);
-    await d.setProductionOrders(null);
     expect(page.setterCalls).toEqual([
       ['setKeys', keys],
       ['setKillSwitch', killSwitch],
       ['setTradingLock', { locked: true, saving: false }],
       ['setPause', 'exchange'],
-      ['setProductionOrders', { on: true, saving: true }],
       ['setKeys', null],
       ['setKillSwitch', null],
       ['setTradingLock', null],
       ['setPause', null],
-      ['setProductionOrders', null],
     ]);
     await expect(d.bridgeCalls()).resolves.toEqual([]);
     page.bridgeLog = ['killSwitch.press', 'keys.bootstrap'];

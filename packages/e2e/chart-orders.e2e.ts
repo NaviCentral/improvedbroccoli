@@ -22,7 +22,7 @@ const EVENT = eventOf(MARKET);
 const BID = 4000;
 const ASK = 6000;
 
-/** Every stop clear (one-click.ts, `oneClickStopsFromStatus`): the kill switch armed, no order group tripped, unlocked, production orders on, the core ready. */
+/** Every stop clear (one-click.ts, `oneClickStopsFromStatus`): the kill switch armed, no order group tripped, unlocked, the core ready. */
 const ARMED_KS: KillSwitchState = { latched: false, saving: false, triggerPending: false, rearming: false };
 test.use({
   deskOptions: {
@@ -30,7 +30,6 @@ test.use({
     killSwitch: ARMED_KS,
     tradingLock: { locked: false, saving: false },
     orderGroups: { shards: [{ exchangeIndex: 0, state: 'live' }] },
-    productionOrders: { on: true, saving: false },
   },
 });
 

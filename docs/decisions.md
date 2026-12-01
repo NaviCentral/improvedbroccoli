@@ -496,7 +496,8 @@ The owner, 2026-11-30, in this repo's chat, on the points the map of decision 41
       did or what failed; no LATCHED band, no Re-arm. The production-orders chip goes with nothing in its place (KEYS: TRADING and the
       SIMULATED band say whether orders go). The tray reads "Kill switch: cancel everything now".
     - **The packaged checks** (68a): part C, the rehearsal of turning production orders on, goes; part A checks a press by its STOPPING
-      chip and note. The owner's 40a stands for parts A and B.
+      chip and note. The owner's 40a, the packaged set's named use, now covers part A alone (corrected at the owner's 70a,
+      2026-12-01: this read "parts A and B", but improvedbroccoli's packaged set has no part B).
     - **The audit log** (69a): a press writes one row of the kind `latch` with the outcome `pressed`; old `latch` and `rearm` rows stay
       readable, with no ledger migration.
 

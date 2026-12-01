@@ -18,8 +18,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   perps feed goes live. Step 4, the perps order client, is built: orders, isolated exit triggers and margin order groups
   (`kalshi/orders-margin.ts`, not wired yet). Step 5, the perps gateway, is designed (decisions 34 to 40), and the latch and the
   production-orders switch go from the whole app (decision 41: in the app, the owner means to trade live). Steps 5a and 5b are built
-  (the reads its limits need, and the limits). Next: step 5c, the latch and the production switch removed from the whole app, mapped
-  in [docs/latch-removal.md](docs/latch-removal.md) with decision 43; its first commit, 5c-1, removes the production switch.
+  (the reads its limits need, and the limits). Step 5c removes the latch and the production switch from the whole app, mapped in
+  [docs/latch-removal.md](docs/latch-removal.md) with decision 43. Its first commit, 5c-1, is in (2026-12-01): in production the
+  app's orders go with no switch; its production check, a far bid placed and cancelled, is the owner's to run. Next: 5c-2, the kill
+  switch without a latch.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

@@ -63,7 +63,6 @@ function setup(overrides: Overrides = {}) {
   void _ledger;
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       create: (r) => {

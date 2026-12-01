@@ -92,7 +92,6 @@ describe('a move faces the checks of a new resting order', () => {
   const closedMarket = async (ticker: string): Promise<Market> =>
     ({ ticker, eventTicker: 'KXTEST', status: 'closed', exchangeIndex: 0, exchangeIndexGiven: true, priceRanges: [{ start: 0, end: 10000, step: 100 }] }) as unknown as Market;
   const cases: [string, MoveOverrides, ((h: MoveHarness) => void) | undefined][] = [
-    ['production-off', { productionOrdersOn: () => false }, undefined],
     ['simulated', { synthetic: true }, undefined],
     ['cancels-only', { ordersAllowed: () => false }, undefined],
     ['latched', {}, (h) => void (h.s.latched = true)],

@@ -27,9 +27,10 @@ afterEach(() => {
 });
 
 describe('the window', () => {
-  it('shows no environment marker in production, the only environment (Kenning\'s decision 50), but the production-orders marker', () => {
+  it('shows no environment marker in production, the only environment (Kenning\'s decision 50), and no production-orders chip (decision 43)', () => {
     const html = render({ core: core('production' satisfies Environment) });
-    expect(html).toContain('PRODUCTION ORDERS OFF');
+    expect(html).not.toContain('PRODUCTION ORDERS');
+    expect(html).not.toContain('Production orders');
     expect(html).not.toContain('Environment:');
     expect(html).not.toContain('DEMO');
   });
@@ -49,8 +50,8 @@ describe('the window', () => {
     const line = html.indexOf('<footer data-improvedbroccoli-status=""');
     expect(html.slice(line)).toMatch(/^<footer data-improvedbroccoli-status="" style="order:2;[\s\S]*<main style="order:1;/);
     const status = html.slice(line);
-    // The feed first, at the far left; the kill switch, the production orders and the keys after it, all in the line.
-    for (const label of ['KILL SWITCH', 'aria-label="Production orders: ', 'aria-label="Keys: ', 'aria-label="Live feed: ']) expect(status).toContain(label);
+    // The feed first, at the far left; the kill switch and the keys after it, all in the line.
+    for (const label of ['KILL SWITCH', 'aria-label="Keys: ', 'aria-label="Live feed: ']) expect(status).toContain(label);
     expect(status.indexOf('aria-label="Live feed: ')).toBeLessThan(status.indexOf('aria-label="Kill switch: '));
   });
 

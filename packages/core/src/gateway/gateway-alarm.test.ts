@@ -58,7 +58,6 @@ function setup(overrides: Overrides = {}) {
   const { ledger: ledgerOverrides, orders: ordersOverrides, ...rest } = overrides;
   const options: GatewayOptions = {
     environment: 'production',
-    productionOrdersOn: () => true,
     synthetic: false,
     orders: {
       getOrders: async () => ({ kind: 'ok', orders: [], cursor: '', skipped: 0 }),
@@ -428,13 +427,6 @@ describe('where the alarm is in the checks', () => {
   it('a malformed intent is still refused malformed', async () => {
     const x = await turnedOn();
     expect(await x.gateway.place({ ...intentOf(6), count: 0 })).toEqual({ kind: 'refused', reason: 'malformed' });
-  });
-
-  it("with the owner's setting off, production-off comes before the alarm", async () => {
-    const x = await turnedOn();
-    const prod = setup({ productionOrdersOn: () => false });
-    expect(await prod.gateway.place(intentOf(1))).toEqual({ kind: 'refused', reason: 'production-off' });
-    expect(x.s.commits.length).toBe(5);
   });
 
   it('cancels still go while it is on', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CoreState, KeysApi, KeysOutcome, KeyStatus, KillSwitchState, PauseStatus, ProductionOrdersState, TradingLockState } from '@improvedbroccoli/protocol';
+import type { CoreState, KeysApi, KeysOutcome, KeyStatus, KillSwitchState, PauseStatus, TradingLockState } from '@improvedbroccoli/protocol';
 import { readBridge } from '../../ui/src/bridge';
 import { usableKillSwitch } from '../../ui/src/kill-switch-model';
 import { usablePause } from '../../ui/src/pause-model';
@@ -40,7 +40,6 @@ const NO_OPT_IN = {
   rearmState: null,
   tradingLock: null,
   pause: null,
-  productionOrders: null,
 } satisfies Partial<ShimConfig>;
 
 const KEYS: KeyStatus = {
@@ -146,7 +145,6 @@ describe('the page shim', () => {
       'setKillSwitch',
       'setOrderGroups',
       'setPause',
-      'setProductionOrders',
       'setTradingLock',
     ]);
   });
@@ -171,7 +169,6 @@ describe('the page shim', () => {
       ['killSwitch', { killSwitch: KILL }],
       ['tradingLock', { tradingLock: { locked: true, saving: false } }],
       ['pause', { pause: 'none' }],
-      ['productionOrders', { productionOrders: { on: false, saving: false } }],
     ];
     for (const [name, config] of configs) {
       const h = install(config);
@@ -184,14 +181,10 @@ describe('the page shim', () => {
       killSwitch: KILL,
       tradingLock: { locked: false, saving: false },
       pause: 'none',
-      productionOrders: { on: true, saving: false },
     }).win.improvedbroccoli as Record<string, unknown>;
     expect(usableKillSwitch(bridge.killSwitch)).toBe(bridge.killSwitch);
     expect(usableTradingLock(bridge.tradingLock)).toBe(bridge.tradingLock);
     expect(usablePause(bridge.pause)).toBe(bridge.pause);
-    // usableProductionOrders (ProductionOrdersMarker.tsx) takes the same two functions, state and onState; a .tsx can't be imported here
-    // (this package sets no --jsx), so its rule is repeated.
-    for (const name of ['state', 'onState']) expect(typeof (bridge.productionOrders as Record<string, unknown>)[name]).toBe('function');
     // The keys have no guard of their own (the panel takes `bridge.keys` as it is): every member is a function.
     for (const name of ['status', 'bootstrap', 'remove', 'openAttestationPage', 'onChange', 'onProgress']) {
       expect(typeof (bridge.keys as Record<string, unknown>)[name]).toBe('function');
@@ -201,10 +194,9 @@ describe('the page shim', () => {
       killSwitch: KILL,
       tradingLock: { locked: false, saving: false },
       pause: 'none',
-      productionOrders: { on: true, saving: false },
       capsLift: { liftedUntil: null },
     });
-    expect(Object.keys(all.win.improvedbroccoli as object).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'productionOrders', 'quit', 'tradingLock']);
+    expect(Object.keys(all.win.improvedbroccoli as object).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'quit', 'tradingLock']);
   });
 
   it('keys: status() and onChange follow setKeys, the shape is the protocol KeysApi, onProgress is never called', async () => {
@@ -269,31 +261,24 @@ describe('the page shim', () => {
     await expect(dApi.rearm()).resolves.toBeNull();
   });
 
-  it('tradingLock, pause and productionOrders: state() and onState follow their setters', async () => {
-    const h = install({ tradingLock: { locked: false, saving: false }, pause: 'none', productionOrders: { on: false, saving: false } });
+  it('tradingLock and pause: state() and onState follow their setters', async () => {
+    const h = install({ tradingLock: { locked: false, saving: false }, pause: 'none' });
     const bridge = h.win.improvedbroccoli as {
       tradingLock: import('@improvedbroccoli/protocol').TradingLockApi;
       pause: import('@improvedbroccoli/protocol').PauseApi;
-      productionOrders: import('@improvedbroccoli/protocol').ProductionOrdersApi;
     };
     const lock: TradingLockState[] = [];
     const pause: PauseStatus[] = [];
-    const orders: ProductionOrdersState[] = [];
     bridge.tradingLock.onState((s) => lock.push(s));
     bridge.pause.onState((s) => pause.push(s));
-    bridge.productionOrders.onState((s) => orders.push(s));
     await expect(bridge.tradingLock.state()).resolves.toEqual({ locked: false, saving: false });
     await expect(bridge.pause.state()).resolves.toBe('none');
-    await expect(bridge.productionOrders.state()).resolves.toEqual({ on: false, saving: false });
     h.fake().setTradingLock({ locked: true, saving: true });
     h.fake().setPause('exchange');
-    h.fake().setProductionOrders({ on: true, saving: false });
     expect(lock).toEqual([{ locked: true, saving: true }]);
     expect(pause).toEqual(['exchange']);
-    expect(orders).toEqual([{ on: true, saving: false }]);
     await expect(bridge.tradingLock.state()).resolves.toEqual({ locked: true, saving: true });
     await expect(bridge.pause.state()).resolves.toBe('exchange');
-    await expect(bridge.productionOrders.state()).resolves.toEqual({ on: true, saving: false });
   });
 
   it('a setter for an API that was not configured throws, and the configured ones still work', () => {
@@ -301,18 +286,16 @@ describe('the page shim', () => {
     expect(() => h.fake().setKeys(KEYS)).toThrow(/setKeys/);
     expect(() => h.fake().setKillSwitch(KILL)).toThrow(/setKillSwitch/);
     expect(() => h.fake().setTradingLock({ locked: true, saving: false })).toThrow(/setTradingLock/);
-    expect(() => h.fake().setProductionOrders({ on: true, saving: false })).toThrow(/setProductionOrders/);
     expect(() => h.fake().setPause('trading')).not.toThrow();
   });
 
   it("'unknown': the API is there and state()/status() answer null until a setter sets a state; a setter's null goes back, and calls no listener", async () => {
-    const h = install({ keys: 'unknown', killSwitch: 'unknown', tradingLock: 'unknown', pause: 'unknown', productionOrders: 'unknown' });
+    const h = install({ keys: 'unknown', killSwitch: 'unknown', tradingLock: 'unknown', pause: 'unknown' });
     const bridge = h.win.improvedbroccoli as {
       keys: KeysApi;
       killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi;
       tradingLock: import('@improvedbroccoli/protocol').TradingLockApi;
       pause: import('@improvedbroccoli/protocol').PauseApi;
-      productionOrders: import('@improvedbroccoli/protocol').ProductionOrdersApi;
     };
     expect(readBridge(h.win)).not.toBeNull();
     expect(usableKillSwitch(bridge.killSwitch)).toBe(bridge.killSwitch);
@@ -323,31 +306,26 @@ describe('the page shim', () => {
     bridge.killSwitch.onState((v) => heard.push(v));
     bridge.tradingLock.onState((v) => heard.push(v));
     bridge.pause.onState((v) => heard.push(v));
-    bridge.productionOrders.onState((v) => heard.push(v));
     const answers = async (): Promise<unknown[]> => [
       await bridge.keys.status(),
       await bridge.killSwitch.state(),
       await bridge.tradingLock.state(),
       await bridge.pause.state(),
-      await bridge.productionOrders.state(),
     ];
-    expect(await answers()).toEqual([null, null, null, null, null]);
+    expect(await answers()).toEqual([null, null, null, null]);
     const lock = { locked: true, saving: false };
-    const orders = { on: true, saving: false };
     h.fake().setKeys(KEYS);
     h.fake().setKillSwitch(KILL);
     h.fake().setTradingLock(lock);
     h.fake().setPause('trading');
-    h.fake().setProductionOrders(orders);
-    expect(await answers()).toEqual([KEYS, KILL, lock, 'trading', orders]);
-    expect(heard).toEqual([KEYS, KILL, lock, 'trading', orders]);
+    expect(await answers()).toEqual([KEYS, KILL, lock, 'trading']);
+    expect(heard).toEqual([KEYS, KILL, lock, 'trading']);
     h.fake().setKeys(null);
     h.fake().setKillSwitch(null);
     h.fake().setTradingLock(null);
     h.fake().setPause(null);
-    h.fake().setProductionOrders(null);
-    expect(await answers()).toEqual([null, null, null, null, null]);
-    expect(heard).toHaveLength(5);
+    expect(await answers()).toEqual([null, null, null, null]);
+    expect(heard).toHaveLength(4);
   });
 
   it('keys: an ok outcome sets the status and tells onChange before it resolves; a refusal changes nothing', async () => {
@@ -687,7 +665,6 @@ describe('installFakePreload as Playwright serializes it', () => {
       rearmState: KILL,
       tradingLock: { locked: false, saving: false },
       pause: 'none',
-      productionOrders: { on: false, saving: false },
     });
     const bridge = h.win.improvedbroccoli as {
       core: import('@improvedbroccoli/protocol').CoreApi;
@@ -695,7 +672,7 @@ describe('installFakePreload as Playwright serializes it', () => {
       killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi;
       quit: import('@improvedbroccoli/protocol').QuitApi;
     };
-    expect(Object.keys(bridge).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'productionOrders', 'quit', 'tradingLock']);
+    expect(Object.keys(bridge).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'quit', 'tradingLock']);
     const fake = h.win.__improvedbroccoliFake as ShimControl;
     const keysHeard: string[] = [];
     bridge.keys.onChange((s) => keysHeard.push(s.capability));
@@ -716,7 +693,6 @@ describe('installFakePreload as Playwright serializes it', () => {
     fake.setKillSwitch(latched);
     fake.setTradingLock({ locked: true, saving: false });
     fake.setPause('exchange');
-    fake.setProductionOrders({ on: true, saving: false });
     await expect(bridge.keys.status()).resolves.toEqual(KEYS);
     await expect(bridge.killSwitch.state()).resolves.toEqual(latched);
     expect(fake.calls()).toEqual([

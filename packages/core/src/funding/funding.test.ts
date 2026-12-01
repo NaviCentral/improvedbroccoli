@@ -119,7 +119,6 @@ function setup(o: { floors?: Record<number, number>; lifted?: () => boolean } = 
     locked: false as boolean | 'throw' | undefined,
     startUpSettled: true as unknown,
     groupTripped: false as boolean | 'throw' | undefined,
-    production: true as boolean | 'throw' | undefined,
     shuttingDown: false as boolean | 'throw',
     status: [ALL_ON] as Array<ExchangeStatus | Error>,
     statusCalls: 0,
@@ -171,7 +170,6 @@ function setup(o: { floors?: Record<number, number>; lifted?: () => boolean } = 
     locked: () => pick(s.locked) as boolean,
     startUpSettled: () => pick(s.startUpSettled) as boolean,
     groupTripped: () => pick(s.groupTripped) as boolean,
-    productionOn: () => pick(s.production) as boolean,
     shuttingDown: () => pick(s.shuttingDown),
     exchangeStatus: async () => {
       const r = s.status[Math.min(s.statusCalls, s.status.length - 1)]!;
@@ -224,7 +222,6 @@ describe('the stops, in order', () => {
     expect(mover().stopped()).toBeUndefined();
     t.s.groupTripped = true;
     t.s.startUpSettled = false;
-    t.s.production = false;
     t.s.locked = true;
     t.s.latched = true;
     t.s.shuttingDown = true;
@@ -234,8 +231,6 @@ describe('the stops, in order', () => {
     t.s.latched = false;
     expect(mover().stopped()).toBe('locked');
     t.s.locked = false;
-    expect(mover().stopped()).toBe('production-off');
-    t.s.production = true;
     expect(mover().stopped()).toBe('group-tripped');
     t.s.groupTripped = false;
     expect(mover().stopped()).toBe('start-up-check');
@@ -260,9 +255,6 @@ describe('the stops, in order', () => {
     t.s.locked = undefined;
     expect(mover().stopped()).toBe('locked');
     t.s.locked = false;
-    t.s.production = undefined;
-    expect(mover().stopped()).toBe('production-off');
-    t.s.production = true;
     t.s.groupTripped = undefined;
     expect(mover().stopped()).toBe('group-tripped');
   });
@@ -295,11 +287,11 @@ describe('the stops, in order', () => {
 
   it('counts a throw anywhere as latched (a money key that throws is no key)', () => {
     const t = setup();
-    for (const k of ['shuttingDown', 'latched', 'locked', 'production', 'startUpSettled', 'groupTripped', 'account'] as const) {
+    for (const k of ['shuttingDown', 'latched', 'locked', 'startUpSettled', 'groupTripped', 'account'] as const) {
       (t.s as Record<string, unknown>)[k] = 'throw';
       expect(mover().stopped(), k).toBe('latched');
       expect(floorDeps().stopped(), k).toBe('latched');
-      (t.s as Record<string, unknown>)[k] = k === 'account' ? 0 : k === 'production' || k === 'startUpSettled' ? true : false;
+      (t.s as Record<string, unknown>)[k] = k === 'account' ? 0 : k === 'startUpSettled' ? true : false;
     }
     t.s.canMove = 'throw';
     expect(mover().stopped()).toBe('no-money-key');
@@ -527,20 +519,13 @@ describe("Kalshi's transfer flags", () => {
   });
 });
 
-describe('the floor is ready only when it has all four', () => {
-  it('needs the money key, account 0, the production setting told (either way), and one status read', async () => {
+describe('the floor is ready only when it has all three', () => {
+  it('needs the money key, account 0 and one status read', async () => {
     const t = setup();
     t.funding.start();
     expect(floorDeps().ready()).toBe(false); // the status read hasn't come back yet
     await flush();
     expect(floorDeps().ready()).toBe(true);
-    t.s.production = false;
-    expect(floorDeps().ready()).toBe(true); // told, even though off: the floor then shows 'stopped'
-    t.s.production = undefined;
-    expect(floorDeps().ready()).toBe(false);
-    t.s.production = 'throw';
-    expect(floorDeps().ready()).toBe(false);
-    t.s.production = true;
     t.s.canMove = false;
     expect(floorDeps().ready()).toBe(false);
     t.s.canMove = true;
@@ -714,13 +699,15 @@ describe('status', () => {
     expect(t.funding.status().state).toBe('waiting'); // not started
   });
 
-  it("is 'waiting' until Kalshi's status was read and the production setting was told", async () => {
+  it("is 'waiting' until Kalshi's status was read", async () => {
     const t = setup();
-    t.s.production = undefined;
+    t.s.status = [new Error('down'), ALL_ON];
     t.funding.start();
     await flush();
-    expect(t.funding.status().state).toBe('waiting');
-    t.s.production = true;
+    h.floorState = 'kept';
+    expect(t.funding.status().state).toBe('waiting'); // the first read failed: not ready, whatever the floor says
+    floorDeps().ready(); // the floor's next poll reads it again
+    await flush();
     h.floorState = 'waiting';
     expect(t.funding.status().state).toBe('waiting');
     h.floorState = 'kept';
@@ -735,9 +722,6 @@ describe('status', () => {
     t.s.locked = true;
     expect(t.funding.status()).toMatchObject({ state: 'stopped', stopReason: 'locked' });
     t.s.locked = false;
-    t.s.production = false;
-    expect(t.funding.status()).toMatchObject({ state: 'stopped', stopReason: 'production-off' });
-    t.s.production = true;
     t.s.latched = undefined;
     expect(t.funding.status()).toMatchObject({ state: 'stopped', stopReason: 'latched' });
     t.s.latched = false;

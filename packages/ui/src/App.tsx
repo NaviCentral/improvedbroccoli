@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import type { CoreState, OrderGroupStatus, ProductionOrdersState, TradingLockState } from '@improvedbroccoli/protocol';
+import type { CoreState, OrderGroupStatus, TradingLockState } from '@improvedbroccoli/protocol';
 import { readBridge, readZoom } from './bridge';
 import { channelSnapshot, feedSnapshot, subscribeChannel } from './channel';
 import { feedMarker, type FeedInfo, type FeedTone } from './feed-marker';
@@ -9,14 +9,12 @@ import { usableKillSwitch } from './kill-switch-model';
 import { OneClickMarker } from './OneClickMarker';
 import { followOrderGroups, usableOrderGroups } from './order-groups-model';
 import { followTradingLock, usableTradingLock } from './trading-lock-model';
-import { followProductionOrders, usableProductionOrders } from './ProductionOrdersMarker';
 import { oneClickStops, oneClickStopsFromStatus, setOneClickBlocks } from './ticket/one-click';
 import { useKillSwitch } from './use-kill-switch';
 import { onWindowFocus } from './window-focus';
 import { OrderGroupsMarker } from './OrderGroupsMarker';
 import { PauseMarker } from './PauseMarker';
 import { TradingLockMarker } from './TradingLockMarker';
-import { ProductionOrdersMarker } from './ProductionOrdersMarker';
 import { CapsLiftedMarker } from './CapsLiftedMarker';
 import { PageShell } from './shell/PageShell';
 import { keyAction } from './shell/keyboard';
@@ -121,20 +119,17 @@ function useZoom(): void {
 type Bridge = NonNullable<ReturnType<typeof readBridge>>;
 
 /**
- * One-click's stops (fluffyfiesta's decision 29 point 2): follows from main the same states the status line's markers show (the latch, the order groups,
- * the trading lock and the production-orders setting; each marker keeps its own follower) with the core's state, and hands the stops to
- * one-click on every change, which disarms on any stop and never arms. A state not known yet, or a bridge without it, is that stop, and so
- * is production orders outside production. When the window goes, every stop is set again.
+ * One-click's stops (fluffyfiesta's decision 29 point 2): follows from main the same states the status line's markers show (the latch, the order groups
+ * and the trading lock; each marker keeps its own follower) with the core's state, and hands the stops to one-click on every change, which
+ * disarms on any stop and never arms. A state not known yet, or a bridge without it, is that stop. When the window goes, every stop is set
+ * again.
  */
 function useOneClickStopsWatch(bridge: Bridge, coreState: CoreState | null): void {
   const { state: killSwitch } = useKillSwitch(usableKillSwitch(bridge.killSwitch));
   const [orderGroups, setOrderGroups] = useState<OrderGroupStatus | null>(null);
   const [tradingLock, setTradingLock] = useState<TradingLockState | null>(null);
-  const [productionOrders, setProductionOrders] = useState<ProductionOrdersState | null>(null);
   const groupsApi = usableOrderGroups(bridge.orderGroups);
   const lockApi = usableTradingLock(bridge.tradingLock);
-  const productionApi = usableProductionOrders(bridge.productionOrders);
-  const production = bridge.core.environment === 'production';
   useEffect(() => {
     if (!groupsApi) return undefined;
     const f = followOrderGroups(groupsApi, setOrderGroups, onWindowFocus);
@@ -146,14 +141,9 @@ function useOneClickStopsWatch(bridge: Bridge, coreState: CoreState | null): voi
     return () => f.stop();
   }, [lockApi]);
   useEffect(() => {
-    if (!production || !productionApi) return undefined;
-    const f = followProductionOrders(productionApi, setProductionOrders, onWindowFocus);
-    return () => f.stop();
-  }, [productionApi, production]);
-  useEffect(() => {
-    setOneClickBlocks(oneClickStopsFromStatus({ killSwitch, orderGroups, tradingLock, productionOrders: production ? productionOrders : null, coreState }));
-  }, [killSwitch, orderGroups, tradingLock, productionOrders, production, coreState]);
-  useEffect(() => () => setOneClickBlocks(oneClickStops({ latched: null, tripped: null, locked: null, productionOn: null, coreReady: null })), []);
+    setOneClickBlocks(oneClickStopsFromStatus({ killSwitch, orderGroups, tradingLock, coreState }));
+  }, [killSwitch, orderGroups, tradingLock, coreState]);
+  useEffect(() => () => setOneClickBlocks(oneClickStops({ latched: null, tripped: null, locked: null, coreReady: null })), []);
 }
 
 /** How long the page waits for the workspace's last save before it lets the quit go on. */
@@ -237,13 +227,12 @@ function Window({ bridge }: { bridge: Bridge }) {
   return (
     <div style={page}>
       {/* The status line, one thin row drawn at the bottom (Kenning's decision 50), first in the page's order: the live feed at the far left, the other markers after it, and the
-          KILL SWITCH button at the far right (KillSwitch places it). The lock, production orders and caps chips are buttons that set them (Kenning's decision 55). What the keys can do and whether live data is coming are never out
+          KILL SWITCH button at the far right (KillSwitch places it). The lock and caps chips are buttons that set them (Kenning's decision 55). What the keys can do and whether live data is coming are never out
           of sight. improvedbroccoli talks only to production, so no environment marker shows; a simulated run says so. */}
       <footer data-improvedbroccoli-status="" style={STATUS_LINE}>
         <FeedBand feed={feed} coreState={coreState} />
         <KillSwitch api={bridge.killSwitch} />
         <TradingLockMarker api={bridge.tradingLock} synthetic={core.synthetic} />
-        <ProductionOrdersMarker environment={core.environment} api={bridge.productionOrders} synthetic={core.synthetic} />
         <CapsLiftedMarker api={bridge.capsLift} killSwitchApi={bridge.killSwitch} synthetic={core.synthetic} />
         <PauseMarker api={bridge.pause} />
         <OrderGroupsMarker api={bridge.orderGroups} />

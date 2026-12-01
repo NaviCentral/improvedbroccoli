@@ -971,7 +971,7 @@ describe('result texts', () => {
 
 describe('reasonText', () => {
   const KNOWN = [
-    'malformed', 'simulated', 'production-off', 'cancels-only', 'no-subaccount', 'caps-restored', 'latched', 'locked', 'error-alarm',
+    'malformed', 'simulated', 'cancels-only', 'no-subaccount', 'caps-restored', 'latched', 'locked', 'error-alarm',
     'no-order-group', 'group-tripped', 'status-unreadable', 'exchange-paused', 'trading-paused', 'clock-unknown', 'clock-off',
     'private-feed-down', 'private-feed-stale', 'book-not-watched', 'book-not-live', 'book-stale', 'market-unreadable', 'market-not-active',
     'off-grid', 'per-order-cap', 'orders-not-checked', 'positions-unreadable', 'orders-unreadable', 'positions-behind', 'portfolio-stale',

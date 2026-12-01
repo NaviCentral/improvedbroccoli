@@ -335,7 +335,6 @@ describe('the funding line', () => {
     const why = (stopReason: string | null) => line(status({ state: 'stopped', stopReason }));
     expect(why('latched')).toBe('Funding stopped (latched)');
     expect(why('locked')).toBe('Funding stopped (trading locked)');
-    expect(why('production-off')).toBe('Funding stopped (production orders off)');
     expect(why('group-tripped')).toBe('Funding stopped (an order group tripped)');
     expect(why('shutdown')).toBe('Funding stopped (shutting down)');
     expect(why('no-money-key')).toBe('Funding stopped (the key can’t move cash)');

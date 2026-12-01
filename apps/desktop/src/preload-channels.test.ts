@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { ALERT_CHANNEL } from './alert';
 import { CAPS_LIFT_BROADCAST_CHANNEL, CAPS_LIFT_LIFT_CHANNEL, CAPS_LIFT_RESTORE_CHANNEL, CAPS_LIFT_STATE_CHANNEL } from './caps-lift-ipc';
 import { PAUSE_BROADCAST_CHANNEL, PAUSE_STATE_CHANNEL } from './pause-state';
-import { PRODUCTION_ORDERS_BROADCAST_CHANNEL, PRODUCTION_ORDERS_STATE_CHANNEL, PRODUCTION_ORDERS_TURN_OFF_CHANNEL, PRODUCTION_ORDERS_TURN_ON_CHANNEL } from './production-orders-ipc';
 import { TRADING_LOCK_BROADCAST_CHANNEL, TRADING_LOCK_LOCK_CHANNEL, TRADING_LOCK_STATE_CHANNEL, TRADING_LOCK_UNLOCK_CHANNEL } from './trading-lock-ipc';
 
 // The preload runs sandboxed and can't import main's modules, so it types its channel strings literally. Nothing in the type
 // system ties them to main's constants, so this test reads preload.ts's source text and checks that each channel string the
-// pause, trading-lock, production-orders and caps-lift bridges use equals main's constant: a renamed constant can't leave the page on a dead channel.
+// pause, trading-lock and caps-lift bridges use equals main's constant: a renamed constant can't leave the page on a dead channel.
 const preload = readFileSync(new URL('./preload.ts', import.meta.url), 'utf8');
 
 /** The text of `const <name>: ... = { ... };` in the preload: from the declaration to the first closing `};` at the bridge's indent. */
@@ -29,7 +28,6 @@ describe('the preload keeps the same channel strings as main', () => {
   it.each([
     ['tradingLock', TRADING_LOCK_STATE_CHANNEL, TRADING_LOCK_BROADCAST_CHANNEL, [TRADING_LOCK_LOCK_CHANNEL, TRADING_LOCK_UNLOCK_CHANNEL]],
     ['pause', PAUSE_STATE_CHANNEL, PAUSE_BROADCAST_CHANNEL, []],
-    ['productionOrders', PRODUCTION_ORDERS_STATE_CHANNEL, PRODUCTION_ORDERS_BROADCAST_CHANNEL, [PRODUCTION_ORDERS_TURN_ON_CHANNEL, PRODUCTION_ORDERS_TURN_OFF_CHANNEL]],
     ['capsLift', CAPS_LIFT_STATE_CHANNEL, CAPS_LIFT_BROADCAST_CHANNEL, [CAPS_LIFT_LIFT_CHANNEL, CAPS_LIFT_RESTORE_CHANNEL]],
   ])("the %s bridge asks on main's state channel, listens on its broadcast channel and invokes main's action channels", (name, stateChannel, broadcastChannel, actionChannels) => {
     const block = bridgeBlock(name);
@@ -48,7 +46,7 @@ describe('the preload keeps the same channel strings as main', () => {
   });
 
   it('the page-driven bridges only invoke (no fire-and-forget send), and are exposed on the bridge', () => {
-    for (const name of ['tradingLock', 'productionOrders', 'capsLift']) {
+    for (const name of ['tradingLock', 'capsLift']) {
       expect(bridgeBlock(name), name).not.toMatch(/ipcRenderer\.send/);
       expect(preload, name).toMatch(new RegExp(`const bridge: ImprovedbroccoliBridge = \\{[^}]*\\b${name}\\b[^}]*\\};`));
     }

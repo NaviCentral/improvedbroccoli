@@ -218,7 +218,6 @@ const STOP_WORDS: Readonly<Record<string, string>> = {
   shutdown: 'shutting down',
   latched: 'latched',
   locked: 'trading locked',
-  'production-off': 'production orders off',
   'group-tripped': 'an order group tripped',
   'no-money-key': 'the key can’t move cash',
   'journal-blocked': 'the funding journal was damaged today',

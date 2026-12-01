@@ -10,8 +10,8 @@ import type { GatewayOptions } from './gateway';
 /**
  * The caps' 24-hour lift (step 13b, KaDesk's decision 59 points 5 to 7): while `capsLifted` answers exactly `true` an order skips the per-order, market,
  * event, open-orders and daily caps; never-flip and every other check stay. Each cap is shown refusing when the caps hold (nothing passed, a
- * throw, the text "true") and placing when they are lifted. The lift is read once an order, with the account, and looked at once more right before the commit (restored meanwhile: `caps-restored`). Production is allowed by mock,
- * as gateway-cap-production.test.ts does: the daily cap is production's $10.
+ * throw, the text "true") and placing when they are lifted. The lift is read once an order, with the account, and looked at once more right before the commit (restored meanwhile: `caps-restored`). The runs are
+ * production's (live, with no switch: decision 41), so the daily cap is production's $10.
  */
 
 const MULTIPLIER: ExactDecimal = (() => {
@@ -27,14 +27,12 @@ const GOOD = { ticker: 'KXTEST-1', side: 'yes', action: 'buy', price: 100, count
 
 type GatewayModule = typeof import('./gateway');
 
-async function loadGateway(open = true): Promise<GatewayModule> {
+async function loadGateway(): Promise<GatewayModule> {
   vi.resetModules();
-  vi.doMock('./production', () => ({ ordersAllowedIn: (env: unknown) => open && env === 'production' }));
   return import('./gateway');
 }
 
 afterEach(() => {
-  vi.doUnmock('./production');
   vi.resetModules();
 });
 
@@ -95,7 +93,6 @@ function setup(mod: GatewayModule, opts: Opts = {}) {
     },
     latch: { isLatched: () => false, onChange: () => () => undefined },
     tradingLocked: () => false,
-    productionOrdersOn: () => true,
     groups: { orderGroupId: () => 'group-1', onOrderRefused: () => undefined },
     ledger: {
       isReady: () => true,
@@ -332,12 +329,6 @@ describe('the gateway: the caps\' lift (KaDesk\'s decision 59 points 5 to 7)', (
       expect(rest.commits).toEqual([]);
       expect(rest.created).toEqual([]);
     });
-
-    it('production still refuses (setting off): a lift does not open production', async () => {
-      const mod = await loadGateway(false);
-      const s = setup(mod, { over: LIFTED });
-      expect(await s.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'production-off' });
-    });
   });
 
   describe('the lift is read once an order, with the account, and looked at once more right before the commit (only when lifted)', () => {
@@ -450,7 +441,7 @@ describe('the gateway: the caps\' lift (KaDesk\'s decision 59 points 5 to 7)', (
       expect(s.commits).toEqual([]);
     });
 
-    it('is not read when the account is refused (no-subaccount), production is refused or the run is simulated', async () => {
+    it('is not read when the account is refused (no-subaccount), the run is simulated or the environment is not production', async () => {
       let reads = 0;
       const over: Partial<GatewayOptions> = {
         capsLifted: () => {
@@ -463,9 +454,8 @@ describe('the gateway: the caps\' lift (KaDesk\'s decision 59 points 5 to 7)', (
       expect(await noAccount.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'no-subaccount' });
       const simulated = setup(mod, { over: { ...over, synthetic: true } });
       expect(await simulated.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'simulated' });
-      const shut = await loadGateway(false);
-      const locked = setup(shut, { over });
-      expect(await locked.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'production-off' });
+      const demo = setup(mod, { over: { ...over, environment: 'demo' as unknown as GatewayOptions['environment'] } });
+      expect(await demo.gateway.place(GOOD)).toEqual({ kind: 'refused', reason: 'simulated' });
       expect(reads).toBe(0);
     });
   });

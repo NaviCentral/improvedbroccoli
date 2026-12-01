@@ -2,11 +2,11 @@
  * Preload: a narrow bridge (docs/desktop.md, "Windows and pages"). It forwards the data channel's MessagePort to the page (the only way
  * to get a port across the isolated world) and exposes `window.improvedbroccoli`: the environment, the core's state, the keys
  * (status, setup, removal, the attestation page; main answers only the main window), the kill switch (its state, the top-bar button's press and
- * the re-arm; main answers only the main window, docs/stopping.md), the trading lock, the production-orders setting and the caps' lift (their states, and the page's requests to change them after its own confirmation, Kenning's decision 55), the quit handshake, `alert` (the page's alert call: the kind only, answered by main for the main window's top frame alone) and `zoom` (this window's zoom factor, read and set; display only). The page never gets
+ * the re-arm; main answers only the main window, docs/stopping.md), the trading lock and the caps' lift (their states, and the page's requests to change them after its own confirmation, Kenning's decision 55), the quit handshake, `alert` (the page's alert call: the kind only, answered by main for the main window's top frame alone) and `zoom` (this window's zoom factor, read and set; display only). The page never gets
  * `ipcRenderer` itself.
  */
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron';
-import type { CapsLiftApi, CapsLiftState, CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, KillSwitchApi, KillSwitchState, OrderGroupStatus, OrderGroupStatusApi, PauseApi, PauseStatus, ProductionOrdersApi, ProductionOrdersState, QuitApi, RearmOutcome, RecordsFileApi, RecordsFileOutcome, TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
+import type { CapsLiftApi, CapsLiftState, CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, KillSwitchApi, KillSwitchState, OrderGroupStatus, OrderGroupStatusApi, PauseApi, PauseStatus, QuitApi, RearmOutcome, RecordsFileApi, RecordsFileOutcome, TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
 import { readEnvironment, readSynthetic } from './preload-args';
 
 // Main puts the run's environment, and whether it is synthetic, on the window's command line; preload-args.ts reads them.
@@ -59,14 +59,6 @@ if (environment) {
     unlock: () => ipcRenderer.invoke('improvedbroccoli:trading-lock:unlock') as Promise<boolean>,
   };
 
-  // The owner's production-orders setting (KaDesk's decision 51 point 3; Kenning's decision 55): the page shows it and asks to turn it on or off after its own confirmation; main acts (the tray works too), and answers null to anyone but the main window's page.
-  const productionOrders: ProductionOrdersApi = {
-    state: () => ipcRenderer.invoke('improvedbroccoli:production-orders:state') as Promise<ProductionOrdersState | null>,
-    onState: (listener) => subscribe<ProductionOrdersState>('improvedbroccoli:production-orders-state', listener),
-    turnOn: () => ipcRenderer.invoke('improvedbroccoli:production-orders:turn-on') as Promise<'on' | 'not-allowed' | 'not-saved' | 'busy' | null>,
-    turnOff: () => ipcRenderer.invoke('improvedbroccoli:production-orders:turn-off') as Promise<'off' | 'not-saved' | null>,
-  };
-
   // The caps' 24-hour lift (KaDesk's decision 59 points 5 to 7; Kenning's decision 55): the page shows it (the band) and asks to lift or restore after its own confirmation; main acts (the tray works too), and answers null, 'refused' or false to anyone but the main window's page.
   const capsLift: CapsLiftApi = {
     state: () => ipcRenderer.invoke('improvedbroccoli:caps-lift:state') as Promise<CapsLiftState | null>,
@@ -105,7 +97,7 @@ if (environment) {
     request: () => ipcRenderer.send('improvedbroccoli:quit-request'),
   };
 
-  const bridge: ImprovedbroccoliBridge = { core, keys, quit, killSwitch, tradingLock, pause, orderGroups, productionOrders, capsLift, ledgerExport, recordsFile };
+  const bridge: ImprovedbroccoliBridge = { core, keys, quit, killSwitch, tradingLock, pause, orderGroups, capsLift, ledgerExport, recordsFile };
   // An alert from the page (docs/screen.md, rule 8): the kind only; main plays the sound and flashes the taskbar for 'interrupt', and ignores anyone but the main window's page.
   const alert = (kind: 'interrupt' | 'quiet'): void => ipcRenderer.send('improvedbroccoli:alert', kind === 'interrupt' ? 'interrupt' : 'quiet');
 

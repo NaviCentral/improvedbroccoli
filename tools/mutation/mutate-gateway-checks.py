@@ -10,7 +10,7 @@ other lines are aimed at with that line as their neighbour. `settleFailedCommit`
 entries change the helper, so both looks, while the order and `recheck:` entries move or weaken one call. The silence test (`private-feed-stale`,
 `heardLately`), the book's guard (`bookGuard`, check 8 and again at 11) and check 11 (a take's or a close's slippage limit, `judgeSlippage`; a resting order has no band since fluffyfiesta's decision 15, cut 3) are mutate-gateway-book.py's. The rules are the file's header and docs/order-entry.md, "The gateway". What the
 entries aim at:
-- the checks, each with its reason: simulated, production-off, latched, no-order-group, private-feed-down, market-unreadable, market-not-active, off-grid,
+- the checks, each with its reason: simulated (a simulated run, or any environment but production), latched, no-order-group, private-feed-down, market-unreadable, market-not-active, off-grid,
   per-order-cap, orders-not-checked, unpriced, store-failed, daily-cap, identical;
 - the order of the checks (a refusal names the first that failed) and of the second look (the trading lock, check 3 and its place in the second look, is
   mutate-gateway-stops.py's; here it only travels with the latch and the alarm when the group moves);
@@ -21,7 +21,7 @@ entries aim at:
   not a non-negative safe integer) and the daily cap (`>`, the fee counted);
 - the identical rule: the window's time (taken at the check, `-`, the 5 s edge), each field compared, the time recorded after the commit, a refused commit
   not counted;
-- the rechecks right before the commit (the latch, the owner's setting (step 11b), the group, the feed, the day's orders, the stop), each with its fail-closed test and its place in the order;
+- the rechecks right before the commit (the latch, the group, the feed, the day's orders, the stop), each with its fail-closed test and its place in the order;
 - every field of the commit's input;
 - the reads' deadlines (each read's timer, its 20 s, its clearing on an answer, a rejection and a throw at once, a late answer ignored, a timer that cannot
   be set or cleared) and each read's refusal;
@@ -47,8 +47,6 @@ Not entries, on purpose (no test could see a difference, or each of two guards c
 - `if (done) return false;` in `within`'s `finish`: a second close finds the promise settled, so only a second clear of the timer differs;
 - `within`'s timer resolving without closing the read: a late answer then finds the promise settled, so only a second clear of a fired timer differs;
 - the catch around `maxOrderCost` and `maxOrderFee` answering another reason: they throw only on a price or count the intent's checks have refused already;
-- `?.` in `productionSettingOn`, removed on its own: the `catch` turns the resulting TypeError into off, which is what an absent setting gives (the absent case is covered by
-  'setting: no setting is on'; the `catch` returning true is an entry; test: gateway-production-setting.test.ts);
 - `Array.isArray(v)` in `readIntent`: an array has none of the fields, so it is refused as malformed anyway;
 - `typeof price !== 'number' ||` and `typeof count !== 'number' ||`: `Number.isSafeInteger` of a non-number is false;
 - `typeof a === 'number' &&` in `tradingAccount`: `Number.isInteger` of a non-number is false;
@@ -92,6 +90,12 @@ fluffyfiesta's decision 15 cut 4 (post-only as a toggle): the subject carries `p
 added two, each of which would let an order fill at once by mistake: an absent `postOnly` counted as off (a crossing order), and a closing-only
 put-back allowed `postOnly: false` (`closingOnly === true` dropped from `readIntent`'s rule): 39 entries.
 
+Decision 41 (the production-orders switch removed: while the app runs in production, its orders are live) took the owner's setting out of check 1 and out
+of the second look: its four entries ('env: the setting is passed as on whatever it is' and the three 'setting:' ones) and 'recheck: the owner's setting is not
+looked at again before the commit' went with it. Check 1 is one line, a simulated run or any environment but production refused `simulated`, and its two
+halves are an entry each: 'env: a simulated run is refused only when it is exactly true' and 'env: an unknown environment is allowed' (from the deleted
+mutate-production.py, where it aimed at `ordersAllowedIn`).
+
 An entry with a `# survivor?` comment above it is one the existing tests are not expected to catch (a gap to close with a test), not a mistake in the entry.
 """
 import os, sys
@@ -101,7 +105,6 @@ from _mutlib import main, sub, NL
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 R = 'packages/core/src/gateway/gateway.ts'
 T = 'packages/core/src/gateway/gateway-checks.test.ts'
-TS = 'packages/core/src/gateway/gateway-production-setting.test.ts'  # step 11b: check 1 with the owner's setting
 TC = 'packages/core/src/gateway/gateway-close.test.ts'  # step 9e-i: the immediate close
 TT = 'packages/core/src/gateway/gateway-take.test.ts'  # Kenning's decision 46: the take order
 TX = 'packages/core/src/gateway/gateway-exchange-index.test.ts'  # Kenning's decision 39: one order group per exchange index
@@ -123,12 +126,8 @@ def X(before, old, new):
 
 # the checks, one line each, as they stand in checkAndCommit (four spaces in)
 I = '    '
-SIMULATED = "if (o.synthetic !== false) return { refused: 'simulated' };"
-PRODOFF = "if (!ordersAllowedIn(o.environment, productionSettingOn())) return { refused: 'production-off' };"
-# step 11b: the same test again right before the commit and in `mayStillSend` (the latter's entries are in mutate-gateway-send.py), through one helper
-PROD_AGAIN = "if (!productionStillAllowed()) return { refused: 'production-off' };"
-# step 11b (KaDesk's decision 51): the owner's setting, read fresh by this helper at each order; fail closed (only exactly `true` is on)
-SETTING_ON = "return (o.productionOrdersOn?.() as unknown) === true;"
+# check 1 (decision 41): a simulated run, and any environment but production, send no order
+SIMULATED = "if (o.synthetic !== false || (o.environment as unknown) !== 'production') return { refused: 'simulated' };"
 LATCH = "if (o.latch.isLatched() !== false) return { refused: 'latched' };"
 GROUP_TEST = "return typeof id === 'string' && id !== '' ? id : undefined;"  # `groupOf`, the pick's read of a group (Kenning's decision 39): fail closed, a non-empty string only
 GROUP_NONE = "      if (groupId === undefined) return { refused: 'no-order-group' };\n"  # step 9: an index with no usable group is refused
@@ -173,7 +172,7 @@ DAILY = DAY()
 # a move's last check at 10 (fluffyfiesta's decision 29 point 1): the line before the first look at the day's orders, with the move's block's closing brace between them
 NO_CHANGE = "      if (count === amendNow.remainingCount && yesPrice === amendNow.yesPrice) return { refused: 'no-change' };"
 
-# step 12b: the trading account, read once right after the production lock's check (`tradingAccount`: an integer 0 to 63, else undefined)
+# step 12b: the trading account, read once right after check 1 (`tradingAccount`: an integer 0 to 63, else undefined)
 C_LATCH1 = "    // 2. The latch (fail closed: anything but a plain false is latched), then the error alarm.\n"
 C_SECOND = "    // The latch, the error alarm, the group, the private feed and the day's orders again, right before the commit: the reads above took time.\n"
 # the first look at the day's orders, with its neighbours (the line above, and the line below)
@@ -182,8 +181,7 @@ C_SECOND = "    // The latch, the error alarm, the group, the private feed and t
 
 GROUPS = {
     'const': 'the constants hold their values: 1 contract, $10 a day in production (KaDesk\'s decision 54 point 2)',
-    'env': 'a simulated run and an environment that is not allowed send no order, failing closed',
-    'setting': 'the owner\'s production-orders setting, the switch for production orders (Kenning\'s decision 38): read fresh at each order, and only exactly true is on (absent, a throw or anything else is off)',
+    'env': 'a simulated run and an environment that is not production send no order, failing closed (check 1)',
     'latch': 'the kill switch latch refuses everything but a plain false, at the first look',
     'group': 'a resting order needs a saved group on its market\'s index: a string that is not empty (check 4\'s early look, step 9\'s pick)',
     'feed': 'the private feed must be live: exactly true, in the guard\'s helper (so at both looks)',
@@ -195,7 +193,7 @@ GROUPS = {
     'market': 'the fresh market read: its ticker, its object, `active`, its event ticker, and its refusal reasons',
     'postonly': 'post-only fails closed: only an intent\'s explicit false drops it, and never on a closing-only put-back (fluffyfiesta\'s decision 15 cut 4)',
     'grid': 'the wire price (the YES price of a NO order) must be on the tick grid, with bands that are a list, or the order is off-grid',
-    'recheck': 'the latch, the owner\'s production-orders setting, the group, the private feed, the day\'s orders and the stop are looked at again right before the commit, fail closed and in order',
+    'recheck': 'the latch, the group, the private feed, the day\'s orders and the stop are looked at again right before the commit, fail closed and in order',
     'exindex': 'a resting order carries the group of its market\'s own exchange index, which the market must say; an immediate close, which carries no group, is not judged by it',
     'move': 'a move (fluffyfiesta\'s decision 29 point 1): its amended row awaited before the amend is sent, its raise counted against the daily cap, and an order whose move\'s outcome is unknown never moved again',
 }
@@ -205,12 +203,9 @@ M = [
  ('const: production\'s cap is $30 (KaDesk\'s decision 54 point 2 put it back at $10)', R, "export const DAILY_CAP = 10_000_000;", "export const DAILY_CAP = 30_000_000;", [T, TCP]),
  ('const: the per-order cap is two contracts', R, "export const PER_ORDER_CAP = 100;", "export const PER_ORDER_CAP = 200;", [T]),
  # ---- the environment
- ('env: a simulated run is refused only when it is exactly true', R, SIMULATED, "if (o.synthetic === true) return { refused: 'simulated' };", [T]),
- # step 11b (KaDesk's decision 51): the owner's setting, now the only switch (Kenning's decision 38; gateway-production-setting.test.ts)
- ('env: the setting is passed as on whatever it is', R, PRODOFF, "if (!ordersAllowedIn(o.environment, true)) return { refused: 'production-off' };", [TS]),
- ('setting: anything but a plain true is on', R, SETTING_ON, "return (o.productionOrdersOn?.() as unknown) !== false;", [TS]),
- ('setting: a setting that cannot be read is on', R, L(SETTING_ON, "    } catch {", "      return false;"), L(SETTING_ON, "    } catch {", "      return true;"), [TS]),
- ('setting: the setting is read once, not at each order', R, None, sub(("const productionSettingOn = (): boolean => {", "let settingSeen: boolean | undefined;\n  const productionSettingOn = (): boolean => {\n    if (settingSeen !== undefined) return settingSeen;"), (SETTING_ON, "settingSeen = (o.productionOrdersOn?.() as unknown) === true;\n      return settingSeen;")), [TS]),
+ ('env: a simulated run is refused only when it is exactly true', R, SIMULATED, "if (o.synthetic === true || (o.environment as unknown) !== 'production') return { refused: 'simulated' };", [T]),
+ # moved from mutate-production.py (decision 41): the environment half of check 1
+ ('env: an unknown environment is allowed', R, SIMULATED, "if (o.synthetic !== false) return { refused: 'simulated' };", [T]),
  # ---- the latch (the first look)
  ('latch: only a true latch is refused', R, None, X(C_LATCH1, I + LATCH, I + "if (o.latch.isLatched() === true) return { refused: 'latched' };"), [T]),
  # ---- the group
@@ -252,8 +247,6 @@ M = [
 
  # ---- the second look, right before the commit
  ('recheck: the latch is not looked at again', R, None, sub((C_SECOND + I + LATCH + "\n", C_SECOND)), [T]),
- # step 11b: the owner's setting looked at again, after the lock and before the caps' lift's look (a setting turned off during the reads; test: gateway-production-setting.test.ts)
- ('recheck: the owner\'s setting is not looked at again before the commit', R, I + PROD_AGAIN + NL, "", [TS]),
  ('recheck: the group is not looked at again', R, None, sub((G2L, I + "}")), [T]),
  ('recheck: the private feed is not looked at again', R, None, sub((L(G2L, I + FEED2, ""), L(G2L, ""))), [T]),
  # the second look's own change: its call of the guard becomes a bare test of the feed (the guard itself is the two `feed:` entries' and mutate-gateway-book.py's)

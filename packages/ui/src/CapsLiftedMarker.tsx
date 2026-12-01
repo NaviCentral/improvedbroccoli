@@ -9,7 +9,7 @@ import { useKillSwitch } from './use-kill-switch';
 import { onWindowFocus } from './window-focus';
 
 /**
- * The caps' widget (KaDesk's decision 59 points 5 to 7; Kenning's decision 55): a chip in the status line beside the production-orders widget, always shown. It reads "CAPS"
+ * The caps' widget (KaDesk's decision 59 points 5 to 7; Kenning's decision 55): a chip in the status line beside the trading lock's widget, always shown. It reads "CAPS"
  * while the caps hold and "CAPS LIFTED until HH:MM" (the PC's local time, with " tomorrow" when the end is on a later date) while main says they are lifted.
  * A click on CAPS opens the page's confirmation (the retired native box's words) and its Lift the caps button lifts them for 24 hours, enabled only while the caps
  * are known to hold and the kill switch is known not latched; a click on CAPS LIFTED restores them at once. Main holds the lift, tells the core, and ends it
@@ -76,7 +76,7 @@ export function CapsLiftedBand({ marker, action = null, onClick, buttonRef }: { 
 /** The lift's confirmation, after its environment line: what lifts, what still holds, how it ends. */
 export const LIFT_DETAIL: readonly string[] = [
   "What lifts: the day's cost cap, one order's size cap (raised from 1 to 100 contracts), one market's and one event's contracts caps, the open orders cap, and the order group's limit on Kalshi's side (from 3 to 100 contracts in 15 seconds).",
-  'What still holds: never-flip, the slippage limit on takes and Closes, the production-orders setting, the kill switch and the error alarm.',
+  'What still holds: never-flip, the slippage limit on takes and Closes, the kill switch and the error alarm.',
   'How it ends: after 24 hours, when improvedbroccoli quits, when you click the CAPS chip to restore them, or when the kill switch latches. It is never saved: the next run starts with the caps on.',
   'Restoring the caps right after fills of more than 3 contracts within 15 seconds trips the order group, which cancels its orders and latches the kill switch.',
 ];

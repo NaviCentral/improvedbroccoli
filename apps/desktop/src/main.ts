@@ -50,14 +50,11 @@ import { createTradingLockStore } from './trading-lock';
 import { createTradingLockHolder, type TradingLockHolder } from './trading-lock-holder';
 import { registerTradingLockHandlers, TRADING_LOCK_BROADCAST_CHANNEL } from './trading-lock-ipc';
 import { showEditMenu } from './edit-menu';
-import { createProductionOrdersStore } from './production-orders';
-import { createProductionOrdersHolder, type ProductionOrdersHolder } from './production-orders-holder';
-import { PRODUCTION_ORDERS_BROADCAST_CHANNEL, registerProductionOrdersHandlers } from './production-orders-ipc';
 import { createCapsLiftHolder, type CapsLiftHolder } from './caps-lift-holder';
 import { CAPS_LIFT_BROADCAST_CHANNEL, registerCapsLiftHandlers } from './caps-lift-ipc';
 import { createPauseState, PAUSE_BROADCAST_CHANNEL, registerPauseHandlers } from './pause-state';
 import { createAuditOutbox } from './audit-outbox';
-import { createLatchAudit, createLockAudit, createProductionOrdersAudit } from './main-audit';
+import { createLatchAudit, createLockAudit } from './main-audit';
 import { createNodeLatchFileIo } from './latch-node-io';
 import { createMainRawRecorder, type MainRawRecorder } from './main-raw-recorder';
 import type { KeyService } from './key-service';
@@ -71,7 +68,7 @@ import { TRAY_ICON_DATA_URL } from './tray-icon';
 import { isAllowedNavigation, isExternalLink, isTrustedMainEvent, resolveAppFile, type Origins } from './url-guard';
 import { mainWindowClose, REFUSED_DEBUG_TEXT, REFUSED_TLS_TEXT, startDecision } from './window-lifecycle';
 
-/** The Kalshi environment of this run: production always (Kenning's decision 24), even in development. It goes to the core in `init` and to the preload on the window's command line. */
+/** The Kalshi environment of this run: production always (Kenning's decision 24), even in development, and its orders are live, with no switch (decision 41). It goes to the core in `init` and to the preload on the window's command line. */
 const environment: Environment = 'production';
 /**
  * improvedbroccoli's offset from Kalshi's clock, as the core last measured it (step 9c-i): main signs its own requests with the PC's clock plus it. Any
@@ -149,12 +146,8 @@ function run(): void {
   /** The audit rows for the trading lock (main-audit.ts), built with the lock's holder; the page's unlock request reports a refused unlock to it. */
   let lockAudit: ReturnType<typeof createLockAudit> | undefined;
   /**
-   * The owner's production-orders setting (step 11b, KaDesk's decision 51 point 3): built after the trading lock's load, before the core starts. Off until then.
-   */
-  let productionOrdersHolder: ProductionOrdersHolder | undefined;
-  /**
    * The owner's 24-hour lift of the caps (step 13b, KaDesk's decision 59 points 5 to 7): in memory only, never saved, so every run starts with the caps on. Built after the
-   * production-orders load, before the kill switch; undefined until then. The page's widget lifts and restores it, after the page's own confirmation (Kenning's decision 55).
+   * trading lock's load, before the kill switch; undefined until then. The page's widget lifts and restores it, after the page's own confirmation (Kenning's decision 55).
    */
   let capsLiftHolder: CapsLiftHolder | undefined;
   /** The kill switch (kill-switch.ts; docs/stopping.md): built right after the holder's load, so undefined until then, and the page's requests are not accepted. */
@@ -222,14 +215,6 @@ function run(): void {
     holder: () => tradingLockHolder,
     quitting: () => quitBegun(),
     onUnlockRefused: () => lockAudit?.unlockRefused(),
-    log: (line) => console.log(`[main] ${line}`),
-  });
-  // The production-orders setting's state for the page and its requests: the page's widget turns it on and off, after the page's own confirmation (Kenning's decision 55). Null until the holder is built.
-  registerProductionOrdersHandlers({
-    handle: (channel, listener) => ipcMain.handle(channel, listener),
-    isTrusted: trusted,
-    holder: () => productionOrdersHolder,
-    quitting: () => quitBegun(),
     log: (line) => console.log(`[main] ${line}`),
   });
   // The caps lift's state for the page and its requests: the page's widget lifts and restores, after the page's own confirmation (Kenning's decision 55). Null until the holder is built.
@@ -368,8 +353,6 @@ function run(): void {
         supervisor.send({ type: 'latch', latched: latchHolder?.isLatched() ?? true });
         // The trading lock likewise (locked while main has none built: the core counts it as set until told anyway).
         supervisor.send({ type: 'trading-lock', locked: tradingLockHolder?.state().locked ?? true });
-        // The owner's production-orders setting likewise (off while main has none built, and only an exact true is on; the core counts it as off until told anyway).
-        supervisor.send({ type: 'production-orders', on: productionOrdersHolder?.state().on === true });
         // The caps' lift likewise (never saved, so a core that started before a change is told again; the caps hold while main has none built).
         if (capsLiftHolder) capsLiftHolder.resend();
         else supervisor.send({ type: 'caps-lift', until: null });
@@ -450,12 +433,6 @@ function run(): void {
       tradingLockHolder?.flushOnQuit(); // a lock not saved yet is written now, so the next start reads it locked
     } catch {
       console.log('[main] could not stop or save the trading lock');
-    }
-    try {
-      productionOrdersHolder?.stop(); // no more retries of the production orders off's save
-      productionOrdersHolder?.flushOnQuit(); // an off not saved yet is written now, so the next start reads it off
-    } catch {
-      console.log('[main] could not stop or save the production orders setting');
     }
     try {
       capsLiftHolder?.stop(); // the lift is never saved: nothing to write, and no timer left
@@ -786,39 +763,6 @@ function run(): void {
     audit.loaded(lockHolder.state().locked);
     if (quitBegun()) {
       console.log('[main] a quit began during the trading lock load; starting nothing');
-      return;
-    }
-    // The owner's production-orders setting (step 11b, KaDesk's decision 51 point 3): loaded here, before the core starts. The saved setting is read back: a clean saved on starts on, anything else off (fluffyfiesta's decision 15, cut 6); the latch, loaded above, stops every order whatever it says.
-    // Every change goes to the core and the page; the holder makes its own audit rows (main-audit.ts keeps to the three fixed ones).
-    const ordersHolder = createProductionOrdersHolder({
-      environment,
-      synthetic,
-      store: createProductionOrdersStore({ io: createNodeLatchFileIo(), dir: app.getPath('userData'), synthetic }),
-      // The page asks its own confirmation before it asks main (Kenning's decision 55), so the holder's confirmation is a yes; the request handler (production-orders-ipc.ts) is its only caller.
-      confirm: () => Promise.resolve(true),
-      log: (line) => console.log(line), // the holder's lines carry the "[main]" prefix themselves
-      audit: createProductionOrdersAudit((r) => auditOutbox.add(r)),
-    });
-    productionOrdersHolder = ordersHolder;
-    let ordersToldCore: boolean | undefined;
-    ordersHolder.onChange((state) => {
-      if (state.on !== ordersToldCore) {
-        ordersToldCore = state.on;
-        try {
-          supervisor.send({ type: 'production-orders', on: state.on === true });
-        } catch {
-          console.log('[main] the production orders setting could not be sent to the core');
-        }
-      }
-      try {
-        liveWindow()?.webContents.send(PRODUCTION_ORDERS_BROADCAST_CHANNEL, state);
-      } catch {
-        console.log('[main] the production orders setting could not be sent to the page');
-      }
-    });
-    await ordersHolder.load();
-    if (quitBegun()) {
-      console.log('[main] a quit began during the production orders load; starting nothing');
       return;
     }
     // The caps' 24-hour lift (step 13b, KaDesk's decision 59 points 5 to 7): never saved, so there is nothing to load and every run starts with the caps on. Each change goes to

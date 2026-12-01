@@ -1,7 +1,7 @@
 import { chipButtonStyle } from './status-chip';
 import { disarmOneClick, useOneClick } from './ticket/one-click';
 
-/** Production orders' ON red: armed, a click trades at once, so the marker is as loud as the setting that lets it. */
+/** A loud red: armed, a click trades at once. */
 const ARMED_STYLE = { background: '#b71c1c', color: '#ffffff', border: '#ff8a80' };
 
 export const ONE_CLICK_TITLE = 'One-click is armed: a click on the chart, the ladder or the grid places at once. Click to disarm';

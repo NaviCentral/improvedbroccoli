@@ -3,15 +3,11 @@
 // owner's): a part is refused while any improvedbroccoli runs.
 //
 //   node tools/checks/packaged/run.mts                   part a (simulated production: the simulated Kalshi, a throwaway profile; about 3 minutes)
-//   node tools/checks/packaged/run.mts a c --exe <path>  parts a and c (c: the production turn-on rehearsal: a separate build, built in a
-//                                                        worktree, the simulated Kalshi, a throwaway profile; about 1 minute)
 //   node tools/checks/packaged/run.mts --list            the parts and their files (launches nothing); --help prints this usage
-//   --exe <path>        the rehearsal build's improvedbroccoli.exe (required when c is named, refused otherwise; never the main repo's own build);
-//                       part c gets it as IMPROVEDBROCCOLI_EXE, part a never does
-//   --timeout <min>     the longest one part may run (default 5 for a, 4 for c); each part gets that less 90 s as its own deadline
+//   --timeout <min>     the longest one part may run (default 5 for a); each part gets that less 90 s as its own deadline
 //                       (IMPROVEDBROCCOLI_PART_BUDGET_MS), so its cleanup ends before this timeout
 //
-// Both parts run against the simulated Kalshi only: no order reaches Kalshi. The set has no part that places a real order: the production
+// Every part runs against the simulated Kalshi only: no order reaches Kalshi. The set has no part that places a real order: the production
 // checks the cut-over needs (1-contract and far post-only orders, in the app on this PC) are written separately, each approved by the owner
 // with its exact orders and worst-case cost (Kenning's decisions 25 and 26). On Ctrl+C, run.mts waits up to 30 s for the running part to end by itself
 // (its own signal handler runs its cleanup), and only then ends its process tree.
@@ -21,17 +17,16 @@
 // first (`pnpm --filter @improvedbroccoli/desktop package`) and leave the PC alone for the run: the steps make real clicks and key presses in
 // improvedbroccoli's windows, and no agent may run meanwhile.
 import { spawn } from 'node:child_process';
-import { createWriteStream, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { createWriteStream, existsSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { assertNothingRunning, killAll, paths, sleep } from './lib.mts';
 
-// IMPROVEDBROCCOLI_EXE in the shell must never reach part a: lib.mts has already read it into paths.EXE, so drop it from the environment every part
-// is spawned with and put the main build back. Part c is given its
-// rehearsal build explicitly, through its own environment (`extraEnv` below), from --exe only.
+// IMPROVEDBROCCOLI_EXE in the shell must never reach a part: lib.mts has already read it into paths.EXE, so drop it from the environment every part
+// is spawned with and put the main build back.
 delete process.env.IMPROVEDBROCCOLI_EXE;
-/** The main repo's own build: the default for part a, and the one build part c must never be given. */
+/** The main repo's own build, which every part runs. */
 const MAIN_EXE = resolve(paths.ROOT, 'apps/desktop/out/improvedbroccoli-win32-x64/improvedbroccoli.exe');
 paths.EXE = MAIN_EXE;
 
@@ -39,11 +34,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const TASKKILL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
 const PARTS: Record<string, { file: string; what: string }> = {
   a: { file: 'part-a.mts', what: 'the simulated Kalshi, a throwaway profile' },
-  c: { file: 'part-c.mts', what: 'the production turn-on rehearsal: the main build (or --exe <another build>), the simulated Kalshi, a throwaway profile' },
 };
 /** The default timeout of each part, in minutes. */
-const DEFAULT_MIN: Record<string, number> = { a: 5, c: 4 };
-const USAGE = 'Usage: node tools/checks/packaged/run.mts [a] [c] [--exe <another improvedbroccoli.exe, for part c>] [--timeout <min>] [--list] [--help]';
+const DEFAULT_MIN: Record<string, number> = { a: 5 };
+const USAGE = 'Usage: node tools/checks/packaged/run.mts [a] [--timeout <min>] [--list] [--help]';
 
 const die = (msg: string, code = 2): never => {
   console.log(`${msg}\n${USAGE}`);
@@ -53,7 +47,6 @@ const die = (msg: string, code = 2): never => {
 // --- arguments ---
 const argv = process.argv.slice(2);
 const wanted: string[] = [];
-let exeArg: string | null = null;
 let timeoutMin: number | null = null;
 let list = false;
 const valueOf = (i: number, flag: string): string => {
@@ -67,7 +60,6 @@ for (let i = 0; i < argv.length; i++) {
     console.log(`${USAGE}\nParts:\n${Object.entries(PARTS).map(([n, p]) => `  ${n}  ${p.file}  ${p.what}`).join('\n')}\nLogs and summary.json go to ${paths.OUT}.`);
     process.exit(0);
   } else if (a === '--list') list = true;
-  else if (a === '--exe') exeArg = valueOf(i++, a);
   else if (a === '--timeout') {
     const m = Number(valueOf(i++, a));
     if (!(m > 0 && m <= 60)) die('--timeout needs a number of minutes above 0, at most 60.');
@@ -79,44 +71,17 @@ for (let i = 0; i < argv.length; i++) {
 }
 // The parts run in this order whatever order they were named in.
 const names = Object.keys(PARTS).filter((n) => wanted.includes(n));
-// With none named, both run: the set's named use, before each gate (the owner's 40a, 2026-11-30).
-if (names.length === 0) names.push('a', 'c');
+// With none named, every part runs: the set's named use, before each gate (the owner's 40a, 2026-11-30).
+if (names.length === 0) names.push(...Object.keys(PARTS));
 if (list) {
   for (const n of names) console.log(`${n}  ${(PARTS[n] as { file: string }).file}`);
   process.exit(0);
-}
-if (exeArg && !names.includes('c')) die('--exe is for part c only (part a runs the main build).');
-/** A path's real path in one spelling (Windows paths compare without regard to case); the plain resolved path when it cannot be resolved. */
-const realNorm = (x: string): string => {
-  let p = resolve(x);
-  try {
-    p = realpathSync(p);
-  } catch {
-    // missing: compared as written
-  }
-  return p.split('\\').join('/').toLowerCase();
-};
-/** Another build for part c (`--exe`), when given: an existing file named improvedbroccoli.exe, and not the main repo's own build (which part c runs when none is given). */
-const rehearsalExe = exeArg ? resolve(exeArg) : null;
-if (rehearsalExe) {
-  let isFile = false;
-  try {
-    isFile = statSync(rehearsalExe).isFile();
-  } catch {
-    // missing
-  }
-  if (!isFile) die(`The rehearsal build is missing or is not a file: ${rehearsalExe}`, 1);
-  if (basename(rehearsalExe).toLowerCase() !== 'improvedbroccoli.exe') die(`--exe must be a improvedbroccoli.exe: ${rehearsalExe}`);
-  if (realNorm(rehearsalExe) === realNorm(MAIN_EXE)) die('--exe is the main repo\'s own build, which part c runs anyway: leave --exe out.');
 }
 for (const n of names) {
   const f = join(HERE, (PARTS[n] as { file: string }).file);
   if (!existsSync(f)) die(`Part ${n}'s file is missing: ${f}`, 1);
 }
-// The main build is needed by part a, and by part c unless --exe gives it another build.
-if (names.some((n) => n !== 'c' || !rehearsalExe) && !existsSync(paths.EXE)) die(`The packaged app is missing: ${paths.EXE}\nBuild it first: pnpm --filter @improvedbroccoli/desktop package`, 1);
-/** What `paths.EXE` is outside part c, put back after it: the cleanup's process lookups follow the folder of the build the part ran. */
-const mainBuildExe = MAIN_EXE;
+if (!existsSync(paths.EXE)) die(`The packaged app is missing: ${paths.EXE}\nBuild it first: pnpm --filter @improvedbroccoli/desktop package`, 1);
 
 console.log(`Logs: ${paths.OUT}`);
 
@@ -197,8 +162,7 @@ function runPart(name: string, file: string, extra: string[], logPath: string, l
     };
     current = { pid: child.pid, stop };
     timer = setTimeout(() => {
-      // Part c is ended at once (grace 0): its own cleanup does not run, so a timed-out part c leaves its throwaway profile folder under the
-      // temporary folder ("improvedbroccoli-packaged-c-*"; delete it by hand). Its improvedbroccoli is ended by the runner's killAll after it.
+      // A timed-out part is ended at once (grace 0): its own cleanup does not run. Its improvedbroccoli is ended by the runner's killAll after it.
       timedOut = true;
       void stop(0);
     }, limitMs);
@@ -266,10 +230,8 @@ for (const name of names) {
   console.log(`> part ${name} (${part.file})`);
   const t0 = Date.now();
   const limitMs = Math.round((timeoutMin ?? (DEFAULT_MIN[name] as number)) * 60_000);
-  // Part c gets --exe's build as IMPROVEDBROCCOLI_EXE when one was given; otherwise both parts run the main build. This process's own lookups (the cleanup below) follow it too.
-  if (name === 'c' && rehearsalExe) paths.EXE = rehearsalExe;
   // Named every time, so an IMPROVEDBROCCOLI_EXE left in the shell can't make a part run a build other than the one this process cleans up after.
-  const out = await runPart(name, part.file, [], logPath, limitMs, { IMPROVEDBROCCOLI_EXE: name === 'c' && rehearsalExe ? rehearsalExe : MAIN_EXE });
+  const out = await runPart(name, part.file, [], logPath, limitMs, { IMPROVEDBROCCOLI_EXE: MAIN_EXE });
   const a = analyse(out.text);
   currentName = '';
   await sleep(300);
@@ -280,7 +242,6 @@ for (const name of names) {
     cleanupFailed = true;
     console.log(`FAIL  could not end improvedbroccoli.exe after part ${name}: ${(e as Error).message}`);
   }
-  paths.EXE = mainBuildExe;
   const failed = a.fails + (cleanupFailed ? 1 : 0);
   const ok = !out.timedOut && !interrupted && out.status === 0 && a.passes + a.fails > 0 && failed === 0;
   const seconds = Math.round((Date.now() - t0) / 1000);

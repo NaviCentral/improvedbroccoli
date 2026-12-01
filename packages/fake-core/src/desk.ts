@@ -14,7 +14,6 @@ import type {
   KillSwitchState,
   OrderGroupStatus,
   PauseStatus,
-  ProductionOrdersState,
   RearmOutcome,
   TradingLockState,
 } from '@improvedbroccoli/protocol';
@@ -48,7 +47,6 @@ export interface FakeDeskOptions {
   pause?: PauseStatus | 'unknown' | null;
   /** Not null: `window.improvedbroccoli.orderGroups` exists, with this status to begin with; default null. */
   orderGroups?: OrderGroupStatus | 'unknown' | null;
-  productionOrders?: ProductionOrdersState | 'unknown' | null;
   /** Not null: `window.improvedbroccoli.ledgerExport` exists (Kenning's decision 66), as `ShimConfig.ledgerExport` says; default null. */
   ledgerExport?: ShimConfig['ledgerExport'];
   /** Not null: `window.improvedbroccoli.recordsFile` exists (the records phase's step 4), as `ShimConfig.recordsFile` says; default null. */
@@ -84,7 +82,6 @@ export interface FakeDesk {
   setTradingLock(s: TradingLockState | null): Promise<void>;
   setPause(s: PauseStatus | null): Promise<void>;
   setOrderGroups(s: OrderGroupStatus | null): Promise<void>;
-  setProductionOrders(s: ProductionOrdersState | null): Promise<void>;
   /**
    * The bridge actions the page invoked, in order, by name (`ShimControl.calls`): 'keys.bootstrap', 'killSwitch.press', 'quit.request', ... Never their
    * arguments. An empty list once the page has closed.
@@ -129,7 +126,6 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     tradingLock: options.tradingLock ?? null,
     pause: options.pause ?? null,
     orderGroups: options.orderGroups ?? null,
-    productionOrders: options.productionOrders ?? null,
     ...(options.ledgerExport ? { ledgerExport: options.ledgerExport } : {}),
     ...(options.recordsFile ? { recordsFile: options.recordsFile } : {}),
   };
@@ -273,8 +269,6 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     setTradingLock: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setTradingLock(state), s)),
     setPause: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setPause(state), s)),
     setOrderGroups: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setOrderGroups(state), s)),
-    setProductionOrders: (s) =>
-      onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setProductionOrders(state), s)),
     bridgeCalls: async () => (await onPage(() => page.evaluate(() => (window as unknown as Shimmed).__improvedbroccoliFake.calls()))) ?? [],
     ledgerExportCalls: async () =>
       (await onPage(() => page.evaluate(() => (window as unknown as { __improvedbroccoliLedgerExportCalls?: LedgerExportCall[] }).__improvedbroccoliLedgerExportCalls ?? []))) ?? [],

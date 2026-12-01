@@ -86,15 +86,13 @@ describe('the last looks right before the send (mayStillSend)', () => {
     expect(h.m.amends.map((a) => a.mayStillSend)).toEqual([true]);
   });
 
-  type Flags = { productionOn: boolean; group: string };
+  type Flags = { group: string };
   it.each<[string, (h: MoveHarness, f: Flags) => void]>([
     ['the latch is set', (h) => void (h.s.latched = true)],
-    ['the owner turns the production setting off', (_h, f) => void (f.productionOn = false)],
     ["the order group of the order's market is replaced", (_h, f) => void (f.group = 'GRP2')],
   ])('%s between the commit and the send: false, the move is withdrawn, and the amended row stays', async (_name, stop) => {
-    const flags: Flags = { productionOn: true, group: 'GRP1' };
+    const flags: Flags = { group: 'GRP1' };
     const h: MoveHarness = moveSetup({
-      productionOrdersOn: () => flags.productionOn,
       groups: { orderGroupId: () => flags.group, onOrderRefused: () => undefined, isTripped: () => false },
       ledger: {
         addOrderStep: async (row) => {

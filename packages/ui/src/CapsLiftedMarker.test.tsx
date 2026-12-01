@@ -232,7 +232,7 @@ describe('usableCapsLift', () => {
 describe("the lift's confirmation", () => {
   it('names what still holds while the caps are lifted: the slippage limit among them, and no price band or confirmations', () => {
     expect(LIFT_DETAIL).toContain(
-      'What still holds: never-flip, the slippage limit on takes and Closes, the production-orders setting, the kill switch and the error alarm.',
+      'What still holds: never-flip, the slippage limit on takes and Closes, the kill switch and the error alarm.',
     );
     const all = LIFT_DETAIL.join(' ');
     expect(all).not.toContain('price band');

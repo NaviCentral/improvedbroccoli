@@ -58,7 +58,6 @@ export const MONEY_PATH = [
   '**/*caps*',
   '**/*trading-lock*',
   '**/*balance-ceiling*',
-  '**/*production-orders*',
   '**/*funding*',
   // The perps money path (decisions 12 to 15 and 30 to 32), guarded beside it.
   'packages/core/src/kalshi/margin-account*',
