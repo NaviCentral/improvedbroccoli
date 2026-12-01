@@ -27,6 +27,8 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 Fallback market: `KXNFLMVP-27-JBUR`, "Joe Burrow" (48¢ / 49¢), the same order. Worst case, if it filled before the cancel: 1¢ plus a
 1¢ fee, **$0.02**. A filled far order is a 1-contract position, closed with the one-action Close; the worst case already counts it as lost.
 
+**Run on 2026-12-01: passed** ([perps-checks.md](perps-checks.md), "Check 5c-1").
+
 **Not done, or known:**
 - The latch, the re-arm and the rest check go in 5c-2 (the kill switch without a latch).
 - `order-steps.test.ts`'s list of local refusals doesn't name `no-subaccount` (it was already so before 5c-1).

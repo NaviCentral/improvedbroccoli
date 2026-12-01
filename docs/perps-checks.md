@@ -46,3 +46,17 @@ The log (fixed phrases only; the tier word and buckets are left out here):
 - `perps: fee rates are read for KXBTCPERP and KXETHPERP`.
 
 Every read was signed with the read key alone: no order, no transfer, no cash moved.
+
+## Check 5c-1: an order with no production switch: passed on 2026-12-01
+
+**What it shows** (step 5c-1; decisions 41 and 43): with the production-orders switch gone, an order reaches Kalshi in production with
+nothing turned on first, and its cancel goes as before. **The orders:** one 1-contract post-only YES bid at 1¢ on `KXNFLMVP-27-BPUR`
+(23¢ / 24¢ at 15:56 UTC), fallback `KXNFLMVP-27-JBUR` (48¢ / 49¢), placed and cancelled. **Worst case:** a fill at 1¢ plus a 1¢ fee,
+**$0.02**. Approved by the owner (72a). No cash moved: the floor was set to nothing for the run.
+
+**The steps** are the checkpoint's ([checkpoints.md](checkpoints.md), "2026-12-01: production orders go with no switch").
+
+**The run of 2026-12-01: passed.** Run by the owner on tara at about 09:13 US Mountain, on `KXNFLMVP-27-BPUR`. The owner: "the order
+placing looks good". The screen afterwards: no PRODUCTION ORDERS chip and no LATCHED; TRADING; no open orders, none placed elsewhere
+and no positions; funding moved nothing; and under Ended today the bid's row, "Cancelled by improvedbroccoli" (it showed on the
+panel's next read). The owner lifted the caps by hand during the run; the check didn't need it (a lift ends when the app quits).
