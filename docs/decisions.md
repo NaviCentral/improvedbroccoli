@@ -732,3 +732,39 @@ decision 33's rule the gateway closed the position at once.
       subaccount with no active stop is closed at once, as a refused stop is. Why: a quit while the gateway sets a stop (during any of
       its waits, the tries' gaps included) leaves the position with neither a stop nor a close, the start-up cancels resting orders but
       reads no positions, and the app keeps no intended stop price across a restart.
+
+## Step 6: the kill switch for perps, and resting entries (2026-12-02)
+
+The owner, 2026-12-02, in this repo's chat: "begin step 6, draft the points", then on the points put to them (142 to 147): "all as
+recommended". Already settled and not asked again: the margin group's trigger and reset name the app's subaccount (5f-2); a press's
+confirmed reset clears the keeper's hold on entries, so a missed feed `reset` can't hold them back for the rest of the run
+(docs/perps-gateway.md, "For 5e and step 6"); the gateway's `feedLive` also checks how long the margin feed has been silent before a
+resting entry goes (docs/perps-gateway.md, "5e-2"); and decision 51's 140a.
+
+52. **The kill switch for perps, and resting entries** (142a to 147a):
+    - **Main triggers and resets the margin group** (142a) with the event groups, in the kill switch's one loop (the triggers, the core's
+      cancels, the resets), through its key service, naming the app's perps subaccount. So does main's reset of every group at each
+      start (64a), and a margin group that trips on its own runs a press, as an event group does (63a). Why: the trigger goes even when
+      the core has stopped answering, and one loop keeps every group in the same order.
+    - **A press cancels the app's resting perps orders** (143a): the core cancels every resting perps order that carries the app's margin
+      group in its subaccount, in rounds until Kalshi's list shows none, and answers `kill-swept` only when both its sweeps are done.
+      Positions and their stops stay (decision 15). Why: the event sweep's contract, so a press means one thing in both markets.
+    - **A position's stop is checked after a press** (144a): when each press ends, the gateway reads the stop on each open position of
+      the app's; one that isn't active is set again at the price the gateway holds, and one it can't set closes at once, as a refused stop
+      does. Step 6's check also settles whether a margin group's trigger takes a position's exit trigger away (unverified). Why: if it
+      does, every press would leave positions without a stop until the owner noticed.
+    - **Resting entries** (145a, lifting decision 46's 100a): the ticket offers **Place**, a resting limit entry, beside Take, good until
+      cancelled and cancelled by Kalshi at a pause (80a); it lists the app's resting entries, each with **Cancel**, at most 2 (decision
+      30). An entry rests only while the margin feed is live and not silent; it is cancelled when the feed drops (81a), at a press and at
+      start (39). Why: step 6's check needs a resting order to cancel, and step 8's chart tool reuses the core's messages.
+    - **A resting entry's stop is the whole-position stop at its first fill** (146a), as a take's (decision 33, sent again up to 5 tries
+      by 134a), which replaces 119a's stop anchored to the entry order. Why: Kalshi refuses an anchored bracket beside a whole-position
+      one, so adds would need a second kind of stop, and the whole-position stop is the one checked in production. Accepted: a resting
+      fill is without a stop for the feed's delay and about 0.3 s, or up to the 5 s backstop read when the feed misses the fill.
+    - **In three parts** (147a), each reviewed fresh at xhigh, mutation-tested and committed with the owner's approval: **6-1** main (the
+      margin group's trigger and reset at a press and at start, and its trip running a press); **6-2** the core (the perps sweep, the
+      stop's check after a press, the feed's silence check, resting entries, 140a's close at start, the keeper's hold cleared by a
+      confirmed reset); **6-3** the ticket (Place, and the resting entries with Cancel; Playwright against the fake core). Then step 6's
+      production check, its run sheet put to the owner with its exact orders: a far resting long placed and cancelled by Cancel; another
+      placed and swept by a press, with the margin group triggered and reset; a take with its stop, then a press, the stop still active
+      after it; the owner's Close.
