@@ -1,4 +1,3 @@
-import { generateKeyPairSync } from 'node:crypto';
 import { KEYS_NOT_SAVED, KeyStore, KeyStoreError, SyntheticKeysApi } from '@improvedbroccoli/kalshi-keys';
 import { FakeBox, MemFiles, newFullAccessKey, NOW, NOW_MS } from '@improvedbroccoli/kalshi-keys/testing';
 import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
@@ -290,7 +289,7 @@ describe('bootstrap', () => {
     expect(status.capability).toBe('read-only');
     expect(status.readFingerprint).toHaveLength(4);
     const last = keysMessages(t.sent).at(-1)!;
-    expect(last).toEqual({ type: 'keys', read: await t.store.loadKey('read') }); // the stored read key, and nothing else in the message
+    expect(last).toEqual({ type: 'keys', read: await t.store.loadKey() }); // the stored read key, and nothing else in the message
     expect(last.read!.pem).toContain('BEGIN PRIVATE KEY');
     expect(last.read!.keyId.endsWith(status.readFingerprint!)).toBe(true);
   });
@@ -303,10 +302,8 @@ describe('bootstrap', () => {
     expect(t.api.keyIds).toHaveLength(2); // the full-access key and the read key
     expect(t.api.keyIds.filter((id) => id !== t.full.keyId).map((id) => t.api.scopesOf(id))).toEqual([['read']]);
     expect(t.api.keyIds.map((id) => t.api.scopesOf(id)).some((scopes) => scopes?.some((s) => s.startsWith('write')) && !scopes.includes('write'))).toBe(false);
-    expect(await t.store.has('read')).toBe(true);
-    expect(await t.store.has('trading')).toBe(false);
-    expect(t.files.files.has('trading.enc')).toBe(false);
-    expect(t.progress).not.toContain('Creating the trading key…');
+    expect(await t.store.has()).toBe(true);
+    expect([...t.files.files.keys()].sort()).toEqual(['ids.enc', 'keys.json', 'read.enc']); // the one key, its ID and the facts about it
   });
 
   it('shows progress phrases, and never a secret, in anything the page receives', async () => {
@@ -314,7 +311,7 @@ describe('bootstrap', () => {
     await t.start();
     await t.service.bootstrap(t.full.keyId);
     expect(t.progress).toEqual(['Checking the key…', 'Creating the read key…', 'Checking the new key with Kalshi…', 'Storing the key…', 'Done.']);
-    const read = (await t.store.loadKey('read'))!;
+    const read = (await t.store.loadKey())!;
     const toPage = JSON.stringify({ broadcasts: t.broadcasts, status: t.service.status(), progress: t.progress });
     for (const secret of [read.keyId, t.full.keyId, read.pem.slice(30, 60), t.full.pem.slice(30, 60), 'BEGIN']) expect(toPage, secret).not.toContain(secret);
   });
@@ -350,7 +347,7 @@ describe('bootstrap', () => {
     const t = setup();
     await t.start();
     await t.service.bootstrap(t.full.keyId);
-    const old = (await t.store.loadKey('read'))!.keyId;
+    const old = (await t.store.loadKey())!.keyId;
     t.confirms.length = 0;
     await t.service.bootstrap(t.full.keyId);
     expect(t.confirms).toEqual([{ kind: 'delete-old', count: 1, environment: 'production' }]);
@@ -362,7 +359,7 @@ describe('bootstrap', () => {
     const t = setup();
     await t.start();
     await t.service.bootstrap(t.full.keyId);
-    const old = (await t.store.loadKey('read'))!.keyId;
+    const old = (await t.store.loadKey())!.keyId;
     t.sent.length = 0;
     let atAsk: { read: string | undefined; oldOnKalshi: boolean } | null = null;
     t.onConfirm(() => {
@@ -370,7 +367,7 @@ describe('bootstrap', () => {
       atAsk = { read: last?.read?.keyId, oldOnKalshi: t.api.keyIds.includes(old) };
     });
     await t.service.bootstrap(t.full.keyId);
-    const fresh = (await t.store.loadKey('read'))!.keyId;
+    const fresh = (await t.store.loadKey())!.keyId;
     expect(fresh).not.toBe(old);
     expect(atAsk).toEqual({ read: fresh, oldOnKalshi: true });
     expect(t.api.keyIds).not.toContain(old); // deleted after the hand-over, once the owner agreed
@@ -636,13 +633,14 @@ describe('what a replace reports', () => {
     const t = setup();
     await t.start();
     await t.service.bootstrap(t.full.keyId);
-    const oldRead = (await t.store.loadKey('read'))!.pem.slice(30, 60);
+    const oldRead = (await t.store.loadKey())!.pem.slice(30, 60);
     t.box.decryptCalls = 0;
     t.sent.length = 0;
     await t.service.bootstrap(t.full.keyId);
-    // ids.enc twice (the old IDs for the offer, and the store's own read of them as it saves the one key), and the new read key handed to the
-    // core twice (right after it is stored, before the old key is offered for deletion, and again when the setup ends): the old key stays encrypted.
-    expect(t.box.decryptCalls).toBe(4);
+    // ids.enc three times (the old ID for the offer, and the store's look for an older computer's files at each of the setup's two init()s), and
+    // the new read key handed to the core twice (right after it is stored, before the old key is offered for deletion, and again when the setup
+    // ends): the old key stays encrypted.
+    expect(t.box.decryptCalls).toBe(5);
     expect(JSON.stringify(t.sent)).not.toContain(oldRead);
   });
 });
@@ -661,7 +659,7 @@ describe('a setup in progress', () => {
   it('is not in progress any more after a failure that comes after the keys were made', async () => {
     const t = setup();
     await t.start();
-    t.files.failNextWrite = true; // saving fails, after Kalshi made both keys
+    t.files.failNextWrite = true; // saving fails, after Kalshi made the key
     const outcome = await t.service.bootstrap(t.full.keyId);
     expect(outcome.ok).toBe(false);
     expect(t.inProgress).toContain(true); // it really was in progress
@@ -900,35 +898,84 @@ describe('a read trouble that goes away by itself', () => {
   });
 });
 
-describe('the clean-up of an unlisted trading key', () => {
-  it('is done at each init(), after the information file was read', async () => {
+describe('the files of a computer set up before decision 53 (the store\'s cleanLegacy, as the service handles its three answers)', () => {
+  const REMOVED = 'the saved keys from before decision 53 included a trading key; it is removed from this computer';
+  const FAILED = 'a leftover trading key file could not be removed; it is not used';
+
+  /** A service with the read key set up, whose store answers `cleanLegacy` as told from now on. */
+  async function answering(answer: Awaited<ReturnType<KeyStore['cleanLegacy']>>) {
+    const t = await keyed();
+    const clean = vi.spyOn(t.store, 'cleanLegacy').mockResolvedValue(answer);
+    t.logs.length = 0;
+    t.sent.length = 0;
+    return { ...t, clean };
+  }
+
+  it('"removed": logs the one line, and the read key alone goes on as READ-ONLY', async () => {
+    const t = await answering('removed');
+    await t.service.init();
+    expect(t.clean).toHaveBeenCalledTimes(1);
+    expect(t.logs).toEqual([REMOVED]);
+    expect(t.service.status()).toMatchObject({ capability: 'read-only', problem: null });
+    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: await t.store.loadKey() }]);
+  });
+
+  it('"failed": logs the other line, and the read key alone goes on as READ-ONLY', async () => {
+    const t = await answering('failed');
+    await t.service.init();
+    expect(t.clean).toHaveBeenCalledTimes(1);
+    expect(t.logs).toEqual([FAILED]);
+    expect(t.service.status()).toMatchObject({ capability: 'read-only', problem: null });
+    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: await t.store.loadKey() }]);
+  });
+
+  it('"none": logs nothing', async () => {
+    const t = await answering('none');
+    await t.service.init();
+    expect(t.clean).toHaveBeenCalledTimes(1);
+    expect(t.logs).toEqual([]);
+    expect(t.service.status()).toMatchObject({ capability: 'read-only', problem: null });
+    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: await t.store.loadKey() }]);
+  });
+
+  it('is asked at each init(), before the information file is read, so what is read is the one key', async () => {
     const t = setup();
     const order: string[] = [];
     const metadata = t.store.metadata.bind(t.store);
     vi.spyOn(t.store, 'metadata').mockImplementation(async () => (order.push('metadata'), metadata()));
-    const cleanup = vi.spyOn(t.store, 'removeUnlistedTradingKey').mockImplementation(async () => void order.push('cleanup'));
+    const clean = vi.spyOn(t.store, 'cleanLegacy').mockImplementation(async () => (order.push('clean'), 'none'));
     await t.service.init();
-    expect(order).toEqual(['metadata', 'cleanup']);
+    expect(order).toEqual(['clean', 'metadata']);
     await t.service.init();
-    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(clean).toHaveBeenCalledTimes(2);
   });
 
-  it('is not done when the information file could not be read', async () => {
-    const t = setup();
+  it('a "failed" answer does not make the read fail, and says nothing more than its line (no path, no name)', async () => {
+    const t = await answering('failed');
     t.files.files.set('keys.json', new TextEncoder().encode('{broken'));
-    const cleanup = vi.spyOn(t.store, 'removeUnlistedTradingKey');
     await t.service.init();
-    expect(cleanup).not.toHaveBeenCalled();
-    expect(t.service.status().capability).toBe('unavailable');
+    expect(t.logs).toEqual([FAILED]);
+    expect(t.service.status()).toMatchObject({ capability: 'unavailable', problem: 'the saved keys could not be read' });
   });
 
-  it('does not make the read fail when it throws (it should not, but the service guards anyway)', async () => {
-    const t = setup();
-    await t.start();
-    await t.service.bootstrap(t.full.keyId);
-    vi.spyOn(t.store, 'removeUnlistedTradingKey').mockRejectedValue(new Error('EPERM: C:\\Users\\secret-name\\trading.enc'));
+  it('on the real store: a trading key\'s files next to the read key are removed, the line is logged once, and the next init() logs nothing', async () => {
+    const t = await keyed();
+    const meta = JSON.parse(new TextDecoder().decode(t.files.files.get('keys.json')!)) as Record<string, unknown>;
+    meta['trading'] = { scopes: ['write::trade', 'write::transfer'], keyType: 'ed25519', createdAt: NOW, fingerprint: '5552' };
+    t.files.files.set('keys.json', new TextEncoder().encode(JSON.stringify(meta)));
+    t.files.files.set('trading.enc', new TextEncoder().encode('left behind'));
+    t.files.files.set('perps.json', new TextEncoder().encode(JSON.stringify({ version: 1, perpsSubaccount: 7 })));
+    t.logs.length = 0;
+    t.sent.length = 0;
     await t.service.init();
+    expect([...t.files.files.keys()].sort()).toEqual(['ids.enc', 'keys.json', 'read.enc']);
+    expect(t.logs).toEqual([REMOVED]);
     expect(t.service.status()).toMatchObject({ capability: 'read-only', problem: null });
+    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: await t.store.loadKey() }]);
+    expect(JSON.stringify({ logs: t.logs, broadcasts: t.broadcasts })).not.toContain('5552');
+    t.logs.length = 0;
+    await t.service.init();
+    expect(t.logs).toEqual([]);
   });
 });
 
@@ -1070,7 +1117,7 @@ describe('a read that is still going when the keys are removed (init)', () => {
     vi.useFakeTimers();
     try {
       const t = await keyed();
-      const before = await t.store.metadata(); // both keys listed
+      const before = await t.store.metadata(); // the read key listed
       let release!: () => void;
       vi.spyOn(t.store, 'metadata').mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve(before))));
       const slow = t.service.init(); // a read that started before the removal
@@ -1189,7 +1236,7 @@ describe('an attestation report when no read key is held', () => {
 describe('a key read that is still going when the keys are removed', () => {
   async function inFlight() {
     const t = await keyed();
-    const key = (await t.store.loadKey('read'))!;
+    const key = (await t.store.loadKey())!;
     let finish!: { ok: () => void; fail: () => void };
     vi.spyOn(t.store, 'loadKey').mockImplementation(
       () => new Promise((resolve, reject) => (finish = { ok: () => resolve(key), fail: () => reject(new KeyStoreError('unavailable', 'encryption is not available')) })),
@@ -1244,18 +1291,6 @@ describe('the key sent to the core', () => {
     const t = await keyed();
     for (const m of keysMessages(t.sent)) expect(Object.keys(m).sort()).toEqual(['read', 'type']);
   });
-
-  it('never asks the store for the trading kind: not at init, not at a hand-over, not at a setup', async () => {
-    const t = setup();
-    const loads: string[] = [];
-    const real = t.store.loadKey.bind(t.store);
-    vi.spyOn(t.store, 'loadKey').mockImplementation(async (kind) => (loads.push(kind), real(kind)));
-    await t.start();
-    await t.service.bootstrap(t.full.keyId);
-    await t.service.onCoreReady();
-    expect(loads.length).toBeGreaterThan(0);
-    expect(loads.every((kind) => kind === 'read')).toBe(true);
-  });
 });
 
 describe('two hand-overs, the first slow', () => {
@@ -1265,8 +1300,8 @@ describe('two hand-overs, the first slow', () => {
     let loads = 0;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    vi.spyOn(t.store, 'loadKey').mockImplementation(async (kind) => {
-      const key = await real(kind);
+    vi.spyOn(t.store, 'loadKey').mockImplementation(async () => {
+      const key = await real();
       loads += 1;
       if (loads === 1) await gate; // only the first hand-over waits here
       return key;
@@ -1277,75 +1312,7 @@ describe('two hand-overs, the first slow', () => {
     await t.service.onCoreReady(); // the second, newer hand-over finishes first
     release();
     await first;
-    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: await real('read') }]);
+    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: await real() }]);
     expect(t.sent).toHaveLength(1);
-  });
-});
-
-describe('the files of a computer set up before decision 53 (a read key and a trading key recorded)', () => {
-  /** A store holding both kinds, as a setup from before decision 53 left it: saved through the library's own store, so the files are the real layout. */
-  async function before() {
-    const t = setup();
-    const readKey = { keyId: '11111111-2222-3333-4444-555555555551', pem: '-----BEGIN PRIVATE KEY-----\nREAD\n-----END PRIVATE KEY-----\n' };
-    const tradingKey = { keyId: '11111111-2222-3333-4444-555555555552', pem: '-----BEGIN PRIVATE KEY-----\nTRADE\n-----END PRIVATE KEY-----\n' };
-    await t.store.saveKeys({
-      read: { key: readKey, meta: { scopes: ['read'], keyType: 'ed25519', createdAt: NOW, fingerprint: '5551' } },
-      trading: { key: tradingKey, meta: { scopes: ['write::trade', 'write::transfer'], keyType: 'ed25519', createdAt: NOW, fingerprint: '5552' } },
-    });
-    expect(await t.store.has('trading')).toBe(true);
-    return { ...t, readKey, tradingKey };
-  }
-
-  it('init() reads them as READ-ONLY, hands the core the read key alone, shows no trading key, and logs one fixed line about it', async () => {
-    const t = await before();
-    await t.start();
-    expect(t.service.status()).toMatchObject({ capability: 'read-only', readFingerprint: '5551', problem: null });
-    expect('tradingFingerprint' in t.service.status()).toBe(false);
-    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: t.readKey }]);
-    expect(t.logs).toContain('the saved keys list a trading key from before decision 53; it is not used, and a setup or a removal deletes it');
-    expect(JSON.stringify({ logs: t.logs, broadcasts: t.broadcasts })).not.toContain('5552');
-  });
-
-  it('a missing trading key file is not a problem: the read key still goes', async () => {
-    const t = await before();
-    t.files.files.delete('trading.enc');
-    await t.start();
-    expect(t.service.status()).toMatchObject({ capability: 'read-only', problem: null });
-    expect(keysMessages(t.sent)).toEqual([{ type: 'keys', read: t.readKey }]);
-  });
-
-  it('remove() deletes the trading key with the rest', async () => {
-    const t = await before();
-    await t.start();
-    expect((await t.service.remove()).ok).toBe(true);
-    expect(t.files.files.size).toBe(0);
-    expect(await t.store.has('trading')).toBe(false);
-    expect(t.service.status().capability).toBe('public');
-  });
-
-  it('a new setup drops the stored trading key and offers both old IDs for deletion on Kalshi', async () => {
-    const t = await before();
-    // The old keys exist on the simulated Kalshi too, so the setup's deletion of them can be seen.
-    const publicKeyPem = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }).toString();
-    for (const key of [t.readKey, t.tradingKey]) t.api.addKey({ keyId: key.keyId, publicKeyPem, scopes: ['read'], name: 'improvedbroccoli production read' });
-    await t.start();
-    expect((await t.service.bootstrap(t.full.keyId)).ok).toBe(true);
-    expect(t.confirms.at(-1)).toEqual({ kind: 'delete-old', count: 2, environment: 'production' });
-    expect(await t.store.has('trading')).toBe(false);
-    expect(t.files.files.has('trading.enc')).toBe(false);
-    expect(t.api.keyIds).not.toContain(t.readKey.keyId);
-    expect(t.api.keyIds).not.toContain(t.tradingKey.keyId);
-    expect(t.service.status()).toMatchObject({ capability: 'read-only' });
-    expect(t.service.status().readFingerprint).not.toBe('5551');
-  });
-
-  it('an unlisted trading key file is cleaned up at init()', async () => {
-    const t = setup();
-    await t.start();
-    await t.service.bootstrap(t.full.keyId);
-    t.files.files.set('trading.enc', new TextEncoder().encode('left behind'));
-    await t.service.init();
-    expect(t.files.files.has('trading.enc')).toBe(false);
-    expect(t.service.status()).toMatchObject({ capability: 'read-only', problem: null });
   });
 });

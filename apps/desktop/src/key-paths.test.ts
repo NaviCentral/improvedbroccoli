@@ -88,10 +88,10 @@ describe('the folders on real files', () => {
     new KeyStore({ box: new FakeBox(), files: createKeyFiles(keysFolder(userData, environment, synthetic)), sleep: async () => undefined });
 
   it('keys saved in synthetic mode are not seen by the real store', async () => {
-    await open(root, 'production', true).saveKeys({ read: { key, meta } });
-    expect(await open(root, 'production', true).loadKey('read')).toEqual(key);
-    expect(await open(root, 'production', false).loadKey('read')).toBeNull();
-    expect(await open(root, 'production', false).has('read')).toBe(false);
+    await open(root, 'production', true).saveKeys({ key, meta });
+    expect(await open(root, 'production', true).loadKey()).toEqual(key);
+    expect(await open(root, 'production', false).loadKey()).toBeNull();
+    expect(await open(root, 'production', false).has()).toBe(false);
   });
 });
 

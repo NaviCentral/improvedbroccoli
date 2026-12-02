@@ -49,7 +49,7 @@ function describe(status: number, code?: string): string {
 
 /**
  * Pulls a plain machine code like `insufficient_scope` out of an error body, and nothing else from it. Up to 64 characters, so a long code
- * such as `subaccount_creation_requires_advanced_api_usage_level` (decision 50) comes through.
+ * made of several words joined by underscores comes through whole.
  */
 function errorCode(text: string): string | undefined {
   try {

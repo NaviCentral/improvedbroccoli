@@ -1,16 +1,7 @@
 /**
- * Types for the API keys. Nothing here holds a secret except `StoredKey`, which only the key store and the
- * bootstrap ever see.
+ * Types for the one API key improvedbroccoli holds: the read key (decision 53). Nothing here holds a secret except `StoredKey`,
+ * which only the key store and the bootstrap ever see.
  */
-
-/** The most subaccounts Kalshi allows (numbers 1 to 63; 0 is the primary account). */
-export const MAX_SUBACCOUNT = 63;
-
-/** A numbered subaccount: a whole number from 1 to 63 (0 is the primary account, so it is not one). */
-export const isSubaccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_SUBACCOUNT;
-
-/** The two keys improvedbroccoli creates: a read key (scope `read`) and a trading key, the money key (`write::trade` and `write::transfer`, Kenning's decision 42). */
-export type KeyKind = 'read' | 'trading';
 
 export type KeyType = 'ed25519' | 'rsa';
 
@@ -21,7 +12,7 @@ export interface StoredKey {
   pem: string;
 }
 
-/** Non-secret facts about a stored key, kept in plain `keys.json`. */
+/** Non-secret facts about the stored key, kept in plain `keys.json`. */
 export interface KeyMeta {
   scopes: string[];
   keyType: KeyType;
@@ -29,26 +20,19 @@ export interface KeyMeta {
   createdAt: number;
   /** The last 4 characters of the key ID: enough to recognise a key on screen, not to use or find it. */
   fingerprint: string;
-  /**
-   * The subaccount (1 to 63) a trading key is restricted to (KaDesk's decision 56); absent for a key that is not restricted, the primary account's. Only a
-   * trading key made restricted has it, and nothing makes one now: the retired subaccount steps (KaDesk's decisions 56 and 59) were left behind at the import.
-   */
-  subaccount?: number;
 }
 
 export interface KeysMetadata {
   version: 1;
-  read?: KeyMeta;
-  trading?: KeyMeta;
-  // The app's perps subaccount's number (decisions 49 and 50) is not here: it belongs to the account, not to a key, and is kept in a file
-  // of its own (125a), read with `KeyStore.perpsSubaccount()` and recorded once with `KeyStore.setPerpsSubaccount`.
+  /** The read key's facts; null when none is stored. */
+  read: KeyMeta | null;
 }
 
 /**
- * What improvedbroccoli can do with the keys it holds. `unavailable` means keys may exist but cannot be read
- * (`safeStorage` is not available, or a file can't be decrypted).
+ * What improvedbroccoli can do with the key it holds. `unavailable` means a key may exist but cannot be read (`safeStorage` is not
+ * available, or a file can't be decrypted).
  */
-export type Capability = 'public' | 'read-only' | 'trading' | 'unavailable';
+export type Capability = 'public' | 'read-only' | 'unavailable';
 
 /** One entry of `GET /api_keys`. */
 export interface ApiKeyInfo {
@@ -56,7 +40,6 @@ export interface ApiKeyInfo {
   name: string;
   keyType: KeyType | null;
   scopes: string[];
-  subaccount: number | null;
 }
 
 export interface ApiKeysResponse {

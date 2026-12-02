@@ -1,47 +1,40 @@
 /**
- * Creating the keys (docs/desktop.md, "Keys").
+ * Creating the read key (docs/desktop.md, "Keys"; decision 53: the one key improvedbroccoli holds).
  *
- * Starting from a full-access key the owner made on Kalshi's website, this creates a read key (scope `read`) and, if the caller
- * says so (`BootstrapInput.tradingKey`), a trading key (the money key, Kenning's decision 42: `write::trade` and `write::transfer`, nothing else; the
- * read key can neither trade nor move cash), both Ed25519, and stores them. With `tradingKey: false` (the read key alone, when main's rule says no; KaDesk's decision 20) only the read key is
- * made, verified and stored, and a trading key stored before is dropped: the setup replaces what was stored. The setup does not
- * know the environment; the caller decides, and there is no default. Below, "both keys" means the keys this run makes. The order
- * matters:
+ * Starting from a full-access key the owner made on Kalshi's website, this creates a read key (scope `read`, Ed25519) and stores it,
+ * replacing what was stored. The order matters:
  *   1. check that secure storage works and that the full-access key can create keys, and note which improvedbroccoli keys already exist;
- *   2. generate both keys (held only in memory);
- *   3. VERIFY them: ask Kalshi, signed with the NEW read key, for the key list, and check both appear with the
- *      access asked for (the read key `read` alone; the trading key both its scopes, and `read` is accepted on it), so the read key is known to work before anything is stored;
- *   4. store them, together (the old keys, if any, stay in place until this succeeds);
- *   5. after the owner confirms, delete the OLD improvedbroccoli keys on Kalshi: the ones improvedbroccoli stored last time, and any other key named
- *      "improvedbroccoli read" or "improvedbroccoli trading" (left by a setup that was interrupted or whose answer was lost);
+ *   2. generate the read key (held only in memory);
+ *   3. VERIFY it: ask Kalshi, signed with the NEW read key, for the key list, and check it appears with `read` alone, so the key is known
+ *      to work before anything is stored;
+ *   4. store it (the old key, if any, stays in place until this succeeds);
+ *   5. after the owner confirms, delete the OLD improvedbroccoli keys on Kalshi: the one improvedbroccoli stored last time, and any other
+ *      key named "improvedbroccoli read" (left by a setup that was interrupted or whose answer was lost) or "improvedbroccoli trading"
+ *      (the trading key of a setup made before decision 53, which no key here can use);
  *   6. when the caller asks for it (`deleteSetupKey`, decision 29), delete the full-access key the setup was given, on Kalshi, signed by itself,
  *      as the setup's last call. Kalshi's docs don't say whether a key may delete itself (read 2026-11-30): when the delete isn't answered as
  *      done, the new read key's listing decides, and a key still listed, or a listing that can't be read, is reported (`setupKeyDeleted:
  *      false`) for the owner to delete on Kalshi's site. Nothing here can undo the setup: it is done and stored.
- * If anything fails after a key was generated, the keys generated so far are deleted again (best effort), as is any improvedbroccoli-named
- * key that appeared during this run (a generate whose answer was lost), so a failed setup does not leave unused keys on the
- * account. The one exception: if the key files could not be saved AND could not be restored, nothing on Kalshi is touched,
- * since the files on disk may refer to either set.
+ * If anything fails after the key was generated, it is deleted again (best effort), as is any improvedbroccoli-named key that appeared
+ * during this run (a generate whose answer was lost), so a failed setup does not leave an unused key on the account. The one exception:
+ * if the key files could not be saved AND could not be restored, nothing on Kalshi is touched, since the files on disk may refer to
+ * either key.
  *
  * No secret is ever put in an error, a progress step or a return value.
  */
 import { loadSigner, type Signer } from '@improvedbroccoli/kalshi-sign';
-import { canTrade } from './capability';
 import { KeyStoreError, type KeyStore } from './key-store';
 import { fingerprintOf, isPlausibleKeyId, parseApiKeys, parseGenerated, type GeneratedKey } from './parse';
 import { KeyApiError, signedCall, type KalshiHttp } from './signed-request';
-import type { ApiKeyInfo, ApiKeysResponse, KeyKind, KeyMeta, KeyType } from './types';
+import type { ApiKeyInfo, ApiKeysResponse, KeyMeta, KeyType } from './types';
 
-/** A setup started without saying whether to make a trading key: a fixed phrase, safe to show. */
-export const TRADING_KEY_UNSET = 'the key setup did not say whether to make a trading key';
-
-/** A setup whose new keys couldn't be written to this computer (a lock, a full disk): a fixed phrase, safe to show. */
+/** A setup whose new key couldn't be written to this computer (a lock, a full disk): a fixed phrase, safe to show. */
 export const KEYS_NOT_SAVED = 'the keys could not be saved here; another program may be holding the key files';
 
 /** Secure storage unavailable (no encryption, or it failed): a fixed phrase, safe to show. */
 export const NO_STORAGE = 'secure storage is not available on this computer, so the keys cannot be saved';
 
-export type BootstrapStep = 'checking' | 'creating-read-key' | 'creating-trading-key' | 'verifying' | 'storing' | 'removing-old-keys' | 'removing-setup-key' | 'done';
+export type BootstrapStep = 'checking' | 'creating-read-key' | 'verifying' | 'storing' | 'removing-old-keys' | 'removing-setup-key' | 'done';
 
 export class BootstrapError extends Error {
   constructor(
@@ -61,15 +54,15 @@ export interface BootstrapDeps {
   now?: () => number;
   progress?: (step: BootstrapStep) => void;
   /**
-   * Asked once the new keys are verified and stored, if there are old improvedbroccoli keys on Kalshi. Return true to delete them (a
+   * Asked once the new key is verified and stored, if there are old improvedbroccoli keys on Kalshi. Return true to delete them (a
    * native confirmation in the app).
    */
   confirmDeleteOld?: (count: number) => Promise<boolean>;
   /** Waits between verification attempts. Injectable for tests. */
   sleep?: (ms: number) => Promise<void>;
   /**
-   * Called once the new keys are saved, and awaited before the old keys are offered for deletion (so the app can hand the core the new keys while the
-   * old ones still exist): from here a quit can no longer leave keys nobody holds. A throw or a rejection is dropped (never logged: it could carry
+   * Called once the new key is saved, and awaited before the old keys are offered for deletion (so the app can hand the core the new key while the
+   * old one still exists): from here a quit can no longer leave a key nobody holds. A throw or a rejection is dropped (never logged: it could carry
    * anything) and does not stop the setup.
    */
   onStored?: () => void | Promise<void>;
@@ -83,11 +76,6 @@ export interface BootstrapInput {
   /** IDs of the keys improvedbroccoli stored last time, to delete after confirmation (rotation). */
   previousKeyIds?: readonly string[];
   /**
-   * Whether to make the trading key (the money key) too (true), or the read key alone (false: the read key alone, when main's rule says no;
-   * KaDesk's decision 20). The caller decides; there is no default, so a setup never makes a trading key by omission.
-   */
-  tradingKey: boolean;
-  /**
    * Whether the setup deletes the full-access key it was given, on Kalshi, as its last step (decision 29). Only exactly `true` deletes it, so
    * leaving it out keeps the key (the owner deletes it). The desktop asks for it against Kalshi, not against the simulated Kalshi, whose
    * throwaway key a later setup in the same run needs.
@@ -97,8 +85,6 @@ export interface BootstrapInput {
 
 export interface BootstrapResult {
   read: KeyMeta;
-  /** Null when no trading key was made (`tradingKey: false`). */
-  trading: KeyMeta | null;
   deletedOld: number;
   failedToDeleteOld: number;
   /** Old improvedbroccoli keys still on Kalshi after this (declined, or a deletion failed): the owner deletes them on Kalshi's site. */
@@ -110,12 +96,12 @@ export interface BootstrapResult {
   setupKeyDeleted?: boolean;
 }
 
-const SCOPES: Record<KeyKind, string[]> = { read: ['read'], trading: ['write::trade', 'write::transfer'] };
-const NAMES: Record<KeyKind, string> = { read: 'improvedbroccoli read', trading: 'improvedbroccoli trading' };
-/**
- * The keys the stray sweep may offer for deletion: the two plain names only.
- */
-const isImprovedbroccoliKey = (k: ApiKeyInfo): boolean => k.name === NAMES.read || k.name === NAMES.trading;
+const READ_SCOPES = ['read'];
+const READ_NAME = 'improvedbroccoli read';
+/** The name of the trading key a setup made before decision 53: offered for deletion, never made. */
+const LEGACY_TRADING_NAME = 'improvedbroccoli trading';
+/** The keys the stray sweep may offer for deletion: the two plain names only. */
+const isImprovedbroccoliKey = (k: ApiKeyInfo): boolean => k.name === READ_NAME || k.name === LEGACY_TRADING_NAME;
 
 /** Kalshi may take a moment to list a new key: the verification is tried up to three times, a second apart. */
 const VERIFY_RETRY_MS = 1000;
@@ -140,8 +126,6 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     return new BootstrapError('the key setup failed unexpectedly', step);
   };
 
-  // No default: a missing or odd value must not quietly mean "both keys" (or "read key alone"), and nothing is created before this.
-  if (typeof input.tradingKey !== 'boolean') fail(TRADING_KEY_UNSET);
   // Read once: a caller changing its object later changes nothing.
   const deleteSetupKey = input.deleteSetupKey === true;
   if (!isPlausibleKeyId(input.keyId)) fail('that does not look like a Kalshi key ID');
@@ -151,7 +135,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
   } catch {
     return fail('that file is not a usable private key');
   }
-  // Before anything is created on Kalshi: keys that cannot be stored must not be made.
+  // Before anything is created on Kalshi: a key that cannot be stored must not be made.
   const ready = await store.preflight();
   if (ready === 'no-encryption') fail(NO_STORAGE);
   if (ready === 'files') fail('the saved key files could not be checked just now (another program may be holding them): try again, or restart improvedbroccoli');
@@ -184,7 +168,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     return clean;
   };
 
-  let noRollback = false; // set once the keys are stored, or when the files may refer to either set
+  let noRollback = false; // set once the key is stored, or when the files may refer to either key
   try {
     // 1. Can this key create keys? Which improvedbroccoli keys exist already?
     go('checking');
@@ -196,66 +180,59 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     }
     const strays = mine.keys.filter((k) => isImprovedbroccoliKey(k) && k.apiKeyId !== input.keyId).map((k) => k.apiKeyId);
 
-    // 2. Generate the keys (the trading key only if asked for).
+    // 2. Generate the read key.
     go('creating-read-key');
-    const readKey = await generate(http, full, input.keyId, 'read', step);
-    generated.push(readKey);
-    let tradingKey: GeneratedKey | undefined;
-    if (input.tradingKey) {
-      go('creating-trading-key');
-      tradingKey = await generate(http, full, input.keyId, 'trading', step);
-      generated.push(tradingKey);
+    const body = await asFull('POST', '/api_keys/generate', { name: READ_NAME, key_type: 'ed25519', scopes: READ_SCOPES });
+    let readKey: GeneratedKey;
+    try {
+      readKey = parseGenerated(body);
+    } catch {
+      return fail('Kalshi sent a new key in a form that could not be read');
     }
+    generated.push(readKey);
 
     // 3. Verify, using the NEW read key.
     go('verifying');
     let readSigner: Signer;
     try {
       readSigner = loadSigner(readKey.pem);
-      if (tradingKey) loadSigner(tradingKey.pem); // the trading key must at least be a usable key
     } catch {
       return fail('Kalshi sent a key that could not be used');
     }
     let readMeta: KeyMeta | null = null;
-    let tradingMeta: KeyMeta | null = null;
     let lastError: KeyApiError | undefined;
-    for (let attempt = 0; attempt < VERIFY_ATTEMPTS && !(readMeta && (tradingMeta || !tradingKey)); attempt++) {
+    for (let attempt = 0; attempt < VERIFY_ATTEMPTS && !readMeta; attempt++) {
       if (attempt > 0) await sleep(VERIFY_RETRY_MS);
       try {
         const listed: ApiKeysResponse = parseApiKeys(await signedCall(http, { signer: readSigner, keyId: readKey.keyId, method: 'GET', path: '/api_keys' }));
         lastError = undefined;
-        readMeta = metaFrom(listed, readKey, 'read', now());
-        tradingMeta = tradingKey ? metaFrom(listed, tradingKey, 'trading', now()) : null;
+        readMeta = metaFrom(listed, readKey, now());
       } catch (err) {
         if (!(err instanceof KeyApiError)) throw err;
         lastError = err;
       }
     }
     if (lastError) throw lastError;
-    if (!readMeta || (tradingKey && !tradingMeta)) return fail('Kalshi did not show the new keys with the access that was asked for');
+    if (!readMeta) return fail('Kalshi did not show the new keys with the access that was asked for');
 
-    // 4. Store both, together.
+    // 4. Store it.
     go('storing');
     try {
-      await store.saveKeys({
-        read: { key: { keyId: readKey.keyId, pem: readKey.pem }, meta: readMeta },
-        // null: the setup replaces what was stored, so a trading key stored before is not kept
-        trading: input.tradingKey ? { key: { keyId: tradingKey!.keyId, pem: tradingKey!.pem }, meta: tradingMeta! } : null,
-      });
+      await store.saveKeys({ key: { keyId: readKey.keyId, pem: readKey.pem }, meta: readMeta });
     } catch (err) {
       if (err instanceof KeyStoreError && err.kind === 'inconsistent') {
-        // The files on disk may refer to either set of keys: leave everything on Kalshi alone and say so.
+        // The files on disk may refer to either key: leave everything on Kalshi alone and say so.
         noRollback = true;
         fail('the new keys could not be saved, and the state of the saved key files could not be confirmed: restart improvedbroccoli, check the keys it shows, and delete any unused improvedbroccoli keys on Kalshi');
       }
       // Files that could not be written (a lock held by another program, a full disk) are said plainly; secure storage gone is said
-      // as such (toError); anything else is the unexpected phrase (toError). The new keys on Kalshi are deleted again, as for any
+      // as such (toError); anything else is the unexpected phrase (toError). The new key on Kalshi is deleted again, as for any
       // failure here.
       if (err instanceof KeyStoreError && err.kind === 'not-written') fail(KEYS_NOT_SAVED);
       throw err;
     }
     noRollback = true;
-    generated.length = 0; // they are kept now: nothing to roll back
+    generated.length = 0; // it is kept now: nothing to roll back
     try {
       await deps.onStored?.();
     } catch {
@@ -263,7 +240,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     }
 
     // 5. Rotation: remove the old improvedbroccoli keys, if the owner agrees. Nothing here can undo the setup: it is done and stored.
-    const newIds = new Set([readKey.keyId, ...(tradingKey ? [tradingKey.keyId] : []), input.keyId]);
+    const newIds = new Set([readKey.keyId, input.keyId]);
     const old = [...new Set([...(input.previousKeyIds ?? []), ...strays])].filter((id) => !newIds.has(id));
     let deletedOld = 0;
     let failedToDeleteOld = 0;
@@ -297,14 +274,13 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     go('done');
     return {
       read: readMeta,
-      trading: tradingKey ? tradingMeta : null,
       deletedOld,
       failedToDeleteOld,
       oldKeysLeft: old.length - deletedOld,
       ...(setupKeyDeleted === undefined ? {} : { setupKeyDeleted }),
     };
   } catch (err) {
-    // Nothing has been created before the first generate, so a failure while checking needs no clean-up.
+    // Nothing has been created before the generate, so a failure while checking needs no clean-up.
     const clean = noRollback || step === 'checking' ? true : await rollback();
     const error = toError(err);
     throw clean ? error : new BootstrapError(`${error.phrase}; unused improvedbroccoli keys may remain on Kalshi: check its API keys page`, error.step);
@@ -312,16 +288,11 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
 }
 
 /**
- * Deletes the full-access key a one-off action was given (the key setup's, decision 29; the perps subaccount's, decision 50), on Kalshi,
- * signed by itself, as the action's last call. Never throws. True when the delete is answered as done; when it isn't (a refusal, or an
- * answer that was lost), the read key's listing decides: true when the key is no longer listed, false when it still is or the listing
- * can't be read, for the owner to delete it on Kalshi's site.
+ * Deletes the full-access key the setup was given (decision 29), on Kalshi, signed by itself, as the setup's last call. Never throws.
+ * True when the delete is answered as done; when it isn't (a refusal, or an answer that was lost), the read key's listing decides: true
+ * when the key is no longer listed, false when it still is or the listing can't be read, for the owner to delete it on Kalshi's site.
  */
-export async function removeSetupKey(
-  http: KalshiHttp,
-  setup: { signer: Signer; keyId: string },
-  reader: { signer: Signer; keyId: string },
-): Promise<boolean> {
+async function removeSetupKey(http: KalshiHttp, setup: { signer: Signer; keyId: string }, reader: { signer: Signer; keyId: string }): Promise<boolean> {
   try {
     await signedCall(http, { signer: setup.signer, keyId: setup.keyId, method: 'DELETE', path: `/api_keys/${encodeURIComponent(setup.keyId)}` });
     return true;
@@ -336,37 +307,14 @@ export async function removeSetupKey(
   }
 }
 
-async function generate(
-  http: KalshiHttp,
-  signer: Signer,
-  keyId: string,
-  kind: KeyKind,
-  step: BootstrapStep,
-): Promise<GeneratedKey> {
-  const body = await signedCall(http, {
-    signer,
-    keyId,
-    method: 'POST',
-    path: '/api_keys/generate',
-    body: { name: NAMES[kind], key_type: 'ed25519', scopes: SCOPES[kind] },
-  });
-  try {
-    return parseGenerated(body);
-  } catch {
-    throw new BootstrapError('Kalshi sent a new key in a form that could not be read', step);
-  }
-}
-
 /**
- * The metadata for a new key, from what Kalshi LISTS for it (not from what was asked for); null if it isn't there as asked.
- * The read key must have `read` and nothing that writes; the trading key (the money key, Kenning's decision 42) must have both `write::trade` and
- * `write::transfer` (SCOPES) and no scope outside TRADING_KEY_SCOPES (`canTrade`), so not the broad `write` and nothing Kalshi adds later.
+ * The metadata for the new key, from what Kalshi LISTS for it (not from what was asked for); null if it isn't there as asked: the read
+ * key must have `read` and nothing that writes.
  */
-function metaFrom(listed: ApiKeysResponse, key: GeneratedKey, kind: KeyKind, createdAt: number): KeyMeta | null {
+function metaFrom(listed: ApiKeysResponse, key: GeneratedKey, createdAt: number): KeyMeta | null {
   const entry = listed.keys.find((k) => k.apiKeyId === key.keyId);
-  if (!entry || !SCOPES[kind].every((s) => entry.scopes.includes(s))) return null;
-  if (kind === 'read' && entry.scopes.some((s) => s.startsWith('write'))) return null;
-  if (kind === 'trading' && !canTrade(entry.scopes)) return null;
+  if (!entry || !READ_SCOPES.every((s) => entry.scopes.includes(s))) return null;
+  if (entry.scopes.some((s) => s.startsWith('write'))) return null;
   const keyType: KeyType = entry.keyType ?? key.keyType ?? 'ed25519';
   return { scopes: entry.scopes, keyType, createdAt, fingerprint: fingerprintOf(key.keyId) };
 }

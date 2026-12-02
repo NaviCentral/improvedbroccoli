@@ -15,7 +15,6 @@ export function parseApiKeys(body: unknown): ApiKeysResponse {
       name: typeof k.name === 'string' ? k.name : '',
       keyType: keyType(k.key_type),
       scopes: k.scopes.filter((s): s is string => typeof s === 'string'),
-      subaccount: typeof k.subaccount === 'number' && Number.isInteger(k.subaccount) ? k.subaccount : null,
     });
   }
   const ts = body.api_key_region_expiration_ts;

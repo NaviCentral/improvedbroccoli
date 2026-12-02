@@ -71,12 +71,12 @@ describe('createKeyFiles', () => {
 });
 
 describe('a write that fails while the files are being renamed into place', () => {
-  const files3 = [{ name: 'read.enc', data: bytes('NEW-READ') }, { name: 'trading.enc', data: bytes('NEW-TRADE') }, { name: 'keys.json', data: bytes('NEW-META') }];
+  const files3 = [{ name: 'read.enc', data: bytes('NEW-READ') }, { name: 'other.enc', data: bytes('NEW-TRADE') }, { name: 'keys.json', data: bytes('NEW-META') }];
   const seed = async (dirPath: string) => {
     const f = createKeyFiles(dirPath);
-    await f.writeAll([{ name: 'read.enc', data: bytes('OLD-READ') }, { name: 'trading.enc', data: bytes('OLD-TRADE') }, { name: 'keys.json', data: bytes('OLD-META') }]);
+    await f.writeAll([{ name: 'read.enc', data: bytes('OLD-READ') }, { name: 'other.enc', data: bytes('OLD-TRADE') }, { name: 'keys.json', data: bytes('OLD-META') }]);
   };
-  const contents = async () => Object.fromEntries(await Promise.all(['read.enc', 'trading.enc', 'keys.json'].map(async (n) => [n, await readFile(path.join(dir, n), 'utf8').catch(() => null)])));
+  const contents = async () => Object.fromEntries(await Promise.all(['read.enc', 'other.enc', 'keys.json'].map(async (n) => [n, await readFile(path.join(dir, n), 'utf8').catch(() => null)])));
   /** A rename that works until the nth call (counting every rename), then fails: a file locked by a scanner. */
   const failingFrom = (n: number, then = true) => {
     let calls = 0;
@@ -92,15 +92,15 @@ describe('a write that fails while the files are being renamed into place', () =
     // Renames per file: old -> .bak, then new -> final. Call 4 is the second file's new -> final, after its old file was moved away.
     const files = createKeyFiles(dir, { rename: failingFrom(4, false) });
     await expect(files.writeAll(files3)).rejects.toThrow('EBUSY');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('puts the old files back when the very last replacement fails too', async () => {
     await seed(dir);
     const files = createKeyFiles(dir, { rename: failingFrom(6, false) });
     await expect(files.writeAll(files3)).rejects.toThrow('EBUSY');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
   });
 
   it('removes a file that did not exist before, when the write is undone', async () => {
@@ -121,8 +121,8 @@ describe('a write that fails while the files are being renamed into place', () =
     // A later start (a new object, working renames) rolls back before the first read.
     const later = createKeyFiles(dir);
     expect(Buffer.from((await later.read('read.enc'))!).toString()).toBe('OLD-READ');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('does not carry on over a half-restored state in the same process: the next call runs the recovery again', async () => {
@@ -134,22 +134,22 @@ describe('a write that fails while the files are being renamed into place', () =
     await expect(stuck.read('read.enc')).rejects.toMatchObject({ name: 'FilesInconsistentError' }); // still locked: refuses, never a mixed read
     calls = -1000; // unlocked
     expect(Buffer.from((await stuck.read('read.enc'))!).toString()).toBe('OLD-READ'); // the recovery ran and the old files stand
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
   });
 
   it('undoes a write that a crash interrupted (journal, backups and temporary files left behind)', async () => {
     await seed(dir);
-    // The state after a crash in the middle: read.enc replaced, trading.enc moved to its backup, the third still old.
-    await writeFile(path.join(dir, 'keys.txn'), JSON.stringify({ names: ['read.enc', 'trading.enc', 'keys.json'], hadOld: ['read.enc', 'trading.enc', 'keys.json'] }));
+    // The state after a crash in the middle: read.enc replaced, other.enc moved to its backup, the third still old.
+    await writeFile(path.join(dir, 'keys.txn'), JSON.stringify({ names: ['read.enc', 'other.enc', 'keys.json'], hadOld: ['read.enc', 'other.enc', 'keys.json'] }));
     await rename(path.join(dir, 'read.enc'), path.join(dir, 'read.enc.bak'));
     await writeFile(path.join(dir, 'read.enc'), 'NEW-READ');
-    await rename(path.join(dir, 'trading.enc'), path.join(dir, 'trading.enc.bak'));
-    await writeFile(path.join(dir, 'trading.enc.tmp'), 'NEW-TRADE');
+    await rename(path.join(dir, 'other.enc'), path.join(dir, 'other.enc.bak'));
+    await writeFile(path.join(dir, 'other.enc.tmp'), 'NEW-TRADE');
     await writeFile(path.join(dir, 'keys.json.tmp'), 'NEW-META');
     const files = createKeyFiles(dir);
-    expect(Buffer.from((await files.read('trading.enc'))!).toString()).toBe('OLD-TRADE');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect(Buffer.from((await files.read('other.enc'))!).toString()).toBe('OLD-TRADE');
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('keeps a write that was committed (no journal) and only sweeps the leftovers', async () => {
@@ -157,22 +157,22 @@ describe('a write that fails while the files are being renamed into place', () =
     const f = createKeyFiles(dir);
     await f.writeAll(files3);
     await writeFile(path.join(dir, 'read.enc.bak'), 'STALE');
-    await writeFile(path.join(dir, 'trading.enc.tmp'), 'STALE');
+    await writeFile(path.join(dir, 'other.enc.tmp'), 'STALE');
     const later = createKeyFiles(dir);
     expect(Buffer.from((await later.read('read.enc'))!).toString()).toBe('NEW-READ');
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('discards a journal that was cut off while being written: nothing had been replaced, so the old files stand', async () => {
-    for (const cutOff of ['', '{"names":["read.enc","trad', '{not json', 'null', '{}', '[]', '{"names":"read.enc","hadOld":[]}', '{"names":["read.enc"]}', '{"names":["read.enc","trading.enc"],"hadOld":"read.enc"}', '{"hadOld":["read.enc"]}', '{"names":[1],"hadOld":[]}', '{"names":["read.enc"],"hadOld":[null]}']) {
+    for (const cutOff of ['', '{"names":["read.enc","othe', '{not json', 'null', '{}', '[]', '{"names":"read.enc","hadOld":[]}', '{"names":["read.enc"]}', '{"names":["read.enc","other.enc"],"hadOld":"read.enc"}', '{"hadOld":["read.enc"]}', '{"names":[1],"hadOld":[]}', '{"names":["read.enc"],"hadOld":[null]}']) {
       await rm(dir, { recursive: true, force: true });
       await seed(dir);
       await writeFile(path.join(dir, 'keys.txn'), cutOff);
       await writeFile(path.join(dir, 'read.enc.tmp'), 'NEW-READ');
       const files = createKeyFiles(dir);
       expect(Buffer.from((await files.read('read.enc'))!).toString()).toBe('OLD-READ');
-      expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-      expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+      expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+      expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
       await files.writeAll(files3); // and the store is usable again
       expect(Buffer.from((await files.read('read.enc'))!).toString()).toBe('NEW-READ');
     }
@@ -190,29 +190,29 @@ describe('a write that fails while the files are being renamed into place', () =
         const files = createKeyFiles(dir);
         expect(Buffer.from((await files.read('read.enc'))!).toString()).toBe('OLD-READ');
         expect(await readFile(outside, 'utf8')).toBe('OUTSIDE'); // a name of `../outside.enc` would have been removed
-        expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']); // the malformed journal is discarded
+        expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']); // the malformed journal is discarded
       }
     }
   }, 60_000); // a dozen rounds of flushed writes: more than 15 s on a slow CI runner
 
   it('puts the backups back when the journal is damaged although renames had begun (a truncated file after a power loss)', async () => {
     await seed(dir);
-    // The state in the middle of the renames: read.enc replaced, trading.enc moved to its backup, keys.json still old...
+    // The state in the middle of the renames: read.enc replaced, other.enc moved to its backup, keys.json still old...
     await rename(path.join(dir, 'read.enc'), path.join(dir, 'read.enc.bak'));
     await writeFile(path.join(dir, 'read.enc'), 'NEW-READ');
-    await rename(path.join(dir, 'trading.enc'), path.join(dir, 'trading.enc.bak'));
-    await writeFile(path.join(dir, 'trading.enc.tmp'), 'NEW-TRADE');
+    await rename(path.join(dir, 'other.enc'), path.join(dir, 'other.enc.bak'));
+    await writeFile(path.join(dir, 'other.enc.tmp'), 'NEW-TRADE');
     // ...and a journal that is not whole any more.
-    for (const damaged of ['', '{"names":["read.enc","trad']) {
+    for (const damaged of ['', '{"names":["read.enc","othe']) {
       await writeFile(path.join(dir, 'keys.txn'), damaged);
       const files = createKeyFiles(dir);
       expect(Buffer.from((await files.read('read.enc'))!).toString()).toBe('OLD-READ');
-      expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-      expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+      expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+      expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
       // set the same state up again for the next kind of damage
       await rename(path.join(dir, 'read.enc'), path.join(dir, 'read.enc.bak'));
       await writeFile(path.join(dir, 'read.enc'), 'NEW-READ');
-      await rename(path.join(dir, 'trading.enc'), path.join(dir, 'trading.enc.bak'));
+      await rename(path.join(dir, 'other.enc'), path.join(dir, 'other.enc.bak'));
     }
   });
 
@@ -241,15 +241,15 @@ describe('a write that fails while the files are being renamed into place', () =
     await writeFile(path.join(dir, 'keys.txn'), JSON.stringify({ names: ['read.enc'], hadOld: ['read.enc'] }));
     const files = createKeyFiles(dir, { readText: async () => Promise.reject(Object.assign(new Error('gone'), { code: 'ENOENT' })) });
     expect(Buffer.from((await files.read('read.enc'))!).toString()).toBe('NEW-READ');
-    expect(await contents()).toEqual({ 'read.enc': 'NEW-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect(await contents()).toEqual({ 'read.enc': 'NEW-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('does not discard a journal it merely failed to READ (a lock, an I/O error): the call fails, the backups stay, and a later call can recover', async () => {
     await seed(dir);
     // The state after a crash in the middle of the renames, with a complete journal...
-    await writeFile(path.join(dir, 'keys.txn'), JSON.stringify({ names: ['read.enc', 'trading.enc', 'keys.json'], hadOld: ['read.enc', 'trading.enc', 'keys.json'] }));
-    await rename(path.join(dir, 'trading.enc'), path.join(dir, 'trading.enc.bak'));
+    await writeFile(path.join(dir, 'keys.txn'), JSON.stringify({ names: ['read.enc', 'other.enc', 'keys.json'], hadOld: ['read.enc', 'other.enc', 'keys.json'] }));
+    await rename(path.join(dir, 'other.enc'), path.join(dir, 'other.enc.bak'));
     await writeFile(path.join(dir, 'read.enc'), 'NEW-READ');
     await writeFile(path.join(dir, 'read.enc.bak'), 'OLD-READ');
     // ...whose journal cannot be read right now. A folder in its place gives a read error that is not "no such file".
@@ -258,12 +258,12 @@ describe('a write that fails while the files are being renamed into place', () =
     await mkdir(journal);
     const files = createKeyFiles(dir);
     await expect(files.read('read.enc')).rejects.toMatchObject({ code: 'EISDIR' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'keys.txn', 'read.enc', 'read.enc.bak', 'trading.enc.bak']); // nothing swept, nothing discarded
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'keys.txn', 'other.enc.bak', 'read.enc', 'read.enc.bak']); // nothing swept, nothing discarded
     // The lock goes away (here: a real journal appears), and the recovery then puts the old files back.
     await rm(journal, { recursive: true });
-    await writeFile(journal, JSON.stringify({ names: ['read.enc', 'trading.enc', 'keys.json'], hadOld: ['read.enc', 'trading.enc', 'keys.json'] }));
-    expect(Buffer.from((await files.read('trading.enc'))!).toString()).toBe('OLD-TRADE');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    await writeFile(journal, JSON.stringify({ names: ['read.enc', 'other.enc', 'keys.json'], hadOld: ['read.enc', 'other.enc', 'keys.json'] }));
+    expect(Buffer.from((await files.read('other.enc'))!).toString()).toBe('OLD-TRADE');
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
   });
 
   it('removes a stale backup of an earlier write before it starts, so a rollback cannot bring back older content', async () => {
@@ -281,9 +281,9 @@ describe('a write that fails while the files are being renamed into place', () =
     await writeFile(path.join(dir, 'keys.json.bak'), 'STALE-OLD-OLD'); // a backup whose removal had failed
     calls = 0;
     failAt = 3; // the next write: read.enc is replaced, then keys.json cannot be moved to its backup
-    await expect(files.writeAll([{ name: 'read.enc', data: bytes('NEXT-READ') }, { name: 'keys.json', data: bytes('NEXT-META') }, { name: 'trading.enc', data: bytes('NEXT-TRADE') }])).rejects.toThrow('EBUSY');
-    expect(await contents()).toEqual({ 'read.enc': 'NEW-READ', 'trading.enc': 'NEW-TRADE', 'keys.json': 'NEW-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    await expect(files.writeAll([{ name: 'read.enc', data: bytes('NEXT-READ') }, { name: 'keys.json', data: bytes('NEXT-META') }, { name: 'other.enc', data: bytes('NEXT-TRADE') }])).rejects.toThrow('EBUSY');
+    expect(await contents()).toEqual({ 'read.enc': 'NEW-READ', 'other.enc': 'NEW-TRADE', 'keys.json': 'NEW-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('changes nothing when a stale backup cannot be removed', async () => {
@@ -294,7 +294,7 @@ describe('a write that fails while the files are being renamed into place', () =
     await writeFile(path.join(dir, 'read.enc.bak'), 'STALE');
     locked = true;
     await expect(files.writeAll(files3)).rejects.toThrow('EBUSY');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
     expect((await readdir(dir)).some((f) => f.endsWith('.tmp') || f === 'keys.txn')).toBe(false);
   });
 
@@ -302,8 +302,8 @@ describe('a write that fails while the files are being renamed into place', () =
     await seed(dir);
     const files = createKeyFiles(dir, { write: async (f, d) => (f.endsWith('keys.txn') ? Promise.reject(new Error('ENOSPC')) : writeFile(f, d)) });
     await expect(files.writeAll(files3)).rejects.toThrow('ENOSPC');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('a restore whose backup is missing goes on, without looking the backup up first (a failing stat of the backup does not matter)', async () => {
@@ -312,8 +312,8 @@ describe('a write that fails while the files are being renamed into place', () =
     // The first rename (old -> .bak) fails, so no backup exists when the rollback asks for it.
     const files = createKeyFiles(dir, { rename: failingFrom(1, false), stat: async (f) => (f.endsWith('.bak') ? Promise.reject(eperm(f)) : stat(f)) });
     await expect(files.writeAll(files3)).rejects.toThrow('EBUSY'); // the write's own error, not FilesInconsistentError
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('a restore whose backup move fails with ENOENT goes on, and with any other error it still fails', async () => {
@@ -322,7 +322,7 @@ describe('a write that fails while the files are being renamed into place', () =
     await writeFile(path.join(dir, 'keys.txn'), journal); // a journal, and no backup at all
     const missing = createKeyFiles(dir, { rename: async () => Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' })) });
     expect(Buffer.from((await missing.read('read.enc'))!).toString()).toBe('OLD-READ');
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
 
     await writeFile(path.join(dir, 'keys.txn'), journal);
     const other = createKeyFiles(dir, { rename: async () => Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' })) });
@@ -335,8 +335,8 @@ describe('a write that fails while the files are being renamed into place', () =
     // The commit deletes the journal without `force`; the clean-ups use `force`.
     const files = createKeyFiles(dir, { rm: async (f, o) => (f.endsWith('keys.txn') && !o?.force ? Promise.reject(new Error('EBUSY: journal')) : rm(f, o)) });
     await expect(files.writeAll(files3)).rejects.toThrow('EBUSY');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 });
 
@@ -458,30 +458,30 @@ describe('Windows lock retries (docs/desktop.md, "Keys")', () => {
 
 describe('stale backups, leftovers and the order of operations', () => {
   const seed = async () => {
-    await createKeyFiles(dir).writeAll([{ name: 'read.enc', data: bytes('OLD-READ') }, { name: 'trading.enc', data: bytes('OLD-TRADE') }, { name: 'keys.json', data: bytes('OLD-META') }]);
+    await createKeyFiles(dir).writeAll([{ name: 'read.enc', data: bytes('OLD-READ') }, { name: 'other.enc', data: bytes('OLD-TRADE') }, { name: 'keys.json', data: bytes('OLD-META') }]);
   };
-  const contents = async () => Object.fromEntries(await Promise.all(['read.enc', 'trading.enc', 'keys.json'].map(async (n) => [n, await readFile(path.join(dir, n), 'utf8').catch(() => null)])));
-  /** The state after a crash in the middle of a write of all three: read.enc replaced, trading.enc moved to its backup, keys.json still old. */
+  const contents = async () => Object.fromEntries(await Promise.all(['read.enc', 'other.enc', 'keys.json'].map(async (n) => [n, await readFile(path.join(dir, n), 'utf8').catch(() => null)])));
+  /** The state after a crash in the middle of a write of all three: read.enc replaced, other.enc moved to its backup, keys.json still old. */
   const crash = async () => {
-    await writeFile(path.join(dir, 'keys.txn'), JSON.stringify({ names: ['read.enc', 'trading.enc', 'keys.json'], hadOld: ['read.enc', 'trading.enc', 'keys.json'] }));
+    await writeFile(path.join(dir, 'keys.txn'), JSON.stringify({ names: ['read.enc', 'other.enc', 'keys.json'], hadOld: ['read.enc', 'other.enc', 'keys.json'] }));
     await rename(path.join(dir, 'read.enc'), path.join(dir, 'read.enc.bak'));
     await writeFile(path.join(dir, 'read.enc'), 'NEW-READ');
-    await rename(path.join(dir, 'trading.enc'), path.join(dir, 'trading.enc.bak'));
-    await writeFile(path.join(dir, 'trading.enc.tmp'), 'NEW-TRADE');
+    await rename(path.join(dir, 'other.enc'), path.join(dir, 'other.enc.bak'));
+    await writeFile(path.join(dir, 'other.enc.tmp'), 'NEW-TRADE');
   };
 
   it('a write removes every backup, so a later truncated journal cannot bring back a stale key', async () => {
     await seed();
     const files = createKeyFiles(dir);
-    await files.writeAll([{ name: 'read.enc', data: bytes('NEW-READ') }, { name: 'trading.enc', data: bytes('NEW-TRADE') }]); // committed
-    await writeFile(path.join(dir, 'trading.enc.bak'), 'STALE-OLD-OLD'); // a backup whose removal had failed
+    await files.writeAll([{ name: 'read.enc', data: bytes('NEW-READ') }, { name: 'other.enc', data: bytes('NEW-TRADE') }]); // committed
+    await writeFile(path.join(dir, 'other.enc.bak'), 'STALE-OLD-OLD'); // a backup whose removal had failed
     await files.writeAll([{ name: 'read.enc', data: bytes('NEXT-READ') }]); // a write of other names
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
     // A crash that left a journal cut off, and a start of the app:
     await writeFile(path.join(dir, 'keys.txn'), '{"names":["read.enc"');
     const later = createKeyFiles(dir);
-    expect(Buffer.from((await later.read('trading.enc'))!).toString()).toBe('NEW-TRADE');
-    expect(await contents()).toEqual({ 'read.enc': 'NEXT-READ', 'trading.enc': 'NEW-TRADE', 'keys.json': 'OLD-META' });
+    expect(Buffer.from((await later.read('other.enc'))!).toString()).toBe('NEW-TRADE');
+    expect(await contents()).toEqual({ 'read.enc': 'NEXT-READ', 'other.enc': 'NEW-TRADE', 'keys.json': 'OLD-META' });
   });
 
   it("remove also takes the name's backup and temporary file, and does not mind that they are missing", async () => {
@@ -490,11 +490,11 @@ describe('stale backups, leftovers and the order of operations', () => {
     await files.read('keys.json'); // the recovery's sweep would take leftovers first, so plant them after it has run
     await writeFile(path.join(dir, 'read.enc.bak'), 'OLD-KEY-COPY');
     await writeFile(path.join(dir, 'read.enc.tmp'), 'OLD-KEY-COPY');
-    await writeFile(path.join(dir, 'trading.enc.bak'), 'OTHER');
+    await writeFile(path.join(dir, 'other.enc.bak'), 'OTHER');
     await files.remove('read.enc');
     await files.remove('read.enc');
     await files.remove('never-existed.enc');
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'trading.enc', 'trading.enc.bak']);
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'other.enc.bak']);
   });
 
   it('remove takes the file last: when a backup cannot be removed the call fails and the key file is still there, and trying again works', async () => {
@@ -506,10 +506,10 @@ describe('stale backups, leftovers and the order of operations', () => {
     await writeFile(path.join(dir, 'read.enc.tmp'), 'OLD-KEY-COPY');
     locked = true;
     await expect(files.remove('read.enc')).rejects.toThrow('EBUSY');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' }); // never a removed key with a copy left
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' }); // never a removed key with a copy left
     locked = false;
     await files.remove('read.enc');
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'trading.enc']);
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc']);
   });
 
   it('remove takes the temporary copy before the file too: when it cannot be removed the call fails and the key file is still there', async () => {
@@ -533,8 +533,8 @@ describe('stale backups, leftovers and the order of operations', () => {
       },
     });
     await expect(files.writeAll([{ name: 'new.enc', data: bytes('NEW') }, { name: 'read.enc', data: bytes('NEW-READ') }])).rejects.toThrow('EBUSY');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']); // new.enc removed, nothing left over
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']); // new.enc removed, nothing left over
   });
 
   it('the sweep after the recovery is best-effort: a leftover that cannot be deleted does not make a read fail', async () => {
@@ -544,16 +544,16 @@ describe('stale backups, leftovers and the order of operations', () => {
     await writeFile(path.join(dir, 'z.tmp'), 'LEFTOVER');
     const files = createKeyFiles(dir, { rm: async (f, o) => (f.endsWith('y.bak') ? Promise.reject(Object.assign(new Error(`EBUSY: ${f}`), { code: 'EBUSY' })) : rm(f, o)) });
     expect(Buffer.from((await files.read('read.enc'))!).toString()).toBe('OLD-READ');
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc', 'y.bak']); // the others were swept
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc', 'y.bak']); // the others were swept
     expect(Buffer.from((await files.read('read.enc'))!).toString()).toBe('OLD-READ'); // and the recovery is not repeated
   });
 
   it('a stat error that is not "no such file" fails the write before anything is replaced', async () => {
     await seed();
     const files = createKeyFiles(dir, { stat: async (f) => (f.endsWith('read.enc') ? Promise.reject(Object.assign(new Error('EACCES'), { code: 'EACCES' })) : stat(f)) });
-    await expect(files.writeAll([{ name: 'read.enc', data: bytes('NEW-READ') }, { name: 'trading.enc', data: bytes('NEW-TRADE') }])).rejects.toMatchObject({ code: 'EACCES' });
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']); // no backup, journal or temporary file
+    await expect(files.writeAll([{ name: 'read.enc', data: bytes('NEW-READ') }, { name: 'other.enc', data: bytes('NEW-TRADE') }])).rejects.toMatchObject({ code: 'EACCES' });
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']); // no backup, journal or temporary file
   });
 
   it('a write as the first call after a crash recovers the crashed write first', async () => {
@@ -561,16 +561,16 @@ describe('stale backups, leftovers and the order of operations', () => {
     await crash();
     const files = createKeyFiles(dir);
     await files.writeAll([{ name: 'read.enc', data: bytes('LATER-READ') }]);
-    // trading.enc was only in its backup: it is back, and the crashed write's other files are the old ones
-    expect(await contents()).toEqual({ 'read.enc': 'LATER-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
-    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'read.enc', 'trading.enc']);
+    // other.enc was only in its backup: it is back, and the crashed write's other files are the old ones
+    expect(await contents()).toEqual({ 'read.enc': 'LATER-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect((await readdir(dir)).sort()).toEqual(['keys.json', 'other.enc', 'read.enc']);
   });
 
   it('a remove as the first call after a crash recovers the crashed write first', async () => {
     await seed();
     await crash();
     await createKeyFiles(dir).remove('keys.json');
-    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': null });
+    expect(await contents()).toEqual({ 'read.enc': 'OLD-READ', 'other.enc': 'OLD-TRADE', 'keys.json': null });
   });
 
   it('a conditional write as the first call after a crash recovers the crashed write first', async () => {
@@ -578,7 +578,7 @@ describe('stale backups, leftovers and the order of operations', () => {
     await crash();
     // read.enc held NEW-READ in the crash; after the recovery it holds OLD-READ, so a write expecting the old bytes goes through
     expect(await createKeyFiles(dir).writeIfUnchanged('read.enc', bytes('OLD-READ'), bytes('LATER-READ'))).toBe(true);
-    expect(await contents()).toEqual({ 'read.enc': 'LATER-READ', 'trading.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
+    expect(await contents()).toEqual({ 'read.enc': 'LATER-READ', 'other.enc': 'OLD-TRADE', 'keys.json': 'OLD-META' });
   });
 });
 

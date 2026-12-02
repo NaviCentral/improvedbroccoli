@@ -830,8 +830,8 @@ describe('the HTTP face, through the real client', () => {
     await expect(k.apiKeys(asTrading)).rejects.toMatchObject({ status: 403 });
     const listed = await k.apiKeys(auth);
     expect(listed.keys).toEqual([
-      { apiKeyId: KEY_ID, name: 'improvedbroccoli read', keyType: 'ed25519', scopes: ['read'], subaccount: null },
-      { apiKeyId: tradingId, name: 'improvedbroccoli trading', keyType: 'ed25519', scopes: ['write::trade'], subaccount: null },
+      { apiKeyId: KEY_ID, name: 'improvedbroccoli read', keyType: 'ed25519', scopes: ['read'] },
+      { apiKeyId: tradingId, name: 'improvedbroccoli trading', keyType: 'ed25519', scopes: ['write::trade'] },
     ]);
     expect(listed).toMatchObject({ attestationExpiresAt: NOW + 7 * DAY, attestationMalformed: false });
     expect(await client.apiKeys(auth)).toEqual(listed); // the client's own read gets the same answer through the HTTP face

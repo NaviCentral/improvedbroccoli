@@ -9,13 +9,13 @@
  * - Keeps NO key in memory: the read key is decrypted for the moment it is sent to the core (at start, after a core restart, after a
  *   change) and dropped.
  * - The setup (`bootstrap`) makes the read key from a one-off full-access key, and deletes that key on Kalshi as its last step
- *   (decision 29). It never asks the library for its 'trading' kind: `bootstrapKeys` runs with `tradingKey: false`, which also drops a
- *   trading key stored by a setup from before decision 53.
- * - The library's 'trading' kind is still named here for the files an older computer may hold: `init()` cleans up an unlisted trading
- *   key (best effort) and `remove()` deletes a listed one with the rest, and a replace offers to delete its ID on Kalshi with the old
- *   read key's. Such a key is never loaded, never sent to the core, and not shown in the status.
- * - The status the page sees (`KeyStatus`) has a capability (public, read-only or unavailable), the read key's 4-character fingerprint,
- *   the attestation date and a fixed phrase about any problem: nothing that can sign, and no Kalshi text.
+ *   (decision 29). The library knows one key, the read key, and that is all a setup makes and stores.
+ * - A computer set up before decision 53 may still hold a trading key's files. `init()` asks the store to clean them up
+ *   (`cleanLegacy`, best effort, never a throw) and logs one fixed line when something was removed or could not be. Such a key is
+ *   never loaded, never sent to the core, and not shown in the status.
+ * - The status the page sees (`KeyStatus`) has a capability (public, read-only or unavailable; the library's `capabilityOf`), the
+ *   read key's 4-character fingerprint, the attestation date and a fixed phrase about any problem: nothing that can sign, and no
+ *   Kalshi text.
  * - Bootstrap and removal are the only ways the key changes, and only one of them runs at a time.
  * - The core's key monitor, which sends `attestation` reports, is not copied yet, so no report arrives and the status has no
  *   attestation date for now (`onAttestation` handles reports when they do come).
@@ -24,6 +24,7 @@ import {
   attestationLevel,
   bootstrapKeys,
   BootstrapError,
+  capabilityOf,
   KeyStoreError,
   shouldNotify,
   type AttestationLevel,
@@ -32,7 +33,7 @@ import {
   type KeyStore,
   type KeysMetadata,
 } from '@improvedbroccoli/kalshi-keys';
-import { type AttestationReport, type Capability, type Environment, type KeysOutcome, type KeyStatus, type MainToCore } from '@improvedbroccoli/protocol';
+import { type AttestationReport, type Environment, type KeysOutcome, type KeyStatus, type MainToCore } from '@improvedbroccoli/protocol';
 
 /** The read key as it is handed to the core: its ID and PEM, for the moment of the send only. */
 type HandedKey = { keyId: string; pem: string };
@@ -86,8 +87,8 @@ export interface KeyServiceDeps {
 /** How many times improvedbroccoli reads the key again by itself after a read trouble. */
 const READ_RETRIES = 3;
 
-/** The page's phrase for each step of the setup. `creating-trading-key` has none: this setup never asks for that key (the library loses the step in a later slice). */
-const STEP_PHRASES: Partial<Record<BootstrapStep, string>> = {
+/** The page's phrase for each step of the setup. */
+const STEP_PHRASES: Record<BootstrapStep, string> = {
   checking: 'Checking the key…',
   'creating-read-key': 'Creating the read key…',
   verifying: 'Checking the new key with Kalshi…',
@@ -107,12 +108,17 @@ const SETUP_UNEXPECTED = 'the key setup failed unexpectedly';
 const NOTHING_REMOVED = 'Nothing was removed.';
 /** A removal whose confirmation could not be shown (the window was destroyed, say). */
 const NOTHING_REMOVED_NO_DIALOG = 'Nothing was removed: the confirmation could not be shown.';
+/** The one line logged for each answer of the store's `cleanLegacy` that is worth a word ('none' logs nothing). */
+const LEGACY_REMOVED = 'the saved keys from before decision 53 included a trading key; it is removed from this computer';
+const LEGACY_FAILED = 'a leftover trading key file could not be removed; it is not used';
+/** No key stored. */
+const NO_KEYS: KeysMetadata = { version: 1, read: null };
 
 /** The one-off action the quit gate asks about (`runningAction`): the key setup. */
 export type KeyAction = 'key-setup';
 
 export class KeyService {
-  private metadata: KeysMetadata = { version: 1 };
+  private metadata: KeysMetadata = NO_KEYS;
   /** Set when the key can't be read (encryption unavailable, a file damaged): the page is told, in a fixed phrase. */
   private readProblem: string | null = null;
   /** Set when the information file lists the read key but its file is gone. */
@@ -220,12 +226,6 @@ export class KeyService {
     return this.readProblem ?? (this.fileMissing ? FILE_MISSING : null);
   }
 
-  /** What the key on hand allows: READ-ONLY with a read key that has the `read` scope, PUBLIC DATA ONLY without, KEYS UNAVAILABLE when it can't be read. */
-  private get capability(): Capability {
-    if (this.unavailable !== null) return 'unavailable';
-    return this.metadata.read?.scopes.includes('read') ? 'read-only' : 'public';
-  }
-
   /** The status for the page. The attestation level is computed now, so it moves on as time passes. */
   status(): KeyStatus {
     const now = this.d.now();
@@ -234,7 +234,7 @@ export class KeyService {
     if (!problem && this.report) problem = this.report.problem ?? (this.report.ok ? null : 'the key check failed');
     return {
       environment: this.d.environment,
-      capability: this.capability,
+      capability: capabilityOf(this.metadata, this.unavailable !== null),
       readFingerprint: this.metadata.read?.fingerprint ?? null,
       attestation: {
         level: attestationLevel(expiresAt, now),
@@ -250,22 +250,19 @@ export class KeyService {
   /** Reads what is stored (and, if a core is up, hands it the read key). Safe to call again; never throws. */
   async init(): Promise<void> {
     const generation = this.generation;
-    let metadata: KeysMetadata = { version: 1 };
+    // The files of a computer set up before decision 53 go first (best effort; the store never throws here), so what is read below is the one key.
+    const legacy = await this.d.store.cleanLegacy();
+    if (legacy === 'removed') this.d.log?.(LEGACY_REMOVED);
+    else if (legacy === 'failed') this.d.log?.(LEGACY_FAILED);
+    let metadata: KeysMetadata = NO_KEYS;
     let fileMissing = false;
     let readProblem: string | null = null;
     try {
       metadata = await this.d.store.metadata();
-      // The metadata was read: a trading key never listed (a setup cut short, before decision 53) is removed now (best effort).
-      try {
-        await this.d.store.removeUnlistedTradingKey();
-      } catch {
-        this.d.log?.('could not clean up an unlisted trading key');
-      }
-      if (metadata.trading) this.d.log?.('the saved keys list a trading key from before decision 53; it is not used, and a setup or a removal deletes it');
       // A read key the information file lists but whose file is gone is not a key we have: fail closed, in plain words.
-      if (metadata.read && !(await this.d.store.has('read'))) fileMissing = true;
+      if (metadata.read && !(await this.d.store.has())) fileMissing = true;
     } catch {
-      metadata = { version: 1 };
+      metadata = NO_KEYS;
       fileMissing = false;
       readProblem = NOT_READABLE;
     }
@@ -305,7 +302,7 @@ export class KeyService {
       return;
     }
     try {
-      const key = await this.d.store.loadKey('read'); // retries while the keystore may not be ready
+      const key = await this.d.store.loadKey(); // retries while the keystore may not be ready
       if (seq !== this.sendSeq) return;
       if (key === null) {
         this.fileMissing = true;
@@ -409,7 +406,6 @@ export class KeyService {
             keyId: keyId.trim(),
             pem,
             previousKeyIds,
-            tradingKey: false, // decision 53: the read key alone, and a trading key stored before is dropped
             deleteSetupKey,
           },
         );
@@ -431,7 +427,7 @@ export class KeyService {
     }
   }
 
-  /** Deletes the saved key files here (every kind the store knows, a trading key from before decision 53 included), after a native confirmation. Kalshi is not touched. */
+  /** Deletes the saved key files here (the store's `remove`), after a native confirmation. Kalshi is not touched. */
   async remove(): Promise<KeysOutcome> {
     if (this.busy) return { ok: false, message: BUSY };
     this.busy = true; // held while the confirmation is open: a setup cannot slip in between the question and the answer
@@ -453,7 +449,7 @@ export class KeyService {
         await this.init(); // some files may be gone: show what is really there
         return { ok: false, message: 'the keys could not be removed' };
       }
-      this.metadata = { version: 1 };
+      this.metadata = NO_KEYS;
       this.readProblem = null;
       this.fileMissing = false;
       this.firstReadDone = true; // the removal settled what is stored (nothing), even if it overtook the first read
@@ -470,14 +466,11 @@ export class KeyService {
     }
   }
 
-  /**
-   * The IDs of the keys improvedbroccoli stored last time, so a replace can offer to delete them on Kalshi: the read key's, and a trading
-   * key's from before decision 53 if one is recorded. Reads the IDs file, never a private key.
-   */
+  /** The ID of the read key improvedbroccoli stored last time, so a replace can offer to delete it on Kalshi. Reads the IDs file, never a private key. */
   private async previousKeyIds(): Promise<string[]> {
     try {
-      const ids = await this.d.store.loadKeyIds();
-      return [ids.read, ids.trading].filter((id): id is string => typeof id === 'string');
+      const { read } = await this.d.store.loadKeyIds();
+      return read === null ? [] : [read];
     } catch {
       return []; // unreadable: the setup still finds improvedbroccoli-named keys on Kalshi by name
     }

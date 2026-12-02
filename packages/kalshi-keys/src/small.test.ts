@@ -1,78 +1,33 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { authHeaders, loadSigner, type KalshiEnvironment, type Signer } from '@improvedbroccoli/kalshi-sign';
 import { describe, expect, it } from 'vitest';
-import { attestationLevel, canMove, canTrade, capabilityLabel, capabilityOf, shouldNotify } from './capability';
+import { attestationLevel, capabilityLabel, capabilityOf, shouldNotify } from './capability';
 import { fingerprintOf, isPlausibleKeyId, parseApiKeys, parseGenerated } from './parse';
 import { KeyApiError, signedCall, type FetchLike } from './signed-request';
 import { SyntheticKeysApi } from './synthetic-keys-api';
 import { newFullAccessKey, NOW, NOW_MS } from './test-helpers';
 import type { KeysMetadata } from './types';
 
-const meta = (read?: string[], trading?: string[]): KeysMetadata => ({
+const meta = (read: string[] | null): KeysMetadata => ({
   version: 1,
-  ...(read ? { read: { scopes: read, keyType: 'ed25519' as const, createdAt: 1, fingerprint: 'abcd' } } : {}),
-  ...(trading ? { trading: { scopes: trading, keyType: 'ed25519' as const, createdAt: 1, fingerprint: 'efgh' } } : {}),
+  read: read ? { scopes: read, keyType: 'ed25519' as const, createdAt: 1, fingerprint: 'abcd' } : null,
 });
 
 describe('capability', () => {
-  it('follows the table', () => {
-    expect(capabilityOf(meta())).toBe('public');
+  it('is read-only with a read key, public without one or with a "read" key that lacks the read scope', () => {
+    expect(capabilityOf(meta(null))).toBe('public');
     expect(capabilityOf(meta(['read']))).toBe('read-only');
-    expect(capabilityOf(meta(['read'], ['write::trade']))).toBe('trading');
+    expect(capabilityOf(meta([]))).toBe('public');
+    expect(capabilityOf(meta(['write::trade']))).toBe('public');
   });
 
-  it('does not allow a trading key without a read key, or a trading key that cannot trade', () => {
-    expect(capabilityOf(meta(undefined, ['write::trade']))).toBe('public');
-    expect(capabilityOf(meta(['read'], ['write::transfer']))).toBe('read-only');
-    expect(capabilityOf(meta(['read'], ['read']))).toBe('read-only');
-    expect(capabilityOf(meta(['read'], []))).toBe('read-only');
-    expect(capabilityOf(meta(['write::trade'], ['write::trade']))).toBe('public'); // a "read" key without the read scope
-  });
-
-  it('uses the money key (write::trade and write::transfer) as a trading key, and the old trade-only key still', () => {
-    expect(capabilityOf(meta(['read'], ['write::trade', 'write::transfer']))).toBe('trading');
-    expect(capabilityOf(meta(['read'], ['write::transfer', 'write::trade']))).toBe('trading'); // the order of the list doesn't matter
-    expect(capabilityOf(meta(['read'], ['write::trade']))).toBe('trading'); // made before the rotation: orders work, funding is off
-    expect(capabilityOf(meta(['read'], ['write::trade', 'write::transfer', 'read']))).toBe('trading');
-  });
-
-  it('does not use a trading key that can do more than trade and transfer, so a bug can never do more (fails closed)', () => {
-    expect(capabilityOf(meta(['read'], ['write::trade', 'write::some_new_scope']))).toBe('read-only');
-    expect(capabilityOf(meta(['read'], ['write::trade', 'write::transfer', 'write::fcm_risk']))).toBe('read-only');
-    expect(capabilityOf(meta(['read'], ['write::trade', 'write']))).toBe('read-only'); // the broad write stays read-only
-    expect(capabilityOf(meta(['read'], ['write::trade', 'write::transfer', 'write']))).toBe('read-only');
-    expect(capabilityOf(meta(['read'], ['write']))).toBe('read-only');
-    expect(capabilityOf(meta(['read'], ['write::trade', 'read']))).toBe('trading');
-  });
-
-  it('can move cash only with write::trade and write::transfer together, and nothing outside the money-key scopes; anything unknown is false', () => {
-    expect(canMove(['write::trade', 'write::transfer'])).toBe(true);
-    expect(canMove(['write::transfer', 'write::trade', 'read'])).toBe(true);
-    expect(canMove(['write::trade'])).toBe(false); // the old trade-only key
-    expect(canMove(['write::transfer'])).toBe(false); // can't trade, so not a usable trading key at all
-    expect(canMove(['write::trade', 'write::transfer', 'write'])).toBe(false);
-    expect(canMove(['write::trade', 'write::transfer', 'write::some_new_scope'])).toBe(false);
-    expect(canMove(['write'])).toBe(false);
-    expect(canMove([])).toBe(false);
-    expect(canMove(undefined)).toBe(false);
-    expect(canMove(null)).toBe(false);
-    expect(canMove('write::trade,write::transfer' as unknown as string[])).toBe(false); // not a list
-    expect(canTrade(['write::trade'])).toBe(true);
-    expect(canTrade(['write::transfer'])).toBe(false);
-    expect(canTrade(undefined as unknown as string[])).toBe(false);
-  });
-
-  it('is "unavailable" whenever keys cannot be read, whatever the metadata says', () => {
-    expect(capabilityOf(meta(['read'], ['write::trade']), true)).toBe('unavailable');
+  it('is "unavailable" whenever the key cannot be read, whatever the metadata says', () => {
+    expect(capabilityOf(meta(['read']), true)).toBe('unavailable');
+    expect(capabilityOf(meta(null), true)).toBe('unavailable');
   });
 
   it('has a label for each state', () => {
-    expect(['public', 'read-only', 'trading', 'unavailable'].map((c) => capabilityLabel(c as never))).toEqual([
-      'PUBLIC DATA ONLY',
-      'READ-ONLY',
-      'TRADING',
-      'KEYS UNAVAILABLE',
-    ]);
+    expect(['public', 'read-only', 'unavailable'].map((c) => capabilityLabel(c as never))).toEqual(['PUBLIC DATA ONLY', 'READ-ONLY', 'KEYS UNAVAILABLE']);
   });
 });
 
@@ -112,8 +67,8 @@ describe('parsing what Kalshi sends', () => {
       api_key_region_expiration_ts: 1_800_000_000,
     });
     expect(r.keys).toEqual([
-      { apiKeyId: 'abc-1234-xyz', name: 'k', keyType: 'ed25519', scopes: ['read'], subaccount: null },
-      { apiKeyId: 'abc-5678-xyz', name: 'j', keyType: null, scopes: ['read', 'write'], subaccount: 3 },
+      { apiKeyId: 'abc-1234-xyz', name: 'k', keyType: 'ed25519', scopes: ['read'] },
+      { apiKeyId: 'abc-5678-xyz', name: 'j', keyType: null, scopes: ['read', 'write'] },
     ]);
     expect(r.attestationExpiresAt).toBe(1_800_000_000);
   });
