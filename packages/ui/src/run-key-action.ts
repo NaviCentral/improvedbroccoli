@@ -1,5 +1,5 @@
 import type { KeysOutcome, KeyStatus } from '@improvedbroccoli/protocol';
-import { outcomeResult, type KeyResult, type SuccessText } from './key-panel-text';
+import { outcomeResult, type KeyResult } from './key-panel-text';
 
 /** What the panel does as a key action starts, answers and settles. */
 export interface KeyActionHooks {
@@ -18,7 +18,7 @@ export interface KeyActionHooks {
  * Runs one key action (`keys.bootstrap(...)` or `keys.remove()`) and always settles the panel: `end` runs whether `action` throws
  * synchronously (a missing bridge function), rejects, answers badly, or a hook throws. Never rejects.
  */
-export function runKeyAction(action: () => Promise<KeysOutcome>, successText: SuccessText, hooks: KeyActionHooks): Promise<void> {
+export function runKeyAction(action: () => Promise<KeysOutcome>, successText: string, hooks: KeyActionHooks): Promise<void> {
   try {
     hooks.begin();
   } catch {

@@ -2,9 +2,9 @@ import type { Capability, Environment, KeyStatus } from '@improvedbroccoli/proto
 
 /**
  * How the capability marker looks: a colour family, chosen by what the keys can do (display only: nothing trusts it). `warning` is for
- * keys that look able (read-only, trading) while the status reports a problem: the marker never looks healthier than the status.
+ * a read key that looks able while the status reports a problem: the marker never looks healthier than the status.
  */
-export type CapabilityTone = 'trading' | 'read' | 'public' | 'unavailable' | 'unknown' | 'warning';
+export type CapabilityTone = 'read' | 'public' | 'unavailable' | 'unknown' | 'warning';
 
 export interface CapabilityLabel {
   text: string;
@@ -13,10 +13,10 @@ export interface CapabilityLabel {
 
 /**
  * The capability marker's words for the key status of the current environment (docs/stopping.md, "The status markers"). No status
- * (the bridge lacks `keys`, `status()` answered null or failed) is "KEY STATUS UNKNOWN". `trading-no-transfer` can't happen in improvedbroccoli
- * (its trading key never holds transfers), and a capability this page doesn't know is not guessed at: both read as unknown, so the
- * marker never claims what it can't vouch for. A status for another environment than the one shown is no status for this one: it reads as unknown too, whatever its capability. The words are the table's alone: a reported problem for READ-ONLY or TRADING changes
- * only the tone (amber), never the text.
+ * (the bridge lacks `keys`, `status()` answered null or failed) is "KEY STATUS UNKNOWN". A capability this page doesn't know is not
+ * guessed at: it reads as unknown, so the marker never claims what it can't vouch for. A status for another environment than the one
+ * shown is no status for this one: it reads as unknown too, whatever its capability. The words are the table's alone: a reported problem
+ * for READ-ONLY changes only the tone (amber), never the text.
  */
 export function capabilityLabel(status: Pick<KeyStatus, 'environment' | 'capability' | 'problem'> | null | undefined, environment: Environment): CapabilityLabel {
   if (status && status.environment !== environment) return { text: 'KEY STATUS UNKNOWN', tone: 'unknown' };
@@ -27,8 +27,6 @@ export function capabilityLabel(status: Pick<KeyStatus, 'environment' | 'capabil
       return { text: 'PUBLIC DATA ONLY', tone: 'public' };
     case 'read-only':
       return { text: 'READ-ONLY', tone: problem ? 'warning' : 'read' };
-    case 'trading':
-      return { text: 'TRADING', tone: problem ? 'warning' : 'trading' };
     case 'unavailable':
       return { text: 'KEYS UNAVAILABLE', tone: 'unavailable' };
     default:

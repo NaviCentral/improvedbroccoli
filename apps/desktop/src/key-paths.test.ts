@@ -18,7 +18,6 @@ import {
   keysFolder,
   keyWiring,
   MAX_SYNTHETIC_KEYS_DELAY_MS,
-  mayMakeTradingKey,
   syntheticKeysDelayMs,
   syntheticKeysFolder,
   type GuardableFetch,
@@ -47,18 +46,6 @@ describe('keysFolder', () => {
   });
 });
 
-describe('mayMakeTradingKey (KaDesk\'s decision 20)', () => {
-  it('lets production make the trading key', () => {
-    expect(mayMakeTradingKey('production')).toBe(true);
-  });
-
-  it('says no to anything that is not exactly production (demo and an unexpected value included)', () => {
-    for (const value of ['demo', 'staging', 'Demo', 'DEMO', ' demo', 'demo ', 'Production', 'PRODUCTION', ' production', 'prod', '', undefined, null, 0, true, {}]) {
-      expect(mayMakeTradingKey(value as never), String(value)).toBe(false);
-    }
-  });
-});
-
 describe('confirmationText', () => {
   it('names PRODUCTION when removing the keys here', () => {
     const prod = confirmationText({ kind: 'remove', environment: 'production' });
@@ -73,27 +60,13 @@ describe('confirmationText', () => {
     expect(confirmationText({ kind: 'delete-old', count: 0, environment: 'production' }).message).toBe('Delete the 0 old improvedbroccoli PRODUCTION keys on Kalshi?');
     const text = confirmationText({ kind: 'delete-old', count: 3, environment: 'production' });
     expect(text.buttons).toEqual(['Cancel', 'Delete old keys']);
-    expect(text.detail).toContain('cannot be restored');
-  });
-
-  it("says what making the perps subaccount does (decision 50): one, its number never reused, the one-off key's fate, Cancel sends nothing", () => {
-    const text = confirmationText({ kind: 'perps-subaccount', deletesSetupKey: true, environment: 'production' });
-    expect(text.message).toBe("Make improvedbroccoli's PRODUCTION perps subaccount on Kalshi?");
-    expect(text.detail).toBe(
-      "Kalshi makes one perps subaccount for improvedbroccoli's perps trades. Its number can't be reused, even if it is never used. " +
-        'The one-off full-access key is deleted on Kalshi afterwards. Cancel stops here, with nothing sent to Kalshi.',
-    );
-    expect(text.buttons).toEqual(['Cancel', 'Make the subaccount']);
-    const kept = confirmationText({ kind: 'perps-subaccount', deletesSetupKey: false, environment: 'production' }).detail;
-    expect(kept).toContain("The one-off full-access key is kept: delete it on Kalshi's API keys page afterwards.");
-    expect(kept).not.toContain('is deleted');
+    expect(text.detail).toBe('The new key is already saved and checked. The old ones will stop working and cannot be restored.');
   });
 
   it('puts Cancel first, so the default (button 0) is never the destructive one', () => {
     for (const what of [
       { kind: 'remove' as const, environment: 'production' as const },
       { kind: 'delete-old' as const, count: 2, environment: 'production' as const },
-      { kind: 'perps-subaccount' as const, deletesSetupKey: true, environment: 'production' as const },
     ]) {
       expect(confirmationText(what).buttons[0]).toBe('Cancel');
     }
@@ -273,7 +246,6 @@ describe('keyWiring', () => {
       keysFolder: path.join(USER, 'keys', 'production'),
       emptyFolder: null,
       baseUrl: KALSHI_BASE_URLS.production,
-      makesTradingKey: true,
       deletesSetupKey: true,
     });
   });
@@ -285,7 +257,6 @@ describe('keyWiring', () => {
       keysFolder: folder,
       emptyFolder: folder,
       baseUrl: KALSHI_BASE_URLS.production,
-      makesTradingKey: true,
       deletesSetupKey: false,
     });
   });
@@ -295,14 +266,7 @@ describe('keyWiring', () => {
     expect(keyWiring(USER, 'production', true).deletesSetupKey).toBe(false);
   });
 
-  it('says a setup makes the trading key in production (KaDesk\'s decision 20), synthetic or not', () => {
-    for (const synthetic of [false, true]) {
-      expect(keyWiring(USER, 'production', synthetic).makesTradingKey).toBe(true);
-    }
-  });
-
-  it('has the value of the rule itself, and refuses an unexpected environment instead of answering for it', () => {
-    expect(keyWiring(USER, 'production', false).makesTradingKey).toBe(mayMakeTradingKey('production'));
+  it('refuses an unexpected environment instead of answering for it', () => {
     expect(() => keyWiring(USER, 'demo' as unknown as Environment, false)).toThrow('the Kalshi calls need');
     expect(() => keyWiring(USER, 'staging' as never, false)).toThrow('the Kalshi calls need');
   });

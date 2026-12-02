@@ -2,13 +2,13 @@
  * The page's alerts, pure (docs/screen.md, rules 7 and 8): what raises one, what interrupts, the marks on a tab, and the history's cap.
  * The store (alerts-store.ts) holds the state and reads the sources; this decides.
  */
-import type { AccountEndedOrder, AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
+import type { AccountEndedOrder, AccountView } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
 import { centsText, contractsText } from '../money-text';
 
-export type AlertKind = 'fill' | 'position' | 'trip' | 'stale' | 'closing' | 'favorite';
+export type AlertKind = 'fill' | 'position' | 'stale' | 'closing' | 'favorite';
 
-/** Rule 8: fills, trips and stale feeds interrupt (a sound and a taskbar flash); an event closing, a position that moved with no
+/** Rule 8: fills and stale feeds interrupt (a sound and a taskbar flash); an event closing, a position that moved with no
  *  fill (a settlement) and a favorite's new status (Kenning's decision 58) are quiet marks. */
 export function interrupts(kind: AlertKind): boolean {
   return kind !== 'closing' && kind !== 'position' && kind !== 'favorite';
@@ -19,7 +19,7 @@ export interface Alert {
   id: number;
   kind: AlertKind;
   text: string;
-  /** The tab it belongs to; null for a page-wide one (a trip, a stale feed) or a fill on a market no tab holds. */
+  /** The tab it belongs to; null for a page-wide one (a stale feed) or a fill on a market no tab holds. */
   tabId: string | null;
   /** Page-wide: every tab shows its mark. */
   everyTab: boolean;
@@ -56,28 +56,6 @@ export function closingText(label: string, closeTs: number, nowMs: number, stake
  */
 export function feedStale(feed: FeedInfo | null): boolean {
   return feed !== null && (feed.state === 'reconnecting' || feed.state === 'stopped' || feed.state === 'auth-failed');
-}
-
-/** The cause of the kill switch's press under way, or of its last one, read as this page knows it (anything else: none). */
-function causeOf(state: KillSwitchState | null): unknown {
-  return typeof state === 'object' && state !== null ? (state.cause as unknown) : undefined;
-}
-
-/**
- * A tripped order group (decision 43, 63a's alarm): the kill switch's press under way, or its last one, began at a trip, a `cause` of
- * exactly 'trip' or 'while-closed', whether the press still runs or has ended. An owner's press, a state with no cause and one this page
- * can't read are no trip.
- */
-export function tripped(state: KillSwitchState | null): boolean {
-  const cause = causeOf(state);
-  return cause === 'trip' || cause === 'while-closed';
-}
-
-/** The trip alert's words: a trip found at start-up (`cause === 'while-closed'`, Kenning's decision 62) says fills may have caused it while improvedbroccoli was closed. */
-export function tripText(state: KillSwitchState | null): string {
-  return causeOf(state) === 'while-closed'
-    ? 'Fills while improvedbroccoli was closed may have tripped an order group: improvedbroccoli cancelled its resting orders and reset the groups'
-    : 'An order group tripped: improvedbroccoli cancelled its resting orders and reset the groups';
 }
 
 // ---- the account's changes -----------------------------------------------------------------------------------------------

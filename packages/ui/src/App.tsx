@@ -4,11 +4,7 @@ import { readBridge, readZoom } from './bridge';
 import { channelSnapshot, feedSnapshot, subscribeChannel } from './channel';
 import { feedMarker, type FeedInfo, type FeedTone } from './feed-marker';
 import { capabilityLabel, simulatedBand, type CapabilityTone } from './capability-label';
-import { KillSwitch } from './KillSwitch';
-import { OrderGroupsMarker } from './OrderGroupsMarker';
 import { PauseMarker } from './PauseMarker';
-import { TradingLockMarker } from './TradingLockMarker';
-import { CapsLiftedMarker } from './CapsLiftedMarker';
 import { PageShell } from './shell/PageShell';
 import { keyAction } from './shell/keyboard';
 import { STATUS_LINE, chipStyle } from './status-chip';
@@ -23,7 +19,6 @@ interface BandColors {
 }
 
 const CAPABILITY_STYLE: Record<CapabilityTone, BandColors> = {
-  trading: { background: '#1f4d33', color: '#c9f2d6', border: '#6fcf8f' },
   read: { background: '#2f3b4a', color: '#cfe3ff', border: '#4a6a8f' },
   public: { background: '#3a3a3a', color: '#d8d8d8', border: '#777777' },
   unavailable: { background: '#5a2323', color: '#ffd0d0', border: '#ff7b7b' },
@@ -32,9 +27,9 @@ const CAPABILITY_STYLE: Record<CapabilityTone, BandColors> = {
   warning: { background: '#5a3a12', color: '#ffd9a0', border: '#ff9f43' },
 };
 
-// The feed marker's tones borrow the capability band's colours: green for live, amber for in progress, grey for no feed, orange for a feed that stopped, red for refused.
+// The feed marker's tones: green for live (its own; no keys chip is green now that the app holds no trading key), and the capability band's amber for in progress, grey for no feed, orange for a feed that stopped, red for refused.
 export const FEED_STYLE: Record<FeedTone, BandColors> = {
-  live: CAPABILITY_STYLE.trading,
+  live: { background: '#1f4d33', color: '#c9f2d6', border: '#6fcf8f' },
   wait: CAPABILITY_STYLE.unknown,
   neutral: CAPABILITY_STYLE.public,
   warn: CAPABILITY_STYLE.warning,
@@ -189,17 +184,13 @@ function Window({ bridge }: { bridge: Bridge }) {
 
   return (
     <div style={page}>
-      {/* The status line, one thin row drawn at the bottom (Kenning's decision 50), first in the page's order: the live feed at the far left, the other markers after it, and the
-          KILL SWITCH button at the far right (KillSwitch places it). The lock and caps chips are buttons that set them (Kenning's decision 55). What the keys can do and whether live data is coming are never out
-          of sight. improvedbroccoli talks only to production, so no environment marker shows; a simulated run says so. */}
+      {/* The status line, one thin row drawn at the bottom (Kenning's decision 50), first in the page's order: the live feed at the far left, Kalshi's pause and the
+          keys after it. The app places no orders (decision 53), so the line holds no button and no order marker: what the keys can read and whether live data is
+          coming are never out of sight. improvedbroccoli talks only to production, so no environment marker shows; a simulated run says so. */}
       <footer data-improvedbroccoli-status="" style={STATUS_LINE}>
         <FeedBand feed={feed} coreState={coreState} />
-        <KillSwitch api={bridge.killSwitch} />
-        <TradingLockMarker api={bridge.tradingLock} synthetic={core.synthetic} />
-        <CapsLiftedMarker api={bridge.capsLift} killSwitchApi={bridge.killSwitch} synthetic={core.synthetic} />
         <PauseMarker api={bridge.pause} />
-        <OrderGroupsMarker api={bridge.orderGroups} />
-        {/* The keys chip names itself (KEYS: TRADING), so its word is never read as the trading lock's (the owner's choice, 2026-11-24). */}
+        {/* The keys chip names itself (KEYS: READ-ONLY), so its word is read as the keys' and nothing else's (the owner's choice, 2026-11-24). */}
         <div role="status" aria-label={`Keys: ${capability.text}`} style={bandStyle(CAPABILITY_STYLE[capability.tone])}>
           {capability.text.startsWith('KEY') ? capability.text : `KEYS: ${capability.text}`}
         </div>

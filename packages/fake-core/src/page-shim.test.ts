@@ -1,18 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CoreState, KeysApi, KeysOutcome, KeyStatus, KillSwitchState, PauseStatus, TradingLockState } from '@improvedbroccoli/protocol';
+import type { CoreState, KeysApi, KeysOutcome, KeyStatus, PauseStatus } from '@improvedbroccoli/protocol';
 import { readBridge } from '../../ui/src/bridge';
-import { usableKillSwitch } from '../../ui/src/kill-switch-model';
 import { usablePause } from '../../ui/src/pause-model';
-import { usableTradingLock } from '../../ui/src/trading-lock-model';
 import { portFromEvent, type PortLike, type PortMessageEvent } from '../../ui/src/data-port';
-import { installFakePreload, SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, type ShimConfig, type ShimControl } from './page-shim';
+import { installFakePreload, SHIM_CONNECTED, SHIM_RECEIVE, type ShimConfig, type ShimControl } from './page-shim';
 
 type Listener = (event: PortMessageEvent) => void;
 
 interface Bindings {
   receive?: (data: unknown) => unknown;
   connected?: (id: string) => unknown;
-  killSwitch?: () => unknown;
 }
 
 interface Harness {
@@ -31,28 +28,20 @@ interface Harness {
 
 /** The config's opt-in fields as startFakeDesk defaults them: every optional API absent. */
 const NO_OPT_IN = {
-  capsLift: null,
   keys: null,
   keysOutcome: null,
-  killSwitch: null,
-  killSwitchPress: true,
-  tradingLock: null,
   pause: null,
 } satisfies Partial<ShimConfig>;
 
 const KEYS: KeyStatus = {
   environment: 'production',
-  capability: 'trading',
+  capability: 'read-only',
   readFingerprint: 'aaaa',
-  tradingFingerprint: 'bbbb',
   attestation: { level: 'ok', expiresAt: 100, checkedAt: 50 },
   problem: null,
   synthetic: false,
   syntheticKeyId: null,
-  makesTradingKey: true,
 };
-const KILL: KillSwitchState = { stopping: false };
-const STOPPING: KillSwitchState = { stopping: true, waitingFor: 'triggers', cause: 'owner' };
 
 const openPorts: PortLike[] = [];
 let installed: string[] = [];
@@ -88,7 +77,6 @@ function install(config: Partial<ShimConfig> = {}, readyState = 'loading', bindi
       received.push(data);
       return bindings.receive?.(data);
     },
-    ...(bindings.killSwitch ? { [SHIM_KILL_SWITCH]: bindings.killSwitch } : {}),
   };
   // The page's side, as data-port.ts does it: take the port from the hand-over.
   (win.addEventListener as (t: string, l: Listener) => void)('message', (event) => {
@@ -133,51 +121,12 @@ describe('the page shim', () => {
     expect(bridge?.core.synthetic).toBe(true);
     expect(Object.keys(h.win.improvedbroccoli as object).sort()).toEqual(['core', 'quit']);
     await expect(bridge?.core.state()).resolves.toBe('ready');
-    expect(Object.keys(h.fake()).sort()).toEqual([
-      'calls',
-      'connect',
-      'deliver',
-      'endCapsLift',
-      'error', 'failNext',
-      'idle',
-      'setCapsLift',
-      'setCoreState',
-      'setKeys',
-      'setKillSwitch',
-      'setOrderGroups',
-      'setPause',
-      'setTradingLock',
-    ]);
-  });
-
-  it('has capsLift only when configured, with its state and changes', async () => {
-    const h = install({ capsLift: { liftedUntil: 5 } });
-    const bridge = readBridge(h.win);
-    expect(bridge?.capsLift).toBeDefined();
-    await expect(bridge?.capsLift?.state()).resolves.toEqual({ liftedUntil: 5 });
-    const seen: Array<number | null> = [];
-    const off = bridge?.capsLift?.onState((s) => seen.push(s.liftedUntil));
-    h.fake().setCapsLift({ liftedUntil: 9 });
-    off?.();
-    h.fake().setCapsLift({ liftedUntil: null });
-    expect(seen).toEqual([9]);
-    await expect(bridge?.capsLift?.state()).resolves.toEqual({ liftedUntil: null });
-  });
-
-  it("capsLift.lift lifts only while the kill switch is known not stopping; endCapsLift (main's, at a press) restores lifted caps", async () => {
-    for (const [killSwitch, answer] of [[KILL, 'lifted'], [STOPPING, 'refused'], ['unknown', 'refused'], [null, 'refused']] as const) {
-      const { win, fake } = install({ capsLift: { liftedUntil: null }, killSwitch });
-      await expect(readBridge(win)?.capsLift?.lift()).resolves.toBe(answer);
-      fake().endCapsLift();
-      await expect(readBridge(win)?.capsLift?.state()).resolves.toEqual({ liftedUntil: null });
-    }
+    expect(Object.keys(h.fake()).sort()).toEqual(['calls', 'connect', 'deliver', 'error', 'idle', 'setCoreState', 'setKeys', 'setPause']);
   });
 
   it('has each opt-in API only when configured, and then readBridge accepts the bridge', () => {
     const configs: Array<[string, Partial<ShimConfig>]> = [
       ['keys', { keys: KEYS }],
-      ['killSwitch', { killSwitch: KILL }],
-      ['tradingLock', { tradingLock: { locked: true, saving: false } }],
       ['pause', { pause: 'none' }],
     ];
     for (const [name, config] of configs) {
@@ -186,34 +135,20 @@ describe('the page shim', () => {
       expect(readBridge(h.win)).not.toBeNull();
     }
     // Each configured API passes the page's own guard (readBridge checks only core).
-    const bridge = install({
-      keys: KEYS,
-      killSwitch: KILL,
-      tradingLock: { locked: false, saving: false },
-      pause: 'none',
-    }).win.improvedbroccoli as Record<string, unknown>;
-    expect(usableKillSwitch(bridge.killSwitch)).toBe(bridge.killSwitch);
-    expect(usableTradingLock(bridge.tradingLock)).toBe(bridge.tradingLock);
+    const bridge = install({ keys: KEYS, pause: 'none' }).win.improvedbroccoli as Record<string, unknown>;
     expect(usablePause(bridge.pause)).toBe(bridge.pause);
     // The keys have no guard of their own (the panel takes `bridge.keys` as it is): every member is a function.
-    for (const name of ['status', 'bootstrap', 'makePerpsSubaccount', 'remove', 'openAttestationPage', 'onChange', 'onProgress']) {
+    for (const name of ['status', 'bootstrap', 'remove', 'openAttestationPage', 'onChange', 'onProgress']) {
       expect(typeof (bridge.keys as Record<string, unknown>)[name]).toBe('function');
     }
-    const all = install({
-      keys: KEYS,
-      killSwitch: KILL,
-      tradingLock: { locked: false, saving: false },
-      pause: 'none',
-      capsLift: { liftedUntil: null },
-    });
-    expect(Object.keys(all.win.improvedbroccoli as object).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'quit', 'tradingLock']);
+    expect(Object.keys(bridge).sort()).toEqual(['core', 'keys', 'pause', 'quit']);
   });
 
   it('keys: status() and onChange follow setKeys, the shape is the protocol KeysApi, onProgress is never called', async () => {
     const h = install({ keys: KEYS });
     const keys = (h.win.improvedbroccoli as { keys: Record<string, unknown> }).keys;
-    expect(Object.keys(keys).sort()).toEqual(['bootstrap', 'makePerpsSubaccount', 'onChange', 'onProgress', 'openAttestationPage', 'remove', 'status']);
-    const api = (h.win.improvedbroccoli as { keys: import('@improvedbroccoli/protocol').KeysApi }).keys;
+    expect(Object.keys(keys).sort()).toEqual(['bootstrap', 'onChange', 'onProgress', 'openAttestationPage', 'remove', 'status']);
+    const api = (h.win.improvedbroccoli as { keys: KeysApi }).keys;
     await expect(api.status()).resolves.toEqual(KEYS);
     const seen: string[] = [];
     const other: string[] = [];
@@ -221,13 +156,13 @@ describe('the page shim', () => {
     const off = api.onChange((s) => seen.push(s.capability));
     api.onChange((s) => other.push(s.capability));
     const offProgress = api.onProgress((p) => phrases.push(p));
-    const next: KeyStatus = { ...KEYS, capability: 'read-only', problem: 'a problem' };
+    const next: KeyStatus = { ...KEYS, capability: 'unavailable', problem: 'a problem' };
     h.fake().setKeys(next);
     off();
     h.fake().setKeys({ ...KEYS, capability: 'public' });
     offProgress();
-    expect(seen).toEqual(['read-only']);
-    expect(other).toEqual(['read-only', 'public']);
+    expect(seen).toEqual(['unavailable']);
+    expect(other).toEqual(['unavailable', 'public']);
     expect(phrases).toEqual([]);
     await expect(api.status()).resolves.toEqual({ ...KEYS, capability: 'public' });
   });
@@ -235,7 +170,7 @@ describe('the page shim', () => {
   it('keys: the actions resolve the configured outcome, or a refusal, and record their names only', async () => {
     const outcome: KeysOutcome = { ok: true, status: KEYS, oldKeysLeft: 1 };
     const h = install({ keys: KEYS, keysOutcome: outcome });
-    const api = (h.win.improvedbroccoli as { keys: import('@improvedbroccoli/protocol').KeysApi }).keys;
+    const api = (h.win.improvedbroccoli as { keys: KeysApi }).keys;
     await expect(api.bootstrap('KEYIDSECRET')).resolves.toEqual(outcome);
     await expect(api.remove()).resolves.toEqual(outcome);
     await expect(api.openAttestationPage()).resolves.toBeUndefined();
@@ -243,123 +178,61 @@ describe('the page shim', () => {
     expect(JSON.stringify(h.fake().calls())).not.toContain('KEYIDSECRET');
 
     const bare = install({ keys: KEYS });
-    const bareApi = (bare.win.improvedbroccoli as { keys: import('@improvedbroccoli/protocol').KeysApi }).keys;
+    const bareApi = (bare.win.improvedbroccoli as { keys: KeysApi }).keys;
     await expect(bareApi.bootstrap('x')).resolves.toEqual({ ok: false, message: 'not in the fake core' });
     await expect(bareApi.remove()).resolves.toEqual({ ok: false, message: 'not in the fake core' });
   });
 
-  it('killSwitch: state() and onState follow setKillSwitch; a refused press (killSwitchPress false) answers false, asks the desk nothing and is recorded', async () => {
-    let asked = 0;
-    const h = install({ killSwitch: KILL, killSwitchPress: false }, 'loading', { killSwitch: () => void asked++ });
-    const api = (h.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
-    expect(Object.keys(api).sort()).toEqual(['onState', 'press', 'state']);
-    const seen: boolean[] = [];
-    const off = api.onState((s) => seen.push(s.stopping));
-    await expect(api.press()).resolves.toBe(false);
-    h.fake().setKillSwitch(STOPPING);
-    off();
-    h.fake().setKillSwitch(KILL);
-    expect([asked, seen, h.fake().calls()]).toEqual([0, [true], ['killSwitch.press']]);
-    await expect(api.state()).resolves.toEqual(KILL);
-  });
-
-  it("killSwitch: a press main takes answers true once the desk's binding has settled; failNext refuses the next one only, asking nothing", async () => {
-    let asked = 0;
-    let settle: () => void = () => undefined;
-    const h = install({ killSwitch: KILL }, 'loading', { killSwitch: () => new Promise<void>((resolve) => ((asked += 1), (settle = resolve))) });
-    const api = (h.win.improvedbroccoli as { killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi }).killSwitch;
-    let answer: boolean | undefined;
-    const press = api.press().then((a) => (answer = a));
-    await tick(5);
-    expect([asked, answer]).toEqual([1, undefined]);
-    settle();
-    await expect(press).resolves.toBe(true);
-    h.fake().failNext('killSwitch.press');
-    await expect(api.press()).resolves.toBe(false);
-    void api.press(); // the one after asks the desk again
-    expect(asked).toBe(2);
-  });
-
-  it('tradingLock and pause: state() and onState follow their setters', async () => {
-    const h = install({ tradingLock: { locked: false, saving: false }, pause: 'none' });
-    const bridge = h.win.improvedbroccoli as {
-      tradingLock: import('@improvedbroccoli/protocol').TradingLockApi;
-      pause: import('@improvedbroccoli/protocol').PauseApi;
-    };
-    const lock: TradingLockState[] = [];
+  it('pause: state() and onState follow setPause', async () => {
+    const h = install({ pause: 'none' });
+    const bridge = h.win.improvedbroccoli as { pause: import('@improvedbroccoli/protocol').PauseApi };
     const pause: PauseStatus[] = [];
-    bridge.tradingLock.onState((s) => lock.push(s));
     bridge.pause.onState((s) => pause.push(s));
-    await expect(bridge.tradingLock.state()).resolves.toEqual({ locked: false, saving: false });
     await expect(bridge.pause.state()).resolves.toBe('none');
-    h.fake().setTradingLock({ locked: true, saving: true });
     h.fake().setPause('exchange');
-    expect(lock).toEqual([{ locked: true, saving: true }]);
     expect(pause).toEqual(['exchange']);
-    await expect(bridge.tradingLock.state()).resolves.toEqual({ locked: true, saving: true });
     await expect(bridge.pause.state()).resolves.toBe('exchange');
   });
 
   it('a setter for an API that was not configured throws, and the configured ones still work', () => {
     const h = install({ pause: 'none' });
     expect(() => h.fake().setKeys(KEYS)).toThrow(/setKeys/);
-    expect(() => h.fake().setKillSwitch(KILL)).toThrow(/setKillSwitch/);
-    expect(() => h.fake().setTradingLock({ locked: true, saving: false })).toThrow(/setTradingLock/);
     expect(() => h.fake().setPause('trading')).not.toThrow();
   });
 
   it("'unknown': the API is there and state()/status() answer null until a setter sets a state; a setter's null goes back, and calls no listener", async () => {
-    const h = install({ keys: 'unknown', killSwitch: 'unknown', tradingLock: 'unknown', pause: 'unknown' });
-    const bridge = h.win.improvedbroccoli as {
-      keys: KeysApi;
-      killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi;
-      tradingLock: import('@improvedbroccoli/protocol').TradingLockApi;
-      pause: import('@improvedbroccoli/protocol').PauseApi;
-    };
+    const h = install({ keys: 'unknown', pause: 'unknown' });
+    const bridge = h.win.improvedbroccoli as { keys: KeysApi; pause: import('@improvedbroccoli/protocol').PauseApi };
     expect(readBridge(h.win)).not.toBeNull();
-    expect(usableKillSwitch(bridge.killSwitch)).toBe(bridge.killSwitch);
-    expect(usableTradingLock(bridge.tradingLock)).toBe(bridge.tradingLock);
     expect(usablePause(bridge.pause)).toBe(bridge.pause);
     const heard: unknown[] = [];
     bridge.keys.onChange((v) => heard.push(v));
-    bridge.killSwitch.onState((v) => heard.push(v));
-    bridge.tradingLock.onState((v) => heard.push(v));
     bridge.pause.onState((v) => heard.push(v));
-    const answers = async (): Promise<unknown[]> => [
-      await bridge.keys.status(),
-      await bridge.killSwitch.state(),
-      await bridge.tradingLock.state(),
-      await bridge.pause.state(),
-    ];
-    expect(await answers()).toEqual([null, null, null, null]);
-    const lock = { locked: true, saving: false };
+    const answers = async (): Promise<unknown[]> => [await bridge.keys.status(), await bridge.pause.state()];
+    expect(await answers()).toEqual([null, null]);
     h.fake().setKeys(KEYS);
-    h.fake().setKillSwitch(KILL);
-    h.fake().setTradingLock(lock);
     h.fake().setPause('trading');
-    expect(await answers()).toEqual([KEYS, KILL, lock, 'trading']);
-    expect(heard).toEqual([KEYS, KILL, lock, 'trading']);
+    expect(await answers()).toEqual([KEYS, 'trading']);
+    expect(heard).toEqual([KEYS, 'trading']);
     h.fake().setKeys(null);
-    h.fake().setKillSwitch(null);
-    h.fake().setTradingLock(null);
     h.fake().setPause(null);
-    expect(await answers()).toEqual([null, null, null, null]);
-    expect(heard).toHaveLength(4);
+    expect(await answers()).toEqual([null, null]);
+    expect(heard).toHaveLength(2);
   });
 
   it('keys: an ok outcome sets the status and tells onChange before it resolves; a refusal changes nothing', async () => {
-    const next: KeyStatus = { ...KEYS, capability: 'read-only' };
+    const next: KeyStatus = { ...KEYS, capability: 'public' };
     const h = install({ keys: KEYS, keysOutcome: { ok: true, status: next } });
     const api = (h.win.improvedbroccoli as { keys: KeysApi }).keys;
     const heard: string[] = [];
     api.onChange((s) => heard.push(s.capability));
     const pending = api.bootstrap('x');
     // The broadcast comes just before the outcome returns: it is already in by the time the call returns its promise.
-    expect(heard).toEqual(['read-only']);
+    expect(heard).toEqual(['public']);
     await expect(pending).resolves.toEqual({ ok: true, status: next });
     await expect(api.status()).resolves.toEqual(next);
     await api.remove();
-    expect(heard).toEqual(['read-only', 'read-only']);
+    expect(heard).toEqual(['public', 'public']);
 
     const refused = install({ keys: KEYS, keysOutcome: { ok: false, message: 'no' } });
     const refusedApi = (refused.win.improvedbroccoli as { keys: KeysApi }).keys;
@@ -385,41 +258,42 @@ describe('the page shim', () => {
   });
 
   it('the hubs: a listener registered twice is called twice, one that throws stops no other and not the setter, and copies go out', async () => {
-    const h = install({ tradingLock: { locked: false, saving: false } });
-    const api = (h.win.improvedbroccoli as { tradingLock: import('@improvedbroccoli/protocol').TradingLockApi }).tradingLock;
+    const h = install({ keys: KEYS });
+    const api = (h.win.improvedbroccoli as { keys: KeysApi }).keys;
     let twice = 0;
     const count = (): void => {
       twice++;
     };
-    const offFirst = api.onState(count);
-    api.onState(count);
-    const got: TradingLockState[] = [];
-    api.onState(() => {
+    const offFirst = api.onChange(count);
+    api.onChange(count);
+    const got: KeyStatus[] = [];
+    api.onChange(() => {
       throw new Error('a listener failed');
     });
-    api.onState((s) => {
+    api.onChange((s) => {
       got.push(s);
-      s.locked = false; // a listener's change to its copy must not reach the next listener or state()
+      s.problem = 'changed by a listener'; // a listener's change to its copy must not reach the next listener or status()
     });
-    const after: TradingLockState[] = [];
-    api.onState((s) => after.push(s));
-    expect(() => h.fake().setTradingLock({ locked: true, saving: false })).not.toThrow();
+    const after: KeyStatus[] = [];
+    api.onChange((s) => after.push(s));
+    const next: KeyStatus = { ...KEYS, capability: 'public' };
+    expect(() => h.fake().setKeys(next)).not.toThrow();
     expect(twice).toBe(2);
     expect(got).toHaveLength(1);
-    expect(after).toEqual([{ locked: true, saving: false }]);
-    const first = (await api.state()) as TradingLockState;
-    expect(first).toEqual({ locked: true, saving: false });
-    first.locked = false;
-    await expect(api.state()).resolves.toEqual({ locked: true, saving: false });
+    expect(after).toEqual([next]);
+    const first = (await api.status()) as KeyStatus;
+    expect(first).toEqual(next);
+    first.problem = 'changed by the reader';
+    await expect(api.status()).resolves.toEqual(next);
     // Stopping one registration leaves the other.
     offFirst();
-    h.fake().setTradingLock({ locked: false, saving: false });
+    h.fake().setKeys(KEYS);
     expect(twice).toBe(3);
     // The set's own argument is copied too.
-    const mine = { locked: true, saving: true };
-    h.fake().setTradingLock(mine);
-    mine.locked = false;
-    await expect(api.state()).resolves.toEqual({ locked: true, saving: true });
+    const mine: KeyStatus = { ...KEYS, problem: 'mine' };
+    h.fake().setKeys(mine);
+    mine.problem = 'changed after the set';
+    await expect(api.status()).resolves.toEqual({ ...KEYS, problem: 'mine' });
   });
 
   it('calls() starts empty and returns a copy', async () => {
@@ -635,11 +509,10 @@ describe('installFakePreload as Playwright serializes it', () => {
   it("repeats the binding names as literals, equal to the module's constants", () => {
     expect(source).toMatch(quoted(SHIM_RECEIVE));
     expect(source).toMatch(quoted(SHIM_CONNECTED));
-    expect(source).toMatch(quoted(SHIM_KILL_SWITCH));
   });
 
   it('refers to none of the constants by name', () => {
-    expect(source).not.toMatch(/\bSHIM_(RECEIVE|CONNECTED|KILL_SWITCH)\b/);
+    expect(source).not.toMatch(/\bSHIM_(RECEIVE|CONNECTED)\b/);
   });
 
   it('runs from its own source alone, with no module scope: every action, setter and the calls list work on the rebuilt shim', async () => {
@@ -651,57 +524,39 @@ describe('installFakePreload as Playwright serializes it', () => {
     expect(readBridge(h.win)).not.toBeNull();
     // The opt-in APIs, too, are made from the rebuilt source alone.
     delete h.win.improvedbroccoli;
-    const next: KeyStatus = { ...KEYS, capability: 'read-only' };
+    const next: KeyStatus = { ...KEYS, capability: 'public' };
     rebuilt({
       environment: 'production',
       synthetic: false,
       coreState: 'ready',
       connect: false,
       ...NO_OPT_IN,
-      capsLift: { liftedUntil: null },
       keys: KEYS,
       keysOutcome: { ok: true, status: next },
-      killSwitch: KILL,
-      tradingLock: { locked: false, saving: false },
       pause: 'none',
     });
     const bridge = h.win.improvedbroccoli as {
       core: import('@improvedbroccoli/protocol').CoreApi;
       keys: KeysApi;
-      killSwitch: import('@improvedbroccoli/protocol').KillSwitchApi;
+      pause: import('@improvedbroccoli/protocol').PauseApi;
       quit: import('@improvedbroccoli/protocol').QuitApi;
     };
-    expect(Object.keys(bridge).sort()).toEqual(['capsLift', 'core', 'keys', 'killSwitch', 'pause', 'quit', 'tradingLock']);
+    expect(Object.keys(bridge).sort()).toEqual(['core', 'keys', 'pause', 'quit']);
     const fake = h.win.__improvedbroccoliFake as ShimControl;
     const keysHeard: string[] = [];
     bridge.keys.onChange((s) => keysHeard.push(s.capability));
     await bridge.keys.bootstrap('x');
     await bridge.keys.remove();
     await bridge.keys.openAttestationPage();
-    expect(keysHeard).toEqual(['read-only', 'read-only']);
-    const stateHeard: boolean[] = [];
-    bridge.killSwitch.onState((s) => stateHeard.push(s.stopping));
-    h.win[SHIM_KILL_SWITCH] = () => fake.setKillSwitch(STOPPING); // the desk's press binding, which sets the press's first state
-    await expect(bridge.killSwitch.press()).resolves.toBe(true);
-    expect(stateHeard).toEqual([true]);
+    expect(keysHeard).toEqual(['public', 'public']);
     bridge.quit.flushed();
     bridge.quit.request();
     fake.setCoreState('restarting');
-    fake.setCapsLift({ liftedUntil: 3 });
     fake.setKeys(KEYS);
-    fake.setKillSwitch(STOPPING);
-    fake.setTradingLock({ locked: true, saving: false });
     fake.setPause('exchange');
     await expect(bridge.keys.status()).resolves.toEqual(KEYS);
-    await expect(bridge.killSwitch.state()).resolves.toEqual(STOPPING);
-    expect(fake.calls()).toEqual([
-      'keys.bootstrap',
-      'keys.remove',
-      'keys.openAttestationPage',
-      'killSwitch.press',
-      'quit.flushed',
-      'quit.request',
-    ]);
+    await expect(bridge.pause.state()).resolves.toBe('exchange');
+    expect(fake.calls()).toEqual(['keys.bootstrap', 'keys.remove', 'keys.openAttestationPage', 'quit.flushed', 'quit.request']);
     // An unconfigured setter throws on the rebuilt shim as well.
     delete h.win.improvedbroccoli;
     rebuilt({ environment: 'production', synthetic: false, coreState: 'ready', connect: false, ...NO_OPT_IN });

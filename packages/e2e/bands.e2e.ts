@@ -11,14 +11,12 @@ import { expect, test } from './fixtures';
 function keyStatus(over: Partial<KeyStatus> = {}): KeyStatus {
   return {
     environment: 'production',
-    capability: 'trading',
+    capability: 'read-only',
     readFingerprint: 'ke01',
-    tradingFingerprint: 'ke02',
     attestation: { level: 'ok', expiresAt: null, checkedAt: null },
     problem: null,
     synthetic: false,
     syntheticKeyId: null,
-    makesTradingKey: true,
     ...over,
   };
 }
@@ -74,7 +72,7 @@ test.describe('the simulated band', () => {
       await load(page, desk);
       await expect(simulatedBand(page)).toHaveText('SIMULATED KALSHI');
       // The keys band still shows what the keys can do.
-      await expect(keysBand(page, 'TRADING')).toBeVisible();
+      await expect(keysBand(page, 'READ-ONLY')).toBeVisible();
     });
 
     test('the status turning real takes the simulated band away', async ({ page, desk }) => {
@@ -82,7 +80,7 @@ test.describe('the simulated band', () => {
       await expect(simulatedBand(page)).toBeVisible();
       await desk.setKeys(keyStatus({ synthetic: false, syntheticKeyId: null }));
       await expect(simulatedBand(page)).toHaveCount(0);
-      await expect(keysBand(page, 'TRADING')).toBeVisible();
+      await expect(keysBand(page, 'READ-ONLY')).toBeVisible();
     });
   });
 });
@@ -95,36 +93,8 @@ test.describe('the keys band', () => {
     await expect(band).toHaveCSS('border-bottom-color', AMBER_UNKNOWN);
   });
 
-  test.describe('trading', () => {
-    test.use({ deskOptions: { keys: keyStatus({ capability: 'trading' }) } });
-
-    test('trading keys: TRADING, in green', async ({ page, desk }) => {
-      await load(page, desk);
-      const band = keysBand(page, 'TRADING');
-      await expect(band).toHaveText('KEYS: TRADING');
-      await expect(band).toHaveCSS('border-bottom-color', GREEN);
-    });
-
-    test('a change through the keys API: TRADING becomes READ-ONLY, then PUBLIC DATA ONLY, then KEYS UNAVAILABLE, live', async ({ page, desk }) => {
-      await load(page, desk);
-      await expect(keysBand(page, 'TRADING')).toBeVisible();
-
-      await desk.setKeys(keyStatus({ capability: 'read-only', tradingFingerprint: null }));
-      await expect(keysBand(page, 'READ-ONLY')).toHaveText('KEYS: READ-ONLY');
-      await expect(keysBand(page, 'TRADING')).toHaveCount(0);
-
-      await desk.setKeys(keyStatus({ capability: 'public', readFingerprint: null, tradingFingerprint: null }));
-      await expect(keysBand(page, 'PUBLIC DATA ONLY')).toHaveText('KEYS: PUBLIC DATA ONLY');
-      await expect(keysBand(page, 'READ-ONLY')).toHaveCount(0);
-
-      await desk.setKeys(keyStatus({ capability: 'unavailable', readFingerprint: null, tradingFingerprint: null, problem: 'the keys are unavailable' }));
-      await expect(keysBand(page, 'KEYS UNAVAILABLE')).toHaveText('KEYS UNAVAILABLE');
-      await expect(keysBand(page, 'PUBLIC DATA ONLY')).toHaveCount(0);
-    });
-  });
-
   test.describe('read only', () => {
-    test.use({ deskOptions: { keys: keyStatus({ capability: 'read-only', tradingFingerprint: null }) } });
+    test.use({ deskOptions: { keys: keyStatus({ capability: 'read-only' }) } });
 
     test('read-only keys: READ-ONLY, in blue', async ({ page, desk }) => {
       await load(page, desk);
@@ -132,10 +102,27 @@ test.describe('the keys band', () => {
       await expect(band).toHaveText('KEYS: READ-ONLY');
       await expect(band).toHaveCSS('border-bottom-color', BLUE);
     });
+
+    test('a change through the keys API: READ-ONLY becomes PUBLIC DATA ONLY, then KEYS UNAVAILABLE, then READ-ONLY again, live', async ({ page, desk }) => {
+      await load(page, desk);
+      await expect(keysBand(page, 'READ-ONLY')).toBeVisible();
+
+      await desk.setKeys(keyStatus({ capability: 'public', readFingerprint: null }));
+      await expect(keysBand(page, 'PUBLIC DATA ONLY')).toHaveText('KEYS: PUBLIC DATA ONLY');
+      await expect(keysBand(page, 'READ-ONLY')).toHaveCount(0);
+
+      await desk.setKeys(keyStatus({ capability: 'unavailable', readFingerprint: null, problem: 'the keys are unavailable' }));
+      await expect(keysBand(page, 'KEYS UNAVAILABLE')).toHaveText('KEYS UNAVAILABLE');
+      await expect(keysBand(page, 'PUBLIC DATA ONLY')).toHaveCount(0);
+
+      await desk.setKeys(keyStatus({ capability: 'read-only' }));
+      await expect(keysBand(page, 'READ-ONLY')).toHaveText('KEYS: READ-ONLY');
+      await expect(keysBand(page, 'KEYS UNAVAILABLE')).toHaveCount(0);
+    });
   });
 
   test.describe('public', () => {
-    test.use({ deskOptions: { keys: keyStatus({ capability: 'public', readFingerprint: null, tradingFingerprint: null }) } });
+    test.use({ deskOptions: { keys: keyStatus({ capability: 'public', readFingerprint: null }) } });
 
     test('no keys: PUBLIC DATA ONLY, in grey', async ({ page, desk }) => {
       await load(page, desk);
@@ -146,7 +133,7 @@ test.describe('the keys band', () => {
   });
 
   test.describe('unavailable', () => {
-    test.use({ deskOptions: { keys: keyStatus({ capability: 'unavailable', readFingerprint: null, tradingFingerprint: null, problem: 'the keys are unavailable' }) } });
+    test.use({ deskOptions: { keys: keyStatus({ capability: 'unavailable', readFingerprint: null, problem: 'the keys are unavailable' }) } });
 
     test('keys the core can’t use: KEYS UNAVAILABLE, in red', async ({ page, desk }) => {
       await load(page, desk);
@@ -156,43 +143,32 @@ test.describe('the keys band', () => {
     });
   });
 
-  test.describe('a problem with trading keys', () => {
-    test.use({ deskOptions: { keys: keyStatus({ capability: 'trading', problem: 'the key was not accepted' }) } });
-
-    test('trading keys with a reported problem: the words stay TRADING, the band turns amber, never green', async ({ page, desk }) => {
-      await load(page, desk);
-      const band = keysBand(page, 'TRADING');
-      await expect(band).toHaveText('KEYS: TRADING');
-      await expect(band).toHaveCSS('border-bottom-color', AMBER_WARNING);
-      await expect(band).not.toHaveCSS('border-bottom-color', GREEN);
-    });
-
-    test('the problem clearing through the keys API: the band goes back to green', async ({ page, desk }) => {
-      await load(page, desk);
-      await expect(keysBand(page, 'TRADING')).toHaveCSS('border-bottom-color', AMBER_WARNING);
-      await desk.setKeys(keyStatus({ capability: 'trading', problem: null }));
-      await expect(keysBand(page, 'TRADING')).toHaveCSS('border-bottom-color', GREEN);
-    });
-  });
-
   test.describe('a problem with read-only keys', () => {
-    test.use({ deskOptions: { keys: keyStatus({ capability: 'read-only', tradingFingerprint: null, problem: 'the key was not accepted' }) } });
+    test.use({ deskOptions: { keys: keyStatus({ capability: 'read-only', problem: 'the key was not accepted' }) } });
 
     test('read-only keys with a reported problem: the words stay READ-ONLY, the band is amber, not blue', async ({ page, desk }) => {
       await load(page, desk);
       const band = keysBand(page, 'READ-ONLY');
       await expect(band).toHaveText('KEYS: READ-ONLY');
       await expect(band).toHaveCSS('border-bottom-color', AMBER_WARNING);
+      await expect(band).not.toHaveCSS('border-bottom-color', BLUE);
+    });
+
+    test('the problem clearing through the keys API: the band goes back to blue', async ({ page, desk }) => {
+      await load(page, desk);
+      await expect(keysBand(page, 'READ-ONLY')).toHaveCSS('border-bottom-color', AMBER_WARNING);
+      await desk.setKeys(keyStatus({ capability: 'read-only', problem: null }));
+      await expect(keysBand(page, 'READ-ONLY')).toHaveCSS('border-bottom-color', BLUE);
     });
   });
 
   test.describe('a status for the other environment', () => {
-    test.use({ deskOptions: { keys: keyStatus({ environment: 'demo' as unknown as Environment, capability: 'trading' }) } });
+    test.use({ deskOptions: { keys: keyStatus({ environment: 'demo' as unknown as Environment, capability: 'read-only' }) } });
 
-    test('a status that is for another environment, in a production window: KEY STATUS UNKNOWN, never TRADING', async ({ page, desk }) => {
+    test('a status that is for another environment, in a production window: KEY STATUS UNKNOWN, never READ-ONLY', async ({ page, desk }) => {
       await load(page, desk);
       await expect(keysBand(page, 'KEY STATUS UNKNOWN')).toBeVisible();
-      await expect(keysBand(page, 'TRADING')).toHaveCount(0);
+      await expect(keysBand(page, 'READ-ONLY')).toHaveCount(0);
     });
   });
 });

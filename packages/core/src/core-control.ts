@@ -19,8 +19,8 @@
  * The status stream's list of recorded markets stays empty until the live module supplies one (a known gap: the module has no accessor for it yet).
  * The pause marker (`pause-watch.ts`): Kalshi's exchange status is read every 60 s at the background priority, and main is told the pause it means
  * when it changes (`pause-status`). Display only.
- * The account keys (`account-keys.ts`) hold the read key in memory only; the `keys` message gives it to them, to the live feed and to the margin feed,
- * and names the account the owner trades in (`subaccount`), which the fills shown on a chart, the event views' positions and the account view read.
+ * The account keys (`account-keys.ts`) hold the read key in memory only; the `keys` message gives it to them, to the live feed and to the margin feed.
+ * The fills shown on a chart, the event views' positions and the account view read the primary account (`PRIMARY_ACCOUNT`).
  * The order reads (`kalshi/orders.ts`: Kalshi's orders and fills, read only) are built once, after a good `init`, apart from the catalog and the
  * storage, with a read limiter of their own: the fill catch-up, the records backfill and the account view read through them.
  * The trade ledger (docs/ledger.md) is built by a good `init` before the live module starts, so it hears the private feed's fills from the first
@@ -30,10 +30,10 @@
  * ledger and the order reads exist, which reads Kalshi's fills over REST into the ledger (the first round 30 s after the start, then hourly) and is
  * asked to check again at each start of the fill channel's stream and each missed message on it or on no channel; and the records backfill, built
  * beside it, which reads only when the owner starts it. The Records section's requests are answered from the ledger and the backfill
- * (`ledger/records-requests.ts`); the page's fills in a market from the ledger's market read of the trading account. All of them stop in the
+ * (`ledger/records-requests.ts`); the page's fills in a market from the ledger's market read of the primary account. All of them stop in the
  * shutdown's synchronous step, ahead of the ledger's stop.
  * The account view (`account/account-view.ts`; step 14) is built once in a real run, when the ledger, the order reads and the REST client exist: it reads
- * the trading account's positions and Kalshi's resting orders with the read key, hears the private feed's fills and order updates, and is told when the
+ * the primary account's positions and Kalshi's resting orders with the read key, hears the private feed's fills and order updates, and is told when the
  * ledger is ready and when the keys change. It is handed to the data channel and stops in the shutdown's synchronous step.
  * The window's subscription messages (KaDesk's decision 66) are told to `live.recordPage` by every data channel's `onPageSubscription`, as the JSON text
  * of the message the channel took in; the private recorder writes it as a `page` line (nothing in a simulated run).
@@ -109,8 +109,10 @@ import { WorkspaceStore } from './workspace-store';
 
 /** Kalshi's largest page of orders. */
 const ORDER_PAGE_LIMIT = 1000;
-/** The account view reads the trading account's resting orders over at most this many pages (step 14). More pages than that: not whole. */
+/** The account view reads the primary account's resting orders over at most this many pages (step 14). More pages than that: not whole. */
 const ACCOUNT_RESTING_PAGES = 10;
+/** The account the core reads (decision 53): the primary. The page's fills, the event views' positions and the account view all name it. */
+const PRIMARY_ACCOUNT = 0;
 
 /**
  * Every order resting on Kalshi in one account (`subaccount`, any market), page by page, for the account view (step 14): an order a page repeats counts once.
@@ -540,18 +542,6 @@ export function startCore(deps: CoreDeps): void {
   // The account keys (the read key, memory only), made by a good `init` for the run's environment. Every reader asks them at each call, so a key that
   // changes or is removed is the one the next call uses.
   let accountKeys: AccountKeys | undefined;
-  // The account the owner trades in, as main's `keys` message last named it (`subaccount`): undefined until a message came, or when the value is not an
-  // integer 0 to 63 (one fixed line, no reads name an account then); the primary account (0) when a message names none. The page's fills, the event
-  // views' positions and the account view read that account.
-  let tradingAccount: number | undefined;
-  const setTradingAccount = (v: unknown): void => {
-    if (v === undefined || v === null) tradingAccount = 0;
-    else if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 63) tradingAccount = v;
-    else {
-      tradingAccount = undefined;
-      tellMain('keys: the subaccount from main is not a number from 0 to 63; the account reads name no account');
-    }
-  };
   // The order reads (Kalshi's orders and fills, read only): built once, after a good `init`, on their own (not through the catalog or the storage).
   let orders: ReturnType<typeof createOrderClient> | undefined;
   // The account-wide panel's view (step 14): built once in a real run, when the ledger, the order reads and the REST client exist; handed to the data channel
@@ -911,7 +901,7 @@ export function startCore(deps: CoreDeps): void {
 
   /**
    * Builds the account view once (step 14; account/account-view.ts), in a real run only, when the ledger, the order reads and the REST client exist (called at each place one of
-   * them may come last). It only reads: the trading account's positions and Kalshi's resting orders with the read key, the ledger's orders, and the event views' balance read.
+   * them may come last). It only reads: the primary account's positions and Kalshi's resting orders with the read key, the ledger's orders, and the event views' balance read.
    * A build that throws is one fixed line to main and the core goes on without it (the channel answers its own words); it is not tried again. Never throws.
    */
   function startAccountView(): void {
@@ -924,8 +914,8 @@ export function startCore(deps: CoreDeps): void {
     try {
       accountView = (deps.createAccountView ?? createAccountView)({
         ledger: target,
-        // The trading account, read at each read: undefined shows no lists.
-        account: () => tradingAccount,
+        // The primary account (decision 53).
+        account: () => PRIMARY_ACCOUNT,
         // The panel's positions read runs every 10 s whatever the user does: background priority, so the owner's own reads go first.
         positions: async (account) => {
           const auth = accountKeys?.read();
@@ -1423,13 +1413,11 @@ export function startCore(deps: CoreDeps): void {
             const rest = restClient;
             return rest ? rest.balance(auth, priority) : noClient();
           },
-          // The positions are the trading account's (asked at this read, as the keys may change), not Kalshi's default, the primary account; with no trading account
-          // none is named. The balance read has no account to name: Kalshi gives the primary account's portfolio value.
+          // The positions name the primary account (decision 53). The balance read has no account to name: Kalshi gives the primary account's portfolio value.
           positions: (auth, q, priority) => {
             const rest = restClient;
             if (!rest) return noClient();
-            const subaccount = tradingAccount;
-            return rest.positions(auth, subaccount === undefined ? q : { ...q, subaccount }, priority);
+            return rest.positions(auth, { ...q, subaccount: PRIMARY_ACCOUNT }, priority);
           },
         },
         // Asked at every read, so a key that was removed is seen at once.
@@ -1731,11 +1719,10 @@ export function startCore(deps: CoreDeps): void {
       // The Records section's reads (Kenning's decisions 65 to 67), read at each request: each takes the ledger at the ask (none while it is not ready); the backfill is built once with the ledger,
       // the order reads and the REST client, and none from the shutdown's stop on.
       records: () => recordsReads,
-      // The owner's fills in a market, read from the ledger (a read only); undefined while the ledger is not ready. The trading account's fills only: with no valid account, none.
+      // The owner's fills in a market, read from the ledger (a read only); undefined while the ledger is not ready. The primary account's fills only.
       fills: (ticker, fromTs) => {
         const l = ledger;
-        const account = tradingAccount;
-        return l?.isReady() && account !== undefined ? readOwnerFills((t, from, limit) => l.marketFills(t, from, limit, account), ticker, fromTs) : undefined;
+        return l?.isReady() ? readOwnerFills((t, from, limit) => l.marketFills(t, from, limit, PRIMARY_ACCOUNT), ticker, fromTs) : undefined;
       },
       watchlists: () => files?.watchlists,
       followed: () => files?.followed,
@@ -1869,14 +1856,12 @@ export function startCore(deps: CoreDeps): void {
           break;
         case 'keys':
           // Ignored unless `init` succeeded and no shutdown has begun (see the note at `files`). The read key goes on to the live feed and to the account
-          // keys, and the subaccount names the trading account; neither the message nor the key is kept or logged here. The account keys never throw, and
-          // are given the key even when the feed's call throws.
+          // keys; neither the message nor the key is kept or logged here. The account keys never throw, and are given the key even when the feed's call throws.
           if (files !== undefined && !shuttingDown) {
             try {
               live?.setReadKey(msg.read);
             } finally {
               accountKeys?.set({ read: msg.read });
-              setTradingAccount(msg.subaccount);
               // The event views' account reads must not let an old key's answer stand under the new one, or none: told once the keys are in place.
               try {
                 eventAccountOpen()?.keyChanged();

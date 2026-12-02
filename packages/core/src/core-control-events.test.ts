@@ -283,32 +283,16 @@ describe('the event service in the core', () => {
       await until(() => signedReads.length > before, 'reads under the new key');
     });
 
-    it('reads the positions in the trading account: the subaccount main names, the primary account (0) when it names none, and none named when the account is invalid', async () => {
+    it('reads the positions in the primary account (0; decision 53)', async () => {
       start();
       await init();
       const port = attach();
-      control.deliver({ type: 'keys', read: READ, trading: null, subaccount: 3 });
+      control.deliver({ type: 'keys', read: READ });
       await subscribeReady(port);
       await until(() => signedReads.some((r) => r.what === 'positions'), 'a positions read');
-      expect(signedReads.filter((r) => r.what === 'positions').map((r) => r.subaccount)).toEqual([3]);
-      // The account is asked at each read: a new subaccount moves the next reads to it.
-      signedReads.length = 0;
-      control.deliver({ type: 'keys', read: READ, trading: null, subaccount: 5 });
-      await until(() => signedReads.some((r) => r.what === 'positions'), 'a positions read in the new account');
-      expect(signedReads.filter((r) => r.what === 'positions').map((r) => r.subaccount)).toEqual([5]);
-      // None named: the primary account, named as 0.
-      signedReads.length = 0;
-      control.deliver({ type: 'keys', read: READ, trading: null });
-      await until(() => signedReads.some((r) => r.what === 'positions'), 'a positions read in the primary account');
-      expect(signedReads.filter((r) => r.what === 'positions').map((r) => r.subaccount)).toEqual([0]);
-      // An invalid subaccount leaves the core with no trading account: the read names none (as before), and is still made.
-      signedReads.length = 0;
-      control.deliver({ type: 'keys', read: READ, trading: null, subaccount: 99 });
-      await until(() => signedReads.some((r) => r.what === 'positions'), 'a positions read with no account');
       const positions = signedReads.filter((r) => r.what === 'positions');
-      expect(positions).toHaveLength(1);
-      expect(positions[0]!.named).toBe(false);
-      expect(positions[0]!.subaccount).toBeUndefined();
+      expect(positions.map((r) => r.subaccount)).toEqual([0]);
+      expect(positions[0]!.named).toBe(true);
     });
 
     it('a key swap moves the reads to the new key at once, and an answer from the old key\'s read still in flight is not used', async () => {

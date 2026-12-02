@@ -3,17 +3,16 @@
  * (newest first), holds each tab's marks, and asks for an interrupting sound only when the settings allow sounds.
  *
  * The sources: the shared account view (a new filled ended order, or a position change, mapped to its tab by the markets the
- * tab reported), the kill switch's tripped state and the feed going stale, `reportCloseTs` with the registry's `stakeOf` (an event
+ * tab reported), the feed going stale, `reportCloseTs` with the registry's `stakeOf` (an event
  * closing within 15 minutes while something is at stake), and a favorite's status change. `startAlerts` connects the watched ones; the
  * rest are calls.
  * It holds no account data beyond what it needs to see a change (tickers, counts and prices in a history line, in memory only).
  */
 import { useSyncExternalStore } from 'react';
-import type { AccountView, KillSwitchApi, KillSwitchState } from '@improvedbroccoli/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
-import { followKillSwitch } from '../follow-kill-switch';
 import type { AccountStateEvent } from '../request-client';
-import { onWindowFocus, windowHasFocus } from '../window-focus';
+import { windowHasFocus } from '../window-focus';
 import {
   NO_BASELINE,
   closingSoon,
@@ -23,8 +22,6 @@ import {
   interrupts,
   marksFrom,
   pushHistory,
-  tripped,
-  tripText,
   type AccountBaseline,
   type Alert,
   type AlertKind,
@@ -79,7 +76,6 @@ export interface AlertStore {
   /** Looks for events closing soon (called on a timer, and when the registry changes). */
   tick(): void;
   ingestAccount(view: AccountView): void;
-  ingestKillSwitch(state: KillSwitchState | null): void;
   ingestFeed(feed: FeedInfo | null): void;
   getSnapshot(): AlertsSnapshot;
   subscribe(listener: () => void): () => void;
@@ -91,9 +87,6 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
   let readUpTo = 0;
   let snapshot: AlertsSnapshot = { history, unread: 0 };
   let baseline: AccountBaseline = NO_BASELINE;
-  let wasTripped = false;
-  /** A trip's press was under way at the last state: a new one starting (a runaway that trips again) is an alarm of its own (decision 43, 63a). */
-  let wasTripPress = false;
   let stale = false;
   let everyActivity = 0;
   let everyInterrupt = 0;
@@ -224,17 +217,6 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
       raise(events.map((e) => ({ kind: e.kind, text: e.text, tabId: tabOfTicker(e.ticker) })));
     },
 
-    ingestKillSwitch(state) {
-      const now = tripped(state);
-      const was = wasTripped;
-      const pressNow = now && state?.stopping === true;
-      const pressWas = wasTripPress;
-      wasTripped = now;
-      wasTripPress = pressNow;
-      // A trip first seen, or a trip's press that starts after the last one ended (the cause stays 'trip' between two trips in a row).
-      if ((now && !was) || (pressNow && !pressWas)) raise([{ kind: 'trip', text: tripText(state), tabId: null, everyTab: true }]);
-    },
-
     ingestFeed(feed) {
       const now = feedStale(feed);
       const was = stale;
@@ -292,8 +274,6 @@ export interface AlertSources extends Partial<Pick<AlertsDeps, 'now' | 'interrup
   account: { state(listener: (e: AccountStateEvent) => void): () => void };
   /** The channel's latest feed message, and a subscription to its changes. */
   feed: { get(): FeedInfo | null; subscribe(listener: () => void): () => void };
-  /** The bridge's kill switch, when it has a usable one. */
-  killSwitch?: KillSwitchApi;
   /** Called when the tab registry changes (it re-checks the closing times). */
   subscribeTabs?: (listener: () => void) => () => void;
   /** How often the closing times are checked (ms). */
@@ -317,10 +297,6 @@ export function startAlerts(sources: AlertSources): () => void {
   );
   store.ingestFeed(sources.feed.get());
   offs.push(sources.feed.subscribe(() => store.ingestFeed(sources.feed.get())));
-  if (sources.killSwitch) {
-    const f = followKillSwitch(sources.killSwitch, (s) => store.ingestKillSwitch(s), onWindowFocus);
-    offs.push(() => f.stop());
-  }
   if (sources.subscribeTabs) offs.push(sources.subscribeTabs(() => store.tick()));
   const timer = setInterval(() => store.tick(), sources.checkMs ?? 30_000);
   offs.push(() => clearInterval(timer));

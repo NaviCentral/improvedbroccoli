@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import type { Environment, KeyStatus, KeysApi } from '@improvedbroccoli/protocol';
-import { attestationText, cleanKeyId, keysHeldText, setupIntroText, setupSuccessText, type KeyResult, type SuccessText } from './key-panel-text';
+import { SETUP_SUCCESS_TEXT, attestationText, cleanKeyId, keysHeldText, setupIntroText, type KeyResult } from './key-panel-text';
 import { runKeyAction } from './run-key-action';
 import { resultStillApplies } from './status-same';
 
@@ -20,8 +20,8 @@ interface ShownResult extends KeyResult {
 }
 
 /**
- * The key panel: what is held, what is wrong, the location verification, and setting up or removing keys. No secrets: the status holds
- * only fingerprints and fixed phrases. `onRecheck` reads the status again (offered while it is unknown). `latest` is the newest status
+ * The key panel: what is held, what is wrong, the location verification, and setting up or removing the read key (the only key the app
+ * makes, decision 53). No secrets: the status holds only a fingerprint and fixed phrases. `onRecheck` reads the status again (offered while it is unknown). `latest` is the newest status
  * applied, which can be ahead of `status` (a successful outcome hands its status over just before the reply).
  */
 export function KeyPanel({
@@ -76,7 +76,7 @@ export function KeyPanel({
   }
 
   const busy = busyAction !== null;
-  const run = (which: KeyAction, action: () => ReturnType<KeysApi['bootstrap']>, successText: SuccessText, clear: () => void = () => setTyped('')) => {
+  const run = (which: KeyAction, action: () => ReturnType<KeysApi['bootstrap']>, successText: string, clear: () => void = () => setTyped('')) => {
     void runKeyAction(action, successText, {
       begin: () => {
         setBusyAction(which);
@@ -100,7 +100,7 @@ export function KeyPanel({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (busy || keyId === '') return;
-    run('setup', () => keys.bootstrap(keyId), setupSuccessText);
+    run('setup', () => keys.bootstrap(keyId), SETUP_SUCCESS_TEXT);
   };
 
   const progressLine = (part: KeyAction) => {
@@ -130,13 +130,13 @@ export function KeyPanel({
       </div>
 
       <div style={{ display: 'grid', gap: 6 }}>
-        <div style={label}>Set up keys</div>
+        <div style={label}>Set up the read key</div>
         <div style={{ fontSize: 14 }}>{setupIntroText(status, environment)}</div>
         <form onSubmit={onSubmit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input
             type="text"
             aria-label="Full-access key ID"
-            placeholder="For Set up keys: full-access key ID"
+            placeholder="For the read key setup: full-access key ID"
             value={typed}
             disabled={busy}
             autoComplete="off"
@@ -145,15 +145,15 @@ export function KeyPanel({
             style={{ padding: '6px 8px', fontSize: 14, minWidth: 280 }}
           />
           <button type="submit" disabled={busy || keyId === ''} style={button}>
-            Set up keys
+            Set up the read key
           </button>
         </form>
         {progressLine('setup')}
       </div>
 
       <div>
-        <button type="button" disabled={busy} style={button} onClick={() => run('remove', () => keys.remove(), 'Keys removed from this computer.')}>
-          Remove keys from this computer
+        <button type="button" disabled={busy} style={button} onClick={() => run('remove', () => keys.remove(), 'Read key removed from this computer.')}>
+          Remove the read key from this computer
         </button>
         {progressLine('remove')}
       </div>

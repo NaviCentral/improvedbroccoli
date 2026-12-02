@@ -5,9 +5,6 @@ import {
   QUIT_BOX_DETAIL,
   QUIT_BOX_FAILED_LOG,
   QUIT_BOX_MESSAGE,
-  QUIT_BOX_PERPS,
-  QUIT_BOX_PERPS_DETAIL,
-  QUIT_BOX_PERPS_MESSAGE,
   QUIT_BOX_TITLE,
   QUIT_START_FAILED_LOG,
   type QuitBoxOptions,
@@ -67,50 +64,6 @@ describe('the native box', () => {
     t.gate.requestUserQuit();
     expect(t.showBox).toHaveBeenCalledOnce();
     expect(t.showBox.mock.calls[0]![0]).toEqual(QUIT_BOX);
-  });
-
-  it('during the key setup, as the key service names it, is the key setup box', () => {
-    const t = setup({ runningAction: () => 'key-setup' });
-    t.gate.requestUserQuit();
-    expect(t.showBox.mock.calls[0]![0]).toEqual(QUIT_BOX);
-  });
-
-  it('during the perps subaccount action (decision 50), says exactly this, with the same buttons and default', () => {
-    expect(QUIT_BOX_PERPS_MESSAGE).toBe('improvedbroccoli is making your perps subaccount.');
-    expect(QUIT_BOX_PERPS_DETAIL).toBe(
-      "Quitting now may leave a perps subaccount made on Kalshi with its number not saved here (it would hold no cash), and the full-access key on Kalshi, which you would delete on Kalshi's API keys page. Quit anyway?",
-    );
-    expect(QUIT_BOX_PERPS).toEqual({
-      type: 'warning',
-      title: 'improvedbroccoli',
-      message: QUIT_BOX_PERPS_MESSAGE,
-      detail: QUIT_BOX_PERPS_DETAIL,
-      buttons: ['Keep waiting', 'Quit anyway'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-    });
-    const t = setup({ runningAction: () => 'perps-subaccount' });
-    t.gate.requestUserQuit();
-    expect(t.showBox).toHaveBeenCalledOnce();
-    expect(t.showBox.mock.calls[0]![0]).toEqual(QUIT_BOX_PERPS);
-  });
-
-  it('is the key setup box when the action is not known (none named, or the question throws)', () => {
-    for (const runningAction of [() => null, () => { throw new Error('gone'); }] as const) {
-      const t = setup({ runningAction });
-      t.gate.requestUserQuit();
-      expect(t.showBox.mock.calls[0]![0]).toEqual(QUIT_BOX);
-      expect(t.log).not.toHaveBeenCalled();
-    }
-  });
-
-  it('"Quit anyway" in the perps subaccount box goes on with the quit', async () => {
-    const t = setup({ runningAction: () => 'perps-subaccount' });
-    t.gate.requestUserQuit();
-    t.answer(1);
-    await settle();
-    expect(t.startQuit).toHaveBeenCalledOnce();
   });
 });
 

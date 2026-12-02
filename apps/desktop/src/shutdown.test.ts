@@ -15,22 +15,14 @@ function harness(opts: { graceMs?: number; sessionGraceMs?: number } = {}) {
   let fail!: (e: Error) => void;
   let asked = 0;
   let exits = 0;
-  const reasons: string[] = [];
-  let tells = 0;
-  let tellThrows = false;
   const coordinator = new ShutdownCoordinator({
     ...opts,
-    askCore: (reason) => {
+    askCore: () => {
       asked += 1;
-      reasons.push(reason);
       return new Promise<void>((resolve, reject) => {
         confirm = resolve;
         fail = reject;
       });
-    },
-    tellCoreSessionEnd: () => {
-      tells += 1;
-      if (tellThrows) throw new Error('send failed');
     },
     exit: () => {
       exits += 1;
@@ -42,9 +34,6 @@ function harness(opts: { graceMs?: number; sessionGraceMs?: number } = {}) {
     fail: (e: Error) => fail(e),
     asked: () => asked,
     exits: () => exits,
-    reasons: () => reasons,
-    tells: () => tells,
-    tellThrows: () => void (tellThrows = true),
   };
 }
 
@@ -181,75 +170,6 @@ describe('a session end (log off, restart, shutdown)', () => {
     await vi.advanceTimersByTimeAsync(10);
     await expect(done).resolves.toBeUndefined();
     expect(c.state).toBe('done');
-  });
-});
-
-describe('the reason the core is told', () => {
-  it('a user quit asks the core with reason user, and tells it of nothing more', async () => {
-    const h = harness();
-    const done = h.coordinator.request('user');
-    expect(h.reasons()).toEqual(['user']);
-    h.coordinator.request('user');
-    h.confirm();
-    await done;
-    expect(h.reasons()).toEqual(['user']);
-    expect(h.tells()).toBe(0);
-  });
-
-  it('a session end on a running app asks the core with reason session-end, and sends no second message', async () => {
-    const h = harness();
-    const done = h.coordinator.request('session-end');
-    expect(h.reasons()).toEqual(['session-end']);
-    h.coordinator.request('session-end');
-    expect(h.tells()).toBe(0);
-    h.confirm();
-    await done;
-  });
-
-  it('a session end during a user quit sends the core a second session-end message, once', async () => {
-    const h = harness();
-    const done = h.coordinator.request('user');
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(h.tells()).toBe(0);
-    h.coordinator.request('session-end');
-    expect(h.tells()).toBe(1);
-    h.coordinator.request('session-end');
-    expect(h.tells()).toBe(1);
-    expect(h.asked()).toBe(1);
-    expect(h.reasons()).toEqual(['user']);
-    h.confirm();
-    await done;
-  });
-
-  it('the second message is sent even when the wait is already shorter than the session grace', async () => {
-    const h = harness();
-    const done = h.coordinator.request('user');
-    await vi.advanceTimersByTimeAsync(6900);
-    h.coordinator.request('session-end');
-    expect(h.tells()).toBe(1);
-    await vi.advanceTimersByTimeAsync(101);
-    await done;
-    expect(h.exits()).toBe(1);
-  });
-
-  it('a failing second message changes nothing: the wait is still shortened and the process exits once', async () => {
-    const h = harness();
-    h.tellThrows();
-    const done = h.coordinator.request('user');
-    h.coordinator.request('session-end');
-    expect(h.tells()).toBe(1);
-    await vi.advanceTimersByTimeAsync(1501);
-    await done;
-    expect(h.exits()).toBe(1);
-  });
-
-  it('no second message once the shutdown has finished', async () => {
-    const h = harness();
-    const done = h.coordinator.request('user');
-    h.confirm();
-    await done;
-    await h.coordinator.request('session-end');
-    expect(h.tells()).toBe(0);
   });
 });
 

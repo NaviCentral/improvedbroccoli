@@ -107,7 +107,7 @@ describe('the alert handler', () => {
   });
 });
 
-/** Source text without its comments (the scanner of kill-switch-ipc.test.ts). */
+/** Source text without its comments. */
 function stripComments(src: string): string {
   let out = '';
   let i = 0;

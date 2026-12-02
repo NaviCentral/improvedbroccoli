@@ -1,7 +1,7 @@
 import { eventTab, expect, tabPart, test } from './fixtures';
 import { openSingleMarket } from './trade-setup';
 
-// A section zoomed within the window (Kenning's decision 56): the same section, large and centered over its tab, still working; the ways back; the kill switch in reach.
+// A section zoomed within the window (Kenning's decision 56): the same section, large and centered over its tab, still working; the ways back.
 
 const EVENT = 'KXFAKE-26NOV22';
 
@@ -11,7 +11,6 @@ test('a section zooms by its button or a double-click on its heading, still work
   const book = tabPart(page, EVENT, 'book');
   const ladder = book.getByRole('region', { name: 'Order book' }).getByTestId('ladder');
   const noSwitch = book.getByRole('group', { name: 'Order book prices' }).getByRole('button', { name: 'NO', exact: true });
-  const kill = page.getByRole('button', { name: 'KILL SWITCH', exact: true });
   await expect(ladder).toHaveAttribute('data-side', 'yes');
   const small = (await book.boundingBox())!;
 
@@ -25,8 +24,6 @@ test('a section zooms by its button or a double-click on its heading, still work
   // The zoomed section still works: its NO switch turns the book.
   await noSwitch.click();
   await expect(ladder).toHaveAttribute('data-side', 'no');
-  await expect(kill).toBeEnabled();
-  await kill.click({ trial: true });
   await page.keyboard.press('Escape');
   await expect(book.getByRole('button', { name: 'Zoom Book' })).toBeVisible();
   expect((await book.boundingBox())!.width).toBeCloseTo(small.width, 0);

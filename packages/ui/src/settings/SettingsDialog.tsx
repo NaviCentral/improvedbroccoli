@@ -1,18 +1,14 @@
 /**
  * The settings dialog, opened from the toolbar's gear (docs/screen.md, "Settings"): kept few and global. Each change is saved as it is
- * made, through the page's settings store (the core owns the file). Keys are in the Account tab's key panel, and the caps' 24-hour lift
- * is made from the tray: this dialog shows where, and the lift's state.
+ * made, through the page's settings store (the core owns the file). The key is in the Account tab's key panel: this dialog shows where.
  */
-import { SETTINGS_LIMITS, type AppSettings, type CapsLiftState } from '@improvedbroccoli/protocol';
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { SETTINGS_LIMITS, type AppSettings } from '@improvedbroccoli/protocol';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { appSettings, useAppSettings } from '../app-settings';
-import { readBridge } from '../bridge';
-import { capsLiftedMarker, followCapsLift, usableCapsLift } from '../CapsLiftedMarker';
 import { Button, Checkbox, DialogShell, Select, TextInput } from '../controls';
 import { GRID_COLUMN_INFO } from '../event-grid-model';
 import { METHOD_LABELS } from '../owner-probabilities-model';
 import { VALUE_BASIS_OPTIONS, type ValueBasis } from '../value-model';
-import { onWindowFocus } from '../window-focus';
 import { bankrollText, kellyText, parseBankroll, parseKelly, shownColumns, toggledColumns } from './settings-model';
 import s from './SettingsDialog.module.css';
 
@@ -40,7 +36,6 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
   // The boxes hold what is typed until it is valid and the owner leaves the box or presses Enter.
   const [bankroll, setBankroll] = useState<string | null>(null);
   const [kelly, setKelly] = useState<string | null>(null);
-  const lift = useCapsLift();
 
   const save = async (patch: Partial<AppSettings>): Promise<boolean> => {
     const refused = await appSettings.save({ ...appSettings.getSnapshot().settings, ...patch });
@@ -64,7 +59,6 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
   };
 
   const shown = shownColumns(settings.gridColumns, ALL_COLUMNS);
-  const marker = capsLiftedMarker(lift);
   const waiting = state !== 'ready';
 
   return (
@@ -121,7 +115,7 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
           <span className={s.note}>What a pick in the toolbar field does: it replaces the tab in view, or opens a new tab. Ctrl+Enter does the other for one pick, and a tab with something at stake is never replaced.</span>
         </Field>
         <Field name="Alert sounds">
-          <Checkbox testId="settings-alert-sounds" label="Sound and flash the taskbar for fills, trips and stale feeds" checked={settings.alertSounds} disabled={waiting} onChange={(alertSounds) => void save({ alertSounds })} />
+          <Checkbox testId="settings-alert-sounds" label="Sound and flash the taskbar for fills and stale feeds" checked={settings.alertSounds} disabled={waiting} onChange={(alertSounds) => void save({ alertSounds })} />
         </Field>
         <Field name="Grid columns">
           <div className={s.columns} data-testid="settings-grid-columns">
@@ -142,7 +136,7 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
           </Button>
         </Field>
         <Field name="Keys">
-          <span className={s.note}>Set up, check and remove keys in the Account tab's key panel.</span>
+          <span className={s.note}>Set up, check and remove the read key in the Account tab's key panel.</span>
           {onShowAccountTab && (
             <Button
               small
@@ -155,10 +149,6 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
               Go to the Account tab
             </Button>
           )}
-        </Field>
-        <Field name="Caps, 24-hour lift">
-          <span data-testid="settings-caps-lift">{marker ? marker.text.replace('CAPS LIFTED', 'The caps are lifted') : 'The caps hold.'}</span>
-          <span className={s.note}>Lift them for 24 hours from the CAPS chip in the status line, and restore them from its CAPS LIFTED chip.</span>
         </Field>
         {(problem || (error && !waiting)) && (
           <div className={s.problem} role="status">
@@ -177,16 +167,4 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
       <div className={s.what}>{children}</div>
     </div>
   );
-}
-
-/** The caps' lift as main holds it, followed while the dialog is open; null while unknown or without a bridge. */
-function useCapsLift(): CapsLiftState | null {
-  const [state, setState] = useState<CapsLiftState | null>(null);
-  useEffect(() => {
-    const api = usableCapsLift(readBridge(window as unknown as { improvedbroccoli?: unknown })?.capsLift);
-    if (!api) return undefined;
-    const f = followCapsLift(api, setState, onWindowFocus);
-    return () => f.stop();
-  }, []);
-  return state;
 }

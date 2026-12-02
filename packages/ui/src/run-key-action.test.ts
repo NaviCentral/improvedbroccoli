@@ -4,14 +4,12 @@ import { runKeyAction, type KeyActionHooks } from './run-key-action';
 
 const STATUS: KeyStatus = {
   environment: 'production',
-  capability: 'trading',
+  capability: 'read-only',
   readFingerprint: 'ab12',
-  tradingFingerprint: 'cd34',
   attestation: { level: 'ok', expiresAt: null, checkedAt: null },
   problem: null,
   synthetic: false,
   syntheticKeyId: null,
-  makesTradingKey: true,
 };
 
 /** Hooks that record what the panel would do, in order. */
@@ -40,8 +38,8 @@ describe('runKeyAction', () => {
   it('goes busy, applies the new status, and settles on a success', async () => {
     const { log, hooks } = recorder();
     const keys = fakeKeys({});
-    await runKeyAction(() => keys.bootstrap('id'), 'Keys set up.', hooks);
-    expect(log).toEqual(['begin', 'status:ab12', 'succeeded', 'result:ok:Keys set up.', 'end']);
+    await runKeyAction(() => keys.bootstrap('id'), 'Read key set up.', hooks);
+    expect(log).toEqual(['begin', 'status:ab12', 'succeeded', 'result:ok:Read key set up.', 'end']);
   });
 
   it('shows a refusal as a failure and does not touch the status', async () => {
@@ -58,20 +56,20 @@ describe('runKeyAction', () => {
         throw new TypeError('keys.bootstrap is not a function');
       },
     });
-    await runKeyAction(() => keys.bootstrap('id'), 'Keys set up.', hooks);
+    await runKeyAction(() => keys.bootstrap('id'), 'Read key set up.', hooks);
     expect(log).toEqual(['begin', 'result:FAILED:Main did not answer.', 'end']);
   });
 
   it('settles when the action rejects', async () => {
     const { log, hooks } = recorder();
     const keys = fakeKeys({ bootstrap: () => Promise.reject(new Error('ipc closed')) });
-    await runKeyAction(() => keys.bootstrap('id'), 'Keys set up.', hooks);
+    await runKeyAction(() => keys.bootstrap('id'), 'Read key set up.', hooks);
     expect(log).toEqual(['begin', 'result:FAILED:Main did not answer.', 'end']);
   });
 
   it('settles when the answer is missing', async () => {
     const { log, hooks } = recorder();
-    await runKeyAction(() => Promise.resolve(null as unknown as KeysOutcome), 'Keys set up.', hooks);
+    await runKeyAction(() => Promise.resolve(null as unknown as KeysOutcome), 'Read key set up.', hooks);
     expect(log).toEqual(['begin', 'result:FAILED:Main did not accept the request.', 'end']);
   });
 
@@ -81,7 +79,7 @@ describe('runKeyAction', () => {
         throw new Error('render failed');
       },
     });
-    await runKeyAction(() => Promise.resolve({ ok: true, status: STATUS }), 'Keys set up.', hooks);
+    await runKeyAction(() => Promise.resolve({ ok: true, status: STATUS }), 'Read key set up.', hooks);
     expect(log).toEqual(['begin', 'result:FAILED:Main did not answer.', 'end']);
   });
 
@@ -95,7 +93,7 @@ describe('runKeyAction', () => {
 
   it('passes the removal wording and the old keys left through', async () => {
     const { log, hooks } = recorder();
-    await runKeyAction(() => Promise.resolve({ ok: true, status: STATUS, oldKeysLeft: 1 }), 'Keys set up.', hooks);
-    expect(log[3]).toBe("result:ok:Keys set up. 1 old improvedbroccoli key is still on Kalshi: delete it on Kalshi's API keys page.");
+    await runKeyAction(() => Promise.resolve({ ok: true, status: STATUS, oldKeysLeft: 1 }), 'Read key set up.', hooks);
+    expect(log[3]).toBe("result:ok:Read key set up. 1 old improvedbroccoli key is still on Kalshi: delete it on Kalshi's API keys page.");
   });
 });

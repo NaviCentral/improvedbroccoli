@@ -54,8 +54,6 @@ async function expectFits(page: Page, boxes: [string, Locator][]): Promise<void>
   expect(chips[0]?.label, 'the live feed is first').toMatch(/^Live feed: /);
   expect(Math.min(...chips.map((c) => c.x)), 'the live feed is farthest left').toBe(chips[0]!.x);
   for (const c of chips) expect(c.right, `${c.label} lies inside the window`).toBeLessThanOrEqual(after.innerWidth + 0.5);
-  const kill = await page.getByRole('button', { name: 'KILL SWITCH' }).boundingBox();
-  expect(after.innerWidth - (kill!.x + kill!.width), 'the KILL SWITCH is at the far right').toBeLessThanOrEqual(16);
   expect(await page.locator('[data-improvedbroccoli-status]').evaluate((el) => el.scrollWidth <= el.clientWidth), 'nothing in the line is clipped').toBe(true);
   for (const [name, locator] of boxes) {
     const box = await locator.boundingBox();

@@ -16,14 +16,6 @@ export function keysFolder(userData: string, environment: Environment, synthetic
   return synthetic ? path.join(userData, 'data-synthetic', 'keys', environment) : path.join(userData, 'keys', environment);
 }
 
-/**
- * Whether a key setup may make the trading key in this environment (KaDesk's decisions 20 and 51 point 5, 2026-11-17; Kenning's decision 38): production yes. Anything
- * else, an unexpected environment included (a value from outside the type system), is no. In production the orders are live (decision 41): there is no switch, in the keys or elsewhere.
- */
-export function mayMakeTradingKey(environment: Environment): boolean {
-  return environment === 'production';
-}
-
 /** The confirmations name the environment (in capitals), so the box never shows a calmer word than PRODUCTION. */
 export function confirmationText(what: KeyConfirm): { message: string; detail: string; buttons: [string, string] } {
   const env = what.environment.toUpperCase();
@@ -34,21 +26,9 @@ export function confirmationText(what: KeyConfirm): { message: string; detail: s
       buttons: ['Cancel', 'Remove'],
     };
   }
-  if (what.kind === 'perps-subaccount') {
-    return {
-      message: `Make improvedbroccoli's ${env} perps subaccount on Kalshi?`,
-      detail:
-        "Kalshi makes one perps subaccount for improvedbroccoli's perps trades. Its number can't be reused, even if it is never used. " +
-        (what.deletesSetupKey
-          ? 'The one-off full-access key is deleted on Kalshi afterwards. '
-          : "The one-off full-access key is kept: delete it on Kalshi's API keys page afterwards. ") +
-        'Cancel stops here, with nothing sent to Kalshi.',
-      buttons: ['Cancel', 'Make the subaccount'],
-    };
-  }
   return {
     message: `Delete the ${what.count} old improvedbroccoli ${env} key${what.count === 1 ? '' : 's'} on Kalshi?`,
-    detail: 'The new keys are already saved and checked. The old ones will stop working and cannot be restored.',
+    detail: 'The new key is already saved and checked. The old ones will stop working and cannot be restored.',
     buttons: ['Cancel', 'Delete old keys'],
   };
 }
@@ -86,8 +66,6 @@ export interface KeyWiring {
   emptyFolder: string | null;
   /** The Kalshi address of the key setup's calls: this environment's own. */
   baseUrl: string;
-  /** Whether a key setup in this run makes the trading key (KaDesk's decision 20): yes in production (`mayMakeTradingKey`); the service takes it from here. */
-  makesTradingKey: boolean;
   /**
    * Whether a key setup in this run deletes the full-access key it was given, on Kalshi, as its last step (decision 29): yes against Kalshi; no
    * against the simulated Kalshi, whose throwaway key a later setup in the same run needs. The service takes it from here.
@@ -97,8 +75,8 @@ export interface KeyWiring {
 
 /**
  * The one derivation: the environment, its keys folder, the synthetic folder to empty (synthetic mode only), its Kalshi address and
- * whether a setup makes the trading key (KaDesk's decision 20), all from the one environment, so no part can name the other's folder or address.
- * It throws for an environment that is not production. The desktop's key service is wired from `makesTradingKey` alone.
+ * whether a setup deletes the one-off key (decision 29), all from the one environment and the mode, so no part can name the other's folder or
+ * address. It throws for an environment that is not production.
  */
 export function keyWiring(
   userData: string,
@@ -111,7 +89,6 @@ export function keyWiring(
     keysFolder: keysFolder(userData, environment, synthetic),
     emptyFolder: synthetic ? syntheticKeysFolder(userData, environment) : null,
     baseUrl,
-    makesTradingKey: mayMakeTradingKey(environment),
     deletesSetupKey: !synthetic,
   };
 }

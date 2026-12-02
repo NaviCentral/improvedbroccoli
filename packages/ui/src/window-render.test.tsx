@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { CoreApi, CoreState, Environment, KillSwitchState } from '@improvedbroccoli/protocol';
+import type { CoreApi, CoreState, Environment } from '@improvedbroccoli/protocol';
 import { App, FEED_STYLE, FeedBand } from './App';
-import { HotkeyNote } from './KillSwitch';
 import type { FeedTone } from './feed-marker';
 
 // The page's tabs read client-only stores that a server render can't paint, and what this file checks is the window around them
@@ -50,40 +49,33 @@ describe('the window', () => {
     const line = html.indexOf('<footer data-improvedbroccoli-status=""');
     expect(html.slice(line)).toMatch(/^<footer data-improvedbroccoli-status="" style="order:2;[\s\S]*<main style="order:1;/);
     const status = html.slice(line);
-    // The feed first, at the far left; the kill switch and the keys after it, all in the line.
-    for (const label of ['KILL SWITCH', 'aria-label="Keys: ', 'aria-label="Live feed: ']) expect(status).toContain(label);
-    expect(status.indexOf('aria-label="Live feed: ')).toBeLessThan(status.indexOf('aria-label="Kill switch: '));
+    // The feed first, at the far left; the keys after it, in the line.
+    for (const label of ['aria-label="Keys: ', 'aria-label="Live feed: ']) expect(status).toContain(label);
+    expect(status.indexOf('aria-label="Live feed: ')).toBeLessThan(status.indexOf('aria-label="Keys: '));
+  });
+
+  it('holds no kill switch, lock, caps or order-group marker: the app places no orders (decision 53)', () => {
+    // A bridge that still offered them (an older preload) changes nothing: the page has no part that reads them.
+    const stub = { state: async () => null, onState: () => () => {}, press: async () => true, set: async () => true };
+    const html = render({ core: core('production'), killSwitch: stub, tradingLock: stub, capsLift: stub, orderGroups: stub });
+    expect(html).not.toMatch(/KILL SWITCH/i);
+    expect(html).not.toMatch(/LOCKED|TRADING/);
+    expect(html).not.toMatch(/CAPS/);
+    expect(html).not.toMatch(/ORDER GROUP|TRIPPED/i);
+    expect(html).not.toContain('Re-arm');
+    expect(html).not.toMatch(/LATCH/i);
+    expect(html).not.toContain('<button');
+  });
+
+  it('names the keys chip as the keys\', with the status unknown on the first paint', () => {
+    const html = render({ core: core('production') });
+    expect(html).toContain('aria-label="Keys: KEY STATUS UNKNOWN"');
+    expect(html).toContain('>KEY STATUS UNKNOWN<');
   });
 
   it('shows the simulated band when the core says the Kalshi is simulated', () => {
     expect(render({ core: core('production', { synthetic: true }) })).toContain('SIMULATED KALSHI');
     expect(render({ core: core('production') })).not.toContain('SIMULATED KALSHI');
-  });
-
-  it('shows the kill switch button and an unknown state on the first paint, when the bridge has a kill switch, with no latch and no Re-arm (decisions 41 and 43)', () => {
-    const killSwitch = { state: async () => null, onState: () => () => {}, press: async () => true };
-    const html = render({ core: core('production'), killSwitch });
-    expect(html).toContain('KILL SWITCH');
-    expect(html).toContain('aria-label="Kill switch: KILL SWITCH STATUS UNKNOWN"');
-    expect(html).not.toContain('Re-arm');
-    expect(html).not.toMatch(/LATCH/i);
-    expect(html).not.toContain('STOPPING');
-  });
-
-  it('shows the button and KILL SWITCH STATUS UNKNOWN when the bridge has no kill switch, or a malformed one', () => {
-    for (const killSwitch of [undefined, null, 'x', {}, { state: async () => null, onState: () => () => {}, press: 'no' }]) {
-      const html = render({ core: core('production'), killSwitch });
-      expect(html).toContain('KILL SWITCH');
-      expect(html).toContain('aria-label="Kill switch: KILL SWITCH STATUS UNKNOWN"');
-      expect(html).not.toContain('Re-arm');
-      expect(html).not.toMatch(/LATCH/i);
-    }
-  });
-
-  it('puts the KILL SWITCH button at the far right of the line, so it never moves when a marker appears', () => {
-    const html = render({ core: core('production') });
-    expect(html).toMatch(/<div data-improvedbroccoli-kill-switch="" style="order:99;margin-left:auto;[^"]*">[\s\S]*>KILL SWITCH</);
-    expect(html.indexOf('aria-label="Kill switch: KILL SWITCH STATUS UNKNOWN"')).toBeLessThan(html.indexOf('>KILL SWITCH<'));
   });
 
   it('shows no LIVE feed on the first paint, with no feed message and the core not yet heard from', () => {
@@ -153,33 +145,5 @@ describe('the live feed band', () => {
     for (const [tone, feed, core] of inputs) {
       expect(band(feed, core)).toContain(`background:${FEED_STYLE[tone].background}`);
     }
-  });
-});
-
-// The page's first paint has no kill switch state (effects don't run in a server render), so the amber hotkey note can't show in the whole page.
-// The note is rendered here by its own part with the state main would give, and a source pin shows the bar uses that part with the state it follows.
-describe('the hotkey note', () => {
-  const st = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ stopping: false, ...over });
-  const note = (state: KillSwitchState | null): string => renderToStaticMarkup(<HotkeyNote state={state} />);
-
-  it('shows the warning as an alert, in amber, while the hotkey is unavailable', () => {
-    const html = note(st({ hotkey: 'unavailable' }));
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('color:#e8c766');
-    expect(html).toContain('The kill switch hotkey Ctrl+Alt+Shift+J is unavailable: another program holds it. Use the KILL SWITCH button or the tray.');
-  });
-
-  it('shows nothing for a registered hotkey, one not known yet, or no state', () => {
-    expect(note(st({ hotkey: 'registered' }))).toBe('');
-    expect(note(st())).toBe('');
-    expect(note(null)).toBe('');
-  });
-
-  it('is in the kill switch bar, given the state the bar follows', () => {
-    // The ui package has no Node types, so the file system comes from the running Node by its built-in lookup.
-    const node = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
-    const fs = node?.getBuiltinModule?.('node:fs') as { readFileSync(url: URL, encoding: 'utf8'): string } | undefined;
-    const source = fs?.readFileSync(new URL('./KillSwitch.tsx', import.meta.url), 'utf8') ?? '';
-    expect(source).toContain('        <HotkeyNote state={state} />');
   });
 });

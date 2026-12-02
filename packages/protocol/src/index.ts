@@ -119,17 +119,17 @@ export interface AttestationReport {
 
 // ---- Keys: the preload API the page may call --------------------------------------------------------
 
-export type Capability = 'public' | 'read-only' | 'trading' | 'trading-no-transfer' | 'unavailable';
+/** What the app's one key can do (decision 53: the read key alone; nothing the app holds can place an order or move cash). */
+export type Capability = 'public' | 'read-only' | 'unavailable';
 export type AttestationLevel = 'unknown' | 'ok' | 'warn' | 'expired';
 
-/** Everything the page may know about the keys. Nothing in it can sign, or identify a key beyond four characters. */
+/** Everything the page may know about the read key. Nothing in it can sign, or identify the key beyond four characters. */
 export interface KeyStatus {
   /** The environment the key service is for (one per run). The page checks it against the environment it shows, so a status for any other is never taken as this one's. */
   environment: Environment;
   capability: Capability;
-  /** The last 4 characters of each key's ID, or null. */
+  /** The last 4 characters of the read key's ID, or null. */
   readFingerprint: string | null;
-  tradingFingerprint: string | null;
   attestation: {
     level: AttestationLevel;
     /** Unix seconds, or null. */
@@ -143,29 +143,14 @@ export interface KeyStatus {
   synthetic: boolean;
   /** In synthetic mode, the key ID to type (the throwaway key's); null otherwise. */
   syntheticKeyId: string | null;
-  /** Whether a key setup now would make the trading key too (KaDesk's decision 20; in production too since Kenning's decision 38). From main's own rule. */
-  makesTradingKey: boolean;
-  /**
-   * The app's perps subaccount (decision 50, 117a): the number, 1 to 63, of the one perps subaccount the Account tab's one-off action made,
-   * as main recorded it. Left out when none is made.
-   */
-  perpsSubaccount?: number;
 }
 
 /**
  * The result of a key change. On success, `oldKeysLeft` is the number of old improvedbroccoli keys still on Kalshi after a replace
- * (declined, or a deletion failed): the owner deletes them on Kalshi's site. `setupKeyLeft` is true when the full-access key the setup was
- * given may still be on Kalshi (decision 29): its delete wasn't confirmed, and the owner deletes it there.
+ * (declined, or a deletion failed): the owner deletes them on Kalshi's site. `setupKeyLeft` is true when the one-off full-access key the setup
+ * was given to make the read key may still be on Kalshi (decision 29): its delete wasn't confirmed, and the owner deletes it there.
  */
 export type KeysOutcome = { ok: true; status: KeyStatus; oldKeysLeft?: number; setupKeyLeft?: boolean } | { ok: false; message: string };
-
-/**
- * The result of the Account tab's one-off action that makes the app's perps subaccount (decision 50, 117a). On success, `status` carries the
- * subaccount's number in `perpsSubaccount`. `setupKeyLeft` is true when the full-access key the action was given may still be on Kalshi
- * (decision 29, as the key setup's): its delete wasn't confirmed, and the owner deletes it there. On failure, `message` is a fixed phrase, or
- * Kalshi's code (never its text).
- */
-export type PerpsSubaccountOutcome = { ok: true; status: KeyStatus; setupKeyLeft?: true } | { ok: false; message: string };
 
 /** Exposed to the page as `window.improvedbroccoli.quit`: main asks the page to save what it keeps before a quit. */
 export interface QuitApi {
@@ -243,12 +228,7 @@ export interface ImprovedbroccoliBridge {
   menu?: MenuApi;
   windows?: WindowsApi;
   start?: StartApi;
-  killSwitch?: KillSwitchApi;
-  tradingLock?: TradingLockApi;
   pause?: PauseApi;
-  /** Each shard's order group for the status line (Kenning's decision 62). */
-  orderGroups?: OrderGroupStatusApi;
-  capsLift?: CapsLiftApi;
   /** Writing the ledger export's files (Kenning's decision 66); main does the writing, the page sends the rows. */
   ledgerExport?: LedgerExportApi;
   /** Opening Kalshi's transactions file for the check (the records phase's step 4); main reads it, the core checks it. */
@@ -507,104 +487,12 @@ export interface RecordsFileApi {
   open(): Promise<RecordsFileOutcome | null>;
 }
 
-/** How long the owner's lift of the caps lasts (KaDesk's decision 59 point 5): 24 hours from the lift. */
-export const CAPS_LIFT_MS = 24 * 60 * 60 * 1000;
-
-/**
- * The caps' lift as main holds it (KaDesk's decision 59 points 5 to 7): in memory only, never saved, so every run starts with the caps on. It ends by itself
- * at `liftedUntil`, at a press of the kill switch (decision 43), at the owner's click on the CAPS LIFTED chip and when improvedbroccoli quits.
- */
-export interface CapsLiftState {
-  /** Unix ms the lift ends at; null: the caps hold. */
-  liftedUntil: number | null;
-}
-
-/** Exposed to the main window's page as `window.improvedbroccoli.capsLift`: the status line's CAPS widget shows it, lifts and restores (Kenning's decision 55). */
-export interface CapsLiftApi {
-  /** The state now; null when main didn't accept the request (not the main window, or the holder isn't built yet). */
-  state(): Promise<CapsLiftState | null>;
-  /** Every change of the state. Returns the way to stop listening. */
-  onState(listener: (state: CapsLiftState) => void): () => void;
-  /** Lifts the caps for 24 hours, after the page's own confirmation: `lifted`, or `refused` (a press of the kill switch under way, a quit begun, the holder not built,
-   *  or not the main window's page). */
-  lift(): Promise<'lifted' | 'refused'>;
-  /** Restores the caps at once: true when main took the request. */
-  restore(): Promise<boolean>;
-}
-
-/**
- * The kill switch as main holds it (decisions 41 and 43; docs/stopping.md, "The kill switch"). It never latches: a press cancels the app's
- * resting orders, triggers its order groups and resets them, and trading goes on. Nothing of it is saved.
- */
-export interface KillSwitchState {
-  /** A press is under way: the core refuses every new order, closes included, until it ends (the STOPPING chip). */
-  stopping: boolean;
-  /**
-   * What the press under way waits for, while `stopping`: Kalshi's confirmation of the order groups' triggers (`triggers`), the core's
-   * cancels (`cancels`), or Kalshi's confirmation of the groups' resets (`resets`). Absent while not stopping.
-   */
-  waitingFor?: 'triggers' | 'cancels' | 'resets';
-  /**
-   * Why the press under way, or the run's last one, began: the owner's press (`owner`: the button, the tray or the hotkey), an order group that
-   * tripped while improvedbroccoli ran (`trip`), or the start-up check's finding that fills while improvedbroccoli was closed may have tripped one
-   * (`while-closed`, Kenning's decision 62). Absent before the run's first press.
-   */
-  cause?: 'owner' | 'trip' | 'while-closed';
-  /** The run's last press that ended: when (Unix ms) and how many order groups it reset. Absent before one has ended. */
-  done?: { atMs: number; groupsReset: number };
-  /** The global hotkey (Ctrl+Alt+Shift+J): 'unavailable' while another program holds it (the tray and the button still work). Main adds it; absent before it is known. */
-  hotkey?: 'registered' | 'unavailable';
-}
-
-/**
- * The trading lock as main holds it (docs/stopping.md, "The trading lock"; step 9c-iii, KaDesk's decision 43 point 4). While it is locked no new order goes
- * but an immediate close (the Close's close and a resend of a stored close included, decision 43's 65a); cancels still go. The owner sets it from the status line's widget, and unlocks it there after the page's own confirmation.
- */
-export interface TradingLockState {
-  /** The lock is set (or its file could not be read, which counts as locked). */
-  locked: boolean;
-  /** A change that is not saved yet (main keeps the new state in memory meanwhile). */
-  saving: boolean;
-}
-
-/** Exposed to the main window's page as `window.improvedbroccoli.tradingLock`: the status line's widget shows it, locks and unlocks (Kenning's decision 55). */
-export interface TradingLockApi {
-  /** The state now; null when main didn't accept the request (not the main window, or the lock isn't loaded yet). */
-  state(): Promise<TradingLockState | null>;
-  /** Every change of the state. Returns the way to stop listening. */
-  onState(listener: (state: TradingLockState) => void): () => void;
-  /** Locks trading at once: true when main took the request. */
-  lock(): Promise<boolean>;
-  /** Unlocks, after the page's own confirmation: true once the unlock is saved; false when it couldn't be saved (trading stays locked),
-   *  a quit has begun, or main didn't take the request. */
-  unlock(): Promise<boolean>;
-}
-
 /**
  * Which of Kalshi's pauses the exchange is in, as the core last read `GET /exchange/status` (step 9c-iii, KaDesk's decision 43 point 5): `none`, a
- * `trading` pause (orders refused, cancels go) or an `exchange` pause (nothing goes); `unknown` while it can't be read or no core has said.
- * Display only: the gateway reads the status itself at each order.
+ * `trading` pause (Kalshi takes no orders) or an `exchange` pause (nothing goes); `unknown` while it can't be read or no core has said.
+ * Display only: the pause marker shows it.
  */
 export type PauseStatus = 'none' | 'trading' | 'exchange' | 'unknown';
-
-/**
- * An order group's state as the status line shows it (Kenning's decision 62), per exchange shard 0, 2 and 3: `checking` (not known yet: after a
- * start, until the start-up check and its reset, or a group event, settle it), `live` (known untripped), `tripped` (Kalshi reported it
- * tripped, the start-up check found fills that may have tripped it, or a press of the kill switch is under way, which triggers every group), or
- * `none` (no group on the shard yet). Display only: the gateway and the keeper decide what is sent.
- */
-export type OrderGroupShardState = 'checking' | 'live' | 'tripped' | 'none';
-export interface OrderGroupStatus {
-  shards: { exchangeIndex: number; state: OrderGroupShardState }[];
-}
-
-/** Exposed to the main window's page as `window.improvedbroccoli.orderGroups`: the order-group marker reads it (Kenning's decision 62). */
-export interface OrderGroupStatusApi {
-  /** The status now; null when main didn't accept the request or no core has said. */
-  state(): Promise<OrderGroupStatus | null>;
-  /** Every change. Returns the way to stop listening. */
-  onState(listener: (status: OrderGroupStatus | null) => void): () => void;
-}
 
 /** Exposed to the main window's page as `window.improvedbroccoli.pause`: the pause marker reads it. */
 export interface PauseApi {
@@ -614,30 +502,14 @@ export interface PauseApi {
   onState(listener: (status: PauseStatus) => void): () => void;
 }
 
-/** Exposed to the page as `window.improvedbroccoli.killSwitch`. Main believes only the main window's page. */
-export interface KillSwitchApi {
-  /** The state now; null when main didn't accept the request (not the main window, or the kill switch isn't built yet). */
-  state(): Promise<KillSwitchState | null>;
-  /** Every change of the state. Returns the way to stop listening. */
-  onState(listener: (state: KillSwitchState) => void): () => void;
-  /** Asks main to press now (the top-bar button; it only asks): true when main took the press, false when it didn't accept the request. */
-  press(): Promise<boolean>;
-}
-
 /** Exposed to the page as `window.improvedbroccoli.keys`. */
 export interface KeysApi {
   /** Null if the request was not accepted (not from the main window). */
   status(): Promise<KeyStatus | null>;
-  /** Asks for the full-access key's private-key file in the native dialog, then creates and stores both keys. */
+  /** Asks for the one-off full-access key's private-key file in the native dialog, then creates and stores the read key (and deletes the one-off key, decision 29). */
   bootstrap(keyId: string): Promise<KeysOutcome>;
-  /** Deletes the local keys, after a native confirmation. */
+  /** Deletes the local read key, after a native confirmation. */
   remove(): Promise<KeysOutcome>;
-  /**
-   * The one-off action that makes the app's perps subaccount (decision 50, 117a): as `bootstrap`, asks for the full-access key's private-key file
-   * in the native dialog, makes one perps subaccount with it, records its number, and deletes that full-access key. The money key keeps its narrow
-   * scopes (Kenning's decision 42).
-   */
-  makePerpsSubaccount(keyId: string): Promise<PerpsSubaccountOutcome>;
   /** Opens the Kalshi page where the location is verified (the account's profile page) in the system browser. */
   openAttestationPage(): Promise<void>;
   onChange(listener: (status: KeyStatus) => void): () => void;
@@ -657,95 +529,21 @@ export type MainToCore =
       dataDir: string;
       /** Serve the synthetic Kalshi instead of the real one. `dataDir` is then a separate folder. The core refuses an `init` whose `synthetic` isn't a boolean. */
       synthetic: boolean;
-      /**
-       * The order groups main holds for this environment (its order groups file's), oldest first (step 8b-i, KaDesk's decision 30 point 2). The core uses the
-       * newest and makes one only when there is none. Absent, or not a list of strings, counts as none.
-       */
-      groups?: string[];
-      /**
-       * The exchange index of each held group in `groups` (id to index; Kenning's decision 39: one order group per exchange index, since Kalshi's order group lives on one
-       * index). Absent counts as every held ID on index 0 (an older main); a map that doesn't give an ID a valid index puts that ID in no keeper slot.
-       */
-      groupIndexes?: Record<string, number>;
-      /**
-       * The app's margin order group main holds for this environment (decision 40, the owner's 83a: its order groups file's, marked as the
-       * margin group), or absent for none. Never sent with `marginGroupUnknown`.
-       */
-      marginGroup?: string;
-      /**
-       * Main couldn't read its order groups file yet (the owner's 96a), so which margin group it holds is unknown, and `marginGroup` is
-       * left out. The core makes no margin group until main's `margin-group-known`: a group made now would be kept over the file's.
-       * Absent: main read the file, and `marginGroup` is the group it holds, or absent for none.
-       */
-      marginGroupUnknown?: true;
     }
   | { type: 'ping'; id: number }
   /**
    * Asks the core to stop its work and close the storage worker (so the WAL is checkpointed), then reply
-   * `shutdown-complete`. Safe to send more than once. `reason` says why: `'user'` for a quit the owner started (the core may wait for the
-   * kill switch's sweep), `'session-end'` for a Windows log off, restart or shutdown (no wait; sent again if it arrives during a user
-   * quit, which ends the wait). Absent counts as neither: no wait.
+   * `shutdown-complete`. Safe to send more than once. `reason` says why, for the log: `'user'` for a quit the owner started, `'session-end'` for a
+   * Windows log off, restart or shutdown. The core stops the same way for each (decision 53: it has no orders to wait on).
    */
   | { type: 'shutdown'; reason?: 'user' | 'session-end' }
   /**
-   * The keys, sent at every core start (and after a restart) and whenever they change: the read key, or `null` when there is none; and the trading key
-   * (KaDesk's decision 21 point 1), or `null` (Kenning's decision 38). Each carries the key ID and PEM once; the core
-   * turns them into signers held in memory and drops the text. `subaccount` (KaDesk's decision 56, from the key's
-   * metadata) is the subaccount the trading key is restricted to and improvedbroccoli trades in (1 to 63); null or absent means the primary account, which
-   * is all improvedbroccoli sets now (step 12b reads it).
-   * `canMove` (Kenning's decision 42 point 1; docs/desktop.md, "Keys") is true only when the trading key sent is the money key: main computed it from the
-   * key's own stored scopes (`write::trade` and `write::transfer`, nothing outside the money-key list). The core treats anything but exactly `true` (false, absent,
-   * another type, a message that can't be read) as false, so a trade-only key keeps placing orders with funding off, and a core that wasn't told
-   * can never move cash. It is never true without a trading key.
-   * `cancelsOnly` (the owner's decision of 2026-11-23; docs/desktop.md, "Keys") is `true` only when main hands over a trading key that may be used for cancels
-   * only: its stored scopes aren't the trading list (a broad `write`, an unknown scope, transfer alone, none) or its stored fingerprint isn't the loaded key's. The
-   * gateway then refuses every new order with it; cancels, the sweep, the never-flip guard and the order groups keep working. It never goes with `canMove`. The
-   * core treats anything but absent or exactly `false` as cancels only (fail closed); main leaves it out for the money key, a trade-only key and no trading key.
-   * `perpsSubaccount` (decision 50, 117a) is the app's perps subaccount, 1 to 63, whose number main recorded when the Account tab's one-off action made
-   * it. Left out when none is made. It is not `subaccount`, which is the trading key's restriction.
+   * The read key, sent at every core start (and after a restart) and whenever it changes: its key ID and PEM once, or `null` when there is none. The core
+   * turns it into a signer held in memory and drops the text. It is the only key the app holds (decision 53), and the account it reads is the primary.
    */
-  | { type: 'keys'; read: { keyId: string; pem: string } | null; trading: { keyId: string; pem: string } | null; subaccount?: number | null; canMove?: boolean; cancelsOnly?: true; perpsSubaccount?: number }
+  | { type: 'keys'; read: { keyId: string; pem: string } | null }
   /** The computer woke from sleep (or the network changed): the live feed reconnects at once. */
   | { type: 'resume' }
-  /**
-   * A press of the kill switch (decision 43; docs/stopping.md, "The kill switch"): the core refuses every new order, closes included, from now until
-   * `kill-over` with the same `id`, and cancels improvedbroccoli's resting orders (the sweep), then answers `kill-swept` with that `id`. Main sends it
-   * at each press, and again right after `init` to a core that starts while a press is under way. A press during a press sends a new `id`: the
-   * core sweeps again, and only a sweep that began after the newest `kill` counts. Applies even after a shutdown began (the safe direction).
-   */
-  | { type: 'kill'; id: number }
-  /**
-   * The press with this `id` ended (main has reset every order group): the core takes new orders again. One that doesn't name the newest
-   * `kill`'s `id` changes nothing; applied only after a good `init` and while no shutdown has begun.
-   */
-  | { type: 'kill-over'; id: number }
-  /**
-   * The trading lock changed (step 9c-iii, KaDesk's decision 43 point 4). Main sends it after `init` and at every change. Until it arrives, and for a
-   * `locked` that is not a boolean, the core counts the lock as set (fail closed): no new order goes, closes included; cancels still go.
-   */
-  | { type: 'trading-lock'; locked: boolean }
-  /**
-   * The owner's lift of the caps changed (KaDesk's decision 59 points 5 to 7). Main sends it after `init` and at every change (never saved: a run starts with
-   * the caps on). `until` is the Unix ms the lift ends at; the core lifts the caps only for a finite `until` still in the future, and null or anything
-   * else means the caps hold (fail closed, also during a shutdown).
-   */
-  | { type: 'caps-lift'; until: number | null }
-  /**
-   * One of main's rows for the audit log (step 9c-iii, KaDesk's decision 43 point 6): the trading lock set or cleared, a press of the kill switch (kind
-   * `latch`, outcome `pressed`, decision 43's 69a; `latch` and `rearm` rows of earlier runs stay readable). Main sends each
-   * as it happens, keeps up to 100 while no core is running, and sends those at the next core's start, with their own times. Fixed words only.
-   */
-  | { type: 'audit'; atMs: number; kind: 'lock' | 'unlock' | 'latch' | 'rearm'; outcome: string; code?: string }
-  /** Main has saved the core's new order group in its order groups file (step 8b-i, KaDesk's decision 30 point 2): from now on orders may carry it. */
-  | { type: 'order-group-saved'; id: string }
-  /** Main has saved the core's new margin order group (decision 40, the owner's 83a) in its order groups file. */
-  | { type: 'margin-group-saved'; id: string }
-  /**
-   * Main has now read its order groups file (the owner's 96a), after an `init` that said `marginGroupUnknown`: `id` is the margin group it
-   * holds, left out for none. Sent once, only to the core whose `init` said unknown, and only once main holds no margin group waiting for its
-   * save. A core whose `init` carried the margin group never gets it.
-   */
-  | { type: 'margin-group-known'; id?: string }
   /** Hands the core its end of the data channel (the port itself travels alongside). */
   | { type: 'attach-data-port' };
 
@@ -762,39 +560,8 @@ export type CoreToMain =
   | { type: 'storage'; ok: boolean; detail: string }
   /** The catalog sync's progress and results, for main to log. Counts only, no market data. */
   | { type: 'catalog'; ok: boolean; detail: string }
-  /**
-   * The core made its order group (step 8b-i, KaDesk's decision 30 point 2): main saves the ID in its order groups file and answers `order-group-saved`. The core
-   * repeats it until then. `replaces` lists the groups the core reported and has since found gone (Kalshi deleted them, or no longer has them),
-   * whether or not main had saved them: main drops each once the new one is saved.
-   *
-   * `exchangeIndex` is the exchange index the group was made on (Kenning's decision 39): main saves it with the ID, because Kalshi's trigger, reset and delete name it. A report without a valid one is not saved.
-   */
-  | { type: 'order-group'; id: string; exchangeIndex: number; replaces?: string[] }
-  /**
-   * The core made the app's margin order group (decision 40, the owner's 83a): main saves it in its order groups file as the margin group and
-   * answers `margin-group-saved`; the core repeats it until then. `replaces` names the one it found gone.
-   */
-  | { type: 'margin-group'; id: string; replaces?: string }
-  /**
-   * The core's order group tripped on its own (KaDesk's decision 31): main runs a press's steps (decision 43, 63a). The core repeats it while no press is
-   * under way. `why`: 'while-closed' when the start-up check found fills, while improvedbroccoli was closed, that may have tripped a group (Kenning's decision 62); absent
-   * for a trip seen live.
-   */
-  | { type: 'order-group-tripped'; why?: 'while-closed' }
-  /**
-   * improvedbroccoli's offset from Kalshi's clock, in milliseconds (Kalshi's less the PC's), as the core measures it (step 9c-i, KaDesk's decision 40 point 2): sent when
-   * first measured and whenever it moves by a quarter of a second. Main signs its own requests with the PC's clock plus it.
-   */
-  | { type: 'clock-offset'; offsetMs: number }
   /** Kalshi's pause as the core last read it (step 9c-iii, KaDesk's decision 43 point 5): sent when it changes, and at the core's first read. */
-  | { type: 'pause-status'; status: PauseStatus }
-  /** Each order group's state for the status line, at every change (Kenning's decision 62). */
-  | { type: 'order-group-status'; status: OrderGroupStatus }
-  /** The start-up check found nothing that could have tripped a group while improvedbroccoli was closed, and none is tripped now: main resets
-   *  the groups it holds unless a press is under way, whose own resets cover them (Kenning's decision 62; decision 43, 64a). */
-  | { type: 'order-groups-clean' }
-  /** The core's sweep for the press `kill` named with this `id` found none of improvedbroccoli's orders resting (decision 43): main resets the order groups. */
-  | { type: 'kill-swept'; id: number };
+  | { type: 'pause-status'; status: PauseStatus };
 
 // ---- Data channel (UI <-> core) -------------------------------------------
 
@@ -1643,7 +1410,7 @@ export interface EventHistoryMarket {
 
 /**
  * The read-only account panel (step 14, the owner's choices of 2026-11-21; read-only since decision 53): one list of the orders the ledger holds
- * as improvedbroccoli's and one of the orders placed elsewhere, every position, and today's ended orders. Everything is in the trading account only, in
+ * as improvedbroccoli's and one of the orders placed elsewhere, every position, and today's ended orders. Everything is in the primary account only, in
  * $0.0001 price units, 0.01-contract counts and YES terms (`side` is `'yes'` and `price` the YES price: a bid is a buy, an ask a sell).
  */
 /**
@@ -1657,7 +1424,7 @@ export interface AccountOtherOrder { ticker: string; side: 'yes' | 'no'; action:
 export interface AccountPosition { ticker: string; position: number; marketExposure: number | null }
 /**
  * One of improvedbroccoli's orders that ended today (the PC's local date of its end): `filled` (executed), `canceled-by-improvedbroccoli` (a cancel improvedbroccoli asked
- * for and Kalshi confirmed) or `canceled` (ended by Kalshi, the kill switch's sweep, or Kalshi's site). A refused order never reached Kalshi
+ * for and Kalshi confirmed, in a run before decision 53) or `canceled` (ended by Kalshi or on Kalshi's site). A refused order never reached Kalshi
  * and isn't listed. `count` is the count it was committed at; `endedAtMs` is when the store saw it end (Unix ms).
  */
 export interface AccountEndedOrder { ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; how: 'filled' | 'canceled-by-improvedbroccoli' | 'canceled'; endedAtMs: number }
@@ -1666,7 +1433,7 @@ export interface AccountEndedOrder { ticker: string; side: 'yes' | 'no'; action:
  * `elsewhereCount` counts every resting order placed elsewhere; `elsewhere` lists the newest `ACCOUNT_ELSEWHERE_MAX` of them.
  */
 export interface AccountView {
-  /** The trading account (0, the primary, to 63); null while the core has none. */
+  /** The account read (0, the primary; decision 53); null while the core has none. */
   account: number | null;
   /** improvedbroccoli's open orders, oldest commit first, at most `ACCOUNT_ORDERS_MAX`. */
   orders: AccountOrder[] | null;
@@ -1679,7 +1446,7 @@ export interface AccountView {
   /** When the view was read (Unix ms). */
   readAtMs: number;
   /**
-   * Kalshi's balance for the trading account (Kenning's decision 53, item 9): its cash and its portfolio value (Kalshi's `portfolio_value`), both in
+   * Kalshi's balance for the primary account (Kenning's decision 53, item 9): its cash and its portfolio value (Kalshi's `portfolio_value`), both in
    * $0.000001 units, from the core's balance read, and when that read was made (Unix ms). null before a good read, with no key, or when the
    * read fails: never a stale figure standing in.
    */

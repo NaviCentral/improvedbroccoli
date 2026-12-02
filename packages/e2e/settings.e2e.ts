@@ -51,11 +51,10 @@ test('the gear opens the dialog, with the settings as the core holds them', asyn
   await expect(dialog(page).getByRole('heading', { name: 'Settings' })).toBeVisible();
   await expect(page.getByTestId('settings-value-against')).toContainText('Fair');
   await expect(page.getByTestId('settings-replace-default')).toContainText('Replace the tab in view');
-  await expect(dialog(page).getByRole('checkbox', { name: 'Sound and flash the taskbar for fills, trips and stale feeds' })).toBeChecked();
+  await expect(dialog(page).getByRole('checkbox', { name: 'Sound and flash the taskbar for fills and stale feeds' })).toBeChecked();
   // Every grid column is on, and the outcome column cannot be turned off.
   await expect(page.getByTestId('settings-grid-columns').getByRole('checkbox', { checked: false })).toHaveCount(0);
   await expect(page.getByTestId('settings-grid-columns').getByRole('checkbox', { name: 'Outcome' })).toBeDisabled();
-  await expect(page.getByTestId('settings-caps-lift')).toHaveText('The caps hold.');
 });
 
 test('Close and Escape close the dialog', async ({ page, desk }) => {

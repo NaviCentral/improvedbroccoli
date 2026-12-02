@@ -61,18 +61,3 @@ export function clockText(ms: unknown): string | null {
   if (Number.isNaN(d.getTime())) return null;
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
-
-/**
- * A time as the owner reads it at `nowMs`: "HH:MM" local time, with " tomorrow" when it falls on a later local date than today's,
- * since the time of day alone would read as already past. Null for a non-time.
- */
-export function clockUntilText(ms: unknown, nowMs: number = Date.now()): string | null {
-  const clock = clockText(ms);
-  if (clock === null) return null;
-  const end = new Date(ms as number);
-  const now = new Date(nowMs);
-  if (Number.isNaN(now.getTime())) return clock;
-  const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return endDay > today ? `${clock} tomorrow` : clock;
-}

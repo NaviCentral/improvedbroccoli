@@ -2,15 +2,15 @@
  * Main's log file (docs/desktop.md, "The log file"): every line main prints to its terminal is also appended to a daily file the owner
  * follows with CMTrace.exe, `%LOCALAPPDATA%\improvedbroccoli\logs\improvedbroccoli-YYYY-MM-DD.log` (the local day), in CMTrace's line format
  * (`<![LOG[message]LOG]!><time="HH:mm:ss.fff+300" date="MM-dd-yyyy" component="main" context="" type="1" thread="<pid>" file="">`, CRLF
- * line endings). Nothing is written in a simulated run (IMPROVEDBROCCOLI_SYNTHETIC) or when there is no LOCALAPPDATA, the same discipline as main's
- * raw recorder (main-raw-recorder.ts). It holds the lines main prints and nothing else: event lines, never account data.
+ * line endings). Nothing is written in a simulated run (IMPROVEDBROCCOLI_SYNTHETIC) or when there is no LOCALAPPDATA.
+ * It holds the lines main prints and nothing else: event lines, never account data.
  *
  * Which lines reach the terminal: main's own `[main] ...` lines and the `[core] ...` diagnostics main prints for the core's messages (the
  * core's own log lines are sent to main as diagnostics, packages/core/src/core-log.ts) are all console calls, so `teeConsole` tees
  * `console.log`, `console.error`, `console.warn` and `console.info`. Nothing written straight to the process's stdout or stderr (an uncaught
  * exception's report, a native module's output) is covered.
  *
- * It must never hold anything up (the kill switch, the hotkey and a quit never wait on it): `write` only queues, one append is in flight
+ * It must never hold anything up (a quit never waits on it): `write` only queues, one append is in flight
  * at a time, the queue is bounded, and a write that fails, or a line that finds the queue full, is dropped and counted; the next write that
  * works begins with one `log file: <n> lines dropped` entry. At most one line about a failure goes to the terminal per run. A day change
  * opens the next day's file. Retention runs only through the same one-at-a-time pump as the appends. Files older than `keepDays` (30) are deleted at start and at each day change, by the date in the exact name

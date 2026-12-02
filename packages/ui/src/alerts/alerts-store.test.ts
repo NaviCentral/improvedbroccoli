@@ -1,14 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import { createAlertStore } from './alerts-store';
 
 const view = (over: Partial<AccountView>): AccountView => ({
   account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, ...over,
 });
-/** A press an order group's trip began, while it runs (decision 43, 63a). */
-const tripping = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ stopping: true, waitingFor: 'triggers', cause: 'trip', ...over });
-const TRIP = 'An order group tripped: improvedbroccoli cancelled its resting orders and reset the groups';
-const WHILE_CLOSED = 'Fills while improvedbroccoli was closed may have tripped an order group: improvedbroccoli cancelled its resting orders and reset the groups';
 const fill = (ticker: string, endedAtMs: number) => ({ ticker, side: 'yes' as const, action: 'buy' as const, price: 4200, count: 100, how: 'filled' as const, endedAtMs });
 
 function setup(options: { sounds?: boolean; stake?: string | null } = {}) {
@@ -80,19 +76,18 @@ describe('the sound', () => {
     expect(on.store.getSnapshot().history).toHaveLength(2);
 
     const off = setup({ sounds: false });
+    off.store.ingestAccount(view({ ended: [] }));
     off.store.ingestFeed({ state: 'reconnecting', detail: '' });
-    off.store.ingestKillSwitch(tripping());
+    off.store.ingestAccount(view({ ended: [fill('KXA-1', 5)] }));
     expect(off.interrupt).not.toHaveBeenCalled();
     expect(off.store.getSnapshot().history).toHaveLength(2);
   });
 
-  it('is asked for by a trip (once, not on every state) and a stale feed (once), and not by an event closing', () => {
+  it('is asked for by a stale feed (once, not on every stale state), and not by an event closing', () => {
     const { store, interrupt, state } = setup();
-    store.ingestKillSwitch(tripping());
-    store.ingestKillSwitch(tripping({ waitingFor: 'cancels' }));
     store.ingestFeed({ state: 'reconnecting', detail: '' });
     store.ingestFeed({ state: 'stopped', detail: '' });
-    expect(interrupt).toHaveBeenCalledTimes(2);
+    expect(interrupt).toHaveBeenCalledTimes(1);
     interrupt.mockClear();
     store.reportCloseTs('t1', state.now + 60_000);
     expect(interrupt).not.toHaveBeenCalled();
@@ -112,18 +107,10 @@ describe('the marks', () => {
     expect(store.marksOf('t1').interrupt).toBe(false);
   });
 
-  it('a trip found at start-up raises the while-closed text, a live one the usual text', () => {
-    const closed = setup();
-    closed.store.ingestKillSwitch(tripping({ cause: 'while-closed' }));
-    expect(closed.store.getSnapshot().history[0]?.text).toBe(WHILE_CLOSED);
-    const live = setup();
-    live.store.ingestKillSwitch(tripping());
-    expect(live.store.getSnapshot().history[0]?.text).toBe(TRIP);
-  });
-
   it('does not mark a tab opened after the alert', () => {
     const { store } = setup();
-    store.ingestKillSwitch(tripping());
+    store.ingestFeed({ state: 'reconnecting', detail: '' });
+    store.ingestFeed({ state: 'live', detail: '' });
     expect(store.marksOf('late')).toEqual({ activity: false, interrupt: false, stale: false });
   });
 
@@ -136,72 +123,6 @@ describe('the marks', () => {
     store.ingestAccount(view({ ended: [fill('KXB-1', 5)] }));
     expect(store.marksOf('t2').interrupt).toBe(true);
     expect(store.marksOf('t1').interrupt).toBe(false);
-  });
-});
-
-describe('a tripped order group (63a)', () => {
-  const done = { atMs: 1_700_000_000_000, groupsReset: 2 };
-
-  it('raises one interrupting, page-wide alert for a trip, however many states its press goes through', () => {
-    const { store, interrupt } = setup();
-    store.ingestKillSwitch({ stopping: false });
-    store.ingestKillSwitch(tripping());
-    store.ingestKillSwitch(tripping({ waitingFor: 'cancels' }));
-    store.ingestKillSwitch(tripping({ waitingFor: 'resets' }));
-    store.ingestKillSwitch({ stopping: false, cause: 'trip', done });
-    const history = store.getSnapshot().history;
-    expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({ kind: 'trip', text: TRIP, tabId: null, everyTab: true, interrupt: true });
-    expect(interrupt).toHaveBeenCalledTimes(1);
-  });
-
-  it('raises it for a trip first seen after its press ended (a window opened after the start-up check, say)', () => {
-    const closed = setup();
-    closed.store.ingestKillSwitch({ stopping: false, cause: 'while-closed', done });
-    expect(closed.store.getSnapshot().history.map((a) => a.text)).toEqual([WHILE_CLOSED]);
-    const live = setup();
-    live.store.ingestKillSwitch({ stopping: false, cause: 'trip', done });
-    expect(live.store.getSnapshot().history.map((a) => a.text)).toEqual([TRIP]);
-  });
-
-  it("raises nothing for the owner's press, running or ended", () => {
-    const { store, interrupt } = setup();
-    store.ingestKillSwitch({ stopping: true, waitingFor: 'triggers', cause: 'owner' });
-    store.ingestKillSwitch({ stopping: true, waitingFor: 'cancels', cause: 'owner' });
-    store.ingestKillSwitch({ stopping: false, cause: 'owner', done });
-    expect(store.getSnapshot().history).toHaveLength(0);
-    expect(interrupt).not.toHaveBeenCalled();
-  });
-
-  it("raises nothing again when the owner presses after a trip, and raises a trip after the owner's press", () => {
-    const { store } = setup();
-    store.ingestKillSwitch(tripping());
-    store.ingestKillSwitch({ stopping: false, cause: 'trip', done });
-    store.ingestKillSwitch({ stopping: true, waitingFor: 'triggers', cause: 'owner', done });
-    store.ingestKillSwitch({ stopping: false, cause: 'owner', done: { atMs: done.atMs + 60_000, groupsReset: 2 } });
-    expect(store.getSnapshot().history.map((a) => a.text)).toEqual([TRIP]);
-    store.ingestKillSwitch(tripping({ cause: 'while-closed' }));
-    expect(store.getSnapshot().history.map((a) => a.text)).toEqual([WHILE_CLOSED, TRIP]);
-  });
-
-  it('raises it again for a second trip in a row: a runaway that trips each time its group is reset', () => {
-    const { store, interrupt } = setup();
-    store.ingestKillSwitch(tripping());
-    store.ingestKillSwitch({ stopping: false, cause: 'trip', done });
-    store.ingestKillSwitch(tripping({ done }));
-    store.ingestKillSwitch(tripping({ waitingFor: 'resets', done }));
-    store.ingestKillSwitch({ stopping: false, cause: 'trip', done: { atMs: done.atMs + 20_000, groupsReset: 2 } });
-    expect(store.getSnapshot().history.map((a) => a.text)).toEqual([TRIP, TRIP]);
-    expect(interrupt).toHaveBeenCalledTimes(2);
-  });
-
-  it('raises nothing for no press yet, no state, or a state with a cause this page does not know', () => {
-    const { store } = setup();
-    store.ingestKillSwitch({ stopping: false });
-    store.ingestKillSwitch(null);
-    store.ingestKillSwitch({ stopping: true, waitingFor: 'triggers', cause: 'TRIP' } as never);
-    store.ingestKillSwitch({ latched: true, tripped: true } as never);
-    expect(store.getSnapshot().history).toHaveLength(0);
   });
 });
 

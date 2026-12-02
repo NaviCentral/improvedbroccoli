@@ -1,8 +1,8 @@
 /**
- * improvedbroccoli's main process: the first runnable app (docs/desktop.md). It starts nothing until the start-up gates pass, serves the page,
- * opens the main window, keeps the core (a utility process) alive, hands the core the owner's read key (the key service, built when the
- * app is ready, in electron-keys.ts), and ends everything cleanly: a quit during a key setup asks first. The kill switch is built after the order
- * groups load and answers the page's button (kill-switch-ipc.ts); the tray, hotkeys, menus, pop-outs, window bounds and start switches come later.
+ * improvedbroccoli's main process (docs/desktop.md). It starts nothing until the start-up gates pass, serves the page, opens the main window,
+ * keeps the core (a utility process) alive, hands the core the owner's read key (the key service, built when the app is ready, in
+ * electron-keys.ts), writes the log file, answers the page's ledger export, records file and alerts, and ends everything cleanly: a quit
+ * during a key setup asks first. The app places no orders (decision 53): the owner trades on Kalshi's own site.
  */
 import { writeSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -15,67 +15,37 @@ import {
   Menu,
   MessageChannelMain,
   dialog,
-  globalShortcut,
-  nativeImage,
   net,
   powerMonitor,
   protocol,
   shell,
-  Tray,
   utilityProcess,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import type { CoreToMain, Environment, KillSwitchState } from '@improvedbroccoli/protocol';
+import type { CoreToMain, Environment } from '@improvedbroccoli/protocol';
 import { coreForkOptions } from './core-env';
 import { CoreStateTracker } from './core-state';
 import { forkCore } from './core-fork';
 import { CoreSupervisor, type ChildLike } from './core-supervisor';
 import { startDesktopKeys } from './electron-keys';
-import { createOrderGroupsStore } from './order-groups-file';
 import { createRecordsFile, nodeRecordsFileFs, registerRecordsFileHandlers } from './records-file';
 import { createLedgerExport, nodeLedgerExportFs, registerLedgerExportHandlers, writeXlsxWithLibrary } from './ledger-export';
 import { createLogFile, improvedbroccoliLogDir, teeConsole } from './log-file';
-import { createOrderGroupsHolder, type OrderGroupsHolder } from './order-groups-holder';
-import { createMarginGroupKnown } from './margin-group-known';
-import { registerKillSwitchHotkey, type HotkeyStatus, type KillSwitchHotkey } from './hotkey';
-import { createKillSwitch, type KillSwitch } from './kill-switch';
-import { createOrderGroupCalls } from './order-group-calls';
-import { createOrderGroupReports, type OrderGroupReports } from './order-group-reports';
-import { createOrderGroupStartReset, type OrderGroupStartReset } from './order-group-start-reset';
-import { groupsToCall } from './kill-switch-groups';
-import { createOrderGroupStatus, ORDER_GROUP_BROADCAST_CHANNEL, registerOrderGroupHandlers } from './order-group-status';
-import { KILL_SWITCH_BROADCAST_CHANNEL, registerKillSwitchHandlers } from './kill-switch-ipc';
 import { createAlerter, registerAlertHandler } from './alert';
-import { createTradingLockStore } from './trading-lock';
-import { createTradingLockHolder, type TradingLockHolder } from './trading-lock-holder';
-import { registerTradingLockHandlers, TRADING_LOCK_BROADCAST_CHANNEL } from './trading-lock-ipc';
 import { showEditMenu } from './edit-menu';
-import { createCapsLiftHolder, type CapsLiftHolder } from './caps-lift-holder';
-import { CAPS_LIFT_BROADCAST_CHANNEL, registerCapsLiftHandlers } from './caps-lift-ipc';
 import { createPauseState, PAUSE_BROADCAST_CHANNEL, registerPauseHandlers } from './pause-state';
-import { createAuditOutbox } from './audit-outbox';
-import { createLockAudit, createPressAudit } from './main-audit';
-import { createNodeStateFileIo } from './state-file-node-io';
-import { createMainRawRecorder, type MainRawRecorder } from './main-raw-recorder';
 import type { KeyService } from './key-service';
 import { ENVIRONMENT_SWITCH, SYNTHETIC_SWITCH } from './preload-args';
 import { waitForFlush } from './quit-flush';
 import { createQuitGate } from './quit-gate';
 import { RestartPolicy } from './restart-policy';
 import { ShutdownCoordinator, type ShutdownReason } from './shutdown';
-import { createKillSwitchTray, type KillSwitchTray } from './tray';
-import { TRAY_ICON_DATA_URL } from './tray-icon';
 import { isAllowedNavigation, isExternalLink, isTrustedMainEvent, resolveAppFile, type Origins } from './url-guard';
 import { mainWindowClose, REFUSED_DEBUG_TEXT, REFUSED_TLS_TEXT, startDecision } from './window-lifecycle';
 
-/** The Kalshi environment of this run: production always (Kenning's decision 24), even in development, and its orders are live, with no switch (decision 41). It goes to the core in `init` and to the preload on the window's command line. */
+/** The Kalshi environment of this run: production always (Kenning's decision 24), even in development. It goes to the core in `init` and to the preload on the window's command line. */
 const environment: Environment = 'production';
-/**
- * improvedbroccoli's offset from Kalshi's clock, as the core last measured it (step 9c-i): main signs its own requests with the PC's clock plus it. Any
- * finite figure is taken (a PC clock hours off is when main needs it most); it stays when the core dies or restarts, until the next core tells one.
- */
-let kalshiOffsetMs = 0;
 
 const APP_SCHEME = 'improvedbroccoli';
 const APP_HOST = 'app';
@@ -137,36 +107,8 @@ function run(): void {
   const synthetic = process.env.IMPROVEDBROCCOLI_SYNTHETIC === '1';
   const dataDir = path.join(app.getPath('userData'), synthetic ? 'data-synthetic' : 'data');
   let mainWindow: BrowserWindow | undefined;
-  /**
-   * The app's order groups, as main holds them (order-groups-holder.ts; decision 43's 64a): built and loaded when the app is ready, before the core starts, so
-   * `init` hands the core the groups saved. Until then main holds none.
-   */
-  let groupsHolder: OrderGroupsHolder | undefined;
-  /** The trading lock (step 9c-iii, KaDesk's decision 43 point 4): built after the order groups' load, before the core starts. */
-  let tradingLockHolder: TradingLockHolder | undefined;
-  /** The audit rows for the trading lock (main-audit.ts), built with the lock's holder; the page's unlock request reports a refused unlock to it. */
-  let lockAudit: ReturnType<typeof createLockAudit> | undefined;
-  /**
-   * The owner's 24-hour lift of the caps (step 13b, KaDesk's decision 59 points 5 to 7): in memory only, never saved, so every run starts with the caps on. Built after the
-   * trading lock's load, before the kill switch; undefined until then. The page's widget lifts and restores it, after the page's own confirmation (Kenning's decision 55).
-   */
-  let capsLiftHolder: CapsLiftHolder | undefined;
-  /** The kill switch (kill-switch.ts; docs/stopping.md, decision 43): built right after the holders' loads, so undefined until then, and the page's requests are not accepted. */
-  let killSwitch: KillSwitch | undefined;
-  /** What main does with the core's order-group reports (order-group-reports.ts): built right after the kill switch, so undefined until then. */
-  let orderGroupReports: OrderGroupReports | undefined;
-  /** The start-up reset of the order groups (order-group-start-reset.ts; Kenning's decision 62): built with the group calls, so undefined until then. */
-  let orderGroupStartReset: OrderGroupStartReset | undefined;
-  /** The global hotkey (hotkey.ts) and the tray (tray.ts): built right after the kill switch. The tray is kept here so it is not garbage-collected. */
-  let hotkey: KillSwitchHotkey | undefined;
-  let tray: KillSwitchTray | undefined;
   /** The key service (docs/desktop.md, "Keys"): built when the app is ready, before the window and the core start. */
   let keyService: KeyService | undefined;
-  /**
-   * Main's raw recorder (main-raw-recorder.ts; KaDesk's decision 65 point 2): writes the kill switch's order-group trigger and reset calls to `<data>/<environment>/raw/YYYY-MM-DD.main.jsonl`,
-   * each after its call has returned. Built with the key service (its calls go through the key service's fetch); undefined until then. It writes nothing in a simulated run.
-   */
-  let mainRawRecorder: MainRawRecorder | undefined;
   /** Whether the main window's page has finished loading: a data port goes only to a loaded page. */
   let pageLoaded = false;
   let sessionEnding = false;
@@ -175,11 +117,6 @@ function run(): void {
   let coreShutdownDone: (() => void) | undefined;
 
   const liveWindow = (): BrowserWindow | undefined => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined);
-
-  /** The hotkey's status; 'unavailable' when it could not be set up at all. */
-  const hotkeyStatus = (): HotkeyStatus => hotkey?.status() ?? 'unavailable';
-  /** What main adds to the kill switch's state, for the answer to the page and for every broadcast: the hotkey's status. */
-  const extraKillSwitchState = (): Pick<KillSwitchState, 'hotkey'> => ({ hotkey: hotkeyStatus() });
 
   /**
    * Whether an IPC message came from the main window's own page (docs/desktop.md, "Windows and pages"): the same tested check the key
@@ -195,34 +132,7 @@ function run(): void {
   });
   ipcMain.handle('improvedbroccoli:core-state-get', (event) => (trusted(event) ? coreState.state : undefined));
 
-  // ---- The kill switch's requests from the page (docs/stopping.md, "The kill switch") ----------
-  // Registered once; each handler checks its sender, and answers "not accepted" until the kill switch is built.
-  registerKillSwitchHandlers({
-    handle: (channel, listener) => ipcMain.handle(channel, listener),
-    isTrusted: trusted,
-    killSwitch: () => killSwitch,
-    extraState: extraKillSwitchState,
-    log: (line) => console.log(`[main] ${line}`),
-  });
-  // The trading lock's state for the page and its requests: the page's status-line widget sets and clears it, after the page's own confirmation (Kenning's decision 55); main acts on the
-  // request, and none once a quit has begun. Null until the lock is built. A refused unlock (it could not be saved) goes to the audit log.
-  registerTradingLockHandlers({
-    handle: (channel, listener) => ipcMain.handle(channel, listener),
-    isTrusted: trusted,
-    holder: () => tradingLockHolder,
-    quitting: () => quitBegun(),
-    onUnlockRefused: () => lockAudit?.unlockRefused(),
-    log: (line) => console.log(`[main] ${line}`),
-  });
-  // The caps lift's state for the page and its requests: the page's widget lifts and restores, after the page's own confirmation (Kenning's decision 55). Null until the holder is built.
-  registerCapsLiftHandlers({
-    handle: (channel, listener) => ipcMain.handle(channel, listener),
-    isTrusted: trusted,
-    holder: () => capsLiftHolder,
-    quitting: () => quitBegun(),
-    log: (line) => console.log(`[main] ${line}`),
-  });
-  // Kalshi's pause as the core last read it, for the page's marker (step 9c-iii, KaDesk's decision 43 point 5): unknown until a core says, and again
+  // Kalshi's pause as the core last read it, for the page's marker (KaDesk's decision 43 point 5): unknown until a core says, and again
   // whenever the core goes. Display only.
   const pauseState = createPauseState({ log: (line) => console.log(`[main] ${line}`) });
   pauseState.onChange((status) => {
@@ -236,21 +146,6 @@ function run(): void {
     handle: (channel, listener) => ipcMain.handle(channel, listener),
     isTrusted: trusted,
     pause: () => pauseState,
-    log: (line) => console.log(`[main] ${line}`),
-  });
-  // The order groups' state as the core last reported it, for the page (Kenning's decision 62): unknown until a core says, and again whenever the core goes. Display only.
-  const orderGroupStatus = createOrderGroupStatus({ log: (line) => console.log(`[main] ${line}`) });
-  orderGroupStatus.onChange((status) => {
-    try {
-      liveWindow()?.webContents.send(ORDER_GROUP_BROADCAST_CHANNEL, status);
-    } catch {
-      console.log('[main] the order group status could not be sent to the page');
-    }
-  });
-  registerOrderGroupHandlers({
-    handle: (channel, listener) => ipcMain.handle(channel, listener),
-    isTrusted: trusted,
-    holder: () => orderGroupStatus,
     log: (line) => console.log(`[main] ${line}`),
   });
   // The ledger export's files (Kenning's decision 66): the page sends the rows and main writes them; its four handlers answer only the main window's page.
@@ -287,9 +182,6 @@ function run(): void {
       fs: nodeRecordsFileFs,
     }),
   });
-  // Main's rows for the audit log (step 9c-iii, KaDesk's decision 43 point 6): the trading lock set or cleared, a press of the kill switch. Sent to the core as
-  // they happen; kept (up to 100) while no core is ready, and sent at the next core's `ready`.
-  const auditOutbox = createAuditOutbox({ send: (m) => supervisor.send(m), log: (line) => console.log(`[main] ${line}`) });
 
   // ---- The core (docs/desktop.md, "Core supervision") ---------------------------------------------
 
@@ -302,44 +194,18 @@ function run(): void {
     win.webContents.postMessage('improvedbroccoli:data-port', null, [port1]);
   }
 
-  // The owner's 96a (margin-group-known.ts): a core whose `init` said the margin group is unknown is told it once main has read the order groups file.
-  const marginGroupFollow = createMarginGroupKnown({
-    holder: () => groupsHolder,
-    current: () => supervisor.current,
-    send: (m) => supervisor.send(m),
-    log: (line) => console.log(`[main] ${line}`),
-  });
-
   const supervisor = new CoreSupervisor({
     // `init` is the first message at every core start, then the data port, then the state; a child that any of them fails on is killed.
-    fork: () => {
-      // Worked out at every fork, with the init below: unknown while there is no holder or it hasn't read the file (96a).
-      const marginKnown = marginGroupFollow.knownNow();
-      const child = forkCore({
+    fork: () =>
+      forkCore({
         // A packaged core gets the parent's environment with the variables that weaken or reroute TLS emptied (core-env.ts); a development run keeps process.env.
         // The core takes no arguments.
         spawn: () =>
           utilityProcess.fork(path.join(__dirname, 'core.cjs'), [], coreForkOptions(app.isPackaged, process.env)) as unknown as ChildLike,
-        // `groups` are the order groups the groups file is known to hold (order-groups-holder.ts), worked out at every fork, so a restarted core never gets stale ones or ones main holds only in memory.
-        init: {
-          type: 'init',
-          environment,
-          dataDir,
-          synthetic,
-          groups: groupsHolder?.savedGroups() ?? [],
-          groupIndexes: groupsHolder?.savedGroupIndexes() ?? {},
-          ...(marginKnown
-            ? {
-                marginGroup: groupsHolder?.savedMarginGroup(),
-              }
-            : { marginGroupUnknown: true as const }),
-        },
+        init: { type: 'init', environment, dataDir, synthetic },
         attach: attachDataPort,
         started: () => coreState.set('starting'),
-      });
-      marginGroupFollow.forked(child, marginKnown); // never throws: a throw here would leave this child running unsupervised
-      return child;
-    },
+      }),
     policy: new RestartPolicy(),
     log: (line) => console.log(`[main] ${line}`),
     onMessage: handleCoreMessage,
@@ -347,8 +213,6 @@ function run(): void {
       coreShutdownDone?.(); // a core that exits during a shutdown has nothing more to confirm
       keyService?.onCoreGone();
       pauseState.reset(); // the next core says the pause afresh
-      orderGroupStatus.reset(); // likewise the order groups' state
-      auditOutbox.coreGone(); // main's audit rows are kept until the next core is ready
       if (next.action === 'restart') coreState.set('restarting');
     },
     onGaveUp: () => coreState.set('gave-up'),
@@ -360,20 +224,8 @@ function run(): void {
         // The core's process ID, so the owner can find it (Task Manager names every child process "Electron" in a development run).
         console.log(`[main] core process ${Number.isSafeInteger(msg.pid) ? msg.pid : '?'}`);
         coreState.set('ready');
-        // A press under way (decision 43): the new core stops taking orders before it gets a key, and sweeps; its `kill-swept` lets the press go on.
-        {
-          const pressId = killSwitch?.pressUnderWay();
-          if (pressId !== undefined) supervisor.send({ type: 'kill', id: pressId });
-        }
         // After the core's `init`, which went first at launch: the core knows which Kalshi it is talking to before it gets a key.
         void keyService?.onCoreReady().catch(() => console.log('[main] could not hand the keys to the core'));
-        // The trading lock likewise (locked while main has none built: the core counts it as set until told anyway).
-        supervisor.send({ type: 'trading-lock', locked: tradingLockHolder?.state().locked ?? true });
-        // The caps' lift likewise (never saved, so a core that started before a change is told again; the caps hold while main has none built).
-        if (capsLiftHolder) capsLiftHolder.resend();
-        else supervisor.send({ type: 'caps-lift', until: null });
-        // Main's audit rows kept while no core was ready, oldest first, then straight through.
-        auditOutbox.coreReady();
         break;
       case 'storage':
         // The detail is one of the core's fixed phrases (storage-wiring.ts: a role, an event, an error code; never a path). `ok` is
@@ -392,31 +244,8 @@ function run(): void {
       case 'attestation':
         keyService?.onAttestation(msg.report);
         break;
-      case 'order-group':
-      case 'order-group-tripped':
-      case 'margin-group':
-        // Step 8b-i (KaDesk's decisions 30 and 32), and the margin group (decision 40, 83a). One that comes before the reports module is built is dropped: the core repeats each.
-        if (orderGroupReports) orderGroupReports.onCoreMessage(msg);
-        else console.log('[main] an order group report came before it could be handled; dropped');
-        break;
       case 'pause-status':
         pauseState.set(msg.status); // anything but one of the four words is taken as unknown
-        break;
-      case 'order-group-status':
-        orderGroupStatus.set(msg.status); // a malformed status is ignored by the holder, which keeps the last one
-        break;
-      case 'order-groups-clean':
-        // Kenning's decision 62: the core's start-up check found nothing tripped while improvedbroccoli was closed; main resets the groups it holds, unless a press is under way (decision 43, 64a).
-        if (orderGroupStartReset) orderGroupStartReset.onClean();
-        else console.log('[main] order group: the start-up reset is skipped: it came before it could be handled');
-        break;
-      case 'clock-offset':
-        // Step 9c-i: the core's measure of improvedbroccoli's offset from Kalshi's clock, for main's own signatures. A figure that isn't one is ignored.
-        if (typeof msg.offsetMs === 'number' && Number.isFinite(msg.offsetMs)) kalshiOffsetMs = msg.offsetMs;
-        break;
-      case 'kill-swept':
-        // Decision 43: the core's sweep for a press is done; the kill switch resets the groups once every trigger is confirmed. One for another press is ignored.
-        killSwitch?.onSwept(msg.id);
         break;
       default:
         break; // `pong` is the supervisor's
@@ -425,65 +254,16 @@ function run(): void {
 
   // ---- Shutting down (docs/desktop.md, "Shutting down") ---------------------------------------------
 
-  /**
-   * Releases what the start holds, for the exit and for a failed start: the hotkey, the tray, the kill switch's rounds, the trading lock's last save, the caps' lift
-   * and the order groups' background reload. Each step in its own try, in this order, and no await: the caller exits at once after it.
-   */
-  function releaseWhatIsHeld(): void {
-    try {
-      hotkey?.dispose();
-    } catch {
-      console.log('[main] could not release the kill switch hotkey');
-    }
-    try {
-      tray?.destroy();
-    } catch {
-      console.log('[main] could not remove the tray icon');
-    }
-    try {
-      orderGroupStartReset?.stop(); // no more start-up reset tries: the next start resets the groups again
-    } catch {
-      console.log('[main] could not stop the start-up reset');
-    }
-    try {
-      killSwitch?.stop(); // no more trigger or reset rounds: a press cut short is reset at the next start
-    } catch {
-      console.log('[main] could not stop the kill switch'); // never in the way of the save, the core's kill or the exit
-    }
-    try {
-      tradingLockHolder?.stop(); // no more retries of the trading lock's save
-      tradingLockHolder?.flushOnQuit(); // a lock not saved yet is written now, so the next start reads it locked
-    } catch {
-      console.log('[main] could not stop or save the trading lock');
-    }
-    try {
-      capsLiftHolder?.stop(); // the lift is never saved: nothing to write, and no timer left
-    } catch {
-      console.log('[main] could not stop the caps lift');
-    }
-    try {
-      groupsHolder?.stop(); // no more background reload of the order groups' file
-    } catch {
-      console.log('[main] could not stop the order groups holder');
-    }
-  }
-
   const coordinator = new ShutdownCoordinator({
-    askCore: (reason) =>
+    askCore: () =>
       new Promise<void>((resolve) => {
         coreShutdownDone = resolve;
         if (!supervisor.current) return resolve(); // no core to ask
-        supervisor.send({ type: 'shutdown', reason }); // the core waits for the kill switch's sweep only for the owner's own quit
-      }).finally(() => mainRawRecorder?.stop()).finally(() => logFile.flush()), // main's raw file's `stop` line, after the core has confirmed its shutdown (even if that failed); bounded, never rejects; then the log file's queued lines, for at most 1 s
-    // A session end during the owner's quit: the core is told again, so it stops waiting for the sweep (docs/stopping.md).
-    tellCoreSessionEnd: () => {
-      if (supervisor.current) supervisor.send({ type: 'shutdown', reason: 'session-end' });
-    },
+        supervisor.send({ type: 'shutdown' });
+      }).finally(() => logFile.flush()), // the log file's queued lines, after the core has confirmed its shutdown (even if that failed); bounded, never rejects
     exit: () => {
       console.log('[main] exiting');
-      // Every quit ends here, a session end included. releaseWhatIsHeld makes the trading lock's last save, and after it only synchronous stops, so the save
-      // stays immediately followed by the exit, with no await between: nothing may change the lock after the last save.
-      releaseWhatIsHeld();
+      // Every quit ends here, a session end included.
       supervisor.kill();
       app.exit(0);
     },
@@ -492,7 +272,6 @@ function run(): void {
   function beginShutdown(reason: ShutdownReason): void {
     if (!coordinator.started || reason === 'session-end') console.log(`[main] shutdown requested (${reason})`);
     if (reason === 'session-end') sessionEnding = true;
-    capsLiftHolder?.restore('quit'); // before the core's shutdown message: the core is told the caps hold again, so it can lower the order group's limit during the quit's wait (never throws)
     // Each pre-step has its own guard, so one that fails never stops the shutdown below from running.
     try {
       keyService?.beginClosing(); // no key setup once a quit has begun (a session end included)
@@ -518,8 +297,6 @@ function run(): void {
    */
   const quitGate = createQuitGate({
     setupInProgress: () => keyService?.setupInProgress === true,
-    // Which key action runs, so the box says what quitting would leave (decision 50: the perps subaccount's own wording).
-    runningAction: () => keyService?.runningAction ?? null,
     showBox: async (options) => {
       const win = liveWindow();
       const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
@@ -705,7 +482,7 @@ function run(): void {
 
   // ---- App lifecycle --------------------------------------------------------------------------
 
-  /** Shows, restores and focuses the main window (a second start, the tray). Not while quitting. */
+  /** Shows, restores and focuses the main window (a second start). Not while quitting. */
   function showMainWindow(): void {
     const win = liveWindow();
     if (coordinator.started || !win) return; // not while quitting
@@ -716,210 +493,22 @@ function run(): void {
 
   app.on('second-instance', showMainWindow);
 
-  app.whenReady().then(async () => {
+  app.whenReady().then(() => {
     // A quit (or a session end) that began before start-up: start nothing, so no key handling, window or core is left to stop.
     if (quitBegun()) {
       console.log('[main] a quit began before start-up finished; starting nothing');
       return;
     }
     console.log(`[main] environment ${environment}`);
-    // The order groups (decision 43's 64a): loaded before the core starts, so its `init` hands it the groups saved. The store lives only inside the holder's construction.
-    const holder = createOrderGroupsHolder({
-      store: createOrderGroupsStore({ dir: app.getPath('userData'), io: createNodeStateFileIo(), environment, synthetic }),
-      log: (line) => console.log(`[main] ${line}`),
-    });
-    groupsHolder = holder;
-    // The owner's 96a: once the file is read (here, or by the background reload of an unreadable one), a core told "unknown" is told the margin group.
-    holder.onStatus(() => marginGroupFollow.onHolderStatus());
-    try {
-      await holder.loadAtStart();
-    } catch {
-      console.log('[main] the saved order groups could not be loaded; starting with none');
-    }
-    // A quit (or a session end) that began during the load: start nothing, as above.
-    if (quitBegun()) {
-      console.log('[main] a quit began during the order groups load; starting nothing');
-      return;
-    }
-    // The trading lock (step 9c-iii, KaDesk's decision 43 point 4): loaded here, before the core starts, as the order groups are. Locked until the load says otherwise;
-    // every change goes to the core and the page.
-    const lockHolder = createTradingLockHolder({
-      store: createTradingLockStore({ io: createNodeStateFileIo(), dir: app.getPath('userData'), environment, synthetic }),
-      log: (line) => console.log(`[main] ${line}`),
-    });
-    tradingLockHolder = lockHolder;
-    // The core is told when locked or unlocked changes (a change of `saving` alone tells it nothing); the audit log gets the owner's changes
-    // after the load (the load itself is not one).
-    let lockToldCore: boolean | undefined;
-    const audit = createLockAudit((r) => auditOutbox.add(r), lockHolder.state().locked);
-    lockAudit = audit; // the page's unlock request reports a refused unlock to it (the handler registered above)
-    lockHolder.onChange((state) => {
-      if (state.locked !== lockToldCore) {
-        lockToldCore = state.locked;
-        try {
-          supervisor.send({ type: 'trading-lock', locked: state.locked });
-        } catch {
-          console.log('[main] the trading lock could not be sent to the core');
-        }
-      }
-      audit.onState(state.locked);
-      try {
-        liveWindow()?.webContents.send(TRADING_LOCK_BROADCAST_CHANNEL, state);
-      } catch {
-        console.log('[main] the trading lock could not be sent to the page');
-      }
-    });
-    await lockHolder.loadAtStart();
-    audit.loaded(lockHolder.state().locked);
-    if (quitBegun()) {
-      console.log('[main] a quit began during the trading lock load; starting nothing');
-      return;
-    }
-    // The caps' 24-hour lift (step 13b, KaDesk's decision 59 points 5 to 7): never saved, so there is nothing to load and every run starts with the caps on. Each change goes to
-    // the core and the page (caps-lift-holder.ts); each press of the kill switch ends it (`onPress`, below), and the core's `ready` sends it again.
-    capsLiftHolder = createCapsLiftHolder({
-      tellCore: (until) => supervisor.send({ type: 'caps-lift', until }),
-      tellWindow: (state) => liveWindow()?.webContents.send(CAPS_LIFT_BROADCAST_CHANNEL, state),
-      tellTray: () => undefined, // the tray no longer shows the lift (Kenning's decision 55); the holder's dep stays until it is dropped there
-      isPressing: () => killSwitch?.pressUnderWay() !== undefined,
-      log: (line) => console.log(line), // the holder's lines carry the "[main]" prefix themselves
-    });
-    // The kill switch (docs/stopping.md, decision 43): after the loads and the quit check, so a start-up a quit overtook builds none.
-    // Its order-group trigger and reset (step 8a, KaDesk's decision 30 point 5) sign with the trading key through the key service, looked up at each call:
-    // the key service is built after the kill switch, so a press before it exists counts each call as a retry.
-    // The groups a press and the start reset call (kill-switch-groups.ts): the event groups main holds, and the margin group in the app's
-    // perps subaccount while main knows it (decision 52's 142a). Read at each call.
-    // Before the key service's first read has finished the subaccount is 'unknown': the margin group is listed, and its call retries until
-    // the read gives the number, so a press at launch still triggers it.
-    const pressGroups = (event: string[]): string[] =>
-      groupsToCall(event, groupsHolder?.marginGroup(), keyService === undefined || !keyService.loaded ? 'unknown' : keyService.perpsSubaccountNow());
-    const groupCalls = createOrderGroupCalls({
-      caller: () => keyService,
-      indexOf: (id) => groupsHolder?.groupIndex(id),
-      marginGroup: () => groupsHolder?.marginGroup(),
-      log: (line) => console.log(`[main] ${line}`),
-    });
-    // The start-up reset of the groups main holds (Kenning's decision 62; decision 43's 64a), on a clean report from the core, unless a press is under way: looked up at each call.
-    orderGroupStartReset = createOrderGroupStartReset({
-      pressing: () => killSwitch?.pressUnderWay() !== undefined,
-      groups: () => pressGroups(groupsHolder?.groups() ?? []),
-      reset: groupCalls.reset,
-      log: (line) => console.log(`[main] ${line}`),
-    });
-    // Main's raw recorder (KaDesk's decision 65 point 2): the calls above go through the key service's fetch, which is wrapped by it once the key service is built, so each trigger
-    // and reset is written to main's own raw file after it has returned. Built on its own: one that can't be built never stands in the way of the kill switch or the keys.
-    try {
-      mainRawRecorder = createMainRawRecorder({
-        dataRoot: dataDir,
-        environment,
-        synthetic,
-        log: (line) => console.log(`[main] ${line}`), // fixed phrases only
-      });
-    } catch {
-      mainRawRecorder = undefined;
-      console.log('[main] the raw recorder could not be built; the order-group calls are not recorded');
-    }
-    const built = createKillSwitch({
-      groups: () => pressGroups(holder.groups()),
-      triggerGroup: groupCalls.trigger,
-      resetGroup: groupCalls.reset,
-      // To the core running now; none running drops it, and the next core's `ready` is sent the press under way.
-      tellCore: (m) => supervisor.send(m),
-      log: (line) => console.log(`[main] ${line}`),
-    });
-    killSwitch = built;
-    // The core's order-group reports (order-group-reports.ts; step 8b-i): built right after the kill switch, which a trip presses (decision 43, 63a). Looked up at each message.
-    orderGroupReports = createOrderGroupReports({
-      holder: () => groupsHolder,
-      send: (m) => supervisor.send(m),
-      press: (s, why) => void killSwitch?.press(s, why), // a trip found at start-up carries its reason (Kenning's decision 62)
-      log: (line) => console.log(`[main] ${line}`),
-    });
-    // Each press ends the caps' lift (66a) and writes one audit row (69a), before the core is told.
-    const pressAudit = createPressAudit((r) => auditOutbox.add(r));
-    built.onPress((cause) => {
-      try {
-        capsLiftHolder?.onPress();
-      } catch {
-        console.log('[main] the caps lift could not be ended for the press');
-      }
-      try {
-        pressAudit.onPress(cause);
-      } catch {
-        console.log('[main] the press could not be given to the audit log');
-      }
-    });
-    // Every change of the state, and every change of the hotkey's status, goes to the main window, as the core's state does, and to the tray.
-    const publish = (state: KillSwitchState): void => {
-      let composed: KillSwitchState = state; // the kill switch's own state alone if what main adds cannot be read
-      try {
-        composed = { ...extraKillSwitchState(), ...state }; // the kill switch's own fields last: what main adds never hides or overrides them
-      } catch {
-        console.log('[main] the hotkey status could not be added to the kill switch state');
-      }
-      try {
-        liveWindow()?.webContents.send(KILL_SWITCH_BROADCAST_CHANNEL, composed);
-      } catch {
-        console.log('[main] the kill switch state could not be sent to the page');
-      }
-      try {
-        tray?.update(composed, hotkeyStatus());
-      } catch {
-        console.log('[main] the tray could not be updated');
-      }
-    };
-    built.onState(publish);
-    // The global hotkey, then the tray: other ways to press, from outside the window. A failure to build either is logged and never stops the start (the button still works).
-    try {
-      hotkey = registerKillSwitchHotkey({
-        register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
-        unregister: (accelerator) => globalShortcut.unregister(accelerator),
-        isRegistered: (accelerator) => globalShortcut.isRegistered(accelerator),
-        onPress: () => void built.press('hotkey'),
-        log: (line) => console.log(`[main] ${line}`),
-      });
-      hotkey.onStatus(() => publish(built.state()));
-    } catch {
-      console.log('[main] the kill switch hotkey could not be set up; the button and the tray still work');
-    }
-    // The tray's first look: the state as it is now (null if it cannot be read) and the hotkey's status.
-    let initial: { state: KillSwitchState | null; hotkey: HotkeyStatus } = { state: null, hotkey: 'unavailable' };
-    try {
-      initial = { state: { ...extraKillSwitchState(), ...built.state() }, hotkey: hotkey?.status() ?? 'unavailable' };
-    } catch {
-      console.log('[main] the tray could not be given its first look');
-    }
-    try {
-      tray = createKillSwitchTray({
-        makeTray: () => new Tray(nativeImage.createFromDataURL(TRAY_ICON_DATA_URL)),
-        buildMenu: (template) => Menu.buildFromTemplate(template),
-        press: () => void built.press('tray'),
-        showWindow: showMainWindow,
-        quit: () => app.quit(),
-        synthetic,
-        initial,
-        log: (line) => console.log(`[main] ${line}`),
-      });
-    } catch {
-      console.log('[main] the tray could not be set up; the button and the hotkey still work');
-    }
-    try {
-      publish(built.state()); // the tray's state now that it is built (the page has no window yet); never in the way of the start
-    } catch {
-      console.log('[main] the kill switch state could not be published at start');
-    }
     // The keys: for this run's environment, before the window and the core start (the core's `ready` hands it the read key).
     try {
       keyService = startDesktopKeys({
         environment,
         synthetic,
-        ...(mainRawRecorder?.enabled ? { wrapGroupFetch: mainRawRecorder.wrapFetch } : {}),
         origins,
         getMainWindow: liveWindow,
         sendToCore: (message) => supervisor.send(message),
         log: (line) => console.log(`[main] ${line}`),
-        // Kalshi's time, by the core's measured offset (0 until it is told one), in whole milliseconds.
-        signNow: () => Math.round(Date.now() + kalshiOffsetMs),
       });
     } catch {
       // The keys are then unavailable, but the window and the core still start.
@@ -929,15 +518,10 @@ function run(): void {
     createWindow();
     supervisor.start();
     // The computer woke from sleep: the live feed reconnects at once.
-    // A lift of the caps whose 24 hours ran out during the sleep ends now: the holder's state looks at the clock (its timer may not count the sleep).
-    powerMonitor.on('resume', () => {
-      supervisor.send({ type: 'resume' });
-      capsLiftHolder?.state();
-    });
+    powerMonitor.on('resume', () => supervisor.send({ type: 'resume' }));
   }).catch(async () => {
     console.log('[main] start-up failed');
-    await logFile.flush(1000); // bounded; the trading lock's last save and the exit stay adjacent below
-    releaseWhatIsHeld(); // the hotkey, the tray, the kill switch's rounds and the trading lock's last save, then the exit at once
+    await logFile.flush(1000); // bounded
     app.exit(1);
   });
 }

@@ -1,11 +1,11 @@
-// What electron-keys.ts hands the key service (step 11b, KaDesk's decision 20). The file needs Electron, so it has no unit tests of its own; these
-// read its source, comments left out, to pin the lines that decide whether a trading key is made: that the wiring is built from the run's one
-// environment, and that the service's rule is that wiring's own answer. The two lines pin the wiring's own answer: an edit of either, to
-// `() => true`, say, would stop the rule following it, and every other test would stay green.
+// What electron-keys.ts hands the key service. The file needs Electron, so it has no unit tests of its own; these read its source, comments left
+// out, to pin the lines that decide where the key lives and what the setup does with the one-off key: that the wiring is built from the run's one
+// environment, and that the service's rule for deleting the one-off key (decision 29) is that wiring's own answer. An edit of either line, to
+// `() => true`, say, would stop the rule following the wiring, and every other test would stay green.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-/** Source text without its comments (the scanner of kill-switch-ipc.test.ts: it knows '...', "..." and `...` strings, block and line comments). */
+/** Source text without its comments: it knows '...', "..." and `...` strings, block and line comments. */
 function stripComments(src: string): string {
   let out = '';
   let i = 0;
@@ -40,9 +40,9 @@ describe("electron-keys.ts's key wiring (read as source)", () => {
     expect(count('keyWiring(')).toBe(1);
   });
 
-  it("gives the service the wiring's own answer for whether a setup makes the trading key, once", () => {
-    expect(count('mayMakeTradingKey: () => wiring.makesTradingKey,')).toBe(1);
-    expect(count('mayMakeTradingKey')).toBe(1);
+  it("gives the service the wiring's own answer for whether a setup deletes the one-off key (decision 29), once", () => {
+    expect(count('deleteSetupKey: () => wiring.deletesSetupKey,')).toBe(1);
+    expect(count('deleteSetupKey')).toBe(1);
   });
 
   it("builds the service's Kalshi calls, the key folder and the clean-up from that same wiring", () => {
@@ -52,9 +52,7 @@ describe("electron-keys.ts's key wiring (read as source)", () => {
     expect(count('new KeyService({\n    environment,\n')).toBe(1);
   });
 
-  it("hands the key service main's recorder wrapper for the order-group calls once, only when main gave one (KaDesk's decision 65 point 2)", () => {
-    expect(count('    ...(d.wrapGroupFetch === undefined ? {} : { wrapGroupFetch: d.wrapGroupFetch }),\n')).toBe(1);
-    expect(count('wrapGroupFetch: d.wrapGroupFetch')).toBe(1);
-    expect(count('  wrapGroupFetch?: (inner: FetchLike) => FetchLike;')).toBe(1);
+  it('names no trading key, no order group and no perps subaccount (decision 53)', () => {
+    for (const word of ['trading', 'Trading', 'orderGroup', 'wrapGroupFetch', 'perps', 'Perps']) expect(count(word), word).toBe(0);
   });
 });

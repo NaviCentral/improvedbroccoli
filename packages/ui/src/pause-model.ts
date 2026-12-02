@@ -53,7 +53,7 @@ function accepts(s: unknown): s is PauseStatus {
 }
 
 /**
- * Follows the pause status from main, as `followTradingLock` follows the lock (both through `followMain`): subscribes to `onState`
+ * Follows the pause status from main (through `followMain`): subscribes to `onState`
  * first, then reads `state()`. A change that arrives while a read is out wins (the read's answer is dropped). While the status isn't
  * known (nothing yet, `unknown`, or a null, rejected, throwing or malformed read, or a subscribe that threw) the read is retried
  * after 1 s, doubling to 30 s. A read that answers one of the four words is shown (`unknown` too, so a lost `unknown` broadcast

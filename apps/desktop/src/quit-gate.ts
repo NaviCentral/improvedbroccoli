@@ -1,9 +1,8 @@
 /**
  * The quit gate (docs/desktop.md, "Keys" and "Shutting down"): while a key setup is between the first key made on Kalshi and both
  * stored, quitting would leave unused keys on the owner's Kalshi account (the clean-up can't run in a process that is gone), so the
- * owner is asked first, in a native box that defaults to staying. The perps subaccount's one-off action (decision 50) is asked about the
- * same way, in its own words: a quit there may leave a subaccount made with its number not saved, and the one-off full-access key.
- * Pure decisions around injected functions, so the rules are tested without Electron.
+ * owner is asked first, in a native box that defaults to staying. Pure decisions around injected functions, so the rules are tested
+ * without Electron.
  *
  * The rules:
  * - while no setup runs, a quit goes on at once;
@@ -31,19 +30,12 @@ export interface QuitBoxOptions {
 export const QUIT_BOX_TITLE = 'improvedbroccoli';
 export const QUIT_BOX_MESSAGE = 'improvedbroccoli is creating your keys.';
 export const QUIT_BOX_DETAIL = "Quitting now may leave unused keys on your Kalshi account, which you would delete on Kalshi's API keys page. Quit anyway?";
-/** The perps subaccount's one-off action (decision 50): its own words, since what a quit may leave behind is not unused keys. */
-export const QUIT_BOX_PERPS_MESSAGE = 'improvedbroccoli is making your perps subaccount.';
-export const QUIT_BOX_PERPS_DETAIL =
-  "Quitting now may leave a perps subaccount made on Kalshi with its number not saved here (it would hold no cash), and the full-access key on Kalshi, which you would delete on Kalshi's API keys page. Quit anyway?";
 export const QUIT_BOX_KEEP_WAITING = 'Keep waiting';
 export const QUIT_BOX_QUIT_ANYWAY = 'Quit anyway';
 /** The box that can't be shown: the one line logged before the quit goes on. */
 export const QUIT_BOX_FAILED_LOG = 'could not ask about the key setup; quitting';
 /** The quit that could not be started: the one line logged instead of an unhandled rejection. */
 export const QUIT_START_FAILED_LOG = 'could not start the quit';
-
-/** The one-off action a quit would cut short: the key setup, or the perps subaccount's (`KeyService.runningAction`). */
-export type QuitGateAction = 'key-setup' | 'perps-subaccount';
 
 /** The key setup's box. */
 export const QUIT_BOX: QuitBoxOptions = {
@@ -57,20 +49,12 @@ export const QUIT_BOX: QuitBoxOptions = {
   noLink: true,
 };
 
-/** The perps subaccount action's box: the same buttons and default, its own words. */
-export const QUIT_BOX_PERPS: QuitBoxOptions = { ...QUIT_BOX, message: QUIT_BOX_PERPS_MESSAGE, detail: QUIT_BOX_PERPS_DETAIL };
-
 /** The index of "Quit anyway" in `QUIT_BOX.buttons`. */
 const QUIT_ANYWAY = 1;
 
 export interface QuitGateDeps {
-  /** Whether a key setup, or the perps subaccount's action, is at a point where a quit could leave something on Kalshi. */
+  /** Whether a key setup is at a point where a quit could leave keys on Kalshi. */
   setupInProgress: () => boolean;
-  /**
-   * Which action that is (`KeyService.runningAction`), so the box names it. Left out, null, or a throw shows the key setup's box (its words
-   * before the perps subaccount's action existed).
-   */
-  runningAction?: () => QuitGateAction | null;
   /** Shows the native box; resolves with the index of the button chosen. May reject. */
   showBox: (options: QuitBoxOptions) => Promise<number>;
   /** A session end (log off, restart, shutdown) has begun: never asked, never held up. */
@@ -99,24 +83,12 @@ export interface QuitGate {
 export function createQuitGate(deps: QuitGateDeps): QuitGate {
   let asking = false;
 
-  /** The box for the action that runs: the perps subaccount's when that is the one, else the key setup's. */
-  function boxFor(): QuitBoxOptions {
-    let action: QuitGateAction | null = null;
-    try {
-      action = deps.runningAction?.() ?? null;
-    } catch {
-      action = null;
-    }
-    const box = action === 'perps-subaccount' ? QUIT_BOX_PERPS : QUIT_BOX;
-    return { ...box, buttons: [...box.buttons] };
-  }
-
   async function mayQuitDuringSetup(): Promise<boolean> {
     if (!deps.setupInProgress()) return true;
     if (asking) return false;
     asking = true;
     try {
-      const response = await deps.showBox(boxFor());
+      const response = await deps.showBox({ ...QUIT_BOX, buttons: [...QUIT_BOX.buttons] });
       if (response === QUIT_ANYWAY) return true;
       // "Keep waiting": the owner was quitting, so if the setup finished while the box was open nothing can be left behind any more.
       return !deps.setupInProgress();

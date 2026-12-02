@@ -11,8 +11,6 @@
  * outside its own body. Types only are imported.
  */
 import type {
-  CapsLiftApi,
-  CapsLiftState,
   CoreApi,
   CoreState,
   Environment,
@@ -20,20 +18,14 @@ import type {
   KeysApi,
   KeysOutcome,
   KeyStatus,
-  KillSwitchApi,
-  KillSwitchState,
   LedgerExportApi,
   LedgerExportOutcome,
   LedgerExportRequest,
-  OrderGroupStatus,
-  OrderGroupStatusApi,
   PauseApi,
   PauseStatus,
   QuitApi,
   RecordsFileApi,
   RecordsFileOutcome,
-  TradingLockApi,
-  TradingLockState,
 } from '@improvedbroccoli/protocol';
 
 export interface ShimConfig {
@@ -42,12 +34,10 @@ export interface ShimConfig {
   coreState: CoreState;
   /** True: the shim hands the page a data port once, when the document has loaded. */
   connect: boolean;
-  /** Not null: `window.improvedbroccoli.capsLift` exists, with this state to begin with. */
-  capsLift: CapsLiftState | null;
   /**
    * Not null: `window.improvedbroccoli.keys` exists (status, onChange, onProgress, and the actions), with this status to begin with. 'unknown': the API
    * is there and `status()` answers null (as the real preload does when main didn't accept or isn't loaded yet) until `setKeys` sets a status.
-   * The same goes for each of the four APIs below.
+   * The same goes for `pause`.
    */
   keys: KeyStatus | 'unknown' | null;
   /**
@@ -56,18 +46,6 @@ export interface ShimConfig {
    * the outcome returns.
    */
   keysOutcome: KeysOutcome | null;
-  /** Not null: `window.improvedbroccoli.killSwitch` exists, with this state to begin with. */
-  killSwitch: KillSwitchState | 'unknown' | null;
-  /**
-   * What `killSwitch.press()` resolves. True: main took the press, and the shim asks the desk to run it (the SHIM_KILL_SWITCH binding), as main
-   * does (decision 43): the desk sets the states main would broadcast, and `press()` resolves once the first (stopping) is set. False: refused,
-   * nothing happens.
-   */
-  killSwitchPress: boolean;
-  /** Not null: `window.improvedbroccoli.tradingLock` exists, with this state to begin with. */
-  tradingLock: TradingLockState | 'unknown' | null;
-  /** Not null (and not undefined): `window.improvedbroccoli.orderGroups` exists, with this status to begin with (Kenning's decision 62). */
-  orderGroups?: OrderGroupStatus | 'unknown' | null;
   /** Not null: `window.improvedbroccoli.pause` exists, with this status to begin with. */
   pause: PauseStatus | 'unknown' | null;
   /** `window.improvedbroccoli.ledgerExport` (Kenning's decision 66): the folder `defaults()` gives, the folder `chooseFolder` picks (null: cancelled), and the file names that already exist there. Absent or null: no `ledgerExport` on the bridge. */
@@ -102,57 +80,33 @@ export interface ShimControl {
   /** The first error a binding call failed with that wasn't the page or the desk going away; null when none. */
   error(): string | null;
   setCoreState(s: CoreState): void;
-  setCapsLift(s: CapsLiftState): void;
   /**
-   * Main's end of the caps' lift at each press of the kill switch (decision 43): lifted caps are restored (their listeners hear it); nothing when
-   * they aren't lifted or capsLift isn't configured. The desk calls it at each press, before the press's first state.
-   */
-  endCapsLift(): void;
-  /**
-   * Each of the next five throws when its API was not configured (a mistake in the test); every listener hears each set, each in its own
+   * Each of the next two throws when its API was not configured (a mistake in the test); every listener hears each set, each in its own
    * try/catch (one listener's throw stops no other and not the setter). null: back to unknown (`state()` answers null; no listener is called,
    * as the real preload's onState never sends null).
    */
   setKeys(s: KeyStatus | null): void;
-  setKillSwitch(s: KillSwitchState | null): void;
-  setTradingLock(s: TradingLockState | null): void;
   setPause(s: PauseStatus | null): void;
-  setOrderGroups(s: OrderGroupStatus | null): void;
   /**
-   * Every bridge action the page invoked, in order, by name: 'keys.bootstrap', 'keys.remove', 'keys.openAttestationPage',
-   * 'killSwitch.press', 'tradingLock.lock', 'tradingLock.unlock', 'capsLift.lift', 'capsLift.restore', 'quit.flushed', 'quit.request'. Arguments
-   * are never recorded (a key ID never is).
-   * The four setting calls (Kenning's decision 55) change the fake state as main would: lock and unlock flip the lock, lift lifts for 24 hours
-   * ('refused' unless the fake kill switch is known not stopping: a press under way, or its state unknown) and restore restores.
+   * Every bridge action the page invoked, in order, by name: 'keys.bootstrap', 'keys.remove', 'keys.openAttestationPage', 'quit.flushed',
+   * 'quit.request', 'ledgerExport.*', 'recordsFile.open'. Arguments are never recorded (a key ID never is).
    */
   calls(): string[];
-  /**
-   * The next call of this name (one of the four above, or 'killSwitch.press') fails once, as main's refusal: false or 'refused', and no change (a
-   * refused press asks the desk nothing).
-   */
-  failNext(name: string): void;
 }
 
 /** The binding the desk exposes: `(data) => void`, one message from the page. */
 export const SHIM_RECEIVE = '__improvedbroccoliFakeCoreReceive';
 /** The binding called when the shim made a new port, before handing it over: `(id: string) => void`. */
 export const SHIM_CONNECTED = '__improvedbroccoliFakeCoreConnected';
-/**
- * The binding a press main took calls (`killSwitch.press()` with `killSwitchPress` true): `() => Promise<void>`, the desk starts a press (cause
- * `owner`) and resolves once its first state is set in the page.
- */
-export const SHIM_KILL_SWITCH = '__improvedbroccoliFakeKillSwitchPress';
 
 /**
- * Installs `window.improvedbroccoli` and `window.__improvedbroccoliFake`. The three binding names are repeated as literals inside (a test checks that they match
- * SHIM_RECEIVE, SHIM_CONNECTED and SHIM_KILL_SWITCH).
+ * Installs `window.improvedbroccoli` and `window.__improvedbroccoliFake`. The two binding names are repeated as literals inside (a test checks that they match
+ * SHIM_RECEIVE and SHIM_CONNECTED).
  */
 export function installFakePreload(config: ShimConfig): void {
   const w = window as unknown as Record<string, unknown>;
   let coreState: CoreState = config.coreState;
-  let capsLift: CapsLiftState | null = config.capsLift;
   const stateListeners = new Set<(s: CoreState) => void>();
-  const capsListeners = new Set<(s: CapsLiftState) => void>();
   // The opt-in APIs' states and listeners: a hub holds one value (null: unknown) and tells every listener of each set, as the preload's
   // onState does. A listener registered twice is called twice; each call is guarded, so one listener's throw stops no other and not the
   // setter. State and listeners get copies, as IPC hands out fresh ones.
@@ -185,9 +139,6 @@ export function installFakePreload(config: ShimConfig): void {
   const record = (name: string): void => {
     bridgeCalls.push(name);
   };
-  // The calls a test made fail once (`failNext`): the next call of that name answers as main's refusal and changes nothing.
-  const failing = new Set<string>();
-  const fails = (name: string): boolean => failing.delete(name);
   // The core's end of the current data channel, and its id.
   let corePort: MessagePort | null = null;
   let currentId: string | null = null;
@@ -276,32 +227,6 @@ export function installFakePreload(config: ShimConfig): void {
     },
   };
   const bridge: ImprovedbroccoliBridge = { core: coreApi, quit: quitApi };
-  if (config.capsLift !== null) {
-    const capsLiftApi: CapsLiftApi = {
-      state: (): Promise<CapsLiftState | null> => Promise.resolve(capsLift),
-      onState: (listener: (s: CapsLiftState) => void): (() => void) => {
-        capsListeners.add(listener);
-        return () => {
-          capsListeners.delete(listener);
-        };
-      },
-      lift: () => {
-        record('capsLift.lift');
-        // Refused unless the kill switch is known not stopping: main refuses during a press, and an unknown state counts as one. The 24 hours are a
-        // literal: this function runs in the page, so it can't use CAPS_LIFT_MS.
-        if (fails('capsLift.lift') || killSwitchHub?.get()?.stopping !== false) return Promise.resolve('refused' as const);
-        control.setCapsLift({ liftedUntil: Date.now() + 24 * 60 * 60 * 1000 });
-        return Promise.resolve('lifted' as const);
-      },
-      restore: () => {
-        record('capsLift.restore');
-        if (fails('capsLift.restore')) return Promise.resolve(false);
-        control.setCapsLift({ liftedUntil: null });
-        return Promise.resolve(true);
-      },
-    };
-    bridge.capsLift = capsLiftApi;
-  }
   // Each opt-in API below is made only when its config is not null; its hub is null otherwise, and its setter throws.
   const keysHub = config.keys !== null ? makeHub<KeyStatus>(config.keys) : null;
   if (keysHub !== null) {
@@ -317,11 +242,6 @@ export function installFakePreload(config: ShimConfig): void {
         record('keys.bootstrap');
         return outcome();
       },
-      // The perps subaccount (decision 50): the fake core makes none.
-      makePerpsSubaccount: () => {
-        record('keys.makePerpsSubaccount');
-        return Promise.resolve({ ok: false as const, message: 'not in the fake core' });
-      },
       remove: () => {
         record('keys.remove');
         return outcome();
@@ -336,42 +256,6 @@ export function installFakePreload(config: ShimConfig): void {
     };
     bridge.keys = keysApi;
   }
-  const killSwitchHub = config.killSwitch !== null ? makeHub<KillSwitchState>(config.killSwitch) : null;
-  if (killSwitchHub !== null) {
-    const killSwitchApi: KillSwitchApi = {
-      state: (): Promise<KillSwitchState | null> => Promise.resolve(killSwitchHub.get()),
-      onState: (listener: (s: KillSwitchState) => void): (() => void) => killSwitchHub.on(listener),
-      // As main (decision 43): a press it takes answers true once its first state (stopping) is broadcast; the desk runs the press and sets each
-      // state. A refused press (`killSwitchPress` false, or `failNext`) answers false and asks the desk nothing.
-      press: async (): Promise<boolean> => {
-        record('killSwitch.press');
-        if (!config.killSwitchPress || fails('killSwitch.press')) return false;
-        await callBinding('__improvedbroccoliFakeKillSwitchPress');
-        return true;
-      },
-    };
-    bridge.killSwitch = killSwitchApi;
-  }
-  const tradingLockHub = config.tradingLock !== null ? makeHub<TradingLockState>(config.tradingLock) : null;
-  if (tradingLockHub !== null) {
-    const tradingLockApi: TradingLockApi = {
-      state: (): Promise<TradingLockState | null> => Promise.resolve(tradingLockHub.get()),
-      onState: (listener: (s: TradingLockState) => void): (() => void) => tradingLockHub.on(listener),
-      lock: () => {
-        record('tradingLock.lock');
-        if (fails('tradingLock.lock')) return Promise.resolve(false);
-        tradingLockHub.set({ locked: true, saving: false });
-        return Promise.resolve(true);
-      },
-      unlock: () => {
-        record('tradingLock.unlock');
-        if (fails('tradingLock.unlock')) return Promise.resolve(false);
-        tradingLockHub.set({ locked: false, saving: false });
-        return Promise.resolve(true);
-      },
-    };
-    bridge.tradingLock = tradingLockApi;
-  }
   const pauseHub = config.pause !== null ? makeHub<PauseStatus>(config.pause) : null;
   if (pauseHub !== null) {
     const pauseApi: PauseApi = {
@@ -379,14 +263,6 @@ export function installFakePreload(config: ShimConfig): void {
       onState: (listener: (s: PauseStatus) => void): (() => void) => pauseHub.on(listener),
     };
     bridge.pause = pauseApi;
-  }
-  const orderGroupsHub = config.orderGroups != null ? makeHub<OrderGroupStatus>(config.orderGroups) : null;
-  if (orderGroupsHub !== null) {
-    const orderGroupsApi: OrderGroupStatusApi = {
-      state: (): Promise<OrderGroupStatus | null> => Promise.resolve(orderGroupsHub.get()),
-      onState: (listener: (s: OrderGroupStatus) => void): (() => void) => orderGroupsHub.on(listener),
-    };
-    bridge.orderGroups = orderGroupsApi;
   }
   // The ledger export's bridge (Kenning's decision 66), made only when configured. Its calls are listed on `window.__improvedbroccoliLedgerExportCalls` (not on the
   // control: the rows never get recorded, only their count) and their names go in `calls()` as well.
@@ -493,20 +369,9 @@ export function installFakePreload(config: ShimConfig): void {
       coreState = s;
       for (const l of [...stateListeners]) l(s);
     },
-    setCapsLift: (s: CapsLiftState): void => {
-      capsLift = s;
-      for (const l of [...capsListeners]) l(s);
-    },
-    endCapsLift: (): void => {
-      if (capsLift !== null && capsLift.liftedUntil !== null) control.setCapsLift({ liftedUntil: null });
-    },
     setKeys: (s: KeyStatus | null): void => (keysHub ?? notConfigured('setKeys')).set(s),
-    setKillSwitch: (s: KillSwitchState | null): void => (killSwitchHub ?? notConfigured('setKillSwitch')).set(s),
-    setTradingLock: (s: TradingLockState | null): void => (tradingLockHub ?? notConfigured('setTradingLock')).set(s),
     setPause: (s: PauseStatus | null): void => (pauseHub ?? notConfigured('setPause')).set(s),
-    setOrderGroups: (s: OrderGroupStatus | null): void => (orderGroupsHub ?? notConfigured('setOrderGroups')).set(s),
     calls: (): string[] => [...bridgeCalls],
-    failNext: (name: string): void => void failing.add(name),
   };
   w.__improvedbroccoliFake = control;
 

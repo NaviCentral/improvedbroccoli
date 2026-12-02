@@ -1,6 +1,6 @@
 /**
- * The Electron side of the keys (docs/desktop.md, "Keys"): `safeStorage` as the secret box, the native dialogs, the
- * notification, and the wiring of the IPC handlers behind `window.improvedbroccoli.keys`. Thin on purpose: the logic is in
+ * The Electron side of the keys (docs/desktop.md, "Keys"; the read key alone, decision 53): `safeStorage` as the secret box, the native
+ * dialogs, the notification, and the wiring of the IPC handlers behind `window.improvedbroccoli.keys`. Thin on purpose: the logic is in
  * `key-ipc.ts`, `key-paths.ts`, `key-service.ts` and `@improvedbroccoli/kalshi-keys`, which are tested without Electron.
  *
  * Every IPC handler checks the sender first (the main frame of the main window, at the app's origin) and checks its
@@ -105,8 +105,6 @@ export interface DesktopKeysDeps {
   log: (line: string) => void;
   /** The time the key service's calls are signed with (step 9c-i: Kalshi's, by the core's measured offset). Default the PC's clock. */
   signNow?: () => number;
-  /** Main's raw recorder's wrapper for the order-group calls' fetch (KaDesk's decision 65 point 2); absent when nothing is recorded (a simulated run, no data folder). */
-  wrapGroupFetch?: (inner: FetchLike) => FetchLike;
 }
 
 /**
@@ -122,7 +120,7 @@ function syntheticKalshi(): { fetch: FetchLike; keyId: string; pem: string } {
 }
 
 /**
- * Builds the key handling for this run and starts reading the saved keys; main then tells the service about the core's life.
+ * Builds the key handling for this run and starts reading the saved key; main then tells the service about the core's life.
  *
  * One environment goes in, and the keys' folder, the Kalshi calls (`keyWiring`) and the service all come from it. In the simulated
  * Kalshi's mode (`synthetic`) nothing touches the network or the real keys: a fake key API, a throwaway key, and a folder that is
@@ -159,9 +157,6 @@ export function startDesktopKeys(d: DesktopKeysDeps): KeyService {
 
   const service = new KeyService({
     environment,
-    // KaDesk's decisions 20 and 51 point 5; Kenning's decision 38: production makes the trading key. The rule is part of the wiring (`keyWiring`, tested), and this
-    // uses only its value. In production the orders are live (decision 41): there is no switch, in the keys or elsewhere.
-    mayMakeTradingKey: () => wiring.makesTradingKey,
     // Decision 29: against Kalshi the setup deletes the full-access key it was given; the rule is the wiring's (`keyWiring`, tested).
     deleteSetupKey: () => wiring.deletesSetupKey,
     store,
@@ -177,7 +172,6 @@ export function startDesktopKeys(d: DesktopKeysDeps): KeyService {
     pickKeyFile: fake ? async () => fake.pem : () => pickKeyFileWithDialog(getMainWindow()),
     now: () => Math.floor(Date.now() / 1000),
     log,
-    ...(d.wrapGroupFetch === undefined ? {} : { wrapGroupFetch: d.wrapGroupFetch }),
     ...(fake ? { syntheticKeyId: fake.keyId } : {}),
   });
 

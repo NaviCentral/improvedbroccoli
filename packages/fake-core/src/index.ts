@@ -17,7 +17,7 @@ export { FakeTrackRecord, TRACK_RECORD_UNAVAILABLE, TRACK_SETTLE_MARGIN_SEC, TRA
 export type { FakeTrackRecordOptions, TrackOutcomeSpec, TrackRecordFailure, TrackRecordSpec, TrackSnapshotMarketSpec, TrackSnapshotSpec } from './fake-track-record';
 export { FakeAccount, FAKE_ACCOUNT_POLL_MS } from './fake-account';
 export type { FakeAccountOptions } from './fake-account';
-export { SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, installFakePreload } from './page-shim';
+export { SHIM_CONNECTED, SHIM_RECEIVE, installFakePreload } from './page-shim';
 export type { ShimConfig, ShimControl } from './page-shim';
-export { FAKE_KILL_GROUPS, FAKE_KILL_STEP_MS, startFakeDesk } from './desk';
-export type { FakeDesk, FakeDeskOptions, FakeKillSwitchStep } from './desk';
+export { startFakeDesk } from './desk';
+export type { FakeDesk, FakeDeskOptions } from './desk';

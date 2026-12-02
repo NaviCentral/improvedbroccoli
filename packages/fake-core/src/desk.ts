@@ -1,64 +1,26 @@
 /**
- * The Playwright side of the fake core (KaDesk's decision 62): exposes the three bindings the page shim calls, adds the shim as an init script and
+ * The Playwright side of the fake core (KaDesk's decision 62): exposes the two bindings the page shim calls, adds the shim as an init script and
  * runs the fake core in the test's Node process. Call `startFakeDesk` before `page.goto`, and `desk.close()` when the test ends (it
  * throws the first error the desk met that wasn't the page going away).
- *
- * It stands in for main's kill switch too (decisions 41 and 43; docs/latch-removal.md, "5c-2 as designed"), as the page sees it, when `killSwitch`
- * is configured. A press (the page's button, `pressKillSwitch()` as the tray or the hotkey, `tripOrderGroup()` as the core's `order-group-tripped`)
- * ends the caps' lift and walks the state main would broadcast: `{ stopping: true, waitingFor: 'triggers', cause }`, then `cancels`, then
- * `resets`, each step `killSwitchStepMs` long, then `{ stopping: false, cause, done: { atMs, groupsReset } }`. A press during a press starts over
- * with a new one. `holdKillSwitchAt` holds a press at a step (the STOPPING chip stays), and `releaseKillSwitch` lets it finish. Nothing waits on
- * the owner, and nothing in the fake core changes: the app places no orders (decision 53), so a press has none to cancel.
  */
 import type { Page } from '@playwright/test';
-import type {
-  CapsLiftState,
-  CoreState,
-  CoreToUi,
-  Environment,
-  KeysOutcome,
-  KeyStatus,
-  KillSwitchState,
-  OrderGroupStatus,
-  PauseStatus,
-  TradingLockState,
-} from '@improvedbroccoli/protocol';
+import type { CoreState, CoreToUi, Environment, KeysOutcome, KeyStatus, PauseStatus } from '@improvedbroccoli/protocol';
 import { FakeCore } from './fake-core';
-import { installFakePreload, SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, type LedgerExportCall, type ShimConfig, type ShimControl } from './page-shim';
-
-/** A step of a press of the kill switch: what it waits for (`KillSwitchState.waitingFor`). */
-export type FakeKillSwitchStep = NonNullable<KillSwitchState['waitingFor']>;
-/** How long each of a press's three steps lasts by default, ms: short, so a press ends soon after it began (a real one takes a few seconds). */
-export const FAKE_KILL_STEP_MS = 100;
-/** How many order groups a press resets by default (`done.groupsReset`): one on each of the exchange shards 0, 2 and 3. */
-export const FAKE_KILL_GROUPS = 3;
+import { installFakePreload, SHIM_CONNECTED, SHIM_RECEIVE, type LedgerExportCall, type ShimConfig, type ShimControl } from './page-shim';
 
 export interface FakeDeskOptions {
   environment?: Environment;
   synthetic?: boolean;
   coreState?: CoreState;
   connect?: boolean;
-  capsLift?: CapsLiftState | null;
   /** Each of these, when not null, makes its API on `window.improvedbroccoli` (see ShimConfig); default null: absent. */
   keys?: KeyStatus | 'unknown' | null;
   /**
    * What the keys' actions resolve; default null: `{ ok: false, message: 'not in the fake core' }`. An ok outcome first sets the keys' status
-   * (listeners hear it). 'unknown' (here and for the four below): the API is there and answers null until a setter sets a state.
+   * (listeners hear it). 'unknown' (here and for `pause`): the API is there and answers null until a setter sets a state.
    */
   keysOutcome?: KeysOutcome | null;
-  killSwitch?: KillSwitchState | 'unknown' | null;
-  /** What `killSwitch.press()` resolves; default true: main took the press, and the desk runs it (see above). False: refused, nothing happens. */
-  killSwitchPress?: boolean;
-  /** How long each step of a press lasts, ms; default FAKE_KILL_STEP_MS (100). 0: each step ends on the next turn of Node's timers. */
-  killSwitchStepMs?: number;
-  /** A press stops at this step until `releaseKillSwitch()` (or `holdKillSwitchAt(null)`); default null: no hold. */
-  killSwitchHoldAt?: FakeKillSwitchStep | null;
-  /** How many order groups a press resets (`done.groupsReset`); default FAKE_KILL_GROUPS (3). */
-  killSwitchGroups?: number;
-  tradingLock?: TradingLockState | 'unknown' | null;
   pause?: PauseStatus | 'unknown' | null;
-  /** Not null: `window.improvedbroccoli.orderGroups` exists, with this status to begin with; default null. */
-  orderGroups?: OrderGroupStatus | 'unknown' | null;
   /** Not null: `window.improvedbroccoli.ledgerExport` exists (Kenning's decision 66), as `ShimConfig.ledgerExport` says; default null. */
   ledgerExport?: ShimConfig['ledgerExport'];
   /** Not null: `window.improvedbroccoli.recordsFile` exists (the records phase's step 4), as `ShimConfig.recordsFile` says; default null. */
@@ -81,41 +43,11 @@ export interface FakeDesk {
   /** A new port, as when the core restarts: resolves once the core has been reset for it and the feed's state delivered. Throws after the timeout. */
   connect(): Promise<void>;
   setCoreState(s: CoreState): Promise<void>;
-  setCapsLift(s: CapsLiftState): Promise<void>;
-  /** Each of the next five rejects when its API was not configured in the options (a mistake in the test); null: back to unknown. */
+  /** Each of the next two rejects when its API was not configured in the options (a mistake in the test); null: back to unknown. */
   setKeys(s: KeyStatus | null): Promise<void>;
-  /**
-   * Sets the kill switch's state in the page directly, as a broadcast of main's would (null: back to unknown). The desk's press builds its next
-   * state on it (its `hotkey` and `done` are kept); a press under way goes on, and its next step's state replaces it.
-   */
-  setKillSwitch(s: KillSwitchState | null): Promise<void>;
-  setTradingLock(s: TradingLockState | null): Promise<void>;
   setPause(s: PauseStatus | null): Promise<void>;
-  setOrderGroups(s: OrderGroupStatus | null): Promise<void>;
   /**
-   * A press of the kill switch from the tray or the hotkey (cause `owner`), as the page's button's press is. Resolves once its first state
-   * (stopping, waiting for the triggers) is set in the page. Rejects when `killSwitch` isn't configured.
-   */
-  pressKillSwitch(): Promise<void>;
-  /**
-   * An order group tripped: the core's `order-group-tripped`, which runs a press with cause `trip`, or `while-closed` (the start-up check's finding
-   * of fills while improvedbroccoli was closed). Resolves and rejects as `pressKillSwitch`.
-   */
-  tripOrderGroup(why?: 'while-closed'): Promise<void>;
-  /**
-   * From now, a press stops at this step until released (the STOPPING chip stays, waiting for it): the press under way holds when it reaches it,
-   * or at once when it is at that step now; a press past it isn't held. null: no hold, and a press held now goes on.
-   */
-  holdKillSwitchAt(step: FakeKillSwitchStep | null): void;
-  /**
-   * Ends the hold (`holdKillSwitchAt(null)`) and resolves once no press is under way and the last state (stopping false, `done`) has been
-   * delivered to the page; at once when no press is under way.
-   */
-  releaseKillSwitch(): Promise<void>;
-  /** The kill switch's state as the desk last set it in the page (null: unknown, or not configured). */
-  killSwitchState(): KillSwitchState | null;
-  /**
-   * The bridge actions the page invoked, in order, by name (`ShimControl.calls`): 'keys.bootstrap', 'killSwitch.press', 'quit.request', ... Never their
+   * The bridge actions the page invoked, in order, by name (`ShimControl.calls`): 'keys.bootstrap', 'quit.request', ... Never their
    * arguments. An empty list once the page has closed.
    */
   bridgeCalls(): Promise<string[]>;
@@ -139,7 +71,7 @@ type Shimmed = { __improvedbroccoliFake: ShimControl };
 
 /**
  * Before `page.goto`: exposes the two bindings, adds the init script, and makes the fake core. Defaults: production, not synthetic, 'ready',
- * connect true, capsLift null.
+ * connect true, no opt-in API.
  */
 export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): Promise<FakeDesk> {
   const config: ShimConfig = {
@@ -147,14 +79,9 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     synthetic: options.synthetic ?? false,
     coreState: options.coreState ?? 'ready',
     connect: options.connect ?? true,
-    capsLift: options.capsLift ?? null,
     keys: options.keys ?? null,
     keysOutcome: options.keysOutcome ?? null,
-    killSwitch: options.killSwitch ?? null,
-    killSwitchPress: options.killSwitchPress ?? true,
-    tradingLock: options.tradingLock ?? null,
     pause: options.pause ?? null,
-    orderGroups: options.orderGroups ?? null,
     ...(options.ledgerExport ? { ledgerExport: options.ledgerExport } : {}),
     ...(options.recordsFile ? { recordsFile: options.recordsFile } : {}),
   };
@@ -225,96 +152,11 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     core.reset();
     waiting.get(id)?.();
   });
-  // ---- the kill switch, as main runs it (decision 43): in memory only.
-  const killConfigured = options.killSwitch !== undefined && options.killSwitch !== null;
-  const stepMs = options.killSwitchStepMs ?? FAKE_KILL_STEP_MS;
-  const groupsReset = options.killSwitchGroups ?? FAKE_KILL_GROUPS;
-  const now = options.now ?? ((): number => Date.now());
-  let holdAt: FakeKillSwitchStep | null = options.killSwitchHoldAt ?? null;
-  /** What the page's kill switch holds, as the desk last set it; null: unknown. */
-  let killState: KillSwitchState | null =
-    !killConfigured || options.killSwitch === 'unknown' ? null : structuredClone(options.killSwitch as KillSwitchState);
-  /** The press under way: why it began, its step, and the timer that ends the step (undefined while held). */
-  let press: { cause: NonNullable<KillSwitchState['cause']>; step: FakeKillSwitchStep; timer: ReturnType<typeof setTimeout> | undefined } | undefined;
-  /** Those waiting for the press under way to end (`releaseKillSwitch`). */
-  let pressWaiters: Array<() => void> = [];
-
-  // A call on the page's shim, in order with the core's deliveries (so `flush()` waits for it too); a failure that isn't the page going away
-  // is kept for close().
-  const onChain = (call: () => Promise<unknown>): Promise<void> => {
-    const next = chain.then(async () => {
-      if (closed) return;
-      try {
-        await call();
-      } catch (e) {
-        note(e);
-      }
-    });
-    chain = next;
-    return next;
-  };
-  const showKillState = (): Promise<void> => {
-    const s = killState;
-    return onChain(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setKillSwitch(state), s));
-  };
-  /** The state without the press's own fields: what a new state is built on (`hotkey` and `done` kept). */
-  const killBase = (): KillSwitchState => {
-    const { waitingFor: _waiting, ...rest } = killState ?? { stopping: false };
-    return { ...rest, stopping: false };
-  };
-  const wakePressWaiters = (): void => {
-    const waiters = pressWaiters;
-    pressWaiters = [];
-    for (const wake of waiters) wake();
-  };
-  const dropPress = (): void => {
-    if (press?.timer !== undefined) clearTimeout(press.timer);
-    press = undefined;
-    wakePressWaiters();
-  };
-  /** Arms the timer that ends the press's step, unless the step is held. */
-  const schedule = (): void => {
-    const p = press;
-    if (p === undefined || closed || p.timer !== undefined || holdAt === p.step) return;
-    p.timer = setTimeout(() => advance(p), stepMs);
-  };
-  const advance = (p: NonNullable<typeof press>): void => {
-    if (press !== p || closed) return;
-    p.timer = undefined;
-    if (p.step === 'resets') {
-      // Every group reset: main records `done` and sends `kill-over`.
-      press = undefined;
-      killState = { ...killBase(), cause: p.cause, done: { atMs: now(), groupsReset } };
-      void showKillState();
-      wakePressWaiters();
-      return;
-    }
-    p.step = p.step === 'cancels' ? 'resets' : 'cancels';
-    killState = { ...killBase(), stopping: true, waitingFor: p.step, cause: p.cause };
-    void showKillState();
-    schedule();
-  };
-  const startPress = (cause: NonNullable<KillSwitchState['cause']>): Promise<void> => {
-    if (!killConfigured) return Promise.reject(new Error("the kill switch is not configured in the fake desk's options"));
-    if (closed) return Promise.resolve();
-    // A press during a press starts over: the earlier one's step is dropped.
-    if (press?.timer !== undefined) clearTimeout(press.timer);
-    press = { cause, step: 'triggers', timer: undefined };
-    // As main: the caps' lift ends first, then the state is broadcast.
-    void onChain(() => page.evaluate(() => (window as unknown as Shimmed).__improvedbroccoliFake.endCapsLift()));
-    killState = { ...killBase(), stopping: true, waitingFor: 'triggers', cause };
-    const shown = showKillState();
-    schedule();
-    return shown;
-  };
-
-  await page.exposeBinding(SHIM_KILL_SWITCH, () => (killConfigured ? startPress('owner') : undefined));
   await page.addInitScript(installFakePreload, config);
 
   page.on('close', () => {
     closed = true;
     core.stop();
-    dropPress();
     for (const wake of [...waiting.values()]) wake();
   });
 
@@ -376,34 +218,8 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
       await flush();
     },
     setCoreState: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setCoreState(state), s)),
-    setCapsLift: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setCapsLift(state), s)),
     setKeys: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setKeys(state), s)),
-    setKillSwitch: async (s) => {
-      if (killConfigured) killState = s === null ? null : structuredClone(s);
-      await onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setKillSwitch(state), s));
-    },
-    setTradingLock: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setTradingLock(state), s)),
     setPause: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setPause(state), s)),
-    setOrderGroups: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setOrderGroups(state), s)),
-    pressKillSwitch: () => startPress('owner'),
-    tripOrderGroup: (why) => startPress(why === 'while-closed' ? 'while-closed' : 'trip'),
-    holdKillSwitchAt(step) {
-      holdAt = step;
-      const p = press;
-      if (p === undefined) return;
-      if (step !== null && p.step === step && p.timer !== undefined) {
-        clearTimeout(p.timer);
-        p.timer = undefined;
-      }
-      schedule();
-    },
-    async releaseKillSwitch() {
-      holdAt = null;
-      schedule();
-      if (press !== undefined) await new Promise<void>((resolve) => pressWaiters.push(resolve));
-      await chain;
-    },
-    killSwitchState: () => (killState === null ? null : structuredClone(killState)),
     bridgeCalls: async () => (await onPage(() => page.evaluate(() => (window as unknown as Shimmed).__improvedbroccoliFake.calls()))) ?? [],
     ledgerExportCalls: async () =>
       (await onPage(() => page.evaluate(() => (window as unknown as { __improvedbroccoliLedgerExportCalls?: LedgerExportCall[] }).__improvedbroccoliLedgerExportCalls ?? []))) ?? [],
@@ -412,7 +228,6 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     async close() {
       closed = true;
       core.stop();
-      dropPress();
       await chain;
       const error = firstError;
       firstError = null;

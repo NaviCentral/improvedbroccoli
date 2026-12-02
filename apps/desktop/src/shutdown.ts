@@ -12,19 +12,11 @@ export type ShutdownReason = 'user' | 'session-end';
 export type ShutdownState = 'running' | 'shutting-down' | 'done';
 
 export interface ShutdownOptions {
-  /**
-   * Asks the core to shut down, saying why (the reason of the request that began the shutdown). Resolves when it has confirmed, or when
-   * it is gone. May reject: that ends the wait too.
-   */
-  askCore: (reason: ShutdownReason) => Promise<void>;
-  /**
-   * Tells the core, with a second message, that a session end has arrived during a user quit (so it stops waiting for the kill switch's
-   * sweep). Called at most once, and only then. A throw is ignored.
-   */
-  tellCoreSessionEnd?: () => void;
+  /** Asks the core to shut down. Resolves when it has confirmed, or when it is gone. May reject: that ends the wait too. */
+  askCore: () => Promise<void>;
   /** Ends the process. Called exactly once. */
   exit: () => void;
-  /** Grace for a user quit. Default 7000 ms (the core's sweep may wait 2 s before its 4 s flush; KaDesk's decision 45 point 6). */
+  /** Grace for a user quit. Default 7000 ms (the core's flush may take 4 s; KaDesk's decision 45 point 6). */
   graceMs?: number;
   /** Grace for a session end. Default 1500 ms. */
   sessionGraceMs?: number;
@@ -40,16 +32,12 @@ export class ShutdownCoordinator {
   private finishNow: (() => void) | undefined;
   private timer: unknown;
   private deadline = 0;
-  private firstReason: ShutdownReason | undefined;
-  private sessionEndSent = false;
-  private readonly o: Required<Omit<ShutdownOptions, 'askCore' | 'exit' | 'tellCoreSessionEnd'>> &
-    Pick<ShutdownOptions, 'askCore' | 'exit' | 'tellCoreSessionEnd'>;
+  private readonly o: Required<ShutdownOptions>;
 
   constructor(opts: ShutdownOptions) {
     this.o = {
       askCore: opts.askCore,
       exit: opts.exit,
-      tellCoreSessionEnd: opts.tellCoreSessionEnd,
       graceMs: opts.graceMs ?? 7000,
       sessionGraceMs: opts.sessionGraceMs ?? 1500,
       now: opts.now ?? Date.now,
@@ -75,19 +63,9 @@ export class ShutdownCoordinator {
       if (this.current === 'shutting-down' && reason === 'session-end') {
         const shorter = this.o.now() + grace;
         if (shorter < this.deadline) this.arm(shorter);
-        if (this.firstReason === 'user' && !this.sessionEndSent) {
-          // The core was asked for a user quit, so it may be waiting for the sweep: tell it, once, that the wait is over.
-          this.sessionEndSent = true;
-          try {
-            this.o.tellCoreSessionEnd?.();
-          } catch {
-            // The wait here is shortened regardless; a failed message changes nothing.
-          }
-        }
       }
       return this.done;
     }
-    this.firstReason = reason;
     this.current = 'shutting-down';
     this.done = new Promise<void>((resolve) => {
       let finished = false;
@@ -108,7 +86,7 @@ export class ShutdownCoordinator {
     this.arm(this.o.now() + grace);
     let asked: Promise<void>;
     try {
-      asked = this.o.askCore(reason);
+      asked = this.o.askCore();
     } catch {
       asked = Promise.resolve(); // asking failed at once: nothing to wait for
     }

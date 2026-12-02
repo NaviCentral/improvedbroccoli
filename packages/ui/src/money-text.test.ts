@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centsText, clockText, clockUntilText, contractsText, dollarsDown, dollarsUp } from './money-text';
+import { centsText, clockText, contractsText, dollarsDown, dollarsUp } from './money-text';
 
 describe('money text', () => {
   it('centsText: whole, half and hundredth cents', () => {
@@ -63,14 +63,5 @@ describe('clock text', () => {
     expect(clockText(new Date(2026, 10, 22, 23, 59, 59).getTime())).toBe('23:59');
     expect(clockText(new Date(2026, 10, 22, 0, 0).getTime())).toBe('00:00');
     for (const odd of [undefined, null, 0, -1, Number.NaN, 'x', 1e300]) expect(clockText(odd)).toBeNull();
-  });
-  it('clockUntilText adds " tomorrow" only for a later local date than the one given', () => {
-    const at = (d: number, h: number, mi: number) => new Date(2026, 10, d, h, mi).getTime();
-    expect(clockUntilText(at(22, 9, 15), at(22, 8, 0))).toBe('09:15');
-    expect(clockUntilText(at(23, 9, 15), at(22, 11, 0))).toBe('09:15 tomorrow');
-    expect(clockUntilText(at(23, 9, 15), at(22, 23, 59))).toBe('09:15 tomorrow');
-    expect(clockUntilText(at(23, 9, 15), at(23, 0, 0))).toBe('09:15');
-    expect(clockUntilText(at(21, 9, 15), at(22, 8, 0))).toBe('09:15');
-    for (const odd of [undefined, null, 0, -1, Number.NaN, 'x', 1e300]) expect(clockUntilText(odd, at(22, 8, 0))).toBeNull();
   });
 });

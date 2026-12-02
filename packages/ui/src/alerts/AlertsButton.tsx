@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { appSettings } from '../app-settings';
-import { readBridge, sendAlert } from '../bridge';
+import { sendAlert } from '../bridge';
 import { feedSnapshot, subscribeChannel } from '../channel';
-import { usableKillSwitch } from '../kill-switch-model';
 import { sharedAccountClient } from '../shell/shared-account';
 import { stakeOf, subscribeTabs } from '../shell/tab-registry';
 import { alertsLabel } from './alerts-model';
@@ -23,7 +22,7 @@ const clock = (ms: number): string => {
 
 /**
  * "alerts N" in the toolbar (N: raised since the history was last opened) and the history behind it, the last 100, newest first. Mounted
- * once by the toolbar: it also starts the page's alert sources (the shared account view, the feed, the kill switch and the tab registry).
+ * once by the toolbar: it also starts the page's alert sources (the shared account view, the feed and the tab registry).
  */
 export function AlertsButton() {
   const { history, unread } = useAlerts();
@@ -35,7 +34,6 @@ export function AlertsButton() {
     return startAlerts({
       account: sharedAccountClient,
       feed: { get: feedSnapshot, subscribe: subscribeChannel },
-      killSwitch: usableKillSwitch(readBridge(win)?.killSwitch),
       subscribeTabs,
       stakeOf,
       soundsOn,

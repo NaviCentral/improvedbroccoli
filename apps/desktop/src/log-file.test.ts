@@ -81,26 +81,6 @@ describe('the format', () => {
     expect(severityOf('refused after it failed')).toBe(3);
   });
 
-  it("types the kill switch's lines (decision 43) by the same words: a press and its steps are information, a retry a warning, a failure an error", () => {
-    expect(SEVERITY_WORDS.warning).not.toContain('latched'); // nothing logs the latch any more
-    // main's kill switch (kill-switch.ts) and the core's answers to it (core-control.ts), as main writes them
-    for (const m of [
-      'kill switch pressed (tray)',
-      'kill switch pressed (an order group tripped)',
-      'kill switch pressed (a trip found at start)',
-      'kill switch: every order group is triggered',
-      "kill switch: the core found none of improvedbroccoli's orders resting",
-      'kill switch: done; 2 order group(s) reset; trading goes on',
-      'kill switch: stopping; cancelling the resting orders',
-      "kill switch: nothing of improvedbroccoli's rests; main resets the order groups",
-      'kill switch: the press is over; orders go again',
-    ]) expect(severityOf(m), m).toBe(1);
-    expect(severityOf('kill switch: order group triggers: 1 confirmed, 1 to retry')).toBe(2);
-    expect(severityOf('kill switch: order group resets: 0 confirmed, 2 to retry')).toBe(2);
-    expect(severityOf('kill switch: a trigger round failed; trying again')).toBe(3);
-    expect(severityOf('kill switch: the next round could not be armed')).toBe(3);
-  });
-
   it('makes a message safe: newlines become spaces and the closing marker loses its ">"', () => {
     expect(safeMessage('a\r\nb\nc\rd')).toBe('a b c d');
     expect(safeMessage('x]LOG]!>y')).toBe('x]LOG]!y');

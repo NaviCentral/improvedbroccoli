@@ -1,5 +1,5 @@
-// Main's wiring of the log file (main.ts, read as text): the tee before the start decision, the early exits' bounded wait, the flush after the raw recorder's stop,
-// the core's inherited output.
+// Main's wiring of the log file (main.ts, read as text): the tee before the start decision, the early exits' bounded wait, the flush after the core's
+// shutdown, the core's inherited output.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,8 +19,8 @@ describe("main's wiring of the log file (main.ts, read as text)", () => {
     expect(main).toMatch(/function exitAfterLog\(code: number\): void \{\s*void logFile\.flush\(1000\)\.then\(\(\) => app\.exit\(code\)\);/);
   });
 
-  it("flushes the log file after the raw recorder's stop in askCore, bounded and never rejecting", () => {
-    expect(main).toContain('.finally(() => mainRawRecorder?.stop()).finally(() => logFile.flush())');
+  it("flushes the log file after the core's shutdown in askCore, bounded and never rejecting", () => {
+    expect(main).toContain('.finally(() => logFile.flush())');
     expect(main.indexOf('coreShutdownDone = resolve;')).toBeLessThan(main.indexOf('.finally(() => logFile.flush())'));
   });
 

@@ -1,4 +1,4 @@
-import type { KeysOutcome, KeyStatus, PerpsSubaccountOutcome } from '@improvedbroccoli/protocol';
+import type { KeysOutcome, KeyStatus } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ATTESTATION_PAGE,
@@ -10,7 +10,6 @@ import {
   registerKeyHandlers,
   SETUP_FAILED,
   showSafetyNotice,
-  SUBACCOUNT_FAILED,
 } from './key-ipc';
 import { KeyInputError } from './key-service';
 import { isTrustedMainEvent, type MainWindowLike, type Origins, type SenderEvent } from './url-guard';
@@ -19,8 +18,6 @@ const origins: Origins = { scheme: 'improvedbroccoli', host: 'app' };
 const KEY_ID = '11111111-2222-3333-4444-555555555551';
 const STATUS = { capability: 'public' } as unknown as KeyStatus;
 const OK: KeysOutcome = { ok: true, status: STATUS };
-const MADE: PerpsSubaccountOutcome = { ok: true, status: STATUS };
-const MAKE = 'improvedbroccoli:keys:make-perps-subaccount';
 
 // ---- Fakes: a main window and events ----------------------------------------------------------------
 
@@ -46,13 +43,12 @@ const noFrame: SenderEvent = { sender: mainContents, senderFrame: null };
 
 type Listener = (e: SenderEvent, ...args: unknown[]) => unknown;
 
-function setup(over: { trusted?: (e: SenderEvent) => boolean; openExternal?: (url: string) => Promise<void>; service?: Partial<Record<'status' | 'bootstrap' | 'remove' | 'makePerpsSubaccount', () => unknown>>; loaded?: boolean } = {}) {
+function setup(over: { trusted?: (e: SenderEvent) => boolean; openExternal?: (url: string) => Promise<void>; service?: Partial<Record<'status' | 'bootstrap' | 'remove', () => unknown>>; loaded?: boolean } = {}) {
   const handlers = new Map<string, Listener>();
   const service = {
     status: vi.fn(() => STATUS),
     bootstrap: vi.fn(async (_keyId: string) => OK),
     remove: vi.fn(async () => OK),
-    makePerpsSubaccount: vi.fn(async (_keyId: string) => MADE),
     loaded: over.loaded ?? true, // the first read of the saved keys has finished
   };
   if (over.service) Object.assign(service, over.service);
@@ -78,10 +74,9 @@ const untrusted: [string, SenderEvent][] = [
 ];
 
 describe('registerKeyHandlers', () => {
-  it('registers exactly the five channels', () => {
+  it('registers exactly the four channels', () => {
     expect([...setup().handlers.keys()].sort()).toEqual([
       'improvedbroccoli:keys:bootstrap',
-      'improvedbroccoli:keys:make-perps-subaccount',
       'improvedbroccoli:keys:open-attestation',
       'improvedbroccoli:keys:remove',
       'improvedbroccoli:keys:status',
@@ -94,8 +89,6 @@ describe('registerKeyHandlers', () => {
     expect(await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), KEY_ID)).toBe(OK);
     expect(t.service.bootstrap).toHaveBeenCalledWith(KEY_ID);
     expect(await t.call('improvedbroccoli:keys:remove', mainFrame())).toBe(OK);
-    expect(await t.call(MAKE, mainFrame(), KEY_ID)).toBe(MADE);
-    expect(t.service.makePerpsSubaccount).toHaveBeenCalledExactlyOnceWith(KEY_ID);
     await t.call('improvedbroccoli:keys:open-attestation', mainFrame());
     expect(t.openExternal).toHaveBeenCalledExactlyOnceWith(ATTESTATION_PAGE);
   });
@@ -105,27 +98,23 @@ describe('registerKeyHandlers', () => {
     expect(await t.call('improvedbroccoli:keys:status', e)).toBeNull();
     expect(await t.call('improvedbroccoli:keys:bootstrap', e, KEY_ID)).toEqual(NOT_ALLOWED);
     expect(await t.call('improvedbroccoli:keys:remove', e)).toEqual(NOT_ALLOWED);
-    expect(await t.call(MAKE, e, KEY_ID)).toEqual(NOT_ALLOWED);
     expect(await t.call('improvedbroccoli:keys:open-attestation', e)).toBeUndefined();
     expect(t.service.status).not.toHaveBeenCalled();
     expect(t.service.bootstrap).not.toHaveBeenCalled();
     expect(t.service.remove).not.toHaveBeenCalled();
-    expect(t.service.makePerpsSubaccount).not.toHaveBeenCalled();
     expect(t.openExternal).not.toHaveBeenCalled();
   });
 
   it('answers every channel with the refusal when the main window is destroyed', async () => {
     const handlers = new Map<string, Listener>();
-    const service = { status: vi.fn(() => STATUS), bootstrap: vi.fn(async () => OK), remove: vi.fn(async () => OK), makePerpsSubaccount: vi.fn(async () => MADE), loaded: true };
+    const service = { status: vi.fn(() => STATUS), bootstrap: vi.fn(async () => OK), remove: vi.fn(async () => OK), loaded: true };
     const openExternal = vi.fn(async () => undefined);
     const main = makeMain(true);
     registerKeyHandlers<SenderEvent>({ handle: (c, l) => void handlers.set(c, l), service, isTrusted: (e) => isTrustedMainEvent(e, main, origins), openExternal });
     expect(await handlers.get('improvedbroccoli:keys:status')!(mainFrame())).toBeNull();
     expect(await handlers.get('improvedbroccoli:keys:bootstrap')!(mainFrame(), KEY_ID)).toEqual(NOT_ALLOWED);
     expect(await handlers.get('improvedbroccoli:keys:remove')!(mainFrame())).toEqual(NOT_ALLOWED);
-    expect(await handlers.get(MAKE)!(mainFrame(), KEY_ID)).toEqual(NOT_ALLOWED);
     expect(await handlers.get('improvedbroccoli:keys:open-attestation')!(mainFrame())).toBeUndefined();
-    expect(service.makePerpsSubaccount).not.toHaveBeenCalled();
     expect(service.status).not.toHaveBeenCalled();
     expect(service.bootstrap).not.toHaveBeenCalled();
     expect(service.remove).not.toHaveBeenCalled();
@@ -144,7 +133,6 @@ describe('registerKeyHandlers', () => {
   it('checks the sender before the argument: an untrusted sender with a bad key ID gets the refusal, not the hint', async () => {
     const t = setup();
     expect(await t.call('improvedbroccoli:keys:bootstrap', popout, 42)).toEqual(NOT_ALLOWED);
-    expect(await t.call(MAKE, popout, 42)).toEqual(NOT_ALLOWED);
   });
 
   it.each<[string, unknown]>([
@@ -163,22 +151,12 @@ describe('registerKeyHandlers', () => {
     const t = setup();
     expect(await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), keyId)).toEqual(NOT_A_KEY_ID);
     expect(t.service.bootstrap).not.toHaveBeenCalled();
-    expect(await t.call(MAKE, mainFrame(), keyId)).toEqual(NOT_A_KEY_ID); // the perps subaccount's action too, before its file dialog
-    expect(t.service.makePerpsSubaccount).not.toHaveBeenCalled();
   });
 
   it('passes a plausible key ID on as given (the service trims it)', async () => {
     const t = setup();
     await t.call('improvedbroccoli:keys:bootstrap', mainFrame(), `  ${KEY_ID} `);
     expect(t.service.bootstrap).toHaveBeenCalledExactlyOnceWith(`  ${KEY_ID} `);
-    await t.call(MAKE, mainFrame(), `  ${KEY_ID} `);
-    expect(t.service.makePerpsSubaccount).toHaveBeenCalledExactlyOnceWith(`  ${KEY_ID} `);
-  });
-
-  it('passes the perps subaccount action only the key ID, ignoring any further argument the page sends', async () => {
-    const t = setup();
-    await t.call(MAKE, mainFrame(), KEY_ID, 7, { pem: 'x' });
-    expect(t.service.makePerpsSubaccount.mock.calls).toEqual([[KEY_ID]]);
   });
 
   it('passes bootstrap only the key ID, ignoring any further argument the page sends', async () => {
@@ -195,7 +173,7 @@ describe('registerKeyHandlers', () => {
 });
 
 describe('an unexpected failure answers a fixed phrase, never the error text', () => {
-  const SECRET_PATH = 'C:\\Users\\someone\\AppData\\Roaming\\improvedbroccoli\\keys\\production\\trading.enc';
+  const SECRET_PATH = 'C:\\Users\\someone\\AppData\\Roaming\\improvedbroccoli\\keys\\production\\read.enc';
   const boom = () => {
     throw new Error(`EBUSY: resource busy or locked, open '${SECRET_PATH}'`);
   };
@@ -223,20 +201,6 @@ describe('an unexpected failure answers a fixed phrase, never the error text', (
     expect(JSON.stringify(answer)).not.toContain('EBUSY');
   });
 
-  it('the perps subaccount action: a fixed phrase that says one may have been made, holding no cash, and names no check the owner cannot do', async () => {
-    const t = setup({ service: { makePerpsSubaccount: reject } });
-    const answer = await t.call(MAKE, mainFrame(), KEY_ID);
-    expect(answer).toEqual(SUBACCOUNT_FAILED);
-    expect(SUBACCOUNT_FAILED.message).toBe(
-      'making the perps subaccount failed unexpectedly; one may have been made on Kalshi, holding no cash: trying again is safe',
-    );
-    expect(SUBACCOUNT_FAILED.message).not.toMatch(/list|check/); // Kalshi lists no perps subaccounts
-    expect(SUBACCOUNT_FAILED.message).not.toMatch(/\d/);
-    expect(JSON.stringify(answer)).not.toContain('destroyed');
-    expect(t.log).toHaveBeenCalledExactlyOnceWith(`${MAKE} failed unexpectedly`);
-    expect(JSON.stringify(t.log.mock.calls)).not.toContain(SECRET_PATH);
-  });
-
   it('open-attestation (shell.openExternal rejecting): nothing', async () => {
     const t = setup({ openExternal: reject });
     expect(await t.call('improvedbroccoli:keys:open-attestation', mainFrame())).toBeUndefined();
@@ -247,7 +211,7 @@ describe('an unexpected failure answers a fixed phrase, never the error text', (
     const handlers = new Map<string, Listener>();
     registerKeyHandlers<SenderEvent>({
       handle: (c, l) => void handlers.set(c, l),
-      service: { status: boom, bootstrap: reject, remove: reject, makePerpsSubaccount: reject, loaded: true },
+      service: { status: boom, bootstrap: reject, remove: reject, loaded: true },
       isTrusted: boom,
       openExternal: reject,
       log: boom,
@@ -255,7 +219,6 @@ describe('an unexpected failure answers a fixed phrase, never the error text', (
     expect(await handlers.get('improvedbroccoli:keys:status')!(mainFrame())).toBeNull();
     expect(await handlers.get('improvedbroccoli:keys:bootstrap')!(mainFrame(), KEY_ID)).toEqual(SETUP_FAILED);
     expect(await handlers.get('improvedbroccoli:keys:remove')!(mainFrame())).toEqual(REMOVE_FAILED);
-    expect(await handlers.get(MAKE)!(mainFrame(), KEY_ID)).toEqual(SUBACCOUNT_FAILED);
     expect(await handlers.get('improvedbroccoli:keys:open-attestation')!(mainFrame())).toBeUndefined();
   });
 });
