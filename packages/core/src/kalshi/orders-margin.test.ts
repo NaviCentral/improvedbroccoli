@@ -309,6 +309,25 @@ describe('create: before anything is sent', () => {
 });
 
 describe('create: the outcome', () => {
+  it("logs Kalshi's own code beside 'other' when it is a plain word the list doesn't know, and nothing else of the body (the owner's 114a)", async () => {
+    const t = setup([
+      ERR('some_new_reason', 400),
+      ERR('bad code 7f3a9c11', 400),
+      { status: 400, body: { error: 'SECRET-TEXT 7f3a9c11' } },
+      { status: 400, body: 'SECRET plain text 7f3a9c11' },
+      ERR('invalid_price', 400),
+    ]);
+    for (let i = 0; i < 4; i += 1) expect(await t.client.create(REQUEST)).toEqual({ kind: 'refused', status: 400, code: 'other' });
+    expect(await t.client.create(REQUEST)).toEqual({ kind: 'refused', status: 400, code: 'invalid_price' });
+    expect(t.logs).toEqual([
+      "perps order create: refused (400, other, Kalshi's code some_new_reason)",
+      "perps order create: refused (400, other, Kalshi's code isn't a plain word)",
+      'perps order create: refused (400, other, no code in the body)',
+      'perps order create: refused (400, other, no code in the body)',
+      'perps order create: refused (400, invalid_price)',
+    ]);
+    for (const line of t.logs) expect(line).not.toMatch(/SECRET|7f3a9c11/);
+  });
   it('a 201 is placed, with what filled and what rests, the averages read leniently (a rebate below 0)', async () => {
     const t = setup([ok(CREATED, 201), ok({ order_id: 'mo-2', fill_count: '1.00', remaining_count: '0.00', average_fill_price: 'n/a' }, 201)]);
     expect(await t.client.create(REQUEST)).toEqual({ kind: 'placed', orderId: 'mo-1', clientOrderId: CID, fillCount: 0, remainingCount: 100, averageFillPrice: 5_964_300, averageFee: -50 });
@@ -525,6 +544,11 @@ describe('decrease', () => {
 });
 
 describe('cancel', () => {
+  it("names Kalshi's own code in a refusal's line when the list doesn't know it (the owner's 114a)", async () => {
+    const t = setup([ERR('some_new_reason', 400)]);
+    expect(await t.client.cancel('mo-1')).toEqual({ kind: 'refused', status: 400, code: 'other' });
+    expect(t.logs).toEqual(["perps order cancel: refused (400, other, Kalshi's code some_new_reason)"]);
+  });
   it('DELETEs the order with no body, at cancel priority and cost 1, signed with the trading key; the account in the query when given', async () => {
     const t = setup([ok({ order_id: 'mo-1', client_order_id: CID, reduced_by: '0.60' }), ok({ order_id: 'mo-1', reduced_by: '1.00' })]);
     expect(await t.client.cancel('mo-1')).toEqual({ kind: 'canceled', reducedBy: 60 });

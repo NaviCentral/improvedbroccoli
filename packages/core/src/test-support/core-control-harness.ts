@@ -179,6 +179,7 @@ export function standInParts(): Partial<CoreDeps> {
     createPerpsSide: () => ({
       place: async () => ({ kind: 'refused', reason: 'failed' }),
       close: async () => ({ kind: 'stopped' }),
+      positionsIn: async () => [],
       onFill: () => undefined,
       onOrderUpdate: () => undefined,
       onGroupUpdate: () => undefined,

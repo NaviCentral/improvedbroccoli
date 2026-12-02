@@ -859,7 +859,7 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
       log(call, 'not found');
       return { kind: 'not-found' };
     }
-    log(call, `refused (${answer.status}, ${code})`);
+    log(call, `refused (${answer.status}, ${shownCode(code, answer.body)})`);
     return { kind: 'refused', status: answer.status, code };
   };
   /** A cancel's or a decrease's checks before it queues: its priority and account, and a key that may write. */
@@ -906,10 +906,16 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
   };
   const groupRoute = (orderGroupId: string, tail: string, subaccount: number | undefined): string =>
     `/margin/order_groups/${encodeURIComponent(orderGroupId)}${tail}${accountQuery(subaccount)}`;
-  /** A group call's code for its log line: the code, and Kalshi's own when it is a plain word the list doesn't know (as the event client's group calls log it). */
+  /**
+   * A refusal's code for its log line: the code, and Kalshi's own when it is a plain word the list doesn't know (as the event client's group
+   * calls log it; the owner's 114a). An `other` with no plain word says which case it was, a code that isn't a plain word or none in the body,
+   * in a fixed phrase: never the code's text, a message, details, an ID or a value.
+   */
   const shownCode = (code: MarginOrderErrorCode, body: string | undefined): string => {
     const own = kalshiCode(body);
-    return own !== undefined && own !== code ? `${code}, Kalshi's code ${own}` : code;
+    if (own !== undefined) return own !== code ? `${code}, Kalshi's code ${own}` : code;
+    if (code !== 'other') return code;
+    return typeof errorBody(body).code === 'string' ? `${code}, Kalshi's code isn't a plain word` : `${code}, no code in the body`;
   };
   /** A group read that failed: logged, with its code. */
   const groupReadFailed = (call: Call, why: string, code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable'): { kind: 'failed'; code: MarginOrderErrorCode | MarginLocalRefusal | 'unreadable' } => {
@@ -984,7 +990,8 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
         log(call, 'an order holds its client order ID; outcome unknown');
         return { kind: 'unknown' };
       }
-      log(call, `refused (${wire.status}, ${code})`);
+      // Kalshi's own code goes into the line when it is a plain word the client doesn't map (the owner's 114a): an error's name, never a value.
+      log(call, `refused (${wire.status}, ${shownCode(code, wire.body)})`);
       return { kind: 'refused', status: wire.status, code };
     }
     log(call, `answer ${wire.status}; outcome unknown`);

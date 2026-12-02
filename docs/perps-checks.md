@@ -91,3 +91,35 @@ window: no LATCHED band, G0, G2 and G3 green, TRADING, and afterwards no open or
 
 The bids' price isn't in the log; whether they went at 1¢ or the ticket's own price is in the app's Ended today. The three groups made
 before the change stay on Kalshi, reset and empty.
+
+## Check 5e-3: decision 32's minimum-quantity check, the first perps order: under way
+
+**What it shows** (step 5e-3; decisions 32, 33, 38, 45 and 46): from the small perps ticket, a minimum-quantity long take on isolated
+margin with a Kalshi-held stop, then the owner's Close. It settles how an API order opens an isolated position, that Kalshi takes the
+stop on it, and that a close sent with no subaccount reaches it; the rest of decision 32's list waits for step 6's check (decision 46).
+The first start with the perps side makes the app's margin group (the owner's 103a).
+
+**The orders** (approved by the owner, 113a), on `KXETHPERP` (bid $1.6603 / ask $1.6604 at 01:45 UTC, active, no halts), fallback
+`KXBTCPERP`:
+1. A take: Long 1 contract, immediate-or-cancel, a limit of the best ask plus at most 0.2% on the $0.0001 tick (given at the time:
+   $1.6620), with Kalshi's stop-loss at $1.6100 (a bracket with no take-profit).
+2. The Close: a reduce-only immediate-or-cancel sell of the app's position, at up to 1% under the best bid.
+
+**Worst case:** about $0.08 at the stop (up to $0.052 to it, plus about $0.01 in fees each side); about $0.04 closed by hand. In a gap
+past the stop, isolated margin bounds the loss at the position's margin (about $0.40); whether a gap can lose more is unverified, and
+the whole position is $1.66. The perps limits stay as they are, each far above the check. A press of the kill switch cancels no perps
+order before step 6; with takes only, nothing of the app's rests.
+
+**The steps:** start the app (`Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction SilentlyContinue;
+$env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`), open the ETH perp tab, type 1, the limit and 1.6100 with Long
+pressed, press Take; then press Close. In the app: "Placed: 1 filled, 0 resting", "+1 contracts, isolated"; then "Closed:
+improvedbroccoli's position is flat", "No position". In the log: `a take was placed`, `an entry filled; setting its stop`, `the stop is
+active`, `the position is on isolated margin`; then `a close begins; cancelling the resting entries first`, `a close filled whole`, `the
+position is flat; the close ends`.
+
+**The first try, 2026-12-01 at 18:46 US Mountain (01:46 UTC): refused, nothing placed.** The start went as the run sheet says (the log:
+`margin group: main holds none; one is made`, the group created and saved, `perps start-up: done; no resting order of the app's is left`,
+`perps feed live`). The take was refused by Kalshi: `perps order create: refused (400, other)`, and the ticket showed "Not placed:
+other". Every field of the request matches Kalshi's spec, and the client knows every 400 code Kalshi documents, so the code was one it
+doesn't map, and the line named none. The owner's 114a: the client now names Kalshi's own code when it is a plain word, and the take is
+tried once more with the same fields.

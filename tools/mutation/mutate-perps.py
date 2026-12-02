@@ -458,9 +458,15 @@ M = [
  ("limits: a fractional count is sent to a whole-contract market", LIM,
   "  if (!market.fractional && intent.count % 100 !== 0) return refuse('fractional-count');",
   "", [T_LIM]),
+ # ---- the owner's 114a: a refusal names Kalshi's own code when it is a plain word the client doesn't map
+ ("codeword: a create's refusal hides Kalshi's own code", ORD, "      log(call, `refused (${wire.status}, ${shownCode(code, wire.body)})`);", "      log(call, `refused (${wire.status}, ${code})`);", [T_ORD]),
+ ("codeword: any code Kalshi sends goes into the line", ORD, "    if (own !== undefined) return own !== code ? `${code}, Kalshi's code ${own}` : code;", "    const raw = errorBody(body).code;" + NL + "    if (typeof raw === 'string') return raw !== code ? `${code}, Kalshi's code ${raw}` : code;", [T_ORD]),
+ ("codeword: an other with no plain word says nothing more", ORD, "    return typeof errorBody(body).code === 'string' ? `${code}, Kalshi's code isn't a plain word` : `${code}, no code in the body`;", "    return code;", [T_ORD]),
+ ("codeword: a cancel's refusal hides Kalshi's own code", ORD, "    log(call, `refused (${answer.status}, ${shownCode(code, answer.body)})`);" + NL + "    return { kind: 'refused', status: answer.status, code };" + NL + "  };", "    log(call, `refused (${answer.status}, ${code})`);" + NL + "    return { kind: 'refused', status: answer.status, code };" + NL + "  };", [T_ORD])
 ]
 
 GROUPS = {
+    'codeword': "a refusal's line names Kalshi's own code when it is a plain word (114a)",
     'account': "the margin account reads fail closed, include isolated positions, read the whole day's fills, keep each sign, and need a read key",
     'check': "the account check speaks only for the key held now",
     'feed': 'the margin feed signs for its path, reads with its own readers, and reads a fill exactly',

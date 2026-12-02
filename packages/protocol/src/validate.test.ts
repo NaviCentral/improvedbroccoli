@@ -683,11 +683,71 @@ describe('the minimal ticket messages (KaDesk\'s decision 47)', () => {
   });
 
   it('refuses a bad id for every ticket message, and says which id was meant when the id was sound', () => {
-    const all = [preview, place, cancel, close, { type: 'ticket-put-back', id: 1, ticker: 'KX' }, { type: 'ticket-subscribe', id: 1, ticker: 'KX' }, { type: 'ticket-unsubscribe', id: 1 }];
+    const all = [
+      preview, place, cancel, close, { type: 'ticket-put-back', id: 1, ticker: 'KX' }, { type: 'ticket-subscribe', id: 1, ticker: 'KX' }, { type: 'ticket-unsubscribe', id: 1 },
+      // the small perps ticket's (decision 46)
+      { type: 'ticket-perps-take', id: 1, intent: { ticker: 'KX', side: 'bid', count: 1, price: 1, stopLossPrice: 1 } },
+      { type: 'ticket-perps-close', id: 1, ticker: 'KX' },
+      { type: 'ticket-perps-position', id: 1, ticker: 'KX' },
+    ];
     for (const msg of all) {
       for (const id of [-1, 1.5, '7', 2 ** 31, undefined, null]) expect(bad({ ...msg, id })).toBe(`${msg.type}: bad id`);
     }
     expect(parseUiMessage({ ...place, intent: { ...intent, count: 150 } })).toEqual({ ok: false, reason: 'ticket-place: bad intent count', id: 2 });
+  });
+});
+
+describe('the small perps ticket messages (decision 46)', () => {
+  const TICKER = 'KXBTCPERP';
+  const intent = { ticker: TICKER, side: 'bid', count: 1, price: 95_000_000_000, stopLossPrice: 90_000_000_000 };
+  const take = { type: 'ticket-perps-take', id: 7, intent };
+  const close = { type: 'ticket-perps-close', id: 8, ticker: TICKER };
+  const position = { type: 'ticket-perps-position', id: 9, ticker: TICKER };
+  const longest = 'A' + 'a'.repeat(MAX_TICKER_LENGTH - 1);
+
+  it('accepts a take with a good intent, carrying it as it was sent, either side, and cuts the message\'s own extras', () => {
+    expect(ok(take)).toStrictEqual(take);
+    expect(ok({ ...take, extra: 1 })).toStrictEqual(take);
+    expect(ok({ ...take, intent: { ...intent, side: 'ask', stopLossPrice: 99_000_000_000 } })).toStrictEqual({ ...take, intent: { ...intent, side: 'ask', stopLossPrice: 99_000_000_000 } });
+    for (const n of [1, 100, Number.MAX_SAFE_INTEGER]) {
+      expect(ok({ ...take, intent: { ...intent, count: n, price: n, stopLossPrice: n } })).toMatchObject({ intent: { count: n, price: n, stopLossPrice: n } });
+    }
+    expect(ok({ ...take, intent: { ...intent, ticker: longest } })).toMatchObject({ intent: { ticker: longest } });
+  });
+
+  it('refuses an intent that is not an object, or has a sixth field, or one missing', () => {
+    for (const bogus of [undefined, null, 5, 'x', [], [intent], true]) expect(bad({ ...take, intent: bogus })).toBe('ticket-perps-take: bad intent');
+    expect(bad({ type: 'ticket-perps-take', id: 7 })).toBe('ticket-perps-take: bad intent');
+    for (const extra of [{ takeProfitPrice: 1 }, { postOnly: false }, { reduceOnly: true }, { action: 'buy' }, { subaccount: 1 }, { extra: undefined }]) {
+      expect(bad({ ...take, intent: { ...intent, ...extra } })).toBe('ticket-perps-take: bad intent');
+    }
+    for (const key of Object.keys(intent)) {
+      const { [key]: _omitted, ...without } = intent as Record<string, unknown>;
+      expect(bad({ ...take, intent: without })).toBe('ticket-perps-take: bad intent');
+      // a field that is there but undefined is no better than a missing one, and an extra can't stand in for a missing one
+      expect(parseUiMessage({ ...take, intent: { ...without, extra: 1 } }).ok).toBe(false);
+      expect(parseUiMessage({ ...take, intent: { ...intent, [key]: undefined } }).ok).toBe(false);
+    }
+  });
+
+  it('refuses a bad ticker, side, count, price or stop-loss price, naming the field', () => {
+    for (const ticker of ['', ' KX', 'KX TEST', '-KX', '../x', 'K'.repeat(MAX_TICKER_LENGTH + 1), 5, null, undefined]) expect(bad({ ...take, intent: { ...intent, ticker } })).toBe('ticket-perps-take: bad intent ticker');
+    for (const side of ['', 'BID', 'buy', 'sell', 'yes', 'long', 1, null, undefined]) expect(bad({ ...take, intent: { ...intent, side } })).toBe('ticket-perps-take: bad intent side');
+    const numbers = [0, -1, -100, 0.5, 1.5, '1', NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER + 2, null, undefined, true, [1]];
+    for (const field of ['count', 'price', 'stopLossPrice']) {
+      for (const n of numbers) expect(bad({ ...take, intent: { ...intent, [field]: n } })).toBe(`ticket-perps-take: bad intent ${field}`);
+    }
+    expect(parseUiMessage({ ...take, intent: { ...intent, count: 0 } })).toEqual({ ok: false, reason: 'ticket-perps-take: bad intent count', id: 7 });
+  });
+
+  it('accepts a close and a position read with a ticker, and refuses a bad one', () => {
+    for (const msg of [close, position]) {
+      expect(ok(msg)).toStrictEqual(msg);
+      expect(ok({ ...msg, extra: 1 })).toStrictEqual(msg);
+      expect(ok({ ...msg, ticker: longest })).toMatchObject({ ticker: longest });
+      for (const ticker of ['', ' KX', 'a b', '-X', '../x', 'K'.repeat(MAX_TICKER_LENGTH + 1), 5, null, undefined, [TICKER]]) expect(bad({ ...msg, ticker })).toBe(`${msg.type}: bad ticker`);
+      expect(parseUiMessage({ ...msg, ticker: '' })).toEqual({ ok: false, reason: `${msg.type}: bad ticker`, id: msg.id });
+    }
   });
 });
 

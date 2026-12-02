@@ -706,6 +706,39 @@ describe('close', () => {
   });
 });
 
+describe('positionsIn', () => {
+  it("reads the positions fresh at each call and keeps the market's, every subaccount's", async () => {
+    const { side, reads } = setup();
+    await flush();
+    const mine = position({ subaccount: 64, position: 300 });
+    const cross = position({ subaccount: 0, subaccountType: 'cross', position: -100 });
+    const eth = position({ ticker: ETH, position: 500 });
+    reads.positions.mockResolvedValueOnce([mine, eth, cross]).mockResolvedValueOnce([eth]);
+    const before = reads.positions.mock.calls.length;
+    expect(await side.positionsIn(BTC)).toEqual([mine, cross]);
+    expect(await side.positionsIn(BTC)).toEqual([]);
+    expect(reads.positions.mock.calls.length - before).toBe(2);
+  });
+
+  it('a failed read rejects', async () => {
+    const { side, reads } = setup();
+    await flush();
+    const failed = new Error('no read key');
+    reads.positions.mockRejectedValueOnce(failed);
+    await expect(side.positionsIn(BTC)).rejects.toBe(failed);
+  });
+
+  it('after stop, rejects with no read: never [], which would read as no position', async () => {
+    const { side, reads } = setup();
+    await flush();
+    side.stop();
+    const before = reads.positions.mock.calls.length;
+    reads.positions.mockResolvedValue([position()]);
+    await expect(side.positionsIn(BTC)).rejects.toThrow('the perps side is stopped');
+    expect(reads.positions.mock.calls.length).toBe(before);
+  });
+});
+
 describe("the feed's events", () => {
   it('a fill reaches the gateway, which sets the stop', async () => {
     const { side, orders } = setup();

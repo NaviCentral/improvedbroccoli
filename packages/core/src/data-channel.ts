@@ -7,11 +7,14 @@
  * reported to the UI as short messages with no Kalshi response text in them.
  */
 import { answerRecordsRequest, isRecordsRequest, type RecordsReads } from './ledger/records-requests';
-import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@improvedbroccoli/protocol';
+import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PerpsAlertKind, type PerpsTicketCloseResult, type PerpsTicketPosition, type PerpsTicketTakeResult, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@improvedbroccoli/protocol';
 import type { CandleService } from './candle-service';
 import type { EventLiveService } from './events/event-live';
 import type { LadderReadsService } from './events/ladder-reads';
 import { PERP_ERRORS, type PerpService } from './perp-service';
+import type { PerpsCloseResult } from './perps/closer';
+import { PERPS_MARKETS } from './perps/limits';
+import type { PerpsSide, PerpsSidePlaceResult } from './perps/side';
 import { KalshiHttpError } from './kalshi/client';
 import { askOf, bidOf } from './kalshi/quote-sides';
 import type { Candle, Ohlc } from './kalshi/types';
@@ -31,7 +34,10 @@ import { MAX_RECORDED, WatchlistError, type WatchlistStore } from './watchlist-s
 export const MAX_ACTIVE_REQUESTS = 32;
 /** The most ticket previews one page may have in flight (KaDesk's decision 47): a pool of their own, so previews never crowd out the orders. Beyond it, an error answer. */
 export const MAX_TICKET_PREVIEWS = 4;
-/** The most ticket order requests (place, take, cancel, move, close, put back) one page may have in flight: a pool of their own, which no other request can fill. */
+/**
+ * The most ticket order requests (place, take, cancel, move, close, put back, and the perps take and Close) one page may have in flight: a pool of
+ * their own, which no other request can fill. The perps positions read is no order: it is in the general pool, one at a time.
+ */
 export const MAX_TICKET_ORDERS = 8;
 /** The most bars one candles request may ask for on this channel; the chart needs a few thousand. */
 export const MAX_BARS_PER_REQUEST_FROM_UI = 50_000;
@@ -54,6 +60,14 @@ export const MAX_STATUS_SUBSCRIPTIONS = 4;
 export const MAX_TICKET_SUBSCRIPTIONS = 12;
 /** What the page is told when the ticket service doesn't exist (not built yet, failed to build, or a simulated run). */
 const TICKET_UNAVAILABLE = 'the ticket is not available';
+/**
+ * The perps ticket's fixed words (decision 46): no perps side, a ticker that is no perps market, a positions read that failed, and a positions read
+ * asked while the channel's one is still in flight.
+ */
+const PERPS_UNAVAILABLE = 'unavailable';
+const NOT_A_PERPS_MARKET = 'not-a-perps-market';
+const PERPS_READ_FAILED = 'read-failed';
+const PERPS_READ_BUSY = 'busy';
 /** The most account-view subscriptions one page may hold (step 14: the panel has one; a few more allow for a second window). */
 export const MAX_ACCOUNT_SUBSCRIPTIONS = 4;
 /** What the page is told when the account view doesn't exist (not built yet, failed to build, or a simulated run). */
@@ -139,6 +153,11 @@ export interface DataChannelOptions {
    * request is then answered with an error and nothing reaches an order. Read at each request.
    */
   ticket?: TicketService;
+  /**
+   * The small perps ticket's side (decision 46, 99a and 100a): the core's perps side. Undefined until the core has built it (and never in a simulated
+   * run); a perps take or Close is then refused `unavailable` and a position read answers that error, and nothing reaches an order. Read at each request.
+   */
+  perpsSide?: Pick<PerpsSide, 'place' | 'close' | 'positionsIn'>;
   /**
    * The account-wide orders and positions panel's view (step 14): the core's account view service. Undefined until the core has built it (and never in a
    * simulated run); an `account-subscribe` is then answered with an error. Read at each request.
@@ -269,6 +288,25 @@ export function describeError(err: unknown, requestType?: string): string {
   return 'the request failed';
 }
 
+/** The small perps ticket's three requests (decision 46), and the event ticket's (KaDesk's decision 47). */
+type PerpsTicketRequest = Extract<UiToCore, { type: 'ticket-perps-take' | 'ticket-perps-close' | 'ticket-perps-position' }>;
+type EventTicketRequest = Exclude<Extract<UiToCore, { type: `ticket-${string}` }>, PerpsTicketRequest>;
+
+/** A perps take's outcome as the page is told it: the reason word, what filled and rests (never the order key or ID), Kalshi's code, or unknown. */
+function perpsTakeResultOf(r: PerpsSidePlaceResult): PerpsTicketTakeResult {
+  if (r.kind === 'refused') return { kind: 'refused', reason: r.reason };
+  if (r.kind === 'placed') return { kind: 'placed', filled: r.filled, resting: r.resting };
+  if (r.kind === 'not-placed') return { kind: 'not-placed', code: r.code };
+  return { kind: 'unknown' };
+}
+
+/** A perps Close's outcome as the page is told it. */
+function perpsCloseResultOf(r: PerpsCloseResult): PerpsTicketCloseResult {
+  if (r.kind === 'closed') return { kind: 'closed' };
+  if (r.kind === 'refused') return { kind: 'refused', reason: r.reason };
+  return { kind: 'stopped' };
+}
+
 /** The page's subscription messages the core records (KaDesk's decision 66 point 1): the watches the window opens and ends. Nothing else (not a request). */
 export const PAGE_SUBSCRIPTION_TYPES: ReadonlySet<string> = new Set([
   'live-subscribe',
@@ -295,6 +333,8 @@ export class DataChannel {
   private readonly accounts = new Map<number, () => void>();
   /** The ticket requests in flight (they are also in `active`), by id, with the pool each counts toward. */
   private readonly ticketPools = new Map<number, 'preview' | 'order'>();
+  /** The perps positions read in flight, by its controller: one at a time per channel, freed when it ends (an answer or a failure), never by a cancel. */
+  private positionRead: AbortController | undefined;
   private readonly stopFeedState: (() => void) | undefined;
   private closed = false;
   /** Messages dropped so far. */
@@ -462,8 +502,16 @@ export class DataChannel {
       this.opts.onDrop?.(`${msg.type}: id ${msg.id} is already in use`);
       return;
     }
+    // The perps positions read, which the page polls: one at a time per channel. A second while one runs is answered busy at once, with no read and
+    // no slot held, so a hung read never piles up.
+    if (msg.type === 'ticket-perps-position' && this.positionRead !== undefined) {
+      this.reply({ type: 'ticket-perps-position-result', id: msg.id, positions: null, error: PERPS_READ_BUSY });
+      return;
+    }
     // The ticket's requests (KaDesk's decision 47) have pools of their own and never count toward the 32; the other requests can't fill those pools.
-    const pool = msg.type.startsWith('ticket-') ? (msg.type === 'ticket-preview' ? 'preview' : 'order') : undefined;
+    // The perps take and Close (decision 46) are in the order pool, by their prefix. The perps positions read is not: it is a read, in the 32 with the
+    // other reads, so a hung one can never crowd out a take or a Close.
+    const pool = msg.type === 'ticket-preview' ? 'preview' : msg.type.startsWith('ticket-') && msg.type !== 'ticket-perps-position' ? 'order' : undefined;
     if (pool === 'preview') {
       if (this.ticketInFlight('preview') >= MAX_TICKET_PREVIEWS) {
         this.reply({ type: 'error', id: msg.id, message: 'too many previews at once' });
@@ -485,6 +533,7 @@ export class DataChannel {
     const controller = new AbortController();
     this.active.set(msg.id, controller);
     if (pool) this.ticketPools.set(msg.id, pool);
+    if (msg.type === 'ticket-perps-position') this.positionRead = controller;
     void this.run(msg, controller.signal)
       .catch((err: unknown) => {
         if (controller.signal.aborted) return; // cancelled: no reply
@@ -496,6 +545,7 @@ export class DataChannel {
           this.active.delete(msg.id);
           this.ticketPools.delete(msg.id);
         }
+        if (this.positionRead === controller) this.positionRead = undefined;
       })
       // Last resort: a failure while reporting a failure must not become an unhandled rejection.
       .catch(() => undefined);
@@ -557,6 +607,7 @@ export class DataChannel {
     for (const c of this.active.values()) c.abort();
     this.active.clear();
     this.ticketPools.clear();
+    this.positionRead = undefined;
     // Every one is ended even if one of them throws: a subscription left running would go on for a page that is gone.
     const ends = [...this.lives.values(), ...this.statuses.values(), ...this.events.values(), ...this.tickets.values(), ...this.accounts.values()];
     this.lives.clear();
@@ -578,6 +629,22 @@ export class DataChannel {
     }
   }
 
+  /**
+   * A perps alert to the page (decisions 38 and 45): a push with no id, as the feed's state is. Nothing once the channel is closed; never throws (a send
+   * that throws is one fixed line).
+   */
+  perpsAlert(what: PerpsAlertKind): void {
+    try {
+      this.reply({ type: 'perps-alert', what });
+    } catch {
+      try {
+        this.opts.onFailure?.('perps-alert: the push failed');
+      } catch {
+        // a failing log must not matter
+      }
+    }
+  }
+
   private reply(message: CoreToUi): void {
     if (!this.closed) this.opts.send(message);
   }
@@ -586,9 +653,14 @@ export class DataChannel {
     m: Exclude<UiToCore, { type: 'cancel' | 'live-subscribe' | 'live-unsubscribe' | 'event-subscribe' | 'event-unsubscribe' | 'status-subscribe' | 'status-unsubscribe' | 'ticket-subscribe' | 'ticket-unsubscribe' | 'account-subscribe' | 'account-unsubscribe' }>,
     signal: AbortSignal,
   ): Promise<void> {
+    // The perps ticket's requests go to the perps side, not the event ticket service, so they work without it (decision 46).
+    if (m.type === 'ticket-perps-take' || m.type === 'ticket-perps-close' || m.type === 'ticket-perps-position') {
+      await this.runPerpsTicket(m);
+      return;
+    }
     // The ticket's requests need neither the storage nor the catalog: they go to the ticket service, which reads Kalshi itself.
     if (m.type.startsWith('ticket-')) {
-      await this.runTicket(m as Extract<UiToCore, { type: `ticket-${string}` }>);
+      await this.runTicket(m as EventTicketRequest);
       return;
     }
     if (m.type.startsWith('watchlist-')) {
@@ -719,7 +791,7 @@ export class DataChannel {
    * told to the page whatever it asked meanwhile (the order is not undone by it). A take and a Close are each the owner's one press (fluffyfiesta's decision 15,
    * cut 1): the parser refuses either message while it still carries `press`.
    */
-  private async runTicket(m: Extract<UiToCore, { type: `ticket-${string}` }>): Promise<void> {
+  private async runTicket(m: EventTicketRequest): Promise<void> {
     const ticket = this.opts.ticket;
     if (!ticket) {
       this.reply({ type: 'error', id: m.id, message: TICKET_UNAVAILABLE });
@@ -787,6 +859,76 @@ export class DataChannel {
         default:
           this.reply({ type: 'error', id: (m as { id: number }).id, message: 'the request failed' });
       }
+    }
+  }
+
+  /**
+   * The small perps ticket's three requests (decision 46: takes only until step 6, 100a), each answered with its own `*-result`, with or without the
+   * event ticket service. The take and the Close count toward the ticket's order pool (by their prefix); the positions read is in the general pool, one
+   * at a time per channel (a second meanwhile is answered `busy` in `handle`). A `cancel` from the page never drops their answer: a take or a Close that
+   * went to Kalshi is told to the page whatever it asked meanwhile. A ticker that is no perps market is refused here, before the side. The side never
+   * rejects a take or a Close; if one throws or rejects anyway, the page is told `unknown` (it may have gone) and the failure is logged without its text.
+   * A positions read that fails, or a stopped side's, is answered `read-failed`, with the same line.
+   */
+  private async runPerpsTicket(m: PerpsTicketRequest): Promise<void> {
+    const side = this.opts.perpsSide;
+    const ticker = m.type === 'ticket-perps-take' ? m.intent.ticker : m.ticker;
+    if (!side) {
+      this.refusePerps(m, PERPS_UNAVAILABLE);
+      return;
+    }
+    if (!PERPS_MARKETS.includes(ticker)) {
+      this.refusePerps(m, NOT_A_PERPS_MARKET);
+      return;
+    }
+    if (m.type === 'ticket-perps-take') {
+      const i = m.intent;
+      let result: PerpsTicketTakeResult;
+      try {
+        result = perpsTakeResultOf(await side.place({ ticker: i.ticker, side: i.side, count: i.count, price: i.price, take: true, stop: { kind: 'bracket', stopLossPrice: i.stopLossPrice, takeProfitPrice: null } }));
+      } catch (err) {
+        this.perpsFailure(m.type, err);
+        result = { kind: 'unknown' };
+      }
+      this.reply({ type: 'ticket-perps-take-result', id: m.id, result });
+      return;
+    }
+    if (m.type === 'ticket-perps-close') {
+      let result: PerpsTicketCloseResult;
+      try {
+        result = perpsCloseResultOf(await side.close(ticker));
+      } catch (err) {
+        this.perpsFailure(m.type, err);
+        result = { kind: 'unknown' };
+      }
+      this.reply({ type: 'ticket-perps-close-result', id: m.id, result });
+      return;
+    }
+    let positions: PerpsTicketPosition[] | null;
+    let error: string | null = null;
+    try {
+      positions = (await side.positionsIn(ticker)).map((p) => ({ position: p.position, subaccountType: p.subaccountType }));
+    } catch (err) {
+      this.perpsFailure(m.type, err);
+      positions = null;
+      error = PERPS_READ_FAILED;
+    }
+    this.reply({ type: 'ticket-perps-position-result', id: m.id, positions, error });
+  }
+
+  /** A perps ticket request refused before the side (no side, or no perps market): a take or a Close `refused` with the word, a positions read its error. */
+  private refusePerps(m: PerpsTicketRequest, word: string): void {
+    if (m.type === 'ticket-perps-take') this.reply({ type: 'ticket-perps-take-result', id: m.id, result: { kind: 'refused', reason: word } });
+    else if (m.type === 'ticket-perps-close') this.reply({ type: 'ticket-perps-close-result', id: m.id, result: { kind: 'refused', reason: word } });
+    else this.reply({ type: 'ticket-perps-position-result', id: m.id, positions: null, error: word });
+  }
+
+  /** A perps ticket request's failure line: the request's type and the error's class, never its text; a logger that throws changes nothing. */
+  private perpsFailure(type: PerpsTicketRequest['type'], err: unknown): void {
+    try {
+      this.opts.onFailure?.(`${type}: ${failureName(err)}`);
+    } catch {
+      // A logger that throws must not turn the answer into the run's bare error, which the page would read as "not sent".
     }
   }
 

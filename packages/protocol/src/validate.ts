@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type TicketIntent, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type PerpsTicketIntent, type TicketIntent, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -13,6 +13,7 @@ export type ParseResult =
 const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'fills', 'band', 'value-refresh',
   'ticket-preview', 'ticket-place', 'ticket-take', 'ticket-cancel', 'ticket-amend', 'ticket-close', 'ticket-put-back', 'ticket-subscribe', 'ticket-unsubscribe',
+  'ticket-perps-take', 'ticket-perps-close', 'ticket-perps-position',
   'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book'];
 /** The longest ticker the validator accepts; the UI keeps its inputs within the same limits. */
 export const MAX_TICKER_LENGTH = 100;
@@ -258,6 +259,27 @@ function parseTicketIntent(v: unknown, who: string): TicketIntent | string {
   if (!isInt(price, 1, TICKET_MAX_PRICE)) return `${who}: bad intent price`;
   if (!isInt(count, TICKET_MIN_COUNT, TICKET_MAX_COUNT) || count % 100 !== 0) return `${who}: bad intent count`;
   return { ticker, side, action, price, count };
+}
+
+const PERPS_TICKET_INTENT_KEYS = ['ticker', 'side', 'count', 'price', 'stopLossPrice'];
+
+/**
+ * The perps ticket's intent (decision 46's 100a): exactly the five fields (a sixth, or one missing, refuses the whole intent), a ticker, a side of
+ * `bid` or `ask`, and a count, a price and a stop-loss price that are each a positive safe integer (the margin order client's units). This is
+ * the one check at the process boundary (decision 48): the core trusts what passes it. Returns a reason on the first bad field.
+ */
+function parsePerpsTicketIntent(v: unknown, who: string): PerpsTicketIntent | string {
+  if (!isObject(v)) return `${who}: bad intent`;
+  const keys = Object.keys(v);
+  if (keys.length !== PERPS_TICKET_INTENT_KEYS.length || !keys.every((k) => PERPS_TICKET_INTENT_KEYS.includes(k))) return `${who}: bad intent`;
+  const { ticker, side, count, price, stopLossPrice } = v;
+  if (!isTicker(ticker)) return `${who}: bad intent ticker`;
+  if (side !== 'bid' && side !== 'ask') return `${who}: bad intent side`;
+  // `isInt` bounds a whole number to the range, so these are safe integers.
+  if (!isInt(count, 1, Number.MAX_SAFE_INTEGER)) return `${who}: bad intent count`;
+  if (!isInt(price, 1, Number.MAX_SAFE_INTEGER)) return `${who}: bad intent price`;
+  if (!isInt(stopLossPrice, 1, Number.MAX_SAFE_INTEGER)) return `${who}: bad intent stopLossPrice`;
+  return { ticker, side, count, price, stopLossPrice };
 }
 
 export function parseUiMessage(data: unknown): ParseResult {
@@ -560,6 +582,17 @@ export function parseUiMessage(data: unknown): ParseResult {
     }
     case 'ticket-put-back':
     case 'ticket-subscribe': {
+      const { ticker } = data;
+      if (!isTicker(ticker)) return bad(`${type}: bad ticker`);
+      return { ok: true, message: { type, id, ticker } };
+    }
+    case 'ticket-perps-take': {
+      const intent = parsePerpsTicketIntent(data.intent, type);
+      if (typeof intent === 'string') return bad(intent);
+      return { ok: true, message: { type, id, intent } };
+    }
+    case 'ticket-perps-close':
+    case 'ticket-perps-position': {
       const { ticker } = data;
       if (!isTicker(ticker)) return bad(`${type}: bad ticker`);
       return { ok: true, message: { type, id, ticker } };

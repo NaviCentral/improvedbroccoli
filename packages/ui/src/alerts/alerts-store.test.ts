@@ -237,3 +237,19 @@ describe('the unread count', () => {
     expect(store.getSnapshot().unread).toBe(1);
   });
 });
+
+describe('a perps alert (decisions 38 and 45)', () => {
+  it.each([
+    ['not-isolated', "A perps position isn't on isolated margin: improvedbroccoli is closing it"],
+    ['close-not-filling', "A close isn't filling: improvedbroccoli keeps trying"],
+  ] as const)('raises one interrupting, page-wide alert for %s', (what, text) => {
+    const { store, interrupt } = setup();
+    store.reportTabMarkets('t1', ['KXA-1']);
+    store.ingestPerpsAlert(what);
+    const { history } = store.getSnapshot();
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ kind: 'perps', text, interrupt: true, everyTab: true, tabId: null });
+    expect(interrupt).toHaveBeenCalledTimes(1);
+    expect(store.marksOf('t1')).toEqual({ activity: true, interrupt: true, stale: false });
+  });
+});

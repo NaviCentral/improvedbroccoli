@@ -1980,6 +1980,11 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
+  /** The perps side while it may be used: undefined before it is built (and always in a simulated run), once it failed to build, once it is stopped, and from the shutdown on. */
+  function perpsSideOpen(): PerpsSide | undefined {
+    return perpsSideStopped || shuttingDown ? undefined : perpsSide;
+  }
+
   /** Stops the perps side, synchronously and once (step 5e-2): no perps order from now on, and none is built after. Never throws. */
   function stopPerpsSide(): void {
     if (perpsSideStopped) return;
@@ -2637,15 +2642,22 @@ export function startCore(deps: CoreDeps): void {
           heldGroup: runMarginGroup,
           heldUnknown: runMarginGroupUnknown,
           report: (id, replaces) => toMain({ type: 'margin-group', id, ...(replaces === undefined ? {} : { replaces }) }),
-          // The page's alert comes in step 5e-3; until then one fixed line to main's terminal.
-          alert: (what) =>
+          // One fixed line to main's terminal, and the page's alert (decisions 38 and 45) on the data channel attached now: none attached, only the line
+          // goes. The channel never throws; one that does anyway changes nothing.
+          alert: (what) => {
             tellMain(
               what === 'not-isolated'
                 ? 'perps: alert: a position is not isolated'
                 : what === 'close-not-filling'
                   ? 'perps: alert: a close is not filling'
                   : 'perps: alert',
-            ),
+            );
+            try {
+              dataChannel?.perpsAlert(what);
+            } catch {
+              // the line has gone; the page misses this alert
+            }
+          },
           log: (line) => tellMain(`perps: ${line}`),
         });
         perpsWriter = writer;
@@ -3248,6 +3260,10 @@ export function startCore(deps: CoreDeps): void {
       // The ticket service, read at each request: built with the gateway (after the channel), and gone from the shutdown's stop on.
       get ticket() {
         return ticketOpen();
+      },
+      // The perps side (decision 46), read at each request: a real run's only, built after the channel at a good `init`, and gone once it is stopped or the shutdown has begun.
+      get perpsSide() {
+        return perpsSideOpen();
       },
       // The account view (step 14), read at each request as the ticket is.
       get accountView() {

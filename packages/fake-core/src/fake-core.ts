@@ -10,6 +10,7 @@ import { FakeEvents, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events
 import { FakeLadder } from './fake-ladder';
 import { FakePageData } from './fake-page-data';
 import { FakePerps } from './fake-perps';
+import { FakePerpsTicket } from './fake-perps-ticket';
 import { FakeTrackRecord } from './fake-track-record';
 import { FakeTrading } from './fake-trading';
 
@@ -128,6 +129,8 @@ export class FakeCore {
   readonly pageData: FakePageData;
   /** The perp tab's side: three invented perps' market, candles and book, and the search's perps; a test sets bars, a book or a market's fields, fails a kind's reads and counts them (`perps.setBars`, `perps.failNext`, `perps.count`; fake-perps.ts). */
   readonly perps: FakePerps;
+  /** The small perps ticket's side: a take fills in full and moves the fake's position, a Close flattens it, a read answers it, a ticker that is no perps market is refused; a test scripts the next answer (`perpsTicket.nextTake`, `nextClose`, `nextPositions`) and pushes an alert (`perpsTicket.alert`; fake-perps-ticket.ts). */
+  readonly perpsTicket: FakePerpsTicket;
   /** The settings a save kept, in memory (the real core keeps them in `settings.json`): the defaults until a save; a test may set it, and `settings-load` answers with it. */
   settings: AppSettings = copySettings(DEFAULT_SETTINGS);
   /** Every message the page sent that `parseUiMessage` accepted, in order (while silent too). */
@@ -214,6 +217,7 @@ export class FakeCore {
     this.ladder = new FakeLadder({ push: (m) => this.push(m) });
     this.pageData = new FakePageData({ push: (m) => this.push(m) });
     this.perps = new FakePerps({ push: (m) => this.push(m), now: this.now });
+    this.perpsTicket = new FakePerpsTicket({ push: (m) => this.push(m) });
     this.trackRecord = new FakeTrackRecord({ push: (m) => this.push(m), nowSec: () => this.nowSec() });
   }
 
@@ -501,7 +505,7 @@ export class FakeCore {
       default:
         // The unsubscribes name a running subscription's id, so they pass; every other request with an id in use is dropped (data-channel.ts).
         if (m.type !== 'ticket-unsubscribe' && m.type !== 'account-unsubscribe' && this.inUse(m.id)) return;
-        if (this.trading.handle(m) || this.events.handle(m) || this.ladder.handle(m) || this.trackRecord.handle(m) || this.pageData.handle(m) || this.perps.handle(m)) return;
+        if (this.trading.handle(m) || this.events.handle(m) || this.ladder.handle(m) || this.trackRecord.handle(m) || this.pageData.handle(m) || this.perps.handle(m) || this.perpsTicket.handle(m)) return;
         this.push({ type: 'error', id: m.id, message: 'not in the fake core' });
     }
   }

@@ -220,6 +220,7 @@ async function start(o: ReplayOptions, undo: Array<() => Promise<unknown>>): Pro
     createPerpsSide: () => ({
       place: async () => ({ kind: 'refused', reason: 'stopped' }) as never,
       close: async () => ({ kind: 'stopped' }) as never,
+      positionsIn: async () => [],
       onFill: () => undefined,
       onOrderUpdate: () => undefined,
       onGroupUpdate: () => undefined,

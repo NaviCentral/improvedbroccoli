@@ -2,11 +2,12 @@
  * The page's alerts, pure (docs/screen.md, rules 7 and 8): what raises one, what interrupts, the marks on a tab, and the history's cap.
  * The store (alerts-store.ts) holds the state and reads the sources; this decides.
  */
-import type { AccountEndedOrder, AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
+import type { AccountEndedOrder, AccountView, KillSwitchState, PerpsAlertKind } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
 import { centsText, contractsText } from '../ticket/ticket-model';
 
-export type AlertKind = 'fill' | 'position' | 'refusal' | 'trip' | 'stale' | 'closing' | 'favorite';
+/** `perps`: the core's perps alert (decisions 38 and 45), a position not on isolated margin or a close that isn't filling; it interrupts. */
+export type AlertKind = 'fill' | 'position' | 'refusal' | 'trip' | 'stale' | 'closing' | 'favorite' | 'perps';
 
 /** Rule 8: fills, refusals, trips and stale feeds interrupt (a sound and a taskbar flash); an event closing, a position that moved with no
  *  fill (a settlement) and a favorite's new status (Kenning's decision 58) are quiet marks. */
@@ -78,6 +79,21 @@ export function tripText(state: KillSwitchState | null): string {
   return causeOf(state) === 'while-closed'
     ? 'Fills while improvedbroccoli was closed may have tripped an order group: improvedbroccoli cancelled its resting orders and reset the groups'
     : 'An order group tripped: improvedbroccoli cancelled its resting orders and reset the groups';
+}
+
+/** The core's no-id `perps-alert` push (decisions 38 and 45), if it has the right shape: its word. Anything else is null. */
+export function perpsAlertOf(data: unknown): PerpsAlertKind | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const d = data as { type?: unknown; id?: unknown; what?: unknown };
+  if (d.type !== 'perps-alert' || d.id !== undefined) return null;
+  return d.what === 'not-isolated' || d.what === 'close-not-filling' ? d.what : null;
+}
+
+/** A perps alert's words (decisions 38 and 45). */
+export function perpsAlertText(what: PerpsAlertKind): string {
+  return what === 'not-isolated'
+    ? "A perps position isn't on isolated margin: improvedbroccoli is closing it"
+    : "A close isn't filling: improvedbroccoli keeps trying";
 }
 
 // ---- the account's changes -----------------------------------------------------------------------------------------------

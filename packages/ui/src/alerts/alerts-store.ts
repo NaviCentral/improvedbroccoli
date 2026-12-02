@@ -8,7 +8,7 @@
  * It holds no account data beyond what it needs to see a change (tickers, counts and prices in a history line, in memory only).
  */
 import { useSyncExternalStore } from 'react';
-import type { AccountView, KillSwitchApi, KillSwitchState } from '@improvedbroccoli/protocol';
+import type { AccountView, KillSwitchApi, KillSwitchState, PerpsAlertKind } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
 import { followKillSwitch } from '../follow-kill-switch';
 import type { AccountStateEvent } from '../request-client';
@@ -21,6 +21,7 @@ import {
   feedStale,
   interrupts,
   marksFrom,
+  perpsAlertText,
   pushHistory,
   tripped,
   tripText,
@@ -81,6 +82,8 @@ export interface AlertStore {
   ingestAccount(view: AccountView): void;
   ingestKillSwitch(state: KillSwitchState | null): void;
   ingestFeed(feed: FeedInfo | null): void;
+  /** The core's `perps-alert` push (decisions 38 and 45): one interrupting, page-wide alert each time. */
+  ingestPerpsAlert(what: PerpsAlertKind): void;
   getSnapshot(): AlertsSnapshot;
   subscribe(listener: () => void): () => void;
 }
@@ -246,6 +249,10 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
       else if (now !== was) publish();
     },
 
+    ingestPerpsAlert(what) {
+      raise([{ kind: 'perps', text: perpsAlertText(what), tabId: null, everyTab: true }]);
+    },
+
     getSnapshot: () => snapshot,
 
     subscribe(listener) {
@@ -286,6 +293,8 @@ export const viewed = (tabId: string): void => store.viewed(tabId);
 export const setActiveTab = (tabId: string | null): void => store.setActiveTab(tabId);
 export const marksOf = (tabId: string): TabMarks => store.marksOf(tabId);
 export const markAlertsRead = (): void => store.markRead();
+/** The channel calls this on the core's `perps-alert` push (decisions 38 and 45). */
+export const reportPerpsAlert = (what: PerpsAlertKind): void => store.ingestPerpsAlert(what);
 
 /** The history (the last 100, newest first) and the unread count; re-renders on every change (the marks too: read `marksOf` in the same render). */
 export function useAlerts(): AlertsSnapshot {

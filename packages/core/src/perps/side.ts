@@ -17,10 +17,14 @@
  *   so a caller that changes its intent after `place` returns, or a getter that answers differently, can't turn a take into a resting entry.
  * - **init's held-unknown flag is read once**, guarded (a throw counts as unknown, as the keeper's own read does); the side and the
  *   keeper act on that one read.
+ * - **`positionsIn(ticker)`** (step 5e-3, the perps ticket): the positions in one market, every subaccount's, read fresh from the
+ *   reads' `positions()` at each call. A failed read rejects, as the read does; after `stop()` it rejects with no read (fail closed:
+ *   `[]` would read as no position).
  * - **`stop()`** stops the gateway and the closer first, then the start-up and the keeper. After it the events do nothing, and `place`
  *   and `close` answer as their stopped parts do.
  * - Nothing here throws: a part that throws is caught, with one fixed line. Lines are fixed phrases: never an ID, a price or a count.
  */
+import type { PerpPosition } from '../kalshi/margin-account';
 import type { MarginOrderClient } from '../kalshi/orders-margin';
 import type { MarginFill, MarginOrderUpdate } from '../live/private-margin-messages';
 import type { StoppingView } from '../gateway/stopping-state';
@@ -67,6 +71,8 @@ export interface PerpsSide {
   place(intent: unknown): Promise<PerpsSidePlaceResult>;
   /** The owner's Close. Never rejects. */
   close(ticker: unknown): Promise<PerpsCloseResult>;
+  /** The positions in one market, every subaccount's, read fresh. A failed read rejects; after `stop()`, it rejects with no read. */
+  positionsIn(ticker: string): Promise<PerpPosition[]>;
   /** The margin feed's fill, to the gateway. */
   onFill(fill: unknown): void;
   /** The margin feed's order update, to the gateway. */
@@ -219,6 +225,11 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
         log('perps side: a close failed');
         return Promise.resolve({ kind: 'stopped' });
       }
+    },
+    async positionsIn(ticker) {
+      if (stopped) throw new Error('the perps side is stopped');
+      const all = await o.reads.positions();
+      return all.filter((p) => p.ticker === ticker);
     },
     onFill(fill) {
       if (stopped) return;

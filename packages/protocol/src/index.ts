@@ -961,6 +961,17 @@ export type UiToCore =
   /** The market's position and improvedbroccoli's open orders in it: the core pushes `ticket-state` messages with this id, now and at every change, until `ticket-unsubscribe`. */
   | { type: 'ticket-subscribe'; id: number; ticker: string }
   | { type: 'ticket-unsubscribe'; id: number }
+  /**
+   * The small perps ticket (decision 46's 99a and 100a; its form gives way to step 8's chart tool, its messages stay). A take, with its stop-loss:
+   * the core sends it to the perps gateway as an immediate order with Kalshi's own exit trigger, and refuses a resting entry until step 6.
+   * The intent is exactly its five fields: the validator refuses an unknown field or a missing one (`ticket-perps-take: bad intent`). Answered with
+   * `ticket-perps-take-result`.
+   */
+  | { type: 'ticket-perps-take'; id: number; intent: PerpsTicketIntent }
+  /** The owner's Close of the app's position in a perps market (decision 45): the closer flattens it. Answered with `ticket-perps-close-result`. */
+  | { type: 'ticket-perps-close'; id: number; ticker: string }
+  /** The market's perps positions, every subaccount's, read once. Answered with `ticket-perps-position-result`. */
+  | { type: 'ticket-perps-position'; id: number; ticker: string }
   /** The account-wide orders and positions panel (step 14): the core pushes `account-state` messages with this id, now and at every change, until `account-unsubscribe`. */
   | { type: 'account-subscribe'; id: number }
   | { type: 'account-unsubscribe'; id: number };
@@ -1880,6 +1891,48 @@ export type TicketPutBackResult =
   | { kind: 'refused'; reason: string }
   | { kind: 'done'; placed: number; refused: number; dropped: number; unknown: number };
 
+/**
+ * A perps take from the ticket (decision 46's 100a: takes only until step 6), with its stop-loss (a bracket with no take-profit). Five fields, no
+ * more: the validator refuses an unknown one or a missing one. Units are the margin order client's.
+ */
+export interface PerpsTicketIntent {
+  ticker: string;
+  /** `bid` buys (opens or adds to a long), `ask` sells. */
+  side: 'bid' | 'ask';
+  /** 0.01-contract units, a positive safe integer. */
+  count: number;
+  /** The take's limit price, $0.000001 units, a positive safe integer. */
+  price: number;
+  /** The stop-loss's trigger price, $0.000001 units, a positive safe integer (Kalshi's own exit trigger on the position). */
+  stopLossPrice: number;
+}
+/** A perps take's outcome. `filled` and `resting` are 0.01-contract units: what filled at once and what rests. */
+export type PerpsTicketTakeResult =
+  /** Nothing was sent: a fixed reason word (the gateway's refusal, or the core's). */
+  | { kind: 'refused'; reason: string }
+  | { kind: 'placed'; filled: number; resting: number }
+  /** Nothing was placed: Kalshi's code, or the order client's own refusal (nothing sent). */
+  | { kind: 'not-placed'; code: string }
+  /** It may or may not have been placed, and is never resent: the position says. */
+  | { kind: 'unknown' };
+/** The owner's Close of a perps position (decision 45). */
+export type PerpsTicketCloseResult =
+  /** The app's own position in the market is flat (or there was none). */
+  | { kind: 'closed' }
+  /** Nothing was sent: a fixed reason word. */
+  | { kind: 'refused'; reason: string }
+  /** The closer stopped before the position was flat. */
+  | { kind: 'stopped' }
+  /** Whether the close went couldn't be told: the position says. */
+  | { kind: 'unknown' };
+/** One position in a perps market, every subaccount's: signed 0.01-contract units, and Kalshi's subaccount type word. */
+export interface PerpsTicketPosition {
+  position: number;
+  subaccountType: string;
+}
+/** A perps alert the page shows (decisions 38 and 45): a position not on isolated margin, or a close that isn't filling. */
+export type PerpsAlertKind = 'not-isolated' | 'close-not-filling';
+
 export type CoreToUi =
   /**
    * What changed for a live subscription since its last push; fields that did not change are absent. `finished` carries bars
@@ -1973,6 +2026,13 @@ export type CoreToUi =
   | { type: 'ticket-take-result'; id: number; result: TicketTakeResult }
   | { type: 'ticket-put-back-result'; id: number; result: TicketPutBackResult }
   | { type: 'ticket-state'; id: number; state: TicketState }
+  /** The small perps ticket's answers (decision 46), each carrying the id of its request. */
+  | { type: 'ticket-perps-take-result'; id: number; result: PerpsTicketTakeResult }
+  | { type: 'ticket-perps-close-result'; id: number; result: PerpsTicketCloseResult }
+  /** `error` is a fixed phrase of the core's (never Kalshi's text or a value), and `positions` is null with it. */
+  | { type: 'ticket-perps-position-result'; id: number; positions: PerpsTicketPosition[] | null; error: string | null }
+  /** A perps alert (decisions 38 and 45), a push like `feed`. No `id`. */
+  | { type: 'perps-alert'; what: PerpsAlertKind }
   /** The account-wide panel's view (step 14), for an `account-subscribe` id. */
   | { type: 'account-state'; id: number; state: AccountView }
   /** The request failed. `message` carries no response bodies or other raw Kalshi text. `code` is set when Kalshi answered 404 (whatever the request): the page matches on it, not on the message. An old page ignores it. */

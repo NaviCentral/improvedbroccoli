@@ -217,3 +217,22 @@ the feed (decision 44's 81a), so step 6 adds that silence check.
 ticket's handler checks it against the perps markets. With no group held at start, the start-up's first rounds find no usable group until
 main saves the keeper's new one, and rounds wait up to 30 s apart, so entries can stay refused (`starting`) up to about 30 s after
 the save.
+
+## 5e-3: the small perps ticket
+
+**The route** (decision 46, 99a and 100a): the page's `ticket-perps-take`, `ticket-perps-close` and `ticket-perps-position` reach the
+side through the data channel (`runPerpsTicket`), checked once where they enter the core (`parseUiMessage`; decision 48). A market other
+than `KXBTCPERP` and `KXETHPERP` is refused before the side; a take always goes as a take (`take: true`) with its stop-loss as a bracket
+with no take-profit. The take and the Close count toward the ticket's order pool and are never cancelled; the positions read runs
+outside it, one at a time per page (a second while one runs is answered `busy`), so a hung read can't block a take or a Close. The side's
+alerts (decisions 38 and 45) reach the page as a `perps-alert` push and raise an interrupting alert.
+
+**The order client's refusal lines** (the owner's 114a): a refusal names Kalshi's own code beside the one the client maps when it is a
+plain word the client doesn't know, and says when Kalshi's code isn't a plain word or the body has none, in fixed phrases (never the
+code's text, a message, an ID or a value). Decision 32's first take was refused with a 400 whose code the client didn't map
+([perps-checks.md](perps-checks.md), "Check 5e-3").
+
+**Known:** the ticket shows on every perp tab; an alert isn't sent again to a page that attaches later; the page's positions read runs
+at the order priority on the perps read budget; the perp tab's market read logs a warning every 5 s for a field Kalshi now sends in a
+form the parser doesn't take (`volume_notional_value_dollars`), which is log noise only.
+

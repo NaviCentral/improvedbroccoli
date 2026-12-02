@@ -1,28 +1,46 @@
 /**
  * How the core wires the perps side in (step 5e-2, decision 46): the shared error alarm, `init`'s margin group, the margin order client with its
  * own writer, the perps reads and the perps side (a real run only), the margin feed's events, main's `margin-group-saved` and `margin-group-known`,
- * the keys, and the side's stop. Every part is a stand-in here: `perps/side.ts`, `perps/reads.ts` and `kalshi/orders-margin.ts` have their own tests,
+ * the keys, and the side's stop; and the side on the data channel (step 5e-3): the channel's `perpsSide`, and the side's alerts to the attached
+ * page. Every part is a stand-in here: `perps/side.ts`, `perps/reads.ts` and `kalshi/orders-margin.ts` have their own tests,
  * and no test reaches Kalshi. The account keys and the perps writer are the real ones (neither does I/O).
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCore, type CoreDeps } from './core-control';
+import type { DataChannel, DataChannelOptions } from './data-channel';
 import type { ClockOffset } from './kalshi/clock-offset';
 import type { MarginOrderClientOptions } from './kalshi/orders-margin';
 import type { PriorityWriter } from './kalshi/priority-writer';
 import type { LiveWiring } from './live-wiring';
 import type { PerpsSide, PerpsSideOptions } from './perps/side';
 import { PERPS_WRITE_TOKENS_PER_SECOND } from './rest-wiring';
-import { attachPort, coreDeps, FakeControl, initMessage, ledgerStub, standInLive, standInParts, standInStorage, until } from './test-support/core-control-harness';
+import { attachPort, coreDeps, FakeControl, initMessage, ledgerStub, standInLive, standInParts, standInStorage, until, type FakePort } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
 
 // The live module is a stand-in (see `start`): the real one must never run here.
 vi.mock('./live-wiring', () => ({ startLive: () => { throw new Error('the real startLive must not run in these tests'); } }));
 
+// The data channel is the real one, recorded as the core builds it (with the options it was given): the seam that reads its `perpsSide` getter
+// where no request can (the channel is closed in the shutdown's synchronous step), and that makes one channel's `perpsAlert` throw.
+const channels = vi.hoisted(() => [] as Array<{ channel: DataChannel; opts: DataChannelOptions }>);
+vi.mock('./data-channel', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./data-channel')>();
+  class RecordedChannel extends actual.DataChannel {
+    constructor(opts: DataChannelOptions) {
+      super(opts);
+      channels.push({ channel: this, opts });
+    }
+  }
+  return { ...actual, DataChannel: RecordedChannel };
+});
+
 /** What the perps side's stand-in was given and asked, in order. */
 interface FakeSide {
   builds: PerpsSideOptions[];
+  /** The sides it built. */
+  sides: PerpsSide[];
   /** The side's own calls, as `'name'`, with the argument each was given. */
   calls: Array<{ call: string; arg?: unknown }>;
   stops: number;
@@ -35,6 +53,7 @@ interface FakeSide {
 function makeFakeSide(order: string[]): FakeSide {
   const f: FakeSide = {
     builds: [],
+    sides: [],
     calls: [],
     stops: 0,
     throwOnBuild: false,
@@ -46,6 +65,10 @@ function makeFakeSide(order: string[]): FakeSide {
       const side: PerpsSide = {
         place: async () => ({ kind: 'refused', reason: 'failed' }) as never,
         close: async () => ({ kind: 'stopped' }) as never,
+        positionsIn: async (ticker) => {
+          call('positionsIn', ticker);
+          return [{ position: 3, subaccountType: 'isolated' }] as never;
+        },
         onFill: (fill) => {
           call('onFill', fill);
           if (f.throwOnFill) throw new Error('fill failed for GROUP-SECRET-9');
@@ -61,6 +84,7 @@ function makeFakeSide(order: string[]): FakeSide {
           f.stops += 1;
         },
       };
+      f.sides.push(side);
       return side;
     },
   };
@@ -130,6 +154,7 @@ let throwOnFeedListen: boolean;
 let exit: ReturnType<typeof vi.fn<(code: number) => void>>;
 
 beforeEach(() => {
+  channels.length = 0;
   control = new FakeControl();
   logs = [];
   order = [];
@@ -685,6 +710,108 @@ describe('a side that cannot be built', () => {
     control.deliver({ type: 'shutdown' });
     await until(() => control.count('shutdown-complete') === 1, 'the shutdown');
     expect(diagnostics().filter((d) => d.startsWith('perps:'))).toEqual(['perps: the perps side could not be set up']);
+    noIdInLines();
+  });
+});
+
+describe('the side on the data channel (step 5e-3)', () => {
+  const BTC = 'KXBTCPERP';
+  /** The options of the channel the core built last (the one attached now). */
+  const lastOpts = (): DataChannelOptions => channels.at(-1)!.opts;
+  /** The page's positions read, answered through the channel's `perpsSide`. */
+  const askPositions = async (port: FakePort, id: number): Promise<unknown> => {
+    port.send({ type: 'ticket-perps-position', id, ticker: BTC });
+    return port.reply(id);
+  };
+  const unavailable = (id: number) => ({ type: 'ticket-perps-position-result', id, positions: null, error: 'unavailable' });
+  const alertsOn = (port: FakePort): unknown[] => port.posted.filter((m) => m.type === 'perps-alert');
+  const alertLines = (): string[] => diagnostics().filter((d) => d.startsWith('perps: alert'));
+
+  it('gives the channel the running side through perpsSide, read at each request: none before init, the side after', async () => {
+    start();
+    const port = attachPort(control);
+    expect(lastOpts().perpsSide).toBeUndefined();
+    expect(await askPositions(port, 1)).toEqual(unavailable(1));
+    init(); // the channel is built again on the same port, with the hub
+    expect(lastOpts().perpsSide).toBe(fakeSide.sides[0]);
+    expect(await askPositions(port, 2)).toEqual({ type: 'ticket-perps-position-result', id: 2, positions: [{ position: 3, subaccountType: 'isolated' }], error: null });
+    expect(calls('positionsIn')).toEqual([BTC]);
+  });
+
+  it('gives none once the side is stopped (an init that failed after it was built), to a channel attached after', async () => {
+    start();
+    attachPort(control); // its channel is built again at init, with the hub, and that throws
+    throwOnFeedListen = true;
+    init();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(fakeSide.stops).toBe(1);
+    throwOnFeedListen = false;
+    const port = attachPort(control);
+    expect(lastOpts().perpsSide).toBeUndefined();
+    expect(await askPositions(port, 1)).toEqual(unavailable(1));
+    expect(calls('positionsIn')).toEqual([]);
+  });
+
+  it('gives none from the shutdown on', async () => {
+    start();
+    init();
+    attachPort(control);
+    const opts = lastOpts();
+    expect(opts.perpsSide).toBe(fakeSide.sides[0]);
+    control.deliver({ type: 'shutdown' });
+    expect(opts.perpsSide).toBeUndefined();
+    await until(() => control.count('shutdown-complete') === 1, 'the shutdown');
+    expect(opts.perpsSide).toBeUndefined();
+  });
+
+  it('gives none in a simulated run, where the side is never built', async () => {
+    let perpRests = 0;
+    start({ createPerpsRest: () => ((perpRests += 1), { client: PERPS_REST_CLIENT as never, limiter: {} as never }) });
+    const port = attachPort(control);
+    init({ synthetic: true });
+    await until(() => perpRests === 1, 'the perp reads, built on the simulated Kalshi');
+    expect(fakeSide.builds).toEqual([]);
+    expect(lastOpts().perpsSide).toBeUndefined();
+    expect(await askPositions(port, 1)).toEqual(unavailable(1));
+  });
+
+  it("sends the side's alert to the page attached now with its word, and keeps its line to main", () => {
+    start();
+    const before = attachPort(control); // attached before init: its channel is built again at init, on the same port
+    init();
+    side().alert('not-isolated');
+    expect(alertsOn(before)).toEqual([{ type: 'perps-alert', what: 'not-isolated' }]);
+    const port = attachPort(control); // the page reloaded: only the new port hears
+    side().alert('close-not-filling');
+    expect(alertsOn(before)).toHaveLength(1);
+    expect(alertsOn(port)).toEqual([{ type: 'perps-alert', what: 'close-not-filling' }]);
+    expect(alertLines()).toEqual(['perps: alert: a position is not isolated', 'perps: alert: a close is not filling']);
+  });
+
+  it('sends only the line with no channel attached, before a port and after it closed', () => {
+    start();
+    init();
+    expect(() => side().alert('not-isolated')).not.toThrow();
+    const port = attachPort(control);
+    port.closed();
+    expect(() => side().alert('close-not-filling')).not.toThrow();
+    expect(alertsOn(port)).toEqual([]);
+    expect(alertLines()).toEqual(['perps: alert: a position is not isolated', 'perps: alert: a close is not filling']);
+  });
+
+  it('is harmed by nothing when the channel throws: the line still goes, and the next alert reaches the page', () => {
+    start();
+    init();
+    const port = attachPort(control);
+    const throwing = vi.spyOn(channels.at(-1)!.channel, 'perpsAlert').mockImplementation(() => {
+      throw new Error('push failed for GROUP-SECRET-9');
+    });
+    expect(() => side().alert('not-isolated')).not.toThrow();
+    expect(throwing).toHaveBeenCalledWith('not-isolated');
+    expect(alertLines()).toEqual(['perps: alert: a position is not isolated']);
+    throwing.mockRestore();
+    side().alert('close-not-filling');
+    expect(alertsOn(port)).toEqual([{ type: 'perps-alert', what: 'close-not-filling' }]);
     noIdInLines();
   });
 });

@@ -1,7 +1,10 @@
 import { createAccountClient, type AccountClient } from './account/account-client';
+import { perpsAlertOf } from './alerts/alerts-model';
+import { reportPerpsAlert } from './alerts/alerts-store';
 import { watchDataPort, type ChannelStatus } from './data-port';
 import type { FeedInfo } from './feed-marker';
-import { RequestClient } from './request-client';
+import { createPerpsTicketClient, type PerpsTicketClient } from './perp/perps-ticket-client';
+import { RequestClient, type PortClient } from './request-client';
 import { createTicketClient, type TicketClient } from './ticket/ticket-client';
 
 /**
@@ -35,6 +38,26 @@ export const accountClient: AccountClient = createAccountClient(liveClient, tick
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 });
 
+/** The page's one perps ticket client (decision 46: the small perps ticket's take, Close and positions), made once from the page's request client. */
+export const perpsTicketClient: PerpsTicketClient = createPerpsTicketClient(liveClient);
+
+/**
+ * The port client the channel hands messages to: the core's no-id `perps-alert` push (decisions 38 and 45) raises its alert, as the `feed`
+ * push reaches the alerts store; every other message goes on to the request client.
+ */
+export function withPerpsAlerts(client: PortClient, report: (what: 'not-isolated' | 'close-not-filling') => void): PortClient {
+  return {
+    nextId: () => client.nextId(),
+    attach: (port) => client.attach(port),
+    detach: () => client.detach(),
+    receive: (data) => {
+      const what = perpsAlertOf(data);
+      if (what !== null) report(what);
+      else client.receive(data);
+    },
+  };
+}
+
 if (typeof window !== 'undefined') {
   watchDataPort(
     window,
@@ -52,7 +75,7 @@ if (typeof window !== 'undefined') {
       feed = next;
       for (const l of [...listeners]) l();
     },
-    liveClient,
+    withPerpsAlerts(liveClient, reportPerpsAlert),
   );
 }
 

@@ -5,6 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-01: the small perps ticket (step 5e-3)
+
+**What changed:**
+- **A Perps ticket under the book in each perp tab** (decision 46): Long or Short, a quantity in contracts, a limit price and a
+  stop-loss price, all typed by the owner (nothing is filled in), and **Take**, an immediate-or-cancel take with Kalshi's stop-loss on
+  the position. Takes only, until step 6.
+- **Position:** every position in the market, from every subaccount, read when the tab opens, after each take and Close, and every
+  5 s while the tab shows; **Close** acts only on improvedbroccoli's own position, and is offered when one shows or the read failed.
+- **Two interrupting alerts** from the core: a position not on isolated margin (decision 38) and a close that isn't filling (decision 45).
+
+**To try:** the production steps are decision 32's check, [perps-checks.md](perps-checks.md), "Check 5e-3". With the simulated
+Kalshi (`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`), the perp tab shows the ticket, and a take is refused `unavailable`:
+no perps side is built in a simulated run.
+
+**Not done:** the take-profit leg, a trailing stop and resting entries (step 8 and step 6); the ticket shows on every perp tab, and
+the core refuses a market other than `KXBTCPERP` and `KXETHPERP` (`not-a-perps-market`); an alert isn't sent again to a page that
+attaches later.
+
 ### 2026-12-01: the kill switch without a latch (step 5c-2)
 
 **What changed:**
