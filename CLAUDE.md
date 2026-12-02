@@ -31,8 +31,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   gateway, the closer, the keeper and the start-up into the core, in three parts (decision 46; takes only until step 6). 5e-1, the
   reads and the shared error alarm, is in (2026-12-01). Event closes go through the error alarm (decision 47). 5e-2, the perps side
   in the core and main's side of 96a, is in (2026-12-01). The test suite's sprawl is reviewed and its first cuts are in (decision 48).
-  5e-3, the small perps ticket, is in (2026-12-01). Decision 32's check is under way (docs/perps-checks.md, "Check 5e-3"): its first
-  take was refused with a 400; the order client now names Kalshi's own code, and the take is tried again.
+  5e-3, the small perps ticket, is in (2026-12-01). Decision 32's check found that an API order opens on cross margin, which breaks
+  decision 38 (docs/perps-checks.md, "Check 5e-3"). Next: step 5f, perps on cross margin in a subaccount of the app's own with Kalshi's
+  cross stop (decisions 49 and 50), in two parts, then decision 32's check again.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

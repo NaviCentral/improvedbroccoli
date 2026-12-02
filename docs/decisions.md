@@ -633,3 +633,33 @@ cross); the owner found no setting on Kalshi's site ([perps-checks.md](perps-che
 
     Why: the owner, 116a. Through the API the app's positions open on cross; in a subaccount of its own a loss stays bounded by cash the
     owner chooses and never mixes with positions placed by hand, and an anchored stop goes on before the first fill.
+
+## Step 5f's details (2026-12-01)
+
+The owner, 2026-12-01, in this repo's chat, on the points put to them for decision 49's build (117 to 123): "all as recommended". The
+facts behind them (Kalshi's docs, read 2026-12-01; docs/kalshi-facts.md): perps subaccounts are API-only (not on Kalshi's site); one is
+made by `POST /portfolio/margin/subaccounts` (numbered in order from 1, at most 63, never chosen or reused), which needs the broad `write`
+scope; cash moves from the perps primary to a numbered one by `POST /portfolio/margin/subaccounts/transfer` (`write::transfer`, in
+cents, refused around each settlement or funding run); reads, order groups and the cross stop each take a subaccount.
+
+50. **Step 5f's details** (117a to 123a):
+    - **The perps subaccount is made by a one-off action in the Account tab** (117a), as the key setup is: the owner types a one-off
+      full-access key, improvedbroccoli makes one perps subaccount, records its number, and deletes the one-off key. The money key keeps
+      its narrow scopes (Kenning's decision 42). Whether Kalshi needs its Advanced API tier for it is unverified; if it does, the action
+      fails with Kalshi's code, and an upgrade is a separate choice for the owner.
+    - **Cash moves between the perps primary and the app's subaccount only at the owner's command** (118a): an amount typed in the
+      Account tab, never automatic, capped so the subaccount's balance stays under decision 30's $100, with the money key. Predictions to
+      Investments stays by hand on Kalshi's site; this replaces decision 31 for the one hop the site can't make.
+    - **The stop is a whole-position cross stop, set at the first fill** (119a), naming the app's subaccount, as decision 33 does today.
+      A stop anchored to the entry order comes back with resting entries in step 6 (a take has ended by the time its order ID returns).
+    - **Decision 38's replacement** (120a): after the first fill, the feed's fill or a read of the app's subaccount must show the position
+      there; otherwise it is closed at once and the alert sounds.
+    - **The limits read the app's subaccount** (121a): the $100 cap and the settled funds are its; so are the positions, the resting
+      orders, and the fills and funding behind the day's loss. Other subaccounts' positions show in the ticket but are never the app's.
+    - **The margin order group is made in the app's subaccount** (122a); the one in the primary is left empty.
+    - **In two parts** (123a), each reviewed and committed with the owner's approval: **5f-1** the subaccount's action, its cash moves,
+      and the reads and limits on it, with a production check (make the subaccount, move $5 in); **5f-2** the gateway, the closer, the
+      keeper and the start-up on it, with the cross stop. Then decision 32's check again.
+
+    Why: the owner, 117a to 123a. The site can't make or fund a perps subaccount; the money key stays narrow; every dollar moved is the
+    owner's choice; and the caps bound exactly the cash at risk.
