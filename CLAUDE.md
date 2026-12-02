@@ -35,8 +35,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   decision 38 (docs/perps-checks.md, "Check 5e-3"). Next: step 5f, perps on cross margin in a subaccount of the app's own with Kalshi's
   cross stop (decisions 49 and 50), in two parts, then decision 32's check again. 5f-1, the subaccount made and funded at the owner's
   command with the limits on it, is in (2026-12-01), and its production check passed the same day. 5f-2, the gateway, the closer,
-  the keeper and the start-up on the subaccount with Kalshi's cross stop, is in too (2026-12-02; the owner's 129a to 132a). Next:
-  decision 32's check again.
+  the keeper and the start-up on the subaccount with Kalshi's cross stop, is in too (2026-12-02; the owner's 129a to 132a). Decision
+  32's check ran again (2026-12-02; docs/perps-checks.md, "Check 5f-2"). The take opened on cross in the app's subaccount, the margin
+  group moved there, and Kalshi took the cross stop. But Kalshi refused the stop sent at the fill and took it 0.1 s later, so the app
+  closed the position at once. Next: the owner's answer on that fact.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

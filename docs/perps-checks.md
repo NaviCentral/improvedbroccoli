@@ -155,7 +155,7 @@ found no setting on its site. Decision 38 rests on isolated margin, so the check
 "A fact that breaks a safety rule goes back to the owner before anything more is built on it"). Each try's cost was one
 minimum-quantity round trip (two fees and the spread).
 
-## Check 5f-2: decision 32's check again, in the app's subaccount: proposed
+## Check 5f-2: decision 32's check again, in the app's subaccount: run on 2026-12-02, a new fact
 
 **What it shows** (step 5f-2; decisions 32, 33, 45, 49 and 50): from the small perps ticket, a minimum-quantity long take in the app's
 perps subaccount with Kalshi's cross stop, then the owner's Close. It settles whether:
@@ -237,6 +237,62 @@ A press of the kill switch cancels no perps order before step 6. With takes only
 
 **Afterwards:** the log file `%LOCALAPPDATA%\improvedbroccoli\logs\improvedbroccoli-2026-12-02.log`; Claude reads only the fixed lines
 above. **Unverified:** whether Kalshi keeps the cross stop once the position is flat. The next take's stop replaces it either way.
+
+**The run of 2026-12-02: the subaccount, the margin group and the cross stop work; Kalshi refuses a stop sent at the fill.**
+- **The approval and the run:** approved (133a) and run by the owner on tara at 09:40 to 09:42 US Mountain (16:40 to 16:42 UTC), on
+  5f-2's commit (`96a1307`).
+- **The prices given at 16:38 UTC:** ETH bid $1.6637 / ask $1.6638, a limit of $1.6655 and a stop-loss of $1.6140.
+- **The owner:** "done, all steps confirmed".
+- **The log:** the perps parts' fixed lines from the run's three minutes, read by Claude.
+
+**The start (09:40:44): as the run sheet says (131a).**
+- `margin group: the app's perps subaccount is known`
+- `margin group: the group main holds is used; it is checked`
+- `perps order group-get: not found (404, not_found)`
+- `margin group: Kalshi no longer has the group main holds; another is made`
+- `perps start-up: done; no resting order of the app's is left`
+- `perps order group-create: created`
+- `margin group: main saved the group; entries may carry it`
+- `perps feed live: connected, the account channels are subscribed`
+
+**A first take (09:41:22): filled nothing.** `perps order create: placed`, `a take was placed`, an order update, and no fill.
+Immediate-or-cancel, it found no ask at or under its limit. ETH likely rose past $1.6655 in the three minutes after the prices.
+
+**The second take (09:41:32.837), in milliseconds after it:**
+
+| ms | Log line | What it means |
+|---:|---|---|
+| +0 | `a take was placed`, `an entry filled; setting its stop` | The take filled. |
+| +5 | `a fill of the app's is on cross margin, in a numbered subaccount` | The position opened on cross in a numbered subaccount. |
+| +56 | `perps order set-cross-trigger: refused (400, other, Kalshi's code isn't a plain word)`, `Kalshi refused the stop`, `the position is closed at once (stop-refused)` | Kalshi refused the stop sent at the fill. |
+| +57 | `perps closer: a close begins; cancelling the resting entries first` | The app's close at once began. |
+| +103 | `the market's stop isn't active after a later fill; setting it again` | The run the feed's fill had queued sent the same stop again. |
+| +104 | `the reads show no position yet; trying again` | The closer's read lagged. |
+| +158 | `set-cross-trigger: set (active)`, `the stop is active`, `the position is in the app's subaccount` | Kalshi took the same stop. |
+| +1,199 | `perps order create: placed`, `a close filled whole`, `the close's own fills cover the position; the close ends` | The close filled; the position was flat 1.2 s after the fill. |
+
+The log has one close only: the app's close at once. The owner's Close press made no line of its own, so it joined that close or
+found the position flat.
+
+**Settled:**
+- An API order that names the app's subaccount opens a **cross** position in a numbered subaccount, the app's own (the feed's fill
+  named it).
+- The margin group made in the subaccount carries the order.
+- The held group from the primary is "not found" when read in the subaccount, and is replaced at the first start (131a).
+- **Kalshi takes the cross stop on the position:** a whole-position bracket, active.
+- A close that names the subaccount reaches the position and fills.
+
+**The new fact:** the cross stop sent at the fill (from the take's answer, 56 ms before Kalshi's refusal came) was refused with a 400
+whose code isn't a plain word. The same request, sent about 100 ms later, was accepted. Kalshi's spec: the cross exit trigger "Requires
+an open position unless `anchor_order_id` is supplied". So the likely cause is that the position wasn't open yet on Kalshi's side
+(unverified: the code isn't logged). As built, every take is closed at once (decision 33's rule for a refused stop), so the app can't
+hold a perps position. That goes to the owner before anything more is built.
+
+**Seen in passing:** the market read warns `margin market: "volume_notional_value_dollars" is not a usable number` every 5 s.
+KXETHPERP's lifetime notional ($45 billion) is past the largest whole number in $0.000001 units. The field is used nowhere, so it is
+dropped and the line is noise.
+
+**The cost:** one minimum-quantity round trip (two fees and the spread).
 
 ## Check 5f-1: the app's perps subaccount, made and funded: passed on 2026-12-01
 

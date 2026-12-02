@@ -168,8 +168,10 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    moves, and the limits on it ([perps-gateway.md](perps-gateway.md), "5f-1"); its production check passed the same day
    ([perps-checks.md](perps-checks.md), "Check 5f-1"). 5f-2 is in (2026-12-02): the gateway, the closer, the keeper and the
    start-up on the subaccount, with Kalshi's cross stop; the isolated trigger calls deleted (129a); a close outside the subaccount
-   capped at what the app's own fills put there (130a) ([perps-gateway.md](perps-gateway.md), "5f-2"). Next: decision 32's check
-   again.*
+   capped at what the app's own fills put there (130a) ([perps-gateway.md](perps-gateway.md), "5f-2"). Decision 32's check ran
+   again (2026-12-02; [perps-checks.md](perps-checks.md), "Check 5f-2"). The subaccount, its margin group and the cross stop work. But
+   Kalshi refused the stop sent at the fill and took it 0.1 s later, so every take is closed at once. Next: the owner's answer on
+   that fact.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`
