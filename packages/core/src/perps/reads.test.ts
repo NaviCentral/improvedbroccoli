@@ -51,7 +51,6 @@ const market = (o: Partial<PerpMarket> = {}): PerpMarket => ({
   volume: null,
   volume24h: null,
   openInterest: null,
-  volumeNotional: null,
   volume24hNotional: null,
   openInterestNotional: null,
   ...o,

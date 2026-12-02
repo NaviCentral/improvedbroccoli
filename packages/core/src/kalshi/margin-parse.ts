@@ -98,8 +98,9 @@ export interface PerpMarket {
   volume: number | null;
   volume24h: number | null;
   openInterest: number | null;
+  // The market's lifetime notional (`volume_notional_value_dollars`) isn't read (decision 51's 137a): KXETHPERP's passed the largest
+  // whole number in $0.000001 units, and nothing used it.
   /** $0.000001 units. */
-  volumeNotional: number | null;
   volume24hNotional: number | null;
   openInterestNotional: number | null;
 }
@@ -368,7 +369,6 @@ export function parseMarginMarket(raw: unknown, warn: Warn = ignore): PerpMarket
     volume: optCount(m, 'volume', warn, what),
     volume24h: optCount(m, 'volume_24h', warn, what),
     openInterest: optCount(m, 'open_interest', warn, what),
-    volumeNotional: optPrice(m, 'volume_notional_value_dollars', warn, what),
     volume24hNotional: optPrice(m, 'volume_24h_notional_value_dollars', warn, what),
     openInterestNotional: optPrice(m, 'open_interest_notional_value_dollars', warn, what),
   };

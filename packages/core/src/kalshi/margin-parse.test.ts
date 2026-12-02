@@ -36,6 +36,13 @@ function refusal(run: () => unknown, ...values: string[]): string {
 }
 
 describe('a margin market', () => {
+  it("doesn't read the lifetime notional, which KXETHPERP's passed the safe range in $0.000001 units: no warning (decision 51's 137a)", () => {
+    const warned: string[] = [];
+    const market = parseMarginMarket(raw({ volume_notional_value_dollars: '45066771749.564200' }), (w) => void warned.push(w));
+    expect(warned).toEqual([]);
+    expect(market).not.toHaveProperty('volumeNotional');
+  });
+
   it('reads every field into integer units, exact ratios and Unix ms', () => {
     expect(parseMarginMarket(raw())).toEqual({
       marketId: 'syn-id', ticker: 'KXSYNTESTPERP', title: '0.0001 SYN', status: 'active', assetClass: 'Crypto', marketVersion: 2,
@@ -47,7 +54,7 @@ describe('a margin market', () => {
       leverageEstimates: [{ notionalDollars: 1000, leverage: '6.27' }, { notionalDollars: 10000, leverage: null }, { notionalDollars: 1_000_000, leverage: '6.11' }],
       longLeverageEstimates: null, shortLeverageEstimates: null,
       schedule: { isOpen: false, nextCloseMs: null, nextOpenMs: 1_795_003_600_000 }, haltSources: ['corporate_action'],
-      volume: 51_400, volume24h: 2000, openInterest: 725, volumeNotional: 2_634_123_456, volume24hNotional: null, openInterestNotional: null,
+      volume: 51_400, volume24h: 2000, openInterest: 725, volume24hNotional: null, openInterestNotional: null,
     });
   });
 
