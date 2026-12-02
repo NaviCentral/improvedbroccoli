@@ -213,7 +213,22 @@ async function start(o: ReplayOptions, undo: Array<() => Promise<unknown>>): Pro
     startYearEnd: () => ({ start: () => undefined, stop: () => undefined }),
     startLedgerBackups: () => ({ start: () => undefined, stop: () => undefined }),
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' reads never answer: nothing off the script
-    createMarginFeed: () => ({ setKey: () => undefined, stop: () => undefined }) as never, // a real run's core, so no margin feed to Kalshi
+    createMarginFeed: () => ({ setKey: () => undefined, stop: () => undefined, isLive: () => false }) as never, // a real run's core, so no margin feed to Kalshi
+    // The perps side (step 5e-2) sends margin orders: the replays are event contracts' and script none, so a real run's core gets a side that does nothing.
+    createMarginOrderClient: () => ({}) as never,
+    createPerpsReads: () => ({}) as never,
+    createPerpsSide: () => ({
+      place: async () => ({ kind: 'refused', reason: 'stopped' }) as never,
+      close: async () => ({ kind: 'stopped' }) as never,
+      onFill: () => undefined,
+      onOrderUpdate: () => undefined,
+      onGroupUpdate: () => undefined,
+      onFeedState: () => undefined,
+      onSaved: () => undefined,
+      onHeldKnown: () => undefined,
+      onKeysChanged: () => undefined,
+      stop: () => undefined,
+    }),
     // The real ledger, in this thread, on the core's own file under `dir`.
     startLedger: (l) => {
       mkdirSync(path.dirname(l.file), { recursive: true });

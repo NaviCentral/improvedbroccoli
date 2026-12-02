@@ -37,6 +37,7 @@ import { createRecordsFile, nodeRecordsFileFs, registerRecordsFileHandlers } fro
 import { createLedgerExport, nodeLedgerExportFs, registerLedgerExportHandlers, writeXlsxWithLibrary } from './ledger-export';
 import { createLogFile, improvedbroccoliLogDir, teeConsole } from './log-file';
 import { createOrderGroupsHolder, type OrderGroupsHolder } from './order-groups-holder';
+import { createMarginGroupKnown } from './margin-group-known';
 import { registerKillSwitchHotkey, type HotkeyStatus, type KillSwitchHotkey } from './hotkey';
 import { createKillSwitch, type KillSwitch } from './kill-switch';
 import { createOrderGroupCalls } from './order-group-calls';
@@ -300,10 +301,20 @@ function run(): void {
     win.webContents.postMessage('improvedbroccoli:data-port', null, [port1]);
   }
 
+  // The owner's 96a (margin-group-known.ts): a core whose `init` said the margin group is unknown is told it once main has read the order groups file.
+  const marginGroupFollow = createMarginGroupKnown({
+    holder: () => groupsHolder,
+    current: () => supervisor.current,
+    send: (m) => supervisor.send(m),
+    log: (line) => console.log(`[main] ${line}`),
+  });
+
   const supervisor = new CoreSupervisor({
     // `init` is the first message at every core start, then the data port, then the state; a child that any of them fails on is killed.
-    fork: () =>
-      forkCore({
+    fork: () => {
+      // Worked out at every fork, with the init below: unknown while there is no holder or it hasn't read the file (96a).
+      const marginKnown = marginGroupFollow.knownNow();
+      const child = forkCore({
         // A packaged core gets the parent's environment with the variables that weaken or reroute TLS emptied (core-env.ts); a development run keeps process.env.
         // The core takes no arguments.
         spawn: () =>
@@ -316,11 +327,18 @@ function run(): void {
           synthetic,
           groups: groupsHolder?.savedGroups() ?? [],
           groupIndexes: groupsHolder?.savedGroupIndexes() ?? {},
-          marginGroup: groupsHolder?.savedMarginGroup(),
+          ...(marginKnown
+            ? {
+                marginGroup: groupsHolder?.savedMarginGroup(),
+              }
+            : { marginGroupUnknown: true as const }),
         },
         attach: attachDataPort,
         started: () => coreState.set('starting'),
-      }),
+      });
+      marginGroupFollow.forked(child, marginKnown); // never throws: a throw here would leave this child running unsupervised
+      return child;
+    },
     policy: new RestartPolicy(),
     log: (line) => console.log(`[main] ${line}`),
     onMessage: handleCoreMessage,
@@ -708,6 +726,8 @@ function run(): void {
       log: (line) => console.log(`[main] ${line}`),
     });
     groupsHolder = holder;
+    // The owner's 96a: once the file is read (here, or by the background reload of an unreadable one), a core told "unknown" is told the margin group.
+    holder.onStatus(() => marginGroupFollow.onHolderStatus());
     try {
       await holder.loadAtStart();
     } catch {

@@ -63,6 +63,9 @@ export const MONEY_PATH = [
   // The perps money path (decisions 12 to 15 and 30 to 32), guarded beside it.
   'packages/core/src/kalshi/margin-account*',
   'packages/core/src/perps/**',
+  // The perps side's wiring in the core and main's margin group follow (decision 46, the owner's 96a and 104a).
+  'packages/core/src/core-control-perps*',
+  'apps/desktop/src/margin-group-known*',
 ].map(globToRegExp);
 
 /**

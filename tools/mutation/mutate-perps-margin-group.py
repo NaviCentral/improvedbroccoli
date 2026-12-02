@@ -40,9 +40,9 @@ M = [
  ("saved: a save of another group's ID counts", K, "    if (stopped || id === undefined || savedId !== id || saved) return;", "    if (stopped || id === undefined || saved) return;", [KT]),
  ('saved: a save with no group counts', K, "    if (stopped || id === undefined || savedId !== id || saved) return;", "    if (stopped || savedId !== id || saved) return;", [KT]),
  # ---- the held group
- ('held: a held group is not used until it is saved again', K, "        id = kept;" + NL + "        saved = true;", "        id = kept;", [KT]),
- ('held: a held value not of the form is used', K, "      if (isGroupId(held)) {", "      if (typeof held === 'string' && held !== '') {", [KT]),
- ('held: the held group is never checked', K, "        go(() => check(kept));", "        void kept;", [KT]),
+ ('held: a held group is not used until it is saved again', K, "      id = kept;" + NL + "      saved = true;", "      id = kept;", [KT]),
+ ('held: a held value not of the form is used', K, "    if (isGroupId(held)) {", "    if (typeof held === 'string' && held !== '') {", [KT]),
+ ('held: the held group is never checked', K, "      go(() => check(kept));", "      void kept;", [KT]),
  ("check: any 404 replaces the held group", K, "    } else if (read?.kind === 'not-found' && (read.code === 'order_group_not_found' || read.code === 'not_found')) {", "    } else if (read?.kind === 'not-found') {", [KT]),
  ("check: a plain not_found keeps the held group", K, "(read.code === 'order_group_not_found' || read.code === 'not_found')", "(read.code === 'order_group_not_found')", [KT]),
  ('check: a check that throws replaces the held group', K, "      read = { kind: 'failed', code: 'unreadable' };", "      read = { kind: 'not-found', code: 'not_found' };", [KT]),
@@ -70,6 +70,13 @@ M = [
  ('stop: a report that stopped or saved it still sets a timer', K, "    if (stopped || id === undefined || saved) return;" + NL + "    reportTimer = later(", "    reportTimer = later(", [KT]),
  ("held: a held group of another limit says nothing", K, "      if (typeof limit === 'number' && limit !== MARGIN_GROUP_LIMIT) {", "      if (false) {", [KT]),
  ('stop: the report timer is left', K, "      makeTimer = clear(makeTimer);" + NL + "      reportTimer = clear(reportTimer);" + NL + "    },", "      makeTimer = clear(makeTimer);" + NL + "    },", [KT]),
+
+ # ---- the wait while main can't read its file (the owner's 96a)
+ ('wait: heldUnknown is ignored', K, "      if (unknown !== undefined && unknown !== false) {", "      if (false) {", [KT]),
+ ('wait: a heldUnknown that throws counts as known', K, "        unknown = true;", "        unknown = false;", [KT]),
+ ('wait: a key change while it waits makes a group', K, "      if (stopped || !started || waitingForHeld) return;", "      if (stopped || !started) return;", [KT]),
+ ("wait: main's word is never acted on", K, "      begin(heldId);", "      void heldId;", [KT]),
+ ("wait: a word from main with no wait under way acts", K, "      if (stopped || !waitingForHeld) return;", "      if (stopped) return;", [KT]),
 
  # ==== the start-up
  # ---- the app's orders (decision 39, 78a)
@@ -108,6 +115,7 @@ M = [
 ]
 
 GROUPS = {
+    'wait': "while main can't read its file, nothing is made or checked until it says what it holds (96a)",
     'limit': "the group's limit, 100 contracts per 15 s (decision 40)",
     'carry': "a group is carried only once main has saved it, not while triggered, and not after stop (83a)",
     'saved': "only main's save of the current group counts",

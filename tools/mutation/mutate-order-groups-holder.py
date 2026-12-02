@@ -31,8 +31,12 @@ from _mutlib import main, sub, NL
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 H = 'apps/desktop/src/order-groups-holder.ts'
 T = 'apps/desktop/src/order-groups-holder.test.ts'
+MGK = 'apps/desktop/src/margin-group-known.ts'
+MGKT = 'apps/desktop/src/margin-group-known.test.ts'
 
 GROUPS = {
+    'known': "the margin group counts as known only once main has read its file (96a)",
+    'follow': "a core whose init said unknown is told once, when known and settled, and no other core (96a)",
     'margin': 'the margin group is handed to a core only once saved',
     'load': "the start-up load keeps the file's groups",
     'saved': 'an add not saved yet (in flight, or failed) is never in savedGroups',
@@ -45,7 +49,7 @@ GROUPS = {
 
 M = [
  # ---- the start-up load
- ("load: the file's groups are not kept", H, "      applyRead(read);" + NL + "      if (notice !== 'unreadable') endTracking();", "      if (notice !== 'unreadable') endTracking();", [T]),
+ ("load: the file's groups are not kept", H, "      const applied = applyRead(read);", "      const applied = true;", [T]),
  # ---- savedGroups: only the saved adds
  ('saved: a failed add is in savedGroups', H, "!groupCalls.has(g) && !unsavedAdds.has(g);", "!groupCalls.has(g);", [T]),
  ('saved: an add in flight is in savedGroups', H, "!groupCalls.has(g) && !unsavedAdds.has(g);", "!unsavedAdds.has(g);", [T]),
@@ -62,7 +66,7 @@ M = [
   + "        return false;" + NL + "      }" + NL, "", [T]),
  # ---- an unreadable start-up read
  ('reload: an unreadable start is not read again', H, "      if (notice === 'unreadable' && !stopped) armReload();", "      void 0;", [T]),
- ('reload: the changes made during an unreadable start are not kept for the merge', H, "      if (notice !== 'unreadable') endTracking();", "      endTracking();", [T]),
+ ('reload: the changes made during an unreadable start are not kept for the merge', H, "      if (notice !== 'unreadable') {" + NL + "        endTracking();", "      {" + NL + "        endTracking();", [T]),
  # ---- stop()
  ('stop: a failed save after stop starts a retry', H, "    if (retrying || stopped) return;", "    if (retrying) return;", [T]),
  ('stop: the reload goes on after stop', H, "      stopRetry();" + NL + "      stopReload();", "      stopRetry();", [T]),
@@ -70,6 +74,17 @@ M = [
  # ---- the margin group (the owner's 83a): handed to a core only once saved
  ('margin: a repeat of the saved margin group is written again, hiding it from init meanwhile', H, "      if (id === marginId && marginCall === undefined && !marginUnsaved) return true;" + NL, "", [T]),
  ('margin: an unsaved margin group is handed to a core', H, "    savedMarginGroup: () => (marginId !== undefined && marginCall === undefined && !marginUnsaved ? marginId : undefined),", "    savedMarginGroup: () => marginId,", [T]),
+ # ---- the margin group known (the owner's 96a): main says what it holds only once it has read its file
+ ('known: a start-up read that was unreadable counts as known', H, "      if (notice !== 'unreadable') {" + NL + "        endTracking();" + NL + "        if (applied) marginKnown = true;", "      if (applied) marginKnown = true;" + NL + "      if (notice !== 'unreadable') {" + NL + "        endTracking();", [T]),
+ ('known: a start-up read with no list of groups counts as known', H, "        if (applied) marginKnown = true;", "        marginKnown = true;", [T]),
+ ('known: a reload that read the file leaves it unknown', H, "        if (applyRead(read)) marginKnown = true;", "        applyRead(read);", [T]),
+ ('known: it is always known', H, "    marginGroupKnown: () => marginKnown,", "    marginGroupKnown: () => true,", [T]),
+ ('follow: a holder that says anything but true counts as known', MGK, "      return o.holder()?.marginGroupKnown() === true;", "      return o.holder()?.marginGroupKnown() !== false;", [MGKT]),
+ ('follow: a fork while a set is in flight counts as known', MGK, "    knownNow: () => known() && settled(),", "    knownNow: () => known(),", [MGKT]),
+ ('follow: a core whose init said unknown is never told', MGK, "      hasWaiting = isKnown !== true;", "      hasWaiting = false;", [MGKT]),
+ ('follow: another core is told', MGK, "      if (current !== waiting) {", "      if (false) {", [MGKT]),
+ ('follow: the core is told while a set is in flight', MGK, "      if (held !== saved || (saved !== undefined && typeof saved !== 'string')) return;" + NL, "", [MGKT]),
+ ('follow: the core is told more than once', MGK, "      hasWaiting = false;" + NL + "      waiting = undefined;" + NL + "      const m: MarginGroupKnownMessage", "      const m: MarginGroupKnownMessage", [MGKT]),
 ]
 
 if __name__ == '__main__':

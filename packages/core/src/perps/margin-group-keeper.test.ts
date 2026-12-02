@@ -70,6 +70,8 @@ afterEach(() => {
 
 interface SetupOptions {
   held?: unknown;
+  /** init's marginGroupUnknown (96a); `'throws'` makes its read throw. */
+  heldUnknown?: unknown;
   /** The answers of `createGroup`, in order; after them, one that never comes. */
   makes?: MakeStep[];
   /** The answers of `getGroup`, in order; after them, one that never comes. */
@@ -113,6 +115,13 @@ function setup(opts: SetupOptions = {}) {
       if (opts.throwLog === true) throw new Error('log');
     },
   };
+  if (opts.heldUnknown === 'throws') {
+    Object.defineProperty(o, 'heldUnknown', {
+      get: () => {
+        throw new Error('heldUnknown');
+      },
+    });
+  } else if (opts.heldUnknown !== undefined) o.heldUnknown = opts.heldUnknown;
   if (opts.realTimers !== true) {
     o.setTimer = (fn, ms) => {
       if (opts.throwSetTimer === true) throw new Error('timer');
@@ -937,6 +946,98 @@ describe('stop()', () => {
     expect(s.getGroup).not.toHaveBeenCalled();
     expect(s.createGroup).not.toHaveBeenCalled();
     expect(s.keeper.groupId()).toBeUndefined();
+  });
+});
+
+describe("while main can't read its order groups file (the owner's 96a)", () => {
+  const WAIT_LINE = 'margin group: main could not read its order groups file yet; no group is made until it has';
+  const READ_LINE = 'margin group: main has read its order groups file';
+
+  it.each([true, 'throws', 'yes'])('heldUnknown %s: the start makes nothing, checks nothing and reports nothing; no group is carried', async (heldUnknown) => {
+    const s = setup({ held: HELD, heldUnknown, makes: [created(MADE)], reads: [found(HELD)] });
+    await s.start();
+    expect(s.createGroup).not.toHaveBeenCalled();
+    expect(s.getGroup).not.toHaveBeenCalled();
+    expect(s.reports).toEqual([]);
+    expect(s.keeper.groupId()).toBeUndefined();
+    expect(s.live()).toEqual([]);
+    expect(s.lines).toEqual([WAIT_LINE]);
+  });
+
+  it('a key change, a save or a group update while it waits makes nothing and carries nothing', async () => {
+    const s = setup({ heldUnknown: true, makes: [created(MADE)] });
+    await s.start();
+    s.keeper.onKeysChanged();
+    s.keeper.onSaved(MADE);
+    s.keeper.onGroupUpdate(upd('reset', MADE));
+    await flush();
+    expect(s.createGroup).not.toHaveBeenCalled();
+    expect(s.keeper.groupId()).toBeUndefined();
+  });
+
+  it('main read a group: it is used at once and checked, as a group held at the start is', async () => {
+    const s = setup({ heldUnknown: true, reads: [found(HELD)] });
+    await s.start();
+    s.keeper.onHeldKnown(HELD);
+    await flush();
+    expect(s.keeper.groupId()).toBe(HELD);
+    expect(s.getGroup.mock.calls).toEqual([[HELD]]);
+    expect(s.createGroup).not.toHaveBeenCalled();
+    expect(s.lines.slice(0, 3)).toEqual([WAIT_LINE, READ_LINE, 'margin group: the group main holds is used; it is checked']);
+  });
+
+  it.each([undefined, null, 'not a group id!'])('main read none (%s): one is made and reported, and carried once saved', async (known) => {
+    const s = setup({ heldUnknown: true, makes: [created(MADE)] });
+    await s.start();
+    s.keeper.onHeldKnown(known);
+    await flush();
+    expect(s.createGroup).toHaveBeenCalledTimes(1);
+    expect(s.reports).toEqual([[MADE]]);
+    expect(s.keeper.groupId()).toBeUndefined();
+    s.keeper.onSaved(MADE);
+    expect(s.keeper.groupId()).toBe(MADE);
+  });
+
+  it('only the first word from main counts: a second, with another group, changes nothing', async () => {
+    const s = setup({ heldUnknown: true, reads: [found(HELD)] });
+    await s.start();
+    s.keeper.onHeldKnown(HELD);
+    s.keeper.onHeldKnown(OTHER);
+    await flush();
+    expect(s.keeper.groupId()).toBe(HELD);
+    expect(s.getGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('a word from main with no wait under way (the start held a group, or no start yet) changes nothing', async () => {
+    const held = setup({ held: HELD, reads: [found(HELD)] });
+    await held.start();
+    held.keeper.onHeldKnown(OTHER);
+    await flush();
+    expect(held.keeper.groupId()).toBe(HELD);
+    const early = setup({ heldUnknown: true, makes: [created(MADE)] });
+    early.keeper.onHeldKnown(undefined);
+    await flush();
+    expect(early.createGroup).not.toHaveBeenCalled();
+    await early.start();
+    expect(early.createGroup).not.toHaveBeenCalled();
+  });
+
+  it('a word from main after stop() makes nothing', async () => {
+    const s = setup({ heldUnknown: true, makes: [created(MADE)] });
+    await s.start();
+    s.keeper.stop();
+    s.keeper.onHeldKnown(undefined);
+    await flush();
+    expect(s.createGroup).not.toHaveBeenCalled();
+    expect(s.reports).toEqual([]);
+  });
+
+  it('heldUnknown false or left out: the start goes on as before', async () => {
+    for (const heldUnknown of [false, undefined]) {
+      const s = setup({ heldUnknown, makes: [created(MADE)] });
+      await s.start();
+      expect(s.createGroup).toHaveBeenCalledTimes(1);
+    }
   });
 });
 

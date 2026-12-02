@@ -1668,3 +1668,240 @@ describe('the margin group (decision 40, 83a)', () => {
     });
   });
 });
+
+describe("marginGroupKnown (the owner's 96a)", () => {
+  /** A read of a file holding the margin group `margin` and the groups `groups`. */
+  const withMargin = (margin: string, groups: string[] = [], notice?: Read['notice']): Read => ({ ...file(groups, {}, notice), marginGroup: margin });
+  /** A store whose reads come from `reads` in turn (the last one repeats; 'throw' throws); its margin sets answer `margin()` (true by default). */
+  function reading(reads: unknown[], saves: { margin?: () => boolean } = {}) {
+    const queue = [...reads];
+    const store: OrderGroupsStore = {
+      load: async () => {
+        const next = queue.length > 1 ? queue.shift() : queue[0];
+        if (next === 'throw') throw new Error('load failed');
+        return next as Read;
+      },
+      add: async () => true,
+      remove: async () => true,
+      setMarginGroup: async () => saves.margin?.() ?? true,
+    };
+    return store;
+  }
+  /** The holder, and what `marginGroupKnown` said at each status notice. */
+  const watched = (store: OrderGroupsStore) => {
+    const b = build(store);
+    const seen: boolean[] = [];
+    b.holder.onStatus(() => seen.push(b.holder.marginGroupKnown()));
+    return { ...b, seen };
+  };
+
+  it('is false before any load', () => {
+    const { holder } = holderFor(fakeStore({ load: withMargin('m1') }));
+    expect(holder.marginGroupKnown()).toBe(false);
+  });
+
+  it('is false while the start-up load reads, and true once it has read, the listeners being told with it true', async () => {
+    const gate = deferred();
+    const f = fakeStore();
+    f.store.load = async () => (await gate.promise, withMargin('m1'));
+    const { holder, seen } = watched(f.store);
+    const loading = holder.loadAtStart();
+    await settle();
+    expect(holder.marginGroupKnown()).toBe(false);
+    gate.resolve();
+    await loading;
+    expect(holder.marginGroupKnown()).toBe(true);
+    expect(seen).toEqual([true]);
+    expect(holder.savedMarginGroup()).toBe('m1');
+  });
+
+  it('a plain read, a missing file and a damaged one all count as read: true, with the listeners told', async () => {
+    for (const read of [file(['g1']), withMargin('m1', ['g1']), file([], {}, 'missing'), file([], {}, 'damaged')]) {
+      const { holder, seen, timers } = watched(fakeStore({ load: read }).store);
+      await holder.loadAtStart();
+      expect(holder.marginGroupKnown()).toBe(true);
+      expect(seen).toEqual([true]);
+      expect(timers.armed()).toEqual([]);
+    }
+  });
+
+  it('an unreadable start-up read leaves it false, through every unreadable reload, until a reload reads the file', async () => {
+    const { holder, seen, timers } = watched(reading([unreadable(), unreadable(), unreadable(), withMargin('m1', ['g1'])]));
+    await holder.loadAtStart();
+    expect(holder.marginGroupKnown()).toBe(false);
+    expect(seen).toEqual([false]);
+    for (let i = 0; i < 2; i++) {
+      timers.fire(); // a reload: still unreadable
+      await settle();
+      expect(holder.marginGroupKnown()).toBe(false);
+    }
+    expect(seen).toEqual([false]);
+    timers.fire(); // the reload that reads it
+    await settle();
+    expect(holder.marginGroupKnown()).toBe(true);
+    expect(seen).toEqual([false, true]); // told when it turned true
+    expect(holder.savedMarginGroup()).toBe('m1');
+  });
+
+  it('an unreadable start, then a reload reading a missing or damaged file: true (none held)', async () => {
+    for (const read of [file([], {}, 'missing'), file([], {}, 'damaged')]) {
+      const { holder, seen, timers } = watched(reading([unreadable(), read]));
+      await holder.loadAtStart();
+      expect(holder.marginGroupKnown()).toBe(false);
+      timers.fire();
+      await settle();
+      expect(holder.marginGroupKnown()).toBe(true);
+      expect(seen).toEqual([false, true]);
+      expect(holder.savedMarginGroup()).toBeUndefined();
+    }
+  });
+
+  it('a reload that throws leaves it false; a later reload that reads makes it true', async () => {
+    const { holder, timers } = watched(reading([unreadable(), 'throw', withMargin('m1')]));
+    await holder.loadAtStart();
+    timers.fire(); // throws
+    await settle();
+    expect(holder.marginGroupKnown()).toBe(false);
+    timers.fire(); // reads
+    await settle();
+    expect(holder.marginGroupKnown()).toBe(true);
+  });
+
+  it('a start-up load that throws leaves it false (fail closed), and arms no reload', async () => {
+    const { holder, timers } = holderFor(fakeStore({ throws: true }));
+    await holder.loadAtStart();
+    expect(holder.marginGroupKnown()).toBe(false);
+    expect(timers.armed()).toEqual([]);
+  });
+
+  it('a read with no list of groups leaves it false (fail closed), at the start and at a reload', async () => {
+    for (const bad of [null, undefined, {}, { groups: 'g1', groupIndexes: {} }, { marginGroup: 'm1' }]) {
+      const { holder } = holderFor(fakeStore({ load: bad }));
+      await holder.loadAtStart();
+      expect(holder.marginGroupKnown()).toBe(false);
+      const r = watched(reading([unreadable(), bad]));
+      await r.holder.loadAtStart();
+      r.timers.fire();
+      await settle();
+      expect(r.holder.marginGroupKnown()).toBe(false);
+      expect(r.timers.armed()).toEqual([]); // the reload ended (as before): the store broke its contract
+    }
+  });
+
+  it('stop() before the reload reads leaves it false, and so does a reload in flight when stop() comes', async () => {
+    const a = watched(reading([unreadable(), withMargin('m1')]));
+    await a.holder.loadAtStart();
+    a.holder.stop();
+    expect(a.timers.armed()).toEqual([]);
+    expect(a.holder.marginGroupKnown()).toBe(false);
+
+    const gate = deferred();
+    let n = 0;
+    const store: OrderGroupsStore = {
+      load: async () => {
+        if (n++ === 0) return unreadable();
+        await gate.promise;
+        return withMargin('late');
+      },
+      add: async () => true,
+      remove: async () => true,
+      setMarginGroup: async () => true,
+    };
+    const b = watched(store);
+    await b.holder.loadAtStart();
+    b.timers.fire();
+    await settle();
+    b.holder.stop();
+    gate.resolve();
+    await settle();
+    expect(b.holder.marginGroupKnown()).toBe(false);
+    expect(b.seen).toEqual([false]);
+  });
+
+  it('once true it stays true, through changes, failed saves and their retry', async () => {
+    let fails = 1;
+    const { holder, timers } = watched(
+      reading([withMargin('m1', ['g1'])], {
+        margin: () => {
+          if (fails > 0) {
+            fails--;
+            return false;
+          }
+          return true;
+        },
+      }),
+    );
+    await holder.loadAtStart();
+    expect(holder.marginGroupKnown()).toBe(true);
+    await holder.addGroup('g2', 0);
+    await holder.removeGroup('g1');
+    await expect(holder.setMarginGroup('m2')).resolves.toBe(false);
+    expect(holder.marginGroupKnown()).toBe(true);
+    timers.fire(); // the retry saves it
+    await settle();
+    expect(holder.savedMarginGroup()).toBe('m2');
+    expect(holder.marginGroupKnown()).toBe(true);
+    holder.stop();
+    expect(holder.marginGroupKnown()).toBe(true);
+  });
+
+  it('a set made while the file is unreadable: still false until the reload reads, then true with the set kept (not saved yet)', async () => {
+    const state = { readable: false };
+    const store: OrderGroupsStore = {
+      load: async () => (state.readable ? withMargin('mfile') : unreadable()),
+      add: async () => true,
+      remove: async () => true,
+      setMarginGroup: async () => state.readable,
+    };
+    const { holder, timers } = watched(store);
+    await holder.loadAtStart();
+    await expect(holder.setMarginGroup('mnew')).resolves.toBe(false);
+    expect(holder.marginGroupKnown()).toBe(false);
+    state.readable = true;
+    timers.fire(); // the reload (armed first)
+    await settle();
+    expect(holder.marginGroupKnown()).toBe(true);
+    expect(holder.marginGroup()).toBe('mnew');
+    expect(holder.savedMarginGroup()).toBeUndefined(); // waits for the retry
+  });
+
+  it('the real store: a missing, damaged or saved file counts as read; a file that cannot be read does not', async () => {
+    const FILE = 'C:/fake/improvedbroccoli/order-groups-synthetic-production.json';
+    const miss = () => Object.assign(new Error('missing'), { code: 'ENOENT' });
+    const io = (files: Record<string, string>, readFails: boolean): StateFileIo => ({
+      readFile: async (p) => (readFails ? Promise.reject(Object.assign(new Error('busy'), { code: 'EBUSY' })) : (files[p] ?? Promise.reject(miss()))),
+      writeFile: async (p, t) => void (files[p] = t),
+      rename: async (a, b) => {
+        files[b] = files[a]!;
+        delete files[a];
+      },
+      unlink: async (p) => (p in files ? void delete files[p] : Promise.reject(miss())),
+      readFileSync: (p) => {
+        if (!(p in files)) throw miss();
+        return files[p]!;
+      },
+      writeFileSync: (p, t) => void (files[p] = t),
+      unlinkSync: (p) => void delete files[p],
+    });
+    const holderOn = (files: Record<string, string>, readFails = false) =>
+      build(createOrderGroupsStore({ dir: 'C:/fake/improvedbroccoli', io: io(files, readFails), environment: 'production', synthetic: true, retryMs: 0 })).holder;
+
+    const missing = holderOn({});
+    await missing.loadAtStart();
+    expect(missing.marginGroupKnown()).toBe(true);
+
+    const damaged = holderOn({ [FILE]: '{"version":2,"groups":' });
+    await damaged.loadAtStart();
+    expect(damaged.marginGroupKnown()).toBe(true);
+
+    const saved = holderOn({ [FILE]: '{"version":2,"groups":[],"marginGroup":"m-1"}' });
+    await saved.loadAtStart();
+    expect(saved.marginGroupKnown()).toBe(true);
+    expect(saved.savedMarginGroup()).toBe('m-1');
+
+    const locked = holderOn({ [FILE]: '{"version":2,"groups":[],"marginGroup":"m-1"}' }, true);
+    await locked.loadAtStart();
+    expect(locked.marginGroupKnown()).toBe(false);
+    locked.stop();
+  });
+});

@@ -772,4 +772,39 @@ describe('the perps client (createPerpsRest)', () => {
     expect(String(seen.mock.calls[0]![0]).startsWith(`${SYNTHETIC_BASE_URL}/margin/markets`)).toBe(true);
     expect([global.mock.calls.length, mine.mock.calls.length, theirs.mock.calls.length]).toEqual([0, 1, 0]);
   });
+
+  describe("a real run's signed reads", () => {
+    const KEY_ID = '11111111-2222-3333-4444-555555555552';
+    const signer = loadSigner(generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
+    const PC_NOW = Date.parse('2026-01-01T00:00:00Z');
+    const KALSHI_NOW = PC_NOW + 45_000; // more than Kalshi's 30 s window from the PC's time
+    const timestampOf = (call: unknown[] | undefined): string => ((call![1] as { headers: Record<string, string> }).headers)['KALSHI-ACCESS-TIMESTAMP']!;
+    const freezePc = (): void => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(PC_NOW);
+    };
+
+    it("signs with the time it is given (the core's Kalshi time), asked afresh at each read, not the PC's", async () => {
+      freezePc();
+      const spy = stubGlobalFetch();
+      let kalshi = KALSHI_NOW;
+      const perps = createPerpsRest({ environment: 'production', synthetic: false, signNow: () => kalshi, log: noLog });
+      await perps.client.get('/margin/balance', undefined, Priority.Interactive, { signer, keyId: KEY_ID });
+      kalshi += 1_000;
+      await perps.client.get('/margin/balance', undefined, Priority.Interactive, { signer, keyId: KEY_ID });
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(String(spy.mock.calls[0]![0]).startsWith(`${KALSHI_BASE_URLS.production}/margin/balance`)).toBe(true);
+      expect(timestampOf(spy.mock.calls[0])).toBe(String(KALSHI_NOW));
+      expect(timestampOf(spy.mock.calls[1])).toBe(String(KALSHI_NOW + 1_000));
+      expect(timestampOf(spy.mock.calls[0])).not.toBe(String(PC_NOW));
+    });
+
+    it("signs with the PC's time when given none", async () => {
+      freezePc();
+      const spy = stubGlobalFetch();
+      const perps = createPerpsRest({ environment: 'production', synthetic: false, log: noLog });
+      await perps.client.get('/margin/balance', undefined, Priority.Interactive, { signer, keyId: KEY_ID });
+      expect(timestampOf(spy.mock.calls[0])).toBe(String(PC_NOW));
+    });
+  });
 });

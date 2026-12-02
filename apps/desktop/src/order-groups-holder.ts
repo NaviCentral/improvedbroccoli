@@ -18,7 +18,8 @@ import type { OrderGroupsRead, OrderGroupsStore } from './order-groups-file';
  *
  * The margin order group (decision 40, the owner's 83a) is kept the same way, in one slot: loaded at start with the groups, set in memory
  * at once, then saved, a failed save retried in the background with the group changes; a later set replaces an earlier one, whose answer
- * then decides nothing. `savedMarginGroup` is what `init` hands a core: the slot's group only once saved, as `savedGroups`.
+ * then decides nothing. `savedMarginGroup` is what `init` hands a core: the slot's group only once saved, as `savedGroups`. Until a read of
+ * the file is applied, `marginGroupKnown` is false and `init` says the margin group is unknown (the owner's 96a), so the core makes none.
  */
 export interface OrderGroupsHolder {
   /**
@@ -57,6 +58,13 @@ export interface OrderGroupsHolder {
    * Refused (false, nothing changes) for an ID not of a group ID's form.
    */
   setMarginGroup(id: string): Promise<boolean>;
+  /**
+   * Whether main has read its order groups file, so which margin group it holds is known (the owner's 96a): false from the start until
+   * `loadAtStart` has read the file, and while that read was `unreadable` until the background reload reads it. A `missing` or `damaged`
+   * read counts as read (what main holds is then known: none). A load that throws, or a read with no list of groups, leaves it false (fail
+   * closed). Once true it stays true. The status listeners are told when it turns true.
+   */
+  marginGroupKnown(): boolean;
   /**
    * Called after any change of the groups or of which are saved (each change at once, each save as it settles, the load, a background
    * reload, a retry). Returns the way to stop listening. A listener that throws harms nothing (a fixed phrase is logged).
@@ -115,6 +123,8 @@ export function createOrderGroupsHolder(o: {
   /** The latest set's call still in flight (undefined: none), and whether the latest settled one failed and waits for the retry. */
   let marginCall: number | undefined;
   let marginUnsaved = false;
+  /** Whether a read of the file has been applied, so the margin group main holds is known (96a); set before the listeners are told. */
+  let marginKnown = false;
   let loaded = false;
   let stopped = false;
   // The background retry: one loop at a time, told apart by `loopId` so a stale timer or attempt can't revive a stopped one.
@@ -316,10 +326,13 @@ export function createOrderGroupsHolder(o: {
     return out;
   };
 
-  /** Applies a read to memory: the file's groups merged with the changes made meanwhile. A read with no list of groups changes nothing. */
-  const applyRead = (read: OrderGroupsRead): void => {
+  /**
+   * Applies a read to memory: the file's groups merged with the changes made meanwhile. A read with no list of groups changes nothing.
+   * Returns whether it was applied.
+   */
+  const applyRead = (read: OrderGroupsRead): boolean => {
     const fromStore = read as Partial<OrderGroupsRead> | null | undefined;
-    if (!Array.isArray(fromStore?.groups)) return;
+    if (!Array.isArray(fromStore?.groups)) return false;
     const fromFile = fileIndexes(fromStore.groups, fromStore.groupIndexes);
     groupIds = merged(fromStore.groups);
     // an ID the file lists has the file's index (it is what the file holds); one added meanwhile keeps its own
@@ -338,6 +351,7 @@ export function createOrderGroupsHolder(o: {
     else if (fileMargin !== undefined && fileMargin !== marginId) {
       log('order groups: the saved file holds another margin group than the one set since the start; the one set is kept');
     }
+    return true;
   };
 
   const armReload = (): void => {
@@ -361,7 +375,7 @@ export function createOrderGroupsHolder(o: {
           armReload();
           return;
         }
-        applyRead(read);
+        if (applyRead(read)) marginKnown = true;
         endTracking();
         stopReload();
         log('order groups: the saved file could now be read');
@@ -383,8 +397,11 @@ export function createOrderGroupsHolder(o: {
       }
       // The groups are kept whatever the notice; a change made while the load was reading is merged in.
       const notice = (read as { notice?: unknown } | null | undefined)?.notice;
-      applyRead(read);
-      if (notice !== 'unreadable') endTracking();
+      const applied = applyRead(read);
+      if (notice !== 'unreadable') {
+        endTracking();
+        if (applied) marginKnown = true; // read: what main holds is known, even with a `missing` or `damaged` notice
+      }
       notify();
       if (notice === 'missing') log('order groups: no saved file; starting with none');
       else if (notice === 'unreadable') log('order groups: the saved file could not be read; reading it again in the background');
@@ -439,6 +456,7 @@ export function createOrderGroupsHolder(o: {
       notify();
       return saving;
     },
+    marginGroupKnown: () => marginKnown,
     onStatus(listener) {
       statusListeners.add(listener);
       return () => void statusListeners.delete(listener);

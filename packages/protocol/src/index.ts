@@ -650,9 +650,16 @@ export type MainToCore =
       groupIndexes?: Record<string, number>;
       /**
        * The app's margin order group main holds for this environment (decision 40, the owner's 83a: its order groups file's, marked as the
-       * margin group), or absent for none. The perps entries carry it once the core has checked it.
+       * margin group), or absent for none. The perps entries carry it once the core has checked it. Never sent with `marginGroupUnknown`.
        */
       marginGroup?: string;
+      /**
+       * Main couldn't read its order groups file yet (the owner's 96a; docs/perps-gateway.md, "For 5e and step 6"), so which margin group
+       * it holds is unknown, and `marginGroup` is left out. The core makes no margin group and refuses perps entries until main's
+       * `margin-group-known`: a group made now would be kept over the file's, whose resting entries would then be missed. Absent: main
+       * read the file, and `marginGroup` is the group it holds, or absent for none.
+       */
+      marginGroupUnknown?: true;
     }
   | { type: 'ping'; id: number }
   /**
@@ -713,6 +720,12 @@ export type MainToCore =
   | { type: 'order-group-saved'; id: string }
   /** Main has saved the core's new margin order group (decision 40, the owner's 83a): from now on perps entries may carry it. */
   | { type: 'margin-group-saved'; id: string }
+  /**
+   * Main has now read its order groups file (the owner's 96a), after an `init` that said `marginGroupUnknown`: `id` is the margin group it
+   * holds, left out for none. Sent once, only to the core whose `init` said unknown, and only once main holds no margin group waiting for its
+   * save. A core whose `init` carried the margin group never gets it.
+   */
+  | { type: 'margin-group-known'; id?: string }
   /** Hands the core its end of the data channel (the port itself travels alongside). */
   | { type: 'attach-data-port' };
 

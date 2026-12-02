@@ -16,6 +16,10 @@
  *   a read couldn't find, docs/kalshi-facts.md; the client gives it for a 404 whose code it doesn't know too, so the start-up covers the
  *   held group as well as the new one). A 404 with any other code, and a read that fails, leave it in use. A read refused locally (`no-read-key`, `synthetic`: nothing was
  *   asked) is made again when the keys change, and at once if they changed while it ran.
+ * - **While main can't read its order groups file** (`heldUnknown`, init's `marginGroupUnknown`; the owner's 96a), nothing is made or
+ *   checked: the file may hold a group whose resting entries are still the app's. `onHeldKnown` gives what the file holds once main has
+ *   read it (`margin-group-known`), and the start goes on from there as it would have with that group held, or with none. Until then
+ *   `groupId()` is undefined, so no entry goes.
  * - **With none held, one is made** (`orders.createGroup`: the trading key, sent once by the client) and reported to main
  *   (`margin-group`), and the report is repeated every `REPORT_AGAIN_MS` until main says it is saved (`onSaved` with that ID; one for
  *   another ID changes nothing). A group made is carried by no entry until then, so main can always trigger the group an entry carries.
@@ -46,6 +50,8 @@ export interface MarginGroupKeeperOptions {
   orders: Pick<MarginOrderClient, 'createGroup' | 'getGroup'>;
   /** init's marginGroup, as received (anything but a group ID of the client's form counts as none). */
   held: unknown;
+  /** init's marginGroupUnknown (96a): main couldn't read its file; `start` waits for `onHeldKnown`. Anything but a plain false or undefined waits. */
+  heldUnknown?: unknown;
   /** Tells main of a new group (`margin-group`), with the one it replaces. */
   report: (id: string, replaces?: string) => void;
   log: (line: string) => void;
@@ -54,8 +60,10 @@ export interface MarginGroupKeeperOptions {
 }
 
 export interface MarginGroupKeeper {
-  /** Once: checks the held group (getGroup) or makes one. */
+  /** Once: checks the held group (getGroup) or makes one; while the held group is unknown (96a), waits for `onHeldKnown`. */
   start(): void;
+  /** Main read its file (96a, `margin-group-known`): what it holds, or undefined for none. Only the first, and only while the start waits. */
+  onHeldKnown(id: unknown): void;
   /** Main saved this group (`margin-group-saved`). */
   onSaved(id: unknown): void;
   /** The margin feed's group update: `triggered` for the group holds it back until `reset`; `deleted` makes a new one. */
@@ -95,6 +103,8 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
 
   let started = false;
   let stopped = false;
+  /** The start waits for main to read its file (96a). */
+  let waitingForHeld = false;
   /** The current group: held at the start, or made in this run. */
   let id: string | undefined;
   /** Main has saved the current group (a held one was saved in an earlier run). Cleared, with `triggered`, when the group goes. */
@@ -250,26 +260,52 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
     }
   };
 
+  /** The start with `held` as main holds it: the held group used and checked, or one made. */
+  const begin = (held: unknown): void => {
+    if (isGroupId(held)) {
+      const kept = held;
+      id = kept;
+      saved = true;
+      log('margin group: the group main holds is used; it is checked');
+      go(() => check(kept));
+      return;
+    }
+    log(
+      held === undefined || held === null
+        ? 'margin group: main holds none; one is made'
+        : 'margin group: the group main holds is not of the expected form; one is made',
+    );
+    go(make);
+  };
+
   return {
     start() {
       if (stopped || started) return;
       started = true;
+      let unknown: unknown;
+      try {
+        unknown = o.heldUnknown;
+      } catch {
+        unknown = true; // fail closed: wait
+      }
       let held: unknown;
       try {
         held = o.held;
       } catch {
         held = undefined;
       }
-      if (isGroupId(held)) {
-        const kept = held;
-        id = kept;
-        saved = true;
-        log('margin group: the group main holds is used; it is checked');
-        go(() => check(kept));
+      if (unknown !== undefined && unknown !== false) {
+        waitingForHeld = true;
+        log('margin group: main could not read its order groups file yet; no group is made until it has');
         return;
       }
-      log(held === undefined || held === null ? 'margin group: main holds none; one is made' : 'margin group: the group main holds is not of the expected form; one is made');
-      go(make);
+      begin(held);
+    },
+    onHeldKnown(heldId) {
+      if (stopped || !waitingForHeld) return;
+      waitingForHeld = false;
+      log('margin group: main has read its order groups file');
+      begin(heldId);
     },
     onSaved(savedId) {
       // With no group, a save of nothing must not count: the next group made would be carried unsaved.
@@ -305,7 +341,8 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
       }
     },
     onKeysChanged() {
-      if (stopped || !started) return;
+      // While the start waits for main's file (96a), a key change makes nothing.
+      if (stopped || !started || waitingForHeld) return;
       if (id !== undefined) {
         // A held group's check refused locally runs now; one under way runs again if it ends refused locally.
         const target = id;

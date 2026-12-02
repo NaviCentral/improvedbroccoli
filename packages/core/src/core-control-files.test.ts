@@ -102,7 +102,23 @@ function startAndInit(environment: Environment): FakePort {
     parentProbe: () => undefined, // the parent is there
     parentWatchMs: 60_000,
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
-    createMarginFeed: () => ({ setKey: () => undefined, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
+    createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
+    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
+    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
+    createMarginOrderClient: () => ({}) as never,
+    createPerpsReads: () => ({}) as never,
+    createPerpsSide: () => ({
+      place: async () => ({ kind: 'refused', reason: 'failed' }),
+      close: async () => ({ kind: 'stopped' }),
+      onFill: () => undefined,
+      onOrderUpdate: () => undefined,
+      onGroupUpdate: () => undefined,
+      onFeedState: () => undefined,
+      onSaved: () => undefined,
+      onHeldKnown: () => undefined,
+      onKeysChanged: () => undefined,
+      stop: () => undefined,
+    }),
     // These tests are about the owner's files: no live module (no feed, recorder or simulated Kalshi) starts here.
     startLive: () => ({ hub: { subscribe: () => () => undefined, onFeedState: () => () => undefined } as never, setReadKey: () => undefined, resume: () => undefined, stopSync: () => undefined, stop: async () => undefined, storageReady: () => undefined, onSettings: () => undefined, onRecorded: () => undefined, stopRecorder: async () => undefined, simulatedRest: async () => undefined, privateLive: () => false, privateSilentMs: () => undefined, recordRest: () => undefined, recordPage: () => undefined, watchBook: () => () => undefined, bookForOrders: () => undefined, onPrivate: () => () => undefined }),
   });

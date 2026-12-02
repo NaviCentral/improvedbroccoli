@@ -1,7 +1,7 @@
 /**
  * The core's REST clients for a run: the `KalshiPublicClient` that the catalog sync, the candle service and the owner's reads go through, with the
  * rate limiter it takes its requests from (docs/market-data.md; KaDesk's decisions 16 and 18), and beside it the perps reads' own client and limiter
- * (`createPerpsRest`, the chart phase; read-only and unsigned).
+ * (`createPerpsRest`, the chart phase; read-only, its account reads signed with Kalshi's time in a real run).
  *
  * The request rate is the owner's choice of 2026-11-17: 100 tokens a second, which is about 10 reads a second at Kalshi's usual cost of
  * 10 tokens a request, and half of what Kalshi documents for the Basic tier's read budget (200 tokens a second, with buckets that hold
@@ -52,6 +52,18 @@ export const ORDER_READ_TOKENS_PER_SECOND = 50;
  * takes half of the event markets' (the owner's rule of 2026-11-17). Whether unsigned perps reads also share a per-IP budget with the event reads is unverified.
  */
 export const PERPS_READ_TOKENS_PER_SECOND = PERPS_BASIC_TOKENS_PER_SECOND / 2;
+
+/**
+ * The perps order client's write bucket, in tokens a second (the core builds its writer; `core-control.ts`, step 5e-2): Kalshi's Basic perps write budget, apart
+ * from the event markets' (docs/kalshi-facts.md: "Perps limits are separate from predictions: Basic is 400 read and 200 write tokens a second").
+ */
+export const PERPS_WRITE_TOKENS_PER_SECOND = 200;
+
+/**
+ * The perps order client's own read bucket, in tokens a second (the core builds it; step 5e-2): with the perps reads' 200 (`PERPS_READ_TOKENS_PER_SECOND`), 300 of
+ * Kalshi's Basic perps read budget of 400, so the two stay within it and neither depends on the other.
+ */
+export const PERPS_ORDER_READ_TOKENS_PER_SECOND = 100;
 
 export interface KalshiRest {
   client: KalshiPublicClient;
@@ -135,9 +147,18 @@ export function createKalshiRest(o: {
  * its own limiter at half of Kalshi's Basic perps budget (`PERPS_READ_TOKENS_PER_SECOND`: perps reads have a budget of their own at Kalshi), so a perp
  * tab's polling never spends the event markets' budget nor waits behind the catalog. The environment and the simulated Kalshi are checked as
  * `createKalshiRest` checks them, with the same fixed messages: a real run gets Kalshi's documented address and the global `fetch`; a simulated run the
- * simulated Kalshi's (which answers the margin reads), never a real address. No clock and no recording: these reads are unsigned and off the order path.
+ * simulated Kalshi's (which answers the margin reads), never a real address. No recording, and nothing measured into the clock. Its market reads are
+ * unsigned; its account reads (the margin account: positions, fills, funding, fee rates, balance) are signed, and the perps side's reads and closes rely
+ * on them, so a real run signs them with Kalshi's time (`signNow`, the core's clock), as the event client's reads: a PC clock far off would fail them all.
  */
-export function createPerpsRest(o: { environment: KalshiEnvironment; synthetic: boolean; fake?: SyntheticKalshi; log: (line: string) => void }): KalshiRest {
+export function createPerpsRest(o: {
+  environment: KalshiEnvironment;
+  synthetic: boolean;
+  fake?: SyntheticKalshi;
+  /** The time a real run's signed reads are signed with (the core gives Kalshi's, `ClockOffset.signNow`); the PC's without it. A simulated run ignores it. */
+  signNow?: () => number;
+  log: (line: string) => void;
+}): KalshiRest {
   if (o.environment !== 'production') throw new Error(BAD_REST_ENVIRONMENT);
   if (typeof o.synthetic !== 'boolean') throw new Error(BAD_REST_SYNTHETIC);
   const limiter = new TokenBucket({ tokensPerSecond: PERPS_READ_TOKENS_PER_SECOND });
@@ -151,7 +172,8 @@ export function createPerpsRest(o: { environment: KalshiEnvironment; synthetic: 
   if (!o.synthetic) {
     if (o.fake !== undefined) throw new Error(WRONG_SIMULATED_REST);
     log('Kalshi perps REST: Kalshi address');
-    return { client: new KalshiPublicClient({ environment: o.environment, limiter }), limiter };
+    const signNow = o.signNow;
+    return { client: new KalshiPublicClient({ environment: o.environment, limiter, ...(signNow === undefined ? {} : { signNow: () => signNow() }) }), limiter };
   }
   const fake = o.fake;
   if (fake === undefined || fake === null || typeof fake.fetch !== 'function') throw new Error(NO_SIMULATED_REST);

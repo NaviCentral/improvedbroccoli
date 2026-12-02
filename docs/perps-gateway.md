@@ -176,3 +176,44 @@ key, a source that fails or answers something unreadable, a list that isn't whol
 **The shared alarm** (decision 44's 82a): `createSharedErrorAlarm` (`gateway/error-alarm.ts`) is the one alarm the core hands to both
 gateways and the closes. It says its own on and off lines, once each, whichever side turns it on; the event gateway takes it as its
 `alarm` option and says none of its own for it. An alarm answering anything but a plain false counts as on.
+
+## 5e-2: the perps side in the core
+
+**The side** (decision 46): `packages/core/src/perps/side.ts` builds the gateway, the closes, the margin group keeper and the start-up
+from one set of options, links them, and gives the core one object to route to. It is built only in a production run that isn't
+simulated.
+- **Takes only, until step 6** (decision 46's 100a): an entry whose `take` isn't exactly true is refused (`takes-only`) before the gateway
+  sees it.
+- **The start-up runs once,** at the first moment the held group is known (init's, or the one main read late, 96a) and the trading key
+  may place orders; its groups are the held one and the keeper's current one.
+- **The margin feed's** fills and order updates go to the gateway, its group updates to the keeper, and each change of its state to the
+  gateway as whether the feed is live.
+
+**The core** (`core-control.ts`): in a real run it builds the margin order client (Kalshi's production address, the trading and read
+keys, a writer at the perps write budget, 200 tokens a second, and its own read budget of 100), the perps reads and the side; main's
+`margin-group-saved` and `margin-group-known` reach the side, and so does a key change; shutdown stops the side before the margin feed.
+One error alarm serves both gateways (5e-1). Nothing of the perps side is built in a simulated run, and no order reaches the side yet:
+the ticket's messages are 5e-3. The perps REST client signs with Kalshi's measured time, as the margin order client and the margin feed
+do; the margin order client's exchanges are neither measured for the clock nor kept by the raw recorder before step 7's perps ledger.
+- **What a production start now does on Kalshi:** with the trading key held, the keeper makes the app's margin group once (one group
+  create, 10 write tokens, no money) and checks it at each later start; the start-up reads the resting margin orders and cancels those
+  carrying the app's group (none, with takes only). Nothing else is sent until 5e-3's ticket places an order. The owner's 103a: no
+  production check of its own; 5e-3's run sheet lists the log lines that show it.
+
+**Main** (the owner's 96a): while main hasn't read its order groups file, or a margin group's save is in flight or waiting for its
+retry, `init` says the margin group is unknown (`marginGroupUnknown`); main tells that core once it knows (`margin-group-known`), and the
+keeper makes nothing and checks nothing until then (`apps/desktop/src/margin-group-known.ts`, `order-groups-holder.ts`'s
+`marginGroupKnown`).
+
+**Known and accepted:** an order groups file main reads as damaged counts as read (what main holds is known), so a margin group it held
+is lost: the core makes a new one, and the old group's resting entries would be missed. Waiting can't recover it (the group isn't in the
+file), and with takes only until step 6 nothing of the app's rests.
+
+**Before step 6 lifts takes only:** the gateway's `feedLive` is the margin feed's `isLive()` alone, which can stay true for about 35 s
+of a silently lost connection; the event gateway also checks how long the feed has been silent. A resting entry's first fill rests on
+the feed (decision 44's 81a), so step 6 adds that silence check.
+
+**Known, for 5e-3 and later:** a close's ticker isn't checked by the side (the closer answers `closed` for one that isn't text): the
+ticket's handler checks it against the perps markets. With no group held at start, the start-up's first rounds find no usable group until
+main saves the keeper's new one, and rounds wait up to 30 s apart, so entries can stay refused (`starting`) up to about 30 s after
+the save.

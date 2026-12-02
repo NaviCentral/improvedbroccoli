@@ -950,7 +950,23 @@ function start(over: Partial<CoreDeps> = {}): void {
     // `rest-wiring.ts` have their own tests, and this file checks only how the core wires them.
     createKalshiRest: fakeCatalog.createRest,
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
-    createMarginFeed: () => ({ setKey: () => undefined, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
+    createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
+    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
+    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
+    createMarginOrderClient: () => ({}) as never,
+    createPerpsReads: () => ({}) as never,
+    createPerpsSide: () => ({
+      place: async () => ({ kind: 'refused', reason: 'failed' }),
+      close: async () => ({ kind: 'stopped' }),
+      onFill: () => undefined,
+      onOrderUpdate: () => undefined,
+      onGroupUpdate: () => undefined,
+      onFeedState: () => undefined,
+      onSaved: () => undefined,
+      onHeldKnown: () => undefined,
+      onKeysChanged: () => undefined,
+      stop: () => undefined,
+    }),
     startCatalog: fakeCatalog.start,
     // Neither the real order client nor its write queue runs here: their own tests cover them.
     createOrderClient: fakeOrders.createClient,
@@ -1154,7 +1170,11 @@ describe('init and the owner\'s files', () => {
     const port = attach();
     port.send({ type: 'perp-book', id: 1, ticker: 'KXBTCPERP' });
     expect(await port.reply(1)).toEqual({ type: 'perp-book-result', id: 1, book: { bids: [[500_000, 100]], asks: [] }, error: null });
-    expect(asked).toEqual([{ environment: 'production', synthetic: false, log: undefined }, '/margin/markets', '/margin/markets/KXBTCPERP/orderbook']);
+    expect(asked).toEqual([
+      { environment: 'production', synthetic: false, signNow: expect.any(Function), log: undefined },
+      '/margin/markets',
+      '/margin/markets/KXBTCPERP/orderbook',
+    ]);
   });
 });
 
