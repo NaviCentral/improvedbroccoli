@@ -155,6 +155,89 @@ found no setting on its site. Decision 38 rests on isolated margin, so the check
 "A fact that breaks a safety rule goes back to the owner before anything more is built on it"). Each try's cost was one
 minimum-quantity round trip (two fees and the spread).
 
+## Check 5f-2: decision 32's check again, in the app's subaccount: proposed
+
+**What it shows** (step 5f-2; decisions 32, 33, 45, 49 and 50): from the small perps ticket, a minimum-quantity long take in the app's
+perps subaccount with Kalshi's cross stop, then the owner's Close. It settles whether:
+- an API order that names the app's subaccount opens a cross position there;
+- Kalshi takes the cross stop on that position;
+- the margin group made in the subaccount carries the order;
+- a Close that names the subaccount reaches the position.
+
+The first start after 5f-2 moves the margin group from the primary to the subaccount (the owner's 131a).
+
+**The orders**, on `KXETHPERP` (bid $1.6641 / ask $1.6643 at 14:47 UTC on 2026-12-02, active, no halts), fallback `KXBTCPERP` (bid
+$5.9448 / ask $5.9452):
+1. **A take:** Long 1 contract (the minimum), immediate-or-cancel. Its limit is the best ask plus at most 0.2%, on the $0.0001 tick,
+   given at the time from Kalshi's public data (at 14:47 UTC: $1.6660). Kalshi's cross stop-loss goes about 3% under, also given at the
+   time (at 14:47 UTC: $1.6150), as a bracket with no take-profit. The ticket fills in no price: the owner types the limit and the
+   stop given.
+2. **The Close:** a reduce-only immediate-or-cancel sell of the app's position, at up to 1% under the best bid (decision 37), in the
+   app's subaccount.
+
+**Worst case:**
+- **At the stop:** about $0.08: up to $0.051 to the stop, plus about $0.01 in fees each side.
+- **Closed by hand:** about $0.04.
+- **On the fallback `KXBTCPERP`:** about $0.21 at a stop 3% under.
+- **In a gap past the stop:** a cross position in the subaccount reaches only the subaccount's cash, $4.00 (decision 49). A long
+  can't lose more than its value, $1.67 on ETH.
+
+**Headroom:** every perps limit stays as it is, each far above the check:
+- notional $1.67 of $150;
+- loss to the stop $0.08 of $10;
+- the day's loss about $0 of $20 (the tries of 2026-12-01 fell on that local day);
+- the subaccount's $4.00 of $100;
+- one position;
+- 0 resting orders of 2.
+
+A press of the kill switch cancels no perps order before step 6. With takes only, nothing of the app's rests.
+
+**When:** clear of Kalshi's perps funding runs (12 AM, 8 AM and 4 PM US Eastern). The position lives only seconds.
+
+**Before:**
+- Close the app if it runs.
+- The subaccount holds $4.00 from check 5f-1.
+- The tree is at 5f-2's commit (`96a1307`) or later.
+
+**The steps:**
+1. **Start the app:** `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction SilentlyContinue;
+   $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`.
+   **Log**, the first start's margin group, in this order:
+   - `margin group: the group main holds is used; it is checked`
+   - `margin group: Kalshi no longer has the group main holds; another is made` (131a)
+   - `margin group: a group is made; main is to save it`
+   - `margin group: main saved the group; entries may carry it`
+
+   Then:
+   - `perps start-up: done; no resting order of the app's is left`
+   - `perps feed live: connected, the account channels are subscribed`
+
+   **Stop here** if the second line is missing. That includes `Kalshi still has the group main holds` and a line saying the check
+   failed or wasn't made: the old group then stays in use for the run.
+2. **App, the ETH perp tab:**
+   - The ticket shows. Its Position reads "No position", or lists positions in other subaccounts, none of them improvedbroccoli's.
+   - Type 1, the limit and the stop given, with Long pressed, and press **Take**.
+
+   **App:** "Placed: 1 filled, 0 resting"; within 5 s, Position "+1 contracts, cross".
+   **Log:**
+   - `perps gateway: a take was placed`
+   - `perps gateway: a fill of the app's is on cross margin, in a numbered subaccount`
+   - `perps gateway: an entry filled; setting its stop`
+   - `perps order set-cross-trigger: set (active)`
+   - `perps gateway: the stop is active`
+   - `perps gateway: the position is in the app's subaccount`
+
+   **Stop** if the alert "A perps position of improvedbroccoli's is outside its subaccount" shows, or the log says `closed at once`:
+   the app closes the position itself; press nothing, and report the lines.
+3. **App:** press **Close**. "Closed: improvedbroccoli's position is flat", and within 5 s "No position" for the app's.
+   **Log:**
+   - `perps closer: a close begins; cancelling the resting entries first`
+   - `perps closer: a close filled whole`
+   - `perps closer: the position is flat; the close ends` (or `the close's own fills cover the position; the close ends`)
+
+**Afterwards:** the log file `%LOCALAPPDATA%\improvedbroccoli\logs\improvedbroccoli-2026-12-02.log`; Claude reads only the fixed lines
+above. **Unverified:** whether Kalshi keeps the cross stop once the position is flat. The next take's stop replaces it either way.
+
 ## Check 5f-1: the app's perps subaccount, made and funded: passed on 2026-12-01
 
 **What it shows** (step 5f-1; decisions 49 and 50): in production, improvedbroccoli makes its perps subaccount with a one-off
