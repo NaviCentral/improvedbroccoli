@@ -433,7 +433,7 @@ followed (57 and 58): "57a, 58a".
     gateway alarms and goes on trying while the position stands. A close at once first cancels the entry's resting part.
 
     Why: a close has to fill, and 1% keeps a thin book from costing much of the $10.
-38. **Isolated margin only** (53a, with decision 41). Nothing on an order chooses isolated margin (decision 32's check settles how).
+38. **Isolated margin only** (53a, with decision 41; replaced by decision 49: API orders open on cross margin). Nothing on an order chooses isolated margin (decision 32's check settles how).
     After the first fill the gateway reads the position: one not in an isolated subaccount is closed at once, as for a failed stop, and
     alarmed.
 
@@ -613,3 +613,23 @@ real database files, the guarded-paths test at 15 s on real git repos, `core-con
     Why: the owner, 106a to 109a. The money path's rule (a test per decision, limit and fail-closed branch) is unchanged; what grew was
     tests of inputs that can't happen, copied harnesses, and disk work in the unit run.
 
+
+## Perps on cross margin, in a subaccount of the app's own (2026-12-01)
+
+The owner, 2026-12-01, in this repo's chat, on the point put to them when decision 32's check settled its main fact (116): "sounds good.
+move forward with that build structure." The fact: an API order that names no subaccount opens a **cross** position in the primary
+account, and Kalshi's API has no call that sets a margin mode or opens an isolated subaccount (an order's `subaccount` is 0 to 63, all
+cross); the owner found no setting on Kalshi's site ([perps-checks.md](perps-checks.md), "Check 5e-3", the fourth try).
+
+49. **Perps trade on cross margin in a numbered subaccount of the app's own, with Kalshi's cross stop** (116a). It replaces decision 38's
+    isolated margin only, and changes decision 33's stop and the gateway, the closer and the reads that rest on isolated margin:
+    - The app's perps orders, closes and stops name one numbered subaccount (1 to 63) that holds only the app's positions and the cash
+      the owner moves there; its cross margin reaches only that cash, which bounds a loss as isolated margin was to.
+    - The stop is Kalshi's cross exit trigger (`PUT /margin/cross/positions/{ticker}/exit_trigger`), which can be tied to the entry order
+      before it fills (`anchor_order_id`), so a position never exists without its stop.
+    - Decision 38's rule becomes: a position of the app's outside its subaccount is closed at once, as for a failed stop, and alarmed.
+    - The details (the subaccount, how it is made and funded, the anchored stop, the limits on that subaccount's balance, and what
+      changes in each part) are put to the owner before the build; decision 32's check runs again after it.
+
+    Why: the owner, 116a. Through the API the app's positions open on cross; in a subaccount of its own a loss stays bounded by cash the
+    owner chooses and never mixes with positions placed by hand, and an anchored stop goes on before the first fill.

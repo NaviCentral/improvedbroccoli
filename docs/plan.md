@@ -160,8 +160,9 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    is built (2026-12-01): the perps side in the core (`perps/side.ts`, `core-control.ts`) and main's side of 96a. The test suite's
    sprawl is reviewed (decision 48): the rule is in, the core-control tests share one harness and are split by area, and the slowest
    files' setup is cut (the hook's run about 45 s, in vitest's threads pool). 5e-3 is built (2026-12-01): the small perps ticket and the
-   page's alerts. Decision 32's check is under way ([perps-checks.md](perps-checks.md), "Check 5e-3"): its first take was refused with a
-   400 Kalshi named no known code for; the order client now names Kalshi's own code, and the take is tried again.*
+   page's alerts. Decision 32's check ran ([perps-checks.md](perps-checks.md), "Check 5e-3"): an API order opens on cross margin in the
+   primary account, which breaks decision 38. Next: **5f**, perps on cross margin in a subaccount of the app's own with Kalshi's cross
+   stop (decision 49), its details put to the owner first; then decision 32's check again.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`

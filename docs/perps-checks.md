@@ -143,3 +143,14 @@ stop-loss leg alone), so the likely cause is decision 32's open fact: an order t
 the primary account, which the isolated stop endpoint refuses. The owner found no margin-mode setting on Kalshi's site. The owner's
 115b: the gateway now names where an app's fill landed, in fixed words (`a fill of the app's is on <cross|isolated|…> margin, in <the
 primary account|a numbered subaccount|a market's isolated subaccount|…>`), and the take is tried a fourth time.
+
+**The fourth try, 2026-12-01 at 19:46 US Mountain (02:46 UTC), after a restart onto 115b: the fact is settled, and it breaks decision
+38.** (A first press was refused `over-slippage` by the gateway before anything was sent: ETH moved between the limit given and the
+press.) The take filled, and the log named where: `a fill of the app's is on cross margin, in the primary account`. Kalshi refused the
+isolated stop again (`refused (400, other, Kalshi's code isn't a plain word)`), the gateway closed the position at once (`stop-refused`),
+and decision 38 fired too (`the position is not on isolated margin`, the page's alert, `closed at once (not-isolated)`); `a close filled
+whole`, flat 1.2 s after the fill. **An API order that names no subaccount opens a cross position in the primary account;** Kalshi's
+API has no call that sets a margin mode or opens an isolated subaccount (an order's `subaccount` is 0 to 63, all cross), and the owner
+found no setting on its site. Decision 38 rests on isolated margin, so the check stops here and the fact goes to the owner (the plan:
+"A fact that breaks a safety rule goes back to the owner before anything more is built on it"). Each try's cost was one
+minimum-quantity round trip (two fees and the spread).

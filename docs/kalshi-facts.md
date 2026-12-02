@@ -833,6 +833,11 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
   carry no `seq`. Their `order_source` is `user` or `system`; why a `system` order was placed is the REST order's `order_reason`. A
   `user_order`'s `last_update_reason` includes `MarginCancel`, `HaltCancel`, `CloseCancel`, `ReduceOnlyCancel` and
   `SettlementBoundsCancel`. [docs: `perps_asyncapi.yaml`, margin.md]
+- **An API order that names no subaccount opens a cross position in the primary account** (seen in production, decision 32's check,
+  2026-12-01: the feed's fill named `subaccount_type` `cross`, subaccount 0); Kalshi's isolated exit trigger is then refused (`400`, a code
+  that isn't a plain word). The perps API has no call that sets a margin mode or opens an isolated subaccount; it has a **cross** exit
+  trigger (`PUT /margin/cross/positions/{ticker}/exit_trigger`, with `subaccount`, up to 20 brackets, and an `anchor_order_id` that sets
+  one before the position exists). [seen; docs: `perps_openapi.yaml`, read 2026-12-01]
 - **A perps create with too little margin is refused `400` `available_balance_too_low`** (seen in production, decision 32's check,
   2026-12-01), a code the Order rejections table doesn't list: it documents `insufficient_balance` for "not enough margin for the order".
   On Kalshi's site, cash reaches the margin balance by **Transfer, from Predictions to Investments**, in the general transfer area, not
