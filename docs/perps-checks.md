@@ -123,3 +123,23 @@ position is flat; the close ends`.
 other". Every field of the request matches Kalshi's spec, and the client knows every 400 code Kalshi documents, so the code was one it
 doesn't map, and the line named none. The owner's 114a: the client now names Kalshi's own code when it is a plain word, and the take is
 tried once more with the same fields.
+
+**The second try, 2026-12-01 at 18:59 US Mountain (01:59 UTC): refused, nothing placed.** After a restart onto 5e-3's commit the start
+went as the run sheet says (the held margin group checked once the keys came: `Kalshi still has the group main holds`; `perps start-up:
+done`). The take was refused by Kalshi, now named: `perps order create: refused (400, other, Kalshi's code available_balance_too_low)`.
+The margin balance didn't cover the order's margin: the run sheet's first step, cash moved to the margin balance by hand (decision 31),
+hadn't been done. On Kalshi's site it is **Transfer, from Predictions to Investments**, in the general transfer area (not the shard
+transfer area); it moves cash between the two accounts' primary subaccounts (the API's names: the Predictions and Perps accounts). Kalshi documents `insufficient_balance` for this case, not `available_balance_too_low`
+(docs/kalshi-facts.md).
+
+**The third try, 2026-12-01 at 19:31 US Mountain (02:31 UTC), after $5 moved to the margin balance by hand: the take filled; Kalshi
+refused its stop; the gateway closed the position at once.** The log: `a take was placed` and `an entry filled; setting its stop`, then
+`perps order set-trigger: refused (400, other, Kalshi's code isn't a plain word)`, `Kalshi refused the stop`, `the position is closed at
+once (stop-refused)`; the closer's `a close begins; cancelling the resting entries first`, `the reads show no position yet; trying again`
+(a lagging read), then `a close filled whole` and `the close's own fills cover the position; the close ends`: flat 1.2 s after the fill.
+Decision 33's close at once, the closer, and a close sent with no subaccount reaching the position each worked in production for the first
+time; the cost was one minimum-quantity round trip (two fees and the spread). The request to set the stop matches Kalshi's spec (the
+stop-loss leg alone), so the likely cause is decision 32's open fact: an order that names no subaccount may open a **cross** position in
+the primary account, which the isolated stop endpoint refuses. The owner found no margin-mode setting on Kalshi's site. The owner's
+115b: the gateway now names where an app's fill landed, in fixed words (`a fill of the app's is on <cross|isolated|…> margin, in <the
+primary account|a numbered subaccount|a market's isolated subaccount|…>`), and the take is tried a fourth time.

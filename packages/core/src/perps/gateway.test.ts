@@ -1753,7 +1753,9 @@ describe('lines: fixed phrases with counts only', () => {
     "perps gateway: a system fill left the position open; setting the market's stop again",
     'perps gateway: an entry Kalshi no longer finds is no longer counted',
   ]);
-  const WORDED = [/^perps gateway: an entry was refused \([a-z-]+\)$/, /^perps gateway: an entry was not placed \([a-z_-]+\)$/, /^perps gateway: the position is closed at once \((stop-refused|stop-unconfirmed|not-isolated)\)$/];
+  const WORDED = [/^perps gateway: an entry was refused \([a-z-]+\)$/, /^perps gateway: an entry was not placed \([a-z_-]+\)$/, /^perps gateway: the position is closed at once \((stop-refused|stop-unconfirmed|not-isolated)\)$/,
+    /^perps gateway: a fill of the app's is on ((cross|isolated|auto_rebalance|managed_isolated|swaps) margin|an unnamed kind of margin), in (the primary account|a numbered subaccount|a market's isolated subaccount|an unknown subaccount|no subaccount named)$/,
+  ];
 
   it("every line of an entry's life is a fixed phrase, or one naming only a word: never an ID, a price or a count", async () => {
     const t = setup();
@@ -2546,6 +2548,21 @@ describe('an entry of unknown outcome, and the feed', () => {
 });
 
 describe('isolated margin from the feed (decision 38)', () => {
+  it.each([
+    [{ subaccountType: 'cross', subaccount: 0 }, "perps gateway: a fill of the app's is on cross margin, in the primary account"],
+    [{ subaccountType: 'isolated', subaccount: 2049 }, "perps gateway: a fill of the app's is on isolated margin, in a market's isolated subaccount"],
+    [{ subaccountType: 'cross', subaccount: 7 }, "perps gateway: a fill of the app's is on cross margin, in a numbered subaccount"],
+    [{ subaccountType: 'SECRETKIND', subaccount: 4095 }, "perps gateway: a fill of the app's is on an unnamed kind of margin, in a market's isolated subaccount"],
+    [{}, "perps gateway: a fill of the app's is on an unnamed kind of margin, in no subaccount named"],
+  ])("names where an app entry's fill landed in fixed words, never the subaccount's number (115b): %o", async (where, line) => {
+    const t = setup();
+    await restingEntry(t);
+    t.gw.onFill(fillOf(where as Partial<MarginFill>));
+    await flush();
+    expect(t.logs).toContain(line);
+    for (const l of t.logs) expect(l).not.toMatch(/2049|4095|SECRET/);
+  });
+
   it("an app entry's fill on an isolated subaccount confirms it: no positions read after the stop is active", async () => {
     const t = setup();
     await restingEntry(t);

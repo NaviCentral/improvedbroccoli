@@ -113,9 +113,14 @@ M = [
  ('feed: an entry placed while the feed dropped is left resting', G, "      learn(e, outcome.fillCount, outcome.remainingCount);" + NL + "      if (!e.ended) watch(e);" + NL, "      learn(e, outcome.fillCount, outcome.remainingCount);" + NL + "      if (!e.ended) watch(e);" + NL + "      const cancelIfFeedDown = (_e: Entry): void => undefined;" + NL, [T]),
  ('closed: an entry in flight when its position closed is left resting', G, "      if (e.closedInFlight) void cancelEntry(e, 'closed');" + NL + "      return { kind: 'placed',", "      return { kind: 'placed',", [T]),
  ('closed: an entry in flight when its position closed is not marked', G, "              x.closedInFlight = true;" + NL, "", [T]),
+ # ---- where a fill landed, in fixed words (the owner's 115b)
+ ("where: a fill's margin is never named", G, "          log(`perps gateway: a fill of the app's is on ${marginKindOf(fill.subaccountType)}, in ${subaccountClassOf(fill.subaccount)}`);" + NL, "", [T]),
+ ("where: the subaccount's number is logged", G, "  if (n === 0) return 'the primary account';", "  if (n >= 0) return `subaccount ${n}`;", [T]),
+ ("where: any kind text Kalshi sends is logged", G, "  return typeof kind === 'string' && MARGIN_KINDS.has(kind) ? `${kind} margin` : 'an unnamed kind of margin';", "  return typeof kind === 'string' ? `${kind} margin` : 'an unnamed kind of margin';", [T]),
 ]
 
 GROUPS = {
+    'where': "where an app entry's fill landed, in fixed words, never a number or Kalshi's text (115b)",
     'check': 'the checks before the reads fail closed: the environment, a press, the lock, the margin group, the feed for a resting entry',
     'add': 'an add goes only while the position\'s stop is active',
     'limits': 'the limits\' refusal stops the entry',

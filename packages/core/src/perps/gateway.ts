@@ -243,6 +243,21 @@ interface MarketStop {
 
 const TIMED_OUT: unique symbol = Symbol('timed out');
 
+/** The margin kinds Kalshi documents for a subaccount (`subaccount_type`). */
+const MARGIN_KINDS: ReadonlySet<string> = new Set(['cross', 'isolated', 'auto_rebalance', 'managed_isolated', 'swaps']);
+/** A fill's margin kind in fixed words: Kalshi's word when it is one it documents, never another text. */
+function marginKindOf(kind: unknown): string {
+  return typeof kind === 'string' && MARGIN_KINDS.has(kind) ? `${kind} margin` : 'an unnamed kind of margin';
+}
+/** A subaccount number's class (0 the primary account, 1 to 63 numbered, 64 to 4095 a market's isolated one): never the number. */
+function subaccountClassOf(n: unknown): string {
+  if (typeof n !== 'number' || !Number.isSafeInteger(n)) return 'no subaccount named';
+  if (n === 0) return 'the primary account';
+  if (n >= 1 && n <= 63) return 'a numbered subaccount';
+  if (n >= 64 && n <= 4095) return "a market's isolated subaccount";
+  return 'an unknown subaccount';
+}
+
 export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
   const newOrderKey = o.newOrderKey ?? ((): string => randomUUID());
   const setTimer =
@@ -981,6 +996,8 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
           // The fill names its subaccount and its kind: it confirms isolated margin, or not, as a read would (decision 38).
           if (m !== undefined && Number.isSafeInteger(fill.subaccount)) m.subaccount = fill.subaccount;
           if (m !== undefined && typeof fill.subaccountType === 'string' && fill.subaccountType.length > 0) m.isolatedHint = fill.subaccountType === 'isolated' ? 'yes' : 'no';
+          // Where the fill landed, in fixed words (the owner's 115b): decision 32's open fact, how an API order opens an isolated position.
+          log(`perps gateway: a fill of the app's is on ${marginKindOf(fill.subaccountType)}, in ${subaccountClassOf(fill.subaccount)}`);
           // The feed's position after the fill is the app's known position (87a): it already counts this fill.
           const fed = m !== undefined && Number.isSafeInteger(fill.postPosition);
           if (m !== undefined && fed) {

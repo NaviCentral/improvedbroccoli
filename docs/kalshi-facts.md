@@ -833,6 +833,10 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
   carry no `seq`. Their `order_source` is `user` or `system`; why a `system` order was placed is the REST order's `order_reason`. A
   `user_order`'s `last_update_reason` includes `MarginCancel`, `HaltCancel`, `CloseCancel`, `ReduceOnlyCancel` and
   `SettlementBoundsCancel`. [docs: `perps_asyncapi.yaml`, margin.md]
+- **A perps create with too little margin is refused `400` `available_balance_too_low`** (seen in production, decision 32's check,
+  2026-12-01), a code the Order rejections table doesn't list: it documents `insufficient_balance` for "not enough margin for the order".
+  On Kalshi's site, cash reaches the margin balance by **Transfer, from Predictions to Investments**, in the general transfer area, not
+  the shard transfer area (the site's "Investments" is the API's Perps account). [seen, the owner, 2026-12-01]
 - **Cash to the margin balance:** the event-contract-to-margin transfer (`intra_exchange_instance_transfer` with `margined`) "is **not yet
   available** (enabled with the production rollout)". Transfers out of margin, and between margin subaccounts, are refused (`403`
   `permission_denied`) from shortly before each settlement or funding run until it is processed. [docs: margin.md]
