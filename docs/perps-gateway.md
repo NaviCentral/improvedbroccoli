@@ -300,3 +300,29 @@ nothing of the app's goes.
   isn't closed by it. Also: a hand position netted with the app's outside fills makes the close wait out `LAG_MAX_MS` (nothing
   more is sent); with no subaccount a close ends before cancelling the resting entries, as a run that can't trade does.
 - **For step 6:** triggering and resetting the margin group at a press must name the app's subaccount (the group lives there).
+
+## 5f-3: after check 5f-2 (decision 51)
+
+Check 5f-2 saw Kalshi refuse the cross stop sent at the fill and take the same request 0.1 s later ([perps-checks.md](perps-checks.md),
+"Check 5f-2"). Decision 51's changes:
+- **The gateway** (`perps/gateway.ts`): a stop Kalshi refuses is sent again, the same request in the same subaccount, `STOP_SET_GAP_MS`
+  (250 ms) apart, up to `STOP_SET_TRIES` (5) in all, each refusal but the last logging `Kalshi refused the stop; it is sent again`;
+  only when every try is refused does the close at once come (`stop-refused`), and the shared error alarm is told once then. The order
+  client's own refusal (status 0) and an unknown outcome aren't sent again. A stop of the gateway during the gap ends it with nothing
+  more sent. This replaces decision 33's "a refused stop closes at once" for Kalshi's refusals only, except the three a resend can't
+  clear (138a: `stop_loss_already_breached`, `take_profit_already_breached`, `stop_loss_past_liquidation`), which close at once on the
+  first.
+- **The reviews** (two fresh reviews at `xhigh`, 2026-12-02): no blocking finding. Fixed as recommended: a stop Kalshi calls `unknown`
+  makes the closer's line "could not be read", not "none left"; tests for a close stopped, and for one that ends closed after `stop()`
+  (no read armed); stale comments. The gateway's should-fix went to the owner (138a, above). Notes: a throttled set (429) is retried
+  too, as 134a says, and each 429 halves the perps writer's rate, so five could slow the close at once by about a second; a quit during
+  the tries leaves the position with no stop and no close, as a quit during any of the stop's waits did before (140a, step 6).
+- **The order client** (`kalshi/orders-margin.ts`): a refusal's line names Kalshi's code also when it is letters, digits, spaces and
+  `_-.:`, up to 80 characters, lower-cased (135a). What the refusal maps to is unchanged.
+- **The closer** (`perps/closer.ts`): `FLAT_STOP_READ_MS` (3 s) after a close ends `closed`, one read of the market's cross stops in the
+  app's subaccount, and one line: `a stop is still set on the flat position` (one `active` or `pending_on_entry`), `no stop is left on
+  the flat position`, or `the stops on the flat position could not be read` (failed, unanswered within `READ_DEADLINE_MS`, or a trigger
+  unread with none active); while the entry part knows of a position in the market, `the entry part knows of a position in the market;
+  its stops are not read`. The read holds up nothing: the close has ended, and a new entry may go meanwhile. A close that ends otherwise
+  reads none.
+- **The market read** (`kalshi/margin-parse.ts`, 137a): the lifetime notional is no longer read.

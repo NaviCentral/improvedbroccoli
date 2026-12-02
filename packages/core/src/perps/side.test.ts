@@ -26,7 +26,7 @@ import type {
 } from '../kalshi/orders-margin';
 import type { MarginFill, MarginOrderUpdate } from '../live/private-margin-messages';
 import type { PerpsCloser, PerpsCloserOptions } from './closer';
-import type { PerpsGateway, PerpsGatewayOptions } from './gateway';
+import { STOP_SET_GAP_MS, STOP_SET_TRIES, type PerpsGateway, type PerpsGatewayOptions } from './gateway';
 import { PERPS_MARKETS, type PerpEntryIntent, type PerpMarketView, type PerpRestingView } from './limits';
 import { MARGIN_GROUP_LIMIT, type MarginGroupKeeper, type MarginGroupKeeperOptions } from './margin-group-keeper';
 import type { PerpsAllReads } from './reads';
@@ -533,7 +533,7 @@ describe('the links', () => {
   });
 
   it('a stop Kalshi refuses reaches the closer as a close at once, and entries in the market are refused while it runs', async () => {
-    const { side, orders, reads } = setup();
+    const { side, orders, reads, fire } = setup();
     await flush();
     const refused: MarginRefused = { kind: 'refused', status: 400, code: 'invalid_parameters' as MarginRefused['code'] };
     orders.setCrossExitTrigger.mockResolvedValue(refused);
@@ -541,7 +541,12 @@ describe('the links', () => {
     reads.closeMarket.mockReturnValue(new Promise(() => undefined));
     expect(await side.place(TAKE)).toMatchObject({ kind: 'placed' });
     await flush();
-    expect(orders.setCrossExitTrigger).toHaveBeenCalled();
+    // Refused on every try (decision 51's 134a): the close at once comes after the last.
+    for (let i = 1; i < STOP_SET_TRIES; i++) {
+      fire(STOP_SET_GAP_MS);
+      await flush();
+    }
+    expect(orders.setCrossExitTrigger).toHaveBeenCalledTimes(STOP_SET_TRIES);
     expect(reads.closeMarket).toHaveBeenCalledWith(BTC);
     expect(await side.place(TAKE)).toEqual({ kind: 'refused', reason: 'closing' });
     expect(orders.create).toHaveBeenCalledTimes(1);

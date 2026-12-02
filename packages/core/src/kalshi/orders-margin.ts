@@ -79,9 +79,10 @@
  *   (decisions 49 and 50).
  * - **Units:** prices and dollars in $0.000001 units, sent as dollar text with 4 decimals (Kalshi takes 2 to 4; a price that isn't a whole
  *   $0.0001 is `bad-request`); counts in 0.01-contract units, sent with 2 decimals (a group's limit, as a JSON integer of whole contracts).
- * - **Logging** is fixed phrases (prefix `perps order `): the call, the outcome and the code it maps to (a group call also gives Kalshi's own
- *   code when it is a plain word the list doesn't know, as the event client's do). Never a price, a count, an ID, a key, Kalshi's message or
- *   its details.
+ * - **Logging** is fixed phrases (prefix `perps order `): the call, the outcome and the code it maps to, with Kalshi's own code when it is
+ *   a plain word the list doesn't know (the owner's 114a), or letters, digits, spaces and `_-.:` up to 80 characters (decision 51's 135a).
+ *   Never a price, a count, an ID, a key, Kalshi's message or its details: nothing but the body's `code` is read for a line, and a code
+ *   could carry a digit only as Kalshi wrote it there (135a accepts that).
  */
 import { addressVerdict, authHeaders, REST_SCHEMES } from '@improvedbroccoli/kalshi-sign';
 import type { Environment } from '@improvedbroccoli/protocol';
@@ -392,6 +393,8 @@ const CLIENT_ORDER_ID = /^[A-Za-z0-9_\-:+=/]{1,64}$/;
 const TICKER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const KALSHI_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const PLAIN_WORD = /^[A-Za-z][A-Za-z_]{0,60}$/;
+/** A code a log line may name though it isn't a plain word (decision 51's 135a): letters, digits, spaces and `_-.:`, up to 80 characters. */
+const SHOWABLE_CODE = /^[A-Za-z][A-Za-z0-9 _.:-]{0,79}$/;
 const POST_ONLY_CROSS = /post[ _-]?only[ _-]?cross/i;
 /** Codes that say the exchange may have processed the request, at any status. */
 const UNKNOWN_OUTCOME_CODES: ReadonlySet<string> = new Set(['context_canceled', 'deadline_exceeded', 'context_deadline_exceeded', 'service_unavailable', 'internal_server_error']);
@@ -925,11 +928,13 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
     `/margin/order_groups/${encodeURIComponent(orderGroupId)}${tail}${accountQuery(subaccount)}`;
   /**
    * A refusal's code for its log line: the code, and Kalshi's own when it is a plain word the list doesn't know (as the event client's group
-   * calls log it; the owner's 114a). An `other` with no plain word says which case it was, a code that isn't a plain word or none in the body,
-   * in a fixed phrase: never the code's text, a message, details, an ID or a value.
+   * calls log it; the owner's 114a), or letters, digits, spaces and `_-.:` up to 80 characters (decision 51's 135a: only the log line names
+   * it; what the refusal maps to is the plain word's). An `other` with neither says which case it was, a code that isn't a plain word or
+   * none in the body, in a fixed phrase: never a message, details, an ID or a value.
    */
   const shownCode = (code: MarginOrderErrorCode, body: string | undefined): string => {
-    const own = kalshiCode(body);
+    const raw = errorBody(body).code;
+    const own = kalshiCode(body) ?? (typeof raw === 'string' && SHOWABLE_CODE.test(raw) ? raw.toLowerCase() : undefined);
     if (own !== undefined) return own !== code ? `${code}, Kalshi's code ${own}` : code;
     if (code !== 'other') return code;
     return typeof errorBody(body).code === 'string' ? `${code}, Kalshi's code isn't a plain word` : `${code}, no code in the body`;
@@ -1008,7 +1013,7 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
         log(call, 'an order holds its client order ID; outcome unknown');
         return { kind: 'unknown' };
       }
-      // Kalshi's own code goes into the line when it is a plain word the client doesn't map (the owner's 114a): an error's name, never a value.
+      // Kalshi's own code goes into the line when the client doesn't map it (114a, and decision 51's 135a): the body's `code` alone.
       log(call, `refused (${wire.status}, ${shownCode(code, wire.body)})`);
       return { kind: 'refused', status: wire.status, code };
     }

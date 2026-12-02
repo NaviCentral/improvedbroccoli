@@ -26,6 +26,8 @@ import {
   LOOKUP_TRIES,
   READ_DEADLINE_MS,
   SETTLE_MAX_MS,
+  STOP_SET_GAP_MS,
+  STOP_SET_TRIES,
   WATCH_MS,
   type CloseWhy,
   type PerpsGatewayOptions,
@@ -234,9 +236,10 @@ function setup(over: Partial<PerpsGatewayOptions> = {}) {
    */
   const drain = async (): Promise<void> => {
     await flush();
-    for (let i = 0; i < 20 && (pending(READ_DEADLINE_MS).length > 0 || pending(CONFIRM_GAP_MS).length > 0); i++) {
+    for (let i = 0; i < 20 && (pending(READ_DEADLINE_MS).length > 0 || pending(CONFIRM_GAP_MS).length > 0 || pending(STOP_SET_GAP_MS).length > 0); i++) {
       await fire(READ_DEADLINE_MS);
       await fire(CONFIRM_GAP_MS);
+      await fire(STOP_SET_GAP_MS);
     }
   };
   /** Places `intent` without waiting for its answer, which lands in `result`. */
@@ -1328,13 +1331,97 @@ describe("the stop's confirmation", () => {
     expect(t.logs).toContain('perps gateway: Kalshi refused the stop');
   });
 
-  it('refused by the order client itself (status 0): a close at once (stop-refused), the alarm not noted', async () => {
+  it('refused by the order client itself (status 0): a close at once (stop-refused), the alarm not noted, never sent again', async () => {
     const t = setup();
     t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'refused', status: 0, code: 'no-trading-key' });
     await t.gw.place(TAKE);
     await t.drain();
     expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-refused');
     expect(t.alarm.note).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.logs).not.toContain('perps gateway: Kalshi refused the stop; it is sent again');
+  });
+
+  describe("Kalshi's refusal is sent again (decision 51's 134a: check 5f-2 saw a stop sent at the fill refused and taken 0.1 s later)", () => {
+    const REFUSED: ExitTriggerSetOutcome = { kind: 'refused', status: 400, code: 'other' };
+    const AGAIN = 'perps gateway: Kalshi refused the stop; it is sent again';
+
+    it('5 tries in all, 250 ms apart (134a)', () => {
+      expect(STOP_SET_TRIES).toBe(5);
+      expect(STOP_SET_GAP_MS).toBe(250);
+    });
+
+    it(`the same stop goes again ${STOP_SET_GAP_MS} ms later, not sooner; taken then: no close, the alarm not told, the stop active`, async () => {
+      const t = setup();
+      t.orders.setCrossExitTrigger.mockResolvedValueOnce(REFUSED);
+      await t.gw.place(TAKE);
+      await flush();
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+      expect(t.logs).toContain(AGAIN);
+      expect(t.pending(STOP_SET_GAP_MS)).toHaveLength(1);
+      await t.fire(STOP_SET_GAP_MS);
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+      // The same request, in the same subaccount.
+      expect(t.orders.setCrossExitTrigger.mock.calls[1]).toEqual(t.orders.setCrossExitTrigger.mock.calls[0]);
+      await t.drain();
+      expect(t.closeAtOnce).not.toHaveBeenCalled();
+      expect(t.alarm.note).not.toHaveBeenCalled();
+      expect(t.logs).toContain('perps gateway: the stop is active');
+      expect(t.logs).not.toContain('perps gateway: Kalshi refused the stop');
+    });
+
+    it(`refused on all ${STOP_SET_TRIES} tries: then the close at once (stop-refused), the alarm told once`, async () => {
+      const t = setup();
+      t.orders.setCrossExitTrigger.mockResolvedValue(REFUSED);
+      await t.gw.place(TAKE);
+      await flush();
+      for (let i = 1; i < STOP_SET_TRIES; i++) {
+        expect(t.closeAtOnce).not.toHaveBeenCalled();
+        expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(i);
+        await t.fire(STOP_SET_GAP_MS);
+      }
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(STOP_SET_TRIES);
+      expect(t.pending(STOP_SET_GAP_MS)).toHaveLength(0);
+      expect(t.closeAtOnce.mock.calls).toEqual([[TICKER, 'stop-refused']]);
+      expect(t.alarm.note).toHaveBeenCalledTimes(1);
+      expect(t.logs.filter((l) => l === AGAIN)).toHaveLength(STOP_SET_TRIES - 1);
+      expect(t.logs).toContain('perps gateway: Kalshi refused the stop');
+    });
+
+    it.each(['stop_loss_already_breached', 'take_profit_already_breached', 'stop_loss_past_liquidation'] as const)(
+      '%s, which a resend cannot clear: never sent again, the close at once on the first, the alarm told once (138a)',
+      async (code) => {
+        const t = setup();
+        t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code });
+        await t.gw.place(TAKE);
+        await flush();
+        expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+        expect(t.pending(STOP_SET_GAP_MS)).toHaveLength(0);
+        expect(t.closeAtOnce.mock.calls).toEqual([[TICKER, 'stop-refused']]);
+        expect(t.alarm.note).toHaveBeenCalledTimes(1);
+        expect(t.logs).not.toContain(AGAIN);
+      },
+    );
+
+    it('an unknown outcome is not sent again: the reads decide', async () => {
+      const t = setup();
+      t.orders.setCrossExitTrigger.mockResolvedValueOnce({ kind: 'unknown' });
+      await t.gw.place(TAKE);
+      await t.drain();
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+      expect(t.logs).not.toContain(AGAIN);
+    });
+
+    it('a stop of the gateway during the gap: nothing more is sent, and no close', async () => {
+      const t = setup();
+      t.orders.setCrossExitTrigger.mockResolvedValue(REFUSED);
+      await t.gw.place(TAKE);
+      await flush();
+      t.gw.stop();
+      await t.fire(STOP_SET_GAP_MS);
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+      expect(t.closeAtOnce).not.toHaveBeenCalled();
+    });
   });
 
   it.each([
@@ -1914,6 +2001,7 @@ describe('lines: fixed phrases with counts only', () => {
     'perps gateway: the stop is active',
     'perps gateway: the stop could not be confirmed active',
     'perps gateway: Kalshi refused the stop',
+    'perps gateway: Kalshi refused the stop; it is sent again',
     "perps gateway: the position is in the app's subaccount",
     "perps gateway: the position is not in the app's subaccount",
     "perps gateway: the position could not be confirmed in the app's subaccount",
@@ -1957,9 +2045,11 @@ describe('lines: fixed phrases with counts only', () => {
     await t.gw.place(TAKE);
     t.orders.create.mockResolvedValueOnce({ kind: 'unknown' });
     t.orders.getOrders.mockResolvedValueOnce(ordersRead([order({ clientOrderId: `${KEY}-3`, fillCount: 300, remainingCount: 0 })]));
-    t.orders.setCrossExitTrigger.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' });
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code: 'other' });
     await t.gw.place(TAKE);
     await flush();
+    for (let i = 1; i < STOP_SET_TRIES; i++) await t.fire(STOP_SET_GAP_MS);
+    expect(t.logs).toContain('perps gateway: Kalshi refused the stop; it is sent again');
     expect(t.closeAtOnce.mock.calls).toEqual([
       [TICKER, 'outside-subaccount'],
       [TICKER, 'stop-refused'],
@@ -2086,7 +2176,7 @@ describe('a later fill (85a)', () => {
     await t.gw.place(TAKE);
     await flush();
     t.orders.getCrossExitTriggers.mockResolvedValueOnce(triggersRead([]));
-    t.orders.setCrossExitTrigger.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'stop_loss_already_breached' });
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code: 'stop_loss_already_breached' });
     t.gw.onFill(fillOf({ count: 100, isTaker: true }));
     await t.drain();
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);

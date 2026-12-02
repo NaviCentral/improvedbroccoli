@@ -21,6 +21,7 @@ import type { MarginFill } from '../live/private-margin-messages';
 import {
   CANCEL_WAIT_MS,
   createPerpsCloser,
+  FLAT_STOP_READ_MS,
   LAG_GAP_MS,
   LAG_MAX_MS,
   QUICK_GAP_MS,
@@ -130,6 +131,8 @@ function setup(over: Partial<PerpsCloserOptions> = {}) {
   const orders = {
     /** Kalshi fills a close whole by default. */
     create: vi.fn(async (r: MarginOrderRequest, _o?: { mayStillSend?: () => boolean }): Promise<MarginCreateOutcome> => placed(r.count)),
+    /** The market's stops in the app's subaccount, read FLAT_STOP_READ_MS after a close ends flat (decision 51's 136a): none by default. */
+    getCrossExitTriggers: vi.fn(async (_ticker: string, _q: { subaccount: number }): Promise<ExitTriggersRead> => ({ kind: 'ok', triggers: [], skipped: 0 })),
   };
   const reads = {
     market: vi.fn(async (_ticker: string): Promise<PerpMarketView> => MARKET),
@@ -844,7 +847,8 @@ describe("an outside close takes at most what the app's own fills put there (the
     expect(t.outsideNet).toHaveBeenCalledTimes(1);
     expect(t.logs).toEqual([BEGINS, WHOLE, NO_MORE_YET, ...Array<string>(WAIT_PASSES + 1).fill(NO_MORE_YET), COVERED]);
     expect(t.closer.closing(TICKER)).toBe(false);
-    expect(t.timers.filter((x) => !x.done)).toHaveLength(0);
+    // Only the read of the stops left (decision 51's 136a) is still to come.
+    expect(t.timers.filter((x) => !x.done && x.ms !== FLAT_STOP_READ_MS)).toHaveLength(0);
     expect(t.alert).not.toHaveBeenCalled();
     expect(t.alarm.note).not.toHaveBeenCalled();
   });
@@ -1799,6 +1803,129 @@ describe("the order client's last look (decisions 41 and 45)", () => {
   });
 });
 
+describe("the stops left on a flat position (decision 51's 136a: whether Kalshi keeps one is unverified)", () => {
+  const LEFT = 'perps closer: a stop is still set on the flat position';
+  const NONE_LEFT = 'perps closer: no stop is left on the flat position';
+  const UNREAD = 'perps closer: the stops on the flat position could not be read';
+  const KNOWN = 'perps closer: the entry part knows of a position in the market; its stops are not read';
+  const stopOf = (status: KalshiExitTrigger['status']): KalshiExitTrigger => ({
+    id: 'TRIGGER-1',
+    ticker: TICKER,
+    kind: 'bracket',
+    status,
+    stopLossPrice: 1_610_000,
+    count: 0,
+    filledCount: 0,
+    createdMs: null,
+    updatedMs: null,
+  });
+
+  it('the read comes 3 s after the close ends (136a: reads lag writes)', () => {
+    expect(FLAT_STOP_READ_MS).toBe(3_000);
+  });
+
+  it(`a close that ends flat: one read of the market's stops in the app's subaccount, ${FLAT_STOP_READ_MS} ms later, and no close held up meanwhile`, async () => {
+    const t = setup();
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
+    await flush();
+    expect(t.closer.closing(TICKER)).toBe(false);
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+    expect(t.pending(FLAT_STOP_READ_MS)).toHaveLength(1);
+    await t.fire(FLAT_STOP_READ_MS);
+    expect(t.orders.getCrossExitTriggers.mock.calls).toEqual([[TICKER, { subaccount: OWN_SUB }]]);
+    expect(t.logs.at(-1)).toBe(NONE_LEFT);
+    expect(t.orders.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: 'an active stop', triggers: [stopOf('active')], skipped: 0, line: LEFT },
+    { name: 'one pending on its entry', triggers: [stopOf('pending_on_entry')], skipped: 0, line: LEFT },
+    { name: 'ended ones only (filled, canceled, failed)', triggers: [stopOf('filled'), stopOf('canceled'), stopOf('failed')], skipped: 0, line: NONE_LEFT },
+    { name: 'none, with one unread', triggers: [], skipped: 1, line: UNREAD },
+    { name: 'an active one beside one unread', triggers: [stopOf('active')], skipped: 1, line: LEFT },
+    { name: "one Kalshi calls unknown (it may still be live)", triggers: [stopOf('unknown')], skipped: 0, line: UNREAD },
+    { name: 'an active one beside one unknown', triggers: [stopOf('active'), stopOf('unknown')], skipped: 0, line: LEFT },
+  ] as { name: string; triggers: KalshiExitTrigger[]; skipped: number; line: string }[])('$name: one line, said once', async ({ triggers, skipped, line }) => {
+    const t = setup();
+    t.orders.getCrossExitTriggers.mockResolvedValue({ kind: 'ok', triggers, skipped });
+    await t.closer.close(TICKER);
+    await flush();
+    await t.fire(FLAT_STOP_READ_MS);
+    expect(t.logs.filter((l) => [LEFT, NONE_LEFT, UNREAD].includes(l))).toEqual([line]);
+  });
+
+  it('a read that fails, rejects or never answers: could not be read', async () => {
+    for (const answer of [
+      (): Promise<ExitTriggersRead> => Promise.resolve({ kind: 'failed', code: 'other' }),
+      (): Promise<ExitTriggersRead> => Promise.reject(new Error('boom')),
+      (): Promise<ExitTriggersRead> => new Promise<ExitTriggersRead>(() => undefined),
+    ]) {
+      const t = setup();
+      t.orders.getCrossExitTriggers.mockImplementation(answer);
+      await t.closer.close(TICKER);
+      await flush();
+      await t.fire(FLAT_STOP_READ_MS);
+      await t.fire(READ_DEADLINE_MS);
+      expect(t.logs.at(-1)).toBe(UNREAD);
+    }
+  });
+
+  it('the entry part knows of a position when the read answers: that line, and nothing about the stops', async () => {
+    let known: number | undefined;
+    const t = setup({ knownPosition: () => known });
+    await t.closer.close(TICKER);
+    await flush();
+    known = 100;
+    t.orders.getCrossExitTriggers.mockResolvedValue({ kind: 'ok', triggers: [stopOf('active')], skipped: 0 });
+    await t.fire(FLAT_STOP_READ_MS);
+    expect(t.logs.at(-1)).toBe(KNOWN);
+    expect(t.logs).not.toContain(LEFT);
+  });
+
+  it('a close that ends otherwise reads none: no subaccount, a run that cannot trade, a stop', async () => {
+    const none = setup({ subaccount: () => undefined });
+    expect(await none.closer.close(TICKER)).toEqual({ kind: 'refused', reason: 'no-subaccount' });
+    const sim = setup({ synthetic: true });
+    expect(await sim.closer.close(TICKER)).toEqual({ kind: 'refused', reason: 'simulated' });
+    const st = setup();
+    const held = deferred<void>();
+    st.cancelEntries.mockReturnValueOnce(held.promise);
+    const run = st.start();
+    await flush();
+    st.closer.stop();
+    expect(await run.promise).toEqual({ kind: 'stopped' });
+    for (const t of [none, sim, st]) {
+      await flush();
+      expect(t.pending(FLAT_STOP_READ_MS)).toHaveLength(0);
+      expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a close whose order answers after stop(), filled whole: closed, and no read armed (no timer after stop())', async () => {
+    const t = setup();
+    const held = deferred<MarginCreateOutcome>();
+    t.orders.create.mockReturnValueOnce(held.promise);
+    const run = t.start();
+    await flush();
+    expect(t.orders.create).toHaveBeenCalledTimes(1);
+    t.closer.stop();
+    held.resolve(placed(300));
+    await flush();
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.pending(FLAT_STOP_READ_MS)).toHaveLength(0);
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+  });
+
+  it('stop() before the read: none is made', async () => {
+    const t = setup();
+    await t.closer.close(TICKER);
+    await flush();
+    t.closer.stop();
+    await t.fire(FLAT_STOP_READ_MS);
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+  });
+});
+
 describe('stop()', () => {
   it('during the cancels: the close ends stopped, with nothing read or sent, even when the cancels answer later', async () => {
     const t = setup();
@@ -2120,7 +2247,7 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
     closer = createPerpsCloser({
       environment: 'production',
       synthetic: false,
-      orders: { create: closeCreate },
+      orders: { create: closeCreate, getCrossExitTriggers: async () => ({ kind: 'ok', triggers: [], skipped: 0 }) },
       reads: { market: async () => MARKET, positions: async () => [own(200)] },
       ordersKeyAllows: () => true,
       alarm: { note: () => undefined },

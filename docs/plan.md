@@ -170,15 +170,19 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    start-up on the subaccount, with Kalshi's cross stop; the isolated trigger calls deleted (129a); a close outside the subaccount
    capped at what the app's own fills put there (130a) ([perps-gateway.md](perps-gateway.md), "5f-2"). Decision 32's check ran
    again (2026-12-02; [perps-checks.md](perps-checks.md), "Check 5f-2"). The subaccount, its margin group and the cross stop work. But
-   Kalshi refused the stop sent at the fill and took it 0.1 s later, so the app closed the take at once. Next: the owner's answer on
-   that fact.*
+   Kalshi refused the stop sent at the fill and took it 0.1 s later, so the app closed the take at once. **5f-3** is in (2026-12-02;
+   decision 51): a stop Kalshi refuses is sent again for about a second (never one a resend can't clear), more of Kalshi's codes are
+   logged, and a close that ends flat reads the stops left ([perps-gateway.md](perps-gateway.md), "5f-3"). Next: decision 32's check
+   a third time.*
 6. **The kill switch for perps:** it no longer latches (decision 41):
    - improvedbroccoli's own margin order groups, triggered with the event ones and then reset, so trading can go on at once (from the
      order client's review, 2026-11-30: each trigger names its group's own account, the one its create answered, since a `not-found`
      holds only for the account named; and after a reset that came back `unknown`, the group is triggered again);
    - a sweep of its own resting perps orders, which lifts decision 46's takes only, with the margin feed's silence checked in the
      gateway's `feedLive` first ([perps-gateway.md](perps-gateway.md), "5e-2");
-   - the exit triggers left in place.
+   - the exit triggers left in place;
+   - at the start, an open position in the app's subaccount with no active stop closed at once, as a refused stop is (decision 51's
+     140a: a quit while its stop was being set leaves it bare).
 
    **Closing every position** is a separate command the owner presses (decision 15). Kalshi's account-wide cancel-all is not used: it
    would cancel another app's margin orders too.
@@ -190,7 +194,7 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    - the position's Close.
 
    Playwright against the fake core.
-9. **The production checks (the gate):** at the minimum quantity, on isolated margin:
+9. **The production checks (the gate):** at the minimum quantity, on cross margin in the app's subaccount (decision 49):
    - a position opened from the chart with a Kalshi-held stop;
    - the stop changed to a trailing one;
    - the kill switch cancelling a resting perps order and leaving the stop;

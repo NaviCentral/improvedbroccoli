@@ -690,3 +690,45 @@ cents, refused around each settlement or funding run); reads, order groups and t
       it answers (131b) would change a decided rule, and recording each group's subaccount in main's file (131c) would change a
       guarded file's format for a one-time switch.
     - **5f-2 committed as one commit** (132a).
+
+## After check 5f-2: a stop sent at the fill (2026-12-02)
+
+The owner, 2026-12-02, in this repo's chat, on the points put to them when decision 32's check ran again (134 to 137): "all as
+recommended". The fact ([perps-checks.md](perps-checks.md), "Check 5f-2"): Kalshi refused the cross stop sent at the fill (a 400 whose
+code the log couldn't name) and accepted the same request about 0.1 s later; Kalshi's spec says the cross exit trigger "Requires an open
+position unless `anchor_order_id` is supplied", so the stop likely reached Kalshi before the position was open there (unverified). By
+decision 33's rule the gateway closed the position at once.
+
+51. **A stop Kalshi refuses at the fill is sent again** (134a to 137a):
+    - **Sent again, up to 5 tries 250 ms apart** (134a): a stop Kalshi refuses is sent again, the same request in the same subaccount,
+      up to 5 tries in all; only when every try is refused is the position closed at once (`stop-refused`), as decision 33 says. The
+      order client's own refusal (status 0) and an unknown outcome are not sent again (the reads decide an unknown one, as before). The
+      shared error alarm is told once, when every try is refused: a refusal the next try clears is the fill's race, not a failure, and
+      five notes would put the alarm on (5 failures in 60 s). Why: Kalshi took the same stop 0.1 s later; a close at once takes over a
+      second anyway, so this adds at most about a second without a stop, and a stop about 3% away rarely matters in a second. Waiting
+      for the feed's fill (134b) may still be too early (the feed told of the fill 2 ms after the stop was sent), and a stop tied to the
+      entry order (134c) waits for step 6 (119a).
+    - **The order client names more of Kalshi's codes in its log lines** (135a): besides a plain word (114a), a code of letters, digits,
+      spaces and `_-.:`, up to 80 characters, lower-cased. Only the line names it; what a refusal maps to is unchanged. Why: the next
+      refusal tells its cause; a code is Kalshi's word, not the account's data.
+    - **The stops left on a flat position are read, not deleted** (136a): 3 s after a close ends flat (reads lag writes), the closer
+      reads the market's stops in the app's subaccount and logs one fixed line: a stop is still set, none is left, or they couldn't be
+      read; while the entry part knows of a position there, it says that instead. Why: whether Kalshi keeps a whole-position stop once
+      its position is flat is unverified; if it does, a later short could open under the old long's stop and be closed by it at once.
+      The next check settles it before a delete is weighed (136b), since a delete could race a new entry's stop.
+    - **The market's lifetime notional isn't read** (137a): `volume_notional_value_dollars` (KXETHPERP's, $45 billion) passed the largest
+      whole number in $0.000001 units, so the market read warned of it every 5 s; nothing used it. Why: the line buried a check's lines.
+
+    The order: 134a to 136a as one money-path commit (a fresh review, tests, mutations and the owner's approval), 137a as its own, then
+    decision 32's check a third time.
+
+    **5f-3's build** (the owner, 2026-12-02, "all as recommended" for 138 to 140, on the points from its reviews):
+    - **A refusal a resend can't clear closes at once on the first** (138a): Kalshi's `stop_loss_already_breached`,
+      `take_profit_already_breached` and `stop_loss_past_liquidation` are never sent again; every other refusal of Kalshi's is. Why: the
+      gateway's review found that after a stop fills in part, the same stop set on what is left can be refused as breached on every
+      try, leaving the remainder unprotected about a second longer while the mark is already past its stop.
+    - **5f-3 committed as one commit** (139a), then decision 32's check a third time.
+    - **A position left without a stop at a quit is closed at the next start** (140a), built with step 6: an open position in the app's
+      subaccount with no active stop is closed at once, as a refused stop is. Why: a quit while the gateway sets a stop (during any of
+      its waits, the tries' gaps included) leaves the position with neither a stop nor a close, the start-up cancels resting orders but
+      reads no positions, and the app keeps no intended stop price across a restart.

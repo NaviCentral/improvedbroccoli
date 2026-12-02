@@ -43,6 +43,9 @@
  * - **What stops it:** `stop()`; a simulated run or a non-production environment (nothing can trade, so it ends at once with a line);
  *   no subaccount of the app's, for a close that needs it.
  *   A key held for cancels only doesn't end it: the try counts as unfilled and the next one looks again (the keys may change).
+ * - **After a close that ends flat** (decision 51's 136a): `FLAT_STOP_READ_MS` later, one read of the market's stops in the app's
+ *   subaccount and one line (a stop still set, none left, unread, or a position the entry part knows of). Read only; it holds up nothing,
+ *   and none is made or armed after `stop()`.
  * - **Lines** are fixed phrases with counts only. Nothing here throws, and `close` never rejects.
  */
 import { randomUUID } from 'node:crypto';
@@ -63,6 +66,8 @@ export const SLOW_GAP_MS = 5_000;
 export const LAG_MAX_MS = 30_000;
 /** How far apart the reads are while a lagging read is waited out. */
 export const LAG_GAP_MS = 1_000;
+/** How long after a close ends flat the market's stops are read (decision 51's 136a): reads lag writes. */
+export const FLAT_STOP_READ_MS = 3_000;
 
 /** Why a close is asked for: the entry part's reasons (decisions 33 and 38), or the owner's Close. */
 export type CloseReason = CloseWhy | 'owner';
@@ -93,7 +98,7 @@ export interface PerpsCloserReads {
 export interface PerpsCloserOptions {
   environment: unknown;
   synthetic: unknown;
-  orders: Pick<MarginOrderClient, 'create'>;
+  orders: Pick<MarginOrderClient, 'create' | 'getCrossExitTriggers'>;
   reads: PerpsCloserReads;
   /** Whether the trading key may place orders (not one held for cancels only); anything but a plain true can't send. */
   ordersKeyAllows: () => boolean;
@@ -549,6 +554,36 @@ export function createPerpsCloser(o: PerpsCloserOptions): PerpsCloser {
     return { kind: 'stopped' };
   };
 
+  /**
+   * After a close that ended flat (decision 51's 136a): FLAT_STOP_READ_MS later, one read of the market's stops in the app's subaccount, and
+   * one line, whether a stop is left on the flat position. Read only: whether Kalshi keeps a whole-position stop once its position is flat
+   * is unverified, and a delete could race a new entry's stop. While the entry part knows of a position there (a new entry, or a hand
+   * position netted with the app's fill), a stop on it says nothing, so the line says so instead.
+   */
+  const readStopsLeft = async (ticker: string): Promise<void> => {
+    const subaccount = subaccountNow();
+    if (subaccount === undefined || stopped) return;
+    await sleep(FLAT_STOP_READ_MS);
+    if (stopped) return;
+    const read = await within(() => o.orders.getCrossExitTriggers(ticker, { subaccount }), READ_DEADLINE_MS);
+    if (stopped) return;
+    const known = o.knownPosition?.(ticker);
+    if (typeof known === 'number' && known !== 0) {
+      log('perps closer: the entry part knows of a position in the market; its stops are not read');
+      return;
+    }
+    const left = read !== TIMED_OUT && read.kind === 'ok' && read.triggers.some((t) => t.status === 'active' || t.status === 'pending_on_entry');
+    // A trigger that didn't parse, or one Kalshi calls `unknown`, may still be live: with none active, the read proves nothing.
+    const unsure = read === TIMED_OUT || read.kind !== 'ok' || read.skipped > 0 || read.triggers.some((t) => t.status === 'unknown');
+    log(
+      left
+        ? 'perps closer: a stop is still set on the flat position'
+        : unsure
+          ? 'perps closer: the stops on the flat position could not be read'
+          : 'perps closer: no stop is left on the flat position',
+    );
+  };
+
   const ask = (ticker: string, why: CloseReason): Promise<PerpsCloseResult> => {
     if (stopped) return Promise.resolve({ kind: 'refused', reason: 'stopped' });
     const existing = runs.get(ticker);
@@ -573,6 +608,9 @@ export function createPerpsCloser(o: PerpsCloserOptions): PerpsCloser {
       .finally(() => {
         if (runs.get(ticker) === r) runs.delete(ticker);
       });
+    void r.done
+      .then((result) => (result.kind === 'closed' ? readStopsLeft(ticker) : undefined))
+      .catch(() => log('perps closer: the stops on the flat position could not be read'));
     return r.done;
   };
 

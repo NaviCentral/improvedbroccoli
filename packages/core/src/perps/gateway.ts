@@ -33,7 +33,10 @@
  *   or else a read of the market's triggers showing one `active` whose kind and legs are the ones sent, with none skipped, up to
  *   `CONFIRM_TRIES` reads `CONFIRM_GAP_MS` apart. Then the position must be in the app's subaccount (decision 50's 120a, replacing
  *   decision 38's isolated margin): the feed's fill naming it, or else a positions read of the subaccount showing it, read the same way.
- *   A stop Kalshi refuses or one never confirmed asks for a close at once (`closeAtOnce`, the closes' part, 5d-2) with its reason; a
+ *   A stop Kalshi refuses is sent again, up to `STOP_SET_TRIES` tries `STOP_SET_GAP_MS` apart (decision 51's 134a: a stop sent at the
+ *   fill can reach Kalshi before the position does), unless a resend can't clear it (138a: a leg the mark has passed, a stop past
+ *   liquidation); one refused on every try or for good, or never confirmed, asks for a close at once
+ *   (`closeAtOnce`, the closes' part, 5d-2) with its reason; a
  *   position the feed found in another subaccount, or one no read confirmed in the app's, asks for one (`outside-subaccount`) and raises
  *   the page's alert (`alert`). A fill the feed found outside sets no stop: the close and the alert come at once.
  * - **A later fill** (85a) re-checks: one read of the market's triggers, and the stop is set again (and confirmed, as above) unless the
@@ -98,6 +101,17 @@ export const WATCH_MS = 5_000;
 /** How many reads may confirm a stop as active, or a position in the app's subaccount, and how far apart. */
 export const CONFIRM_TRIES = 3;
 export const CONFIRM_GAP_MS = 1_000;
+/**
+ * How many times a stop Kalshi refuses is sent, the first included, and how far apart (decision 51's 134a): Kalshi refused a stop sent at
+ * the fill and took the same one 0.1 s later (check 5f-2), likely as the position wasn't open on its side yet.
+ */
+export const STOP_SET_TRIES = 5;
+export const STOP_SET_GAP_MS = 250;
+/**
+ * Kalshi's refusals a resend can't clear (decision 51's 138a): the mark already past a leg, or the stop past liquidation. The position is
+ * closed at once on the first.
+ */
+const FINAL_STOP_REFUSALS: ReadonlySet<string> = new Set(['stop_loss_already_breached', 'take_profit_already_breached', 'stop_loss_past_liquidation']);
 /** How many lookups an entry of unknown outcome gets (one at once, then one at each watch). */
 export const LOOKUP_TRIES = 12;
 /** How long, at most, entries wait after a fill for the positions read to show it (the owner's 87a). */
@@ -588,12 +602,21 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       return;
     }
     let out: Awaited<ReturnType<typeof o.orders.setCrossExitTrigger>>;
-    try {
-      out = await o.orders.setCrossExitTrigger(stopRequest(ticker, stop), { subaccount: m.account });
-    } catch {
-      out = { kind: 'unknown' };
+    for (let tries = 1; ; tries++) {
+      try {
+        out = await o.orders.setCrossExitTrigger(stopRequest(ticker, stop), { subaccount: m.account });
+      } catch {
+        out = { kind: 'unknown' };
+      }
+      if (stopped) return;
+      // Kalshi's refusal is sent again, STOP_SET_GAP_MS apart (decision 51's 134a); the client's own refusal (status 0) and one a resend
+      // can't clear (138a) would only repeat. The error alarm is told once, when the tries end refused: a refusal the next try clears is
+      // the fill's race, not a failure.
+      if (out.kind !== 'refused' || out.status === 0 || FINAL_STOP_REFUSALS.has(out.code) || tries >= STOP_SET_TRIES) break;
+      log('perps gateway: Kalshi refused the stop; it is sent again');
+      await sleep(STOP_SET_GAP_MS);
+      if (stopped) return;
     }
-    if (stopped) return;
     if (out.kind === 'refused') {
       if (out.status !== 0) noteAlarm();
       log('perps gateway: Kalshi refused the stop');

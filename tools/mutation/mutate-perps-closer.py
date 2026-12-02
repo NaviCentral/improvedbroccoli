@@ -79,6 +79,19 @@ M = [
  # ---- one close per market
  ('join: a second ask starts a second close', C, "    if (existing !== undefined) {", "    if (false) {", [T]),
  ('closing: a close under way is never told', C, "      return runs.has(ticker);", "      return false;", [T]),
+ # ---- decision 51's 136a: the stops left on a flat position, read 3 s after a close ends flat
+ ('flat: a close that ends flat reads no stops', C, "      .then((result) => (result.kind === 'closed' ? readStopsLeft(ticker) : undefined))", "      .then(() => undefined)", [T]),
+ ('flat: a close that ends otherwise reads the stops too', C, "      .then((result) => (result.kind === 'closed' ? readStopsLeft(ticker) : undefined))", "      .then(() => readStopsLeft(ticker))", [T]),
+ ('flat: the read comes at once', C, "    await sleep(FLAT_STOP_READ_MS);" + NL, "", [T]),
+ ('flat: the read is in the primary', C, "o.orders.getCrossExitTriggers(ticker, { subaccount })", "o.orders.getCrossExitTriggers(ticker, { subaccount: 0 })", [T]),
+ ("flat: a stop pending on its entry isn't one left", C, "    const left = read !== TIMED_OUT && read.kind === 'ok' && read.triggers.some((t) => t.status === 'active' || t.status === 'pending_on_entry');", "    const left = read !== TIMED_OUT && read.kind === 'ok' && read.triggers.some((t) => t.status === 'active');", [T]),
+ ('flat: an ended stop counts as left', C, "    const left = read !== TIMED_OUT && read.kind === 'ok' && read.triggers.some((t) => t.status === 'active' || t.status === 'pending_on_entry');", "    const left = read !== TIMED_OUT && read.kind === 'ok' && read.triggers.length > 0;", [T]),
+ ('flat: a read with one unread says none is left', C, " || read.kind !== 'ok' || read.skipped > 0 || read.triggers.some(", " || read.kind !== 'ok' || read.triggers.some(", [T]),
+ ("flat: a position the entry part knows of doesn't stop the line", C, "    if (typeof known === 'number' && known !== 0) {", "    if (typeof known === 'number' && known !== 0 && Math.random() > 2) {", [T]),
+ ('flat: a close that ends after stop() arms the read', C, "    if (subaccount === undefined || stopped) return;", "    if (subaccount === undefined) return;", [T]),
+ ("flat: a stop Kalshi calls unknown counts as none left", C, " || read.skipped > 0 || read.triggers.some((t) => t.status === 'unknown');", " || read.skipped > 0;", [T]),
+ ('flat: a stop before the read still reads', C, "    await sleep(FLAT_STOP_READ_MS);" + NL + "    if (stopped) return;" + NL, "    await sleep(FLAT_STOP_READ_MS);" + NL, [T]),
+ ('flat: 5 s after', C, "export const FLAT_STOP_READ_MS = 3_000;", "export const FLAT_STOP_READ_MS = 5_000;", [T])
 ]
 
 GROUPS = {
@@ -97,6 +110,7 @@ GROUPS = {
     'tries': 'the close goes on trying after the alert (decisions 37 and 45)',
     'closing': 'a close under way is told, so entries there are refused',
     'lag': "a read showing no position ends the close only when the entry part knows of none, or after LAG_MAX_MS (its 87a)",
+    'flat': "3 s after a close ends flat, one read of the market's stops in the app's subaccount and one line: left, none, unread, or a position known (decision 51's 136a)",
     'several': "several positions of the app's are closed in turn",
     'waited': 'a pass waiting out a lagging read is not a try (94a)',
     'report': "the close's fills are told to the entry part (93a)",

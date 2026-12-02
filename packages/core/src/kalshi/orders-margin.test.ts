@@ -312,7 +312,7 @@ describe('create: the outcome', () => {
   it("logs Kalshi's own code beside 'other' when it is a plain word the list doesn't know, and nothing else of the body (the owner's 114a)", async () => {
     const t = setup([
       ERR('some_new_reason', 400),
-      ERR('bad code 7f3a9c11', 400),
+      ERR('bad "code" 7f3a9c11', 400),
       { status: 400, body: { error: 'SECRET-TEXT 7f3a9c11' } },
       { status: 400, body: 'SECRET plain text 7f3a9c11' },
       ERR('invalid_price', 400),
@@ -327,6 +327,30 @@ describe('create: the outcome', () => {
       'perps order create: refused (400, invalid_price)',
     ]);
     for (const line of t.logs) expect(line).not.toMatch(/SECRET|7f3a9c11/);
+  });
+  it("also names a code of letters, digits, spaces and _-.: up to 80 characters, lower-cased, in the line only: what it maps to is unchanged (decision 51's 135a)", async () => {
+    const eighty = `A${'b'.repeat(79)}`;
+    const t = setup([
+      ERR('Position-Not-Open: v2.1', 400),
+      ERR(eighty, 400),
+      ERR(`${eighty}c`, 400),
+      ERR('7_starts_with_a_digit', 400),
+      ERR('has/slash', 400),
+      ERR('has\nnewline', 400),
+      ERR('Not Found 2', 404),
+    ]);
+    for (let i = 0; i < 6; i += 1) expect(await t.client.create(REQUEST)).toEqual({ kind: 'refused', status: 400, code: 'other' });
+    expect(await t.client.create(REQUEST)).toEqual({ kind: 'refused', status: 404, code: 'not_found' });
+    expect(t.logs).toEqual([
+      "perps order create: refused (400, other, Kalshi's code position-not-open: v2.1)",
+      `perps order create: refused (400, other, Kalshi's code ${eighty.toLowerCase()})`,
+      "perps order create: refused (400, other, Kalshi's code isn't a plain word)",
+      "perps order create: refused (400, other, Kalshi's code isn't a plain word)",
+      "perps order create: refused (400, other, Kalshi's code isn't a plain word)",
+      "perps order create: refused (400, other, Kalshi's code isn't a plain word)",
+      "perps order create: refused (404, not_found, Kalshi's code not found 2)",
+    ]);
+    for (const line of t.logs) expect(line).not.toContain('SECRET');
   });
   it('a 201 is placed, with what filled and what rests, the averages read leniently (a rebate below 0)', async () => {
     const t = setup([ok(CREATED, 201), ok({ order_id: 'mo-2', fill_count: '1.00', remaining_count: '0.00', average_fill_price: 'n/a' }, 201)]);
@@ -925,6 +949,8 @@ describe('the cross exit trigger: set', () => {
     expect(await t.client.setCrossExitTrigger(BRACKET, ACCOUNT)).toEqual({ kind: 'refused', status: 400, code: 'other' });
     expect(t.seen).toHaveLength(6);
     expectCleanLogs(t.logs);
+    // Kalshi's code is named in the line when a log line may show it (decision 51's 135a): check 5f-2's refusal was unnamed.
+    expect(t.logs.at(-1)).toBe("perps order set-cross-trigger: refused (400, other, Kalshi's code stop loss equals take profit)");
   });
   it('is refused locally before the writer, as a create: synthetic, no key, a key that may not place orders; withdrawn when it may no longer go', async () => {
     for (const [s, code] of [[{ synthetic: true }, 'synthetic'], [{ trading: false }, 'no-trading-key'], [{ ordersAllowed: () => false }, 'no-trading-key']] as [Setup, string][]) {
