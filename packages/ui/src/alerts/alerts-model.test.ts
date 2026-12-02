@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountEndedOrder, AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
-import { CLOSING_WITHIN_MS, HISTORY_MAX, NO_BASELINE, closingSoon, diffAccount, feedStale, interrupts, marksFrom, perpsAlertOf, pushHistory, tripText, tripped, type Alert, type AlertKind } from './alerts-model';
+import { CLOSING_WITHIN_MS, HISTORY_MAX, NO_BASELINE, closingSoon, diffAccount, feedStale, interrupts, marksFrom, pushHistory, tripText, tripped, type Alert, type AlertKind } from './alerts-model';
 
 const view = (over: Partial<AccountView>): AccountView => ({
   account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, funding: null, day: null, ...over,
@@ -138,19 +138,5 @@ describe('the history', () => {
     expect(h).toHaveLength(HISTORY_MAX);
     expect(h[0]?.id).toBe(HISTORY_MAX + 5);
     expect(h[HISTORY_MAX - 1]?.id).toBe(6);
-  });
-});
-
-describe('the perps alert push', () => {
-  it('reads only a no-id perps-alert with one of its two words', () => {
-    expect(perpsAlertOf({ type: 'perps-alert', what: 'outside-subaccount' })).toBe('outside-subaccount');
-    expect(perpsAlertOf({ type: 'perps-alert', what: 'close-not-filling' })).toBe('close-not-filling');
-    expect(perpsAlertOf({ type: 'perps-alert', what: 'other' })).toBeNull();
-    expect(perpsAlertOf({ type: 'perps-alert', id: 3, what: 'outside-subaccount' })).toBeNull();
-    expect(perpsAlertOf({ type: 'feed', state: 'live', detail: '' })).toBeNull();
-    expect(perpsAlertOf(null)).toBeNull();
-  });
-  it('interrupts', () => {
-    expect(interrupts('perps')).toBe(true);
   });
 });

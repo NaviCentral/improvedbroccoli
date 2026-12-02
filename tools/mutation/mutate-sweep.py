@@ -136,7 +136,7 @@ M = [
    "          // a throwing onDone harms nothing" + NL + "        }" + NL + "        end();" + NL + "        return;")), [T]),
 
  # ---- when it starts and halts (core-control.ts)
- ('begin: a kill does not start it', CC, "            sweepForKill();" + NL + "            perpsSweepForKill();", "            perpsSweepForKill();", [*CTS]),
+ ('begin: a kill does not start it', CC, "            sweepForKill();" + NL + "            fundingStopsChanged();", "            fundingStopsChanged();", [*CTS]),
  ('begin: a kill halts it, and the press ending does not', CC, "        if (sweepStopped || on) return;", "        if (sweepStopped || !on) return;", [*CTS]),
  ('begin: a sweep is not started at its build for a press under way', CC, "      if (stopState.isStopping() !== false) sweepForKill();" + NL, "", [*CTS]),
 ]

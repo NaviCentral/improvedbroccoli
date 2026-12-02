@@ -53,18 +53,6 @@ export const ORDER_READ_TOKENS_PER_SECOND = 50;
  */
 export const PERPS_READ_TOKENS_PER_SECOND = PERPS_BASIC_TOKENS_PER_SECOND / 2;
 
-/**
- * The perps order client's write bucket, in tokens a second (the core builds its writer; `core-control.ts`, step 5e-2): Kalshi's Basic perps write budget, apart
- * from the event markets' (docs/kalshi-facts.md: "Perps limits are separate from predictions: Basic is 400 read and 200 write tokens a second").
- */
-export const PERPS_WRITE_TOKENS_PER_SECOND = 200;
-
-/**
- * The perps order client's own read bucket, in tokens a second (the core builds it; step 5e-2): with the perps reads' 200 (`PERPS_READ_TOKENS_PER_SECOND`), 300 of
- * Kalshi's Basic perps read budget of 400, so the two stay within it and neither depends on the other.
- */
-export const PERPS_ORDER_READ_TOKENS_PER_SECOND = 100;
-
 export interface KalshiRest {
   client: KalshiPublicClient;
   /** The one limiter the client takes its requests from. */

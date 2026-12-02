@@ -3,7 +3,7 @@ no run), applies each entry's change to the source text without writing, and rep
 
   python tools/mutation/check.py                  every script, sources from the working tree
   python tools/mutation/check.py --at-head        the sources from HEAD only (git show), for a check of what is committed; the scripts and the test-file check still read the working tree
-  python tools/mutation/check.py funding perps     only the scripts whose file name contains one of these words
+  python tools/mutation/check.py ledger key        only the scripts whose file name contains one of these words
 
 Exits 1 if any script has a problem (or cannot be loaded), 0 otherwise; warnings do not change the exit code.
 """

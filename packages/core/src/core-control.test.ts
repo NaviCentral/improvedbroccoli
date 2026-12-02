@@ -289,41 +289,11 @@ describe('init and the owner\'s files', () => {
   });
 });
 
-describe('the perps account check (decision 32)', () => {
-  // A real key: the account keys load the signer, which the margin reads sign with.
+describe('the margin private feed', () => {
+  // A real key: the account keys load the signer, which the feed is given.
   const KEY_ID = 'perps-read-key';
   const PEM = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
-  it('reads the margin account only once a read key comes, signed with it, logs the fixed lines, and reads again at each keys message', async () => {
-    const asked: Array<{ path: string; keyId: string | undefined }> = [];
-    const answers: Record<string, unknown> = {
-      '/margin/enabled': { enabled: true },
-      '/account/limits/perps': { usage_tier: 'basic', read: { refill_rate: 400, bucket_capacity: 400 }, write: { refill_rate: 200, bucket_capacity: 200 }, grants: [] },
-      '/margin/fee_tiers': { maker_fee_rates: { KXBTCPERP: 0.0005, KXETHPERP: 0.0005 }, taker_fee_rates: { KXBTCPERP: 0.0012, KXETHPERP: 0.0012 } },
-    };
-    const get = async (path: string, _q?: unknown, _p?: unknown, auth?: { keyId: string }) => {
-      if (!(path in answers)) return { markets: [] };
-      asked.push({ path, keyId: auth?.keyId });
-      return answers[path];
-    };
-    start({ createPerpsRest: () => ({ client: { get } as never, limiter: {} as never }) });
-    init();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(asked).toEqual([]); // no read key yet: nothing is signed or read
-    control.deliver({ type: 'keys', read: { keyId: KEY_ID, pem: PEM } });
-    await until(() => logs.includes('perps: fee rates are read for KXBTCPERP and KXETHPERP'), 'the account check');
-    expect(logs).toContain('perps: margin is on for the account');
-    expect(logs).toContain('perps: the perps API tier is basic (400 read and 200 write tokens a second)');
-    expect(asked).toEqual([
-      { path: '/margin/enabled', keyId: KEY_ID },
-      { path: '/account/limits/perps', keyId: KEY_ID },
-      { path: '/margin/fee_tiers', keyId: KEY_ID },
-    ]);
-    control.deliver({ type: 'keys', read: { keyId: KEY_ID, pem: PEM } });
-    await until(() => asked.length === 6, 'the second run');
-    control.deliver({ type: 'shutdown' });
-    await until(() => control.count('shutdown-complete') === 1, 'the answer');
-  });
   it('builds no margin feed in a simulated run, which would reach Kalshi with the read key', async () => {
     let feeds = 0;
     let perpReads = 0;

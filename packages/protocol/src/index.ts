@@ -669,14 +669,13 @@ export type MainToCore =
       groupIndexes?: Record<string, number>;
       /**
        * The app's margin order group main holds for this environment (decision 40, the owner's 83a: its order groups file's, marked as the
-       * margin group), or absent for none. The perps entries carry it once the core has checked it. Never sent with `marginGroupUnknown`.
+       * margin group), or absent for none. Never sent with `marginGroupUnknown`.
        */
       marginGroup?: string;
       /**
-       * Main couldn't read its order groups file yet (the owner's 96a; docs/perps-gateway.md, "For 5e and step 6"), so which margin group
-       * it holds is unknown, and `marginGroup` is left out. The core makes no margin group and refuses perps entries until main's
-       * `margin-group-known`: a group made now would be kept over the file's, whose resting entries would then be missed. Absent: main
-       * read the file, and `marginGroup` is the group it holds, or absent for none.
+       * Main couldn't read its order groups file yet (the owner's 96a), so which margin group it holds is unknown, and `marginGroup` is
+       * left out. The core makes no margin group until main's `margin-group-known`: a group made now would be kept over the file's.
+       * Absent: main read the file, and `marginGroup` is the group it holds, or absent for none.
        */
       marginGroupUnknown?: true;
     }
@@ -703,7 +702,7 @@ export type MainToCore =
    * gateway then refuses every new order with it; cancels, the sweep, the never-flip guard and the order groups keep working. It never goes with `canMove`. The
    * core treats anything but absent or exactly `false` as cancels only (fail closed); main leaves it out for the money key, a trade-only key and no trading key.
    * `perpsSubaccount` (decision 50, 117a) is the app's perps subaccount, 1 to 63, whose number main recorded when the Account tab's one-off action made
-   * it: the perps orders, reads, limits and cash moves name it. Left out when none is made. It is not `subaccount`, which is the trading key's restriction.
+   * it. Left out when none is made. It is not `subaccount`, which is the trading key's restriction.
    */
   | { type: 'keys'; read: { keyId: string; pem: string } | null; trading: { keyId: string; pem: string } | null; subaccount?: number | null; canMove?: boolean; cancelsOnly?: true; perpsSubaccount?: number }
   /** The computer woke from sleep (or the network changed): the live feed reconnects at once. */
@@ -739,7 +738,7 @@ export type MainToCore =
   | { type: 'audit'; atMs: number; kind: 'lock' | 'unlock' | 'latch' | 'rearm'; outcome: string; code?: string }
   /** Main has saved the core's new order group in its order groups file (step 8b-i, KaDesk's decision 30 point 2): from now on orders may carry it. */
   | { type: 'order-group-saved'; id: string }
-  /** Main has saved the core's new margin order group (decision 40, the owner's 83a): from now on perps entries may carry it. */
+  /** Main has saved the core's new margin order group (decision 40, the owner's 83a) in its order groups file. */
   | { type: 'margin-group-saved'; id: string }
   /**
    * Main has now read its order groups file (the owner's 96a), after an `init` that said `marginGroupUnknown`: `id` is the margin group it
@@ -982,27 +981,6 @@ export type UiToCore =
   /** The market's position and improvedbroccoli's open orders in it: the core pushes `ticket-state` messages with this id, now and at every change, until `ticket-unsubscribe`. */
   | { type: 'ticket-subscribe'; id: number; ticker: string }
   | { type: 'ticket-unsubscribe'; id: number }
-  /**
-   * The small perps ticket (decision 46's 99a and 100a; its form gives way to step 8's chart tool, its messages stay). A take, with its stop-loss:
-   * the core sends it to the perps gateway as an immediate order with Kalshi's own exit trigger, and refuses a resting entry until step 6.
-   * The intent is exactly its five fields: the validator refuses an unknown field or a missing one (`ticket-perps-take: bad intent`). Answered with
-   * `ticket-perps-take-result`.
-   */
-  | { type: 'ticket-perps-take'; id: number; intent: PerpsTicketIntent }
-  /** The owner's Close of the app's position in a perps market (decision 45): the closer flattens it. Answered with `ticket-perps-close-result`. */
-  | { type: 'ticket-perps-close'; id: number; ticker: string }
-  /** The market's perps positions, every subaccount's, read once. Answered with `ticket-perps-position-result`. */
-  | { type: 'ticket-perps-position'; id: number; ticker: string }
-  /**
-   * A cash move the owner typed in the Account tab (decision 50, 118a), with the money key, never automatic: `in` moves `amountCents` from the perps
-   * primary (subaccount 0) to the app's perps subaccount, `out` moves it back. The validator takes only a direction of exactly `in` or `out` and an
-   * amount of 1 to `PERPS_TRANSFER_MAX_CENTS` cents, a safe integer (`ticket-perps-transfer: bad direction`, `bad amountCents`); the core holds the
-   * subaccount's balance under decision 30's cap. The `ticket-` prefix is on purpose: the data channel and the page's request client never cancel it,
-   * and it counts in the order pool. Answered with `ticket-perps-transfer-result`.
-   */
-  | { type: 'ticket-perps-transfer'; id: number; direction: 'in' | 'out'; amountCents: number }
-  /** The app's perps subaccount, its cash and the perps primary's, read once (decision 50). Answered with `perps-subaccount-read-result`. */
-  | { type: 'perps-subaccount-read'; id: number }
   /** The account-wide orders and positions panel (step 14): the core pushes `account-state` messages with this id, now and at every change, until `account-unsubscribe`. */
   | { type: 'account-subscribe'; id: number }
   | { type: 'account-unsubscribe'; id: number };
@@ -1922,69 +1900,6 @@ export type TicketPutBackResult =
   | { kind: 'refused'; reason: string }
   | { kind: 'done'; placed: number; refused: number; dropped: number; unknown: number };
 
-/**
- * A perps take from the ticket (decision 46's 100a: takes only until step 6), with its stop-loss (a bracket with no take-profit). Five fields, no
- * more: the validator refuses an unknown one or a missing one. Units are the margin order client's.
- */
-export interface PerpsTicketIntent {
-  ticker: string;
-  /** `bid` buys (opens or adds to a long), `ask` sells. */
-  side: 'bid' | 'ask';
-  /** 0.01-contract units, a positive safe integer. */
-  count: number;
-  /** The take's limit price, $0.000001 units, a positive safe integer. */
-  price: number;
-  /** The stop-loss's trigger price, $0.000001 units, a positive safe integer (Kalshi's own exit trigger on the position). */
-  stopLossPrice: number;
-}
-/** A perps take's outcome. `filled` and `resting` are 0.01-contract units: what filled at once and what rests. */
-export type PerpsTicketTakeResult =
-  /** Nothing was sent: a fixed reason word (the gateway's refusal, or the core's). */
-  | { kind: 'refused'; reason: string }
-  | { kind: 'placed'; filled: number; resting: number }
-  /** Nothing was placed: Kalshi's code, or the order client's own refusal (nothing sent). */
-  | { kind: 'not-placed'; code: string }
-  /** It may or may not have been placed, and is never resent: the position says. */
-  | { kind: 'unknown' };
-/** The owner's Close of a perps position (decision 45). */
-export type PerpsTicketCloseResult =
-  /** The app's own position in the market is flat (or there was none). */
-  | { kind: 'closed' }
-  /** Nothing was sent: a fixed reason word. */
-  | { kind: 'refused'; reason: string }
-  /** The closer stopped before the position was flat. */
-  | { kind: 'stopped' }
-  /** Whether the close went couldn't be told: the position says. */
-  | { kind: 'unknown' };
-/** One position in a perps market, every subaccount's: signed 0.01-contract units, and Kalshi's subaccount type word. */
-export interface PerpsTicketPosition {
-  position: number;
-  subaccountType: string;
-}
-/** A perps alert the page shows (decision 50's 120a and decision 45): a position of the app's outside its subaccount, or a close that isn't filling. */
-export type PerpsAlertKind = 'outside-subaccount' | 'close-not-filling';
-/** The most one `ticket-perps-transfer` may move, in cents: $100, decision 30's cap (decision 50, 118a). The validator refuses more. */
-export const PERPS_TRANSFER_MAX_CENTS = 10_000;
-/** A cash move's outcome (decision 50, 118a). */
-export type PerpsTransferResult =
-  /** Kalshi took the move. */
-  | { kind: 'moved' }
-  /** Nothing moved: a fixed reason word, the core's own (nothing was sent) or Kalshi's code (it refused the move); never Kalshi's text. */
-  | { kind: 'refused'; reason: string }
-  /** Whether the move went couldn't be told, and it is never resent: the balances say. */
-  | { kind: 'unknown' };
-/** The app's perps subaccount and the cash on each side of a move (decision 50). Money is in $0.000001 units, as the margin reads'. */
-export interface PerpsSubaccountView {
-  /** The app's perps subaccount, 1 to 63, or null when none is made yet. */
-  subaccount: number | null;
-  /** The subaccount's cash, or null when it wasn't read (or there is no subaccount). */
-  balance: number | null;
-  /** The perps primary's (subaccount 0) cash, or null when it wasn't read. */
-  primaryBalance: number | null;
-  /** The cap the subaccount's balance is held under: decision 30's $100. */
-  cap: number;
-}
-
 export type CoreToUi =
   /**
    * What changed for a live subscription since its last push; fields that did not change are absent. `finished` carries bars
@@ -2078,17 +1993,6 @@ export type CoreToUi =
   | { type: 'ticket-take-result'; id: number; result: TicketTakeResult }
   | { type: 'ticket-put-back-result'; id: number; result: TicketPutBackResult }
   | { type: 'ticket-state'; id: number; state: TicketState }
-  /** The small perps ticket's answers (decision 46), each carrying the id of its request. */
-  | { type: 'ticket-perps-take-result'; id: number; result: PerpsTicketTakeResult }
-  | { type: 'ticket-perps-close-result'; id: number; result: PerpsTicketCloseResult }
-  /** `error` is a fixed phrase of the core's (never Kalshi's text or a value), and `positions` is null with it. */
-  | { type: 'ticket-perps-position-result'; id: number; positions: PerpsTicketPosition[] | null; error: string | null }
-  /** The Account tab's perps subaccount answers (decision 50), each carrying the id of its request. */
-  | { type: 'ticket-perps-transfer-result'; id: number; result: PerpsTransferResult }
-  /** `error` is a fixed phrase of the core's (never Kalshi's text or a value), and `view` is null with it. */
-  | { type: 'perps-subaccount-read-result'; id: number; view: PerpsSubaccountView | null; error: string | null }
-  /** A perps alert (decisions 38 and 45), a push like `feed`. No `id`. */
-  | { type: 'perps-alert'; what: PerpsAlertKind }
   /** The account-wide panel's view (step 14), for an `account-subscribe` id. */
   | { type: 'account-state'; id: number; state: AccountView }
   /** The request failed. `message` carries no response bodies or other raw Kalshi text. `code` is set when Kalshi answered 404 (whatever the request): the page matches on it, not on the message. An old page ignores it. */

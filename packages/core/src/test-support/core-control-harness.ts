@@ -172,27 +172,6 @@ export function standInParts(): Partial<CoreDeps> {
     }) as never,
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
     createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
-    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
-    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
-    createMarginOrderClient: () => ({}) as never,
-    createPerpsReads: () => ({}) as never,
-    // The perps cash move (decision 50) sends to Kalshi: a stand-in that sends nothing.
-    createPerpsSubaccountTransfer: () => ({ move: async () => ({ kind: 'refused', reason: 'synthetic' }) }),
-    createPerpsSide: () => ({
-      place: async () => ({ kind: 'refused', reason: 'failed' }),
-      close: async () => ({ kind: 'stopped' }),
-      positionsIn: async () => [],
-      onFill: () => undefined,
-      onOrderUpdate: () => undefined,
-      onGroupUpdate: () => undefined,
-      onFeedState: () => undefined,
-      onSaved: () => undefined,
-      onHeldKnown: () => undefined,
-      onKeysChanged: () => undefined,
-      // Nothing of the app's perps rests here: a press's perps sweep ends at once (decision 52's 143a).
-      pressSweep: (onDone: () => void) => onDone(),
-      stop: () => undefined,
-    }),
     // Neither the real order client nor its write queue runs.
     createOrderClient: () => ({ getOrders: async () => ({ kind: 'ok', orders: [], cursor: '', skipped: 0 }) }) as never,
     createPriorityWriter: () => ({ stop: () => undefined }) as never,

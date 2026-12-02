@@ -3,12 +3,10 @@
  * the tab, the book beside it. Read-only: no order path. It reads through `PerpTabData` while it is shown, by polling (the margin feed's
  * signed handshake is unverified, so the feed waits): the market and its funding estimate every 5 s, the book every 2 s, and the chart its
  * bars once, the latest every 30 s and older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds.
- * Under the book, the small perps ticket (decision 46's 99a and 100a; `PerpsTicket`): the one order path here, until step 8's chart tool.
  */
 import type { ChartInterval, PerpBar, PerpBookView } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Pending, PerpMarketReply } from '../data';
-import { perpsTicketClient } from '../channel';
 import { useTimeZone } from '../settings';
 import { BOOK_POLL_MS, perpBook } from './perp-book-model';
 import { MARKET_POLL_MS, perpHeader, perpMarketNote } from './perp-header';
@@ -16,8 +14,6 @@ import { perpPriceSpec } from './perp-price';
 import { PerpBook } from './PerpBook';
 import { PerpChart } from './PerpChart';
 import { PerpHeader } from './PerpHeader';
-import { PerpsTicket } from './PerpsTicket';
-import type { PerpsTicketClient } from './perps-ticket-client';
 import { usePerpPoll } from './use-perp-poll';
 import s from './PerpTab.module.css';
 
@@ -42,8 +38,6 @@ export interface PerpTabProps {
   data: PerpTabData;
   /** The perp's title once read (for the tab strip's label); told again only when it changes. */
   onTitle?: (title: string) => void;
-  /** The small perps ticket's client (default: the page's one, `perpsTicketClient`). */
-  ticketClient?: PerpsTicketClient;
 }
 
 /** The clock for the header's counts ("funds in 3h 12m"), ticking while shown. */
@@ -58,7 +52,7 @@ function useNow(shown: boolean, everyMs: number): number {
   return now;
 }
 
-export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle, ticketClient = perpsTicketClient }: PerpTabProps) {
+export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle }: PerpTabProps) {
   const zone = useTimeZone();
   const nowMs = useNow(shown, 15_000);
   const readMarket = useCallback(() => data.getMarket(ticker), [data, ticker]);
@@ -89,11 +83,8 @@ export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle, ti
       <section className={`${s.section} ${s.chartArea}`}>
         <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} onInterval={onInterval} />
       </section>
-      <div className={s.bookArea} style={{ flexDirection: 'column', gap: 4 }}>
+      <div className={s.bookArea}>
         <PerpBook model={perpBook(book.value, spec, missing)} note={bookNote} />
-        <div style={{ flex: 'none', maxHeight: '60%', overflow: 'auto' }}>
-          <PerpsTicket ticker={ticker} shown={shown} client={ticketClient} />
-        </div>
       </div>
     </div>
   );

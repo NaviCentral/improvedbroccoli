@@ -45,8 +45,6 @@
  * The kill switch's sweep (`kill-switch/sweep.ts`; step 9d-ii, KaDesk's decision 45 points 5 and 6) is built once in a real run, when the order client, its writer, the ledger,
  * the order tracker and the REST client all exist. Each `kill` asks it for a sweep that begins after that `kill`: one begins now unless one is under way, and a
  * sweep that ends done answers main `kill-swept` with the newest id only when it began after the newest `kill` (`sweepFor`); otherwise a fresh one begins.
- * Each `kill` also asks the perps side for its own sweep of the app's resting perps orders (decision 52's 143a, `pressSweep`), and `kill-swept` goes only
- * once both have ended for the newest `kill` (`eventSweptFor`, `perpsSweptFor`), once per `kill`; with no perps side, the perps part counts as done.
  * No order is committed while stopping, so a sweep begun after the press finds every order placed before it. A `kill` that comes before the sweep is built is
  * swept at its build. A simulated run places nothing, so it answers `kill-swept` at once. The state clearing halts the sweep (`halt()`). It is stopped in the
  * shutdown's synchronous step. The owner's quit waits for it: a `shutdown` with `reason: 'user'` that begins while stopping with a sweep under way nudges the sweep
@@ -90,7 +88,7 @@
  * no series here.
  */
 import { CAPS_LIFT_MS } from '@improvedbroccoli/protocol';
-import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore, PerpsSubaccountView } from '@improvedbroccoli/protocol';
+import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore } from '@improvedbroccoli/protocol';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -138,21 +136,8 @@ import { createAuditWriter, type AuditWriter } from './ledger/audit-writer';
 import type { AuditInput } from './ledger/types';
 import type { PrivateOrderUpdate } from './live/private-messages';
 import { watchParent } from './parent-watch';
-import {
-  createKalshiRest,
-  createPerpsRest,
-  orderTransport,
-  ORDER_READ_TOKENS_PER_SECOND,
-  PERPS_ORDER_READ_TOKENS_PER_SECOND,
-  PERPS_WRITE_TOKENS_PER_SECOND,
-} from './rest-wiring';
-import { createMarginAccount, type MarginAccount, type PerpBalance } from './kalshi/margin-account';
-import { createMarginClient, type MarginClient } from './kalshi/margin-client';
-import { createMarginOrderClient } from './kalshi/orders-margin';
-import { createPerpsAccountCheck, type PerpsAccountCheck } from './perps/account-check';
-import { createPerpsReads } from './perps/reads';
-import { createPerpsSide, type PerpsSide } from './perps/side';
-import { createPerpsSubaccountTransfer, MAX_SUBACCOUNT_MICRO, type PerpsSubaccountTransfer } from './perps/subaccount-transfer';
+import { createKalshiRest, createPerpsRest, orderTransport, ORDER_READ_TOKENS_PER_SECOND } from './rest-wiring';
+import { createMarginClient } from './kalshi/margin-client';
 import { createMarginPrivateFeed, type MarginPrivateFeed } from './live/private-margin-feed';
 import { createPerpService, type PerpService } from './perp-service';
 import { ClockOffset, measuring } from './kalshi/clock-offset';
@@ -174,27 +159,6 @@ import { createAccountKeys, type AccountKeys } from './trading-keys';
 import { balanceFigures, createAccountReads, type AccountReads } from './value/account-reads';
 import { createOwnerProbabilities, type OwnerProbabilities } from './value/owner-probabilities';
 import { WatchlistStore } from './watchlist-store';
-
-/**
- * The perps subaccount's view (decision 50, step 5f-1): the app's perps subaccount, asked once, and one fresh balance read. `balance` is the subaccount's
- * `accountEquity`, 0 when the list leaves it out (a new subaccount may not be listed until it is funded), and null with no subaccount; `primaryBalance` is
- * subaccount 0's, null when the list leaves it out; `cap` is decision 30's $100. A read that fails, or a list that names either subaccount twice, rejects.
- */
-export async function readPerpsSubaccountView(readBalance: () => Promise<PerpBalance>, subaccount: number | undefined): Promise<PerpsSubaccountView> {
-  const b = await readBalance();
-  const equityOf = (n: number): number | undefined => {
-    const found = b.subaccounts.filter((s) => s.subaccount === n);
-    if (found.length > 1) throw new Error('a subaccount is listed twice');
-    return found[0]?.accountEquity;
-  };
-  const primary = equityOf(0);
-  return {
-    subaccount: subaccount ?? null,
-    balance: subaccount === undefined ? null : (equityOf(subaccount) ?? 0),
-    primaryBalance: primary ?? null,
-    cap: MAX_SUBACCOUNT_MICRO,
-  };
-}
 
 /** Kalshi's time of a fill or an order update is trusted within this of the PC's clock; further off, the PC's now stands (step 9b-ii). */
 export const FILL_TIME_TRUST_MS = 60_000;
@@ -507,20 +471,6 @@ export interface CoreDeps {
   createPerpsRest?: typeof createPerpsRest;
   /** Builds the margin private feed (default: `createMarginPrivateFeed`); a test seam, as the perps REST client's builder is. */
   createMarginFeed?: typeof createMarginPrivateFeed;
-  /**
-   * Tests give a stand-in for the margin (perps) order client's builder (default: the real one, `kalshi/orders-margin.ts`; step 5e-2, decision 46), so no test sends to
-   * Kalshi. Built once, in a real run only, right after the margin feed, with the perps side.
-   */
-  createMarginOrderClient?: typeof createMarginOrderClient;
-  /** Tests give a stand-in for the perps reads (default: the real ones, `perps/reads.ts`). Built once, right after the margin order client. */
-  createPerpsReads?: typeof createPerpsReads;
-  /** Tests give a stand-in for the perps side (default: the real one, `perps/side.ts`; step 5e-2, decision 46). Built once, in a real run only, right after the perps reads. */
-  createPerpsSide?: typeof createPerpsSide;
-  /**
-   * Tests give a stand-in for the perps cash move (default: the real one, `perps/subaccount-transfer.ts`; decision 50, step 5f-1), so no test sends to Kalshi.
-   * Built once, in a real run only, with the perps side.
-   */
-  createPerpsSubaccountTransfer?: typeof createPerpsSubaccountTransfer;
   /** Tests give a stand-in for the catalog's start (default: the real one, `catalog-wiring.ts`). */
   startCatalog?: typeof startCatalog;
   /** Tests give stand-ins for the order client's builder and its writer (defaults: the real ones, in `kalshi/`). */
@@ -704,10 +654,8 @@ export function startCore(deps: CoreDeps): void {
   // The perp reads (the chart phase; read-only): their own REST client and bucket, built once after a good `init`, gone from the shutdown on.
   let perpService: PerpService | undefined;
   const perpsOpen = (): PerpService | undefined => (shuttingDown ? undefined : perpService);
-  // The perps account check (the perps phase's step 2, decision 32): built with the perp reads, on their client; it reads at each keys message.
-  let perpsAccountCheck: PerpsAccountCheck | undefined;
-  // The margin private feed (the perps phase's step 3): the account's perps fills, orders and order groups. Real runs only (the simulated Kalshi has no
-  // margin feed). Until the perps order path reads them, it logs fixed phrases only: its state, and that a fill or an order update came.
+  // The margin private feed: the account's perps fills, orders and order groups. Real runs only (the simulated Kalshi has no margin feed). It logs
+  // fixed phrases only: its state, and that a fill, an order update or an order group update came.
   let marginFeed: MarginPrivateFeed | undefined;
   /** Gives the margin feed the read key held now (none: it stops and waits). Never throws. */
   const marginFeedKeys = (): void => {
@@ -717,29 +665,8 @@ export function startCore(deps: CoreDeps): void {
       log('perps feed: the read key could not be given to it');
     }
   };
-  // The error alarm both gateways share (decision 44's 82a, decision 46): made in a good `init`, given to the event gateway and the perps side.
+  // The error alarm (decision 44's 82a, decision 46): made in a good `init`, given to the event gateway.
   let errorAlarm: SharedErrorAlarm | undefined;
-  // `init`'s margin group, as received (the perps side judges them; the owner's 96a).
-  let runMarginGroup: unknown;
-  let runMarginGroupUnknown: unknown;
-  // The perps side (step 5e-2, decision 46): a real run only, built once with the margin order client, its own writer and the perps reads; stopped once.
-  let perpsSide: PerpsSide | undefined;
-  let perpsSideStopped = false;
-  let perpsWriter: PriorityWriter | undefined;
-  let perpsWriterStopped = false;
-  // The perps cash move and the perps subaccount's view (decision 50, step 5f-1): a real run only, built once with the perps side; closed from the shutdown on.
-  let perpsTransfer: PerpsSubaccountTransfer | undefined;
-  let perpsSubaccountView: (() => Promise<PerpsSubaccountView>) | undefined;
-  /** Hands the perps side one event, unless it is stopped or not built. The side never throws; a throw here is one fixed line. */
-  const toPerpsSide = (fn: (side: PerpsSide) => void, line: string): void => {
-    const side = perpsSide;
-    if (side === undefined || perpsSideStopped) return;
-    try {
-      fn(side);
-    } catch {
-      tellMain(line);
-    }
-  };
   // The margin parser's warnings are fixed phrases (a record and a field, never a value): the first few are logged, the rest only counted.
   let perpWarnings = 0;
   const perpWarning = (line: string): void => {
@@ -836,10 +763,6 @@ export function startCore(deps: CoreDeps): void {
   let killId: number | undefined;
   let killSeq = 0;
   let sweepFor = 0;
-  // The newest `kill` count the event sweep, and the perps side's sweep, have ended for, and the one `kill-swept` answered (decision 52's 143a).
-  let eventSweptFor = 0;
-  let perpsSweptFor = 0;
-  let answeredFor = 0;
   /**
    * The audit log's writer (step 9c-iii, KaDesk's decision 43 point 6): built with the ledger, stopped with the order tracker. Rows that come before it
    * exists (main's, sent at the core's `ready`) wait here, up to `AUDIT_EARLY_MAX`, and go to it once it is built.
@@ -1044,10 +967,7 @@ export function startCore(deps: CoreDeps): void {
     runGroups = msg.groups;
     runGroupIndexes = msg.groupIndexes;
     runDataDir = msg.dataDir;
-    // The margin group main holds, and whether it could read its file (96a): kept as received, for the perps side to judge.
-    runMarginGroup = msg.marginGroup;
-    runMarginGroupUnknown = msg.marginGroupUnknown;
-    // One error alarm for both gateways (decision 46): its on and off lines go to main's terminal, as the gateway's own did.
+    // The error alarm (decision 46): its on and off lines go to main's terminal, as the gateway's own did.
     errorAlarm = createSharedErrorAlarm({ now: () => performance.now(), log: (line) => tellMain(line) });
     // The key holder's lines (fixed phrases) go to main's terminal, as the kill switch's do.
     accountKeys = createAccountKeys({ environment: msg.environment, log: (line) => tellMain(`keys: ${line}`) });
@@ -1175,7 +1095,7 @@ export function startCore(deps: CoreDeps): void {
       // The REST client and, with the storage, the catalog (never throws). A real run does not depend on the live module; a simulated one needs it for the fake.
       startCatalogSide(live, msg.environment, msg.synthetic);
       // The perp reads (never throws): on their own client, needing neither the storage nor the catalog; a simulated run waits for the fake as the catalog does.
-      startPerpsSide(live, msg.environment, msg.synthetic, stopping);
+      startPerpReads(live, msg.environment, msg.synthetic);
       // A page's port that came before `init` has a channel built without the hub (a channel takes the hub once, when it is built, to hear
       // the feed's state), so it is built again now, on the same port.
       if (dataPort && live) {
@@ -1201,8 +1121,6 @@ export function startCore(deps: CoreDeps): void {
       stopOneClose();
       stopFlipGuard();
       stopGateway();
-      stopPerpsSide();
-      stopPerpsWriter();
       stopGroupKeeper();
       stopTracking();
       stopEventService();
@@ -1569,7 +1487,7 @@ export function startCore(deps: CoreDeps): void {
         },
         clock: kalshiClock,
         lastFillMs: fillFloor,
-        // The error alarm the perps side shares (decision 46): 5 failed order requests within 60 s, in either market, stop new orders in both.
+        // The error alarm (decision 46): 5 failed order requests within 60 s stop new orders.
         ...(errorAlarm === undefined ? {} : { alarm: errorAlarm }),
         log: (line) => tellMain(line),
         // The test seam for the order keys (step 10c-i); left out when not given, so the gateway draws its own.
@@ -2016,35 +1934,6 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
-  /** The perps side while it may be used: undefined before it is built (and always in a simulated run), once it failed to build, once it is stopped, and from the shutdown on. */
-  function perpsSideOpen(): PerpsSide | undefined {
-    return perpsSideStopped || shuttingDown ? undefined : perpsSide;
-  }
-
-  /** Stops the perps side, synchronously and once (step 5e-2): no perps order from now on, and none is built after. Never throws. */
-  function stopPerpsSide(): void {
-    if (perpsSideStopped) return;
-    perpsSideStopped = true;
-    const target = perpsSide;
-    if (target === undefined) return;
-    try {
-      target.stop();
-    } catch {
-      log('perps: the perps side could not be stopped cleanly');
-    }
-  }
-
-  /** Stops the perps order client's write queue, once, after the side. Never throws. */
-  function stopPerpsWriter(): void {
-    if (perpsWriterStopped) return;
-    perpsWriterStopped = true;
-    try {
-      perpsWriter?.stop();
-    } catch {
-      log('perps: the perps order writer could not be stopped cleanly');
-    }
-  }
-
   /**
    * Builds the kill switch's sweep once (step 9d-ii, KaDesk's decision 45 point 5; kill-switch/sweep.ts), in a real run only, once the order client, its writer, the
    * ledger, the order tracker, the REST client and the stopping state all exist (called wherever one of them may come last). It is begun for each `kill`
@@ -2132,47 +2021,9 @@ export function startCore(deps: CoreDeps): void {
   function sweepDone(): void {
     try {
       if (sweepStopped || killSeq === 0 || stoppingState?.isStopping() === false) return;
-      // Answered only for a usable id (`answerKill` says nothing without one), once the perps side's sweep has ended too.
-      if (sweepFor === killSeq) {
-        eventSweptFor = killSeq;
-        answerIfSwept();
-      } else sweepForKill();
-    } catch {
-      log('the end of a sweep could not be handled');
-    }
-  }
-
-  /**
-   * Asks the perps side for its sweep for the newest `kill` (decision 52's 143a); with no perps side (a simulated run, or none built),
-   * nothing of the app's perps can rest from this run, so the perps part is done at once. Never throws.
-   */
-  function perpsSweepForKill(): void {
-    const seq = killSeq;
-    if (seq === 0) return;
-    const side = perpsSide;
-    if (side === undefined || perpsSideStopped) {
-      perpsSweptFor = seq;
-      answerIfSwept();
-      return;
-    }
-    try {
-      side.pressSweep(() => {
-        if (seq !== killSeq) return; // a later `kill` began its own
-        perpsSweptFor = seq; // the side's own sweep says so in its line
-        answerIfSwept();
-      });
-    } catch {
-      tellMain("kill switch: the perps side's sweep could not be started; the cancels wait for it");
-    }
-  }
-
-  /** Answers the newest `kill` once both sweeps have ended for it, once. Never throws. */
-  function answerIfSwept(): void {
-    try {
-      if (killSeq === 0 || answeredFor === killSeq || stoppingState?.isStopping() === false) return;
-      if (eventSweptFor !== killSeq || perpsSweptFor !== killSeq) return;
-      answeredFor = killSeq;
-      answerKill();
+      // Answered only for a usable id (`answerKill` says nothing without one).
+      if (sweepFor === killSeq) answerKill();
+      else sweepForKill();
     } catch {
       log('the end of a sweep could not be handled');
     }
@@ -2646,149 +2497,21 @@ export function startCore(deps: CoreDeps): void {
    * builds them at once; a simulated one on the simulated Kalshi, once the live module's fake arrives (none came: the builder refuses, and nothing falls back to a
    * real address). A quit or a failed `init` that began meanwhile ends it. Never throws; a failure is one fixed line, and the channel answers that perps are not available.
    */
-  function startPerpsSide(module: LiveWiring | undefined, environment: Environment, synthetic: boolean, stopping: StoppingState): void {
+  function startPerpReads(module: LiveWiring | undefined, environment: Environment, synthetic: boolean): void {
     const begin = (fake?: SyntheticKalshi): void => {
       if (files === undefined || shuttingDown || perpService !== undefined) return;
       try {
-        // A real run's account reads (the perps reads' positions, fills and balance, which the side sizes its closes by) are signed with Kalshi's time.
+        // A real run's client signs with Kalshi's time.
         const rest = (deps.createPerpsRest ?? createPerpsRest)(
           synthetic ? { environment, synthetic, fake, log } : { environment, synthetic, signNow: () => kalshiClock.signNow(), log },
         );
         const marginClient = createMarginClient(rest.client, { onWarning: perpWarning });
         perpService = createPerpService({ client: marginClient, log });
         void perpService.refreshList();
-        // Signed with the read key held at each run; the keys may have come before this was built, so it runs once now.
-        const marginAccount = createMarginAccount(rest.client);
-        perpsAccountCheck = createPerpsAccountCheck({ account: marginAccount, auth: () => accountKeys?.read(), log });
-        perpsAccountCheck.keysChanged();
-        // Never in a simulated run: it would open a production connection with the owner's read key; nor the perps side, which sends orders.
-        if (!synthetic) {
-          startMarginFeed();
-          startSide(marginClient, marginAccount);
-        }
+        // Never in a simulated run: it would open a production connection with the owner's read key.
+        if (!synthetic) startMarginFeed();
       } catch {
         log('the perp reads could not be set up');
-      }
-    };
-    /**
-     * Builds the perps side once (step 5e-2, decision 46), a real run only, right after the margin feed: the margin order client (Kalshi's address and the global
-     * `fetch`, as the event order client's in a real run; its own writer at Kalshi's perps write budget and its own read bucket), the perps reads over the perps REST
-     * client and the order client, and the side. `createPerpsSide` throws outside a real production run: one fixed line, no side, and the writer made for it stops.
-     * Never throws.
-     */
-    const startSide = (marginClient: MarginClient, marginAccount: MarginAccount): void => {
-      if (perpsSide !== undefined || perpsSideStopped) return;
-      let writer: PriorityWriter | undefined;
-      try {
-        const alarm = errorAlarm;
-        if (alarm === undefined) throw new Error('no error alarm');
-        // The run's own `synthetic`: a simulated run (never here, but a slip) is refused by the transport first, with no simulated Kalshi given.
-        const transport = orderTransport({ environment, synthetic });
-        writer = createPriorityWriter({ tokensPerSecond: PERPS_WRITE_TOKENS_PER_SECOND });
-        const orders = (deps.createMarginOrderClient ?? createMarginOrderClient)({
-          environment,
-          synthetic,
-          baseUrl: transport.baseUrl,
-          fetch: transport.fetch,
-          // Signed with Kalshi's time, as the event order client's requests (step 9c-i).
-          now: () => kalshiClock.signNow(),
-          tradingKey: () => accountKeys?.trading(),
-          readKey: () => accountKeys?.read(),
-          // A trading key held for cancels only places nothing (cancels and groups still go).
-          ordersAllowed: () => accountKeys?.ordersAllowed() === true,
-          writer,
-          readLimiter: new TokenBucket({ tokensPerSecond: PERPS_ORDER_READ_TOKENS_PER_SECOND }),
-          log: (line) => tellMain(`perps orders: ${line}`),
-        });
-        const reads = (deps.createPerpsReads ?? createPerpsReads)({
-          market: marginClient,
-          account: marginAccount,
-          orders,
-          auth: () => accountKeys?.read(),
-          // The app's perps subaccount (decision 50): with none, every limit read rejects, so no entry goes.
-          subaccount: () => accountKeys?.perpsAccount(),
-        });
-        perpsSide = (deps.createPerpsSide ?? createPerpsSide)({
-          environment,
-          synthetic,
-          orders,
-          reads,
-          // `init`'s own state: it is published only after this side is built.
-          stopping: stoppingView(stopping),
-          // The trading lock: set until main has told the core otherwise (fail closed).
-          tradingLocked: () => tradingLocked !== false,
-          ordersKeyAllows: () => accountKeys?.ordersAllowed() === true,
-          // The app's perps subaccount (decisions 49 and 50): every perps part's orders, stops, groups and cancels name it.
-          subaccount: () => accountKeys?.perpsAccount(),
-          alarm,
-          feedLive: () => marginFeed?.isLive() === true,
-          heldGroup: runMarginGroup,
-          heldUnknown: runMarginGroupUnknown,
-          report: (id, replaces) => toMain({ type: 'margin-group', id, ...(replaces === undefined ? {} : { replaces }) }),
-          // The margin group tripped outside a press: main runs one (decision 52's 142a), as for an event group (63a).
-          tripped: () => toMain({ type: 'order-group-tripped' }),
-          // One fixed line to main's terminal, and the page's alert (decision 50's 120a and decision 45) on the data channel attached now: none attached,
-          // only the line goes. The channel never throws; one that does anyway changes nothing.
-          alert: (what) => {
-            tellMain(
-              what === 'outside-subaccount'
-                ? "perps: alert: a position is outside the app's subaccount"
-                : what === 'close-not-filling'
-                  ? 'perps: alert: a close is not filling'
-                  : 'perps: alert',
-            );
-            try {
-              dataChannel?.perpsAlert(what);
-            } catch {
-              // the line has gone; the page misses this alert
-            }
-          },
-          log: (line) => tellMain(`perps: ${line}`),
-        });
-        perpsWriter = writer;
-      } catch {
-        perpsSide = undefined;
-        try {
-          writer?.stop();
-        } catch {
-          // the writer is dropped anyway
-        }
-        tellMain('perps: the perps side could not be set up');
-      }
-      startTransfer(marginAccount);
-    };
-    /**
-     * Builds the perps cash move and the perps subaccount's view once (decision 50, step 5f-1), a real run only, with the perps side and whether or not
-     * it was built: cash must come back out of the subaccount even when no order can go. The move goes to Kalshi's address with the global `fetch`
-     * (`orderTransport`, as the margin order client's), signed with the money key and Kalshi's time; a move in reads the balance fresh with the read key.
-     * Never throws; a failure is one fixed line, and the channel refuses a move `unavailable`.
-     */
-    const startTransfer = (marginAccount: MarginAccount): void => {
-      if (perpsTransfer !== undefined || shuttingDown) return;
-      const readBalance = (): Promise<PerpBalance> => {
-        const auth = accountKeys?.read();
-        return auth === undefined ? Promise.reject(new Error('no read key')) : marginAccount.balance(auth);
-      };
-      try {
-        const transport = orderTransport({ environment, synthetic });
-        perpsTransfer = (deps.createPerpsSubaccountTransfer ?? createPerpsSubaccountTransfer)({
-          environment,
-          synthetic,
-          baseUrl: transport.baseUrl,
-          fetch: transport.fetch,
-          now: () => kalshiClock.signNow(),
-          moneyKey: () => accountKeys?.trading(),
-          transferAllowed: () => accountKeys?.perpsTransferAllowed() === true,
-          readBalance,
-          subaccount: () => accountKeys?.perpsAccount(),
-          // The move writes its own `perps transfer: ` prefix.
-          log: (line) => tellMain(line),
-        });
-        perpsSubaccountView = () => readPerpsSubaccountView(readBalance, accountKeys?.perpsAccount());
-      } catch {
-        perpsTransfer = undefined;
-        perpsSubaccountView = undefined;
-        tellMain('perps transfer: the perps cash move could not be set up');
       }
     };
     /** Builds the margin feed (a real run only) and gives it the read key held now. A failure is its own fixed line; the perp reads stay up. */
@@ -2798,23 +2521,10 @@ export function startCore(deps: CoreDeps): void {
           environment,
           signNow: () => kalshiClock.signNow(),
           log: (line) => log(`perps feed: ${safeText(line, 200)}`),
-          // Each state goes to the perps side as live or not (`isLive()` turns true only where the feed says `live` here). The feed's events go to it too.
-          onState: (state, detail) => {
-            log(`perps feed ${state}: ${safeText(detail, 200)}`);
-            toPerpsSide((side) => side.onFeedState(marginFeed?.isLive() === true), 'perps: the feed state could not be handed on');
-          },
-          onFill: (fill) => {
-            log('perps feed: a fill');
-            toPerpsSide((side) => side.onFill(fill), 'perps: a fill could not be handed on');
-          },
-          onOrder: (update) => {
-            log('perps feed: an order update');
-            toPerpsSide((side) => side.onOrderUpdate(update), 'perps: an order update could not be handed on');
-          },
-          onGroup: (update) => {
-            log('perps feed: an order group update');
-            toPerpsSide((side) => side.onGroupUpdate(update), 'perps: an order group update could not be handed on');
-          },
+          onState: (state, detail) => log(`perps feed ${state}: ${safeText(detail, 200)}`),
+          onFill: () => log('perps feed: a fill'),
+          onOrder: () => log('perps feed: an order update'),
+          onGroup: () => log('perps feed: an order group update'),
           onMissed: ({ why }) => log(`perps feed: a message may have been missed (${why})`),
         });
         marginFeedKeys();
@@ -3381,17 +3091,6 @@ export function startCore(deps: CoreDeps): void {
       get ticket() {
         return ticketOpen();
       },
-      // The perps side (decision 46), read at each request: a real run's only, built after the channel at a good `init`, and gone once it is stopped or the shutdown has begun.
-      get perpsSide() {
-        return perpsSideOpen();
-      },
-      // The perps cash move and the perps subaccount's view (decision 50), read at each request: a real run's only, built with the perps side, and gone from the shutdown on.
-      get perpsTransfer() {
-        return shuttingDown ? undefined : perpsTransfer;
-      },
-      get perpsSubaccountView() {
-        return shuttingDown ? undefined : perpsSubaccountView;
-      },
       // The account view (step 14), read at each request as the ticket is.
       get accountView() {
         return accountViewOpen();
@@ -3445,8 +3144,6 @@ export function startCore(deps: CoreDeps): void {
       stopFlipGuard();
       // No new order from here on: the gateway stops before anything it relies on.
       stopGateway();
-      // The perps side too (it stopped at the shutdown's start, ahead of the margin feed; this is a backstop, and runs once).
-      stopPerpsSide();
       // The shard funding moves no more cash: it stops right after the gateway, ahead of everything it reads through.
       stopFunding();
       // The snapshot tracking listens to the event service and the followed series: it stops ahead of both, so no listing or read starts after this. Its file is
@@ -3469,7 +3166,6 @@ export function startCore(deps: CoreDeps): void {
       catalogStopSync();
       stopGroupKeeper(); // no more makes or reports once the writer is going
       stopOrderWriter();
-      stopPerpsWriter(); // after the perps side, above
       dataChannel?.close();
       if (dropCount > 0) log(`dropped ${dropCount} data messages in all`);
     },
@@ -3538,9 +3234,6 @@ export function startCore(deps: CoreDeps): void {
     } catch {
       log('the pause marker could not be stopped');
     }
-    perpsAccountCheck?.stop();
-    // The perps side stops ahead of the margin feed it hears and the writer it sends through (decision 46): no perps order from here on.
-    stopPerpsSide();
     try {
       marginFeed?.stop();
     } catch {
@@ -3579,8 +3272,6 @@ export function startCore(deps: CoreDeps): void {
                 subaccount: msg.subaccount,
                 canMove: msg.canMove,
                 cancelsOnly: msg.cancelsOnly,
-                // The app's perps subaccount (decision 50, step 5f-1): the perps reads' limits and the perps cash move ask it.
-                perpsSubaccount: msg.perpsSubaccount,
               });
               // The event views' account reads must not let an old key's answer stand under the new one, or none: told once the keys are in place.
               try {
@@ -3596,11 +3287,7 @@ export function startCore(deps: CoreDeps): void {
               }
               // The account view's first read may be waiting for the read key: tell it the keys changed (given a key or taken away), once they are in place.
               notifyAccountReady();
-              // The perps account check reads again for the key held now (decision 32); it never throws.
-              perpsAccountCheck?.keysChanged();
               marginFeedKeys();
-              // The perps side's keeper and start-up may be waiting for the trading key (decision 46); it never throws.
-              toPerpsSide((side) => side.onKeysChanged(), 'perps: a key change could not be handed on');
               // The shard funding starts once the ledger is ready and the read key is held: the keys may be the last of the two to come.
               startFunding();
             }
@@ -3609,17 +3296,6 @@ export function startCore(deps: CoreDeps): void {
         case 'order-group-saved':
           // Main has saved the group the core reported. The same guards as `keys`: a good `init` and no shutdown begun.
           if (files !== undefined && !shuttingDown) groupKeeper?.onSaved(msg.id);
-          break;
-        case 'margin-group-saved':
-          // Main has saved the margin group the perps side reported (decision 46). The same guards as `order-group-saved`.
-          if (files !== undefined && !shuttingDown) toPerpsSide((side) => side.onSaved(msg.id), 'perps: a saved group could not be handed on');
-          break;
-        case 'margin-group-known':
-          // Main has read its order groups file (the owner's 96a). Only after an `init` that said the group was unknown, with the same guards as `keys`. The
-          // side is built inside `init`, so it is there by now; with none (not a real run, or its build failed) the message is ignored.
-          if (files !== undefined && !shuttingDown && runMarginGroupUnknown !== false && runMarginGroupUnknown !== undefined) {
-            toPerpsSide((side) => side.onHeldKnown(msg.id), 'perps: the held group could not be handed on');
-          }
           break;
         case 'resume':
           // Main sends it when the machine wakes: the feeds reconnect, the margin feed too. The same guards as `keys`; a throw from one leaves the other.
@@ -3650,7 +3326,6 @@ export function startCore(deps: CoreDeps): void {
               tellMain('kill switch: stopping; cancelling the resting orders');
             }
             sweepForKill();
-            perpsSweepForKill();
             fundingStopsChanged();
           }
           break;

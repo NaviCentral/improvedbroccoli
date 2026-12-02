@@ -1,7 +1,7 @@
 /**
  * The pinned Account tab (docs/screen.md rule 6, Kenning's decision 46): every position and order (the account panel in full, on the shared
  * account client), the track record (as it was, Kenning's decision 46 point 3), and the status section as App showed it: the "improvedbroccoli" heading,
- * the Core and Data channel rows, the key panel and the perps subaccount section (decision 50), kept to a narrow column (Kenning's decision 53, item 9: the status line shows them too) so the
+ * the Core and Data channel rows and the key panel, kept to a narrow column (Kenning's decision 53, item 9: the status line shows them too) so the
  * account gets the width. The packaged check finds those by their labels and the heading's text. The tab stays mounted while another is
  * shown, so it tells the panel when it is in view: names and live bids are asked for only then.
  */
@@ -17,13 +17,8 @@ import { KeyPanel } from '../KeyPanel';
 import { useSectionZoom, zoomClass, ZoomBackdrop, ZoomButton } from '../section-zoom';
 import { sharedAccountClient } from '../shell/shared-account';
 import { TrackRecordPanel } from '../TrackRecordPanel';
-import { createPerpsSubaccountClient } from './perps-subaccount-client';
-import { PerpsSubaccountSection } from './PerpsSubaccountSection';
 import { RecordsSection } from './RecordsSection';
 import s from './AccountTab.module.css';
-
-/** The perps subaccount section's requests, on the live data channel (decision 50). */
-const perpsSubaccountClient = createPerpsSubaccountClient(liveClient);
 
 const TONE_COLOR: Record<Tone, string> = { ok: 'var(--improvedbroccoli-success-text)', wait: 'var(--improvedbroccoli-warning)', bad: 'var(--improvedbroccoli-danger-text)' };
 
@@ -61,7 +56,6 @@ export function AccountTab(props: AccountTabProps) {
               <Row label="Data channel" text={chan.text} tone={chan.tone} />
             </div>
             <KeyPanel keys={props.keys} status={props.keyStatus} latest={props.latestKeyStatus} onStatus={props.onKeyStatus} onRecheck={props.onRecheckKeys} environment={props.environment} />
-            <PerpsSubaccountSection client={perpsSubaccountClient} shown={inView} subaccount={props.keyStatus?.perpsSubaccount} />
             <RecordsSection />
           </div>
         </div>

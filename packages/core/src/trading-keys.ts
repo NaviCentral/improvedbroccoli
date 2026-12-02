@@ -69,7 +69,7 @@ export interface AccountKeys {
    * kept), with a fixed phrase logged. A subaccount that is not an integer from 1 to 63 (null and absent apart) gives no account and logs a
    * fixed phrase; it does not touch either key.
    */
-  set(msg: { read: unknown; trading: unknown; subaccount?: unknown; canMove?: unknown; cancelsOnly?: unknown; perpsSubaccount?: unknown }): void;
+  set(msg: { read: unknown; trading: unknown; subaccount?: unknown; canMove?: unknown; cancelsOnly?: unknown }): void;
   /** For REST reads (orders): the read key as a signer, or undefined. */
   read(): TradingKey | undefined;
   /** For order writes: the trading key, or undefined. Held whatever the account is. */
@@ -89,17 +89,6 @@ export interface AccountKeys {
    * undefined account refuses orders and order groups; it does not take the trading key away, so cancels still work.
    */
   account(): number | undefined;
-  /**
-   * The app's perps subaccount (decision 50, step 5f-1): the message's `perpsSubaccount` when it is an integer from 1 to 63, else undefined (none: no
-   * perps entry and no perps cash move). Set in the same `set` as the keys; it doesn't touch the event side's `account()`. Never throws.
-   */
-  perpsAccount(): number | undefined;
-  /**
-   * Whether the trading key may move perps cash (decision 50): exactly true only when a trading key is held, `canMove` was exactly `true` in the same
-   * message (the key holds `write::transfer`), and it isn't cancels only. Unlike `canMove()`, it doesn't need the event side's account to be the
-   * primary: the perps move is between the perps primary and the app's own perps subaccount. Never throws.
-   */
-  perpsTransferAllowed(): boolean;
 }
 
 /** A subaccount main may name: an integer from 1 to 63 (0 is the primary account, which a key's subaccount never is). */
@@ -121,7 +110,6 @@ export function createAccountKeys(o: { environment: Environment; log: (line: str
   let tradingAccount: number | undefined;
   let tradingCanMove = false;
   let tradingOrdersAllowed = false;
-  let perpsSubaccount: number | undefined;
 
   /** One field of the message as a key, or undefined with the phrase logged. `null` is "no key" and logs nothing. */
   function take(value: unknown, phrases: { malformed: string; unusable: string }): TradingKey | undefined {
@@ -140,7 +128,6 @@ export function createAccountKeys(o: { environment: Environment; log: (line: str
       let nextAccount: number | undefined;
       let nextCanMove = false;
       let nextOrdersAllowed = false;
-      let nextPerps: number | undefined;
       try {
         // Read as plain fields once: a message that throws when read (a Proxy with a throwing trap) drops both keys and the account.
         const read: unknown = msg.read;
@@ -168,16 +155,12 @@ export function createAccountKeys(o: { environment: Environment; log: (line: str
         const cancelsOnly: unknown = msg.cancelsOnly;
         nextOrdersAllowed = nextTrading !== undefined && (cancelsOnly === undefined || cancelsOnly === false);
         nextCanMove = nextTrading !== undefined && nextOrdersAllowed && msg.canMove === true;
-        // The perps subaccount (decision 50): an integer from 1 to 63, else none. Nothing is logged: none is the normal state before it is made.
-        const perps: unknown = msg.perpsSubaccount;
-        nextPerps = isSubaccount(perps) ? perps : undefined;
       } catch {
         nextRead = undefined;
         nextTrading = undefined;
         nextAccount = undefined;
         nextCanMove = false;
         nextOrdersAllowed = false;
-        nextPerps = undefined;
         log('the keys message could not be read; the core holds no keys');
       }
       readKey = nextRead;
@@ -185,7 +168,6 @@ export function createAccountKeys(o: { environment: Environment; log: (line: str
       tradingAccount = nextAccount;
       tradingCanMove = nextCanMove;
       tradingOrdersAllowed = nextOrdersAllowed;
-      perpsSubaccount = nextPerps;
     },
     read: () => readKey,
     trading: () => tradingKey,
@@ -193,7 +175,5 @@ export function createAccountKeys(o: { environment: Environment; log: (line: str
     ordersAllowed: () => tradingOrdersAllowed && tradingKey !== undefined,
     moneyKey: () => (tradingCanMove && tradingOrdersAllowed && tradingAccount === 0 ? tradingKey : undefined),
     canMove: () => tradingCanMove && tradingOrdersAllowed && tradingAccount === 0 && tradingKey !== undefined,
-    perpsAccount: () => perpsSubaccount,
-    perpsTransferAllowed: () => tradingCanMove && tradingOrdersAllowed && tradingKey !== undefined,
   };
 }
