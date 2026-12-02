@@ -1,10 +1,31 @@
-import { KEYS_NOT_SAVED, KeyStore, KeyStoreError, SyntheticKeysApi } from '@improvedbroccoli/kalshi-keys';
+import {
+  KEYS_NOT_SAVED,
+  KeyStore,
+  KeyStoreError,
+  SUBACCOUNT_NOT_SAVED,
+  SUBACCOUNT_NUMBER_UNREADABLE,
+  SUBACCOUNT_OUTCOME_UNKNOWN,
+  SUBACCOUNT_REFUSED_UNCLEAR,
+  SyntheticKeysApi,
+} from '@improvedbroccoli/kalshi-keys';
 import { FakeBox, MemFiles, newFullAccessKey, NOW, NOW_MS } from '@improvedbroccoli/kalshi-keys/testing';
 import { authHeaders, KALSHI_BASE_URLS, loadSigner } from '@improvedbroccoli/kalshi-sign';
 import type { Environment, KeyStatus, MainToCore } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { keyHttp, keyWiring } from './key-paths';
-import { KeyInputError, KeyService, type KeyServiceDeps } from './key-service';
+import {
+  KeyInputError,
+  KeyService,
+  PERPS_NO_READ_KEY,
+  PERPS_NOTHING_SENT,
+  PERPS_NOTHING_SENT_NO_DIALOG,
+  PERPS_READ_KEY_UNUSABLE,
+  PERPS_RECORD_UNREADABLE,
+  PERPS_SETUP_KEY_LEFT,
+  PERPS_SUBACCOUNT_MADE,
+  PERPS_UNEXPECTED,
+  type KeyServiceDeps,
+} from './key-service';
 
 const BASE = 'https://external-api.kalshi.com/trade-api/v2';
 
@@ -39,12 +60,24 @@ function setup(opts: { pick?: 'file' | 'cancel' | 'bad-file' | 'broken'; fullSco
   let pickMode = opts.pick;
   /** Every request the service's Kalshi calls made (the body as sent). */
   const requests: { method: string; url: string; body: string | undefined }[] = [];
+  /**
+   * Kalshi's perps subaccount create (decision 50), which the synthetic keys API lacks: answered with `margin` (by default
+   * `201 { subaccount_number: 47 }`; `'lost'` throws, as an answer that never came). Each POST's signing key is recorded.
+   */
+  let margin: { status: number; text: string } | 'lost' = { status: 201, text: JSON.stringify({ subaccount_number: 47 }) };
+  const marginPosts: string[] = [];
   const service = new KeyService({
     store,
     environment,
     http: {
       fetch: async (url, init) => {
         requests.push({ method: init.method, url, body: init.body === undefined ? undefined : String(init.body) });
+        if (new URL(url).pathname === '/trade-api/v2/portfolio/margin/subaccounts' && init.method === 'POST') {
+          marginPosts.push(init.headers['KALSHI-ACCESS-KEY'] ?? '');
+          if (margin === 'lost') throw new Error('timed out');
+          const m = margin;
+          return { status: m.status, ok: m.status >= 200 && m.status < 300, text: async () => m.text };
+        }
         return api.fetch(url, init);
       },
       environment,
@@ -80,7 +113,9 @@ function setup(opts: { pick?: 'file' | 'cancel' | 'bad-file' | 'broken'; fullSco
     await service.onCoreReady(); // a core is up and waiting for its key
   };
   return {
-    start, picks, requests, api, full, box, files, store, service, sent, logs, broadcasts, progress, inProgress, notes, confirms,
+    start, picks, requests, api, full, box, files, store, service, sent, logs, broadcasts, progress, inProgress, notes, confirms, marginPosts,
+    /** How Kalshi answers the perps subaccount create from now on. */
+    setMargin: (m: typeof margin) => (margin = m),
     setAnswer: (a: boolean) => (answer = a),
     setClock: (t: number) => (clock = t),
     setMayMakeTradingKey: (v: boolean) => (mayTrade = v),
@@ -2384,5 +2419,357 @@ describe('the money key: canMove in the keys message (Kenning\'s decision 42 poi
     expect(lastKeys(t).trading).toBeNull();
     expect(lastKeys(t).read).not.toBeNull();
     expect(lastKeys(t)).not.toHaveProperty('canMove');
+  });
+});
+
+describe("making the app's perps subaccount (decision 50, 117a)", () => {
+  const N = 47; // the number the fake Kalshi gives: distinctive, so a log line holding it is found
+  const MAKING = 'Making the perps subaccount…';
+  const DELETING = 'Deleting the full-access key on Kalshi…';
+  const LEFT_LINE = 'perps subaccount: the full-access key may still be on Kalshi; the owner deletes it there';
+  const CLOSING = 'improvedbroccoli is closing';
+
+  /** Keys set up and a core up. The one-off key's delete is off for the setup (it would take the key the action needs), and `deletes` for the action. */
+  async function ready(opts: { deletes?: boolean } = {}) {
+    let deletes = false;
+    const t = setup({ extra: { deleteSetupKey: () => deletes } });
+    await t.start();
+    expect((await t.service.bootstrap(t.full.keyId)).ok).toBe(true);
+    deletes = opts.deletes ?? false;
+    t.progress.length = 0;
+    t.inProgress.length = 0;
+    t.confirms.length = 0;
+    t.logs.length = 0;
+    t.picks.count = 0;
+    return { ...t, sentBefore: t.sent.length, broadcastsBefore: t.broadcasts.length };
+  }
+
+  /** Nothing was asked of Kalshi's subaccounts, and nothing is recorded. */
+  async function nothingMade(t: ReturnType<typeof setup>) {
+    expect(t.marginPosts).toEqual([]);
+    expect(await t.store.perpsSubaccount()).toBeNull();
+    expect(t.service.status()).not.toHaveProperty('perpsSubaccount');
+    expect(t.service.setupInProgress).toBe(false);
+    expect(t.service.runningAction).toBeNull();
+  }
+
+  /** The requests sent to delete a key on Kalshi (the one-off key's delete). */
+  const deletes = (t: ReturnType<typeof setup>) => t.requests.filter((r) => r.method === 'DELETE' && new URL(r.url).pathname.startsWith('/trade-api/v2/api_keys/'));
+
+  it('asks for the file, then the confirm; makes one subaccount, records it, tells the page and the core, and keeps the key unless told', async () => {
+    const t = await ready();
+    const out = await t.service.makePerpsSubaccount(t.full.keyId);
+    expect(out).toEqual({ ok: true, status: t.service.status() });
+    expect(out.ok && out.status.perpsSubaccount).toBe(N);
+    expect(t.picks.count).toBe(1);
+    expect(t.confirms).toEqual([{ kind: 'perps-subaccount', deletesSetupKey: false, environment: 'production' }]);
+    expect(t.marginPosts).toEqual([t.full.keyId]); // one POST, signed by the one-off key
+    expect(await t.store.perpsSubaccount()).toBe(N); // recorded, in `perps.json`
+    expect(await t.store.metadata()).not.toHaveProperty('perpsSubaccount'); // not among the keys' details
+    expect(t.broadcasts.slice(t.broadcastsBefore).at(-1)?.perpsSubaccount).toBe(N); // the page told
+    const told = keysMessages(t.sent.slice(t.sentBefore));
+    expect(told.at(-1)).toMatchObject({ type: 'keys', perpsSubaccount: N }); // the core told, with its keys
+    expect(told.at(-1)!.read).not.toBeNull();
+    expect(told.at(-1)!.trading).not.toBeNull();
+    expect(t.api.keyIds).toContain(t.full.keyId);
+    expect(t.progress).toEqual(['Checking the key…', MAKING, "Saving the perps subaccount's number…", 'Done.']);
+    expect(t.inProgress).toEqual([true, true, true, false]); // the quit gate asks while Kalshi may make it, until the number is saved
+    expect(t.service.setupInProgress).toBe(false);
+  });
+
+  it('POSTs, then saves the number, then deletes the one-off key; the quit gate names this action until done', async () => {
+    const t = await ready({ deletes: true });
+    const order: string[] = [];
+    const real = t.store.setPerpsSubaccount.bind(t.store);
+    vi.spyOn(t.store, 'setPerpsSubaccount').mockImplementation(async (n) => {
+      order.push(`save after ${t.marginPosts.length} POST, ${deletes(t).length} delete`);
+      await real(n);
+    });
+    const actions: unknown[] = [];
+    t.onProgress(() => void actions.push(t.service.runningAction));
+    const out = await t.service.makePerpsSubaccount(t.full.keyId);
+    expect(out.ok).toBe(true);
+    expect(order).toEqual(['save after 1 POST, 0 delete']);
+    expect(deletes(t)).toHaveLength(1); // deleted after the save
+    expect(t.api.keyIds).not.toContain(t.full.keyId);
+    expect(t.progress).toEqual(['Checking the key…', MAKING, "Saving the perps subaccount's number…", DELETING, 'Done.']);
+    expect(t.inProgress).toEqual([true, true, true, true, false]); // still asked about during the delete (decision 29)
+    expect(actions).toEqual(['perps-subaccount', 'perps-subaccount', 'perps-subaccount', 'perps-subaccount', null]);
+    expect(t.service.runningAction).toBeNull();
+  });
+
+  it('the key setup is named as such to the quit gate', async () => {
+    const t = setup();
+    await t.start();
+    const actions: unknown[] = [];
+    t.onProgress(() => void actions.push(t.service.runningAction));
+    expect((await t.service.bootstrap(t.full.keyId)).ok).toBe(true);
+    expect(actions).toContain('key-setup');
+    expect(actions).not.toContain('perps-subaccount');
+    expect(t.service.runningAction).toBeNull();
+  });
+
+  it('hands the number to a core that starts later, and keeps it in the status through a removal of the keys', async () => {
+    const t = await ready();
+    await t.service.makePerpsSubaccount(t.full.keyId);
+    t.service.onCoreGone();
+    await t.service.onCoreReady();
+    expect(keysMessages(t.sent).at(-1)).toMatchObject({ perpsSubaccount: N });
+    expect((await t.service.remove()).ok).toBe(true);
+    expect(t.service.status().perpsSubaccount).toBe(N);
+    expect(keysMessages(t.sent).at(-1)).toEqual({ type: 'keys', read: null, trading: null }); // no keys, so no number either
+  });
+
+  it('deletes the one-off key afterwards when the wiring says so, and the box says so', async () => {
+    const t = await ready({ deletes: true });
+    const out = await t.service.makePerpsSubaccount(t.full.keyId);
+    expect(out).toEqual({ ok: true, status: t.service.status() });
+    expect(t.confirms).toEqual([{ kind: 'perps-subaccount', deletesSetupKey: true, environment: 'production' }]);
+    expect(t.api.keyIds).not.toContain(t.full.keyId);
+    expect(t.progress).toContain(DELETING);
+    expect(t.logs).not.toContain(LEFT_LINE);
+  });
+
+  it('says the one-off key is left, and logs one fixed line, when Kalshi does not delete it', async () => {
+    const t = await ready({ deletes: true });
+    t.onProgress((p) => p === DELETING && t.api.failNext(403, 'insufficient_scope', 2)); // the delete and the listing after it
+    const out = await t.service.makePerpsSubaccount(t.full.keyId);
+    expect(out).toEqual({ ok: true, status: t.service.status(), setupKeyLeft: true });
+    expect(t.api.keyIds).toContain(t.full.keyId);
+    expect(t.logs.filter((l) => l === LEFT_LINE)).toHaveLength(1);
+  });
+
+  describe('refuses before any dialog', () => {
+    it('while improvedbroccoli is closing', async () => {
+      const t = await ready();
+      t.service.beginClosing();
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: CLOSING });
+      expect(t.picks.count).toBe(0);
+      await nothingMade(t);
+    });
+
+    it('while a key change runs', async () => {
+      const t = await ready();
+      let second: unknown;
+      t.onPick(async () => {
+        second = await t.service.makePerpsSubaccount(t.full.keyId); // asked while the first one's file dialog is open
+      });
+      t.setPick('cancel');
+      await t.service.makePerpsSubaccount(t.full.keyId);
+      expect(second).toEqual({ ok: false, message: 'a key change is already running' });
+      expect(t.picks.count).toBe(1);
+      await nothingMade(t);
+    });
+
+    it('with no read key', async () => {
+      const t = setup();
+      await t.start();
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: PERPS_NO_READ_KEY });
+      expect(t.picks.count).toBe(0);
+      await nothingMade(t);
+    });
+
+    it('when the saved keys cannot be read', async () => {
+      const t = await ready();
+      t.files.files.set('keys.json', new TextEncoder().encode('{broken'));
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: 'the saved keys could not be read' });
+      expect(t.picks.count).toBe(0);
+      expect(t.marginPosts).toEqual([]);
+    });
+
+    it('when one is recorded already, by this action or in the store since the last read', async () => {
+      const t = await ready();
+      await t.service.makePerpsSubaccount(t.full.keyId);
+      t.picks.count = 0;
+      t.confirms.length = 0;
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: "improvedbroccoli's perps subaccount is already made" });
+      expect(PERPS_SUBACCOUNT_MADE).toBe("improvedbroccoli's perps subaccount is already made");
+      expect(t.picks.count).toBe(0);
+      expect(t.confirms).toEqual([]);
+      expect(t.marginPosts).toHaveLength(1);
+
+      const u = await ready();
+      await u.store.setPerpsSubaccount(5); // recorded behind the service's back: what is stored decides
+      expect(await u.service.makePerpsSubaccount(u.full.keyId)).toEqual({ ok: false, message: PERPS_SUBACCOUNT_MADE });
+      expect(u.picks.count).toBe(0);
+      expect(u.marginPosts).toEqual([]);
+    });
+
+    it('when the saved number cannot be read (a damaged perps.json): never taken for "none"', async () => {
+      const t = await ready();
+      t.files.files.set('perps.json', new TextEncoder().encode('{broken'));
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: PERPS_RECORD_UNREADABLE });
+      expect(t.picks.count).toBe(0);
+      expect(t.confirms).toEqual([]);
+      expect(t.marginPosts).toEqual([]);
+      expect(t.logs).toEqual(['perps subaccount: the saved number could not be read (unreadable); nothing was sent']);
+    });
+  });
+
+  it('a damaged perps.json fails closed: the status leaves the number out and the core gets none, its keys still going', async () => {
+    const t = await ready();
+    expect((await t.service.makePerpsSubaccount(t.full.keyId)).ok).toBe(true);
+    expect(t.service.status().perpsSubaccount).toBe(N);
+    t.files.files.set('perps.json', new TextEncoder().encode('{"version":1,"perpsSubaccount":99}')); // out of 1 to 63: damaged
+    t.logs.length = 0;
+    const sentBefore = t.sent.length;
+    await t.service.init();
+    expect(t.service.status()).not.toHaveProperty('perpsSubaccount');
+    const told = keysMessages(t.sent.slice(sentBefore));
+    expect(told.at(-1)).not.toHaveProperty('perpsSubaccount');
+    expect(told.at(-1)!.read).not.toBeNull();
+    expect(told.at(-1)!.trading).not.toBeNull();
+    expect(t.logs).toEqual(['the perps subaccount number could not be read (unreadable); the core gets none']);
+    // a core that starts later gets none either
+    t.service.onCoreGone();
+    await t.service.onCoreReady();
+    expect(keysMessages(t.sent).at(-1)).not.toHaveProperty('perpsSubaccount');
+  });
+
+  describe('stops with nothing sent', () => {
+    it("at the confirm's Cancel", async () => {
+      const t = await ready();
+      t.setAnswer(false);
+      const before = t.requests.length;
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: PERPS_NOTHING_SENT });
+      expect(PERPS_NOTHING_SENT).toBe(
+        "Nothing was sent: no perps subaccount was made. The full-access key is still on Kalshi: delete it on Kalshi's API keys page, or keep it to try again.",
+      );
+      expect(t.confirms).toHaveLength(1);
+      expect(t.requests.length).toBe(before); // not even the key check
+      await nothingMade(t);
+    });
+
+    it('when the confirm cannot be shown', async () => {
+      const t = await ready();
+      t.makeConfirmationsFail();
+      const before = t.requests.length;
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: PERPS_NOTHING_SENT_NO_DIALOG });
+      expect(t.requests.length).toBe(before);
+      expect(t.logs).toEqual(['could not ask for the perps subaccount confirmation']);
+      await nothingMade(t);
+    });
+
+    it('when no file is chosen, or the file is not a key (no confirm then)', async () => {
+      for (const [mode, message] of [['cancel', 'No key file was chosen.'], ['bad-file', 'that is not a private-key file'], ['broken', 'that file could not be read']] as const) {
+        const t = await ready();
+        t.setPick(mode);
+        expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message });
+        expect(t.confirms).toEqual([]);
+        await nothingMade(t);
+      }
+    });
+
+    it('when a quit begins during the file dialog or the confirm', async () => {
+      const t = await ready();
+      t.onPick(async () => t.service.beginClosing());
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: CLOSING });
+      expect(t.confirms).toEqual([]);
+      await nothingMade(t);
+
+      const u = await ready();
+      u.onConfirm(() => u.service.beginClosing());
+      expect(await u.service.makePerpsSubaccount(u.full.keyId)).toEqual({ ok: false, message: CLOSING });
+      expect(u.confirms).toHaveLength(1);
+      await nothingMade(u);
+    });
+
+    it('when the read key cannot be loaded', async () => {
+      const t = await ready();
+      const load = vi.spyOn(t.store, 'loadKey');
+      load.mockResolvedValueOnce(null);
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: PERPS_READ_KEY_UNUSABLE });
+      load.mockRejectedValueOnce(new KeyStoreError('unreadable', 'C:\\secret\\read.enc'));
+      expect(await t.service.makePerpsSubaccount(t.full.keyId)).toEqual({ ok: false, message: PERPS_READ_KEY_UNUSABLE });
+      await nothingMade(t);
+    });
+  });
+
+  describe("Kalshi's failure", () => {
+    it("a refusal: its fixed phrase, nothing recorded, no word of one being made, and the one-off key left", async () => {
+      const t = await ready({ deletes: true });
+      t.setMargin({ status: 403, text: JSON.stringify({ error: { code: 'subaccount_creation_requires_advanced_api_usage_level', message: 'some Kalshi text' } }) });
+      const out = await t.service.makePerpsSubaccount(t.full.keyId);
+      expect(out).toEqual({
+        ok: false,
+        message: `Kalshi refused to make the perps subaccount (403, subaccount_creation_requires_advanced_api_usage_level). ${PERPS_SETUP_KEY_LEFT}`,
+      });
+      const message = out.ok ? '' : out.message;
+      expect(message).not.toContain('some Kalshi text');
+      expect(message).not.toContain('may have made one');
+      expect(PERPS_SETUP_KEY_LEFT).toBe("The full-access key is still on Kalshi: delete it on Kalshi's API keys page, or keep it to try again.");
+      expect(t.logs).toEqual(['perps subaccount: failed (making-subaccount)']);
+      expect(await t.store.perpsSubaccount()).toBeNull();
+      expect(t.service.status()).not.toHaveProperty('perpsSubaccount');
+      expect(t.service.setupInProgress).toBe(false);
+      expect(deletes(t)).toEqual([]);
+      expect(t.api.keyIds).toContain(t.full.keyId);
+    });
+
+    it.each([
+      ['an answer that was lost', 'lost' as const, SUBACCOUNT_OUTCOME_UNKNOWN],
+      ['a success with no usable number', { status: 201, text: '{}' }, SUBACCOUNT_NUMBER_UNREADABLE],
+      ['a 400 with no plain-word code', { status: 400, text: '{}' }, SUBACCOUNT_REFUSED_UNCLEAR],
+    ])('%s: says one may have been made, holding no cash, and that the one-off key is left', async (_name, answer, phrase) => {
+      const t = await ready({ deletes: true });
+      t.setMargin(answer);
+      const out = await t.service.makePerpsSubaccount(t.full.keyId);
+      expect(out).toEqual({ ok: false, message: `${phrase}. ${PERPS_SETUP_KEY_LEFT}` });
+      expect(phrase).toContain('may have made one');
+      expect(phrase).toContain('trying again is safe');
+      expect(t.logs).toEqual(['perps subaccount: failed (making-subaccount); one may have been made']);
+      expect(t.marginPosts).toHaveLength(1); // never retried
+      expect(deletes(t)).toEqual([]);
+      expect(t.api.keyIds).toContain(t.full.keyId); // the one-off key is deleted only after a success
+      expect(await t.store.perpsSubaccount()).toBeNull();
+      expect(t.service.setupInProgress).toBe(false);
+    });
+  });
+
+  describe('a store that refuses or fails after Kalshi made it (madeButNotSaved)', () => {
+    it.each([
+      ['refuses (one is recorded already)', new KeyStoreError('already-recorded', 'a perps subaccount is recorded already, so nothing was saved'), 'already-recorded'],
+      ['fails to write', new KeyStoreError('not-written', 'the key files could not be written'), 'not-written'],
+      ['throws something else', new Error('C:\\Users\\secret-name\\keys.json'), 'error'],
+    ])("%s: the library's phrase, the one-off key kept and said to be left, never the number", async (_name, error, kind) => {
+      const t = await ready({ deletes: true });
+      vi.spyOn(t.store, 'setPerpsSubaccount').mockRejectedValueOnce(error);
+      const out = await t.service.makePerpsSubaccount(t.full.keyId);
+      expect(out).toEqual({ ok: false, message: `${SUBACCOUNT_NOT_SAVED}. ${PERPS_SETUP_KEY_LEFT}` });
+      expect(JSON.stringify(out)).not.toContain(String(N)); // never the subaccount's number
+      expect(t.logs).toEqual([`perps subaccount: made on Kalshi, but its number could not be saved (${kind})`]);
+      expect(t.service.status()).not.toHaveProperty('perpsSubaccount');
+      expect(keysMessages(t.sent).some((m) => 'perpsSubaccount' in m)).toBe(false);
+      expect(t.progress).toEqual(['Checking the key…', MAKING, "Saving the perps subaccount's number…"]); // no delete, no Done
+      expect(deletes(t)).toEqual([]); // the one-off key is not deleted
+      expect(t.api.keyIds).toContain(t.full.keyId);
+      expect(t.service.setupInProgress).toBe(false);
+      expect(t.service.runningAction).toBeNull();
+    });
+  });
+
+  it('logs fixed phrases only: never a key ID or the subaccount number', async () => {
+    const t = await ready({ deletes: true });
+    const readId = (await t.store.loadKeyIds()).read!;
+    t.setMargin('lost');
+    await t.service.makePerpsSubaccount(t.full.keyId);
+    t.setMargin({ status: 201, text: JSON.stringify({ subaccount_number: N }) });
+    vi.spyOn(t.store, 'setPerpsSubaccount').mockRejectedValueOnce(new KeyStoreError('not-written', 'x'));
+    await t.service.makePerpsSubaccount(t.full.keyId);
+    const u = await ready();
+    await u.service.makePerpsSubaccount(u.full.keyId);
+    expect(u.service.status().perpsSubaccount).toBe(N);
+    u.files.files.set('perps.json', new TextEncoder().encode(`{"version":1,"perpsSubaccount":${N},`)); // damaged, holding the number
+    await u.service.init();
+    await u.service.makePerpsSubaccount(u.full.keyId);
+    expect(u.logs).toContain('the perps subaccount number could not be read (unreadable); the core gets none');
+    for (const l of [...t.logs, ...u.logs, ...t.progress, ...u.progress]) {
+      expect(l).not.toContain(t.full.keyId);
+      expect(l).not.toContain(u.full.keyId);
+      expect(l).not.toContain(readId);
+      expect(l).not.toMatch(/\d/); // no number at all, the subaccount's included
+    }
+    expect(t.logs.length).toBeGreaterThanOrEqual(2);
+    expect(u.logs).toContain('perps subaccount: made and recorded');
   });
 });

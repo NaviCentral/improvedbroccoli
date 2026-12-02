@@ -40,6 +40,8 @@ export interface KeysMetadata {
   version: 1;
   read?: KeyMeta;
   trading?: KeyMeta;
+  // The app's perps subaccount's number (decisions 49 and 50) is not here: it belongs to the account, not to a key, and is kept in a file
+  // of its own (125a), read with `KeyStore.perpsSubaccount()` and recorded once with `KeyStore.setPerpsSubaccount`.
 }
 
 /**

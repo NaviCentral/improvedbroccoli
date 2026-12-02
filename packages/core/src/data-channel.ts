@@ -7,7 +7,7 @@
  * reported to the UI as short messages with no Kalshi response text in them.
  */
 import { answerRecordsRequest, isRecordsRequest, type RecordsReads } from './ledger/records-requests';
-import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PerpsAlertKind, type PerpsTicketCloseResult, type PerpsTicketPosition, type PerpsTicketTakeResult, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@improvedbroccoli/protocol';
+import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PerpsAlertKind, type PerpsSubaccountView, type PerpsTicketCloseResult, type PerpsTicketPosition, type PerpsTicketTakeResult, type PerpsTransferResult, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@improvedbroccoli/protocol';
 import type { CandleService } from './candle-service';
 import type { EventLiveService } from './events/event-live';
 import type { LadderReadsService } from './events/ladder-reads';
@@ -15,6 +15,7 @@ import { PERP_ERRORS, type PerpService } from './perp-service';
 import type { PerpsCloseResult } from './perps/closer';
 import { PERPS_MARKETS } from './perps/limits';
 import type { PerpsSide, PerpsSidePlaceResult } from './perps/side';
+import type { PerpsSubaccountTransfer } from './perps/subaccount-transfer';
 import { KalshiHttpError } from './kalshi/client';
 import { askOf, bidOf } from './kalshi/quote-sides';
 import type { Candle, Ohlc } from './kalshi/types';
@@ -159,6 +160,16 @@ export interface DataChannelOptions {
    */
   perpsSide?: Pick<PerpsSide, 'place' | 'close' | 'positionsIn'>;
   /**
+   * The perps cash move between the perps primary and the app's perps subaccount (decision 50, 118a): the core's transfer. Undefined until the core has
+   * built it (and never in a simulated run); a `ticket-perps-transfer` is then refused `unavailable` and nothing is sent. Read at each request.
+   */
+  perpsTransfer?: Pick<PerpsSubaccountTransfer, 'move'>;
+  /**
+   * The app's perps subaccount and the cash on each side of a move (decision 50), read fresh at each ask; it rejects when the read fails. Undefined until
+   * the core has built it (and never in a simulated run); a `perps-subaccount-read` is then answered `unavailable`. Read at each request.
+   */
+  perpsSubaccountView?: () => Promise<PerpsSubaccountView>;
+  /**
    * The account-wide orders and positions panel's view (step 14): the core's account view service. Undefined until the core has built it (and never in a
    * simulated run); an `account-subscribe` is then answered with an error. Read at each request.
    */
@@ -290,7 +301,9 @@ export function describeError(err: unknown, requestType?: string): string {
 
 /** The small perps ticket's three requests (decision 46), and the event ticket's (KaDesk's decision 47). */
 type PerpsTicketRequest = Extract<UiToCore, { type: 'ticket-perps-take' | 'ticket-perps-close' | 'ticket-perps-position' }>;
-type EventTicketRequest = Exclude<Extract<UiToCore, { type: `ticket-${string}` }>, PerpsTicketRequest>;
+/** The perps cash move (decision 50): a ticket request by its prefix, so it is in the order pool, but answered by the core's transfer. */
+type PerpsTransferRequest = Extract<UiToCore, { type: 'ticket-perps-transfer' }>;
+type EventTicketRequest = Exclude<Extract<UiToCore, { type: `ticket-${string}` }>, PerpsTicketRequest | PerpsTransferRequest>;
 
 /** A perps take's outcome as the page is told it: the reason word, what filled and rests (never the order key or ID), Kalshi's code, or unknown. */
 function perpsTakeResultOf(r: PerpsSidePlaceResult): PerpsTicketTakeResult {
@@ -658,6 +671,15 @@ export class DataChannel {
       await this.runPerpsTicket(m);
       return;
     }
+    // The perps cash move and the perps subaccount's read (decision 50) go to the core's transfer and view, never the event ticket service.
+    if (m.type === 'ticket-perps-transfer') {
+      await this.runPerpsTransfer(m);
+      return;
+    }
+    if (m.type === 'perps-subaccount-read') {
+      await this.runPerpsSubaccountRead(m, signal);
+      return;
+    }
     // The ticket's requests need neither the storage nor the catalog: they go to the ticket service, which reads Kalshi itself.
     if (m.type.startsWith('ticket-')) {
       await this.runTicket(m as EventTicketRequest);
@@ -916,6 +938,52 @@ export class DataChannel {
     this.reply({ type: 'ticket-perps-position-result', id: m.id, positions, error });
   }
 
+  /**
+   * A perps cash move (decision 50, 118a), answered with `ticket-perps-transfer-result`. In the ticket's order pool (by its prefix), and never dropped by
+   * a `cancel` from the page: a move that went to Kalshi is told whatever the page asked meanwhile. With no transfer it is refused `unavailable` and
+   * nothing is sent. The transfer never rejects; if it throws or rejects anyway, the page is told `unknown` (it may have gone) and the failure is logged
+   * without its text.
+   */
+  private async runPerpsTransfer(m: PerpsTransferRequest): Promise<void> {
+    const transfer = this.opts.perpsTransfer;
+    if (!transfer) {
+      this.reply({ type: 'ticket-perps-transfer-result', id: m.id, result: { kind: 'refused', reason: PERPS_UNAVAILABLE } });
+      return;
+    }
+    let result: PerpsTransferResult;
+    try {
+      result = await transfer.move(m.direction, m.amountCents);
+    } catch (err) {
+      this.perpsFailure(m.type, err);
+      result = { kind: 'unknown' };
+    }
+    this.reply({ type: 'ticket-perps-transfer-result', id: m.id, result });
+  }
+
+  /**
+   * The app's perps subaccount and the cash on each side (decision 50), answered with `perps-subaccount-read-result`. A read: in the general pool, and a
+   * cancel ends it with no reply, as the other reads. With no view it answers `unavailable`; a read that fails answers `read-failed`, with a fixed line.
+   */
+  private async runPerpsSubaccountRead(m: Extract<UiToCore, { type: 'perps-subaccount-read' }>, signal: AbortSignal): Promise<void> {
+    const read = this.opts.perpsSubaccountView;
+    if (!read) {
+      this.reply({ type: 'perps-subaccount-read-result', id: m.id, view: null, error: PERPS_UNAVAILABLE });
+      return;
+    }
+    let view: PerpsSubaccountView | null;
+    let error: string | null = null;
+    try {
+      view = await untilAborted(read(), signal);
+    } catch (err) {
+      if (signal.aborted) return;
+      this.perpsFailure(m.type, err);
+      view = null;
+      error = PERPS_READ_FAILED;
+    }
+    if (signal.aborted) return;
+    this.reply({ type: 'perps-subaccount-read-result', id: m.id, view, error });
+  }
+
   /** A perps ticket request refused before the side (no side, or no perps market): a take or a Close `refused` with the word, a positions read its error. */
   private refusePerps(m: PerpsTicketRequest, word: string): void {
     if (m.type === 'ticket-perps-take') this.reply({ type: 'ticket-perps-take-result', id: m.id, result: { kind: 'refused', reason: word } });
@@ -924,7 +992,7 @@ export class DataChannel {
   }
 
   /** A perps ticket request's failure line: the request's type and the error's class, never its text; a logger that throws changes nothing. */
-  private perpsFailure(type: PerpsTicketRequest['type'], err: unknown): void {
+  private perpsFailure(type: PerpsTicketRequest['type'] | PerpsTransferRequest['type'] | 'perps-subaccount-read', err: unknown): void {
     try {
       this.opts.onFailure?.(`${type}: ${failureName(err)}`);
     } catch {

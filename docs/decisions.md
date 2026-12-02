@@ -663,3 +663,12 @@ cents, refused around each settlement or funding run); reads, order groups and t
 
     Why: the owner, 117a to 123a. The site can't make or fund a perps subaccount; the money key stays narrow; every dollar moved is the
     owner's choice; and the caps bound exactly the cash at risk.
+
+    **5f-1's review** (the owner, 2026-12-01, "all as recommended" for 124a to 126a):
+    - **The money key's code is on the test budgets' money-path list** (124a): `packages/kalshi-keys/**` and main's
+      `apps/desktop/src/key-*` (`tools/checks/budgets.mts`), as 104a did for the perps files; no ceiling went up.
+    - **The perps subaccount's number has a file of its own** (125a, from a blocking finding: removing both keys deleted it), which
+      neither a key rotation nor a removal touches; it is saved before the one-off key is deleted.
+    - **The cash mover guards the cap against a lagging read** (126a) with a floor it raises by the balance it checked plus the move (the
+      review's wording, the balance read plus the move, would let three quick moves pass $100); and no move in goes while the subaccount
+      holds a position (its equity would hide an open loss).

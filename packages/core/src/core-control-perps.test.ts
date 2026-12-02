@@ -8,7 +8,9 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startCore, type CoreDeps } from './core-control';
+import { readPerpsSubaccountView, startCore, type CoreDeps } from './core-control';
+import type { PerpBalance, PerpSubaccountBalance } from './kalshi/margin-account';
+import type { PerpsSubaccountTransferOptions } from './perps/subaccount-transfer';
 import type { DataChannel, DataChannelOptions } from './data-channel';
 import type { ClockOffset } from './kalshi/clock-offset';
 import type { MarginOrderClientOptions } from './kalshi/orders-margin';
@@ -813,5 +815,186 @@ describe('the side on the data channel (step 5e-3)', () => {
     side().alert('close-not-filling');
     expect(alertsOn(port)).toEqual([{ type: 'perps-alert', what: 'close-not-filling' }]);
     noIdInLines();
+  });
+});
+
+describe('the perps subaccount and its cash move (decision 50, step 5f-1)', () => {
+  const TRANSFER = { move: async () => ({ kind: 'moved' as const }) };
+  let transfers: PerpsSubaccountTransferOptions[];
+  const startWithTransfer = (over: Partial<CoreDeps> = {}): void => {
+    transfers = [];
+    start({
+      createPerpsSubaccountTransfer: (o) => {
+        transfers.push(o);
+        return TRANSFER;
+      },
+      ...over,
+    });
+  };
+  const lastOpts = (): DataChannelOptions => channels.at(-1)!.opts;
+  const transfer = (): PerpsSubaccountTransferOptions => transfers[0]!;
+
+  it("gives the perps reads the keys message's perps subaccount, asked at each read: an integer from 1 to 63, else none", () => {
+    startWithTransfer();
+    init();
+    const r = readsBuilt[0]! as { subaccount: () => number | undefined };
+    expect(r.subaccount()).toBeUndefined();
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, perpsSubaccount: 7 });
+    expect(r.subaccount()).toBe(7);
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, perpsSubaccount: 63 });
+    expect(r.subaccount()).toBe(63);
+    control.deliver({ type: 'keys', read: READ, trading: TRADING });
+    expect(r.subaccount()).toBeUndefined();
+  });
+
+  it("builds the cash move once, in a real run, for production at Kalshi's production address, signed with the core's Kalshi clock", () => {
+    startWithTransfer();
+    init();
+    expect(transfers).toHaveLength(1);
+    const o = transfer();
+    expect(o.environment).toBe('production');
+    expect(o.synthetic).toBe(false);
+    expect(o.baseUrl).toBe(KALSHI_BASE_URLS.production);
+    expect(typeof o.fetch).toBe('function');
+    hourAhead(kalshiClockOf());
+    expect(o.now!() - Date.now()).toBeGreaterThan(3_500_000);
+    init(); // a second init is ignored
+    expect(transfers).toHaveLength(1);
+  });
+
+  it('gives the move the trading key as its money key, the perps subaccount, and allows it only with a key that may move cash and place orders', () => {
+    startWithTransfer();
+    init();
+    const o = transfer();
+    expect(o.moneyKey()).toBeUndefined();
+    expect(o.transferAllowed()).toBe(false);
+    expect(o.subaccount()).toBeUndefined();
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, perpsSubaccount: 5 });
+    expect(o.moneyKey()?.keyId).toBe(TRADING_ID);
+    expect(o.transferAllowed()).toBe(false); // canMove absent: a trade-only key moves nothing
+    expect(o.subaccount()).toBe(5);
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, canMove: true, perpsSubaccount: 5 });
+    expect(o.transferAllowed()).toBe(true);
+    // Unlike the event side's funding, a subaccount for the event side's account doesn't stop it.
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, subaccount: 3, canMove: true, perpsSubaccount: 5 });
+    expect(o.transferAllowed()).toBe(true);
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, canMove: true, cancelsOnly: true, perpsSubaccount: 5 });
+    expect(o.transferAllowed()).toBe(false);
+    control.deliver({ type: 'keys', read: READ, trading: null, canMove: true, perpsSubaccount: 5 });
+    expect(o.transferAllowed()).toBe(false);
+    expect(o.moneyKey()).toBeUndefined();
+  });
+
+  it("reads the balance with the read key, rejecting with none, and passes the move's lines to main's terminal as written, its prefix once", async () => {
+    startWithTransfer();
+    init();
+    const o = transfer();
+    await expect(o.readBalance()).rejects.toThrow('no read key');
+    o.log('perps transfer: a fixed line');
+    expect(diagnostics()).toContain('perps transfer: a fixed line');
+    expect(diagnostics().some((l) => l.includes('perps transfer: perps transfer:'))).toBe(false);
+    noIdInLines();
+  });
+
+  it('gives the channel the move and the view through getters: none before init, both after, none from the shutdown on', async () => {
+    startWithTransfer();
+    attachPort(control);
+    expect(lastOpts().perpsTransfer).toBeUndefined();
+    expect(lastOpts().perpsSubaccountView).toBeUndefined();
+    init();
+    attachPort(control);
+    const opts = lastOpts();
+    expect(opts.perpsTransfer).toBe(TRANSFER);
+    expect(typeof opts.perpsSubaccountView).toBe('function');
+    control.deliver({ type: 'shutdown' });
+    expect(opts.perpsTransfer).toBeUndefined();
+    expect(opts.perpsSubaccountView).toBeUndefined();
+    await until(() => control.count('shutdown-complete') === 1, 'the shutdown');
+    expect(opts.perpsTransfer).toBeUndefined();
+    expect(opts.perpsSubaccountView).toBeUndefined();
+  });
+
+  it('answers the page: a move through the transfer, and a view whose read fails with no read key as read-failed', async () => {
+    startWithTransfer();
+    init();
+    const port = attachPort(control);
+    port.send({ type: 'ticket-perps-transfer', id: 1, direction: 'in', amountCents: 500 });
+    expect(await port.reply(1)).toEqual({ type: 'ticket-perps-transfer-result', id: 1, result: { kind: 'moved' } });
+    port.send({ type: 'perps-subaccount-read', id: 2 });
+    expect(await port.reply(2)).toEqual({ type: 'perps-subaccount-read-result', id: 2, view: null, error: 'read-failed' });
+  });
+
+  it('builds no move and gives the channel neither in a simulated run', async () => {
+    let perpRests = 0;
+    startWithTransfer({ createPerpsRest: () => ((perpRests += 1), { client: PERPS_REST_CLIENT as never, limiter: {} as never }) });
+    const port = attachPort(control);
+    init({ synthetic: true });
+    await until(() => perpRests === 1, 'the perp reads, built on the simulated Kalshi');
+    expect(transfers).toEqual([]);
+    expect(lastOpts().perpsTransfer).toBeUndefined();
+    expect(lastOpts().perpsSubaccountView).toBeUndefined();
+    port.send({ type: 'ticket-perps-transfer', id: 1, direction: 'out', amountCents: 1 });
+    expect(await port.reply(1)).toEqual({ type: 'ticket-perps-transfer-result', id: 1, result: { kind: 'refused', reason: 'unavailable' } });
+  });
+
+  it('still builds the move when the perps side cannot be built, so cash can come back out', () => {
+    fakeSide.throwOnBuild = true;
+    startWithTransfer();
+    init();
+    expect(fakeSide.sides).toEqual([]);
+    expect(transfers).toHaveLength(1);
+  });
+
+  it('says one fixed line when the move cannot be built, and gives the channel neither', () => {
+    startWithTransfer({
+      createPerpsSubaccountTransfer: () => {
+        throw new Error('bad address GROUP-SECRET-1');
+      },
+    });
+    init();
+    attachPort(control);
+    expect(lastOpts().perpsTransfer).toBeUndefined();
+    expect(lastOpts().perpsSubaccountView).toBeUndefined();
+    expect(diagnostics()).toContain('perps transfer: the perps cash move could not be set up');
+    noIdInLines();
+  });
+});
+
+describe("the perps subaccount's view", () => {
+  // The mapping is pure; a core is started only so this file's shutdown after each test has one to stop.
+  beforeEach(() => start());
+  const row =(subaccount: number, accountEquity: number): PerpSubaccountBalance => ({
+    subaccount,
+    subaccountType: 'cross',
+    positionValue: 0,
+    accountEquity,
+    maintenanceMargin: 0,
+    initialMargin: 0,
+    restingOrdersMargin: 0,
+    availableBalance: 0,
+  });
+  const read = (rows: PerpSubaccountBalance[]) => async (): Promise<PerpBalance> => ({ subaccounts: rows, settledFunds: null });
+
+  it("gives the app subaccount's and the primary's account equity, and the $100 cap", async () => {
+    expect(await readPerpsSubaccountView(read([row(0, 250_000_000), row(5, 40_000_000), row(64, 9)]), 5)).toEqual({
+      subaccount: 5,
+      balance: 40_000_000,
+      primaryBalance: 250_000_000,
+      cap: 100_000_000,
+    });
+  });
+
+  it('gives 0 for a subaccount the list leaves out, and null for a primary it leaves out', async () => {
+    expect(await readPerpsSubaccountView(read([row(9, 1)]), 5)).toEqual({ subaccount: 5, balance: 0, primaryBalance: null, cap: 100_000_000 });
+  });
+
+  it('gives no subaccount and no balance with none, and still the primary', async () => {
+    expect(await readPerpsSubaccountView(read([row(0, 7), row(5, 3)]), undefined)).toEqual({ subaccount: null, balance: null, primaryBalance: 7, cap: 100_000_000 });
+  });
+
+  it('rejects when the read fails, or a list names the subaccount or the primary twice', async () => {
+    await expect(readPerpsSubaccountView(() => Promise.reject(new Error('down')), 5)).rejects.toThrow('down');
+    await expect(readPerpsSubaccountView(read([row(0, 1), row(5, 1), row(5, 2)]), 5)).rejects.toThrow();
+    await expect(readPerpsSubaccountView(read([row(0, 1), row(0, 2)]), 5)).rejects.toThrow();
   });
 });

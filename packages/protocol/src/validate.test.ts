@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES, TICKET_MAX_COUNT } from './index';
+import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES, PERPS_TRANSFER_MAX_CENTS, TICKET_MAX_COUNT } from './index';
 import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_NAME_LENGTH, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
 
 describe('isTicker', () => {
@@ -689,6 +689,9 @@ describe('the minimal ticket messages (KaDesk\'s decision 47)', () => {
       { type: 'ticket-perps-take', id: 1, intent: { ticker: 'KX', side: 'bid', count: 1, price: 1, stopLossPrice: 1 } },
       { type: 'ticket-perps-close', id: 1, ticker: 'KX' },
       { type: 'ticket-perps-position', id: 1, ticker: 'KX' },
+      // the perps subaccount's (decision 50)
+      { type: 'ticket-perps-transfer', id: 1, direction: 'in', amountCents: 500 },
+      { type: 'perps-subaccount-read', id: 1 },
     ];
     for (const msg of all) {
       for (const id of [-1, 1.5, '7', 2 ** 31, undefined, null]) expect(bad({ ...msg, id })).toBe(`${msg.type}: bad id`);
@@ -748,6 +751,45 @@ describe('the small perps ticket messages (decision 46)', () => {
       for (const ticker of ['', ' KX', 'a b', '-X', '../x', 'K'.repeat(MAX_TICKER_LENGTH + 1), 5, null, undefined, [TICKER]]) expect(bad({ ...msg, ticker })).toBe(`${msg.type}: bad ticker`);
       expect(parseUiMessage({ ...msg, ticker: '' })).toEqual({ ok: false, reason: `${msg.type}: bad ticker`, id: msg.id });
     }
+  });
+});
+
+describe("the perps subaccount's messages (decision 50)", () => {
+  const transfer = { type: 'ticket-perps-transfer', id: 11, direction: 'in', amountCents: 500 };
+  const read = { type: 'perps-subaccount-read', id: 12 };
+
+  it('accepts a move either way, of 1 cent to $100, carrying it as it was sent and cutting the extras', () => {
+    expect(PERPS_TRANSFER_MAX_CENTS).toBe(10_000);
+    expect(ok(transfer)).toStrictEqual(transfer);
+    expect(ok({ ...transfer, direction: 'out' })).toStrictEqual({ ...transfer, direction: 'out' });
+    for (const amountCents of [1, 2, 500, 9_999, 10_000]) {
+      for (const direction of ['in', 'out']) expect(ok({ ...transfer, direction, amountCents })).toStrictEqual({ ...transfer, direction, amountCents });
+    }
+    // an extra (a subaccount, a ticker) is cut, never carried: the core names the subaccount itself
+    expect(ok({ ...transfer, subaccount: 5, ticker: 'KX', extra: 1 })).toStrictEqual(transfer);
+  });
+
+  it('refuses a direction that is not exactly in or out', () => {
+    for (const direction of ['', 'IN', 'Out', ' in', 'in ', 'both', 'deposit', 'withdraw', 'up', 0, 1, true, null, undefined, ['in'], { in: true }]) {
+      expect(bad({ ...transfer, direction })).toBe('ticket-perps-transfer: bad direction');
+    }
+    const { direction: _omitted, ...without } = transfer;
+    expect(bad(without)).toBe('ticket-perps-transfer: bad direction');
+    expect(parseUiMessage({ ...transfer, direction: 'sideways' })).toEqual({ ok: false, reason: 'ticket-perps-transfer: bad direction', id: 11 });
+  });
+
+  it('refuses an amount that is not a whole number of cents from 1 to $100', () => {
+    for (const amountCents of [0, -1, -500, 10_001, 100_000, 1_000_000, 0.5, 1.5, 499.99, '500', NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 2, null, undefined, true, [500]]) {
+      expect(bad({ ...transfer, amountCents })).toBe('ticket-perps-transfer: bad amountCents');
+    }
+    const { amountCents: _omitted, ...without } = transfer;
+    expect(bad(without)).toBe('ticket-perps-transfer: bad amountCents');
+    expect(parseUiMessage({ ...transfer, amountCents: 10_001 })).toEqual({ ok: false, reason: 'ticket-perps-transfer: bad amountCents', id: 11 });
+  });
+
+  it('accepts a read with only its id, cutting the extras', () => {
+    expect(ok(read)).toStrictEqual(read);
+    expect(ok({ ...read, subaccount: 3, extra: 1 })).toStrictEqual(read);
   });
 });
 

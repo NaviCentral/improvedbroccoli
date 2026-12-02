@@ -268,13 +268,57 @@ describe('the margin account client', () => {
     expect(t.calls.map((c) => c.priority)).toEqual([Priority.Interactive, Priority.Interactive, Priority.Background, Priority.Interactive, Priority.Interactive]);
   });
 
-  it('reads positions with no subaccount, so isolated positions are included, and passes a ticker when given', async () => {
+  it('reads positions with no subaccount when none is given, so isolated positions are included, and passes a ticker when given', async () => {
     const t = fake({ '/margin/positions': { positions: [] } });
     await t.account.positions(AUTH);
     await t.account.positions(AUTH, { ticker: 'KXETHPERP' });
     expect(t.calls.map((c) => c.query)).toEqual([{ ticker: undefined }, { ticker: 'KXETHPERP' }]);
     for (const c of t.calls) expect('subaccount' in c.query).toBe(false);
     await expect(t.account.positions(AUTH, { ticker: '' })).rejects.toThrow('margin account: a ticker is text');
+  });
+
+  it("sends a subaccount of 0 to 63 on the positions, every page of fills and the funding history, and none when it isn't given (decision 50)", async () => {
+    const t = fake({ '/margin/positions': { positions: [] }, '/margin/fills': { fills: [], cursor: '' }, '/margin/funding_history': { funding_history: [] } });
+    await t.account.positions(AUTH, { subaccount: 7 });
+    await t.account.positions(AUTH, { ticker: 'KXETHPERP', subaccount: 0 });
+    await t.account.fills(AUTH, { subaccount: 63 });
+    await t.account.fillsSince(AUTH, 1_796_000_000, { subaccount: 7 });
+    await t.account.fundingPayments(AUTH, { startDate: '2026-11-30', endDate: '2026-11-30', subaccount: 7 });
+    await t.account.fundingPayments(AUTH, { startDate: '2026-11-30', endDate: '2026-11-30' });
+    await t.account.fillsSince(AUTH, 1_796_000_000);
+    expect(t.calls.map((c) => [c.path, c.query])).toEqual([
+      ['/margin/positions', { ticker: undefined, subaccount: 7 }],
+      ['/margin/positions', { ticker: 'KXETHPERP', subaccount: 0 }],
+      ['/margin/fills', { limit: 1000, cursor: undefined, min_ts: undefined, subaccount: 63 }],
+      ['/margin/fills', { limit: 1000, cursor: undefined, min_ts: 1_796_000_000, subaccount: 7 }],
+      ['/margin/funding_history', { start_date: '2026-11-30', end_date: '2026-11-30', subaccount: 7 }],
+      ['/margin/funding_history', { start_date: '2026-11-30', end_date: '2026-11-30' }],
+      ['/margin/fills', { limit: 1000, cursor: undefined, min_ts: 1_796_000_000 }],
+    ]);
+    for (const c of t.calls.slice(5)) expect('subaccount' in c.query).toBe(false);
+  });
+
+  it("sends the subaccount on every page of fills, not the first alone", async () => {
+    const pages = [
+      { fills: [fill({ fill_id: 'f-1' })], cursor: 'c-2' },
+      { fills: [fill({ fill_id: 'f-2' })], cursor: '' },
+    ];
+    const calls: Record<string, unknown>[] = [];
+    const account = createMarginAccount({ get: async (_p: string, query: Record<string, unknown>) => (calls.push(query), pages[calls.length - 1]) } as never);
+    await account.fillsSince(AUTH, 1_796_000_000, { subaccount: 5 });
+    expect(calls.map((c) => c.subaccount)).toEqual([5, 5]);
+  });
+
+  it('rejects a subaccount outside 0 to 63 before sending anything', async () => {
+    const t = fake({ '/margin/positions': { positions: [] }, '/margin/fills': { fills: [], cursor: '' }, '/margin/funding_history': { funding_history: [] } });
+    for (const subaccount of [-1, 64, 1.5, Number.NaN, '7']) {
+      const s = subaccount as never;
+      await expect(t.account.positions(AUTH, { subaccount: s })).rejects.toThrow('margin account: a subaccount is 0 to 63');
+      await expect(t.account.fills(AUTH, { subaccount: s })).rejects.toThrow('margin account: a subaccount is 0 to 63');
+      await expect(t.account.fillsSince(AUTH, 1_796_000_000, { subaccount: s })).rejects.toThrow('margin account: a subaccount is 0 to 63');
+      await expect(t.account.fundingPayments(AUTH, { startDate: '2026-11-30', endDate: '2026-11-30', subaccount: s })).rejects.toThrow('margin account: a subaccount is 0 to 63');
+    }
+    expect(t.calls).toHaveLength(0);
   });
 
   it('asks for the available balance only when told to (it costs 50 tokens, not 5)', async () => {

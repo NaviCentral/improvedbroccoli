@@ -176,6 +176,8 @@ export function standInParts(): Partial<CoreDeps> {
     // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
     createMarginOrderClient: () => ({}) as never,
     createPerpsReads: () => ({}) as never,
+    // The perps cash move (decision 50) sends to Kalshi: a stand-in that sends nothing.
+    createPerpsSubaccountTransfer: () => ({ move: async () => ({ kind: 'refused', reason: 'synthetic' }) }),
     createPerpsSide: () => ({
       place: async () => ({ kind: 'refused', reason: 'failed' }),
       close: async () => ({ kind: 'stopped' }),

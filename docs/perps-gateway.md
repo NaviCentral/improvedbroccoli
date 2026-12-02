@@ -236,3 +236,20 @@ code's text, a message, an ID or a value). Decision 32's first take was refused 
 at the order priority on the perps read budget; the perp tab's market read logs a warning every 5 s for a field Kalshi now sends in a
 form the parser doesn't take (`volume_notional_value_dollars`), which is log noise only.
 
+## 5f-1: the app's perps subaccount
+
+**Decisions 49 and 50.** An API order opens a cross position in the account it names; the app's perps trade in a numbered perps
+subaccount of its own (1 to 63), whose cash bounds what a position can lose.
+- **Making it** (117a): the key panel's "Perps subaccount" part takes a one-off full-access key (the money key keeps its narrow scopes).
+  `packages/kalshi-keys/src/perps-subaccount.ts` checks the key holds `read` and `write`, makes one subaccount (`POST
+  /portfolio/margin/subaccounts`, sent once), saves its number in its own file (`perps.json`, 125a) before deleting the one-off key,
+  and main hands the number to the core in the `keys` message (`perpsSubaccount`). An unclear answer may have made one; it holds no
+  cash (cash only reaches the recorded number), so trying again is safe, at the cost of one of the 63 numbers.
+- **Funding it** (118a): the Account tab's "Perps subaccount" section shows its balance and the perps primary's, and moves cash in and
+  out only at the owner's command (`packages/core/src/perps/subaccount-transfer.ts`, `POST /portfolio/margin/subaccounts/transfer`,
+  the money key): each move sent once and never resent; a move in capped so the subaccount holds at most $100, refused while it holds
+  a position, and guarded against a lagging read by a floor of what the process can vouch for (126a). Predictions to Investments stays
+  by hand on Kalshi's site.
+- **The limits** (121a): `perps/reads.ts` reads the app's subaccount only (positions, resting orders, the day's fills and funding, its
+  equity as the settled funds), and refuses every entry while there is none.
+- **Next, 5f-2:** the gateway, the closer, the margin group keeper and the start-up on the subaccount, with Kalshi's cross stop.

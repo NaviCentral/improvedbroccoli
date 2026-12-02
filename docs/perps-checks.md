@@ -154,3 +154,34 @@ API has no call that sets a margin mode or opens an isolated subaccount (an orde
 found no setting on its site. Decision 38 rests on isolated margin, so the check stops here and the fact goes to the owner (the plan:
 "A fact that breaks a safety rule goes back to the owner before anything more is built on it"). Each try's cost was one
 minimum-quantity round trip (two fees and the spread).
+
+## Check 5f-1: the app's perps subaccount, made and funded: proposed
+
+**What it shows** (step 5f-1; decisions 49 and 50): in production, improvedbroccoli makes its perps subaccount with a one-off
+full-access key, records its number, deletes the one-off key, and moves cash between the perps primary and that subaccount at the
+owner's command, in both directions. It settles two of decision 50's unverified points: whether Kalshi needs its Advanced API tier to
+make a perps subaccount, and whether a new, empty subaccount is listed in the balance read.
+
+**The actions** (no order is placed): (1) one `POST /portfolio/margin/subaccounts`, signed by the one-off key; (2) a move in of $4.00
+from the perps primary to the new subaccount; (3) a move out of $1.00 and (4) a move in of $1.00, to try both directions.
+**Worst case: $0.** No order, no fee; the cash moves only between the owner's own perps primary and subaccount. An unclear answer to
+the make may leave an extra empty subaccount on Kalshi (it holds no cash, and uses one of 63 numbers). Run it clear of Kalshi's perps
+funding runs (12 AM, 8 AM and 4 PM US Eastern), which refuse moves for a while around them.
+
+**Before:** on Kalshi's site, make a one-off **full-access** API key and save its private-key file where you choose (as for the key
+setup; improvedbroccoli deletes it at the end). The perps primary holds the cash moved earlier for decision 32's check (about $4.90).
+
+**The steps:**
+1. Start the app: `Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC -ErrorAction SilentlyContinue;
+   $env:IMPROVEDBROCCOLI_FUNDING_FLOOR_MICRO = '0'; pnpm start:plain`.
+2. **App, Account tab, Keys, "Perps subaccount":** type the one-off key's ID in "Full-access key ID for the perps subaccount" and
+   press **Make perps subaccount**; pick the key file; the box "Make improvedbroccoli's PRODUCTION perps subaccount on Kalshi?":
+   **Make the subaccount**. The progress runs "Checking the key…", "Making the perps subaccount…", "Saving the perps subaccount's
+   number…", "Deleting the full-access key on Kalshi…", "Done."; the panel then shows "Perps subaccount: made (number N)".
+   **Log:** `perps subaccount: made and recorded`. If Kalshi refuses (for example a tier code), the message names Kalshi's code: stop.
+3. **App, Account tab, "Perps subaccount":** "Subaccount N: $0.00" (or the line saying the core hasn't the number yet: press Refresh),
+   "Perps primary: $4.9…", "Cap in the subaccount: $100.00".
+4. **Move in $4.00:** type `4.00`, press **Move in**: the result says it moved; the balances read again (subaccount $4.00, the primary
+   $4.00 less). **Log:** `perps transfer: a move was made`.
+5. **Move out $1.00, then in $1.00:** each says it moved, and the balances follow ($3.00 / $4.00 in the subaccount).
+6. Afterwards the Keys part still shows the number after a restart of the app.

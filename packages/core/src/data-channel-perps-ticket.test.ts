@@ -1,4 +1,4 @@
-import type { CoreToUi, PerpsTicketIntent } from '@improvedbroccoli/protocol';
+import type { CoreToUi, PerpsSubaccountView, PerpsTicketIntent, PerpsTransferResult } from '@improvedbroccoli/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { DataChannel, MAX_TICKET_ORDERS, type DataChannelOptions } from './data-channel';
 import { gate, idle } from './data-channel-test-support';
@@ -470,5 +470,142 @@ describe('the perps alert push', () => {
       },
     });
     expect(() => quiet.perpsAlert('not-isolated')).not.toThrow();
+  });
+});
+
+describe('ticket-perps-transfer (decision 50)', () => {
+  const move = (id: number, direction: 'in' | 'out' = 'in', amountCents = 2_500) => ({ type: 'ticket-perps-transfer', id, direction, amountCents });
+  const fakeTransfer = () => ({ move: vi.fn(async (_d: 'in' | 'out', _a: number): Promise<PerpsTransferResult> => ({ kind: 'moved' })) });
+
+  it('hands the direction and the amount to the transfer, and answers its result as given', async () => {
+    const transfer = fakeTransfer();
+    transfer.move.mockResolvedValueOnce({ kind: 'moved' }).mockResolvedValueOnce({ kind: 'refused', reason: 'over-cap' }).mockResolvedValueOnce({ kind: 'unknown' });
+    const { c, sent, failures } = make({ perpsTransfer: transfer }, null);
+    c.handle(move(1));
+    c.handle(move(2, 'in', 10_000));
+    c.handle(move(3, 'out', 1));
+    await idle(c);
+    expect(transfer.move.mock.calls).toStrictEqual([
+      ['in', 2_500],
+      ['in', 10_000],
+      ['out', 1],
+    ]);
+    expect(sent).toStrictEqual([
+      { type: 'ticket-perps-transfer-result', id: 1, result: { kind: 'moved' } },
+      { type: 'ticket-perps-transfer-result', id: 2, result: { kind: 'refused', reason: 'over-cap' } },
+      { type: 'ticket-perps-transfer-result', id: 3, result: { kind: 'unknown' } },
+    ]);
+    expect(failures).toStrictEqual([]);
+  });
+
+  it('is refused unavailable with no transfer, and nothing is sent', async () => {
+    const { c, sent } = make({}, fakeSide());
+    c.handle(move(1));
+    await idle(c);
+    expect(sent).toStrictEqual([{ type: 'ticket-perps-transfer-result', id: 1, result: { kind: 'refused', reason: 'unavailable' } }]);
+  });
+
+  it('answers unknown when the transfer throws or rejects anyway, with a line that names only the error class', async () => {
+    const transfer = fakeTransfer();
+    transfer.move
+      .mockImplementationOnce(() => {
+        throw new Error(SECRET);
+      })
+      .mockRejectedValueOnce(new TypeError(SECRET));
+    const { c, sent, failures } = make({ perpsTransfer: transfer }, null);
+    c.handle(move(1));
+    c.handle(move(2));
+    await idle(c);
+    expect(sent).toStrictEqual([
+      { type: 'ticket-perps-transfer-result', id: 1, result: { kind: 'unknown' } },
+      { type: 'ticket-perps-transfer-result', id: 2, result: { kind: 'unknown' } },
+    ]);
+    expect(failures).toHaveLength(2);
+    expect(failures.every((f) => f.startsWith('ticket-perps-transfer: '))).toBe(true);
+    expect(JSON.stringify(failures)).not.toContain('ZZSECRET');
+  });
+
+  it("never drops its answer for a cancel from the page: a move that went is told", async () => {
+    const transfer = fakeTransfer();
+    const g = gate();
+    transfer.move.mockImplementationOnce(async () => (await g.wait, { kind: 'moved' }));
+    const { c, sent } = make({ perpsTransfer: transfer }, null);
+    c.handle(move(1));
+    c.handle({ type: 'cancel', id: 1 });
+    g.open();
+    await idle(c);
+    expect(sent).toStrictEqual([{ type: 'ticket-perps-transfer-result', id: 1, result: { kind: 'moved' } }]);
+  });
+
+  it("counts toward the ticket's order pool: the next in flight is answered an error and never reaches the transfer", async () => {
+    const transfer = fakeTransfer();
+    const g = gate();
+    transfer.move.mockImplementation(async () => (await g.wait, { kind: 'moved' }));
+    const { c, sent } = make({ perpsTransfer: transfer }, null);
+    for (let id = 1; id <= MAX_TICKET_ORDERS; id++) c.handle(move(id));
+    c.handle(move(999));
+    expect(sent).toStrictEqual([{ type: 'error', id: 999, message: 'too many ticket requests at once; try again shortly' }]);
+    expect(transfer.move).toHaveBeenCalledTimes(MAX_TICKET_ORDERS);
+    g.open();
+    await idle(c);
+  });
+});
+
+describe('perps-subaccount-read (decision 50)', () => {
+  const ask = (id: number) => ({ type: 'perps-subaccount-read', id });
+  const VIEW: PerpsSubaccountView = { subaccount: 5, balance: 40_000_000, primaryBalance: 250_000_000, cap: 100_000_000 };
+
+  it('answers the view as read, fresh at each ask', async () => {
+    const view = vi.fn(async (): Promise<PerpsSubaccountView> => VIEW);
+    const { c, sent } = make({ perpsSubaccountView: view }, null);
+    c.handle(ask(1));
+    await idle(c);
+    c.handle(ask(2));
+    await idle(c);
+    expect(view).toHaveBeenCalledTimes(2);
+    expect(sent).toStrictEqual([
+      { type: 'perps-subaccount-read-result', id: 1, view: VIEW, error: null },
+      { type: 'perps-subaccount-read-result', id: 2, view: VIEW, error: null },
+    ]);
+  });
+
+  it('answers unavailable with no view', async () => {
+    const { c, sent } = make({}, fakeSide());
+    c.handle(ask(1));
+    await idle(c);
+    expect(sent).toStrictEqual([{ type: 'perps-subaccount-read-result', id: 1, view: null, error: 'unavailable' }]);
+  });
+
+  it('answers read-failed when the read fails, with a line that names only the error class', async () => {
+    const { c, sent, failures } = make({ perpsSubaccountView: async () => Promise.reject(new Error(SECRET)) }, null);
+    c.handle(ask(1));
+    await idle(c);
+    expect(sent).toStrictEqual([{ type: 'perps-subaccount-read-result', id: 1, view: null, error: 'read-failed' }]);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]!.startsWith('perps-subaccount-read: ')).toBe(true);
+    expect(JSON.stringify(failures)).not.toContain('ZZSECRET');
+  });
+
+  it('is cancellable as the other reads: a cancel ends it with no answer and frees its place', async () => {
+    const g = gate();
+    const { c, sent } = make({ perpsSubaccountView: async () => (await g.wait, VIEW) }, null);
+    c.handle(ask(1));
+    expect(c.inFlight).toBe(1);
+    c.handle({ type: 'cancel', id: 1 });
+    g.open();
+    await idle(c);
+    expect(sent).toStrictEqual([]);
+    expect(c.inFlight).toBe(0);
+  });
+
+  it("is not in the ticket's order pool: a full order pool doesn't stop it", async () => {
+    const g = gate();
+    const transfer = { move: vi.fn(async (): Promise<PerpsTransferResult> => (await g.wait, { kind: 'moved' })) };
+    const { c, sent } = make({ perpsTransfer: transfer, perpsSubaccountView: async () => VIEW }, null);
+    for (let id = 1; id <= MAX_TICKET_ORDERS; id++) c.handle({ type: 'ticket-perps-transfer', id, direction: 'out', amountCents: 1 });
+    c.handle(ask(100));
+    await vi.waitFor(() => expect(sent).toStrictEqual([{ type: 'perps-subaccount-read-result', id: 100, view: VIEW, error: null }]));
+    g.open();
+    await idle(c);
   });
 });

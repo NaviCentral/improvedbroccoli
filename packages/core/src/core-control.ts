@@ -88,7 +88,7 @@
  * no series here.
  */
 import { CAPS_LIFT_MS } from '@improvedbroccoli/protocol';
-import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore } from '@improvedbroccoli/protocol';
+import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore, PerpsSubaccountView } from '@improvedbroccoli/protocol';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -144,12 +144,13 @@ import {
   PERPS_ORDER_READ_TOKENS_PER_SECOND,
   PERPS_WRITE_TOKENS_PER_SECOND,
 } from './rest-wiring';
-import { createMarginAccount, type MarginAccount } from './kalshi/margin-account';
+import { createMarginAccount, type MarginAccount, type PerpBalance } from './kalshi/margin-account';
 import { createMarginClient, type MarginClient } from './kalshi/margin-client';
 import { createMarginOrderClient } from './kalshi/orders-margin';
 import { createPerpsAccountCheck, type PerpsAccountCheck } from './perps/account-check';
 import { createPerpsReads } from './perps/reads';
 import { createPerpsSide, type PerpsSide } from './perps/side';
+import { createPerpsSubaccountTransfer, MAX_SUBACCOUNT_MICRO, type PerpsSubaccountTransfer } from './perps/subaccount-transfer';
 import { createMarginPrivateFeed, type MarginPrivateFeed } from './live/private-margin-feed';
 import { createPerpService, type PerpService } from './perp-service';
 import { ClockOffset, measuring } from './kalshi/clock-offset';
@@ -171,6 +172,27 @@ import { createAccountKeys, type AccountKeys } from './trading-keys';
 import { balanceFigures, createAccountReads, type AccountReads } from './value/account-reads';
 import { createOwnerProbabilities, type OwnerProbabilities } from './value/owner-probabilities';
 import { WatchlistStore } from './watchlist-store';
+
+/**
+ * The perps subaccount's view (decision 50, step 5f-1): the app's perps subaccount, asked once, and one fresh balance read. `balance` is the subaccount's
+ * `accountEquity`, 0 when the list leaves it out (a new subaccount may not be listed until it is funded), and null with no subaccount; `primaryBalance` is
+ * subaccount 0's, null when the list leaves it out; `cap` is decision 30's $100. A read that fails, or a list that names either subaccount twice, rejects.
+ */
+export async function readPerpsSubaccountView(readBalance: () => Promise<PerpBalance>, subaccount: number | undefined): Promise<PerpsSubaccountView> {
+  const b = await readBalance();
+  const equityOf = (n: number): number | undefined => {
+    const found = b.subaccounts.filter((s) => s.subaccount === n);
+    if (found.length > 1) throw new Error('a subaccount is listed twice');
+    return found[0]?.accountEquity;
+  };
+  const primary = equityOf(0);
+  return {
+    subaccount: subaccount ?? null,
+    balance: subaccount === undefined ? null : (equityOf(subaccount) ?? 0),
+    primaryBalance: primary ?? null,
+    cap: MAX_SUBACCOUNT_MICRO,
+  };
+}
 
 /** Kalshi's time of a fill or an order update is trusted within this of the PC's clock; further off, the PC's now stands (step 9b-ii). */
 export const FILL_TIME_TRUST_MS = 60_000;
@@ -492,6 +514,11 @@ export interface CoreDeps {
   createPerpsReads?: typeof createPerpsReads;
   /** Tests give a stand-in for the perps side (default: the real one, `perps/side.ts`; step 5e-2, decision 46). Built once, in a real run only, right after the perps reads. */
   createPerpsSide?: typeof createPerpsSide;
+  /**
+   * Tests give a stand-in for the perps cash move (default: the real one, `perps/subaccount-transfer.ts`; decision 50, step 5f-1), so no test sends to Kalshi.
+   * Built once, in a real run only, with the perps side.
+   */
+  createPerpsSubaccountTransfer?: typeof createPerpsSubaccountTransfer;
   /** Tests give a stand-in for the catalog's start (default: the real one, `catalog-wiring.ts`). */
   startCatalog?: typeof startCatalog;
   /** Tests give stand-ins for the order client's builder and its writer (defaults: the real ones, in `kalshi/`). */
@@ -698,6 +725,9 @@ export function startCore(deps: CoreDeps): void {
   let perpsSideStopped = false;
   let perpsWriter: PriorityWriter | undefined;
   let perpsWriterStopped = false;
+  // The perps cash move and the perps subaccount's view (decision 50, step 5f-1): a real run only, built once with the perps side; closed from the shutdown on.
+  let perpsTransfer: PerpsSubaccountTransfer | undefined;
+  let perpsSubaccountView: (() => Promise<PerpsSubaccountView>) | undefined;
   /** Hands the perps side one event, unless it is stopped or not built. The side never throws; a throw here is one fixed line. */
   const toPerpsSide = (fn: (side: PerpsSide) => void, line: string): void => {
     const side = perpsSide;
@@ -2626,7 +2656,14 @@ export function startCore(deps: CoreDeps): void {
           readLimiter: new TokenBucket({ tokensPerSecond: PERPS_ORDER_READ_TOKENS_PER_SECOND }),
           log: (line) => tellMain(`perps orders: ${line}`),
         });
-        const reads = (deps.createPerpsReads ?? createPerpsReads)({ market: marginClient, account: marginAccount, orders, auth: () => accountKeys?.read() });
+        const reads = (deps.createPerpsReads ?? createPerpsReads)({
+          market: marginClient,
+          account: marginAccount,
+          orders,
+          auth: () => accountKeys?.read(),
+          // The app's perps subaccount (decision 50): with none, every limit read rejects, so no entry goes.
+          subaccount: () => accountKeys?.perpsAccount(),
+        });
         perpsSide = (deps.createPerpsSide ?? createPerpsSide)({
           environment,
           synthetic,
@@ -2669,6 +2706,41 @@ export function startCore(deps: CoreDeps): void {
           // the writer is dropped anyway
         }
         tellMain('perps: the perps side could not be set up');
+      }
+      startTransfer(marginAccount);
+    };
+    /**
+     * Builds the perps cash move and the perps subaccount's view once (decision 50, step 5f-1), a real run only, with the perps side and whether or not
+     * it was built: cash must come back out of the subaccount even when no order can go. The move goes to Kalshi's address with the global `fetch`
+     * (`orderTransport`, as the margin order client's), signed with the money key and Kalshi's time; a move in reads the balance fresh with the read key.
+     * Never throws; a failure is one fixed line, and the channel refuses a move `unavailable`.
+     */
+    const startTransfer = (marginAccount: MarginAccount): void => {
+      if (perpsTransfer !== undefined || shuttingDown) return;
+      const readBalance = (): Promise<PerpBalance> => {
+        const auth = accountKeys?.read();
+        return auth === undefined ? Promise.reject(new Error('no read key')) : marginAccount.balance(auth);
+      };
+      try {
+        const transport = orderTransport({ environment, synthetic });
+        perpsTransfer = (deps.createPerpsSubaccountTransfer ?? createPerpsSubaccountTransfer)({
+          environment,
+          synthetic,
+          baseUrl: transport.baseUrl,
+          fetch: transport.fetch,
+          now: () => kalshiClock.signNow(),
+          moneyKey: () => accountKeys?.trading(),
+          transferAllowed: () => accountKeys?.perpsTransferAllowed() === true,
+          readBalance,
+          subaccount: () => accountKeys?.perpsAccount(),
+          // The move writes its own `perps transfer: ` prefix.
+          log: (line) => tellMain(line),
+        });
+        perpsSubaccountView = () => readPerpsSubaccountView(readBalance, accountKeys?.perpsAccount());
+      } catch {
+        perpsTransfer = undefined;
+        perpsSubaccountView = undefined;
+        tellMain('perps transfer: the perps cash move could not be set up');
       }
     };
     /** Builds the margin feed (a real run only) and gives it the read key held now. A failure is its own fixed line; the perp reads stay up. */
@@ -3265,6 +3337,13 @@ export function startCore(deps: CoreDeps): void {
       get perpsSide() {
         return perpsSideOpen();
       },
+      // The perps cash move and the perps subaccount's view (decision 50), read at each request: a real run's only, built with the perps side, and gone from the shutdown on.
+      get perpsTransfer() {
+        return shuttingDown ? undefined : perpsTransfer;
+      },
+      get perpsSubaccountView() {
+        return shuttingDown ? undefined : perpsSubaccountView;
+      },
       // The account view (step 14), read at each request as the ticket is.
       get accountView() {
         return accountViewOpen();
@@ -3446,7 +3525,15 @@ export function startCore(deps: CoreDeps): void {
             try {
               live?.setReadKey(msg.read);
             } finally {
-              accountKeys?.set({ read: msg.read, trading: msg.trading, subaccount: msg.subaccount, canMove: msg.canMove, cancelsOnly: msg.cancelsOnly });
+              accountKeys?.set({
+                read: msg.read,
+                trading: msg.trading,
+                subaccount: msg.subaccount,
+                canMove: msg.canMove,
+                cancelsOnly: msg.cancelsOnly,
+                // The app's perps subaccount (decision 50, step 5f-1): the perps reads' limits and the perps cash move ask it.
+                perpsSubaccount: msg.perpsSubaccount,
+              });
               // The event views' account reads must not let an old key's answer stand under the new one, or none: told once the keys are in place.
               try {
                 eventAccountOpen()?.keyChanged();

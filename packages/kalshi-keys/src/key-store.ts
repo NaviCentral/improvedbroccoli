@@ -13,6 +13,10 @@
  *   caller does not go on to delete keys on Kalshi that the files may now refer to.
  * - The key IDs are kept in their own encrypted file (`ids.enc`), so that learning which keys improvedbroccoli made last time (to
  *   offer their deletion) never needs a private key decrypted.
+ * - The number of the app's perps subaccount (decisions 49 and 50, 125a) is kept in a plain file of its own, `perps.json`
+ *   (`{ version: 1, perpsSubaccount: n }`): written once (`setPerpsSubaccount`), read on its own (`perpsSubaccount()`), and never
+ *   touched by `saveKeys` or `remove`, so neither a key rotation, a damaged `keys.json` nor the removal of both keys loses it. A number
+ *   recorded in `keys.json` before that file existed counts as recorded too, and the first save or removal moves it into `perps.json`.
  */
 import { isSubaccount, type KeyMeta, type KeysMetadata, type KeyKind, type StoredKey } from './types';
 
@@ -52,9 +56,10 @@ export class KeyStoreError extends Error {
     /**
      * `unavailable`: encryption can't be used (yet). `unreadable`: a file is there but can't be decrypted or parsed.
      * `inconsistent`: a write failed and the old files could not be restored. `not-written`: the key files could not be
-     * written (a lock held by another program, a full disk) and the old ones were put back.
+     * written (a lock held by another program, a full disk) and the old ones were put back. `already-recorded`: a perps subaccount
+     * is recorded already (`setPerpsSubaccount`), and nothing was written.
      */
-    readonly kind: 'unavailable' | 'unreadable' | 'inconsistent' | 'not-written',
+    readonly kind: 'unavailable' | 'unreadable' | 'inconsistent' | 'not-written' | 'already-recorded',
     message: string,
   ) {
     super(message);
@@ -62,9 +67,15 @@ export class KeyStoreError extends Error {
   }
 }
 
-const FILE = { read: 'read.enc', trading: 'trading.enc', metadata: 'keys.json', ids: 'ids.enc' } as const;
+const FILE = { read: 'read.enc', trading: 'trading.enc', metadata: 'keys.json', ids: 'ids.enc', perps: 'perps.json' } as const;
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 const dec = (b: Uint8Array): string => new TextDecoder().decode(b);
+
+/** `keys.json` as stored: it may still hold a perps subaccount's number recorded before `perps.json` existed. */
+type StoredMetadata = KeysMetadata & { perpsSubaccount?: number };
+
+/** `perps.json`'s one record. */
+const perpsFile = (n: number): { name: string; data: Uint8Array } => ({ name: FILE.perps, data: enc(JSON.stringify({ version: 1, perpsSubaccount: n })) });
 
 export interface KeyStoreOptions {
   box: SecretBox;
@@ -87,14 +98,27 @@ export class KeyStore {
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 
-  /** The non-secret facts. A missing file is "no keys"; a damaged one throws, so it isn't mistaken for "no keys". */
+  /**
+   * The non-secret facts about the keys. A missing file is "no keys"; a damaged one throws, so it isn't mistaken for "no keys". The perps
+   * subaccount's number is not among them: it is read with `perpsSubaccount()`.
+   */
   async metadata(): Promise<KeysMetadata> {
+    const { perpsSubaccount: _legacy, ...out } = await this.storedMetadata();
+    return out;
+  }
+
+  /** `keys.json` as stored, with a number recorded there before `perps.json` existed. */
+  private async storedMetadata(): Promise<StoredMetadata> {
     const raw = await this.files.read(FILE.metadata);
     if (raw === null) return { version: 1 };
     try {
-      const parsed = JSON.parse(dec(raw)) as Partial<KeysMetadata> | null;
+      const parsed = JSON.parse(dec(raw)) as Partial<StoredMetadata> | null;
       if (!parsed || parsed.version !== 1) throw new Error('version');
-      const out: KeysMetadata = { version: 1 };
+      const out: StoredMetadata = { version: 1 };
+      // An absent `perpsSubaccount` means none was recorded here; a present one that is not a whole number from 1 to 63 is a damaged file (fail closed).
+      const perps: unknown = parsed.perpsSubaccount;
+      if (perps !== undefined && !isSubaccount(perps)) throw new Error('perps');
+      if (perps !== undefined) out.perpsSubaccount = perps;
       for (const kind of ['read', 'trading'] as const) {
         const m = parsed[kind];
         if (m === undefined) continue;
@@ -157,12 +181,19 @@ export class KeyStore {
       }
     }
     const unreadable = new KeyStoreError('not-written', 'the stored key information could not be read, so nothing was saved');
-    const current: KeysMetadata = await this.metadata().catch(() => {
+    const current: StoredMetadata = await this.storedMetadata().catch(() => {
       if (keepsAKey) throw unreadable;
       return { version: 1 as const };
     });
     const dropTrading = entries.trading === null;
-    const next: KeysMetadata = { version: 1, ...(current.read ? { read: current.read } : {}), ...(current.trading && !dropTrading ? { trading: current.trading } : {}) };
+    // A number still in `keys.json` (from before `perps.json`) is moved into `perps.json` in this same write, or kept where it is.
+    const legacy = await this.legacyPlan(current.perpsSubaccount);
+    const next: StoredMetadata = {
+      version: 1,
+      ...(legacy.keep ? { perpsSubaccount: current.perpsSubaccount } : {}),
+      ...(current.read ? { read: current.read } : {}),
+      ...(current.trading && !dropTrading ? { trading: current.trading } : {}),
+    };
     // The current IDs are needed only to keep the ID of a key that is not being replaced.
     const ids: KeyIds =
       entries.read && entries.trading
@@ -192,6 +223,7 @@ export class KeyStore {
     }
     files.push({ name: FILE.ids, data: await encrypt(JSON.stringify({ v: 1, ...ids })) });
     files.push({ name: FILE.metadata, data: enc(JSON.stringify(next)) });
+    if (legacy.move) files.push(legacy.move);
     try {
       await this.files.writeAll(files);
     } catch (err) {
@@ -208,6 +240,48 @@ export class KeyStore {
       } catch {
         /* left for removeUnlistedTradingKey */
       }
+    }
+  }
+
+  /**
+   * The number (1 to 63) of the app's perps subaccount (decisions 49 and 50), or null when none is recorded. It is read from `perps.json`;
+   * when that file is absent, from `keys.json`, where a number recorded before `perps.json` existed may still be. Throws `KeyStoreError`
+   * `unreadable` when the file that decides is damaged (a present `perps.json` that is not `{ version: 1, perpsSubaccount: 1 to 63 }`, or,
+   * with no `perps.json`, a damaged `keys.json`), so a damaged record is never taken for "none". A file layer's own error is passed on.
+   */
+  async perpsSubaccount(): Promise<number | null> {
+    const raw = await this.files.read(FILE.perps);
+    if (raw === null) return (await this.storedMetadata()).perpsSubaccount ?? null;
+    try {
+      const parsed = JSON.parse(dec(raw)) as { version?: unknown; perpsSubaccount?: unknown } | null;
+      if (!parsed || typeof parsed !== 'object' || parsed.version !== 1 || !isSubaccount(parsed.perpsSubaccount)) throw new Error('shape');
+      return parsed.perpsSubaccount;
+    } catch {
+      throw new KeyStoreError('unreadable', 'the perps subaccount file is damaged');
+    }
+  }
+
+  /**
+   * Records the number of the app's perps subaccount (decision 50), once: one perps subaccount, made once. Refused with `already-recorded`
+   * when one is recorded already (in `perps.json`, or in `keys.json` from before it), with `not-written` when the number is not a whole
+   * number from 1 to 63, when the record can't be read (`perpsSubaccount()` throws: a damaged file is never rewritten), or when the file
+   * can't be written; nothing is written then. Only `perps.json` is written, as one transaction: the keys, their IDs and `keys.json` are
+   * left as they are.
+   */
+  async setPerpsSubaccount(n: number): Promise<void> {
+    if (!isSubaccount(n)) throw new KeyStoreError('not-written', 'the perps subaccount number is not valid, so nothing was saved');
+    let current: number | null;
+    try {
+      current = await this.perpsSubaccount();
+    } catch {
+      throw new KeyStoreError('not-written', 'the perps subaccount record could not be read, so nothing was saved');
+    }
+    if (current !== null) throw new KeyStoreError('already-recorded', 'a perps subaccount is recorded already, so nothing was saved');
+    try {
+      await this.files.writeAll([perpsFile(n)]);
+    } catch (err) {
+      if (err instanceof FilesInconsistentError) throw new KeyStoreError('inconsistent', err.message);
+      throw new KeyStoreError('not-written', 'the key files could not be written');
     }
   }
 
@@ -284,11 +358,29 @@ export class KeyStore {
     return (await this.files.read(FILE[kind])) !== null;
   }
 
-  /** Deletes the local files of one key, or both, and their metadata and IDs. */
+  /**
+   * What becomes of a number still in `keys.json` (recorded before `perps.json` existed) when `keys.json` is rewritten or deleted: moved
+   * into `perps.json` (`move`, written in the same transaction, or first) when that file is absent; otherwise, or when `perps.json` can't
+   * even be looked at, kept in `keys.json` as it is (`keep`), so it is never lost.
+   */
+  private async legacyPlan(n: number | undefined): Promise<{ move?: { name: string; data: Uint8Array }; keep: boolean }> {
+    if (n === undefined) return { keep: false };
+    try {
+      return (await this.files.read(FILE.perps)) === null ? { move: perpsFile(n), keep: false } : { keep: true };
+    } catch {
+      return { keep: true };
+    }
+  }
+
+  /**
+   * Deletes the local files of one key, or both, and their metadata and IDs. `perps.json` is never touched; a number still in `keys.json`
+   * is moved into it first (or, when it can't be, `keys.json` stays, holding the number alone).
+   */
   async remove(kinds: readonly KeyKind[] = ['read', 'trading']): Promise<void> {
-    const current: KeysMetadata = await this.metadata().catch(() => ({ version: 1 as const }));
+    const current: StoredMetadata = await this.storedMetadata().catch(() => ({ version: 1 as const }));
     const ids: KeyIds = await this.loadKeyIds().catch(() => ({}));
-    const next: KeysMetadata = { version: 1 };
+    const legacy = await this.legacyPlan(current.perpsSubaccount);
+    const next: StoredMetadata = { version: 1, ...(legacy.keep ? { perpsSubaccount: current.perpsSubaccount } : {}) };
     const keptIds: KeyIds = {};
     for (const kind of ['read', 'trading'] as const) {
       if (kinds.includes(kind)) await this.files.remove(FILE[kind]);
@@ -298,11 +390,14 @@ export class KeyStore {
       }
     }
     if (!next.read && !next.trading) {
+      if (legacy.move) await this.files.writeAll([legacy.move]); // the number first: a failure here leaves keys.json, and the number, as they are
       await this.files.remove(FILE.ids);
-      await this.files.remove(FILE.metadata);
+      if (legacy.keep) await this.files.writeAll([{ name: FILE.metadata, data: enc(JSON.stringify(next)) }]);
+      else await this.files.remove(FILE.metadata);
       return;
     }
     const files: { name: string; data: Uint8Array }[] = [{ name: FILE.metadata, data: enc(JSON.stringify(next)) }];
+    if (legacy.move) files.push(legacy.move);
     try {
       files.push({ name: FILE.ids, data: await this.box.encrypt(JSON.stringify({ v: 1, ...keptIds })) });
     } catch {

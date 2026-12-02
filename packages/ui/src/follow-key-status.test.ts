@@ -39,6 +39,7 @@ function fake(opts: { onChange?: 'throw' | 'ok'; statusImpl?: () => Promise<KeyS
       },
       bootstrap: () => Promise.reject(new Error('unused')),
       remove: () => Promise.reject(new Error('unused')),
+      makePerpsSubaccount: () => Promise.reject(new Error('unused')),
       openAttestationPage: () => Promise.resolve(),
       onChange: (l) => {
         if (opts.onChange === 'throw') throw new Error('no subscribe');

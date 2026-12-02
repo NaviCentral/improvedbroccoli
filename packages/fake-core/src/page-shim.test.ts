@@ -196,7 +196,7 @@ describe('the page shim', () => {
     expect(usableTradingLock(bridge.tradingLock)).toBe(bridge.tradingLock);
     expect(usablePause(bridge.pause)).toBe(bridge.pause);
     // The keys have no guard of their own (the panel takes `bridge.keys` as it is): every member is a function.
-    for (const name of ['status', 'bootstrap', 'remove', 'openAttestationPage', 'onChange', 'onProgress']) {
+    for (const name of ['status', 'bootstrap', 'makePerpsSubaccount', 'remove', 'openAttestationPage', 'onChange', 'onProgress']) {
       expect(typeof (bridge.keys as Record<string, unknown>)[name]).toBe('function');
     }
     const all = install({
@@ -212,7 +212,7 @@ describe('the page shim', () => {
   it('keys: status() and onChange follow setKeys, the shape is the protocol KeysApi, onProgress is never called', async () => {
     const h = install({ keys: KEYS });
     const keys = (h.win.improvedbroccoli as { keys: Record<string, unknown> }).keys;
-    expect(Object.keys(keys).sort()).toEqual(['bootstrap', 'onChange', 'onProgress', 'openAttestationPage', 'remove', 'status']);
+    expect(Object.keys(keys).sort()).toEqual(['bootstrap', 'makePerpsSubaccount', 'onChange', 'onProgress', 'openAttestationPage', 'remove', 'status']);
     const api = (h.win.improvedbroccoli as { keys: import('@improvedbroccoli/protocol').KeysApi }).keys;
     await expect(api.status()).resolves.toEqual(KEYS);
     const seen: string[] = [];

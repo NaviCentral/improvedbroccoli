@@ -217,6 +217,8 @@ async function start(o: ReplayOptions, undo: Array<() => Promise<unknown>>): Pro
     // The perps side (step 5e-2) sends margin orders: the replays are event contracts' and script none, so a real run's core gets a side that does nothing.
     createMarginOrderClient: () => ({}) as never,
     createPerpsReads: () => ({}) as never,
+    // The perps cash move (decision 50) sends to Kalshi: a stand-in that sends nothing.
+    createPerpsSubaccountTransfer: () => ({ move: async () => ({ kind: 'refused', reason: 'synthetic' }) }),
     createPerpsSide: () => ({
       place: async () => ({ kind: 'refused', reason: 'stopped' }) as never,
       close: async () => ({ kind: 'stopped' }) as never,

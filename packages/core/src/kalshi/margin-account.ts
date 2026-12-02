@@ -11,9 +11,10 @@
  *   by each fill's own time, and asks from a minute before its day starts (Kalshi filters fills "after" `min_ts`, and a fill in the
  *   day's first second must not fall out). More pages than `MAX_FILL_PAGES` rejects, and so does a full page with no cursor: a day's
  *   loss is never counted from part of the day. A fill read on two pages (a list that shifted between them) is kept once, by its ID.
- * - **Every subaccount?** Left out, `subaccount` reads "all subaccounts" in Kalshi's words, which number them 0 to 63; whether that takes
- *   in a market's isolated subaccount (64 to 4095), where every position the app opens sits (decision 38), is unverified, and the
- *   minimum-quantity check settles it (decision 32). A fill carries no subaccount, so nothing here can tell.
+ * - **Every subaccount, or one** (decision 50's 121a): the positions, the fills and the funding history take an optional `subaccount`,
+ *   an integer 0 to 63 (Kalshi's numbered accounts), sent as the order client's `accountQuery` does: left out when undefined, when
+ *   Kalshi reads "all subaccounts". A subaccount outside 0 to 63 rejects before anything is sent. A fill carries no subaccount, so a
+ *   read of one subaccount's fills rests on Kalshi's filter alone.
  *
  * - **Signed with the read key** the caller gives at each call (`ReadAuth`), never kept here. Every call is a `get` on the perps
  *   `KalshiPublicClient` (rest-wiring.ts: its own limiter, since perps reads have a budget of their own at Kalshi), whose base
@@ -185,17 +186,24 @@ export interface MarginAccount {
    * at 50 tokens instead of 5.
    */
   balance(auth: ReadAuth, q?: { computeAvailable?: boolean }, opts?: MarginAccountReadOptions): Promise<PerpBalance>;
-  /** `GET /margin/positions`, with no `subaccount`, so isolated positions are included; `ticker` keeps one market's. */
-  positions(auth: ReadAuth, q?: { ticker?: string }, opts?: MarginAccountReadOptions): Promise<PerpPosition[]>;
-  /** `GET /margin/fills`, one page, every subaccount's. `minTs` is Unix seconds. Newest first (unverified). */
-  fills(auth: ReadAuth, q?: { minTs?: number; cursor?: string; limit?: number }, opts?: MarginAccountReadOptions): Promise<PerpFillsPage>;
+  /**
+   * `GET /margin/positions`; `ticker` keeps one market's. `subaccount` (0 to 63) keeps one subaccount's; left out, every subaccount's,
+   * isolated ones included.
+   */
+  positions(auth: ReadAuth, q?: { ticker?: string; subaccount?: number }, opts?: MarginAccountReadOptions): Promise<PerpPosition[]>;
+  /** `GET /margin/fills`, one page: one subaccount's (0 to 63), or every subaccount's when left out. `minTs` is Unix seconds. Newest first (unverified). */
+  fills(auth: ReadAuth, q?: { minTs?: number; cursor?: string; limit?: number; subaccount?: number }, opts?: MarginAccountReadOptions): Promise<PerpFillsPage>;
   /**
    * Every page of fills from `minTs` (Unix seconds) on, with no `max_ts` (the header): each fill once, by its ID. Rejects past
-   * `MAX_FILL_PAGES` pages, and for a full page with no cursor. The caller passes a `minTs` a minute before its day starts.
+   * `MAX_FILL_PAGES` pages, and for a full page with no cursor. The caller passes a `minTs` a minute before its day starts. `subaccount`
+   * (0 to 63) goes on every page; left out, every subaccount's.
    */
-  fillsSince(auth: ReadAuth, minTs: number, opts?: MarginAccountReadOptions): Promise<PerpFill[]>;
-  /** `GET /margin/funding_history` for every market, from `startDate` to `endDate`, inclusive UTC dates (`YYYY-MM-DD`). */
-  fundingPayments(auth: ReadAuth, q: { startDate: string; endDate: string }, opts?: MarginAccountReadOptions): Promise<PerpFundingPayment[]>;
+  fillsSince(auth: ReadAuth, minTs: number, q?: { subaccount?: number }, opts?: MarginAccountReadOptions): Promise<PerpFill[]>;
+  /**
+   * `GET /margin/funding_history` for every market, from `startDate` to `endDate`, inclusive UTC dates (`YYYY-MM-DD`). `subaccount`
+   * (0 to 63) keeps one subaccount's; left out, every subaccount's.
+   */
+  fundingPayments(auth: ReadAuth, q: { startDate: string; endDate: string; subaccount?: number }, opts?: MarginAccountReadOptions): Promise<PerpFundingPayment[]>;
   /** `GET /margin/risk`: every subaccount's positions. */
   risk(auth: ReadAuth, opts?: MarginAccountReadOptions): Promise<PerpRisk>;
   /** `GET /margin/exchange/status`, a public read, unsigned. */
@@ -464,6 +472,13 @@ function isUtcDate(text: unknown): text is string {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === text;
 }
 
+/** A read's `subaccount` query: none when undefined, else an integer 0 to 63 (Kalshi's numbered accounts), or it rejects. */
+function subaccountQuery(v: unknown): { subaccount?: number } {
+  if (v === undefined) return {};
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 63) throw new Error('margin account: a subaccount is 0 to 63');
+  return { subaccount: v };
+}
+
 function checkSeconds(v: unknown, what: string): number {
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > MAX_SECONDS) throw new Error(`margin account: ${what} is not Unix seconds`);
   return v;
@@ -487,18 +502,19 @@ export function createMarginAccount(http: MarginHttp): MarginAccount {
     const limit = q.limit ?? MAX_FILLS_LIMIT;
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_FILLS_LIMIT) throw new Error('margin account: a fills limit is 1 to 1,000');
     if (q.cursor !== undefined && typeof q.cursor !== 'string') throw new Error('margin account: a cursor is text');
-    const query = { limit, cursor: q.cursor || undefined, min_ts: q.minTs === undefined ? undefined : checkSeconds(q.minTs, 'min_ts') };
+    const query = { limit, cursor: q.cursor || undefined, min_ts: q.minTs === undefined ? undefined : checkSeconds(q.minTs, 'min_ts'), ...subaccountQuery(q.subaccount) };
     return parsePerpFillsPage(await get('/margin/fills', query, auth, opts));
   };
   return {
     fills,
-    async fillsSince(auth, minTs, opts = {}) {
+    async fillsSince(auth, minTs, q = {}, opts = {}) {
       checkSeconds(minTs, 'min_ts');
+      const { subaccount } = subaccountQuery(q.subaccount);
       const out: PerpFill[] = [];
       const seen = new Set<string>();
       let cursor = '';
       for (let page = 0; page < MAX_FILL_PAGES; page++) {
-        const got = await fills(auth, { minTs, cursor, limit: MAX_FILLS_LIMIT }, opts);
+        const got = await fills(auth, { minTs, cursor, limit: MAX_FILLS_LIMIT, ...(subaccount === undefined ? {} : { subaccount }) }, opts);
         for (const f of got.fills) {
           // A list that shifted between two pages repeats a fill: it counts once.
           if (seen.has(f.fillId)) continue;
@@ -515,7 +531,8 @@ export function createMarginAccount(http: MarginHttp): MarginAccount {
       if (typeof q !== 'object' || q === null || !isUtcDate(q.startDate) || !isUtcDate(q.endDate) || q.startDate > q.endDate) {
         throw new Error('margin account: funding dates are YYYY-MM-DD, start no later than end');
       }
-      return parsePerpFundingPayments(await get('/margin/funding_history', { start_date: q.startDate, end_date: q.endDate }, auth, opts));
+      const query = { start_date: q.startDate, end_date: q.endDate, ...subaccountQuery(q.subaccount) };
+      return parsePerpFundingPayments(await get('/margin/funding_history', query, auth, opts));
     },
     async risk(auth, opts = {}) {
       return parsePerpRisk(await get('/margin/risk', {}, auth, opts));
@@ -538,8 +555,8 @@ export function createMarginAccount(http: MarginHttp): MarginAccount {
     },
     async positions(auth, q = {}, opts = {}) {
       if (q.ticker !== undefined && (typeof q.ticker !== 'string' || q.ticker === '')) throw new Error('margin account: a ticker is text');
-      // No `subaccount`: an isolated position sits in its market's isolated subaccount, which a `subaccount` of 0 to 63 would leave out.
-      return parsePerpPositions(await get('/margin/positions', { ticker: q.ticker }, auth, opts));
+      // Left out, `subaccount` reads every subaccount's, a market's isolated one (64 to 4095) included, which one of 0 to 63 leaves out.
+      return parsePerpPositions(await get('/margin/positions', { ticker: q.ticker, ...subaccountQuery(q.subaccount) }, auth, opts));
     },
   };
 }

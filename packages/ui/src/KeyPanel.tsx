@@ -7,6 +7,22 @@ import { resultStillApplies } from './status-same';
 const label: CSSProperties = { fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--improvedbroccoli-text-heading)' };
 const button: CSSProperties = { padding: '6px 12px', fontSize: 14 };
 
+/** The perps subaccount's one-off action (decision 50, 117a), worded as the key setup's (decision 29: the key given is deleted at the end). */
+export const PERPS_SUBACCOUNT_INTRO =
+  "Make a full-access key on Kalshi's API keys page for your production account, then type its ID here; you'll pick its private-key file next. " +
+  'improvedbroccoli makes its perps subaccount with it, records its number, then deletes the full-access key on Kalshi, so use one made for this.';
+
+/** The perps subaccount's success line. */
+export const perpsSubaccountSuccessText = (s: KeyStatus): string =>
+  s.perpsSubaccount !== undefined ? `Perps subaccount ${s.perpsSubaccount} made.` : 'Perps subaccount made.';
+
+/** The key panel's actions; one runs at a time, and its progress shows under its own part. */
+export type KeyAction = 'setup' | 'perps' | 'remove';
+
+/** The progress line under a part: the latest phrase, only while that part's action runs. */
+export const progressFor = (part: KeyAction, running: KeyAction | null, progress: string | null): string | null =>
+  running === part && progress ? progress : null;
+
 /** A result line and the status that was current when it came: a change of that status's content after that (from `onChange`) hides it. */
 interface ShownResult extends KeyResult {
   forStatus: KeyStatus | null;
@@ -34,7 +50,9 @@ export function KeyPanel({
   environment: Environment;
 }) {
   const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [typedSub, setTypedSub] = useState('');
+  // Which action runs: every action's controls stay disabled while any does.
+  const [busyAction, setBusyAction] = useState<KeyAction | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [result, setResult] = useState<ShownResult | null>(null);
   // The time, refreshed once a minute, so the attestation's words follow an expiry while the window stays open.
@@ -67,31 +85,44 @@ export function KeyPanel({
     );
   }
 
-  const run = (action: () => ReturnType<KeysApi['bootstrap']>, successText: SuccessText) => {
+  const busy = busyAction !== null;
+  const run = (which: KeyAction, action: () => ReturnType<KeysApi['bootstrap']>, successText: SuccessText, clear: () => void = () => setTyped('')) => {
     void runKeyAction(action, successText, {
       begin: () => {
-        setBusy(true);
+        setBusyAction(which);
         setProgress(null);
         setResult(null);
       },
       onStatus,
-      onSucceeded: () => setTyped(''),
+      onSucceeded: clear,
       setResult: (r) => setResult({ ...r, forStatus: latest() }),
       end: () => {
-        setBusy(false);
+        setBusyAction(null);
         setProgress(null);
       },
     });
   };
 
   const keyId = cleanKeyId(typed);
+  const subKeyId = cleanKeyId(typedSub);
   const attestation = status ? attestationText(status.attestation, now / 1000) : 'not checked yet';
   const shownResult = result && resultStillApplies(result.forStatus, status) ? result : null;
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (busy || keyId === '') return;
-    run(() => keys.bootstrap(keyId), setupSuccessText);
+    run('setup', () => keys.bootstrap(keyId), setupSuccessText);
+  };
+
+  const progressLine = (part: KeyAction) => {
+    const text = progressFor(part, busyAction, progress);
+    return text === null ? null : <div style={{ fontSize: 14, opacity: 0.85 }}>{text}</div>;
+  };
+
+  const onSubmitSub = (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || subKeyId === '') return;
+    run('perps', () => keys.makePerpsSubaccount(subKeyId), perpsSubaccountSuccessText, () => setTypedSub(''));
   };
 
   return (
@@ -134,13 +165,42 @@ export function KeyPanel({
             Set up keys
           </button>
         </form>
-        {busy && progress ? <div style={{ fontSize: 14, opacity: 0.85 }}>{progress}</div> : null}
+        {progressLine('setup')}
+      </div>
+
+      <div style={{ display: 'grid', gap: 6 }}>
+        <div style={label}>Perps subaccount</div>
+        {status?.perpsSubaccount !== undefined ? (
+          <div style={{ fontSize: 14 }}>Perps subaccount: made (number {status.perpsSubaccount})</div>
+        ) : (
+          <>
+            <div style={{ fontSize: 14 }}>{PERPS_SUBACCOUNT_INTRO}</div>
+            <form onSubmit={onSubmitSub} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                aria-label="Full-access key ID for the perps subaccount"
+                placeholder="For Make perps subaccount: full-access key ID"
+                value={typedSub}
+                disabled={busy}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => setTypedSub(e.target.value)}
+                style={{ padding: '6px 8px', fontSize: 14, minWidth: 280 }}
+              />
+              <button type="submit" disabled={busy || subKeyId === ''} style={button}>
+                Make perps subaccount
+              </button>
+            </form>
+          </>
+        )}
+        {progressLine('perps')}
       </div>
 
       <div>
-        <button type="button" disabled={busy} style={button} onClick={() => run(() => keys.remove(), 'Keys removed from this computer.')}>
+        <button type="button" disabled={busy} style={button} onClick={() => run('remove', () => keys.remove(), 'Keys removed from this computer.')}>
           Remove keys from this computer
         </button>
+        {progressLine('remove')}
       </div>
       {shownResult ? (
         <div role={shownResult.failed ? 'alert' : 'status'} style={{ fontSize: 14, color: shownResult.failed ? 'var(--improvedbroccoli-danger-text)' : undefined }}>

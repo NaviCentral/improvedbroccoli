@@ -48,7 +48,6 @@ M = [
  ('resting: a repeated cursor is followed', R, "        if (cursors.has(read.cursor)) fail('a cursor of the resting orders repeated');" + NL, "", [T]),
  ('resting: more pages than a read takes give what was read', R, "      return fail('the resting orders had more pages than a read takes');", "      return out;", [T]),
  ('resting: an order with nothing resting counts', R, "          if (x.remainingCount === 0) continue;" + NL, "", [T]),
- ("resting: the read keeps to one subaccount", R, "o.orders.getOrders({ status: 'resting', limit: PAGE_LIMIT,", "o.orders.getOrders({ status: 'resting', subaccount: 0, limit: PAGE_LIMIT,", [T]),
  ('resting: the count is what has filled', R, "remaining: x.remainingCount };", "remaining: x.fillCount as number };", [T]),
  # ---- the taker rate
  ('rate: the maker rate is given', R, "rates.taker.get(t)", "(rates as unknown as { maker: Map<string, unknown> }).maker.get(t)", [T]),
@@ -59,7 +58,8 @@ M = [
  ("day: the funding's first date is the day's last", R, "{ startDate: utcDate(startMs),", "{ startDate: utcDate(endMs - 1),", [T]),
  ("day: a day not holding now is taken", R, " || !(day.startMs <= at && at < day.endMs)) {", ") {", [T]),
  # ---- the settled funds
- ("funds: Kalshi's null is read as none settled", R, "      if (funds === null) return null;", "      if (funds === null) return 0;", [T]),
+ ("funds: another subaccount's balance is read", R, "      const mine = balance.subaccounts.filter((b) => b.subaccount === subaccount);", "      const mine = balance.subaccounts.filter((b) => b.subaccount !== subaccount).slice(0, 1);", [T]),
+ ("funds: a subaccount the balance leaves out reads as nothing", R, "      if (mine.length === 0) fail('the balance gave no entry for the subaccount');", "      if (mine.length === 0) return 0;", [T]),
  # ---- the close's market read (decision 45's 90a): lenient, but never another market's or a bad tick
  ("close: a read of another market is taken for a close", R, "      if (m.ticker !== t) fail('the market read is of another market');" + NL + "      if (!isUnits(m.tickSize, 1))", "      if (!isUnits(m.tickSize, 1))", [T]),
  ("close: a close's tick size is not checked", R, "      if (!isUnits(m.tickSize, 1)) fail('the market could not be read');" + NL + "      if (!isObject(book)) fail('the book could not be read');" + NL + "      const view: PerpCloseMarketView", "      if (!isObject(book)) fail('the book could not be read');" + NL + "      const view: PerpCloseMarketView", [T]),

@@ -69,7 +69,7 @@ M = [
   "    if (text === null) throw new TypeError(`${what}: a rate is not a usable number`);",
   "    if (text === null) continue;", [T_ACC]),
  ('account: positions are read for the primary account only, leaving out isolated ones', ACC,
-  "await get('/margin/positions', { ticker: q.ticker }, auth, opts)",
+  "await get('/margin/positions', { ticker: q.ticker, ...subaccountQuery(q.subaccount) }, auth, opts)",
   "await get('/margin/positions', { ticker: q.ticker, subaccount: 0 }, auth, opts)", [T_ACC]),
  ('account: a read is sent without a read key', ACC,
   "    checkAuth(auth);" + NL,

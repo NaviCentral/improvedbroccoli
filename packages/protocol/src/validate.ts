@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type PerpsTicketIntent, type TicketIntent, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, PERPS_TRANSFER_MAX_CENTS, SETTINGS_LIMITS, TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type PerpsTicketIntent, type TicketIntent, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -13,7 +13,7 @@ export type ParseResult =
 const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'fills', 'band', 'value-refresh',
   'ticket-preview', 'ticket-place', 'ticket-take', 'ticket-cancel', 'ticket-amend', 'ticket-close', 'ticket-put-back', 'ticket-subscribe', 'ticket-unsubscribe',
-  'ticket-perps-take', 'ticket-perps-close', 'ticket-perps-position',
+  'ticket-perps-take', 'ticket-perps-close', 'ticket-perps-position', 'ticket-perps-transfer', 'perps-subaccount-read',
   'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book'];
 /** The longest ticker the validator accepts; the UI keeps its inputs within the same limits. */
 export const MAX_TICKER_LENGTH = 100;
@@ -597,6 +597,15 @@ export function parseUiMessage(data: unknown): ParseResult {
       if (!isTicker(ticker)) return bad(`${type}: bad ticker`);
       return { ok: true, message: { type, id, ticker } };
     }
+    case 'ticket-perps-transfer': {
+      // The owner's cash move (decision 50, 118a), checked here at the process boundary (decision 48): a direction of exactly `in` or `out`, and
+      // whole cents from 1 to $100 (`isInt` bounds a whole number to the range, so a safe integer). The core holds the balance under the cap.
+      const { direction, amountCents } = data;
+      if (direction !== 'in' && direction !== 'out') return bad('ticket-perps-transfer: bad direction');
+      if (!isInt(amountCents, 1, PERPS_TRANSFER_MAX_CENTS)) return bad('ticket-perps-transfer: bad amountCents');
+      return { ok: true, message: { type, id, direction, amountCents } };
+    }
+    case 'perps-subaccount-read':
     case 'ticket-unsubscribe':
     case 'account-subscribe':
     case 'account-unsubscribe':

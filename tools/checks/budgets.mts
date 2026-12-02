@@ -66,6 +66,10 @@ export const MONEY_PATH = [
   // The perps side's wiring in the core and main's margin group follow (decision 46, the owner's 96a and 104a).
   'packages/core/src/core-control-perps*',
   'apps/desktop/src/margin-group-known*',
+  // The money key's code: it holds the key that places orders and moves cash, and makes the perps subaccount (decision 50, the
+  // owner's 124a).
+  'packages/kalshi-keys/**',
+  'apps/desktop/src/key-*',
 ].map(globToRegExp);
 
 /**

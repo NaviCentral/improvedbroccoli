@@ -47,12 +47,15 @@ function describe(status: number, code?: string): string {
   return `Kalshi refused the request (${status}${code ? `, ${code}` : ''})`;
 }
 
-/** Pulls a plain machine code like `insufficient_scope` out of an error body, and nothing else from it. */
+/**
+ * Pulls a plain machine code like `insufficient_scope` out of an error body, and nothing else from it. Up to 64 characters, so a long code
+ * such as `subaccount_creation_requires_advanced_api_usage_level` (decision 50) comes through.
+ */
 function errorCode(text: string): string | undefined {
   try {
     const body = JSON.parse(text) as { error?: { code?: unknown } | string; code?: unknown };
     const candidate = typeof body.error === 'object' && body.error ? body.error.code : (body.code ?? undefined);
-    return typeof candidate === 'string' && /^[a-z][a-z0-9_]{1,40}$/.test(candidate) ? candidate : undefined;
+    return typeof candidate === 'string' && /^[a-z][a-z0-9_]{1,63}$/.test(candidate) ? candidate : undefined;
   } catch {
     return undefined;
   }

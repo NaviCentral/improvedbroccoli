@@ -6,7 +6,7 @@
  * `ipcRenderer` itself.
  */
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron';
-import type { CapsLiftApi, CapsLiftState, CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, KillSwitchApi, KillSwitchState, OrderGroupStatus, OrderGroupStatusApi, PauseApi, PauseStatus, QuitApi, RecordsFileApi, RecordsFileOutcome, TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
+import type { CapsLiftApi, CapsLiftState, CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, KillSwitchApi, KillSwitchState, OrderGroupStatus, OrderGroupStatusApi, PauseApi, PauseStatus, PerpsSubaccountOutcome, QuitApi, RecordsFileApi, RecordsFileOutcome, TradingLockApi, TradingLockState } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
 import { readEnvironment, readSynthetic } from './preload-args';
 
 // Main puts the run's environment, and whether it is synthetic, on the window's command line; preload-args.ts reads them.
@@ -38,6 +38,7 @@ if (environment) {
     status: () => ipcRenderer.invoke('improvedbroccoli:keys:status') as Promise<KeyStatus | null>,
     bootstrap: (keyId) => ipcRenderer.invoke('improvedbroccoli:keys:bootstrap', keyId) as Promise<KeysOutcome>,
     remove: () => ipcRenderer.invoke('improvedbroccoli:keys:remove') as Promise<KeysOutcome>,
+    makePerpsSubaccount: (keyId) => ipcRenderer.invoke('improvedbroccoli:keys:make-perps-subaccount', keyId) as Promise<PerpsSubaccountOutcome>,
     openAttestationPage: () => ipcRenderer.invoke('improvedbroccoli:keys:open-attestation') as Promise<void>,
     onChange: (listener) => subscribe<KeyStatus>('improvedbroccoli:keys-changed', listener),
     onProgress: (listener) => subscribe<string>('improvedbroccoli:keys-progress', listener),

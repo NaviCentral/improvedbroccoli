@@ -572,3 +572,203 @@ describe('a write that fails and cannot be undone', () => {
     expect(files.writes).toBe(0);
   });
 });
+
+describe('the perps subaccount\'s number (decision 50, 125a: a file of its own)', () => {
+  const text = (files: MemFiles, name: string) => new TextDecoder().decode(files.files.get(name)!);
+  const json = (files: MemFiles, name: string) => JSON.parse(text(files, name)) as Record<string, unknown>;
+  const put = (files: MemFiles, name: string, value: unknown) => files.files.set(name, new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value)));
+  const kindOf = async (p: Promise<unknown>) => ((await p.catch((e: unknown) => e)) as KeyStoreError).kind;
+
+  it('records the number once, in perps.json only, and reads it back', async () => {
+    const { files, store } = setup();
+    await store.saveKeys({ read: { key: readKey, meta: readMeta }, trading: { key: tradeKey, meta: tradeMeta } });
+    const keysJson = files.files.get('keys.json');
+    const ids = files.files.get('ids.enc');
+    expect(await store.perpsSubaccount()).toBeNull();
+    await store.setPerpsSubaccount(7);
+    expect(json(files, 'perps.json')).toEqual({ version: 1, perpsSubaccount: 7 });
+    expect(await store.perpsSubaccount()).toBe(7);
+    expect(files.files.get('keys.json')).toBe(keysJson); // keys.json, the keys and their IDs are not rewritten
+    expect(files.files.get('ids.enc')).toBe(ids);
+    expect(await store.metadata()).toEqual({ version: 1, read: readMeta, trading: tradeMeta }); // not among the keys' facts
+    expect(await store.loadKey('trading')).toEqual(tradeKey);
+  });
+
+  it('records it with no keys stored, and writes no keys.json', async () => {
+    const { files, store } = setup();
+    await store.setPerpsSubaccount(1);
+    expect(await store.perpsSubaccount()).toBe(1);
+    expect(files.files.has('keys.json')).toBe(false);
+  });
+
+  it('refuses to set it twice, and writes nothing', async () => {
+    const { files, store } = setup();
+    await store.setPerpsSubaccount(3);
+    const writes = files.writes;
+    for (const n of [3, 4]) {
+      const err = await store.setPerpsSubaccount(n).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(KeyStoreError);
+      expect((err as KeyStoreError).kind).toBe('already-recorded');
+    }
+    expect(files.writes).toBe(writes);
+    expect(await store.perpsSubaccount()).toBe(3);
+  });
+
+  it.each([0, 64, -1, 2.5, Number.NaN])('refuses %s before reading or writing anything', async (bad) => {
+    const { files, store } = setup();
+    expect(await kindOf(store.setPerpsSubaccount(bad))).toBe('not-written');
+    expect(files.writes).toBe(0);
+  });
+
+  it('refuses over a damaged perps.json, and leaves it as it is', async () => {
+    const { files, store } = setup();
+    put(files, 'perps.json', '{damaged');
+    expect(await kindOf(store.setPerpsSubaccount(3))).toBe('not-written');
+    expect(text(files, 'perps.json')).toBe('{damaged');
+    expect(files.writes).toBe(0);
+  });
+
+  it('refuses over a damaged keys.json while there is no perps.json (it might hold an older record), and writes nothing', async () => {
+    const { files, store } = setup();
+    put(files, 'keys.json', '{damaged');
+    expect(await kindOf(store.perpsSubaccount())).toBe('unreadable');
+    expect(await kindOf(store.setPerpsSubaccount(3))).toBe('not-written');
+    expect(files.writes).toBe(0);
+    expect(files.files.has('perps.json')).toBe(false);
+  });
+
+  it('reads a recorded number past a damaged keys.json', async () => {
+    const { files, store } = setup();
+    await store.setPerpsSubaccount(4);
+    put(files, 'keys.json', '{damaged');
+    expect(await store.perpsSubaccount()).toBe(4);
+  });
+
+  it('says a write that fails as not-written, or inconsistent', async () => {
+    const { files, store } = setup();
+    files.failNextWrite = true;
+    expect(await kindOf(store.setPerpsSubaccount(3))).toBe('not-written');
+    files.failNextWrite = 'inconsistent';
+    expect(await kindOf(store.setPerpsSubaccount(3))).toBe('inconsistent');
+    expect(await store.perpsSubaccount()).toBeNull();
+  });
+
+  it('treats a perps.json that is not { version: 1, perpsSubaccount: 1 to 63 } as damaged', async () => {
+    const { files, store } = setup();
+    for (const bad of [{ version: 1, perpsSubaccount: 0 }, { version: 1, perpsSubaccount: 64 }, { version: 1, perpsSubaccount: 2.5 }, { version: 1, perpsSubaccount: '3' }, { version: 1, perpsSubaccount: null }, { version: 1 }, { version: 2, perpsSubaccount: 3 }, { perpsSubaccount: 3 }, null, [3], '{not json']) {
+      put(files, 'perps.json', bad);
+      expect(await kindOf(store.perpsSubaccount()), JSON.stringify(bad)).toBe('unreadable');
+    }
+    for (const good of [1, 63]) {
+      put(files, 'perps.json', { version: 1, perpsSubaccount: good });
+      expect(await store.perpsSubaccount()).toBe(good);
+    }
+  });
+
+  it('passes on a file layer\'s own error', async () => {
+    const { files, store } = setup();
+    files.readError = new Error('EBUSY');
+    await expect(store.perpsSubaccount()).rejects.toThrow('EBUSY');
+  });
+
+  it('keeps the number through a rotation of both keys, a read key alone, a dropped trading key, and the removal of both keys', async () => {
+    const { files, store } = setup();
+    await store.saveKeys({ read: { key: readKey, meta: readMeta }, trading: { key: tradeKey, meta: tradeMeta } });
+    await store.setPerpsSubaccount(5);
+    const perps = files.files.get('perps.json');
+    await store.saveKeys({ read: { key: { ...readKey, keyId: '11111111-2222-3333-4444-555555555553' }, meta: { ...readMeta, fingerprint: '5553' } }, trading: { key: tradeKey, meta: { ...tradeMeta, createdAt: 2000 } } });
+    await store.saveKeys({ read: { key: readKey, meta: readMeta } });
+    await store.saveKeys({ read: { key: readKey, meta: readMeta }, trading: null });
+    expect(await store.metadata()).toEqual({ version: 1, read: readMeta });
+    await store.remove(['trading']);
+    await store.remove();
+    expect(files.files.has('keys.json')).toBe(false);
+    expect(files.files.get('perps.json')).toBe(perps); // never rewritten
+    expect(await store.perpsSubaccount()).toBe(5);
+    expect(await kindOf(store.setPerpsSubaccount(6))).toBe('already-recorded');
+  });
+
+  it('keeps the number through a rotation while keys.json is damaged', async () => {
+    const { files, store } = setup();
+    await store.setPerpsSubaccount(8);
+    put(files, 'keys.json', '{damaged');
+    await store.saveKeys({ read: { key: readKey, meta: readMeta }, trading: { key: tradeKey, meta: tradeMeta } });
+    expect(await store.metadata()).toEqual({ version: 1, read: readMeta, trading: tradeMeta });
+    expect(await store.perpsSubaccount()).toBe(8);
+  });
+
+  describe('a number recorded in keys.json before perps.json existed', () => {
+    const legacy = (files: MemFiles, n: unknown, keys = true) => put(files, 'keys.json', { version: 1, perpsSubaccount: n, ...(keys ? { read: readMeta, trading: tradeMeta } : {}) });
+
+    it('counts as recorded, and is not among the keys\' facts', async () => {
+      const { files, store } = setup();
+      legacy(files, 9);
+      expect(await store.perpsSubaccount()).toBe(9);
+      expect(await store.metadata()).toEqual({ version: 1, read: readMeta, trading: tradeMeta });
+      expect(await kindOf(store.setPerpsSubaccount(10))).toBe('already-recorded');
+      expect(files.writes).toBe(0);
+    });
+
+    it('makes keys.json damaged when it is not a whole number from 1 to 63', async () => {
+      const { files, store } = setup();
+      for (const bad of [0, 64, 2.5, '3', null, true]) {
+        legacy(files, bad);
+        expect(await kindOf(store.metadata()), String(bad)).toBe('unreadable');
+        expect(await kindOf(store.perpsSubaccount()), String(bad)).toBe('unreadable');
+      }
+    });
+
+    it('is moved into perps.json by the first save, in the same write', async () => {
+      const { files, store } = setup();
+      await store.saveKeys({ read: { key: readKey, meta: readMeta }, trading: { key: tradeKey, meta: tradeMeta } });
+      legacy(files, 9);
+      const writes = files.writes;
+      await store.saveKeys({ read: { key: readKey, meta: readMeta } });
+      expect(files.writes).toBe(writes + 1);
+      expect(json(files, 'perps.json')).toEqual({ version: 1, perpsSubaccount: 9 });
+      expect('perpsSubaccount' in json(files, 'keys.json')).toBe(false);
+      expect(await store.perpsSubaccount()).toBe(9);
+    });
+
+    it('is kept in keys.json by a save that fails', async () => {
+      const { files, store } = setup();
+      legacy(files, 9, false);
+      files.failNextWrite = true;
+      expect(await kindOf(store.saveKeys({ read: { key: readKey, meta: readMeta } }))).toBe('not-written');
+      expect(files.files.has('perps.json')).toBe(false);
+      expect(await store.perpsSubaccount()).toBe(9);
+    });
+
+    it('is moved into perps.json by a removal of one key, or of both', async () => {
+      for (const kinds of [['trading'], ['read', 'trading']] as const) {
+        const { files, store } = setup();
+        await store.saveKeys({ read: { key: readKey, meta: readMeta }, trading: { key: tradeKey, meta: tradeMeta } });
+        legacy(files, 9);
+        await store.remove(kinds);
+        expect(json(files, 'perps.json'), kinds.join()).toEqual({ version: 1, perpsSubaccount: 9 });
+        expect(await store.perpsSubaccount()).toBe(9);
+      }
+    });
+
+    it('is kept by a removal of both keys whose move into perps.json fails', async () => {
+      const { files, store } = setup();
+      await store.saveKeys({ read: { key: readKey, meta: readMeta }, trading: { key: tradeKey, meta: tradeMeta } });
+      legacy(files, 9);
+      files.failNextWrite = true;
+      await expect(store.remove()).rejects.toThrow();
+      expect(await store.perpsSubaccount()).toBe(9);
+    });
+
+    it('stays in keys.json, never lost, when perps.json is there already', async () => {
+      const { files, store } = setup();
+      legacy(files, 9);
+      put(files, 'perps.json', { version: 1, perpsSubaccount: 12 });
+      await store.saveKeys({ read: { key: readKey, meta: readMeta } });
+      expect(json(files, 'keys.json').perpsSubaccount).toBe(9);
+      await store.remove();
+      expect(json(files, 'keys.json')).toEqual({ version: 1, perpsSubaccount: 9 });
+      expect(await store.perpsSubaccount()).toBe(12); // perps.json decides
+      expect(await store.metadata()).toEqual({ version: 1 });
+    });
+  });
+});

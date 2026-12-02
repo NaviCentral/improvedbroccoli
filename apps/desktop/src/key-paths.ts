@@ -34,6 +34,18 @@ export function confirmationText(what: KeyConfirm): { message: string; detail: s
       buttons: ['Cancel', 'Remove'],
     };
   }
+  if (what.kind === 'perps-subaccount') {
+    return {
+      message: `Make improvedbroccoli's ${env} perps subaccount on Kalshi?`,
+      detail:
+        "Kalshi makes one perps subaccount for improvedbroccoli's perps trades. Its number can't be reused, even if it is never used. " +
+        (what.deletesSetupKey
+          ? 'The one-off full-access key is deleted on Kalshi afterwards. '
+          : "The one-off full-access key is kept: delete it on Kalshi's API keys page afterwards. ") +
+        'Cancel stops here, with nothing sent to Kalshi.',
+      buttons: ['Cancel', 'Make the subaccount'],
+    };
+  }
   return {
     message: `Delete the ${what.count} old improvedbroccoli ${env} key${what.count === 1 ? '' : 's'} on Kalshi?`,
     detail: 'The new keys are already saved and checked. The old ones will stop working and cannot be restored.',

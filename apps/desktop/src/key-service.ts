@@ -14,7 +14,7 @@
  *   is the only use main makes of it (the IDs of the old keys, for a replace, come from their own small file).
  * - The status the page sees (`KeyStatus`) has a capability, 4-character fingerprints, the attestation date and a fixed
  *   phrase about any problem: nothing that can sign, and no Kalshi text.
- * - Bootstrap and removal are the only ways keys change, and only one of them runs at a time. The core is named the subaccount the HELD trading
+ * - Bootstrap and removal are the only ways keys change, and only one of them (or the perps subaccount's one-off action, decision 50) runs at a time. The core is named the subaccount the HELD trading
  *   key is restricted to (its metadata); absent, it trades in the primary account. The retired subaccount steps (KaDesk's decision 59) were left behind at the import.
  * - The core's key monitor, which sends `attestation` reports, is not copied yet, so no report arrives and the status has no
  *   attestation date for now (`onAttestation` handles reports when they do come).
@@ -29,6 +29,8 @@ import {
   fingerprintOf,
   KeyApiError,
   KeyStoreError,
+  makePerpsSubaccount as makePerpsSubaccountOnKalshi,
+  PerpsSubaccountError,
   shouldNotify,
   signedCall,
   type AttestationLevel,
@@ -37,6 +39,9 @@ import {
   type KeyKind,
   type KeyStore,
   type KeysMetadata,
+  type PerpsSubaccountResult,
+  type PerpsSubaccountStep,
+  type StoredKey,
 } from '@improvedbroccoli/kalshi-keys';
 import { loadSigner, type Signer } from '@improvedbroccoli/kalshi-sign';
 import {
@@ -45,6 +50,7 @@ import {
   type KeysOutcome,
   type KeyStatus,
   type MainToCore,
+  type PerpsSubaccountOutcome,
 } from '@improvedbroccoli/protocol';
 
 /**
@@ -67,7 +73,9 @@ export class KeyInputError extends Error {
 /** A native confirmation the service asks for; it names the environment so the owner never confirms for the wrong one. */
 export type KeyConfirm =
   | { kind: 'remove'; environment: Environment }
-  | { kind: 'delete-old'; count: number; environment: Environment };
+  | { kind: 'delete-old'; count: number; environment: Environment }
+  /** Before the perps subaccount is made (decision 50): `deletesSetupKey` is the action's own answer, so the box says what it then does with the one-off key. */
+  | { kind: 'perps-subaccount'; deletesSetupKey: boolean; environment: Environment };
 
 export interface KeyServiceDeps {
   store: KeyStore;
@@ -144,6 +152,37 @@ const NOTHING_REMOVED = 'Nothing was removed.';
 /** A removal whose confirmation could not be shown (the window was destroyed, say). */
 const NOTHING_REMOVED_NO_DIALOG = 'Nothing was removed: the confirmation could not be shown.';
 
+/**
+ * The perps subaccount's one-off action (decision 50): its steps as the page shows them. The number is saved (`onMade`, which says
+ * `PERPS_SAVING`) after `making-subaccount` and before `removing-setup-key`; the library's `done` comes after both.
+ */
+const SUBACCOUNT_STEP_PHRASES: Record<PerpsSubaccountStep, string> = {
+  checking: 'Checking the key…',
+  'making-subaccount': 'Making the perps subaccount…',
+  'removing-setup-key': 'Deleting the full-access key on Kalshi…',
+  done: 'Done.',
+};
+const PERPS_SAVING = "Saving the perps subaccount's number…";
+export const PERPS_SUBACCOUNT_MADE = "improvedbroccoli's perps subaccount is already made";
+export const PERPS_NO_READ_KEY = 'set up the keys first: the perps subaccount needs the read key';
+export const PERPS_READ_KEY_UNUSABLE = 'the read key could not be read, so nothing was sent';
+/** `perps.json` (decision 50, 125a) could not be read: whether one is recorded is not known, so nothing is asked for or sent. */
+export const PERPS_RECORD_UNREADABLE = 'the saved perps subaccount number could not be read, so nothing was sent';
+/** Every failure of the action leaves the one-off full-access key on Kalshi (the library's `setupKeyLeft`), and so does a Cancel. */
+export const PERPS_SETUP_KEY_LEFT = "The full-access key is still on Kalshi: delete it on Kalshi's API keys page, or keep it to try again.";
+export const PERPS_NOTHING_SENT = `Nothing was sent: no perps subaccount was made. ${PERPS_SETUP_KEY_LEFT}`;
+export const PERPS_NOTHING_SENT_NO_DIALOG = 'Nothing was sent: the confirmation could not be shown.';
+/** The phrase for an error `makePerpsSubaccount` did not give itself: nothing says whether Kalshi made one, and one made holds no cash. */
+export const PERPS_UNEXPECTED = 'making the perps subaccount failed unexpectedly; one may have been made on Kalshi, holding no cash: trying again is safe';
+
+/** The library's phrase with `PERPS_SETUP_KEY_LEFT` after it, as its own sentence. */
+function withSetupKeyLeft(phrase: string): string {
+  return `${phrase}${/[.!?]$/.test(phrase) ? '' : '.'} ${PERPS_SETUP_KEY_LEFT}`;
+}
+
+/** The one-off actions the quit gate asks about (`runningAction`): the key setup, and the perps subaccount's (decision 50). */
+export type KeyAction = 'key-setup' | 'perps-subaccount';
+
 export class KeyService {
   private metadata: KeysMetadata = { version: 1 };
   /** Set when the keys can't be read (encryption unavailable, a file damaged): the page is told, in a fixed phrase. */
@@ -164,6 +203,10 @@ export class KeyService {
   private busy = false;
   /** True from the moment a setup starts creating keys on Kalshi until it has stored them (or failed and cleaned up). Not true while the owner is asked about deleting the old keys. */
   private creatingKeys = false;
+  /** Which one-off action holds `busy` (a removal is neither): what `runningAction` names while `creatingKeys` is true. */
+  private action: KeyAction | null = null;
+  /** The app's perps subaccount (decision 50), as `KeyStore.perpsSubaccount()` last read it; null when none is recorded or it can't be read. */
+  private perpsNumber: number | null = null;
   /** Whether a core is up and waiting for its key. */
   private coreReady = false;
   private readRetries = 0;
@@ -208,11 +251,37 @@ export class KeyService {
   }
 
   /**
+   * Which action `setupInProgress` is about, so the quit box names it (quit-gate.ts): the key setup, or the perps subaccount's (decision 50);
+   * null when `setupInProgress` is false.
+   */
+  get runningAction(): KeyAction | null {
+    return this.creatingKeys ? (this.action ?? 'key-setup') : null;
+  }
+
+  /**
    * The subaccount the core is told it trades in: the held trading key's own metadata `subaccount` (a whole number from 1 to 63) when it has one, else
    * null. The key's metadata decides.
    */
   private get heldSubaccount(): number | null {
     return subaccountOf(this.metadata);
+  }
+
+  /** The app's perps subaccount (decision 50) as the store recorded it (its read checks the number), else null. */
+  private get perpsSubaccount(): number | null {
+    return this.perpsNumber;
+  }
+
+  /**
+   * The store's perps subaccount number (`perps.json`, decision 50, 125a), or null. One that can't be read is null too, with a fixed line:
+   * the status leaves it out and the core gets none, so the reads refuse every perps entry (fail closed).
+   */
+  private async readPerpsNumber(): Promise<number | null> {
+    try {
+      return await this.d.store.perpsSubaccount();
+    } catch (err) {
+      this.note(`the perps subaccount number could not be read (${err instanceof KeyStoreError ? err.kind : 'error'}); the core gets none`);
+      return null;
+    }
   }
 
   /**
@@ -230,12 +299,13 @@ export class KeyService {
   }
 
   /** Hands the core its keys (or none). A core that is gone must not make the work around it fail. */
-  private toCore(read: HandedKey | null, trading: HandedKey | null, subaccount: number | null = null, canMove = false, cancelsOnly = false): void {
+  private toCore(read: HandedKey | null, trading: HandedKey | null, subaccount: number | null = null, canMove = false, cancelsOnly = false, perpsSubaccount: number | null = null): void {
     try {
       // `subaccount` goes only when the held trading key's metadata names one; absent, the message names none (the primary account).
       // `canMove: true` goes only with a trading key that can move cash (the money key, Kenning's decision 42); absent means it can't (the core's rule too).
       // `cancelsOnly: true` goes only with a trading key that may be used for cancels only (never with `canMove`); absent means it may place orders.
-      this.d.sendToCore({ type: 'keys', read, trading, ...(subaccount === null ? {} : { subaccount }), ...(canMove && trading !== null ? { canMove: true } : {}), ...(cancelsOnly && trading !== null && !canMove ? { cancelsOnly: true as const } : {}) });
+      // `perpsSubaccount` (decision 50) goes only when one is recorded; absent means none is made.
+      this.d.sendToCore({ type: 'keys', read, trading, ...(subaccount === null ? {} : { subaccount }), ...(canMove && trading !== null ? { canMove: true } : {}), ...(cancelsOnly && trading !== null && !canMove ? { cancelsOnly: true as const } : {}), ...(perpsSubaccount === null ? {} : { perpsSubaccount }) });
     } catch {
       this.d.log?.('could not send the keys to the core');
     }
@@ -296,6 +366,7 @@ export class KeyService {
       makesTradingKey: this.mayMakeTradingKey(),
       synthetic: this.d.syntheticKeyId !== undefined,
       syntheticKeyId: this.d.syntheticKeyId ?? null,
+      ...(this.perpsSubaccount === null ? {} : { perpsSubaccount: this.perpsSubaccount }),
     };
   }
 
@@ -322,8 +393,10 @@ export class KeyService {
       fileMissing = false;
       readProblem = NOT_READABLE;
     }
+    const perpsNumber = await this.readPerpsNumber(); // its own file, read whatever became of the keys' read
     if (generation !== this.generation) return; // the keys were removed while this read ran: what it read is out of date
     this.metadata = metadata;
+    this.perpsNumber = perpsNumber;
     this.fileMissing = fileMissing;
     this.readProblem = readProblem;
     this.firstReadDone = true; // set before the broadcast below, so a status asked in answer to it is a real one
@@ -359,7 +432,7 @@ export class KeyService {
       // The core is told the subaccount the HELD trading key is restricted to, if any (its metadata; absent means the primary account); with no read key there is nothing to tell.
       // A key that was just loaded names the subaccount read from the store's metadata right before it (`loadTradingKey`), never `this.metadata`,
       // which an `init()` may not have refreshed yet: the core's account always matches the key it is given.
-      this.toCore(read, trading, read !== null ? subaccount : null, read !== null && canMove, read !== null && cancelsOnly);
+      this.toCore(read, trading, read !== null ? subaccount : null, read !== null && canMove, read !== null && cancelsOnly, read !== null ? this.perpsSubaccount : null);
     };
     if (!this.metadata.read) {
       this.tradingProblem = null;
@@ -466,6 +539,7 @@ export class KeyService {
     if (this.closing) return { ok: false, message: CLOSING };
     if (this.busy) return { ok: false, message: BUSY };
     this.busy = true;
+    this.action = 'key-setup';
     try {
       let pem: string | null;
       try {
@@ -536,6 +610,7 @@ export class KeyService {
       await this.init();
       return outcome.ok ? { ...outcome, status: this.status() } : outcome;
     } finally {
+      this.action = null;
       this.busy = false;
     }
   }
@@ -561,7 +636,10 @@ export class KeyService {
         await this.init(); // some files may be gone: show what is really there
         return { ok: false, message: 'the keys could not be removed' };
       }
+      // The store keeps the recorded perps subaccount through a removal (the account's, not a key's: `perps.json`), so the status does too.
+      // It is read again: a removal moves a number still in `keys.json` into `perps.json`.
       this.metadata = { version: 1 };
+      this.perpsNumber = await this.readPerpsNumber();
       this.readProblem = null;
       this.tradingProblem = null;
       this.fileMissing = false;
@@ -576,6 +654,130 @@ export class KeyService {
       return { ok: true, status: this.status() };
     } finally {
       this.busy = false;
+    }
+  }
+
+  /**
+   * The Account tab's one-off action that makes the app's perps subaccount (decision 50, 117a), made as the key setup is. The owner has typed a
+   * one-off full-access key's ID (checked at the IPC handler, decision 48): this asks for its file and a native confirm, makes ONE perps
+   * subaccount with it (`makePerpsSubaccount`), which saves its number through `onMade` (`KeyStore.setPerpsSubaccount`, 125a) before it deletes
+   * the one-off key when the wiring says so (decision 29), and tells the page and the core (`init`). Refused before any dialog while closing or
+   * busy, when a subaccount is recorded already or the record can't be read, or with no read key (it signs the listing that decides whether
+   * the one-off key is gone). The quit gate counts it as running (`runningAction`: `perps-subaccount`) from the moment it may call Kalshi
+   * until the library's `done`, after the number is saved and the one-off key's delete. Logs are fixed phrases: never a key ID or the number.
+   */
+  async makePerpsSubaccount(keyId: string): Promise<PerpsSubaccountOutcome> {
+    if (this.closing) return { ok: false, message: CLOSING };
+    if (this.busy) return { ok: false, message: BUSY };
+    this.busy = true;
+    this.action = 'perps-subaccount';
+    try {
+      // What is stored now, not what was last read: a number recorded since must refuse, and a store that can't be read refuses too.
+      let listed: KeysMetadata;
+      try {
+        listed = await this.d.store.metadata();
+      } catch {
+        return { ok: false, message: NOT_READABLE };
+      }
+      let recorded: number | null;
+      try {
+        recorded = await this.d.store.perpsSubaccount(); // `perps.json`: damaged, it throws, and is never taken for "none"
+      } catch (err) {
+        this.note(`perps subaccount: the saved number could not be read (${err instanceof KeyStoreError ? err.kind : 'error'}); nothing was sent`);
+        return { ok: false, message: PERPS_RECORD_UNREADABLE };
+      }
+      if (recorded !== null) return { ok: false, message: PERPS_SUBACCOUNT_MADE };
+      if (!listed.read) return { ok: false, message: PERPS_NO_READ_KEY };
+      let pem: string | null;
+      try {
+        pem = await this.d.pickKeyFile();
+      } catch (err) {
+        return { ok: false, message: err instanceof KeyInputError ? err.message : 'that file could not be read' };
+      }
+      if (pem === null) return { ok: false, message: 'No key file was chosen.' };
+      if (this.closing) return { ok: false, message: CLOSING };
+      const deleteSetupKey = this.deletesSetupKey(); // asked once: the box says what the action then does
+      let confirmed: boolean;
+      try {
+        confirmed = await this.d.confirm({ kind: 'perps-subaccount', deletesSetupKey: deleteSetupKey, environment: this.d.environment });
+      } catch {
+        this.note('could not ask for the perps subaccount confirmation');
+        return { ok: false, message: PERPS_NOTHING_SENT_NO_DIALOG };
+      }
+      if (confirmed !== true) return { ok: false, message: PERPS_NOTHING_SENT };
+      if (this.closing) return { ok: false, message: CLOSING };
+      let readKey: StoredKey | null;
+      try {
+        readKey = await this.d.store.loadKey('read'); // decrypted for this action alone, and dropped with it
+      } catch {
+        readKey = null;
+      }
+      if (readKey === null) return { ok: false, message: PERPS_READ_KEY_UNUSABLE };
+      // The last moment a quit can stop it: the check and the flag are in the same tick, so the quit gate asks about everything after.
+      if (this.closing) return { ok: false, message: CLOSING };
+      this.creatingKeys = true;
+      try {
+        let made: PerpsSubaccountResult;
+        let saveFailure: string | null = null; // the store's error kind, kept for the log line (the library passes on none of the caller's error)
+        try {
+          made = await makePerpsSubaccountOnKalshi(
+            {
+              http: this.d.http,
+              progress: (step) => {
+                // `done` comes after the number is saved and the one-off key's delete: a quit can no longer leave either behind.
+                if (step === 'done') this.creatingKeys = false;
+                this.say(SUBACCOUNT_STEP_PHRASES[step]);
+              },
+              // Saved before the one-off key is deleted (125a): a failure stops the action with `madeButNotSaved`, and the key stays.
+              onMade: async (n) => {
+                this.say(PERPS_SAVING);
+                try {
+                  await this.d.store.setPerpsSubaccount(n);
+                } catch (err) {
+                  saveFailure = err instanceof KeyStoreError ? err.kind : 'error';
+                  throw err;
+                }
+              },
+            },
+            { keyId: keyId.trim(), pem, readKey, deleteSetupKey },
+          );
+        } catch (err) {
+          this.creatingKeys = false;
+          if (!(err instanceof PerpsSubaccountError)) {
+            this.note('perps subaccount: failed (error)');
+            await this.init(); // shows what is really stored
+            return { ok: false, message: PERPS_UNEXPECTED };
+          }
+          if (err.madeButNotSaved) {
+            this.note(`perps subaccount: made on Kalshi, but its number could not be saved (${saveFailure ?? 'error'})`);
+            await this.init(); // shows what is really stored
+          } else {
+            this.note(`perps subaccount: failed (${err.step})${err.mayHaveBeenMade ? '; one may have been made' : ''}`);
+          }
+          // The library's own fixed phrase (with `mayHaveBeenMade`, that one may have been made, holding no cash), and the one-off key left.
+          return { ok: false, message: err.setupKeyLeft ? withSetupKeyLeft(err.phrase) : err.phrase };
+        }
+        this.creatingKeys = false; // the number is saved: a quit can no longer lose it
+        const setupKeyLeft = made.setupKeyDeleted === false;
+        if (setupKeyLeft) this.note('perps subaccount: the full-access key may still be on Kalshi; the owner deletes it there');
+        this.note('perps subaccount: made and recorded');
+        await this.init(); // reads it back, tells the page (`perpsSubaccount` in the status) and hands the core its keys with the number
+        return { ok: true, status: this.status(), ...(setupKeyLeft ? { setupKeyLeft: true as const } : {}) };
+      } finally {
+        this.creatingKeys = false;
+      }
+    } finally {
+      this.action = null;
+      this.busy = false;
+    }
+  }
+
+  /** A progress phrase for the page, which must never make the work fail. */
+  private say(phrase: string): void {
+    try {
+      this.d.progress(phrase);
+    } catch {
+      /* the page is gone: the work goes on */
     }
   }
 

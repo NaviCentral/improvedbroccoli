@@ -145,6 +145,11 @@ export interface KeyStatus {
   syntheticKeyId: string | null;
   /** Whether a key setup now would make the trading key too (KaDesk's decision 20; in production too since Kenning's decision 38). From main's own rule. */
   makesTradingKey: boolean;
+  /**
+   * The app's perps subaccount (decision 50, 117a): the number, 1 to 63, of the one perps subaccount the Account tab's one-off action made,
+   * as main recorded it. Left out when none is made.
+   */
+  perpsSubaccount?: number;
 }
 
 /**
@@ -153,6 +158,14 @@ export interface KeyStatus {
  * given may still be on Kalshi (decision 29): its delete wasn't confirmed, and the owner deletes it there.
  */
 export type KeysOutcome = { ok: true; status: KeyStatus; oldKeysLeft?: number; setupKeyLeft?: boolean } | { ok: false; message: string };
+
+/**
+ * The result of the Account tab's one-off action that makes the app's perps subaccount (decision 50, 117a). On success, `status` carries the
+ * subaccount's number in `perpsSubaccount`. `setupKeyLeft` is true when the full-access key the action was given may still be on Kalshi
+ * (decision 29, as the key setup's): its delete wasn't confirmed, and the owner deletes it there. On failure, `message` is a fixed phrase, or
+ * Kalshi's code (never its text).
+ */
+export type PerpsSubaccountOutcome = { ok: true; status: KeyStatus; setupKeyLeft?: true } | { ok: false; message: string };
 
 /** Exposed to the page as `window.improvedbroccoli.quit`: main asks the page to save what it keeps before a quit. */
 export interface QuitApi {
@@ -619,6 +632,12 @@ export interface KeysApi {
   bootstrap(keyId: string): Promise<KeysOutcome>;
   /** Deletes the local keys, after a native confirmation. */
   remove(): Promise<KeysOutcome>;
+  /**
+   * The one-off action that makes the app's perps subaccount (decision 50, 117a): as `bootstrap`, asks for the full-access key's private-key file
+   * in the native dialog, makes one perps subaccount with it, records its number, and deletes that full-access key. The money key keeps its narrow
+   * scopes (Kenning's decision 42).
+   */
+  makePerpsSubaccount(keyId: string): Promise<PerpsSubaccountOutcome>;
   /** Opens the Kalshi page where the location is verified (the account's profile page) in the system browser. */
   openAttestationPage(): Promise<void>;
   onChange(listener: (status: KeyStatus) => void): () => void;
@@ -683,8 +702,10 @@ export type MainToCore =
    * only: its stored scopes aren't the trading list (a broad `write`, an unknown scope, transfer alone, none) or its stored fingerprint isn't the loaded key's. The
    * gateway then refuses every new order with it; cancels, the sweep, the never-flip guard and the order groups keep working. It never goes with `canMove`. The
    * core treats anything but absent or exactly `false` as cancels only (fail closed); main leaves it out for the money key, a trade-only key and no trading key.
+   * `perpsSubaccount` (decision 50, 117a) is the app's perps subaccount, 1 to 63, whose number main recorded when the Account tab's one-off action made
+   * it: the perps orders, reads, limits and cash moves name it. Left out when none is made. It is not `subaccount`, which is the trading key's restriction.
    */
-  | { type: 'keys'; read: { keyId: string; pem: string } | null; trading: { keyId: string; pem: string } | null; subaccount?: number | null; canMove?: boolean; cancelsOnly?: true }
+  | { type: 'keys'; read: { keyId: string; pem: string } | null; trading: { keyId: string; pem: string } | null; subaccount?: number | null; canMove?: boolean; cancelsOnly?: true; perpsSubaccount?: number }
   /** The computer woke from sleep (or the network changed): the live feed reconnects at once. */
   | { type: 'resume' }
   /**
@@ -972,6 +993,16 @@ export type UiToCore =
   | { type: 'ticket-perps-close'; id: number; ticker: string }
   /** The market's perps positions, every subaccount's, read once. Answered with `ticket-perps-position-result`. */
   | { type: 'ticket-perps-position'; id: number; ticker: string }
+  /**
+   * A cash move the owner typed in the Account tab (decision 50, 118a), with the money key, never automatic: `in` moves `amountCents` from the perps
+   * primary (subaccount 0) to the app's perps subaccount, `out` moves it back. The validator takes only a direction of exactly `in` or `out` and an
+   * amount of 1 to `PERPS_TRANSFER_MAX_CENTS` cents, a safe integer (`ticket-perps-transfer: bad direction`, `bad amountCents`); the core holds the
+   * subaccount's balance under decision 30's cap. The `ticket-` prefix is on purpose: the data channel and the page's request client never cancel it,
+   * and it counts in the order pool. Answered with `ticket-perps-transfer-result`.
+   */
+  | { type: 'ticket-perps-transfer'; id: number; direction: 'in' | 'out'; amountCents: number }
+  /** The app's perps subaccount, its cash and the perps primary's, read once (decision 50). Answered with `perps-subaccount-read-result`. */
+  | { type: 'perps-subaccount-read'; id: number }
   /** The account-wide orders and positions panel (step 14): the core pushes `account-state` messages with this id, now and at every change, until `account-unsubscribe`. */
   | { type: 'account-subscribe'; id: number }
   | { type: 'account-unsubscribe'; id: number };
@@ -1932,6 +1963,27 @@ export interface PerpsTicketPosition {
 }
 /** A perps alert the page shows (decisions 38 and 45): a position not on isolated margin, or a close that isn't filling. */
 export type PerpsAlertKind = 'not-isolated' | 'close-not-filling';
+/** The most one `ticket-perps-transfer` may move, in cents: $100, decision 30's cap (decision 50, 118a). The validator refuses more. */
+export const PERPS_TRANSFER_MAX_CENTS = 10_000;
+/** A cash move's outcome (decision 50, 118a). */
+export type PerpsTransferResult =
+  /** Kalshi took the move. */
+  | { kind: 'moved' }
+  /** Nothing moved: a fixed reason word, the core's own (nothing was sent) or Kalshi's code (it refused the move); never Kalshi's text. */
+  | { kind: 'refused'; reason: string }
+  /** Whether the move went couldn't be told, and it is never resent: the balances say. */
+  | { kind: 'unknown' };
+/** The app's perps subaccount and the cash on each side of a move (decision 50). Money is in $0.000001 units, as the margin reads'. */
+export interface PerpsSubaccountView {
+  /** The app's perps subaccount, 1 to 63, or null when none is made yet. */
+  subaccount: number | null;
+  /** The subaccount's cash, or null when it wasn't read (or there is no subaccount). */
+  balance: number | null;
+  /** The perps primary's (subaccount 0) cash, or null when it wasn't read. */
+  primaryBalance: number | null;
+  /** The cap the subaccount's balance is held under: decision 30's $100. */
+  cap: number;
+}
 
 export type CoreToUi =
   /**
@@ -2031,6 +2083,10 @@ export type CoreToUi =
   | { type: 'ticket-perps-close-result'; id: number; result: PerpsTicketCloseResult }
   /** `error` is a fixed phrase of the core's (never Kalshi's text or a value), and `positions` is null with it. */
   | { type: 'ticket-perps-position-result'; id: number; positions: PerpsTicketPosition[] | null; error: string | null }
+  /** The Account tab's perps subaccount answers (decision 50), each carrying the id of its request. */
+  | { type: 'ticket-perps-transfer-result'; id: number; result: PerpsTransferResult }
+  /** `error` is a fixed phrase of the core's (never Kalshi's text or a value), and `view` is null with it. */
+  | { type: 'perps-subaccount-read-result'; id: number; view: PerpsSubaccountView | null; error: string | null }
   /** A perps alert (decisions 38 and 45), a push like `feed`. No `id`. */
   | { type: 'perps-alert'; what: PerpsAlertKind }
   /** The account-wide panel's view (step 14), for an `account-subscribe` id. */

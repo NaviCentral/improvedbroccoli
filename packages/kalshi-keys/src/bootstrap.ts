@@ -292,18 +292,7 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     let setupKeyDeleted: boolean | undefined;
     if (deleteSetupKey) {
       go('removing-setup-key');
-      try {
-        await asFull('DELETE', `/api_keys/${encodeURIComponent(input.keyId)}`);
-        setupKeyDeleted = true;
-      } catch {
-        // A refusal, or an answer that was lost: the new read key's listing says whether the key is still there.
-        try {
-          const listed = parseApiKeys(await signedCall(http, { signer: readSigner, keyId: readKey.keyId, method: 'GET', path: '/api_keys' }));
-          setupKeyDeleted = !listed.keys.some((k) => k.apiKeyId === input.keyId);
-        } catch {
-          setupKeyDeleted = false; // could not look: the owner checks Kalshi's site
-        }
-      }
+      setupKeyDeleted = await removeSetupKey(http, { signer: full, keyId: input.keyId }, { signer: readSigner, keyId: readKey.keyId });
     }
     go('done');
     return {
@@ -319,6 +308,31 @@ export async function bootstrapKeys(deps: BootstrapDeps, input: BootstrapInput):
     const clean = noRollback || step === 'checking' ? true : await rollback();
     const error = toError(err);
     throw clean ? error : new BootstrapError(`${error.phrase}; unused improvedbroccoli keys may remain on Kalshi: check its API keys page`, error.step);
+  }
+}
+
+/**
+ * Deletes the full-access key a one-off action was given (the key setup's, decision 29; the perps subaccount's, decision 50), on Kalshi,
+ * signed by itself, as the action's last call. Never throws. True when the delete is answered as done; when it isn't (a refusal, or an
+ * answer that was lost), the read key's listing decides: true when the key is no longer listed, false when it still is or the listing
+ * can't be read, for the owner to delete it on Kalshi's site.
+ */
+export async function removeSetupKey(
+  http: KalshiHttp,
+  setup: { signer: Signer; keyId: string },
+  reader: { signer: Signer; keyId: string },
+): Promise<boolean> {
+  try {
+    await signedCall(http, { signer: setup.signer, keyId: setup.keyId, method: 'DELETE', path: `/api_keys/${encodeURIComponent(setup.keyId)}` });
+    return true;
+  } catch {
+    // A refusal, or an answer that was lost: the read key's listing says whether the key is still there.
+    try {
+      const listed = parseApiKeys(await signedCall(http, { signer: reader.signer, keyId: reader.keyId, method: 'GET', path: '/api_keys' }));
+      return !listed.keys.some((k) => k.apiKeyId === setup.keyId);
+    } catch {
+      return false; // could not look: the owner checks Kalshi's site
+    }
   }
 }
 

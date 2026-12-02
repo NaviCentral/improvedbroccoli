@@ -76,10 +76,24 @@ describe('confirmationText', () => {
     expect(text.detail).toContain('cannot be restored');
   });
 
+  it("says what making the perps subaccount does (decision 50): one, its number never reused, the one-off key's fate, Cancel sends nothing", () => {
+    const text = confirmationText({ kind: 'perps-subaccount', deletesSetupKey: true, environment: 'production' });
+    expect(text.message).toBe("Make improvedbroccoli's PRODUCTION perps subaccount on Kalshi?");
+    expect(text.detail).toBe(
+      "Kalshi makes one perps subaccount for improvedbroccoli's perps trades. Its number can't be reused, even if it is never used. " +
+        'The one-off full-access key is deleted on Kalshi afterwards. Cancel stops here, with nothing sent to Kalshi.',
+    );
+    expect(text.buttons).toEqual(['Cancel', 'Make the subaccount']);
+    const kept = confirmationText({ kind: 'perps-subaccount', deletesSetupKey: false, environment: 'production' }).detail;
+    expect(kept).toContain("The one-off full-access key is kept: delete it on Kalshi's API keys page afterwards.");
+    expect(kept).not.toContain('is deleted');
+  });
+
   it('puts Cancel first, so the default (button 0) is never the destructive one', () => {
     for (const what of [
       { kind: 'remove' as const, environment: 'production' as const },
       { kind: 'delete-old' as const, count: 2, environment: 'production' as const },
+      { kind: 'perps-subaccount' as const, deletesSetupKey: true, environment: 'production' as const },
     ]) {
       expect(confirmationText(what).buttons[0]).toBe('Cancel');
     }

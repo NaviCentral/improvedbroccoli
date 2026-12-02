@@ -317,6 +317,11 @@ export function installFakePreload(config: ShimConfig): void {
         record('keys.bootstrap');
         return outcome();
       },
+      // The perps subaccount (decision 50): the fake core makes none.
+      makePerpsSubaccount: () => {
+        record('keys.makePerpsSubaccount');
+        return Promise.resolve({ ok: false as const, message: 'not in the fake core' });
+      },
       remove: () => {
         record('keys.remove');
         return outcome();

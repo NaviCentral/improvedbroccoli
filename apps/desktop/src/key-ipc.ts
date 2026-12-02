@@ -5,8 +5,11 @@
  * a fixed phrase or nothing, never the error's own text, which may name a path.
  */
 import { isPlausibleKeyId } from '@improvedbroccoli/kalshi-keys';
-import type { KeysOutcome, KeyStatus } from '@improvedbroccoli/protocol';
+import type { KeysOutcome, KeyStatus, PerpsSubaccountOutcome } from '@improvedbroccoli/protocol';
 import { KeyInputError, type KeyService } from './key-service';
+
+/** A refusal, which answers both a key change and the perps subaccount's action. */
+type Refusal = { ok: false; message: string };
 
 export const MAX_KEY_FILE_BYTES = 16 * 1024;
 /**
@@ -15,17 +18,25 @@ export const MAX_KEY_FILE_BYTES = 16 * 1024;
  */
 export const ATTESTATION_PAGE = 'https://kalshi.com/account/profile';
 
-export const NOT_ALLOWED: KeysOutcome = { ok: false, message: 'that request was not allowed' };
-export const NOT_A_KEY_ID: KeysOutcome = { ok: false, message: 'that does not look like a Kalshi key ID' };
-export const SETUP_FAILED: KeysOutcome = { ok: false, message: 'the key setup failed unexpectedly' };
-export const REMOVE_FAILED: KeysOutcome = { ok: false, message: 'the keys could not be removed' };
+export const NOT_ALLOWED: Refusal = { ok: false, message: 'that request was not allowed' };
+export const NOT_A_KEY_ID: Refusal = { ok: false, message: 'that does not look like a Kalshi key ID' };
+export const SETUP_FAILED: Refusal = { ok: false, message: 'the key setup failed unexpectedly' };
+export const REMOVE_FAILED: Refusal = { ok: false, message: 'the keys could not be removed' };
+/**
+ * The perps subaccount's action threw (decision 50): nothing says whether Kalshi made one. Kalshi lists no perps subaccounts, so there is
+ * nothing to check; one made holds no cash (cash goes in only through the app, to the recorded number), so trying again is safe.
+ */
+export const SUBACCOUNT_FAILED: Refusal = {
+  ok: false,
+  message: 'making the perps subaccount failed unexpectedly; one may have been made on Kalshi, holding no cash: trying again is safe',
+};
 
 // ---- The handlers -----------------------------------------------------------------------------------
 
 export interface KeyHandlerDeps<E> {
   /** `ipcMain.handle`. */
   handle: (channel: string, listener: (event: E, ...args: unknown[]) => unknown) => void;
-  service: Pick<KeyService, 'status' | 'bootstrap' | 'remove' | 'loaded'>;
+  service: Pick<KeyService, 'status' | 'bootstrap' | 'remove' | 'makePerpsSubaccount' | 'loaded'>;
   /** The sender check (see `isTrustedMainEvent` in `url-guard.ts`). */
   isTrusted: (event: E) => boolean;
   /** `shell.openExternal`. */
@@ -34,7 +45,7 @@ export interface KeyHandlerDeps<E> {
   log?: (line: string) => void;
 }
 
-/** Registers the four handlers behind `window.improvedbroccoli.keys`. */
+/** Registers the five handlers behind `window.improvedbroccoli.keys`. */
 export function registerKeyHandlers<E>({ handle, service, isTrusted, openExternal, log }: KeyHandlerDeps<E>): void {
   /** Registers a handler; an unexpected throw answers `fallback`, and only the channel is logged. */
   const guarded = <T>(channel: string, fallback: T, run: (e: E, ...args: unknown[]) => T | Promise<T>): void =>
@@ -63,6 +74,13 @@ export function registerKeyHandlers<E>({ handle, service, isTrusted, openExterna
   });
 
   guarded<KeysOutcome>('improvedbroccoli:keys:remove', REMOVE_FAILED, async (e) => (isTrusted(e) ? service.remove() : NOT_ALLOWED));
+
+  // The perps subaccount's one-off action (decision 50, 117a): the key ID is checked here, the process boundary (decision 48), before any dialog opens.
+  guarded<PerpsSubaccountOutcome>('improvedbroccoli:keys:make-perps-subaccount', SUBACCOUNT_FAILED, async (e, keyId) => {
+    if (!isTrusted(e)) return NOT_ALLOWED;
+    if (typeof keyId !== 'string' || !isPlausibleKeyId(keyId.trim())) return NOT_A_KEY_ID;
+    return service.makePerpsSubaccount(keyId);
+  });
 
   guarded<void>('improvedbroccoli:keys:open-attestation', undefined, async (e) => {
     if (isTrusted(e)) await openExternal(ATTESTATION_PAGE); // a fixed https address, never one the page chose

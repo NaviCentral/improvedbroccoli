@@ -517,6 +517,8 @@ function run(): void {
    */
   const quitGate = createQuitGate({
     setupInProgress: () => keyService?.setupInProgress === true,
+    // Which key action runs, so the box says what quitting would leave (decision 50: the perps subaccount's own wording).
+    runningAction: () => keyService?.runningAction ?? null,
     showBox: async (options) => {
       const win = liveWindow();
       const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);

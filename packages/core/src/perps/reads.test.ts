@@ -1,11 +1,12 @@
 /**
- * The perps gateway's reads (reads.ts; the perps phase's step 5e-1; decision 46): a behaviour test for every rule and fail-closed branch.
+ * The perps gateway's reads (reads.ts; the perps phase's steps 5e-1 and 5f-1; decisions 46 and 50): a behaviour test for every rule and
+ * fail-closed branch.
  * The perps REST reads, the margin account reads and the order client's list are fakes. Synthetic data only: the market numbers are
  * limits.test.ts's KXBTCPERP.
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ReadAuth } from '../kalshi/client';
-import type { PerpBalance, PerpExchangeStatus, PerpFeeRates, PerpFill, PerpFundingPayment, PerpPosition } from '../kalshi/margin-account';
+import type { PerpBalance, PerpExchangeStatus, PerpFeeRates, PerpFill, PerpFundingPayment, PerpPosition, PerpSubaccountBalance } from '../kalshi/margin-account';
 import type { PerpBook, PerpMarket } from '../kalshi/margin-parse';
 import type { KalshiMarginOrder, MarginOrdersRead } from '../kalshi/orders-margin';
 import { Priority } from '../kalshi/rate-limiter';
@@ -15,6 +16,8 @@ import { closerReadsOf, createPerpsReads, localDayOf, MAX_PAGES, PAGE_LIMIT, typ
 const BTC = 'KXBTCPERP';
 const ETH = 'KXETHPERP';
 const ORDERS = { priority: Priority.Orders };
+/** The app's numbered perps subaccount (decision 50). */
+const SUB = 7;
 
 const KEY_A = { keyId: 'KEY-a1', signer: {} } as unknown as ReadAuth;
 const KEY_B = { keyId: 'KEY-b2', signer: {} } as unknown as ReadAuth;
@@ -57,8 +60,8 @@ const BOOK: PerpBook = { bids: [{ price: 6_041_600, count: 500 }], asks: [{ pric
 const OPEN: PerpExchangeStatus = { exchangeActive: true, tradingActive: true };
 
 const position = (o: Partial<PerpPosition> = {}): PerpPosition => ({
-  subaccount: 64,
-  subaccountType: 'isolated',
+  subaccount: SUB,
+  subaccountType: 'cross',
   ticker: BTC,
   position: 200,
   entryPrice: 6_000_000,
@@ -103,10 +106,26 @@ const funding = (o: Partial<PerpFundingPayment> = {}): PerpFundingPayment => ({
   fundingMs: 0,
   amount: -2_000,
   quantity: 100,
-  subaccount: 64,
-  subaccountType: 'isolated',
+  subaccount: SUB,
+  subaccountType: 'cross',
   ...o,
 });
+const subBalance = (o: Partial<PerpSubaccountBalance> = {}): PerpSubaccountBalance => ({
+  subaccount: SUB,
+  subaccountType: 'cross',
+  positionValue: 0,
+  accountEquity: 50_000_000,
+  maintenanceMargin: 0,
+  initialMargin: 0,
+  restingOrdersMargin: 0,
+  availableBalance: 0,
+  ...o,
+});
+/** The primary (0) and another numbered subaccount beside the app's, and the account-wide settled funds, none of them the app's. */
+const BALANCE: PerpBalance = {
+  subaccounts: [subBalance({ subaccount: 0, accountEquity: 900_000_000 }), subBalance(), subBalance({ subaccount: 8, accountEquity: 3_000_000 })],
+  settledFunds: 953_000_000,
+};
 
 function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
   let resolve!: (v: T) => void;
@@ -126,21 +145,23 @@ const NOW = Date.UTC(2026, 11, 1, 20);
 
 function setup(over: Partial<PerpsReadsOptions> = {}) {
   let auth: ReadAuth | undefined = KEY_A;
+  let subaccount: number | undefined = SUB;
   const sources = {
     market: vi.fn(async (_t: string, _o?: unknown): Promise<PerpMarket> => market()),
     orderbook: vi.fn(async (_t: string, _q?: unknown, _o?: unknown): Promise<PerpBook> => BOOK),
     exchangeStatus: vi.fn(async (_o?: unknown): Promise<PerpExchangeStatus> => OPEN),
     positions: vi.fn(async (_a: ReadAuth, _q?: unknown, _o?: unknown): Promise<PerpPosition[]> => [
       position(),
-      position({ ticker: ETH, subaccount: 0, subaccountType: 'cross' }),
+      position({ ticker: ETH }),
     ]),
-    fillsSince: vi.fn(async (_a: ReadAuth, _m: number, _o?: unknown): Promise<PerpFill[]> => []),
-    fundingPayments: vi.fn(async (_a: ReadAuth, _q: { startDate: string; endDate: string }, _o?: unknown): Promise<PerpFundingPayment[]> => []),
+    fillsSince: vi.fn(async (_a: ReadAuth, _m: number, _q?: unknown, _o?: unknown): Promise<PerpFill[]> => []),
+    fundingPayments: vi.fn(async (_a: ReadAuth, _q: { startDate: string; endDate: string; subaccount?: number }, _o?: unknown): Promise<PerpFundingPayment[]> => []),
     feeRates: vi.fn(async (_a: ReadAuth, _o?: unknown): Promise<PerpFeeRates> => ({ maker: new Map([[BTC, '0']]), taker: new Map([[BTC, '0.0005']]) })),
-    balance: vi.fn(async (_a: ReadAuth, _q?: unknown, _o?: unknown): Promise<PerpBalance> => ({ subaccounts: [], settledFunds: 50_000_000 })),
+    balance: vi.fn(async (_a: ReadAuth, _q?: unknown, _o?: unknown): Promise<PerpBalance> => BALANCE),
     getOrders: vi.fn(async (_q: Parameters<PerpsReadsOptions['orders']['getOrders']>[0]): Promise<MarginOrdersRead> => page([order()])),
   };
   const authFn = vi.fn(() => auth);
+  const subFn = vi.fn(() => subaccount);
   const reads = createPerpsReads({
     market: { market: sources.market, orderbook: sources.orderbook },
     account: {
@@ -153,6 +174,7 @@ function setup(over: Partial<PerpsReadsOptions> = {}) {
     },
     orders: { getOrders: sources.getOrders },
     auth: authFn,
+    subaccount: subFn,
     now: () => NOW,
     localDay: () => ({ startMs: DAY_START, endMs: DAY_END }),
     ...over,
@@ -161,8 +183,12 @@ function setup(over: Partial<PerpsReadsOptions> = {}) {
     reads,
     sources,
     authFn,
+    subFn,
     setAuth: (a: ReadAuth | undefined) => {
       auth = a;
+    },
+    setSub: (n: number | undefined) => {
+      subaccount = n;
     },
   };
 }
@@ -244,7 +270,7 @@ describe('every read', () => {
     expect(t.sources.exchangeStatus.mock.calls[0]![0]).toEqual(ORDERS);
     expect(t.sources.positions.mock.calls[0]![2]).toEqual(ORDERS);
     expect(t.sources.feeRates.mock.calls[0]![1]).toEqual(ORDERS);
-    expect(t.sources.fillsSince.mock.calls[0]![2]).toEqual(ORDERS);
+    expect(t.sources.fillsSince.mock.calls[0]![3]).toEqual(ORDERS);
     expect(t.sources.fundingPayments.mock.calls[0]![2]).toEqual(ORDERS);
     expect(t.sources.balance.mock.calls[0]![2]).toEqual(ORDERS);
     expect(t.sources.market.mock.calls[1]![1]).toEqual(ORDERS);
@@ -264,7 +290,7 @@ describe('every read', () => {
       ...s.exchangeStatus.mock.calls.map((c) => c[0]),
       ...s.positions.mock.calls.map((c) => c[2]),
       ...s.feeRates.mock.calls.map((c) => c[1]),
-      ...s.fillsSince.mock.calls.map((c) => c[2]),
+      ...s.fillsSince.mock.calls.map((c) => c[3]),
       ...s.fundingPayments.mock.calls.map((c) => c[2]),
       ...s.balance.mock.calls.map((c) => c[2]),
     ];
@@ -272,6 +298,72 @@ describe('every read', () => {
     expect(given).toHaveLength(4 + 4 + 2 + 5 * 2);
     for (const g of given) expect(g).toEqual(ORDERS);
     expect(new Set(given).size).toBe(given.length);
+  });
+});
+
+describe("the app's subaccount (decision 50)", () => {
+  const SUBBED = (r: ReturnType<typeof setup>['reads']) =>
+    [
+      ['positions', () => r.positions()],
+      ['resting', () => r.resting()],
+      ['dayLoss', () => r.dayLoss()],
+      ['settledFunds', () => r.settledFunds()],
+    ] as const;
+
+  it('positions, resting, dayLoss and settledFunds reject with no subaccount, and read nothing', async () => {
+    for (const none of [undefined, 0, 64, -1, 1.5, Number.NaN, '7', null]) {
+      const t = setup();
+      t.setSub(none as never);
+      for (const [name, read] of SUBBED(t.reads)) await expect(read(), `${name} ${String(none)}`).rejects.toThrow('perps reads: no subaccount');
+      for (const f of [t.sources.positions, t.sources.fillsSince, t.sources.fundingPayments, t.sources.balance, t.sources.getOrders]) {
+        expect(f).not.toHaveBeenCalled();
+      }
+    }
+    const u = setup({ subaccount: boom });
+    for (const [, read] of SUBBED(u.reads)) {
+      let p: Promise<unknown> | undefined;
+      expect(() => {
+        p = read();
+      }).not.toThrow();
+      await expect(p).rejects.toThrow('boom');
+    }
+  });
+
+  it('takes 1 and 63, the ends of the numbered subaccounts', async () => {
+    for (const n of [1, 63]) {
+      const t = setup();
+      t.setSub(n);
+      t.sources.positions.mockResolvedValueOnce([position({ subaccount: n })]);
+      t.sources.balance.mockResolvedValueOnce({ subaccounts: [subBalance({ subaccount: n, accountEquity: 4_000_000 })], settledFunds: null });
+      expect(await t.reads.positions()).toHaveLength(1);
+      expect(await t.reads.settledFunds()).toBe(4_000_000);
+    }
+  });
+
+  it('market, closeMarket and takerRate read no subaccount, and go with none', async () => {
+    const t = setup();
+    t.setSub(undefined);
+    await t.reads.market(BTC);
+    await t.reads.closeMarket(BTC);
+    expect(await t.reads.takerRate(BTC)).toBe('0.0005');
+    expect(t.subFn).not.toHaveBeenCalled();
+  });
+
+  it('asks for the subaccount at each read, never holding one', async () => {
+    const t = setup();
+    await t.reads.positions();
+    t.setSub(9);
+    t.sources.positions.mockResolvedValueOnce([position({ subaccount: 9 })]);
+    await t.reads.positions();
+    await t.reads.resting();
+    await t.reads.dayLoss();
+    t.sources.balance.mockResolvedValueOnce({ subaccounts: [subBalance({ subaccount: 9, accountEquity: 1_000_000 })], settledFunds: null });
+    expect(await t.reads.settledFunds()).toBe(1_000_000);
+    expect(t.sources.positions.mock.calls.map((c) => c[1])).toEqual([{ subaccount: SUB }, { subaccount: 9 }]);
+    expect(t.sources.getOrders.mock.calls[0]![0].subaccount).toBe(9);
+    expect(t.sources.fillsSince.mock.calls[0]![2]).toEqual({ subaccount: 9 });
+    expect(t.sources.fundingPayments.mock.calls[0]![1].subaccount).toBe(9);
+    expect(t.subFn).toHaveBeenCalledTimes(5);
   });
 });
 
@@ -478,11 +570,19 @@ describe('closeMarket', () => {
 });
 
 describe('positions', () => {
-  it("are the account's, every subaccount's, as given: no ticker asked", async () => {
+  it("are the app's subaccount's, as given: that subaccount asked, no ticker", async () => {
     const t = setup();
     const got = await t.reads.positions();
-    expect(got).toEqual([position(), position({ ticker: ETH, subaccount: 0, subaccountType: 'cross' })]);
-    expect(t.sources.positions).toHaveBeenCalledWith(KEY_A, {}, ORDERS);
+    expect(got).toEqual([position(), position({ ticker: ETH })]);
+    expect(t.sources.positions).toHaveBeenCalledWith(KEY_A, { subaccount: SUB }, ORDERS);
+  });
+
+  it("rejects an answer holding another subaccount's position: Kalshi's filter not kept", async () => {
+    for (const other of [0, 8, 64]) {
+      const t = setup();
+      t.sources.positions.mockResolvedValueOnce([position(), position({ ticker: ETH, subaccount: other })]);
+      await expect(t.reads.positions()).rejects.toThrow("perps reads: the positions read gave another subaccount's");
+    }
   });
 
   it('rejects an answer that is not a list of positions', async () => {
@@ -495,7 +595,7 @@ describe('positions', () => {
 });
 
 describe('resting', () => {
-  it('reads every page, every market and subaccount, the cursor left out on the first page, into views of what rests', async () => {
+  it("reads every page, every market, in the app's subaccount, the cursor left out on the first page, into views of what rests", async () => {
     const t = setup();
     t.sources.getOrders
       .mockResolvedValueOnce(page([order(), order({ orderId: 'ORDER-0d5e6b22', remainingCount: 0, fillCount: 100 })], 'CUR-1'))
@@ -506,9 +606,9 @@ describe('resting', () => {
       { ticker: ETH, side: 'ask', price: 4_100_000, remaining: 250, orderId: 'ORDER-5c4b3a21' },
     ]);
     expect(t.sources.getOrders.mock.calls.map((c) => c[0])).toEqual([
-      { status: 'resting', limit: 1000 },
-      { status: 'resting', limit: 1000, cursor: 'CUR-1' },
-      { status: 'resting', limit: 1000, cursor: 'CUR-2' },
+      { status: 'resting', limit: 1000, subaccount: SUB },
+      { status: 'resting', limit: 1000, subaccount: SUB, cursor: 'CUR-1' },
+      { status: 'resting', limit: 1000, subaccount: SUB, cursor: 'CUR-2' },
     ]);
   });
 
@@ -601,7 +701,7 @@ describe('takerRate', () => {
 });
 
 describe('dayLoss', () => {
-  it('reads the fills from a minute before the local day, in Unix seconds, and the funding of every UTC date the day touches', async () => {
+  it("reads the app's subaccount's fills from a minute before the local day, in Unix seconds, and its funding of every UTC date the day touches", async () => {
     const t = setup();
     const fills = [
       fill({ fillId: 'F-1', createdMs: DAY_START - 30_000, realizedPnl: -9_000_000 }),
@@ -612,8 +712,8 @@ describe('dayLoss', () => {
     t.sources.fillsSince.mockResolvedValueOnce(fills);
     t.sources.fundingPayments.mockResolvedValueOnce(pays);
     const got = await t.reads.dayLoss();
-    expect(t.sources.fillsSince).toHaveBeenCalledWith(KEY_A, Math.floor((DAY_START - 60_000) / 1000), ORDERS);
-    expect(t.sources.fundingPayments).toHaveBeenCalledWith(KEY_A, { startDate: '2026-12-01', endDate: '2026-12-02' }, ORDERS);
+    expect(t.sources.fillsSince).toHaveBeenCalledWith(KEY_A, Math.floor((DAY_START - 60_000) / 1000), { subaccount: SUB }, ORDERS);
+    expect(t.sources.fundingPayments).toHaveBeenCalledWith(KEY_A, { startDate: '2026-12-01', endDate: '2026-12-02', subaccount: SUB }, ORDERS);
     expect(got).toBe(dayLoss(fills, pays, DAY_START, DAY_END));
     // F-2 and F-3 are the day's (1,005,000 and -393,000), and the first funding (2,000 paid).
     expect(got).toBe(1_005_000 - 393_000 + 2_000);
@@ -623,7 +723,7 @@ describe('dayLoss', () => {
     const start = Date.UTC(2026, 11, 1);
     const t = setup({ now: () => start + 1_000, localDay: () => ({ startMs: start, endMs: start + 86_400_000 }) });
     await t.reads.dayLoss();
-    expect(t.sources.fundingPayments.mock.calls[0]![1]).toEqual({ startDate: '2026-12-01', endDate: '2026-12-01' });
+    expect(t.sources.fundingPayments.mock.calls[0]![1]).toEqual({ startDate: '2026-12-01', endDate: '2026-12-01', subaccount: SUB });
     expect(t.sources.fillsSince.mock.calls[0]![1]).toBe(start / 1000 - 60);
   });
 
@@ -654,6 +754,17 @@ describe('dayLoss', () => {
     await expect(t.reads.dayLoss()).rejects.toThrow('perps reads: the funding payments could not be read');
   });
 
+  it("takes a funding payment that names no subaccount, and rejects one that names another: Kalshi's filter not kept", async () => {
+    const t = setup();
+    const pays = [funding({ fundingMs: NOW, amount: -3_000, subaccount: null })];
+    t.sources.fundingPayments.mockResolvedValueOnce(pays);
+    expect(await t.reads.dayLoss()).toBe(3_000);
+    for (const other of [0, 8, 64]) {
+      t.sources.fundingPayments.mockResolvedValueOnce([funding({ fundingMs: NOW }), funding({ fundingMs: NOW, subaccount: other })]);
+      await expect(t.reads.dayLoss()).rejects.toThrow("perps reads: the funding payments read gave another subaccount's");
+    }
+  });
+
   it("rejects a day's loss that is not a safe integer", async () => {
     const t = setup();
     const huge = [fill({ fillId: 'F-1', createdMs: NOW, realizedPnl: -Number.MAX_SAFE_INTEGER }), fill({ fillId: 'F-2', createdMs: NOW, realizedPnl: -Number.MAX_SAFE_INTEGER })];
@@ -664,16 +775,43 @@ describe('dayLoss', () => {
 });
 
 describe('settledFunds', () => {
-  it("is the balance's settled funds, null passing through as null", async () => {
+  it("is the app's subaccount's account equity from the balance list, never another's or the account-wide settled funds", async () => {
     const t = setup();
     expect(await t.reads.settledFunds()).toBe(50_000_000);
     expect(t.sources.balance).toHaveBeenCalledWith(KEY_A, {}, ORDERS);
-    t.sources.balance.mockResolvedValueOnce({ subaccounts: [], settledFunds: null });
-    expect(await t.reads.settledFunds()).toBeNull();
+    // The account-wide settled funds left out (a key restricted to a subaccount) change nothing.
+    t.sources.balance.mockResolvedValueOnce({ ...BALANCE, settledFunds: null });
+    expect(await t.reads.settledFunds()).toBe(50_000_000);
+    // Negative equity passes through as it is: the cap reads it.
+    t.sources.balance.mockResolvedValueOnce({ subaccounts: [subBalance({ accountEquity: -250_000, positionValue: 9_000_000, availableBalance: 70_000_000 })], settledFunds: 1 });
+    expect(await t.reads.settledFunds()).toBe(-250_000);
+  });
+
+  it('rejects a list with no entry for the subaccount: a missing one is never zero', async () => {
+    for (const subaccounts of [[], [subBalance({ subaccount: 0 }), subBalance({ subaccount: 8 })]]) {
+      const t = setup();
+      t.sources.balance.mockResolvedValueOnce({ subaccounts, settledFunds: 0 });
+      await expect(t.reads.settledFunds()).rejects.toThrow('perps reads: the balance gave no entry for the subaccount');
+    }
+  });
+
+  it('rejects a list giving the subaccount twice', async () => {
+    const t = setup();
+    t.sources.balance.mockResolvedValueOnce({ subaccounts: [subBalance(), subBalance({ accountEquity: 1 })], settledFunds: 0 });
+    await expect(t.reads.settledFunds()).rejects.toThrow('perps reads: the balance gave the subaccount twice');
   });
 
   it('rejects a balance it cannot read', async () => {
-    for (const a of [null, { subaccounts: [] }, { subaccounts: [], settledFunds: 1.5 }, { subaccounts: [], settledFunds: '50' }]) {
+    const bad: unknown[] = [
+      null,
+      { settledFunds: 50_000_000 },
+      { subaccounts: null, settledFunds: 50_000_000 },
+      { subaccounts: [subBalance(), null], settledFunds: 0 },
+      { subaccounts: [subBalance({ accountEquity: 1.5 })], settledFunds: 0 },
+      { subaccounts: [subBalance({ accountEquity: '50' as never })], settledFunds: 0 },
+      { subaccounts: [subBalance({ accountEquity: null as never })], settledFunds: 0 },
+    ];
+    for (const a of bad) {
       const t = setup();
       t.sources.balance.mockResolvedValueOnce(a as PerpBalance);
       await expect(t.reads.settledFunds()).rejects.toThrow('perps reads: the balance could not be read');

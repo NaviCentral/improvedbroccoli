@@ -1,5 +1,5 @@
 /**
- * The perps gateway's reads (GUARDED: the money path; the perps phase's step 5e-1; decision 46 (and 44, 35)). It builds the reads the
+ * The perps gateway's reads (GUARDED: the money path; the perps phase's steps 5e-1 and 5f-1; decisions 46 and 50 (and 44, 35)). It builds the reads the
  * entry part (perps/gateway.ts, `PerpsReads`) and the closes' part (perps/closer.ts, `PerpsCloserReads`) take through their options,
  * from the clients that exist: the perps REST reads (kalshi/margin-client.ts), the signed margin account reads (kalshi/margin-account.ts)
  * and the margin order client's order list (kalshi/orders-margin.ts). It does no I/O of its own beyond those sources; step 5e-2 wires it
@@ -15,24 +15,35 @@
  *   minimum quantity, the status, the halts and the schedule, so a market missing one of them never blocks a close; its best prices are
  *   the book's first levels whatever their size (a real price is enough for a close's limit). It still rejects a market other than the
  *   one asked for, a tick size that isn't a whole number of at least 1, and a book it can't read.
- * - **`closerReadsOf(reads)`:** the closes' reads (`PerpsCloserReads`) from these: `closeMarket` as their `market`, and `positions`.
- * - **`positions()`:** every perps position, every subaccount's (no ticker), as the account read gives them.
- * - **`resting()`:** every resting perps order of the account, every app's and hand-placed, in every market and every subaccount: every
- *   page of the order list (no ticker, no subaccount), up to `MAX_PAGES` pages. Each order with something resting is one view.
- * - **The isolated subaccounts (64 to 4095):** the resting read and the positions cover them only as far as Kalshi's order list and
- *   positions take them in with no subaccount named. That is unverified (as kalshi/orders-margin.ts and docs/kalshi-facts.md say);
- *   decision 32's minimum-quantity check settles it.
+ * - **`closerReadsOf(reads)`:** the closes' reads (`PerpsCloserReads`) from these: `closeMarket` as their `market`, and `positions`, which
+ *   are now the app's subaccount's alone (decision 50's 121a). For step 5f-2, which puts the closer on that subaccount: until then the
+ *   closer's rule for a market with no subaccount named by the feed (perps/closer.ts, written for isolated margin) sees only the app's
+ *   subaccount's positions.
+ * - **The app's subaccount** (decision 50's 121a): `positions`, `resting`, `dayLoss` and `settledFunds` read only the app's numbered
+ *   perps subaccount, asked at each read (`subaccount`), never held. With none (anything but an integer 1 to 63) each of them rejects,
+ *   so no entry goes. `market`, `closeMarket` and `takerRate` name no subaccount.
+ * - **`positions()`:** the app's subaccount's perps positions (no ticker), as the account read gives them. A position of another
+ *   subaccount in the answer (Kalshi's filter not kept) rejects.
+ * - **`resting()`:** every resting perps order in the app's subaccount, in every market: every page of the order list (no ticker, the
+ *   subaccount named), up to `MAX_PAGES` pages. Each order with something resting is one view. An order carries no subaccount, so this
+ *   rests on Kalshi's filter alone.
  * - **`takerRate(ticker)`:** the market's taker fee rate from the account's fee tiers, as exact decimal text; undefined when Kalshi gave none.
- * - **`dayLoss()`:** the day's loss (perps/limits.ts `dayLoss`) over the PC's local day holding now (decision 35): the fills from a minute
- *   before the day starts, and the funding payments of every UTC date the day touches (a local day can span two).
- * - **`settledFunds()`:** the account's settled margin funds; null when Kalshi left them out.
+ * - **`dayLoss()`:** the day's loss (perps/limits.ts `dayLoss`) in the app's subaccount over the PC's local day holding now (decision 35):
+ *   its fills from a minute before the day starts, and its funding payments of every UTC date the day touches (a local day can span
+ *   two). A payment naming another subaccount rejects; a fill names none.
+ * - **`settledFunds()`:** the app's subaccount's account equity from the balance list (`PerpSubaccountBalance.accountEquity`, Kalshi's
+ *   `account_equity`): what the subaccount holds. The list's other numbers are margin requirements, the positions' value alone, or an
+ *   available balance Kalshi gives only at ten times the cost. The account-wide `settledFunds` (every subaccount's) is not used. A list
+ *   with no entry for the subaccount, or more than one, rejects: Kalshi's spec doesn't say a subaccount with nothing in it is listed,
+ *   so a missing one is never read as zero.
  *
  * - **The read key** is asked at each signed read, never held. With none, the read rejects. `closeMarket` asks for none.
  * - **The order-time priority** (`Priority.Orders`, as the event order path's own reads): every source call that takes options gets it,
  *   each call its own options object, so a read for an entry or a close never waits behind what the panels read.
  * - **Fail closed:** a read rejects, never resolves to a made-up value, when there is no read key, a source rejects (its rejection goes
  *   on as it is: nothing here catches it to give a default), a source answers something it can't read, or a rule above says so: a market
- *   other than the one asked for, no minimum quantity, no mark, a best price with no size (`market` only); an order list that isn't whole
+ *   other than the one asked for, no minimum quantity, no mark, a best price with no size (`market` only); no subaccount; an answer
+ *   holding another subaccount's position or funding payment; a balance list without exactly one entry for it; an order list that isn't whole
  *   (a failed read, a page with an order it couldn't read, a full page with no cursor, a cursor that repeats, a cursor still given after
  *   `MAX_PAGES` pages, an answer that isn't a page); a day's loss that isn't a safe integer. The gateway refuses an entry on a read that
  *   fails. Its own rejections carry fixed phrases, never a value.
@@ -63,6 +74,8 @@ export interface PerpsReadsOptions {
   orders: Pick<MarginOrderClient, 'getOrders'>;
   /** The read key at each read (ReadAuth from kalshi/client.ts); undefined: none, and the read rejects. */
   auth: () => ReadAuth | undefined;
+  /** The app's numbered perps subaccount at each read (decision 50); anything but an integer 1 to 63: none, and the read rejects. */
+  subaccount: () => number | undefined;
   now?: () => number;
   /** The PC's local day holding an instant: its start and the next day's start, Unix ms. Default: local midnight to the next local midnight. */
   localDay?: (ms: number) => { startMs: number; endMs: number };
@@ -122,6 +135,12 @@ export function createPerpsReads(o: PerpsReadsOptions): PerpsAllReads {
     if (!isObject(auth)) fail('no read key');
     return auth;
   };
+  /** The app's subaccount, asked now. */
+  const sub = (): number => {
+    const n: unknown = o.subaccount();
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 63) fail('no subaccount');
+    return n;
+  };
   const ticker = (t: unknown): string => {
     if (typeof t !== 'string' || t === '') fail('a ticker is required');
     return t;
@@ -175,18 +194,22 @@ export function createPerpsReads(o: PerpsReadsOptions): PerpsAllReads {
     },
 
     async positions() {
-      const got = await o.account.positions(key(), {}, opts());
+      const auth = key();
+      const subaccount = sub();
+      const got = await o.account.positions(auth, { subaccount }, opts());
       if (!Array.isArray(got) || !got.every(isObject)) fail('the positions could not be read');
+      if (!got.every((p) => p.subaccount === subaccount)) fail("the positions read gave another subaccount's");
       return got;
     },
 
     async resting() {
       key();
+      const subaccount = sub();
       const out: PerpRestingView[] = [];
       const cursors = new Set<string>();
       let cursor = '';
       for (let page = 0; page < MAX_PAGES; page++) {
-        const read = await o.orders.getOrders({ status: 'resting', limit: PAGE_LIMIT, ...(cursor === '' ? {} : { cursor }) });
+        const read = await o.orders.getOrders({ status: 'resting', limit: PAGE_LIMIT, subaccount, ...(cursor === '' ? {} : { cursor }) });
         if (!isObject(read)) fail('the resting orders could not be read');
         if (read.kind === 'failed') fail('a read of the resting orders failed');
         if (read.kind !== 'ok' || !Array.isArray(read.orders) || typeof read.cursor !== 'string' || typeof read.skipped !== 'number') {
@@ -226,6 +249,7 @@ export function createPerpsReads(o: PerpsReadsOptions): PerpsAllReads {
 
     async dayLoss() {
       const auth = key();
+      const subaccount = sub();
       const at = now();
       if (!isUnits(at, 0)) fail('the time could not be read');
       const day: unknown = localDay(at);
@@ -235,19 +259,29 @@ export function createPerpsReads(o: PerpsReadsOptions): PerpsAllReads {
       const { startMs, endMs } = day as { startMs: number; endMs: number };
       const minTs = Math.floor((startMs - FILLS_LEAD_MS) / 1000);
       const dates = { startDate: utcDate(startMs), endDate: utcDate(endMs - 1) };
-      const [fills, funding] = await Promise.all([o.account.fillsSince(auth, minTs, opts()), o.account.fundingPayments(auth, dates, opts())]);
+      const [fills, funding] = await Promise.all([
+        o.account.fillsSince(auth, minTs, { subaccount }, opts()),
+        o.account.fundingPayments(auth, { ...dates, subaccount }, opts()),
+      ]);
       if (!Array.isArray(fills) || !fills.every(isObject)) fail('the fills could not be read');
       if (!Array.isArray(funding) || !funding.every(isObject)) fail('the funding payments could not be read');
+      // Kalshi may leave a payment's subaccount out (null); one it names must be the app's.
+      if (!funding.every((f) => f.subaccount === null || f.subaccount === subaccount)) fail("the funding payments read gave another subaccount's");
       const loss = dayLoss(fills, funding, startMs, endMs);
       if (!Number.isSafeInteger(loss)) fail('the day loss is out of range');
       return loss;
     },
 
     async settledFunds() {
-      const balance = await o.account.balance(key(), {}, opts());
-      if (!isObject(balance)) fail('the balance could not be read');
-      const funds: unknown = balance.settledFunds;
-      if (funds === null) return null;
+      const auth = key();
+      const subaccount = sub();
+      const balance = await o.account.balance(auth, {}, opts());
+      if (!isObject(balance) || !Array.isArray(balance.subaccounts) || !balance.subaccounts.every(isObject)) fail('the balance could not be read');
+      const mine = balance.subaccounts.filter((b) => b.subaccount === subaccount);
+      // Kalshi's spec doesn't say a subaccount with nothing in it is listed: a missing one is never zero.
+      if (mine.length === 0) fail('the balance gave no entry for the subaccount');
+      if (mine.length > 1) fail('the balance gave the subaccount twice');
+      const funds: unknown = mine[0]!.accountEquity;
       if (typeof funds !== 'number' || !Number.isSafeInteger(funds)) fail('the balance could not be read');
       return funds;
     },
