@@ -592,3 +592,24 @@ The owner, 2026-12-01, in this repo's chat, on the third finding of step 5e-1's 
 
     Why: the owner, 101a. One alarm serves both gateways, and a perps close Kalshi keeps refusing (tried every 5 seconds) would otherwise
     keep it on and stop every event close. A close only reduces risk, and a close sent through a run of failures can't grow a position.
+
+## Taming the test suite (2026-12-01)
+
+The owner, 2026-12-01, in this repo's chat, after step 5e-2's commit ("our testing suite has started to sprawl again"), on the points put
+to them (106 to 109): "all as recommended". The suite then: 18,546 tests in 437 files, 214,000 test lines against 112,000 source, the
+hook's run at 52 s of its 60 s budget (once 74 s); its wall time set by the slowest files (three ledger-store files at 19 to 23 s on
+real database files, the guarded-paths test at 15 s on real git repos, `core-control.test.ts` at 14 s).
+
+48. **Taming the test suite** (106a to 109a):
+    - **Validate once, at the process boundary** (106a): a message is checked where it crosses into a process; inside it, a module trusts
+      its typed options. No new guard or test for a getter that throws or changes its answer, a callback that re-enters, or a non-plain
+      object inside a process; a review finding of that kind is a note. Real failures (I/O, Kalshi's answers, timers, the clock) still
+      fail closed and are tested. Existing tests and guards stay. CLAUDE.md and every brief say so.
+    - **One harness for the core-control tests** (107a), shared from `test-support`, and `core-control.test.ts` split by area: a
+      test-only refactor, behaviour unchanged, with the line counts before and after.
+    - **The minute** (108a): the five slowest files are profiled and their setup cut, and they stay in the hook.
+    - **When** (109a): the rule at once; the harness and the profiling before step 5e-3.
+
+    Why: the owner, 106a to 109a. The money path's rule (a test per decision, limit and fail-closed branch) is unchanged; what grew was
+    tests of inputs that can't happen, copied harnesses, and disk work in the unit run.
+

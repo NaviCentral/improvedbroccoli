@@ -30,7 +30,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   `perps/margin-group-keeper.ts` and `perps/start-up.ts`, main saving the group; the owner's 96a is 5e's). Step 5e wires the
   gateway, the closer, the keeper and the start-up into the core, in three parts (decision 46; takes only until step 6). 5e-1, the
   reads and the shared error alarm, is in (2026-12-01). Event closes go through the error alarm (decision 47). 5e-2, the perps side
-  in the core and main's side of 96a, is in (2026-12-01). Next: a review of the test suite's sprawl (the owner's request), then 5e-3.
+  in the core and main's side of 96a, is in (2026-12-01). The test suite's sprawl is reviewed (decision 48). Next: one harness for the
+  core-control tests and the slowest files' setup cut (107a, 108a), then 5e-3.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds
@@ -123,6 +124,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 - **Tests go where money is.** The money path gets a behaviour test for every decision, limit and fail-closed branch. Everything else gets tests
   of what the owner would notice, and a rare-case test only as the regression test for a bug actually seen. Raising a test budget is the
   owner's decision.
+- **Validate once, at the process boundary** (decision 48, the owner's 106a). A message is checked where it crosses into a process (main to
+  core, the data channel, a worker); inside a process a module trusts its typed options. No new guard or test for a getter that throws or
+  changes its answer, a callback that re-enters, or a non-plain object inside a process. Real failures still fail closed and are tested:
+  I/O, Kalshi's answers, timers, the clock. Existing tests stay.
 - **Logic stays out of the views.** Bars, timeframes, indicators, drawings, layouts and the turning of a chart action into an order intent are
   pure modules with their own tests; a component draws what they return.
 - **Tooling and test infrastructure need a named use** (who runs it, and when) before they're built. Customization stays global.
@@ -145,7 +150,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
 - **Every agent finishes in under 5 minutes.** Split further to fit.
 - **Fresh-eyes reviewers** are new, non-fork agents given the diff or files and the relevant docs, never your conclusions. Their brief says:
   check each finding against the callers, guards and tests that reach the changed code; zero findings is a valid result; label a defect that
-  was already there apart from one the change introduces.
+  was already there apart from one the change introduces; a missing test is a finding only for a decision, a limit or a fail-closed branch
+  that real inputs can reach, and an input that can't reach the module inside its process (decision 48) is a note, not a finding.
 - **Every brief says in so many words:**
   - never copy the repo or files elsewhere;
   - never create junctions or symbolic links;
