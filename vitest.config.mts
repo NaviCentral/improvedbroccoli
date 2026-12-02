@@ -10,6 +10,9 @@ export default defineConfig({
   test: {
     include: ['packages/**/*.test.{ts,tsx,mts}', 'apps/**/*.test.{ts,tsx,mts}', 'tools/**/*.test.mts'],
     environment: 'node',
+    // Threads start lighter than the default child processes: with the slow files cut (decision 48), each file's start was most of the
+    // run's minute (the owner's 110a, 2026-12-01: 50 s to 45 s on tara, every test passing).
+    pool: 'threads',
     ...(onCI
       ? {
           testTimeout: 15000, // the mutation runner gives its runs the same limit (TEST_TIMEOUT_MS in tools/mutation/_mutlib.py): keep them equal
