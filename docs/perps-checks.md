@@ -285,8 +285,9 @@ found the position flat.
 **The new fact:** the cross stop sent at the fill (from the take's answer, 56 ms before Kalshi's refusal came) was refused with a 400
 whose code isn't a plain word. The same request, sent about 100 ms later, was accepted. Kalshi's spec: the cross exit trigger "Requires
 an open position unless `anchor_order_id` is supplied". So the likely cause is that the position wasn't open yet on Kalshi's side
-(unverified: the code isn't logged). As built, every take is closed at once (decision 33's rule for a refused stop), so the app can't
-hold a perps position. That goes to the owner before anything more is built.
+(unverified: the code isn't logged). As built, a take is closed at once whenever its stop reaches Kalshi before the position does, as
+here (decision 33's rule for a refused stop); how often that happens, one run can't say. That goes to the owner before anything more
+is built.
 
 **Seen in passing:** the market read warns `margin market: "volume_notional_value_dollars" is not a usable number` every 5 s.
 KXETHPERP's lifetime notional ($45 billion) is past the largest whole number in $0.000001 units. The field is used nowhere, so it is
