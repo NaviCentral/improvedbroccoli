@@ -334,7 +334,7 @@ line said the full-access key may still be on Kalshi. **Settled:** Kalshi makes 
 (no Advanced tier needed); the cash moves between the perps primary and a numbered subaccount both ways at once. **Not settled:**
 whether a new, empty subaccount is listed in the balance read (the section showed $0.00 either way).
 
-## Check 5f-3: decision 32's check a third time: proposed
+## Check 5f-3: decision 32's check a third time: passed on 2026-12-02
 
 **What it shows** (step 5f-3; decisions 32, 33, 45, 49, 50 and 51): check 5f-2's take and Close again, on 5f-3. It settles:
 - whether the cross stop goes on, at the fill or within the gateway's tries (134a), so the position stays open with its stop;
@@ -407,3 +407,42 @@ A press of the kill switch cancels no perps order before step 6. With takes only
 
 **Afterwards:** the log file `%LOCALAPPDATA%\improvedbroccoli\logs\improvedbroccoli-2026-12-02.log`; Claude reads the perps parts'
 fixed lines in the run's minutes.
+
+**The run of 2026-12-02: passed.**
+- **The approval and the run:** approved (141a) and run by the owner on tara at 10:49 to 10:51 US Mountain (17:49 to 17:51 UTC), on
+  5f-3's commit (`b40e459`).
+- **The prices given at 17:49 UTC:** ETH bid $1.6668 / ask $1.6669, a limit of $1.6685 and a stop-loss of $1.6170.
+- **The owner:** "done, all steps confirmed", with a screenshot of the ticket showing "Placed: 1 filled, 0 resting" and Position "+1
+  contracts, cross".
+- **The log:** the perps parts' fixed lines from the run's minutes, read by Claude.
+
+**The start (10:49:20):**
+- `margin group: the group main holds is used; it is checked`, then `Kalshi still has the group main holds` (the group made in the
+  subaccount at check 5f-2's start);
+- `perps feed live: connected, the account channels are subscribed`;
+- `perps start-up: done; no resting order of the app's is left`.
+
+**The take (10:50:37.679), in milliseconds after it:**
+
+| ms | Log line | What it means |
+|---:|---|---|
+| +0 | the feed's order update, `an entry filled; setting its stop` | The feed told of the fill before the take's answer came. |
+| +2 | `a fill of the app's is on cross margin, in a numbered subaccount` | The position opened on cross in the app's subaccount. |
+| +4 | `perps order create: placed`, `a take was placed` | The take's answer. |
+| +58 | `perps order set-cross-trigger: refused (400, other, Kalshi's code cannot_set_exit_trigger:_no_open_position_on_this_slot:_invalid_parameter)`, `Kalshi refused the stop; it is sent again` | Kalshi refused the stop sent at the fill, and named why (135a). |
+| +367 | `set-cross-trigger: set (active)`, `the stop is active`, `the position is in the app's subaccount` | The second try, 250 ms later, was taken (134a). |
+
+**The Close (10:51:37.562, about a minute later):** `a close begins; cancelling the resting entries first`, the feed's order update
+and fill, `perps order create: placed`, `a close filled whole`, `the close's own fills cover the position; the close ends`, all within
+0.1 s. 3.1 s later: `perps closer: no stop is left on the flat position` (136a).
+
+**Settled:**
+- **The refusal at the fill is the position's race:** Kalshi's code says there was no open position on the subaccount yet. It came 58 ms
+  after the fill, even though the feed had already told of the fill; the same stop 0.3 s later was taken. So waiting for the feed's
+  fill (134b) would not have been enough, and the gateway's tries (134a) are what hold the position.
+- **A position of the app's is held with Kalshi's cross stop** in its subaccount, and the owner's Close, naming the subaccount, closes it.
+- **Kalshi keeps no stop on a flat position:** 3 s after the Close, the market's stops in the subaccount showed none active or pending.
+  No delete is needed (136b).
+- The margin group made in the subaccount is kept by Kalshi across a restart of the app.
+
+**The cost:** one minimum-quantity round trip (two fees and the spread) and about a minute's move in ETH.

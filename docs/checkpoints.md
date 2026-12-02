@@ -5,6 +5,22 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: a perps position held with Kalshi's stop (step 5f-3)
+
+**What changed:**
+- **A take from the Perps ticket now stays open with its stop** (decision 51). Kalshi refuses a stop sent at the very moment of the fill
+  (it has no position yet), so improvedbroccoli sends it again, up to 5 tries 250 ms apart. Only if every try is refused does it close
+  the position at once, as before. A stop the mark has already passed is never sent again.
+- **Close** closes it. About 3 s later the log says whether a stop is left on the flat position.
+- In production (check 5f-3): one minimum-quantity ETH long, its stop set on the second try, held a minute, closed by the owner.
+
+**To try:** with the simulated Kalshi (`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`), the perp tab shows the ticket, and a take is
+refused `unavailable` (no perps side in a simulated run). In production, only by an approved run sheet
+([perps-checks.md](perps-checks.md), "Check 5f-3").
+
+**Not done:** the take-profit leg, a trailing stop and resting entries (step 8 and step 6); the kill switch doesn't yet trigger and
+reset the margin group (step 6); a position left without a stop by a quit isn't yet closed at the next start (step 6, 140a).
+
 ### 2026-12-02: perps in the app's subaccount, with Kalshi's cross stop (step 5f-2)
 
 **What changed:**

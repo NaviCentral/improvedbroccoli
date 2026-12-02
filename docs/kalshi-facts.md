@@ -780,13 +780,14 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
     `unknown`); what the trigger writes cost (the client counts Kalshi's default, 10).
 
   [docs: `perps_openapi.yaml`, margin.md, read 2026-11-30]
-- **A cross stop sent at the fill can be refused** (seen in production, check 5f-2, 2026-12-02): a whole-position bracket `PUT
-  /margin/cross/positions/{ticker}/exit_trigger?subaccount=N`, sent from a take's answer 1 ms after the fill, was refused `400` with
-  a code that isn't a plain word; the same request about 0.1 s later was accepted `active`. The cross route "Requires an open position
-  unless `anchor_order_id` is supplied", so **likely** the position wasn't open on Kalshi's side yet (unverified: the code wasn't
-  logged; decision 51 now logs more of it). **Unverified:** whether a whole-position stop stays once its position is flat
-  (`status_reason` `position_closed` suggests Kalshi ends it; decision 51's read settles it). [production check; docs:
-  `perps_openapi.yaml`]
+- **A cross stop sent at the fill is refused until the position is open** (seen in production, checks 5f-2 and 5f-3, 2026-12-02): a
+  whole-position bracket `PUT /margin/cross/positions/{ticker}/exit_trigger?subaccount=N`, sent at the fill, was refused `400` with
+  the code `cannot_set_exit_trigger:_no_open_position_on_this_slot:_invalid_parameter` (as the app logs it, lower-cased; the code's
+  own case isn't logged), about 55 ms after the fill and after the feed had
+  told of it; the same request 0.1 to 0.3 s later was accepted `active`. The cross route "Requires an open position unless
+  `anchor_order_id` is supplied". **A whole-position stop doesn't stay on a flat position:** 3 s after a close left the position flat,
+  the read of the market's stops in the subaccount showed none `active` or `pending_on_entry`. [production checks 5f-2 and 5f-3;
+  docs: `perps_openapi.yaml`]
 - **The account:** `GET /margin/positions` (`position` signed, `entry_price`, `unrealized_pnl`, `margin_used`, `fees`; its `subaccount`
   query left out returns every subaccount's, isolated ones included, and `0` only the primary's cross positions, read 2026-12-01); `GET
   /margin/balance` per subaccount (`available_balance` only with `compute_available_balance=true`, which costs 50 tokens, not 5); `GET
