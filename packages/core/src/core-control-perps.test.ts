@@ -46,6 +46,8 @@ interface FakeSide {
   /** The side's own calls, as `'name'`, with the argument each was given. */
   calls: Array<{ call: string; arg?: unknown }>;
   stops: number;
+  /** The `onDone` of each press sweep asked for (decision 52's 143a), in order. */
+  pressDone: Array<() => void>;
   /** Makes the builder throw (with an ID in its message), or `onFill` throw. */
   throwOnBuild: boolean;
   throwOnFill: boolean;
@@ -58,6 +60,7 @@ function makeFakeSide(order: string[]): FakeSide {
     sides: [],
     calls: [],
     stops: 0,
+    pressDone: [],
     throwOnBuild: false,
     throwOnFill: false,
     create: (o) => {
@@ -81,6 +84,10 @@ function makeFakeSide(order: string[]): FakeSide {
         onSaved: (id) => call('onSaved', id),
         onHeldKnown: (id) => call('onHeldKnown', id),
         onKeysChanged: () => call('onKeysChanged'),
+        pressSweep: (onDone) => {
+          call('pressSweep');
+          f.pressDone.push(onDone);
+        },
         stop: () => {
           order.push('side stop');
           f.stops += 1;
@@ -1026,5 +1033,73 @@ describe("the perps subaccount's view", () => {
     await expect(readPerpsSubaccountView(() => Promise.reject(new Error('down')), 5)).rejects.toThrow('down');
     await expect(readPerpsSubaccountView(read([row(0, 1), row(5, 1), row(5, 2)]), 5)).rejects.toThrow();
     await expect(readPerpsSubaccountView(read([row(0, 1), row(0, 2)]), 5)).rejects.toThrow();
+  });
+});
+
+describe("a press waits for the perps side's sweep too (decision 52's 143a)", () => {
+  /** The event sweep's stand-in: its `onDone`, as the real sweep calls it once nothing of the app's rests. */
+  function withSweep() {
+    const builds: Array<{ onDone?: (startedAt: number) => void }> = [];
+    start({
+      createSweep: (o) => {
+        builds.push(o as never);
+        return { start: () => undefined, nudge: () => undefined, halt: () => undefined, sweeping: () => false, current: () => undefined, stop: () => undefined };
+      },
+    });
+    init();
+    return { eventDone: () => builds[0]!.onDone!(1_700_000_000_000), built: () => builds.length };
+  }
+  const swept = () => control.posted.filter((m) => m.type === 'kill-swept');
+  const kill = (id: number): void => control.deliver({ type: 'kill', id });
+
+  it('a kill asks the perps side for its sweep; kill-swept goes only once both have ended, whichever ends first, and once', () => {
+    const s = withSweep();
+    expect(s.built()).toBe(1);
+    kill(3);
+    expect(calls('pressSweep')).toHaveLength(1);
+    s.eventDone();
+    expect(swept()).toEqual([]);
+    fakeSide.pressDone[0]!();
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 3 }]);
+    fakeSide.pressDone[0]!();
+    s.eventDone();
+    expect(swept()).toHaveLength(1);
+    // The other order: the perps side first.
+    kill(4);
+    fakeSide.pressDone[1]!();
+    expect(swept()).toHaveLength(1);
+    s.eventDone();
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 3 }, { type: 'kill-swept', id: 4 }]);
+    noIdInLines();
+  });
+
+  it("a perps sweep begun for an earlier kill doesn't answer a later one", () => {
+    const s = withSweep();
+    kill(1);
+    kill(2);
+    // Press 2's perps sweep ends first, then press 1's comes late: it must not count for press 2, nor undo press 2's.
+    fakeSide.pressDone[1]!();
+    fakeSide.pressDone[0]!();
+    expect(swept()).toEqual([]);
+    s.eventDone();
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 2 }]);
+  });
+
+  it("a perps sweep that ends after the press is over answers nothing", () => {
+    const s = withSweep();
+    kill(6);
+    s.eventDone();
+    control.deliver({ type: 'kill-over', id: 6 });
+    fakeSide.pressDone[0]!();
+    expect(swept()).toEqual([]);
+  });
+
+  it('with no perps side built, the event sweep alone answers', () => {
+    fakeSide.throwOnBuild = true;
+    const s = withSweep();
+    kill(5);
+    expect(calls('pressSweep')).toHaveLength(0);
+    s.eventDone();
+    expect(swept()).toEqual([{ type: 'kill-swept', id: 5 }]);
   });
 });

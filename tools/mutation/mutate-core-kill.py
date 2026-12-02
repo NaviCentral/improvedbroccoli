@@ -72,12 +72,10 @@ M = [
  ('unusable: a press with no usable id is answered', CC, "    const id = killId;" + NL + "    if (id === undefined) return;" + NL, "    const id = killId;" + NL, [*CTS]),
 
  # ---- kill-swept only for a sweep begun after the newest kill
- ('answer: a sweep begun before the newest kill answers it', CC, "      if (sweepFor === killSeq) answerKill();", "      if (true) answerKill();", [*CTS]),
+ ('answer: a sweep begun before the newest kill answers it', CC, "      if (sweepFor === killSeq) {" + NL + "        eventSweptFor = killSeq;", "      if (true) {" + NL + "        eventSweptFor = killSeq;", [*CTS]),
  ('answer: a sweep under way counts as begun for a later kill', CC, "    if (fresh) sweepFor = killSeq;", "    sweepFor = killSeq;", [*CTS]),
  ('simulated: a simulated run does not answer', CC, "    if (runSynthetic) {" + NL + "      answerKill();" + NL + "      return;", "    if (runSynthetic) {" + NL + "      return;", [*CTS]),
- ('done: a done while no press is under way answers', CC, "      if (sweepStopped || killSeq === 0 || stoppingState?.isStopping() === false) return;",
-  "      if (sweepStopped || killSeq === 0) return;", [*CTS]),
-
+ ('done: a done while no press is under way answers', CC, "      if (killSeq === 0 || answeredFor === killSeq || stoppingState?.isStopping() === false) return;", "      if (killSeq === 0 || answeredFor === killSeq) return;", [*CTS, 'packages/core/src/core-control-perps.test.ts']),
  # ---- the clean report and the quit
  ('clean: the clean report is sent while a press is under way', CC, "if (groupKeeper?.isTripped() !== false || stoppingState?.isStopping() !== false) return;",
   "if (groupKeeper?.isTripped() !== false) return;", [*CTS]),

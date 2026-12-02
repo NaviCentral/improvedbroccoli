@@ -34,9 +34,11 @@ import type { StoppingView } from '../gateway/stopping-state';
 import { createPerpsCloser, type PerpsCloseResult, type PerpsCloser } from './closer';
 import { createPerpsGateway, type PerpsGateway, type PerpsPlaceResult } from './gateway';
 import type { PerpEntryIntent } from './limits';
+import { checkBarePositions, createBarePositionsRounds, type BarePositionsRounds } from './bare-positions';
+import { PERPS_MARKETS } from './limits';
 import { createMarginGroupKeeper } from './margin-group-keeper';
 import { closerReadsOf, type PerpsAllReads } from './reads';
-import { createPerpsStartUp } from './start-up';
+import { createPerpsStartUp, type PerpsStartUp } from './start-up';
 
 export interface PerpsSideOptions {
   /** The run's environment; anything but `production` throws. */
@@ -94,6 +96,12 @@ export interface PerpsSide {
   onHeldKnown(id: unknown): void;
   /** The keys changed. */
   onKeysChanged(): void;
+  /**
+   * A press of the kill switch (decision 52's 143a): sweeps the app's resting perps orders (its margin groups', in its subaccount) in
+   * rounds until Kalshi's list shows none, then calls `onDone` once; with no subaccount or no group it is done at once. A later press
+   * starts a fresh sweep (the earlier one's `onDone` never comes); a press's end stops it. Never throws.
+   */
+  pressSweep(onDone: () => void): void;
   /** Ends every part. */
   stop(): void;
 }
@@ -153,6 +161,27 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     log: o.log,
     ...groupTiming,
   });
+  /**
+   * Decision 51's 140a, in its own rounds (decision 52's 153a): an open position in the app's subaccount with no stop on Kalshi is closed
+   * at once. It begins once the trading key is held, whatever the start-up's cancels wait on; the start is done only when both are.
+   */
+  const bareAtStart: BarePositionsRounds = createBarePositionsRounds(
+    (live) =>
+      checkBarePositions({
+        positions: () => o.reads.positions(),
+        triggers: (t, q) => o.orders.getCrossExitTriggers(t, q),
+        subaccount: o.subaccount,
+        closeAtOnce: (t) => closer.closeAtOnce(t, 'stop-unconfirmed'),
+        live,
+        log: o.log,
+      }),
+    groupTiming,
+  );
+  let bareRan = false;
+  /** The check after the newest press's end (decision 52's 154a), until it is whole or another press begins. */
+  let afterPressRounds: BarePositionsRounds | undefined;
+  /** The sweep of the press under way (decision 52's 143a): the start-up's rounds afresh, for each press. */
+  let pressSweep: PerpsStartUp | undefined;
   // The closer and the gateway refer to each other: each closure reads the other once both are built.
   const closer: PerpsCloser = createPerpsCloser({
     environment: o.environment,
@@ -188,7 +217,9 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     closeAtOnce: (t, why) => closer.closeAtOnce(t, why),
     alert: o.alert,
     closing: (t) => closer.closing(t),
-    startedUp: () => startUp.done(),
+    startedUp: () => startUp.done() && bareAtStart.done(),
+    // Decision 52's 150a: an entry refused for the margin group's limit trips the keeper.
+    onRefused: (code) => keeper.onOrderRefused(code),
     log: o.log,
     ...timing,
   });
@@ -208,8 +239,72 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     quietly(() => startUp.run(), 'perps side: the start-up could not be run');
   };
 
+  /** Runs the start's check for bare positions once, at the first look that finds the trading key held (153a). */
+  const lookBare = (): void => {
+    if (stopped || bareRan) return;
+    let allows: unknown;
+    try {
+      allows = o.ordersKeyAllows();
+    } catch {
+      return;
+    }
+    if (allows !== true) return;
+    bareRan = true;
+    quietly(() => bareAtStart.run(), "perps side: the start's check of the positions' stops could not be run");
+  };
+
+  /**
+   * After a press (decision 52's 154a): Kalshi's positions in the app's subaccount, read fresh. The gateway reads and sets again the stop
+   * of each open one it holds a stop for (144a); each it doesn't is closed at once if it has no stop on Kalshi, as at the start. Whole
+   * only when every read was.
+   */
+  const checkAfterPress = async (live: () => boolean): Promise<boolean> => {
+    let positions: readonly PerpPosition[];
+    try {
+      positions = await o.reads.positions();
+    } catch {
+      log("perps side: a press ended; the positions could not be read for their stops; they are read again");
+      return false;
+    }
+    // A new press, or the side's stop, came while it read: this round asks nothing more.
+    if (stopped || !live()) return true;
+    const open = [...new Set(positions.filter((p) => PERPS_MARKETS.includes(p.ticker) && Number.isSafeInteger(p.position) && p.position !== 0).map((p) => p.ticker))];
+    const unheld = gateway.afterPress(open);
+    if (unheld.length === 0) return true;
+    return checkBarePositions({
+      positions: async () => positions.filter((p) => unheld.includes(p.ticker)),
+      triggers: (t, q) => o.orders.getCrossExitTriggers(t, q),
+      subaccount: o.subaccount,
+      closeAtOnce: (t) => closer.closeAtOnce(t, 'stop-unconfirmed'),
+      label: 'perps press check',
+      live,
+      log: o.log,
+    });
+  };
+
   quietly(() => keeper.start(), 'perps side: the margin group keeper could not be started');
   lookStart();
+  lookBare();
+
+  // A press's start ends the check after the last one; its end stops its sweep and checks the open positions' stops (144a, 154a).
+  let unlistenPress: () => void = () => undefined;
+  try {
+    unlistenPress = o.stopping.onChange((on) => {
+      if (stopped) return;
+      const checking = afterPressRounds;
+      afterPressRounds = undefined;
+      if (checking !== undefined) quietly(() => checking.stop(), "perps side: the check after a press could not be stopped");
+      if (on) return;
+      const ended = pressSweep;
+      pressSweep = undefined;
+      if (ended !== undefined) quietly(() => ended.stop(), "perps side: the press's sweep could not be stopped");
+      const rounds = createBarePositionsRounds(checkAfterPress, groupTiming);
+      afterPressRounds = rounds;
+      quietly(() => rounds.run(), "perps side: the stops could not be read after a press");
+    });
+  } catch {
+    log("perps side: the press's state could not be followed");
+  }
 
   return {
     place(intent) {
@@ -280,10 +375,35 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
       if (stopped) return;
       quietly(() => keeper.onKeysChanged(), 'perps side: a key change could not be handled');
       lookStart();
+      lookBare();
+    },
+    pressSweep(onDone) {
+      if (stopped) return;
+      // A press that starts over begins a fresh sweep: the earlier one's rounds are dropped.
+      const earlier = pressSweep;
+      if (earlier !== undefined) quietly(() => earlier.stop(), "perps side: the earlier press's sweep could not be stopped");
+      const sweep = createPerpsStartUp({
+        orders: o.orders,
+        subaccount: o.subaccount,
+        // The keeper's current group, triggered or not (the press's own trigger holds `groupId()` back), and init's held one.
+        groupIds: () => [typeof heldNow === 'string' ? heldNow : undefined, keeper.currentGroup()],
+        label: 'perps press sweep',
+        priority: 'kill',
+        noneIsDone: true,
+        onDone,
+        log: o.log,
+        ...groupTiming,
+      });
+      pressSweep = sweep;
+      quietly(() => sweep.run(), "perps side: the press's sweep could not be run");
     },
     stop() {
       if (stopped) return;
       stopped = true;
+      quietly(() => pressSweep?.stop(), "perps side: the press's sweep could not be stopped");
+      quietly(() => afterPressRounds?.stop(), 'perps side: the check after a press could not be stopped');
+      quietly(() => bareAtStart.stop(), "perps side: the start's check of the positions' stops could not be stopped");
+      quietly(() => unlistenPress(), "perps side: the press's state could not be left");
       quietly(() => gateway.stop(), 'perps side: the gateway could not be stopped');
       quietly(() => closer.stop(), 'perps side: the closer could not be stopped');
       quietly(() => startUp.stop(), 'perps side: the start-up could not be stopped');

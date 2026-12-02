@@ -982,6 +982,52 @@ describe('the margin feed', () => {
       expect(g.live().filter((x) => x.ms === REPORT_AGAIN_MS)).toHaveLength(0);
     });
 
+    it("an entry refused for the group's limit is the group triggered (150a): held back and, outside a press, a trip told", async () => {
+      const s = await savedKeeper();
+      s.keeper.onOrderRefused('insufficient_balance');
+      expect(s.keeper.groupId()).toBe(MADE);
+      expect(s.tripped).not.toHaveBeenCalled();
+      s.keeper.onOrderRefused('exceeded_order_group_contracts_limit');
+      expect(s.keeper.groupId()).toBeUndefined();
+      expect(s.tripped).toHaveBeenCalledTimes(1);
+      expect(s.lines).toContain("margin group: an entry was refused for the group's limit; entries carry none until a press resets it");
+      expect(s.lines).toContain(TRIPPED);
+      // The press it runs ends the hold.
+      s.setPress(true);
+      s.setPress(false);
+      expect(s.keeper.groupId()).toBe(MADE);
+    });
+
+    it('a refusal for the limit during a press holds the group back but is no trip; with no group, or after stop(), nothing', async () => {
+      const s = await savedKeeper();
+      s.setPress(true);
+      s.keeper.onOrderRefused('exceeded_order_group_contracts_limit');
+      expect(s.keeper.groupId()).toBeUndefined();
+      expect(s.tripped).not.toHaveBeenCalled();
+      const none = setup({ subaccount: undefined });
+      await none.start();
+      none.keeper.onOrderRefused('exceeded_order_group_contracts_limit');
+      expect(none.tripped).not.toHaveBeenCalled();
+      const stopped = await savedKeeper();
+      stopped.keeper.stop();
+      stopped.keeper.onOrderRefused('exceeded_order_group_contracts_limit');
+      expect(stopped.tripped).not.toHaveBeenCalled();
+    });
+
+    it("currentGroup(): the current group, triggered or not, saved or not, for a press's sweep (143a); none after stop()", async () => {
+      const s = setup({ makes: [created(MADE)] });
+      expect(s.keeper.currentGroup()).toBeUndefined();
+      await s.start();
+      expect(s.keeper.currentGroup()).toBe(MADE); // made, not saved yet
+      s.keeper.onSaved(MADE);
+      s.setPress(true);
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      expect(s.keeper.groupId()).toBeUndefined();
+      expect(s.keeper.currentGroup()).toBe(MADE);
+      s.keeper.stop();
+      expect(s.keeper.currentGroup()).toBeUndefined();
+    });
+
     it("a tell that throws: a line, and it's told again REPORT_AGAIN_MS later", async () => {
       const s = await savedKeeper();
       s.tripped.mockImplementationOnce(() => {

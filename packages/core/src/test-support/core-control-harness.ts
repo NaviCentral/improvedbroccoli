@@ -189,6 +189,8 @@ export function standInParts(): Partial<CoreDeps> {
       onSaved: () => undefined,
       onHeldKnown: () => undefined,
       onKeysChanged: () => undefined,
+      // Nothing of the app's perps rests here: a press's perps sweep ends at once (decision 52's 143a).
+      pressSweep: (onDone: () => void) => onDone(),
       stop: () => undefined,
     }),
     // Neither the real order client nor its write queue runs.

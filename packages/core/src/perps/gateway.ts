@@ -23,9 +23,12 @@
  *   unknown outcome counts once toward the shared error alarm. An unknown outcome is looked up by its client order ID: at once, then at
  *   each watch, until found or `LOOKUP_TRIES` lookups have found nothing.
  * - **One stop per market** (the owner's 86a): the stop of the latest entry sent in a market, adopted right before its create is sent
- *   (a fill can reach the feed before the create's answer), which was judged against the position and every resting entry; a refused
- *   entry's stop stays, as it was judged for more than the market holds. Every set in the market uses it, so an older entry's fill never puts back a
- *   stop judged for a smaller position. The entry keeps its own copy of the intent, taken before its checks.
+ *   (a fill can reach the feed before the create's answer), which was judged against the position and every resting entry; an entry
+ *   that ends with nothing filled gives the market back the stop it had (decision 52's 155a), unless a later entry set another; one that
+ *   had none before it leaves the market with no stop of the app's (157a): a press's end and a system fill there set nothing, as before
+ *   it. One found filled after it gave its stop back takes its own again, unless a later entry set another (158a). Every set in the
+ *   market uses it, so an older entry's fill never puts back a stop judged for a smaller position. The entry keeps its own copy of the
+ *   intent, taken before its checks.
  * - **The stop at the first fill** (decision 33): an entry's first fill, from the create's answer, the margin feed (a fill or an order
  *   update naming its order ID or client order ID) or the watch's read, sets the market's stop at once (an add sets it again, for the
  *   whole position), whatever the press, the lock or the alarm say: it only protects. It is Kalshi's cross exit trigger on the whole
@@ -195,6 +198,8 @@ export interface PerpsGatewayOptions {
   closing?: (ticker: string) => boolean;
   /** Whether the start-up is done (perps/start-up.ts, decision 39); anything but a plain true refuses entries (`starting`). Left out, it is. */
   startedUp?: () => boolean;
+  /** Told the code of an entry Kalshi refused (a status other than 0): the margin group keeper trips on its limit's (decision 52's 150a). */
+  onRefused?: (code: string) => void;
   newOrderKey?: () => string;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -223,6 +228,12 @@ export interface PerpsGateway {
   noteCloseOrder(ticker: string, clientOrderId: string): void;
   /** For a close (93a): what a close order's answer says it filled (the part the feed hasn't reported moves the known position). */
   noteCloseFill(clientOrderId: string, fillCount: number): void;
+  /**
+   * A press of the kill switch ended (decision 52's 144a and 154a): of `open`, the markets Kalshi's read shows open in the app's
+   * subaccount (left out: the ones the gateway knows open), each it holds a stop for has it read, and set again unless it is active as
+   * sent (a stop that can't be set closes the position at once, as at a fill). Answers the ones it holds no stop for. Never throws.
+   */
+  afterPress(open?: readonly string[]): string[];
   /** Ends it: no entry, read, set or timer after this. */
   stop(): void;
 }
@@ -257,13 +268,18 @@ interface Entry {
   notFound: number;
   /** The subaccount its create named (decision 50): it is cancelled there. */
   account: number;
+  /** The market's stop before this entry adopted its own (86a), given back if it ends with nothing filled (decision 52's 155a). */
+  stopBefore: PerpStop | undefined;
+  /** It ended with nothing filled and gave the market back `stopBefore` (155a, 157a): its first fill, found later, takes its own back (158a). */
+  gaveBack: boolean;
 }
 
 /** One market's stop (86a): the latest entry's, and whether a set or a re-check runs, with what to do once more after it. */
 interface MarketStop {
-  stop: PerpStop;
+  /** None while the market's entries this run ended with nothing filled and none had a stop before it (decision 52's 157a). */
+  stop: PerpStop | undefined;
   running: boolean;
-  again: 'set' | 'recheck' | undefined;
+  again: StopMode | undefined;
   /** The feed reported the market's position closed: the next fill's stop is set, not re-checked. */
   reopened: boolean;
   /** An app entry's fill named the subaccount it landed in: the app's ('in') or another ('outside'), decision 50's 120a. */
@@ -284,7 +300,11 @@ const TIMED_OUT: unique symbol = Symbol('timed out');
 
 /** The margin kinds Kalshi documents for a subaccount (`subaccount_type`). */
 const MARGIN_KINDS: ReadonlySet<string> = new Set(['cross', 'isolated', 'auto_rebalance', 'managed_isolated', 'swaps']);
+/** Why the market's stop is set or read: an entry's first fill (`set`), a later fill (`recheck`), or a press's end (`press`, 144a). */
+type StopMode = 'set' | 'recheck' | 'press';
+
 /** A fill's margin kind in fixed words: Kalshi's word when it is one it documents, never another text. */
+
 function marginKindOf(kind: unknown): string {
   return typeof kind === 'string' && MARGIN_KINDS.has(kind) ? `${kind} margin` : 'an unnamed kind of margin';
 }
@@ -506,6 +526,18 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     e.ended = true;
     e.resting = 0;
     unwatch(e);
+    // Decision 52's 155a: an entry that ends with nothing filled gives the market back the stop it had, unless a later entry set another;
+    // 157a: one that had none before it leaves the market with none of the app's.
+    const m = markets.get(e.intent.ticker);
+    if (e.filled === 0 && m !== undefined && m.stop === e.intent.stop) {
+      m.stop = e.stopBefore;
+      e.gaveBack = true;
+      log(
+        e.stopBefore !== undefined
+          ? "perps gateway: an entry ended with nothing filled; the market's stop is the one before it"
+          : 'perps gateway: an entry ended with nothing filled; the app holds no stop for the market, as before it',
+      );
+    }
   };
 
   // ---- the market's stop (decision 33; the owner's 85a and 86a; decision 50's 119a and 120a)
@@ -644,9 +676,10 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
 
   /**
    * A fill of an app entry in `ticker`: `set` at an entry's first fill (at once, decision 33), `recheck` at a later one (85a: one read, and
-   * the stop set again unless the market's stop is active as sent). One at a time per market; what comes meanwhile runs once more after.
+   * the stop set again unless the market's stop is active as sent); `press` at a press's end (decision 52's 144a), as `recheck` with its own
+   * line. One at a time per market; what comes meanwhile runs once more after.
    */
-  const requestStop = (ticker: string, mode: 'set' | 'recheck'): void => {
+  const requestStop = (ticker: string, mode: StopMode): void => {
     if (stopped) return;
     const m = markets.get(ticker);
     if (m === undefined) {
@@ -655,20 +688,29 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       return;
     }
     if (m.running) {
-      m.again = m.again === 'set' || mode === 'set' ? 'set' : 'recheck';
+      m.again = m.again === 'set' || mode === 'set' ? 'set' : mode;
+      return;
+    }
+    // Decision 52's 157a: the market's entries this run ended with nothing filled, and the app held no stop there before them: none is set.
+    const stop = m.stop;
+    if (stop === undefined) {
+      log('perps gateway: the app holds no stop for the market; none is set');
       return;
     }
     m.running = true;
     settlingCount++;
     // A position that reopened after the feed reported it closed gets its stop set: a lagging read could still show the one that fired.
-    const runMode = mode === 'recheck' && m.reopened ? 'set' : mode;
+    const runMode = mode !== 'set' && m.reopened ? 'set' : mode;
     if (runMode === 'set') m.reopened = false;
     const run = async (): Promise<void> => {
-      const stop = m.stop;
-      if (runMode === 'recheck') {
+      if (runMode !== 'set') {
         if (await stopActive(ticker, stop, 1)) return;
         if (stopped) return;
-        log("perps gateway: the market's stop isn't active after a later fill; setting it again");
+        log(
+          runMode === 'press'
+            ? "perps gateway: the market's stop isn't active after a press; setting it again"
+            : "perps gateway: the market's stop isn't active after a later fill; setting it again",
+        );
       }
       await setStop(ticker, stop);
     };
@@ -690,6 +732,14 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
   const firstFill = (e: Entry): void => {
     if (e.protecting || stopped) return;
     e.protecting = true;
+    // Decision 52's 158a: found filled after it gave its stop back (its lookups gave up, say), it takes its own again, unless a later entry
+    // set another: its fill makes the position the size its stop was judged for.
+    const m = markets.get(e.intent.ticker);
+    if (e.gaveBack && m !== undefined && m.stop === e.stopBefore) {
+      m.stop = e.intent.stop;
+      log("perps gateway: an entry that had ended filled; the market's stop is its own again");
+    }
+    e.gaveBack = false;
     log('perps gateway: an entry filled; setting its stop');
     requestStop(e.intent.ticker, 'set');
   };
@@ -958,6 +1008,8 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       judgedPosition: ownIn(positions, ticker, account).reduce((sum, p) => sum + p.position, 0),
       notFound: 0,
       account,
+      stopBefore: markets.get(ticker)?.stop,
+      gaveBack: false,
     };
     track(e, undefined);
     // The latest entry sent is the market's stop (86a), adopted before the send: a fill can reach the feed before the create's answer.
@@ -999,7 +1051,12 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       return { kind: 'placed', orderKey, orderId: outcome.orderId, filled: e.filled, resting: e.resting };
     }
     if (outcome.kind === 'refused') {
-      if (outcome.status !== 0) noteAlarm();
+      if (outcome.status !== 0) {
+        noteAlarm();
+        // The margin group keeper trips on its limit's refusal (decision 52's 150a).
+        const code = String(outcome.code);
+        quietly(() => o.onRefused?.(code), 'perps gateway: a refusal could not be passed on');
+      }
       endEntry(e);
       log(`perps gateway: an entry was not placed (${String(outcome.code)})`);
       return { kind: 'not-placed', orderKey, code: String(outcome.code) };
@@ -1162,8 +1219,9 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
               fillEpoch++;
             }
           }
-          // A system fill that leaves the position open (a stop's partial exit, say): the stop that fired may be ended, so it is set again.
-          if (w !== undefined && fill.orderSource === 'system' && ownAccount) {
+          // A system fill that leaves the position open (a stop's partial exit, say): the stop that fired may be ended, so it is set again;
+          // where the app holds no stop (157a), nothing is set, as before its entries.
+          if (w !== undefined && fill.orderSource === 'system' && ownAccount && w.stop !== undefined) {
             log("perps gateway: a system fill left the position open; setting the market's stop again");
             requestStop(fill.ticker, 'set');
           }
@@ -1273,6 +1331,17 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       } catch {
         log('perps gateway: the resting entries could not be cancelled');
       }
+    },
+    afterPress(open) {
+      if (stopped) return [];
+      // Decision 52's 144a: a margin group's trigger may have taken a position's stop away (unverified), so each open position's is read.
+      const tickers = open ?? [...markets.entries()].filter(([, m]) => typeof m.known === 'number' && m.known !== 0).map(([ticker]) => ticker);
+      // A market whose entries this run ended with nothing filled, with no stop before them, holds none (157a): it is answered unheld.
+      const holds = (t: string): boolean => markets.get(t)?.stop !== undefined;
+      const held = tickers.filter(holds);
+      if (held.length > 0) log("perps gateway: a press ended; the open positions' stops are read");
+      for (const ticker of held) requestStop(ticker, 'press');
+      return tickers.filter((t) => !holds(t));
     },
     stop() {
       stopped = true;

@@ -2002,6 +2002,10 @@ describe('lines: fixed phrases with counts only', () => {
     'perps gateway: the stop could not be confirmed active',
     'perps gateway: Kalshi refused the stop',
     'perps gateway: Kalshi refused the stop; it is sent again',
+    "perps gateway: an entry ended with nothing filled; the market's stop is the one before it",
+    'perps gateway: an entry ended with nothing filled; the app holds no stop for the market, as before it',
+    'perps gateway: the app holds no stop for the market; none is set',
+    "perps gateway: an entry that had ended filled; the market's stop is its own again",
     "perps gateway: the position is in the app's subaccount",
     "perps gateway: the position is not in the app's subaccount",
     "perps gateway: the position could not be confirmed in the app's subaccount",
@@ -2081,15 +2085,137 @@ describe('one stop per market (86a)', () => {
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 
-  it("an entry Kalshi refused still leaves its stop as the market's: adopted before the send, it was judged for more than the market holds", async () => {
+  it("an entry Kalshi refused gives the market back the stop it had (decision 52's 155a): the resting entry's fill sets that one", async () => {
     const t = setup();
     await restingEntry(t);
     t.orders.create.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'insufficient_balance' });
     expect(await t.gw.place({ ...TAKE, stop: SB })).toMatchObject({ kind: 'not-placed' });
+    expect(t.logs).toContain("perps gateway: an entry ended with nothing filled; the market's stop is the one before it");
     t.gw.onFill(fillOf());
     await flush();
     expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    expect(t.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...REST.stop });
+  });
+
+  it("155a: a take that fills nothing gives the stop back; one that fills keeps its own; a later entry's stop is never undone; the market's first entry has none to give back", async () => {
+    // A take that fills nothing, after a resting entry: the resting entry's stop again.
+    const t = setup();
+    await restingEntry(t);
+    t.orders.create.mockResolvedValueOnce(placed(0, 0, OTHER_ORDER_ID));
+    await t.gw.place({ ...TAKE, stop: SB });
+    t.gw.onFill(fillOf()); // the resting entry's
+    await flush();
+    expect(t.orders.setCrossExitTrigger.mock.calls.at(-1)![0]).toStrictEqual({ ticker: TICKER, ...REST.stop });
+    // A take that fills keeps its stop.
+    const u = setup();
+    await restingEntry(u);
+    await u.gw.place({ ...TAKE, stop: SB });
+    await u.drain();
+    expect(u.orders.setCrossExitTrigger.mock.calls.at(-1)![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    // A later entry set another stop before an earlier one ended with nothing: the resting entry, cancelled unfilled after a take
+    // filled with its own stop, gives nothing back, so a press's end sets the take's stop.
+    const v = setup();
+    const SA: PerpEntryIntent['stop'] = { kind: 'bracket', stopLossPrice: 5_940_000, takeProfitPrice: null };
+    await v.gw.place(TAKE); // the market's stop: TAKE's
+    await v.drain();
+    v.orders.create.mockResolvedValueOnce(placed(0, 300));
+    expect(await v.gw.place({ ...REST, stop: SA })).toMatchObject({ kind: 'placed', resting: 300 }); // its stop before: TAKE's
+    await v.gw.place({ ...TAKE, stop: SB }); // fills: the market's stop is SB
+    await v.drain();
+    v.orders.getOrder.mockResolvedValueOnce({ kind: 'ok', order: order({ fillCount: 0, remainingCount: 0 }) });
+    await v.gw.cancelEntriesIn(TICKER); // the resting entry ends with nothing filled
+    await v.drain();
+    v.orders.getCrossExitTriggers.mockResolvedValueOnce(triggersRead([]));
+    v.gw.afterPress([TICKER]);
+    await v.drain();
+    expect(v.orders.setCrossExitTrigger.mock.calls.at(-1)![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    expect(v.logs).not.toContain("perps gateway: an entry ended with nothing filled; the market's stop is the one before it");
+  });
+
+  it("157a: an add refused on a position from an earlier run leaves the app no stop there: a press's end answers it unheld and reads or sets nothing; a system fill sets nothing", async () => {
+    const t = setup();
+    t.pos.before.mockResolvedValue([position()]); // from an earlier run, with Kalshi's stop (the fake read's)
+    t.orders.create.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'insufficient_balance' });
+    expect(await t.gw.place({ ...TAKE, stop: SB })).toMatchObject({ kind: 'not-placed' });
+    expect(t.logs).toContain('perps gateway: an entry ended with nothing filled; the app holds no stop for the market, as before it');
+    const reads = t.orders.getCrossExitTriggers.mock.calls.length; // the add's own look at the stop
+    expect(t.gw.afterPress([TICKER])).toEqual([TICKER]);
+    await t.drain();
+    t.gw.onFill(fillOf({ orderId: 'ORDER-stop', clientOrderId: undefined, orderSource: 'system', side: 'ask', count: 100, postPosition: 200, subaccount: SUB }));
+    await t.drain();
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(reads);
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
+    expect(t.logs).not.toContain("perps gateway: a press ended; the open positions' stops are read");
+    expect(t.logs).not.toContain("perps gateway: a system fill left the position open; setting the market's stop again");
+  });
+
+  it("157a: a press's read under way when the market's only entry ends with nothing filled: the run queued after it sets nothing, and nothing is closed", async () => {
+    const t = setup();
+    const create = deferred<MarginCreateOutcome>();
+    t.orders.create.mockReturnValueOnce(create.promise);
+    const run = t.start({ ...TAKE, stop: SB });
+    await flush();
+    const read = deferred<ExitTriggersRead>();
+    t.orders.getCrossExitTriggers.mockReturnValueOnce(read.promise);
+    expect(t.gw.afterPress([TICKER])).toEqual([]);
+    expect(t.gw.afterPress([TICKER])).toEqual([]); // a second press's end while the first's read runs: once more after it
+    create.resolve({ kind: 'refused', status: 400, code: 'insufficient_balance' });
+    await flush();
+    expect(run.result()).toMatchObject({ kind: 'not-placed' });
+    read.resolve(triggersRead([triggerOf({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_950_000, takeProfitPrice: null })]));
+    await t.drain();
+    expect(t.logs).toContain('perps gateway: the app holds no stop for the market; none is set');
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
+  });
+
+  it('158a: an entry found filled after its lookups gave up takes its own stop back, unless a later entry set another', async () => {
+    const GAVE_UP = 'perps gateway: an entry of unknown outcome was not found; it is no longer looked for';
+    const TAKES_BACK = "perps gateway: an entry that had ended filled; the market's stop is its own again";
+    const lateFill = (postPosition: number): MarginFill => fillOf({ orderId: OTHER_ORDER_ID, clientOrderId: `${KEY}-2`, count: 300, postPosition });
+    // After a resting entry: the lookups gave the resting entry's stop back; the add found filled sets its own.
+    const t = setup();
+    await restingEntry(t);
+    t.orders.create.mockResolvedValueOnce({ kind: 'unknown' });
+    expect(await t.gw.place({ ...TAKE, stop: SB })).toMatchObject({ kind: 'unknown' });
+    await flush();
+    for (let i = 1; i < LOOKUP_TRIES; i++) await t.fire(WATCH_MS);
+    expect(t.logs).toContain(GAVE_UP);
+    expect(t.logs).toContain("perps gateway: an entry ended with nothing filled; the market's stop is the one before it");
+    t.gw.onFill(lateFill(300));
+    await flush();
+    expect(t.logs).toContain(TAKES_BACK);
+    expect(t.orders.setCrossExitTrigger.mock.calls.at(-1)![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    // A later entry set another meanwhile: the late fill keeps it.
+    const SC: PerpEntryIntent['stop'] = { kind: 'bracket', stopLossPrice: 5_960_000, takeProfitPrice: null };
+    const u = setup();
+    await restingEntry(u);
+    u.orders.create.mockResolvedValueOnce({ kind: 'unknown' });
+    await u.gw.place({ ...TAKE, stop: SB });
+    await flush();
+    for (let i = 1; i < LOOKUP_TRIES; i++) await u.fire(WATCH_MS);
+    expect(u.logs).toContain(GAVE_UP);
+    u.orders.create.mockResolvedValueOnce(placed(300, 0, 'ORDER-c'));
+    expect(await u.gw.place({ ...TAKE, stop: SC })).toMatchObject({ kind: 'placed', filled: 300 });
+    await flush();
+    u.gw.onFill(lateFill(600));
+    await flush();
+    await flush();
+    expect(u.orders.setCrossExitTrigger.mock.calls.at(-1)![0]).toStrictEqual({ ticker: TICKER, ...SC });
+    expect(u.logs).not.toContain(TAKES_BACK);
+    // The market's first entry: there was no stop before it (157a); found filled, its own is set, and nothing is closed.
+    const v = setup();
+    v.orders.create.mockResolvedValueOnce({ kind: 'unknown' });
+    await v.gw.place({ ...TAKE, stop: SB });
+    await flush();
+    for (let i = 1; i < LOOKUP_TRIES; i++) await v.fire(WATCH_MS);
+    expect(v.logs).toContain('perps gateway: an entry ended with nothing filled; the app holds no stop for the market, as before it');
+    v.gw.onFill(fillOf({ orderId: OTHER_ORDER_ID, count: 300, postPosition: 300 }));
+    await flush();
+    expect(v.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(v.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    expect(v.closeAtOnce).not.toHaveBeenCalled();
   });
 
   it("an entry of unknown outcome becomes the market's stop", async () => {
@@ -4015,5 +4141,111 @@ describe('the start-up (decision 39; perps/start-up.ts, step 5d-3): no entry unt
       answer = () => true;
       expect(may()).toBe(true);
     }
+  });
+});
+
+describe("after a press (decision 52's 144a) and a refusal passed on (150a)", () => {
+  const AFTER = "perps gateway: a press ended; the open positions' stops are read";
+  const AGAIN = "perps gateway: the market's stop isn't active after a press; setting it again";
+  /** A take whose position the feed reported open, with its stop set and active. */
+  async function heldPosition(t: T): Promise<void> {
+    await t.gw.place(TAKE);
+    t.gw.onFill(fillOf({ count: 300, subaccount: SUB, postPosition: 300, isTaker: true }));
+    await t.drain();
+    expect(t.gw.knownPosition(TICKER)).toBe(300);
+  }
+
+  it("an open position whose stop is active as sent: one read, nothing set again", async () => {
+    const t = setup();
+    await heldPosition(t);
+    const sets = t.orders.setCrossExitTrigger.mock.calls.length;
+    const reads = t.orders.getCrossExitTriggers.mock.calls.length;
+    t.gw.afterPress();
+    await t.drain();
+    expect(t.logs).toContain(AFTER);
+    expect(t.orders.getCrossExitTriggers.mock.calls.length).toBe(reads + 1);
+    expect(t.orders.setCrossExitTrigger.mock.calls.length).toBe(sets);
+    expect(t.logs).not.toContain(AGAIN);
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
+  });
+
+  it('a stop the press took away (the read shows none): set again at the price the gateway holds, in the subaccount', async () => {
+    const t = setup();
+    await heldPosition(t);
+    const sets = t.orders.setCrossExitTrigger.mock.calls.length;
+    t.orders.getCrossExitTriggers.mockResolvedValueOnce(triggersRead([]));
+    t.gw.afterPress();
+    await t.drain();
+    expect(t.logs).toContain(AGAIN);
+    expect(t.orders.setCrossExitTrigger.mock.calls.length).toBe(sets + 1);
+    const [request, q] = t.orders.setCrossExitTrigger.mock.calls.at(-1)!;
+    expect(request).toMatchObject({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000 });
+    expect(q).toEqual({ subaccount: SUB });
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
+  });
+
+  it('a stop that then cannot be set: the position is closed at once, as at a fill', async () => {
+    const t = setup();
+    await heldPosition(t);
+    t.orders.getCrossExitTriggers.mockResolvedValueOnce(triggersRead([]));
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code: 'stop_loss_already_breached' });
+    t.gw.afterPress();
+    await t.drain();
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-refused');
+  });
+
+  it("with Kalshi's open markets given (154a): only those it holds a stop for are read; it answers the others; a market Kalshi shows flat isn't set", async () => {
+    const t = setup();
+    await heldPosition(t);
+    const reads = t.orders.getCrossExitTriggers.mock.calls.length;
+    expect(t.gw.afterPress([TICKER, 'KXETHPERP'])).toEqual(['KXETHPERP']);
+    await t.drain();
+    expect(t.closeAtOnce).not.toHaveBeenCalled(); // the market it holds no stop for is the side's to check
+    expect(t.orders.getCrossExitTriggers.mock.calls.length).toBe(reads + 1);
+    expect(t.orders.getCrossExitTriggers.mock.calls.at(-1)![0]).toBe(TICKER);
+    // Kalshi shows it flat (a stop fired while the feed was down): nothing is read or set, whatever the gateway remembers.
+    const sets = t.orders.setCrossExitTrigger.mock.calls.length;
+    expect(t.gw.afterPress([])).toEqual([]);
+    await t.drain();
+    expect(t.orders.getCrossExitTriggers.mock.calls.length).toBe(reads + 1);
+    expect(t.orders.setCrossExitTrigger.mock.calls.length).toBe(sets);
+  });
+
+  it('no position known: nothing read and no line; after stop(), nothing at all', async () => {
+    const t = setup();
+    t.gw.afterPress();
+    await t.drain();
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+    expect(t.logs).not.toContain(AFTER);
+    const u = setup();
+    await heldPosition(u);
+    const reads = u.orders.getCrossExitTriggers.mock.calls.length;
+    u.gw.stop();
+    u.gw.afterPress();
+    await u.drain();
+    expect(u.orders.getCrossExitTriggers.mock.calls.length).toBe(reads);
+    expect(u.logs).not.toContain(AFTER);
+  });
+
+  it("an entry Kalshi refused passes its code on (the keeper trips on its group's limit); the client's own refusal doesn't", async () => {
+    const onRefused = vi.fn((_code: string): void => undefined);
+    const t = setup({ onRefused });
+    t.orders.create.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'exceeded_order_group_contracts_limit' });
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'not-placed', code: 'exceeded_order_group_contracts_limit' });
+    expect(onRefused.mock.calls).toEqual([['exceeded_order_group_contracts_limit']]);
+    t.orders.create.mockResolvedValueOnce({ kind: 'refused', status: 0, code: 'no-trading-key' });
+    await t.gw.place(TAKE);
+    expect(onRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hand-off that throws: a line, and the entry is still answered not placed', async () => {
+    const t = setup({
+      onRefused: () => {
+        throw new Error('keeper');
+      },
+    });
+    t.orders.create.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'exceeded_order_group_contracts_limit' });
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'not-placed' });
+    expect(t.logs).toContain('perps gateway: a refusal could not be passed on');
   });
 });

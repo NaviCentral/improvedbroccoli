@@ -29,7 +29,11 @@
  *   `ROUND_GAP_MAX_MS`.
  * - **`stop()`** ends it: no read, cancel, timer, line or `done()` turning true after it (it is looked at before each read and each cancel,
  *   and after each answer).
- * - **Lines** are fixed phrases: never an order ID, a group, a price or a count. Nothing here throws.
+ * - **At a press** (decision 52's 143a) the side runs the same rounds afresh for each press (`label` 'perps press sweep', `priority`
+ *   'kill', `noneIsDone`): with no subaccount or no group there is nothing of the app's that could rest, so the round is done; `onDone`
+ *   tells the core, which answers main `kill-swept` only when its event sweep is done too.
+ * - **Lines** are fixed phrases, each starting with `label` ('perps start-up' by default): never an order ID, a group, a price or a count.
+ *   Nothing here throws.
  */
 import type { MarginCancelOutcome, MarginOrderClient, MarginOrdersRead } from '../kalshi/orders-margin';
 import { PERPS_MARKETS } from './limits';
@@ -51,6 +55,14 @@ export interface PerpsStartUpOptions {
   groupIds: () => readonly (string | undefined)[];
   /** The app's perps subaccount (1 to 63; decision 50's 122a), asked at each round. Anything else is none: the round isn't done. */
   subaccount: () => number | undefined;
+  /** What each line starts with: 'perps start-up' unless given (a press's sweep, 143a: 'perps press sweep'). */
+  label?: string;
+  /** The cancels' priority: `cancel` unless given (a press's sweep: `kill`). */
+  priority?: 'cancel' | 'kill';
+  /** With no subaccount or no group, a round is done (a press's sweep: nothing of the app's can rest then); else it isn't (the start). */
+  noneIsDone?: boolean;
+  /** Told once, when the rounds are done. */
+  onDone?: () => void;
   log: (line: string) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
@@ -79,9 +91,11 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
       return t;
     });
   const clearTimer = o.clearTimer ?? ((t: unknown): void => clearTimeout(t as ReturnType<typeof setTimeout>));
+  const label = o.label ?? 'perps start-up';
+  const priority = o.priority ?? 'cancel';
   const log = (line: string): void => {
     try {
-      o.log(line);
+      o.log(`${label}: ${line}`);
     } catch {
       // a line that can't be written harms nothing
     }
@@ -122,11 +136,11 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
       }
       if (stopped) return 'stopped';
       if (typeof read !== 'object' || read === null || read.kind !== 'ok' || !Array.isArray(read.orders) || typeof read.cursor !== 'string') {
-        log('perps start-up: a read of the resting orders failed');
+        log('a read of the resting orders failed');
         return false;
       }
       if (read.skipped !== 0) {
-        log('perps start-up: a page of the resting orders had an order it could not read');
+        log('a page of the resting orders had an order it could not read');
         whole = false;
       }
       for (const x of read.orders as unknown[]) {
@@ -136,32 +150,32 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
         const orderId = (x as { orderId?: unknown }).orderId;
         if (typeof orderId === 'string' && orderId.length > 0) mine.add(orderId);
         else {
-          log("perps start-up: an order of the app's had no order ID");
+          log("an order of the app's had no order ID");
           whole = false;
         }
       }
       if (read.cursor === '') return whole;
       if (cursors.has(read.cursor)) {
-        log('perps start-up: a cursor of the resting orders repeated');
+        log('a cursor of the resting orders repeated');
         return false;
       }
       cursors.add(read.cursor);
       cursor = read.cursor;
     }
-    log('perps start-up: the resting orders had more pages than a round reads');
+    log('the resting orders had more pages than a round reads');
     return false;
   };
 
   const round = async (): Promise<RoundEnd> => {
     const subaccount = o.subaccount();
     if (!isSubaccount(subaccount)) {
-      log('perps start-up: no perps subaccount yet');
-      return 'not-done';
+      log('no perps subaccount yet');
+      return o.noneIsDone === true ? 'done' : 'not-done';
     }
     const groups = groupsNow();
     if (groups.size === 0) {
-      log('perps start-up: no margin group yet');
-      return 'not-done';
+      log('no margin group yet');
+      return o.noneIsDone === true ? 'done' : 'not-done';
     }
     const mine = new Set<string>();
     let whole = true;
@@ -175,18 +189,18 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
       if (stopped) return 'stopped';
       let outcome: MarginCancelOutcome | undefined;
       try {
-        outcome = await o.orders.cancel(orderId, { priority: 'cancel', subaccount });
+        outcome = await o.orders.cancel(orderId, { priority, subaccount });
       } catch {
         outcome = undefined;
       }
       if (stopped) return 'stopped';
       const kind = typeof outcome === 'object' && outcome !== null ? outcome.kind : undefined;
-      if (kind === 'canceled') log("perps start-up: a resting order of the app's was cancelled");
+      if (kind === 'canceled') log("a resting order of the app's was cancelled");
       else if (kind === 'not-found') {
-        log("perps start-up: a cancel found no order of the app's; the next round's read decides");
+        log("a cancel found no order of the app's; the next round's read decides");
         gone = false;
       } else {
-        log("perps start-up: a cancel of a resting order of the app's did not confirm");
+        log("a cancel of a resting order of the app's did not confirm");
         gone = false;
       }
     }
@@ -197,17 +211,24 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
     if (stopped || end === 'stopped') return;
     if (end === 'done') {
       finished = true;
-      log("perps start-up: done; no resting order of the app's is left");
+      log("done; no resting order of the app's is left");
+      if (o.onDone !== undefined) {
+        try {
+          o.onDone();
+        } catch {
+          log('the end could not be told');
+        }
+      }
       return;
     }
     const wait = gap;
     gap = Math.min(gap * 2, ROUND_GAP_MAX_MS);
-    log('perps start-up: not done; another round follows');
+    log('not done; another round follows');
     try {
       timer = setTimer(go, wait);
       hasTimer = true;
     } catch {
-      log('perps start-up: the next round could not be timed');
+      log('the next round could not be timed');
     }
   };
 

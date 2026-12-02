@@ -45,6 +45,8 @@
  * The kill switch's sweep (`kill-switch/sweep.ts`; step 9d-ii, KaDesk's decision 45 points 5 and 6) is built once in a real run, when the order client, its writer, the ledger,
  * the order tracker and the REST client all exist. Each `kill` asks it for a sweep that begins after that `kill`: one begins now unless one is under way, and a
  * sweep that ends done answers main `kill-swept` with the newest id only when it began after the newest `kill` (`sweepFor`); otherwise a fresh one begins.
+ * Each `kill` also asks the perps side for its own sweep of the app's resting perps orders (decision 52's 143a, `pressSweep`), and `kill-swept` goes only
+ * once both have ended for the newest `kill` (`eventSweptFor`, `perpsSweptFor`), once per `kill`; with no perps side, the perps part counts as done.
  * No order is committed while stopping, so a sweep begun after the press finds every order placed before it. A `kill` that comes before the sweep is built is
  * swept at its build. A simulated run places nothing, so it answers `kill-swept` at once. The state clearing halts the sweep (`halt()`). It is stopped in the
  * shutdown's synchronous step. The owner's quit waits for it: a `shutdown` with `reason: 'user'` that begins while stopping with a sweep under way nudges the sweep
@@ -834,6 +836,10 @@ export function startCore(deps: CoreDeps): void {
   let killId: number | undefined;
   let killSeq = 0;
   let sweepFor = 0;
+  // The newest `kill` count the event sweep, and the perps side's sweep, have ended for, and the one `kill-swept` answered (decision 52's 143a).
+  let eventSweptFor = 0;
+  let perpsSweptFor = 0;
+  let answeredFor = 0;
   /**
    * The audit log's writer (step 9c-iii, KaDesk's decision 43 point 6): built with the ledger, stopped with the order tracker. Rows that come before it
    * exists (main's, sent at the core's `ready`) wait here, up to `AUDIT_EARLY_MAX`, and go to it once it is built.
@@ -2126,9 +2132,47 @@ export function startCore(deps: CoreDeps): void {
   function sweepDone(): void {
     try {
       if (sweepStopped || killSeq === 0 || stoppingState?.isStopping() === false) return;
-      // Answered only for a usable id (`answerKill` says nothing without one).
-      if (sweepFor === killSeq) answerKill();
-      else sweepForKill();
+      // Answered only for a usable id (`answerKill` says nothing without one), once the perps side's sweep has ended too.
+      if (sweepFor === killSeq) {
+        eventSweptFor = killSeq;
+        answerIfSwept();
+      } else sweepForKill();
+    } catch {
+      log('the end of a sweep could not be handled');
+    }
+  }
+
+  /**
+   * Asks the perps side for its sweep for the newest `kill` (decision 52's 143a); with no perps side (a simulated run, or none built),
+   * nothing of the app's perps can rest from this run, so the perps part is done at once. Never throws.
+   */
+  function perpsSweepForKill(): void {
+    const seq = killSeq;
+    if (seq === 0) return;
+    const side = perpsSide;
+    if (side === undefined || perpsSideStopped) {
+      perpsSweptFor = seq;
+      answerIfSwept();
+      return;
+    }
+    try {
+      side.pressSweep(() => {
+        if (seq !== killSeq) return; // a later `kill` began its own
+        perpsSweptFor = seq; // the side's own sweep says so in its line
+        answerIfSwept();
+      });
+    } catch {
+      tellMain("kill switch: the perps side's sweep could not be started; the cancels wait for it");
+    }
+  }
+
+  /** Answers the newest `kill` once both sweeps have ended for it, once. Never throws. */
+  function answerIfSwept(): void {
+    try {
+      if (killSeq === 0 || answeredFor === killSeq || stoppingState?.isStopping() === false) return;
+      if (eventSweptFor !== killSeq || perpsSweptFor !== killSeq) return;
+      answeredFor = killSeq;
+      answerKill();
     } catch {
       log('the end of a sweep could not be handled');
     }
@@ -3606,6 +3650,7 @@ export function startCore(deps: CoreDeps): void {
               tellMain('kill switch: stopping; cancelling the resting orders');
             }
             sweepForKill();
+            perpsSweepForKill();
             fundingStopsChanged();
           }
           break;

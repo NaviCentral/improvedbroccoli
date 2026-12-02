@@ -72,7 +72,7 @@ const linesOfEachTest: string[][] = [];
 afterEach(() => {
   for (const logs of linesOfEachTest.splice(0)) {
     for (const line of logs) {
-      expect(line).toMatch(/^perps start-up: [^0-9]+$/);
+      expect(line).toMatch(/^perps (start-up|press sweep): [^0-9]+$/);
       for (const id of IDS) expect(line).not.toContain(id);
     }
   }
@@ -691,5 +691,47 @@ describe('nothing throws', () => {
     await t.runRound();
     expect(() => t.s.stop()).not.toThrow();
     expect(t.s.done()).toBe(false);
+  });
+});
+
+describe("the same rounds at a press (decision 52's 143a)", () => {
+  it("a press's sweep: its own label, the kill priority, and onDone once when nothing of the app's is left", async () => {
+    const onDone = vi.fn();
+    const t = setup({ label: 'perps press sweep', priority: 'kill', noneIsDone: true, onDone });
+    t.books[BTC] = { '': page([order()]) };
+    await t.runRound();
+    expect(t.cancel.mock.calls).toEqual([[ORDER_A, { priority: 'kill', subaccount: SUB }]]);
+    expect(t.s.done()).toBe(true);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(t.logs.at(-1)).toBe("perps press sweep: done; no resting order of the app's is left");
+    expect(t.logs.every((l) => l.startsWith('perps press sweep: '))).toBe(true);
+  });
+
+  it('with noneIsDone, no subaccount or no group is done at once, with nothing read; without it, the round waits', async () => {
+    for (const over of [{ subaccount: () => undefined }, { groupIds: () => [] }] as Partial<PerpsStartUpOptions>[]) {
+      const onDone = vi.fn();
+      const press = setup({ ...over, noneIsDone: true, onDone, label: 'perps press sweep' });
+      await press.runRound();
+      expect(press.s.done()).toBe(true);
+      expect(onDone).toHaveBeenCalledTimes(1);
+      expect(press.getOrders).not.toHaveBeenCalled();
+      const start = setup(over);
+      await start.runRound();
+      expect(start.s.done()).toBe(false);
+      expect(start.pending()).toHaveLength(1);
+    }
+  });
+
+  it('onDone is told only when done, and a throw from it is a line', async () => {
+    const onDone = vi.fn(() => {
+      throw new Error('done');
+    });
+    const t = setup({ onDone });
+    t.getOrders.mockResolvedValueOnce({ kind: 'failed', code: 'unreadable' });
+    await t.runRound();
+    expect(onDone).not.toHaveBeenCalled();
+    await t.next();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(t.logs).toContain('perps start-up: the end could not be told');
   });
 });

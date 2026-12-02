@@ -70,7 +70,7 @@ M = [
  ('create: an entry cancels the account\'s own resting order at a cross', G, "      selfTradePrevention: 'taker_at_cross'," + NL, "      selfTradePrevention: 'maker'," + NL, [T]),
  ('create: the entry carries no group', G, "      orderGroupId: group," + NL, "", [T]),
  ('turn: the intents do not wait for each other', G, "      const mine = turn.then(() => checkAndSend(intent));", "      const mine = Promise.resolve().then(() => checkAndSend(intent));", [T]),
- ('alarm: a refusal Kalshi gave is not counted', G, "      if (outcome.status !== 0) noteAlarm();" + NL, "", [T]),
+ ('alarm: a refusal Kalshi gave is not counted', G, "      if (outcome.status !== 0) {" + NL + "        noteAlarm();", "      if (outcome.status !== 0) {" + NL + "        void 0;", [T]),
  # ---- the stop at the first fill (decision 33)
  ('stop: no stop is set at the first fill', G, "    requestStop(e.intent.ticker, 'set');" + NL, "", [T]),
  ('stop: a stop set in any status counts as active', G, "const active = (out.kind === 'set' && out.trigger.status === 'active') ||", "const active = out.kind === 'set' ||", [T]),
@@ -106,7 +106,7 @@ M = [
  ('wait: a fill the count learns sets no wait', G, "    if (e.filled > before) noteFill(e, e.filled - before);" + NL, "", [T]),
  ('wait: the wait never ends by time', G, "      if (shown >= m.need.size || now() >= m.need.untilMs) m.need = undefined;", "      if (shown >= m.need.size) m.need = undefined;", [T]),
  # ---- a position that reopens, an unknown entry found, an add's stop, the feed's margin hint
- ('reopen: a reopened position is only re-checked', G, "const runMode = mode === 'recheck' && m.reopened ? 'set' : mode;", "const runMode = mode;", [T]),
+ ('reopen: a reopened position is only re-checked', G, "const runMode = mode !== 'set' && m.reopened ? 'set' : mode;", "const runMode = mode;", [T]),
  ('found: an entry found after its lookups gave up stays ended', G, "      if (e.givenUp) {" + NL + "        e.givenUp = false;" + NL + "        e.ended = false;" + NL + "      }" + NL, "", [T]),
  ('found: an entry known only from the feed is not cancelled', G, "(e.restingKnown && e.resting <= 0)) return Promise.resolve();", "e.resting <= 0) return Promise.resolve();", [T]),
  # ---- a close under way (decision 45)
@@ -135,7 +135,7 @@ M = [
  ('subaccount: a change during the reads goes on', G, "(closingIn(ticker) ? 'closing' : subNow() !== account ? 'no-subaccount' : undefined)", "(closingIn(ticker) ? 'closing' : undefined)", [T]),
  ('subaccount: the last look ignores a changed subaccount', G, " && subNow() === account && fillEpoch === epoch,", " && fillEpoch === epoch,", [T]),
  ("own: an outside subaccount the feed named counts as the app's own", G, "const ownAccountOf = (m: MarketStop): number => m.account;", "const ownAccountOf = (m: MarketStop): number => m.subaccount ?? m.account;", [T]),
- ('own: a system fill naming no subaccount sets the stop', G, "if (w !== undefined && fill.orderSource === 'system' && ownAccount) {", "if (w !== undefined && fill.orderSource === 'system' && (ownAccount || fill.subaccount === undefined)) {", [T]),
+ ('own: a system fill naming no subaccount sets the stop', G, "fill.orderSource === 'system' && ownAccount && w.stop !== undefined) {", "fill.orderSource === 'system' && (ownAccount || fill.subaccount === undefined) && w.stop !== undefined) {", [T]),
  # ---- a trailing stop, until step 8 (decision 50's 119a)
  ('trailing: a trailing stop is sent', G, "    if (typeof given.stop === 'object' && given.stop !== null && given.stop.kind === 'trailing') return refuse('trailing-stop');" + NL, "", [T]),
  # ---- a fill outside the app's subaccount (decision 50's 120a)
@@ -165,9 +165,37 @@ M = [
  ("where: a fill's margin is never named", G, "          log(`perps gateway: a fill of the app's is on ${marginKindOf(fill.subaccountType)}, in ${subaccountClassOf(fill.subaccount)}`);" + NL, "", [T]),
  ("where: the subaccount's number is logged", G, "  if (n === 0) return 'the primary account';", "  if (n >= 0) return `subaccount ${n}`;", [T]),
  ("where: any kind text Kalshi sends is logged", G, "  return typeof kind === 'string' && MARGIN_KINDS.has(kind) ? `${kind} margin` : 'an unnamed kind of margin';", "  return typeof kind === 'string' ? `${kind} margin` : 'an unnamed kind of margin';", [T]),
+ # ---- decision 52's 144a and 150a: after a press, and a refusal passed on
+ ('press: a press reads no stop', G, "      for (const ticker of held) requestStop(ticker, 'press');", "      void held;", [T]),
+ ("press: a press's check sets without reading", G, "      if (runMode !== 'set') {" + NL + "        if (await stopActive(ticker, stop, 1)) return;", "      if (runMode === 'recheck') {" + NL + "        if (await stopActive(ticker, stop, 1)) return;", [T]),
+ ("press: a press's line says a later fill", G, "          runMode === 'press'" + NL + "            ? \"perps gateway: the market's stop isn't active after a press; setting it again\"", "          false" + NL + "            ? \"perps gateway: the market's stop isn't active after a press; setting it again\"", [T]),
+ ('press: after stop() a press still reads', G, "    afterPress(open) {" + NL + "      if (stopped) return [];", "    afterPress(open) {", [T]),
+ ('refused: the code is never passed on', G, "        quietly(() => o.onRefused?.(code), 'perps gateway: a refusal could not be passed on');", "        void code;", [T]),
+ ("press: Kalshi's open markets are ignored", G, "      const tickers = open ?? ", "      const tickers = undefined ?? ", [T]),
+ ('press: a market it holds no stop for is read', G, "      const held = tickers.filter(holds);", "      const held = tickers;", [T]),
+ ('press: no market is answered unheld', G, "      return tickers.filter((t) => !holds(t));", "      return [];", [T]),
+ # ---- decision 52's 155a
+ ('stopback: the stop is never given back', G, "      m.stop = e.stopBefore;" + NL, "", [T]),
+ ('stopback: a filled entry gives it back', G, "    if (e.filled === 0 && m !== undefined && m.stop === e.intent.stop) {", "    if (m !== undefined && m.stop === e.intent.stop) {", [T]),
+ ("stopback: a later entry's stop is undone", G, " && m !== undefined && m.stop === e.intent.stop) {", " && m !== undefined) {", [T]),
+ ('stopback: the stop before is never kept', G, "      stopBefore: markets.get(ticker)?.stop,", "      stopBefore: undefined,", [T]),
+ # ---- decision 52's 157a
+ ('nostop: a first entry keeps its stop when it ends unfilled', G, "    if (e.filled === 0 && m !== undefined && m.stop === e.intent.stop) {", "    if (e.filled === 0 && e.stopBefore !== undefined && m !== undefined && m.stop === e.intent.stop) {", [T]),
+ ('nostop: a market with no stop counts as held at a press', G, "      const holds = (t: string): boolean => markets.get(t)?.stop !== undefined;", "      const holds = (t: string): boolean => markets.has(t);", [T]),
+ ('nostop: a run with no stop goes on', G, "    if (stop === undefined) {" + NL + "      log('perps gateway: the app holds no stop for the market; none is set');", "    if (false as boolean) {" + NL + "      log('perps gateway: the app holds no stop for the market; none is set');", [T]),
+ ('nostop: a system fill runs a set with no stop', G, " && ownAccount && w.stop !== undefined) {", " && ownAccount) {", [T]),
+ # ---- decision 52's 158a
+ ('takeback: a give-back is never marked', G, "      e.gaveBack = true;" + NL, "", [T]),
+ ('takeback: a late fill never takes its own stop back', G, "      m.stop = e.intent.stop;" + NL + "      log(\"perps gateway: an entry that had ended filled", "      log(\"perps gateway: an entry that had ended filled", [T]),
+ ("takeback: a later entry's stop is taken over", G, " && m !== undefined && m.stop === e.stopBefore) {", " && m !== undefined) {", [T]),
 ]
 
 GROUPS = {
+    'nostop': "an entry that ends with nothing filled where the app held no stop leaves it none: a press's end and a system fill set nothing (decision 52's 157a)",
+    'takeback': "an entry found filled after it gave its stop back takes its own again, unless a later entry set another (decision 52's 158a)",
+    'stopback': "an entry that ends with nothing filled gives the market back its stop, unless a later entry set another (decision 52's 155a)",
+    'press': "when a press ends each open position's stop is read, and set again unless active as sent (decision 52's 144a)",
+    'refused': "an entry Kalshi refused passes its code on, never the client's own (decision 52's 150a)",
     'where': "where an app entry's fill landed, in fixed words, never a number or Kalshi's text (115b)",
     'check': 'the checks before the reads fail closed: the environment, a press, the lock, the margin group, the feed for a resting entry',
     'add': 'an add goes only while the position\'s stop is active',

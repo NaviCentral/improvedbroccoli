@@ -65,7 +65,11 @@ owner's choice.)*
    keepers read a `triggered` as main's own trigger, no trip. A value that isn't exactly a boolean counts as stopping. The core then sweeps
    ("As built (step 9d-ii): the sweep" below): only a sweep that began after the newest `kill` counts. When one is done, the core answers main `kill-swept` with
    the newest id; a sweep that began before that `kill` is followed by a fresh one. No order is committed while stopping, so the orders
-   placed before the press are every one the sweep finds. A simulated run places nothing, so it answers at once.
+   placed before the press are every one the sweep finds. A simulated run places nothing, so it answers at once. **Perps** (decision
+   52's 143a; step 6-2a): each `kill` also asks the perps side for a sweep of the app's resting perps orders (those carrying its margin
+   groups, in its subaccount, at the `kill` priority), the start-up's rounds afresh for each press; `kill-swept` goes only once both
+   sweeps have ended for the newest `kill`. When the press ends, each open perps position's stop is read and set again if it is gone
+   (144a).
 4. **The resets.** Once every trigger is confirmed and the core's `kill-swept` names the press's id, main resets every group it holds
    (`PUT /portfolio/order_groups/{id}/reset?exchange_index=<n>`), in rounds as the triggers go, until Kalshi confirms each (a group Kalshi
    no longer has counts as confirmed).

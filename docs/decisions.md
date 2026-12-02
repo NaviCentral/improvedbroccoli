@@ -775,3 +775,41 @@ resting entry goes (docs/perps-gateway.md, "5e-2"); and decision 51's 140a.
       could hold a press at its triggers for good, and a false confirm leaves the group untriggered while the core's sweep (143a) still
       cancels its resting orders.
     - **6-1 committed as one commit** (149a), then 6-2.
+
+    **6-2's points** (the owner, 2026-12-02, "all as recommended" for 150 to 152):
+    - **An entry refused for the margin group's limit runs a press** (150a): an entry Kalshi refuses `exceeded_order_group_contracts_limit`
+      trips the margin keeper, as an event group's order does (KaDesk's decision 31): main runs a press, and its reset clears the group.
+      Why: 6-1's review found a press can end with the group still triggered on Kalshi, and entries would be refused until the next press
+      or start; this way they recover after one press.
+    - **No press at start for a margin group that tripped while the app was closed** (151a), until step 7's perps ledger: the start
+      already cancels the app's resting perps orders (decision 39) and main resets the margin group at every start. Why: the event side
+      finds such a trip in the fills that came while closed, which perps have no record of yet, and a read of the group can't tell.
+    - **6-2 in two parts** (152a): **6-2a** the press and the start (the perps sweep at a press, 143a, reusing the start-up's rounds; the
+      stop's check when a press ends, 144a; 140a's close at start; 150a's trip); **6-2b** resting entries in the core (the feed's silence
+      check, takes only lifted, and the core's messages to place, list and cancel a resting entry; the ticket's buttons are 6-3's).
+
+    **6-2a's build** (the owner, 2026-12-02, "go ahead" on the points from its two reviews, 153 to 156, taken as recommended):
+    - **The start's check for a position without a stop runs on its own** (153a): in its own rounds, as soon as the trading key is held,
+      not after the start's cancels (which wait on main's file, the margin group and every cancel); the start is done only when both are.
+      Why: the check needs nothing the cancels wait on, and one that never ran would leave a bare position bare for the run.
+    - **A press's end reads Kalshi's positions** (154a): each open position in the app's subaccount the gateway holds a stop for has it
+      read and set again (144a); each it doesn't (an earlier run's) is closed at once if it has no active stop, as at the start; the
+      check is tried again until its reads are whole, or another press begins. Why: 144a says each open position of the app's, and a
+      position the gateway only remembers could be flat (a stop that fired while the feed was down).
+    - **An entry that ends with nothing filled gives the market its earlier stop back** (155a), unless a later entry set another meanwhile.
+      Why: 86a adopts an add's stop before it is sent; a refused add's stop would otherwise be set at a press's end or the next fill,
+      and one the mark has passed would close the position for an add that never went.
+    - **Two gaps that matter only with resting entries are fixed in 6-2b, before one can rest** (156a): the press's sweep also cancels
+      the entries the gateway knows resting and needs each settled, and isn't done before a read begun 2 s after the press (Kalshi's list
+      can lag a new order); and at the start, a round that cancelled an order isn't done, nor is the start before a stop check begun 5 s
+      after the last cancel (a fill just before the cancel may not show in the positions yet).
+
+    **155a's two gaps** (the owner, 2026-12-02, "all as recommended" for 157 and 158, from a focused review of 153a to 155a):
+    - **An entry with no stop before it that ends with nothing filled leaves the app no stop in the market** (157a): a press's end then
+      takes the position as one the gateway holds no stop for (Kalshi's own stop left alone, or the position closed at once if it has
+      none, as at the start), and a system fill there sets nothing, as before the entry. Why: an add refused on an earlier run's position
+      (one refusal is enough; a refusal for the group's limit runs a press by itself, 150a) kept its own stop, which a press's end then
+      set over Kalshi's, closing the position at once if the mark had passed it, for an add that never went.
+    - **An entry found filled after it gave its stop back takes its own again** (158a), unless a later entry set another meanwhile.
+      Why: its fill makes the position the size its stop was judged for (86a); an add whose lookups gave up (about 60 s) and whose fill
+      came later would otherwise give the larger position the stop judged for the smaller, a loss beyond what the add was approved for.

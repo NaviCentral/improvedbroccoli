@@ -26,6 +26,8 @@ K = 'packages/core/src/perps/margin-group-keeper.ts'
 KT = 'packages/core/src/perps/margin-group-keeper.test.ts'
 S = 'packages/core/src/perps/start-up.ts'
 ST = 'packages/core/src/perps/start-up.test.ts'
+B = 'packages/core/src/perps/bare-positions.ts'
+BT = 'packages/core/src/perps/bare-positions.test.ts'
 
 M = [
  # ==== the keeper
@@ -33,7 +35,7 @@ M = [
  ('limit: the group is made at another limit', K, "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT, { subaccount: account });", "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT * 10, { subaccount: account });", [KT]),
  # ---- what entries carry (83a)
  ('carry: a group main has not saved is carried', K, "groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", "groupId: () => (!stopped && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", [KT]),
- ('carry: a group the feed says triggered is carried', K, "        if (!triggered) {" + NL + "          triggered = true;", "        if (!triggered) {", [KT]),
+ ('carry: a group the feed says triggered is carried', K, "    if (!triggered) {" + NL + "      triggered = true;", "    if (!triggered) {", [KT]),
  ('carry: a reset group stays held back', K, "        if (!triggered) return;" + NL + "        triggered = false;", "        if (!triggered) return;", [KT]),
  ('carry: a stopped keeper still gives its group', K, "groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", "groupId: () => (saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", [KT]),
  # ---- main's save
@@ -98,20 +100,20 @@ M = [
  ('read: only the first perps market is read', S, "    for (const ticker of PERPS_MARKETS) {", "    for (const ticker of PERPS_MARKETS.slice(0, 1)) {", [ST]),
  ('read: the read is not of resting orders', S, "{ ticker, status: 'resting', limit: PAGE_LIMIT,", "{ ticker, limit: PAGE_LIMIT,", [ST]),
  ('read: only the first page is read', S, "      if (read.cursor === '') return whole;", "      return whole;", [ST]),
- ('read: a failed read counts as whole', S, "      log('perps start-up: a read of the resting orders failed');" + NL + "        return false;", "      log('perps start-up: a read of the resting orders failed');" + NL + "        return whole;", [ST]),
- ('read: a page with a skipped order counts as whole', S, "        log('perps start-up: a page of the resting orders had an order it could not read');" + NL + "        whole = false;", "        log('perps start-up: a page of the resting orders had an order it could not read');", [ST]),
- ("read: an order of the app's with no ID counts as whole", S, "          log(\"perps start-up: an order of the app's had no order ID\");" + NL + "          whole = false;", "          log(\"perps start-up: an order of the app's had no order ID\");", [ST]),
+ ('read: a failed read counts as whole', S, "        log('a read of the resting orders failed');" + NL + "        return false;", "        log('a read of the resting orders failed');" + NL + "        return whole;", [ST]),
+ ('read: a page with a skipped order counts as whole', S, "        log('a page of the resting orders had an order it could not read');" + NL + "        whole = false;", "        log('a page of the resting orders had an order it could not read');", [ST]),
+ ("read: an order of the app's with no ID counts as whole", S, "          log(\"an order of the app's had no order ID\");" + NL + "          whole = false;", "          log(\"an order of the app's had no order ID\");", [ST]),
  ('read: a repeated cursor is followed', S, "      if (cursors.has(read.cursor)) {", "      if (false) {", [ST]),
- ('read: more pages than a round reads counts as whole', S, "    log('perps start-up: the resting orders had more pages than a round reads');" + NL + "    return false;", "    log('perps start-up: the resting orders had more pages than a round reads');" + NL + "    return whole;", [ST]),
+ ('read: more pages than a round reads counts as whole', S, "    log('the resting orders had more pages than a round reads');" + NL + "    return false;", "    log('the resting orders had more pages than a round reads');" + NL + "    return whole;", [ST]),
  ('read: a market not read whole leaves the round done', S, "      if (!read) whole = false;" + NL, "", [ST]),
  # ---- the cancels
- ("cancel: the app's orders are not cancelled", S, "        outcome = await o.orders.cancel(orderId, { priority: 'cancel', subaccount });", "        outcome = { kind: 'canceled' } as MarginCancelOutcome;", [ST]),
- ('cancel: the cancel goes at normal priority', S, "o.orders.cancel(orderId, { priority: 'cancel', subaccount })", "o.orders.cancel(orderId, { subaccount })", [ST]),
- ('subaccount: the cancel goes to the primary', S, "o.orders.cancel(orderId, { priority: 'cancel', subaccount })", "o.orders.cancel(orderId, { priority: 'cancel' })", [ST]),
+ ("cancel: the app's orders are not cancelled", S, "        outcome = await o.orders.cancel(orderId, { priority, subaccount });", "        outcome = { kind: 'canceled' } as MarginCancelOutcome;", [ST]),
+ ('cancel: the cancel goes at normal priority', S, "o.orders.cancel(orderId, { priority, subaccount })", "o.orders.cancel(orderId, { subaccount })", [ST]),
+ ('subaccount: the cancel goes to the primary', S, "o.orders.cancel(orderId, { priority, subaccount })", "o.orders.cancel(orderId, { priority })", [ST]),
  ('subaccount: the read covers every subaccount', S, "limit: PAGE_LIMIT, ...(cursor === '' ? {} : { cursor }), subaccount });", "limit: PAGE_LIMIT, ...(cursor === '' ? {} : { cursor }) });", [ST]),
- ('subaccount: with none, a round reads every subaccount', S, "      log('perps start-up: no perps subaccount yet');" + NL + "      return 'not-done';", "      log('perps start-up: no perps subaccount yet');", [ST]),
- ('cancel: an unconfirmed cancel counts as gone', S, "        log(\"perps start-up: a cancel of a resting order of the app's did not confirm\");" + NL + "        gone = false;", "        log(\"perps start-up: a cancel of a resting order of the app's did not confirm\");", [ST]),
- ("cancel: a cancel's not-found counts as gone (it proves nothing alone)", S, "        log(\"perps start-up: a cancel found no order of the app's; the next round's read decides\");" + NL + "        gone = false;", "        log(\"perps start-up: a cancel found no order of the app's; the next round's read decides\");", [ST]),
+ ('subaccount: with none, a round reads every subaccount', S, "      log('no perps subaccount yet');" + NL + "      return o.noneIsDone === true ? 'done' : 'not-done';", "      log('no perps subaccount yet');", [ST]),
+ ('cancel: an unconfirmed cancel counts as gone', S, "        log(\"a cancel of a resting order of the app's did not confirm\");" + NL + "        gone = false;", "        log(\"a cancel of a resting order of the app's did not confirm\");", [ST]),
+ ("cancel: a cancel's not-found counts as gone (it proves nothing alone)", S, "        log(\"a cancel found no order of the app's; the next round's read decides\");" + NL + "        gone = false;", "        log(\"a cancel found no order of the app's; the next round's read decides\");", [ST]),
  # ---- rounds and done
  ('round: no round follows one not done', S, "      timer = setTimer(go, wait);", "      void wait;", [ST]),
  ("round: the gap doesn't double", S, "    gap = Math.min(gap * 2, ROUND_GAP_MAX_MS);", "    gap = Math.min(gap, ROUND_GAP_MAX_MS);", [ST]),
@@ -124,16 +126,51 @@ M = [
  ('stop: a read answered after stop goes on', S, "      if (stopped) return 'stopped';" + NL + "      if (typeof read !== 'object'", "      if (typeof read !== 'object'", [ST]),
  ("stop: the next round's timer is left", S, "      hasTimer = false;" + NL + "      try {" + NL + "        clearTimer(timer);", "      hasTimer = false;" + NL + "      try {" + NL + "        void timer;", [ST]),
  # ---- decision 52's 142a: a trip outside a press runs one; a press's end ends the trip and the hold
- ('trip: a trigger outside a press tells main nothing', K, "        log('margin group: the group tripped outside a press; main is told, and runs one');" + NL + "        tellTripped();", "        log('margin group: the group tripped outside a press; main is told, and runs one');", [KT]),
- ('trip: a trigger during a press is a trip', K, "        if (trip || stoppingNow()) return;", "        if (trip) return;", [KT]),
+ ('trip: a trigger outside a press tells main nothing', K, "    log('margin group: the group tripped outside a press; main is told, and runs one');" + NL + "    tellTripped();", "    log('margin group: the group tripped outside a press; main is told, and runs one');", [KT]),
+ ('trip: a trigger during a press is a trip', K, "    if (trip || stoppingNow()) return;", "    if (trip) return;", [KT]),
  ('trip: the trip is told once', K, "    tripTimer = later(tellTripped, REPORT_AGAIN_MS);" + NL + "  };", "  };", [KT]),
  ('trip: a press start keeps the tells armed', K, "      if (on) {" + NL + "        tripTimer = clear(tripTimer);", "      if (on) {" + NL + "        void 0;", [KT]),
  ("trip: a press's end leaves the hold", K, "      if (triggered) {" + NL + "        triggered = false;" + NL + "        log('margin group: the end of a press reset the group; entries may carry it');", "      if (triggered) {" + NL + "        log('margin group: the end of a press reset the group; entries may carry it');", [KT]),
  ("trip: a press's end leaves the trip", K, "      if (trip) {" + NL + "        trip = false;" + NL + "        tripTimer = clear(tripTimer);" + NL + "        log('margin group: the end of a press ends the trip');", "      if (trip) {" + NL + "        tripTimer = clear(tripTimer);" + NL + "        log('margin group: the end of a press ends the trip');", [KT]),
  ('trip: stop leaves the listener', K, "      try {" + NL + "        unlisten();", "      try {" + NL + "        void 0;", [KT]),
+ # ---- decision 52's 143a: the start-up's rounds at a press
+ ('press: the label is ignored', S, "  const label = o.label ?? 'perps start-up';", "  const label = 'perps start-up';", [ST]),
+ ('press: the priority is ignored', S, "  const priority = o.priority ?? 'cancel';", "  const priority = 'cancel';", [ST]),
+ ('press: no subaccount is never done', S, "      log('no perps subaccount yet');" + NL + "      return o.noneIsDone === true ? 'done' : 'not-done';", "      log('no perps subaccount yet');" + NL + "      return 'not-done';", [ST]),
+ ('press: no group is never done', S, "      log('no margin group yet');" + NL + "      return o.noneIsDone === true ? 'done' : 'not-done';", "      log('no margin group yet');" + NL + "      return 'not-done';", [ST]),
+ ('press: the start is done with no group', S, "      log('no margin group yet');" + NL + "      return o.noneIsDone === true ? 'done' : 'not-done';", "      log('no margin group yet');" + NL + "      return 'done';", [ST]),
+ ('press: onDone is never told', S, "        try {" + NL + "          o.onDone();", "        try {" + NL + "          void 0;", [ST]),
+ # ---- decision 51's 140a: the start's check for bare positions
+ ('bare: a pending stop counts as one', B, "t.status === 'active' && (t.kind === 'trailing'", "(t.status === 'active' || t.status === 'pending_on_entry') && (t.kind === 'trailing'", [BT]),
+ ('bare: a take-profit alone counts as a stop', B, "t.status === 'active' && (t.kind === 'trailing' || t.stopLossPrice !== undefined)", "t.status === 'active'", [BT]),
+ ('bare: a trailing stop counts as none', B, "(t.kind === 'trailing' || t.stopLossPrice !== undefined)", "(t.stopLossPrice !== undefined)", [BT]),
+ ('bare: an unread trigger is taken as none', B, "    if (read.skipped > 0) {", "    if (false) {", [BT]),
+ ('bare: a failed read counts as whole', B, "      log(\"a position's stops could not be read; the next round reads them again\");" + NL + "      whole = false;", "      log(\"a position's stops could not be read; the next round reads them again\");", [BT]),
+ ('bare: a flat position is read', B, " && Number.isSafeInteger(p.position) && p.position !== 0,", " && Number.isSafeInteger(p.position),", [BT]),
+ ("bare: another subaccount's position is read", B, "    (p) => p.subaccount === subaccount && PERPS_MARKETS.includes(p.ticker)", "    (p) => PERPS_MARKETS.includes(p.ticker)", [BT]),
+ ('bare: another market is read', B, "p.subaccount === subaccount && PERPS_MARKETS.includes(p.ticker) && ", "p.subaccount === subaccount && ", [BT]),
+ ('bare: no subaccount counts as done', B, "  if (!isSubaccount(subaccount)) return false;", "  if (!isSubaccount(subaccount)) return true;", [BT]),
+ ('bare: a positions read that fails counts as done', B, "    log(\"the positions could not be read for their stops; the next round reads them again\");" + NL + "    return false;", "    log(\"the positions could not be read for their stops; the next round reads them again\");" + NL + "    return true;", [BT]),
+ ('bare: a close that throws counts as done', B, "      log('the close at once could not be asked for; the next round asks again');" + NL + "      whole = false;", "      log('the close at once could not be asked for; the next round asks again');", [BT]),
+ ('bare: a bare position is not closed', B, "    try {" + NL + "      o.closeAtOnce(ticker);", "    try {" + NL + "      void ticker;", [BT]),
+ # ---- decision 52's 150a: a refusal for the group's limit
+ ("refusal: the limit's refusal changes nothing", K, "      if (stopped || id === undefined || code !== 'exceeded_order_group_contracts_limit') return;", "      if (true) return;", [KT]),
+ ('refusal: any refusal trips', K, "      if (stopped || id === undefined || code !== 'exceeded_order_group_contracts_limit') return;", "      if (stopped || id === undefined) return;", [KT]),
+ ('current: a triggered group is not the current one', K, "    currentGroup: () => (stopped ? undefined : id),", "    currentGroup: () => (stopped || triggered ? undefined : id),", [KT]),
+ ('bare: the label is ignored', B, "  const label = o.label ?? 'perps start-up';", "  const label = 'perps start-up';", [BT, 'packages/core/src/perps/side.test.ts']),
+ ('rounds: a false round is done', B, "      if (whole) {" + NL + "        finished = true;", "      if (true) {" + NL + "        finished = true;", [BT]),
+ ('rounds: the gap never doubles', B, "      gap = Math.min(gap * 2, ROUND_GAP_MAX_MS);" + NL, "", [BT]),
+ ('rounds: the gap has no most', B, "      gap = Math.min(gap * 2, ROUND_GAP_MAX_MS);", "      gap = gap * 2;", [BT]),
+ ('rounds: stop leaves the armed round', B, "      hasTimer = false;" + NL + "      try {" + NL + "        clearTimer(timer);", "      hasTimer = false;" + NL + "      try {" + NL + "        void timer;", [BT]),
+ ('rounds: a round answered after stop goes on', B, "    })().then((whole) => {" + NL + "      if (stopped) return;", "    })().then((whole) => {", [BT]),
 ]
 
 GROUPS = {
+    'rounds': "the check's rounds: again after a false round, 1 s doubling to 30 s, until one is whole, or stop (decision 52's 153a)",
+    'press': "a press's sweep runs the start-up's rounds with its own label, the kill priority, done at once with nothing to look for, telling once (decision 52's 143a)",
+    'bare': "at the start an open perps position in the app's subaccount with no active or pending stop is closed at once; a read that proves nothing is not done (decision 51's 140a)",
+    'refusal': "an entry refused for the group's limit is the group triggered: held back, and a trip outside a press (decision 52's 150a)",
+    'current': "the keeper's current group, triggered or not, for a press's sweep (decision 52's 143a)",
     'trip': "the margin group triggered outside a press is a trip told to main, again every 30 s until a press; only a press's end ends it, and it ends the hold (decision 52's 142a)",
     'subaccount': "the group is made, checked and carried in the app's perps subaccount, and the start-up reads and cancels there; with none, nothing is done (decision 50's 122a)",
     'wait': "while main can't read its file, nothing is made or checked until it says what it holds (96a)",

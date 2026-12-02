@@ -52,9 +52,17 @@ M = [
  ('resume: the margin feed waits for its watchdog after a wake', C, "                marginFeed?.resume();", "                void 0;", [T]),
  # ---- decision 52's 142a: the margin group's trip runs a press in main
  ("trip: the side's trip is not told to main", C, "          tripped: () => toMain({ type: 'order-group-tripped' }),", "          tripped: () => undefined,", [T]),
+ # ---- decision 52's 143a: kill-swept waits for the perps side's sweep too
+ ('press: no perps sweep is asked', C, "            sweepForKill();" + NL + "            perpsSweepForKill();", "            sweepForKill();", [T]),
+ ('press: kill-swept goes on the event sweep alone', C, "      if (eventSweptFor !== killSeq || perpsSweptFor !== killSeq) return;", "      if (eventSweptFor !== killSeq) return;", [T]),
+ ('press: kill-swept goes twice', C, "      if (killSeq === 0 || answeredFor === killSeq || stoppingState?.isStopping() === false) return;", "      if (killSeq === 0 || stoppingState?.isStopping() === false) return;", [T]),
+ ("press: an earlier kill's perps sweep counts", C, "        if (seq !== killSeq) return;", "        if (false) return;", [T]),
+ ('press: with no perps side the press waits', C, "    if (side === undefined || perpsSideStopped) {" + NL + "      perpsSweptFor = seq;", "    if (side === undefined || perpsSideStopped) {", [T]),
+ ('press: the event sweep alone never answers', C, "        eventSweptFor = killSeq;" + NL + "        answerIfSwept();", "        eventSweptFor = killSeq;", [T]),
 ]
 
 GROUPS = {
+    'press': "a kill asks the perps side for its sweep, and kill-swept goes once both sweeps have ended for the newest kill, once (decision 52's 143a)",
     'trip': "the side's margin group trip goes to main as order-group-tripped (decision 52's 142a)",
     'clock': "the margin order client and the perps account reads sign with Kalshi's measured time",
     'resume': 'the margin feed reconnects at a wake',

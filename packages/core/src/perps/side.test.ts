@@ -298,6 +298,12 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
   const alert = vi.fn((_what: 'outside-subaccount' | 'close-not-filling'): void => undefined);
   const subaccount = vi.fn((): number | undefined => SUB);
   const now = vi.fn((): number => 1_764_590_400_123);
+  /** The core's stopping state: a press of the kill switch under way, and its listeners (the keeper's and the side's). */
+  const press = { on: false, listeners: [] as ((on: boolean) => void)[] };
+  const setPress = (on: boolean): void => {
+    press.on = on;
+    for (const l of [...press.listeners]) l(on);
+  };
   const setTimer = vi.fn((fn: () => void, ms: number): unknown => {
     const t: Timer = { fn, ms, done: false };
     timers.push(t);
@@ -311,7 +317,15 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
     synthetic: false,
     orders: orders as Orders,
     reads: reads as PerpsAllReads,
-    stopping: { isStopping: vi.fn((): boolean => false), onChange: vi.fn((_l: (on: boolean) => void) => () => undefined) },
+    stopping: {
+      isStopping: vi.fn((): boolean => press.on),
+      onChange: vi.fn((l: (on: boolean) => void) => {
+        press.listeners.push(l);
+        return () => {
+          press.listeners = press.listeners.filter((x) => x !== l);
+        };
+      }),
+    },
     tradingLocked: vi.fn((): boolean => false),
     subaccount,
     ordersKeyAllows,
@@ -347,7 +361,7 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
     startUp: built.startUp.at(-1)?.part as PerpsStartUp,
     startUpOptions: built.startUp.at(-1)?.options as PerpsStartUpOptions,
   };
-  return { side, orders, reads, books, ordersKeyAllows, subaccount, alarm, report, alert, now, setTimer, clearTimer, timers, fire, logs, options, parts };
+  return { side, orders, reads, books, ordersKeyAllows, subaccount, alarm, report, alert, now, setTimer, clearTimer, timers, fire, logs, options, parts, press, setPress, built };
 }
 
 describe('only in production, never in a simulated run', () => {
@@ -1058,5 +1072,199 @@ describe('nothing throws', () => {
       'perps side: the margin group keeper could not be stopped',
     ])
       expect(logs).toContain(line);
+  });
+});
+
+describe("a press (decision 52's 143a and 144a), the start's bare positions (140a) and a refusal for the group's limit (150a)", () => {
+  /** The side started: Kalshi no longer has the held group, so the keeper made NEW, saved; the start-up is done. */
+  async function started(over: Partial<PerpsSideOptions> = {}) {
+    const t = setup(over, (orders) =>
+      orders.getGroup.mockResolvedValue({ kind: 'not-found', code: 'order_group_not_found' as Extract<MarginGroupRead, { kind: 'not-found' }>['code'] }),
+    );
+    await flush();
+    t.side.onSaved(NEW);
+    await flush();
+    expect(t.parts.keeper.groupId()).toBe(NEW);
+    return t;
+  }
+
+  it("a press's sweep cancels the app's resting orders carrying the keeper's group even while the press's trigger holds it back, at the kill priority, then tells once", async () => {
+    const t = await started();
+    const onDone = vi.fn();
+    t.books[BTC] = [order({ orderId: ORDER_ID, orderGroupId: NEW })];
+    t.setPress(true);
+    t.side.onGroupUpdate({ orderGroupId: NEW, eventType: 'triggered' });
+    t.side.pressSweep(onDone);
+    await flush();
+    expect(t.orders.cancel.mock.calls.at(-1)).toEqual([ORDER_ID, { priority: 'kill', subaccount: SUB }]);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(t.logs).toContain("perps press sweep: done; no resting order of the app's is left");
+    const sweep = t.built.startUp.at(-1)!.options;
+    expect(sweep).toMatchObject({ label: 'perps press sweep', priority: 'kill', noneIsDone: true });
+  });
+
+  it("a press that starts over begins a fresh sweep: the earlier one's rounds are dropped and it never tells", async () => {
+    const t = await started();
+    let answer!: (r: MarginOrdersRead) => void;
+    t.orders.getOrders.mockReturnValueOnce(new Promise<MarginOrdersRead>((r) => (answer = r)));
+    const first = vi.fn();
+    const second = vi.fn();
+    t.setPress(true);
+    t.side.pressSweep(first);
+    await flush();
+    t.side.pressSweep(second);
+    await flush();
+    expect(second).toHaveBeenCalledTimes(1);
+    // The earlier sweep's read answers late: its rounds were dropped, so it never tells.
+    answer(page([]));
+    await flush();
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it("a press's end stops its sweep and reads each open position's stop", async () => {
+    const t = await started();
+    expect(await t.side.place(TAKE)).toMatchObject({ kind: 'placed' });
+    t.side.onFill(fillOf({ postPosition: 300, count: 300 }));
+    await flush();
+    const afterPress = vi.spyOn(t.parts.gateway, 'afterPress');
+    let answer!: (r: MarginOrdersRead) => void;
+    t.orders.getOrders.mockReturnValueOnce(new Promise<MarginOrdersRead>((r) => (answer = r)));
+    t.setPress(true);
+    const onDone = vi.fn();
+    t.side.pressSweep(onDone);
+    await flush();
+    t.setPress(false);
+    await flush();
+    expect(afterPress).toHaveBeenCalledTimes(1);
+    // The ended press's sweep was stopped: its read answering late tells nothing.
+    answer(page([]));
+    await flush();
+    expect(t.logs).toContain("perps gateway: a press ended; the open positions' stops are read");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("the start closes at once a position in the subaccount with no stop on Kalshi, in its own rounds: not waiting on main's file or the group (153a)", async () => {
+    // Main can't read its order groups file yet (96a): the start-up's cancels wait, the check doesn't.
+    const t = setup({ heldGroup: undefined, heldUnknown: true }, (orders, options) => {
+      orders.getCrossExitTriggers.mockResolvedValue({ kind: 'ok', triggers: [], skipped: 0 });
+      (options.reads.positions as Mock).mockResolvedValue([position()]);
+    });
+    await flush();
+    expect(t.logs).toContain('perps start-up: a position has no stop on Kalshi; it is closed at once');
+    expect(t.logs).toContain('perps closer: a close begins; cancelling the resting entries first');
+    // The start isn't done until the start-up's cancels are too: entries are refused meanwhile.
+    expect(t.parts.gatewayOptions.startedUp!()).toBe(false);
+    expect(await t.side.place(TAKE)).toMatchObject({ kind: 'refused' });
+  });
+
+  it('the check waits for the trading key, and runs once it is held (153a)', async () => {
+    const allows = vi.fn((): boolean => false);
+    const t = setup({ ordersKeyAllows: allows }, (orders, options) => {
+      orders.getCrossExitTriggers.mockResolvedValue({ kind: 'ok', triggers: [], skipped: 0 });
+      (options.reads.positions as Mock).mockResolvedValue([position()]);
+    });
+    await flush();
+    expect(t.logs).not.toContain('perps start-up: a position has no stop on Kalshi; it is closed at once');
+    allows.mockReturnValue(true);
+    t.side.onKeysChanged();
+    await flush();
+    expect(t.logs).toContain('perps start-up: a position has no stop on Kalshi; it is closed at once');
+  });
+
+  it("a read that fails at the start leaves the start not done, and the next round reads again", async () => {
+    const t = setup({}, (_orders, options) => {
+      (options.reads.positions as Mock).mockRejectedValueOnce(new Error('read'));
+    });
+    await flush();
+    expect(t.logs).toContain('perps start-up: the positions could not be read for their stops; the next round reads them again');
+    expect(await t.side.place(TAKE)).toMatchObject({ kind: 'refused', reason: 'starting' });
+    t.fire(1_000);
+    await flush();
+    expect(await t.side.place(TAKE)).toMatchObject({ kind: 'placed' });
+  });
+
+  it("a press's end reads Kalshi's positions: one the gateway holds no stop for, with none on Kalshi, is closed at once (154a)", async () => {
+    const t = await started();
+    t.reads.positions.mockResolvedValue([position({ ticker: ETH })]);
+    t.orders.getCrossExitTriggers.mockResolvedValue({ kind: 'ok', triggers: [], skipped: 0 });
+    t.setPress(true);
+    t.setPress(false);
+    await flush();
+    expect(t.logs).toContain('perps press check: a position has no stop on Kalshi; it is closed at once');
+  });
+
+  it("a new press while the check after the last one reads: the gateway is asked nothing, and nothing is closed", async () => {
+    const t = await started();
+    let answer!: (p: PerpPosition[]) => void;
+    t.reads.positions.mockReturnValueOnce(new Promise<PerpPosition[]>((r) => (answer = r)));
+    const afterPress = vi.spyOn(t.parts.gateway, 'afterPress');
+    t.setPress(true);
+    t.setPress(false);
+    await flush();
+    t.setPress(true);
+    answer([position({ ticker: ETH })]);
+    await flush();
+    expect(afterPress).not.toHaveBeenCalled();
+    expect(t.logs).not.toContain('perps press check: a position has no stop on Kalshi; it is closed at once');
+  });
+
+  it("a press's end whose positions read fails reads again a round later, and a new press drops the check", async () => {
+    const t = await started();
+    t.reads.positions.mockRejectedValueOnce(new Error('read'));
+    t.setPress(true);
+    t.setPress(false);
+    await flush();
+    expect(t.logs).toContain('perps side: a press ended; the positions could not be read for their stops; they are read again');
+    const before = t.reads.positions.mock.calls.length;
+    t.fire(1_000);
+    await flush();
+    expect(t.reads.positions.mock.calls.length).toBe(before + 1);
+    // Failing again, then a new press: the check is dropped, and its armed round reads nothing.
+    t.reads.positions.mockRejectedValueOnce(new Error('read'));
+    t.setPress(true);
+    t.setPress(false);
+    await flush();
+    const after = t.reads.positions.mock.calls.length;
+    t.setPress(true);
+    t.fire(1_000);
+    t.fire(2_000);
+    await flush();
+    expect(t.reads.positions.mock.calls.length).toBe(after);
+  });
+
+  it("with no subaccount, a press's sweep is done at once: nothing of the app's can rest", async () => {
+    const t = await started();
+    t.subaccount.mockReturnValue(undefined);
+    const onDone = vi.fn();
+    t.setPress(true);
+    t.side.pressSweep(onDone);
+    await flush();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("an entry Kalshi refuses for the margin group's limit trips the keeper: entries carry no group, and main is told", async () => {
+    const t = await started();
+    expect(t.parts.keeper.groupId()).toBe(NEW);
+    t.parts.gatewayOptions.onRefused!('exceeded_order_group_contracts_limit');
+    expect(t.parts.keeper.groupId()).toBeUndefined();
+    expect(t.options.tripped).toHaveBeenCalledTimes(1);
+  });
+
+  it("stop(): the press's sweep stops, and a press's end reads nothing more", async () => {
+    const t = await started();
+    let answer!: (r: MarginOrdersRead) => void;
+    t.orders.getOrders.mockReturnValueOnce(new Promise<MarginOrdersRead>((r) => (answer = r)));
+    const onDone = vi.fn();
+    t.setPress(true);
+    t.side.pressSweep(onDone);
+    await flush();
+    const afterPress = vi.spyOn(t.parts.gateway, 'afterPress');
+    t.side.stop();
+    answer(page([]));
+    t.setPress(false);
+    t.side.pressSweep(onDone);
+    await flush();
+    expect(afterPress).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 });

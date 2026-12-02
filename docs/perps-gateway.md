@@ -360,3 +360,51 @@ Check 5f-2 saw Kalshi refuse the cross stop sent at the fill and take the same r
     event groups already do); a margin feed slower than a whole press would read that press's own trigger as a trip and run one more
     press (as the event keeper would): step 6's check watches for back-to-back trip presses in the `[main]` lines.
 - **Not done here** (6-2): the core's sweep of the app's resting perps orders at a press, the stop's check after a press, and the rest.
+
+## 6-2a: the press and the start (decision 52's 143a, 144a and 150a; decision 51's 140a)
+
+- **The perps sweep at a press** (143a): the side's `pressSweep` runs the start-up's rounds (`perps/start-up.ts`) afresh for each press,
+  with `label` 'perps press sweep', `priority` 'kill' and `noneIsDone` (with no subaccount or no group nothing of the app's can rest,
+  so it is done at once). It looks for init's held group and the keeper's `currentGroup()`, the current group triggered or not
+  (`groupId()` is undefined while the press's own trigger holds it back). A press that starts over stops the earlier sweep (its `onDone`
+  never comes); a press's end stops it. The core asks for it at each `kill` and answers main `kill-swept` only once the event sweep and
+  the perps sweep have both ended for the newest `kill`, once; a perps sweep begun for an earlier `kill` counts for nothing. With no
+  perps side (a simulated run, or none built) the perps part is done at once.
+- **The stops after a press** (144a and 154a): when the press ends (stopping turning false), the side reads Kalshi's positions in the
+  app's subaccount; the gateway's `afterPress` reads the stop of each open one it holds a stop for, and sets it again unless it is active
+  as sent (`the market's stop isn't active after a press; setting it again`); one that can't be set closes the position at once, as at a
+  fill (decision 51's 134a's tries included). Each open one it holds no stop for (an earlier run's) gets the start's rule (`perps press
+  check`): closed at once if Kalshi holds no stop on it. A read that fails is tried again (the rounds below) until whole or another
+  press begins. A market Kalshi shows flat is never set, whatever the gateway remembers.
+- **The start's bare positions** (140a and 153a; `perps/bare-positions.ts`): in its own rounds (`createBarePositionsRounds`: 1 s,
+  doubling to 30 s, until whole), begun once the trading key is held, whatever the start-up's cancels wait on (main's file, the group,
+  a cancel that doesn't confirm); the start is done (`startedUp`) only when the cancels and this are. Each open position in the app's
+  subaccount in a perps market must have a stop by the gateway's own rule before an add: a cross trigger `active` that is trailing or has
+  a stop-loss. One with none (only ended, `unknown` or `pending_on_entry` ones, or a take-profit alone) is closed at once
+  (`stop-unconfirmed`), with a line. A read that fails, or one with a trigger it couldn't read and no stop, leaves it not done, so entries
+  stay refused (`starting`).
+- **An entry that ends with nothing filled** (155a) gives the market back the stop it had before it (86a adopts an entry's stop before
+  the send), unless a later entry set another meanwhile. With none before (the market's first entry this run, an add on an earlier
+  run's position included), the app holds no stop there again (157a): a press's end answers the market unheld, so the start's rule
+  applies (Kalshi's stop left alone, or the position closed at once with none); a system fill sets nothing; a run already queued sets
+  nothing (`the app holds no stop for the market; none is set`). An entry found filled after it gave its stop back (its lookups gave
+  up, say) takes its own again, unless a later entry set another (158a); the market's first entry so gets its stop set at its late fill.
+- **A refusal for the group's limit** (150a): the gateway passes the code of an entry Kalshi refused (`onRefused`, never the client's
+  own refusal); the keeper takes `exceeded_order_group_contracts_limit` as the group triggered: held back, and outside a press a trip
+  told to main, which runs a press.
+- **The reviews** (two fresh reviews at `xhigh`, 2026-12-02): no blocking finding. Fixed as recommended: the start's check counts only
+  the gateway's own kind of stop; the owner's 153a to 155a (above) from their should-fix findings. For 6-2b, before a resting entry can
+  rest (156a): the press's sweep also cancels the entries the gateway knows resting and needs each settled, and isn't done before a
+  read begun 2 s after the press (Kalshi's list can lag a new order); at the start, a round that cancelled an order isn't done, nor is the
+  start before a stop check begun 5 s after the last cancel. Notes: a quit during a press doesn't wait for the perps sweep (the next
+  start cancels and resets anyway; weighed in 6-2b); a refusal for a margin group the keeper has since replaced runs one needless press
+  (fails safe); a perps sweep that never ends holds the whole press, event trading included, until a restart (143a's design; the run
+  sheet watches for it).
+- **The focused review of 153a to 155a** (fresh, at `xhigh`, 2026-12-02): its blocking finding and its should-fix went to the owner,
+  157a and 158a (above). Fixed as recommended: a check after a press, or at the start, stopped while it reads closes nothing and asks
+  nothing more; the gateway's comments. For 6-2b, both likelier once entries rest: a press's end that sets a stop while an add is in
+  flight leaves Kalshi the add's stop if the add then fills nothing, while the gateway goes back to the earlier one (the next check
+  sets it right); and after several unfilled entries in a row the stop given back can be another unfilled entry's. Notes: the stop
+  given back is in memory only (Kalshi keeps whatever was set last until the next check); a press's end can read a market's stop more
+  than once; a positions read that lags a fill can count a refused stop toward the error alarm once (the run sheet says so).
+- **Not done here** (6-2b): the feed's silence check, resting entries, 156a, and the review's two points for 6-2b.

@@ -175,15 +175,17 @@ are in [kalshi-facts.md](kalshi-facts.md), "Perpetuals". The cut-over's steps an
    logged, and a close that ends flat reads the stops left ([perps-gateway.md](perps-gateway.md), "5f-3"). Decision 32's check passed the
    third time (2026-12-02; [perps-checks.md](perps-checks.md), "Check 5f-3"). Step 5 is done.*
 6. **The kill switch for perps, and resting entries** (decision 52; begun by the owner on 2026-12-02). It no longer latches (decision 41):
-   - **6-1, main:** the app's margin group triggered with the event groups at a press and then reset, in the kill switch's one loop,
+   - **6-1, main** (in, 2026-12-02): the app's margin group triggered with the event groups at a press and then reset, in the kill switch's one loop,
      through main's key service, naming the app's subaccount (142a; from the order client's review, 2026-11-30: each trigger names
      its group's own account, since a `not-found` holds only for the account named, and after a reset that came back `unknown`, the
      group is triggered again); reset with the others at each start; a trip of its own running a press;
-   - **6-2, the core:** a sweep of the app's resting perps orders at a press (143a); each open position's stop read when a press ends,
-     and set again or closed at once (144a); the margin feed's silence checked in the gateway's `feedLive`
-     ([perps-gateway.md](perps-gateway.md), "5e-2"); resting entries, which lift decision 46's takes only (145a), each with the
-     whole-position stop at its first fill (146a); at the start, an open position in the app's subaccount with no active stop closed
-     at once, as a refused stop is (decision 51's 140a); the keeper's hold on entries cleared by a press's confirmed reset;
+   - **6-2, the core,** in two parts (152a). **6-2a, the press and the start:** a sweep of the app's resting perps orders at a press
+     (143a), reusing the start-up's rounds; each open position's stop read when a press ends, and set again or closed at once (144a); at
+     the start, an open position in the app's subaccount with no active stop closed at once, as a refused stop is (decision 51's 140a);
+     an entry refused for the margin group's limit running a press (150a). **6-2b, resting entries in the core:** the margin feed's
+     silence checked in the gateway's `feedLive` ([perps-gateway.md](perps-gateway.md), "5e-2"); resting entries, which lift decision
+     46's takes only (145a), each with the whole-position stop at its first fill (146a); the core's messages to place, list and cancel
+     one;
    - **6-3, the ticket:** Place, a resting limit entry, and the app's resting entries with Cancel (145a);
    - the exit triggers left in place;
    - **step 6's production check** (147a): a far resting long placed and cancelled by Cancel; another swept by a press, the margin group

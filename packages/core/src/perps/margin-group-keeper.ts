@@ -44,6 +44,8 @@
  *   resets the margin group with the event groups and resets them before it ends a press, so a press's end (stopping turning false)
  *   ends the trip and the hold: a missed feed `reset` can't hold entries back for the rest of the run. Only a press's end ends a trip,
  *   as the event keeper's (a feed `reset` or the group gone ends the hold, not the trip), so a trip told is always followed by a press.
+ *   An entry refused `exceeded_order_group_contracts_limit` (`onOrderRefused`, 150a) is the group triggered too, as the event keeper's
+ *   (KaDesk's decision 31): a press ended with the group still triggered on Kalshi would otherwise refuse entries until the next press.
  * - **`groupId()`** is the current group while main has saved it (or held it at the start), the feed hasn't reported it triggered, and
  *   `subaccount()` is the one it is in; else undefined. `replaces` in a report is the group found gone.
  * - **`stop()`** ends it: no make, read, report or timer after it, and an answer still on its way changes nothing.
@@ -90,12 +92,22 @@ export interface MarginGroupKeeper {
   /** The margin feed's group update: `triggered` for the group holds it back until `reset`; `deleted` makes a new one. */
   onGroupUpdate(u: unknown): void;
   /**
+   * An entry Kalshi refused, with its code (decision 52's 150a): `exceeded_order_group_contracts_limit` means the group is triggered on
+   * Kalshi, so it is held back and, outside a press, is a trip, as the feed's `triggered`. Any other code changes nothing.
+   */
+  onOrderRefused(code: unknown): void;
+  /**
    * The keys changed: a start waiting for the app's subaccount goes on once there is one; a group in another subaccount than the one now
    * given is replaced; a make refused locally (no trading key, a simulated run) is tried again; a retry wait is cut short.
    */
   onKeysChanged(): void;
   /** The group perps entries carry: one main has saved (or held at start and the check didn't find gone), in the app's subaccount, and the feed hasn't reported triggered; else undefined. Never throws. */
   groupId(): string | undefined;
+  /**
+   * The current group, triggered or not, saved or not (undefined when there is none, or after `stop()`): what a press's sweep looks for
+   * (decision 52's 143a), since `groupId()` is undefined while the press's own trigger holds it back.
+   */
+  currentGroup(): string | undefined;
   /** Ends it: no make, read, report or timer after this. */
   stop(): void;
 }
@@ -275,6 +287,18 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
   // ---- a trip (decision 52's 142a)
   /** Whether a press is under way: anything but a plain false counts as one, as the stopping state's own rule. */
   const stoppingNow = (): boolean => o.stopping.isStopping() !== false;
+  /** The group is triggered on Kalshi (the feed's word, or an entry refused for its limit): held back, and outside a press a trip told to main. */
+  const noteTriggered = (line: string): void => {
+    if (!triggered) {
+      triggered = true;
+      log(line);
+    }
+    // A press under way triggered it (main's own trigger): no trip.
+    if (trip || stoppingNow()) return;
+    trip = true;
+    log('margin group: the group tripped outside a press; main is told, and runs one');
+    tellTripped();
+  };
   /** Tells main of the trip, and again every REPORT_AGAIN_MS while no press is under way. */
   const tellTripped = (): void => {
     tripTimer = clear(tripTimer);
@@ -426,15 +450,7 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
       }
       if (groupOf !== id) return;
       if (eventType === 'triggered') {
-        if (!triggered) {
-          triggered = true;
-          log('margin group: the feed says the group is triggered; entries carry none until it is reset');
-        }
-        // A press under way triggered it (main's own trigger): no trip.
-        if (trip || stoppingNow()) return;
-        trip = true;
-        log('margin group: the group tripped outside a press; main is told, and runs one');
-        tellTripped();
+        noteTriggered('margin group: the feed says the group is triggered; entries carry none until it is reset');
       } else if (eventType === 'reset') {
         if (!triggered) return;
         triggered = false;
@@ -442,6 +458,10 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
       } else if (eventType === 'deleted') {
         replace('margin group: the feed says Kalshi deleted the group; another is made');
       }
+    },
+    onOrderRefused(code) {
+      if (stopped || id === undefined || code !== 'exceeded_order_group_contracts_limit') return;
+      noteTriggered("margin group: an entry was refused for the group's limit; entries carry none until a press resets it");
     },
     onKeysChanged() {
       // While the start waits for main's file (96a), a key change makes nothing.
@@ -476,6 +496,7 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
     },
     // `saved` is never true without a group, nor `groupAccount` undefined with one.
     groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),
+    currentGroup: () => (stopped ? undefined : id),
     stop() {
       stopped = true;
       makeTimer = clear(makeTimer);
