@@ -54,7 +54,7 @@ T_FM = F + 'failed-move.test.ts'
 T_FLOOR = F + 'floor.test.ts'
 T_FUND = F + 'funding.test.ts'
 T_GC = 'packages/core/src/gateway/gateway-cancels-only.test.ts'
-T_CC = 'packages/core/src/core-control.test.ts'
+T_CCS = ['packages/core/src/core-control.test.ts', 'packages/core/src/core-control-orders.test.ts', 'packages/core/src/core-control-gateway.test.ts', 'packages/core/src/core-control-sweep.test.ts']  # core-control.test.ts, split by area (decision 48)
 
 
 # the journal write of `sendMoves`, taken from before the request and put after it
@@ -89,9 +89,9 @@ M = [
  # (killed by "waits for the start-up check (fluffyfiesta's decision 28 point 6): anything but a plain true is not settled")
  ('stops: a start-up check not told yet counts as settled in funding\'s own look', FUND, "if (deps.startUpSettled() !== true) return 'start-up-check';", "if (deps.startUpSettled() === false) return 'start-up-check';", [T_FUND]),
  # ---- core-control.ts: the funding's `startUpSettled` (killed by "is told the money key, ... no start-up check settled, and no group tripped")
- ('stops: a start-up check not settled does not stop a move', CC, "startUpSettled: () => startUpCheck?.settled() === true,", "startUpSettled: () => true,", [T_CC]),
+ ('stops: a start-up check not settled does not stop a move', CC, "startUpSettled: () => startUpCheck?.settled() === true,", "startUpSettled: () => true,", [*T_CCS]),
  # ---- core-control.ts: a trip while closed that no slot took (killed by "tells main of a trip while closed ... unless the keepers answer exactly true (false: true)")
- ('stops: a trip while closed that no slot took is not told to main', CC, "          if (groupKeeper.tripWhileClosed(exchangeIndex) !== true) toMain({ type: 'order-group-tripped', why: 'while-closed' });", "          groupKeeper.tripWhileClosed(exchangeIndex);", [T_CC]),
+ ('stops: a trip while closed that no slot took is not told to main', CC, "          if (groupKeeper.tripWhileClosed(exchangeIndex) !== true) toMain({ type: 'order-group-tripped', why: 'while-closed' });", "          groupKeeper.tripWhileClosed(exchangeIndex);", [*T_CCS]),
 
  # ---- shard-cash.ts: what a shard can give
  ('cash: cash still leaving the shard is not subtracted', CASH, "    holds += out;" + NL, "", [T_CASH]),

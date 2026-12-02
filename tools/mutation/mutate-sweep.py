@@ -82,7 +82,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 P = 'packages/core/src/kill-switch/sweep.ts'
 T = 'packages/core/src/kill-switch/sweep.test.ts'
 CC = 'packages/core/src/core-control.ts'
-CT = 'packages/core/src/core-control.test.ts'
+CTS = ['packages/core/src/core-control.test.ts', 'packages/core/src/core-control-orders.test.ts', 'packages/core/src/core-control-gateway.test.ts', 'packages/core/src/core-control-sweep.test.ts']  # core-control.test.ts, split by area (decision 48)
 
 
 def L(*lines):
@@ -136,9 +136,9 @@ M = [
    "          // a throwing onDone harms nothing" + NL + "        }" + NL + "        end();" + NL + "        return;")), [T]),
 
  # ---- when it starts and halts (core-control.ts)
- ('begin: a kill does not start it', CC, "            sweepForKill();" + NL + "            fundingStopsChanged();", "            fundingStopsChanged();", [CT]),
- ('begin: a kill halts it, and the press ending does not', CC, "        if (sweepStopped || on) return;", "        if (sweepStopped || !on) return;", [CT]),
- ('begin: a sweep is not started at its build for a press under way', CC, "      if (stopState.isStopping() !== false) sweepForKill();" + NL, "", [CT]),
+ ('begin: a kill does not start it', CC, "            sweepForKill();" + NL + "            fundingStopsChanged();", "            fundingStopsChanged();", [*CTS]),
+ ('begin: a kill halts it, and the press ending does not', CC, "        if (sweepStopped || on) return;", "        if (sweepStopped || !on) return;", [*CTS]),
+ ('begin: a sweep is not started at its build for a press under way', CC, "      if (stopState.isStopping() !== false) sweepForKill();" + NL, "", [*CTS]),
 ]
 
 GROUPS = {

@@ -39,7 +39,7 @@ from _mutlib import main, NL
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 CC = 'packages/core/src/core-control.ts'
-CT = 'packages/core/src/core-control.test.ts'
+CTS = ['packages/core/src/core-control.test.ts', 'packages/core/src/core-control-orders.test.ts', 'packages/core/src/core-control-gateway.test.ts', 'packages/core/src/core-control-sweep.test.ts']  # core-control.test.ts, split by area (decision 48)
 
 GROUPS = {
     'kill': 'kill sets the stopping state, even after a shutdown began',
@@ -56,34 +56,34 @@ KILL_OVER = "if (stoppingState !== undefined && files !== undefined && !shutting
 
 M = [
  # ---- kill
- ('kill: a kill does not set stopping', CC, "            stoppingState.set(true);" + NL + "            killSeq++;", "            killSeq++;", [CT]),
+ ('kill: a kill does not set stopping', CC, "            stoppingState.set(true);" + NL + "            killSeq++;", "            killSeq++;", [*CTS]),
  ('kill: a kill after a shutdown began is ignored', CC, "          if (stoppingState !== undefined) {" + NL + "            stoppingState.set(true);",
-  "          if (stoppingState !== undefined && !shuttingDown) {" + NL + "            stoppingState.set(true);", [CT]),
+  "          if (stoppingState !== undefined && !shuttingDown) {" + NL + "            stoppingState.set(true);", [*CTS]),
 
  # ---- kill-over
  ("over: a kill-over for an earlier press clears it", CC, KILL_OVER,
-  "if (stoppingState !== undefined && files !== undefined && !shuttingDown && typeof msg.id === 'number' && killId !== undefined) {", [CT]),
+  "if (stoppingState !== undefined && files !== undefined && !shuttingDown && typeof msg.id === 'number' && killId !== undefined) {", [*CTS]),
  ('over: a kill-over after a shutdown began clears it', CC, KILL_OVER,
-  "if (stoppingState !== undefined && files !== undefined && typeof msg.id === 'number' && killId !== undefined && msg.id === killId) {", [CT]),
+  "if (stoppingState !== undefined && files !== undefined && typeof msg.id === 'number' && killId !== undefined && msg.id === killId) {", [*CTS]),
 
  # ---- an unusable id
  # core-control.test.ts: "a kill with an unusable id after a good one leaves nothing the earlier press's id can clear or answer"
- ("unusable: a kill with an unusable id leaves the earlier press's id", CC, "              killId = undefined;" + NL, "", [CT]),
- ('unusable: a press with no usable id is answered', CC, "    const id = killId;" + NL + "    if (id === undefined) return;" + NL, "    const id = killId;" + NL, [CT]),
+ ("unusable: a kill with an unusable id leaves the earlier press's id", CC, "              killId = undefined;" + NL, "", [*CTS]),
+ ('unusable: a press with no usable id is answered', CC, "    const id = killId;" + NL + "    if (id === undefined) return;" + NL, "    const id = killId;" + NL, [*CTS]),
 
  # ---- kill-swept only for a sweep begun after the newest kill
- ('answer: a sweep begun before the newest kill answers it', CC, "      if (sweepFor === killSeq) answerKill();", "      if (true) answerKill();", [CT]),
- ('answer: a sweep under way counts as begun for a later kill', CC, "    if (fresh) sweepFor = killSeq;", "    sweepFor = killSeq;", [CT]),
- ('simulated: a simulated run does not answer', CC, "    if (runSynthetic) {" + NL + "      answerKill();" + NL + "      return;", "    if (runSynthetic) {" + NL + "      return;", [CT]),
+ ('answer: a sweep begun before the newest kill answers it', CC, "      if (sweepFor === killSeq) answerKill();", "      if (true) answerKill();", [*CTS]),
+ ('answer: a sweep under way counts as begun for a later kill', CC, "    if (fresh) sweepFor = killSeq;", "    sweepFor = killSeq;", [*CTS]),
+ ('simulated: a simulated run does not answer', CC, "    if (runSynthetic) {" + NL + "      answerKill();" + NL + "      return;", "    if (runSynthetic) {" + NL + "      return;", [*CTS]),
  ('done: a done while no press is under way answers', CC, "      if (sweepStopped || killSeq === 0 || stoppingState?.isStopping() === false) return;",
-  "      if (sweepStopped || killSeq === 0) return;", [CT]),
+  "      if (sweepStopped || killSeq === 0) return;", [*CTS]),
 
  # ---- the clean report and the quit
  ('clean: the clean report is sent while a press is under way', CC, "if (groupKeeper?.isTripped() !== false || stoppingState?.isStopping() !== false) return;",
-  "if (groupKeeper?.isTripped() !== false) return;", [CT]),
+  "if (groupKeeper?.isTripped() !== false) return;", [*CTS]),
  ('quit: the quit waits for a sweep with no press under way', CC,
   "return !sweepStopped && sweep !== undefined && stoppingState?.isStopping() !== false && sweep.sweeping() === true;",
-  "return !sweepStopped && sweep !== undefined && sweep.sweeping() === true;", [CT]),
+  "return !sweepStopped && sweep !== undefined && sweep.sweeping() === true;", [*CTS]),
 ]
 
 if __name__ == '__main__':

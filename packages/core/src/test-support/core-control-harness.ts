@@ -6,8 +6,8 @@
  * production address with the global `fetch`). A test file passes its own recording fakes as overrides; the block that checks a part's wiring
  * gives that part its own stand-in.
  *
- * What stays in each test file: its `vi.mock` calls (Vitest hoists them only in the test file itself), its probes, its temp folder and its
- * `beforeEach`/`afterEach`.
+ * What stays in each test file: its temp folder and its `beforeEach`/`afterEach`, and its own `vi.mock` calls and probes, except the
+ * four core-control files' shared ones, which `core-control-mocks.ts` registers when it is imported first.
  */
 import type { CoreToMain, CoreToUi } from '@improvedbroccoli/protocol';
 import type { ControlPort, CoreDeps, DataPort, LedgerServiceLike } from '../core-control';

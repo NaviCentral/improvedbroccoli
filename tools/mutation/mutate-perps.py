@@ -51,7 +51,7 @@ FEED = 'packages/core/src/live/private-margin-feed.ts'
 MSG = 'packages/core/src/live/private-margin-messages.ts'
 CC = 'packages/core/src/core-control.ts'
 T_FEED = 'packages/core/src/live/private-margin-feed.test.ts'
-T_CC = 'packages/core/src/core-control.test.ts'
+T_CCS = ['packages/core/src/core-control.test.ts', 'packages/core/src/core-control-orders.test.ts', 'packages/core/src/core-control-gateway.test.ts', 'packages/core/src/core-control-sweep.test.ts']  # core-control.test.ts, split by area (decision 48)
 ORD = 'packages/core/src/kalshi/orders-margin.ts'
 T_ORD = 'packages/core/src/kalshi/orders-margin.test.ts'
 LIM = 'packages/core/src/perps/limits.ts'
@@ -131,13 +131,13 @@ M = [
   "  if (typeof v === 'number' && Number.isInteger(v) && v >= 0) return v;", [T_FEED]),
  ('core: the margin feed is not given a later read key', CC,
   "              perpsAccountCheck?.keysChanged();" + NL + "              marginFeedKeys();",
-  "              perpsAccountCheck?.keysChanged();", [T_CC]),
+  "              perpsAccountCheck?.keysChanged();", [*T_CCS]),
  ('core: a simulated run builds the margin feed', CC,
   "        if (!synthetic) {" + NL + "          startMarginFeed();" + NL + "          startSide(",
-  "        startMarginFeed();" + NL + "        if (!synthetic) {" + NL + "          startSide(", [T_CC]),
+  "        startMarginFeed();" + NL + "        if (!synthetic) {" + NL + "          startSide(", [*T_CCS]),
  ('core: the margin feed is not stopped at the shutdown', CC,
   "      marginFeed?.stop();" + NL,
-  "", [T_CC]),
+  "", [*T_CCS]),
 
  # ---- orders-margin.ts: the perps order client (step 4)
  ('orders: a create refused with an unknown-outcome code is read as refused', ORD,

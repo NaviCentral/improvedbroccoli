@@ -74,7 +74,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 P = 'packages/core/src/gateway/flip-guard.ts'
 T = 'packages/core/src/gateway/flip-guard.test.ts'
 CC = 'packages/core/src/core-control.ts'
-CCT = 'packages/core/src/core-control.test.ts'
+CCTS = ['packages/core/src/core-control.test.ts', 'packages/core/src/core-control-orders.test.ts', 'packages/core/src/core-control-gateway.test.ts', 'packages/core/src/core-control-sweep.test.ts']  # core-control.test.ts, split by area (decision 48)
 
 
 def L(*lines):
@@ -103,7 +103,7 @@ M = [
  ('cancel: a cancel that throws counts as cancelled', P, "        result = { kind: 'not-confirmed' };", "        result = { kind: 'canceled' };", [T]),
  ('cancel: a cancel not confirmed is not checked again', P, "    if (unconfirmed) return 'retry';" + NL, "", [T]),
  ('cancel: still over with an order in flight is not checked again', P, "      if (inFlight > 0) return 'retry';" + NL, "", [T]),
- ('feed: a fill does not call afterFill', CC, FEED_AFTER_FILL, "      if (e.kind === 'fill') void 0;", [CCT]),
+ ('feed: a fill does not call afterFill', CC, FEED_AFTER_FILL, "      if (e.kind === 'fill') void 0;", [*CCTS]),
 ]
 
 GROUPS = {
