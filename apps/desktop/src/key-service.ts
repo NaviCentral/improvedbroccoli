@@ -58,6 +58,10 @@ import {
  * refuses `.` and `..`, which a URL parser would collapse, so the signed path could differ from the one sent.
  */
 const ORDER_GROUP_ID = /^[A-Za-z0-9_-]{1,200}$/;
+/** The 404 codes that mean Kalshi has no such group where the call named: an event group's (on its exchange index)... */
+const EVENT_GROUP_NOT_FOUND: ReadonlySet<string> = new Set(['order_group_not_found']);
+/** ...and the margin group's in the app's perps subaccount (decision 52's 142a; Kalshi answered `not_found` there at check 5f-2's start). */
+const MARGIN_GROUP_NOT_FOUND: ReadonlySet<string> = new Set(['order_group_not_found', 'not_found']);
 
 /** A key as it is handed to the core: its ID and PEM, for the moment of the send only. */
 type HandedKey = { keyId: string; pem: string };
@@ -207,6 +211,12 @@ export class KeyService {
   private action: KeyAction | null = null;
   /** The app's perps subaccount (decision 50), as `KeyStore.perpsSubaccount()` last read it; null when none is recorded or it can't be read. */
   private perpsNumber: number | null = null;
+  /**
+   * The last perps subaccount a read gave in this run (decision 52's 142a): the number can't change within a run (a second creation is
+   * refused, and a removal keeps `perps.json`), so a later read that fails doesn't take the margin group out of a press. The core's
+   * hand-over still goes by `perpsNumber`, failing closed.
+   */
+  private lastPerpsNumber: number | null = null;
   /** Whether a core is up and waiting for its key. */
   private coreReady = false;
   private readRetries = 0;
@@ -397,6 +407,7 @@ export class KeyService {
     if (generation !== this.generation) return; // the keys were removed while this read ran: what it read is out of date
     this.metadata = metadata;
     this.perpsNumber = perpsNumber;
+    if (perpsNumber !== null) this.lastPerpsNumber = perpsNumber;
     this.fileMissing = fileMissing;
     this.readProblem = readProblem;
     this.firstReadDone = true; // set before the broadcast below, so a status asked in answer to it is a real one
@@ -640,6 +651,7 @@ export class KeyService {
       // It is read again: a removal moves a number still in `keys.json` into `perps.json`.
       this.metadata = { version: 1 };
       this.perpsNumber = await this.readPerpsNumber();
+      if (this.perpsNumber !== null) this.lastPerpsNumber = this.perpsNumber;
       this.readProblem = null;
       this.tradingProblem = null;
       this.fileMissing = false;
@@ -802,6 +814,52 @@ export class KeyService {
     }
   }
 
+  /**
+   * The app's perps subaccount for the kill switch (decision 50; `perps.json`): the one read now, else the last one a read gave in this run
+   * (a later read that fails keeps it), else null when none was ever read. Main lists the margin group at a press and at the start reset
+   * while this is a number, or while the first read hasn't finished (`loaded`: decision 52's 142a). With none, the core gets none and
+   * refuses every perps entry, so no order of the app's carries the group.
+   */
+  perpsSubaccountNow(): number | null {
+    return this.perpsSubaccount ?? this.lastPerpsNumber;
+  }
+
+  /**
+   * The app's margin order group's trigger or reset, for main's kill switch as `orderGroupCall` is for the event groups (decision 52's 142a):
+   * `PUT /margin/order_groups/{id}/trigger` or `/reset`, naming the app's perps subaccount (`subaccount`, where the group is made: decision
+   * 50's 122a), signed with the trading key, never kept. It answers as `orderGroupCall` does, and never rejects. With no perps subaccount
+   * recorded it is `'failed'` with nothing sent. A 404 with Kalshi's code `not_found` or `order_group_not_found` is `'not-found'` (Kalshi
+   * answered `not_found` for a margin group it doesn't have in the subaccount named: check 5f-2's start); any other 404 is `'failed'`.
+   * Logs are fixed phrases: never the group, the subaccount, a key, or Kalshi's text.
+   */
+  async marginGroupCall(action: 'trigger' | 'reset', orderGroupId: string, signal?: AbortSignal): Promise<'done' | 'not-found' | 'no-key' | 'failed'> {
+    try {
+      if (action !== 'trigger' && action !== 'reset') {
+        this.note('margin group call: not a known action');
+        return 'failed';
+      }
+      if (typeof orderGroupId !== 'string' || !ORDER_GROUP_ID.test(orderGroupId)) {
+        this.note(`margin group ${action}: not a usable order group ID`);
+        return 'failed';
+      }
+      const subaccount = this.perpsSubaccountNow();
+      if (subaccount === null || !Number.isInteger(subaccount) || subaccount < 1 || subaccount > 63) {
+        this.note(`margin group ${action}: no perps subaccount is recorded`);
+        return 'failed';
+      }
+      return await this.signedGroupPut(
+        `margin group ${action}`,
+        `/margin/order_groups/${encodeURIComponent(orderGroupId)}/${action}`,
+        { subaccount: String(subaccount) },
+        MARGIN_GROUP_NOT_FOUND,
+        signal,
+      );
+    } catch {
+      this.note('margin group call: failed unexpectedly');
+      return 'failed';
+    }
+  }
+
   /** The HTTP settings for an order-group call: the plain ones, or with the fetch wrapped for the raw recorder (a wrapper that fails to build is ignored). */
   private groupHttp(): KalshiHttp {
     const wrap = this.d.wrapGroupFetch;
@@ -836,8 +894,29 @@ export class KeyService {
       this.note(`order group ${action}: not a usable exchange index`);
       return 'failed';
     }
+    return this.signedGroupPut(
+      `order group ${action}`,
+      `/portfolio/order_groups/${encodeURIComponent(orderGroupId)}/${action}`,
+      { exchange_index: String(exchangeIndex) },
+      EVENT_GROUP_NOT_FOUND,
+      signal,
+    );
+  }
+
+  /**
+   * One group call's signed `PUT` with the trading key (an event group's or the margin group's): the key loaded for this call alone, an empty
+   * JSON body, and Kalshi's answer as the kill switch's words. A 404 whose code is in `notFound` is `'not-found'`; any other 404, a refusal or
+   * a call that didn't go through is `'failed'`; a key missing or unusable is `'no-key'`. `label` starts every line.
+   */
+  private async signedGroupPut(
+    label: string,
+    path: string,
+    query: Record<string, string>,
+    notFound: ReadonlySet<string>,
+    signal: AbortSignal | undefined,
+  ): Promise<'done' | 'not-found' | 'no-key' | 'failed'> {
     if (signal?.aborted) {
-      this.note(`order group ${action}: abandoned before it began`);
+      this.note(`${label}: abandoned before it began`);
       return 'failed';
     }
     // Not gated on the cached metadata: if keys.json could not be read, the metadata is empty, and the kill switch must still work.
@@ -845,45 +924,45 @@ export class KeyService {
     try {
       key = await this.d.store.loadKey('trading');
     } catch {
-      this.note(`order group ${action}: the trading key could not be read`);
+      this.note(`${label}: the trading key could not be read`);
       return 'no-key';
     }
     if (key === null) {
-      this.note(`order group ${action}: no trading key`);
+      this.note(`${label}: no trading key`);
       return 'no-key';
     }
     let signer: Signer;
     try {
       signer = loadSigner(key.pem);
     } catch {
-      this.note(`order group ${action}: the trading key could not be used`);
+      this.note(`${label}: the trading key could not be used`);
       return 'no-key';
     }
     if (signal?.aborted) {
-      this.note(`order group ${action}: abandoned before it was sent`);
+      this.note(`${label}: abandoned before it was sent`);
       return 'failed';
     }
     try {
       // An empty JSON body, so the request carries `Content-Type: application/json`: Kalshi refused a trigger and a reset sent with no body
       // (400 `invalid_content_type`, seen on 2026-11-18), though its docs mark the body optional.
-      await signedCall(this.groupHttp(), { signer, keyId: key.keyId, method: 'PUT', path: `/portfolio/order_groups/${encodeURIComponent(orderGroupId)}/${action}`, query: { exchange_index: String(exchangeIndex) }, body: {}, signal });
+      await signedCall(this.groupHttp(), { signer, keyId: key.keyId, method: 'PUT', path, query, body: {}, signal });
     } catch (err) {
-      if (err instanceof KeyApiError && err.status === 404 && err.code === 'order_group_not_found') {
-        this.note(`order group ${action}: Kalshi does not know the group (404)`);
+      if (err instanceof KeyApiError && err.status === 404 && typeof err.code === 'string' && notFound.has(err.code)) {
+        this.note(`${label}: Kalshi does not know the group (404)`);
         return 'not-found';
       }
       if (err instanceof KeyApiError && err.status === 404) {
-        this.note(`order group ${action}: Kalshi answered 404 (${err.code ?? 'no code'})`);
+        this.note(`${label}: Kalshi answered 404 (${err.code ?? 'no code'})`);
         return 'failed';
       }
       if (err instanceof KeyApiError && err.status > 0) {
-        this.note(`order group ${action}: Kalshi refused it (${err.status}${err.code ? `, ${err.code}` : ''})`);
+        this.note(`${label}: Kalshi refused it (${err.status}${err.code ? `, ${err.code}` : ''})`);
       } else {
-        this.note(`order group ${action}: the call did not go through`);
+        this.note(`${label}: the call did not go through`);
       }
       return 'failed';
     }
-    this.note(`order group ${action}: done`);
+    this.note(`${label}: done`);
     return 'done';
   }
 

@@ -2,8 +2,8 @@
  * The app's margin order group (GUARDED: the money path; the perps phase's step 5d-3; decisions 40 and 44, the owner's 78a and 83a;
  * docs/perps-gateway.md, "5d-3: the start and the margin group"). One group for both perps markets, at `MARGIN_GROUP_LIMIT` (100
  * contracts per 15 s). Every perps entry carries it, and with none there is no entry: the entry part refuses it (`no-order-group`).
- * It follows the event keeper's rules (order-group/group-keeper.ts), kept to one group: no exchange index, no caps' lift, no trip told
- * to main (a group's trip, and its trigger and reset at a press, are the kill switch's: step 6). Two more of its rules are left out, as
+ * It follows the event keeper's rules (order-group/group-keeper.ts), kept to one group: no exchange index, no caps' lift; its trip is told
+ * to main as the event keeper's is, and its trigger and reset at a press are main's (decision 52's 142a). Two more of its rules are left out, as
  * both fail closed: a group made while the keys changed isn't checked again, and an order refused for its group doesn't replace it
  * (entries in it are refused, and the log tells). Like the gateway it does no I/O of its own: step 5e wires it.
  *
@@ -38,12 +38,19 @@
  *   then ends without a group is tried again at once. One make at a time.
  * - **The margin feed** (`onGroupUpdate`): `triggered` for the current group holds it back from entries until a `reset` for it; `deleted`
  *   for it makes a new one, reported as replacing it. Updates for any other group, and its `created` and `limit_updated`, change nothing.
+ * - **A trip** (decision 52's 142a, as the event groups' 63a): `triggered` while no press is under way (`stopping` unset) means Kalshi
+ *   is cancelling the group's orders: the keeper tells main (`tripped`), which runs a press, and tells it again every `REPORT_AGAIN_MS`
+ *   while no press is under way. While stopping, a `triggered` is main's own trigger (the kill switch's) and no trip. Main triggers and
+ *   resets the margin group with the event groups and resets them before it ends a press, so a press's end (stopping turning false)
+ *   ends the trip and the hold: a missed feed `reset` can't hold entries back for the rest of the run. Only a press's end ends a trip,
+ *   as the event keeper's (a feed `reset` or the group gone ends the hold, not the trip), so a trip told is always followed by a press.
  * - **`groupId()`** is the current group while main has saved it (or held it at the start), the feed hasn't reported it triggered, and
  *   `subaccount()` is the one it is in; else undefined. `replaces` in a report is the group found gone.
  * - **`stop()`** ends it: no make, read, report or timer after it, and an answer still on its way changes nothing.
- * - It never triggers, resets or deletes a group (main's, at a press: step 6). Nothing here throws. Lines are fixed phrases with Kalshi's
+ * - It never triggers, resets or deletes a group (main's, at a press: decision 52). Nothing here throws. Lines are fixed phrases with Kalshi's
  *   code words at most: never a group ID.
  */
+import type { StoppingView } from '../gateway/stopping-state';
 import type { MarginGroupCreated, MarginGroupRead, MarginOrderClient } from '../kalshi/orders-margin';
 
 /** Decision 40: 100 contracts per 15 s, in 0.01-contract units. */
@@ -64,6 +71,10 @@ export interface MarginGroupKeeperOptions {
   subaccount: () => number | undefined;
   /** Tells main of a new group (`margin-group`), with the one it replaces. */
   report: (id: string, replaces?: string) => void;
+  /** The core's stopping state (a press of the kill switch under way; decision 43), read-only. */
+  stopping: StoppingView;
+  /** Tells main the group tripped (`order-group-tripped`): main runs a press (decision 52's 142a). */
+  tripped: () => void;
   log: (line: string) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
@@ -129,8 +140,11 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
   let id: string | undefined;
   /** Main has saved the current group (a held one was saved in an earlier run). Cleared, with `triggered`, when the group goes. */
   let saved = false;
-  /** The feed said the current group is triggered, and hasn't said reset since. */
+  /** The feed said the current group is triggered, and hasn't said reset since (nor has a press ended since). */
   let triggered = false;
+  /** The group tripped outside a press: main is told until a press is under way. */
+  let trip = false;
+  let tripTimer: unknown;
   /** The group last found gone: the reports of its replacement name it. */
   let replaces: string | undefined;
   let making = false;
@@ -258,6 +272,43 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
     go(make);
   };
 
+  // ---- a trip (decision 52's 142a)
+  /** Whether a press is under way: anything but a plain false counts as one, as the stopping state's own rule. */
+  const stoppingNow = (): boolean => o.stopping.isStopping() !== false;
+  /** Tells main of the trip, and again every REPORT_AGAIN_MS while no press is under way. */
+  const tellTripped = (): void => {
+    tripTimer = clear(tripTimer);
+    if (stopped || !trip || stoppingNow()) return;
+    try {
+      o.tripped();
+    } catch {
+      log('margin group: the trip could not be told to main');
+    }
+    tripTimer = later(tellTripped, REPORT_AGAIN_MS);
+  };
+  let unlisten: () => void = () => undefined;
+  try {
+    unlisten = o.stopping.onChange((on) => {
+      if (stopped) return;
+      if (on) {
+        tripTimer = clear(tripTimer); // a press is under way: the trip is told
+        return;
+      }
+      // Main resets the margin group, with the event groups, before it ends a press.
+      if (trip) {
+        trip = false;
+        tripTimer = clear(tripTimer);
+        log('margin group: the end of a press ends the trip');
+      }
+      if (triggered) {
+        triggered = false;
+        log('margin group: the end of a press reset the group; entries may carry it');
+      }
+    });
+  } catch {
+    log("margin group: the press's state could not be followed");
+  }
+
   // ---- the one check of a held group (run only while none runs: `start` and `onKeysChanged` see to it)
   const check = async (target: string, account: number): Promise<void> => {
     checking = true;
@@ -375,9 +426,15 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
       }
       if (groupOf !== id) return;
       if (eventType === 'triggered') {
-        if (triggered) return;
-        triggered = true;
-        log('margin group: the feed says the group is triggered; entries carry none until it is reset');
+        if (!triggered) {
+          triggered = true;
+          log('margin group: the feed says the group is triggered; entries carry none until it is reset');
+        }
+        // A press under way triggered it (main's own trigger): no trip.
+        if (trip || stoppingNow()) return;
+        trip = true;
+        log('margin group: the group tripped outside a press; main is told, and runs one');
+        tellTripped();
       } else if (eventType === 'reset') {
         if (!triggered) return;
         triggered = false;
@@ -423,6 +480,12 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
       stopped = true;
       makeTimer = clear(makeTimer);
       reportTimer = clear(reportTimer);
+      tripTimer = clear(tripTimer);
+      try {
+        unlisten();
+      } catch {
+        // a listener that can't be removed hears a stopped keeper, which acts on nothing
+      }
     },
   };
 }

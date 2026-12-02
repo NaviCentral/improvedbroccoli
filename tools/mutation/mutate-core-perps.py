@@ -50,9 +50,12 @@ M = [
  ("clock: the perps REST client drops the time it is given", RW, "...(signNow === undefined ? {} : { signNow: () => signNow() })", "...({})", [RWT]),
  # ---- a wake
  ('resume: the margin feed waits for its watchdog after a wake', C, "                marginFeed?.resume();", "                void 0;", [T]),
+ # ---- decision 52's 142a: the margin group's trip runs a press in main
+ ("trip: the side's trip is not told to main", C, "          tripped: () => toMain({ type: 'order-group-tripped' }),", "          tripped: () => undefined,", [T]),
 ]
 
 GROUPS = {
+    'trip': "the side's margin group trip goes to main as order-group-tripped (decision 52's 142a)",
     'clock': "the margin order client and the perps account reads sign with Kalshi's measured time",
     'resume': 'the margin feed reconnects at a wake',
     'alarm': 'one error alarm, given to the event gateway too (82a)',

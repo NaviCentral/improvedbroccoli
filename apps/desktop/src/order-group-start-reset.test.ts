@@ -253,8 +253,19 @@ describe('main.ts wiring of the start-up reset (Kenning\'s decision 62)', () => 
   it("reads whether the kill switch's press is under way, looks the groups up at the call, and resets through the order-group calls", () => {
     const block = code.match(/orderGroupStartReset = createOrderGroupStartReset\(\{[\s\S]*?\}\);/)?.[0] ?? '';
     expect(block).toContain('pressing: () => killSwitch?.pressUnderWay() !== undefined,');
-    expect(block).toContain('groups: () => groupsHolder?.groups() ?? [],');
+    // The event groups and, while main knows the perps subaccount, the margin group (decision 52's 142a; kill-switch-groups.ts).
+    expect(block).toContain('groups: () => pressGroups(groupsHolder?.groups() ?? []),');
     expect(block).toContain('reset: groupCalls.reset,');
+  });
+
+  it("the press calls the same groups, and the order-group calls know the margin group (decision 52's 142a)", () => {
+    const press = code.match(/const built = createKillSwitch\(\{[\s\S]*?\}\);/)?.[0] ?? '';
+    expect(press).toContain('groups: () => pressGroups(holder.groups()),');
+    expect(code).toMatch(
+      /const pressGroups = \(event: string\[\]\): string\[\] =>\s*groupsToCall\(event, groupsHolder\?\.marginGroup\(\), keyService === undefined \|\| !keyService\.loaded \? 'unknown' : keyService\.perpsSubaccountNow\(\)\);/,
+    );
+    const calls = code.match(/const groupCalls = createOrderGroupCalls\(\{[\s\S]*?\}\);/)?.[0] ?? '';
+    expect(calls).toContain('marginGroup: () => groupsHolder?.marginGroup(),');
   });
 
   it("the core's clean report calls onClean, and its status goes to the holder", () => {

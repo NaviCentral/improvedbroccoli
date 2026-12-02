@@ -44,8 +44,13 @@ from _mutlib import main, NL
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 K = 'apps/desktop/src/kill-switch.ts'
 T = 'apps/desktop/src/kill-switch.test.ts'
+KG = 'apps/desktop/src/kill-switch-groups.ts'
+KGT = 'apps/desktop/src/kill-switch-groups.test.ts'
+MAIN = 'apps/desktop/src/main.ts'
+SRT = 'apps/desktop/src/order-group-start-reset.test.ts'
 
 GROUPS = {
+    'groups': "a press and the start reset call the event groups and, while main knows the perps subaccount (or the key service isn't built yet), the margin group once (decision 52's 142a)",
     'press': 'a press tells the core `kill` with its id and starts triggering the groups at once',
     'trigger': "only 'confirmed' counts a group triggered, and a round whose groups can't be read is not done",
     'reset': "the resets begin only once every trigger is confirmed and the core's sweep has answered",
@@ -103,6 +108,12 @@ M = [
 
  # ---- pressUnderWay()
  ('underway: no press is ever under way for a core that starts', K, "    pressUnderWay: () => (stopped ? undefined : current?.id),", "    pressUnderWay: () => undefined,", [T]),
+ # ---- decision 52's 142a: the groups a press and the start reset call
+ ('groups: the margin group is never called', KG, "  return [...groups, marginGroup];", "  return groups;", [KGT]),
+ ('groups: with no perps subaccount the margin group is called', KG, "marginGroup === undefined || perpsSubaccount === null || groups.includes(marginGroup)", "marginGroup === undefined || groups.includes(marginGroup)", [KGT]),
+ ('groups: before the key service the margin group is left out', KG, "marginGroup === undefined || perpsSubaccount === null ||", "marginGroup === undefined || typeof perpsSubaccount !== 'number' ||", [KGT]),
+ ('groups: a margin ID listed as an event group is listed twice', KG, " || groups.includes(marginGroup)) return groups;", ") return groups;", [KGT]),
+ ('groups: a press before the first key read leaves the margin group out', MAIN, "keyService === undefined || !keyService.loaded ? 'unknown'", "keyService === undefined ? 'unknown'", [SRT]),
 ]
 
 if __name__ == '__main__':

@@ -108,9 +108,27 @@ function setup(opts: SetupOptions = {}) {
   };
   const createGroup = vi.fn((..._args: unknown[]) => answer<MarginGroupCreated>(makes.shift()));
   const getGroup = vi.fn((..._args: unknown[]) => answer<MarginGroupRead>(reads.shift()));
+  /** The core's stopping state: a press of the kill switch under way, and its listeners. */
+  const press = { on: false, listeners: [] as ((on: boolean) => void)[], unlistened: 0 };
+  const setPress = (on: boolean): void => {
+    press.on = on;
+    for (const l of [...press.listeners]) l(on);
+  };
+  const tripped = vi.fn((): void => undefined);
   const o: MarginGroupKeeperOptions = {
     orders: { createGroup, getGroup } as unknown as MarginGroupKeeperOptions['orders'],
     held: opts.held,
+    stopping: {
+      isStopping: () => press.on,
+      onChange: (l) => {
+        press.listeners.push(l);
+        return () => {
+          press.unlistened += 1;
+          press.listeners = press.listeners.filter((x) => x !== l);
+        };
+      },
+    },
+    tripped,
     subaccount: () => account.now,
     report: (...args: unknown[]) => {
       reports.push(args);
@@ -164,7 +182,7 @@ function setup(opts: SetupOptions = {}) {
     keeper.start();
     await flush();
   };
-  return { keeper, createGroup, getGroup, reports, lines, timers, live, only, fire, start, account };
+  return { keeper, createGroup, getGroup, reports, lines, timers, live, only, fire, start, account, press, setPress, tripped };
 }
 
 describe('the constants (decision 40; docs/perps-gateway.md, 5d-3)', () => {
@@ -865,6 +883,8 @@ describe('the margin feed', () => {
 
   it('triggered for the group holds it back until a reset for it', async () => {
     const s = await savedKeeper();
+    // During a press: main's own trigger, no trip (the trip's own tests are below).
+    s.setPress(true);
     s.keeper.onGroupUpdate(upd('triggered', MADE));
     expect(s.keeper.groupId()).toBeUndefined();
     s.keeper.onGroupUpdate(upd('triggered', MADE));
@@ -880,6 +900,108 @@ describe('the margin feed', () => {
     ]);
     expect(s.lines.filter((l) => l.includes('triggered'))).toHaveLength(1);
     expect(s.createGroup).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a trip (decision 52's 142a: the margin group tripped outside a press runs one)", () => {
+    const TRIPPED = 'margin group: the group tripped outside a press; main is told, and runs one';
+    const ENDED = 'margin group: the end of a press ends the trip';
+    const RESET_BY_PRESS = 'margin group: the end of a press reset the group; entries may carry it';
+
+    it('triggered with no press under way: held back, main told at once and again every REPORT_AGAIN_MS until a press is under way', async () => {
+      const s = await savedKeeper();
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      expect(s.keeper.groupId()).toBeUndefined();
+      expect(s.tripped).toHaveBeenCalledTimes(1);
+      expect(s.lines).toContain(TRIPPED);
+      // A second triggered tells nothing more at once.
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      expect(s.tripped).toHaveBeenCalledTimes(1);
+      await s.fire(REPORT_AGAIN_MS);
+      expect(s.tripped).toHaveBeenCalledTimes(2);
+      // The press starts: no more tells.
+      s.setPress(true);
+      expect(s.live()).toHaveLength(0);
+      expect(s.tripped).toHaveBeenCalledTimes(2);
+      // It ends (main reset the groups): the trip and the hold end, with no feed reset needed.
+      s.setPress(false);
+      expect(s.keeper.groupId()).toBe(MADE);
+      expect(s.lines.slice(-2)).toEqual([ENDED, RESET_BY_PRESS]);
+      expect(s.live()).toHaveLength(0);
+      expect(s.tripped).toHaveBeenCalledTimes(2);
+      // The trip is over: a later trigger outside a press is a new trip, told again.
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      expect(s.tripped).toHaveBeenCalledTimes(3);
+    });
+
+    it("triggered while a press is under way is main's own trigger: held back, no trip; the press's end releases it (a missed feed reset)", async () => {
+      const s = await savedKeeper();
+      s.setPress(true);
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      expect(s.keeper.groupId()).toBeUndefined();
+      expect(s.tripped).not.toHaveBeenCalled();
+      expect(s.lines).not.toContain(TRIPPED);
+      s.setPress(false);
+      expect(s.keeper.groupId()).toBe(MADE);
+      expect(s.lines.at(-1)).toBe(RESET_BY_PRESS);
+      expect(s.lines).not.toContain(ENDED);
+    });
+
+    it("a press's end with nothing triggered says nothing and changes nothing", async () => {
+      const s = await savedKeeper();
+      const n = s.lines.length;
+      s.setPress(true);
+      s.setPress(false);
+      expect(s.lines).toHaveLength(n);
+      expect(s.keeper.groupId()).toBe(MADE);
+    });
+
+    it("a feed reset or the group gone ends the hold, not the trip: main is told until a press, as the event keeper's (decision 52's 142a)", async () => {
+      const s = await savedKeeper();
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      s.keeper.onGroupUpdate(upd('reset', MADE));
+      expect(s.keeper.groupId()).toBe(MADE);
+      expect(s.tripped).toHaveBeenCalledTimes(1);
+      await s.fire(REPORT_AGAIN_MS);
+      expect(s.tripped).toHaveBeenCalledTimes(2);
+      // The group gone: another is made, not held back; the trip is still told until a press.
+      const g = await savedKeeper();
+      g.keeper.onGroupUpdate(upd('triggered', MADE));
+      g.keeper.onGroupUpdate(upd('deleted', MADE));
+      await flush();
+      g.keeper.onSaved(MADE_2);
+      expect(g.keeper.groupId()).toBe(MADE_2);
+      for (const t of g.live().filter((x) => x.ms === REPORT_AGAIN_MS)) {
+        t.fired = true;
+        t.fn();
+      }
+      await flush();
+      expect(g.tripped).toHaveBeenCalledTimes(2);
+      g.setPress(true);
+      g.setPress(false);
+      expect(g.lines).toContain(ENDED);
+      expect(g.live().filter((x) => x.ms === REPORT_AGAIN_MS)).toHaveLength(0);
+    });
+
+    it("a tell that throws: a line, and it's told again REPORT_AGAIN_MS later", async () => {
+      const s = await savedKeeper();
+      s.tripped.mockImplementationOnce(() => {
+        throw new Error('send');
+      });
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      expect(s.lines).toContain('margin group: the trip could not be told to main');
+      await s.fire(REPORT_AGAIN_MS);
+      expect(s.tripped).toHaveBeenCalledTimes(2);
+    });
+
+    it('stop(): no tell after it, and the listener is removed', async () => {
+      const s = await savedKeeper();
+      s.keeper.onGroupUpdate(upd('triggered', MADE));
+      s.keeper.stop();
+      expect(s.live()).toHaveLength(0);
+      expect(s.press.unlistened).toBe(1);
+      s.setPress(false);
+      expect(s.tripped).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('a reset of a group not triggered says nothing', async () => {

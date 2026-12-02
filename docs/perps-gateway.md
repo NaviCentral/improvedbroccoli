@@ -326,3 +326,37 @@ Check 5f-2 saw Kalshi refuse the cross stop sent at the fill and take the same r
   its stops are not read`. The read holds up nothing: the close has ended, and a new entry may go meanwhile. A close that ends otherwise
   reads none.
 - **The market read** (`kalshi/margin-parse.ts`, 137a): the lifetime notional is no longer read.
+
+## 6-1: the margin group at a press (decision 52's 142a)
+
+- **Main** (`apps/desktop`): the kill switch's group list and the start reset's are `kill-switch-groups.ts`'s `groupsToCall`: the event
+  groups main holds and, last, the margin group main holds, while main knows the app's perps subaccount (the key service's
+  `perpsSubaccountNow()`: the number read now, else the last one read in the run) or the key service isn't built or hasn't finished its
+  first read (its calls then retry until it has). With no subaccount recorded the margin
+  group isn't called: the core gets no subaccount and refuses every perps entry, so no order carries it, and a call that couldn't name the
+  subaccount would hold the press for good. `order-group-calls.ts` sends the margin group's ID to the key service's `marginGroupCall`
+  (no exchange index), which signs `PUT /margin/order_groups/{id}/trigger` or `/reset` with `?subaccount=<n>` and the trading key; a 404
+  with Kalshi's `not_found` (seen for a margin group read in another subaccount at check 5f-2's start) or `order_group_not_found`
+  confirms, any other 404 retries. The event call is unchanged (only `order_group_not_found` confirms); both now share one signed `PUT`.
+- **The core** (`perps/margin-group-keeper.ts`): the margin feed's `triggered` for the group while no press is under way is a trip:
+  the group is held back from entries and main is told (`order-group-tripped`, through the side's `tripped` and the core), again every
+  `REPORT_AGAIN_MS` until a press is under way. While a press is under way a `triggered` is main's own trigger and no trip. A press's end
+  (stopping turning false; main resets the groups before it ends a press) ends the trip and the hold, so a missed feed `reset` can't hold
+  entries back for the rest of the run. Only a press's end ends a trip, as the event keeper's: a feed `reset` or the group gone ends the
+  hold, not the trip, so a trip told is always followed by a press.
+- **The reviews** (two fresh reviews at `xhigh`, 2026-12-02): no blocking finding. Fixed as recommended: a press at launch, before the
+  key service's first read, lists the margin group (its call retries until the read gives the number) instead of leaving it untriggered;
+  a later read of `perps.json` that fails keeps the run's last number for the kill switch (the number can't change within a run); only a
+  press's end ends a trip; no guard for a stopping view that throws (decision 48); the keeper's header. Notes:
+  - **The margin route's `not_found`** confirms a trigger or reset on the strength of a group read's answer (check 5f-2's start); what
+    a margin trigger or reset answers for a group Kalshi doesn't have is unverified, and production once answered `not_found` for event
+    groups read within 50 ms of their create. A false confirm leaves the group's resting orders to the core's sweep at a press (143a,
+    6-2). Refusing `not_found` instead could hold a press for good.
+  - **For 6-2:** the hold can end while the group is still triggered on Kalshi (a press that skipped the margin group, or a trigger left
+    in flight by a press that started over), and the margin keeper has no order-refusal trip as the event keeper has, so entries are
+    refused until the next press or start; and a margin group that tripped while the app was closed is reset at the start with no
+    `while-closed` press, where an event group's would run one.
+  - **Known:** with no key service or no trading key, a press holding only the margin group waits at its triggers for the run (the
+    event groups already do); a margin feed slower than a whole press would read that press's own trigger as a trip and run one more
+    press (as the event keeper would): step 6's check watches for back-to-back trip presses in the `[main]` lines.
+- **Not done here** (6-2): the core's sweep of the app's resting perps orders at a press, the stop's check after a press, and the rest.

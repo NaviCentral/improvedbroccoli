@@ -43,6 +43,7 @@ import { createKillSwitch, type KillSwitch } from './kill-switch';
 import { createOrderGroupCalls } from './order-group-calls';
 import { createOrderGroupReports, type OrderGroupReports } from './order-group-reports';
 import { createOrderGroupStartReset, type OrderGroupStartReset } from './order-group-start-reset';
+import { groupsToCall } from './kill-switch-groups';
 import { createOrderGroupStatus, ORDER_GROUP_BROADCAST_CHANNEL, registerOrderGroupHandlers } from './order-group-status';
 import { KILL_SWITCH_BROADCAST_CHANNEL, registerKillSwitchHandlers } from './kill-switch-ipc';
 import { createAlerter, registerAlertHandler } from './alert';
@@ -786,11 +787,22 @@ function run(): void {
     // The kill switch (docs/stopping.md, decision 43): after the loads and the quit check, so a start-up a quit overtook builds none.
     // Its order-group trigger and reset (step 8a, KaDesk's decision 30 point 5) sign with the trading key through the key service, looked up at each call:
     // the key service is built after the kill switch, so a press before it exists counts each call as a retry.
-    const groupCalls = createOrderGroupCalls({ caller: () => keyService, indexOf: (id) => groupsHolder?.groupIndex(id), log: (line) => console.log(`[main] ${line}`) });
+    // The groups a press and the start reset call (kill-switch-groups.ts): the event groups main holds, and the margin group in the app's
+    // perps subaccount while main knows it (decision 52's 142a). Read at each call.
+    // Before the key service's first read has finished the subaccount is 'unknown': the margin group is listed, and its call retries until
+    // the read gives the number, so a press at launch still triggers it.
+    const pressGroups = (event: string[]): string[] =>
+      groupsToCall(event, groupsHolder?.marginGroup(), keyService === undefined || !keyService.loaded ? 'unknown' : keyService.perpsSubaccountNow());
+    const groupCalls = createOrderGroupCalls({
+      caller: () => keyService,
+      indexOf: (id) => groupsHolder?.groupIndex(id),
+      marginGroup: () => groupsHolder?.marginGroup(),
+      log: (line) => console.log(`[main] ${line}`),
+    });
     // The start-up reset of the groups main holds (Kenning's decision 62; decision 43's 64a), on a clean report from the core, unless a press is under way: looked up at each call.
     orderGroupStartReset = createOrderGroupStartReset({
       pressing: () => killSwitch?.pressUnderWay() !== undefined,
-      groups: () => groupsHolder?.groups() ?? [],
+      groups: () => pressGroups(groupsHolder?.groups() ?? []),
       reset: groupCalls.reset,
       log: (line) => console.log(`[main] ${line}`),
     });
@@ -808,7 +820,7 @@ function run(): void {
       console.log('[main] the raw recorder could not be built; the order-group calls are not recorded');
     }
     const built = createKillSwitch({
-      groups: () => holder.groups(),
+      groups: () => pressGroups(holder.groups()),
       triggerGroup: groupCalls.trigger,
       resetGroup: groupCalls.reset,
       // To the core running now; none running drops it, and the next core's `ready` is sent the press under way.

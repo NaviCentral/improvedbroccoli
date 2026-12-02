@@ -53,7 +53,12 @@ owner's choice.)*
    aren't confirmed yet, so a group the core makes during the press is triggered too, and one main no longer holds is dropped. A round that
    leaves one unconfirmed is followed by another after 1 s, doubling to 30 s. Each call is cut off at 10 s, and a throw, a timeout or
    anything but "confirmed" counts as "try again". A group already triggered (a trip) confirms again. *(KaDesk's decision 8 point 2;
-   KaDesk's decision 12 point 6; Kenning's decision 39)*
+   KaDesk's decision 12 point 6; Kenning's decision 39)* **The margin group** (decision 52's 142a; step 6-1) is called with them, last,
+   in the app's perps subaccount (`PUT /margin/order_groups/{id}/trigger?subaccount=<n>`, then `/reset`, signed with the trading key;
+   `kill-switch-groups.ts`, `order-group-calls.ts`, the key service's `marginGroupCall`), while main knows that subaccount; Kalshi's
+   `not_found` or `order_group_not_found` there confirms. So is it at the start reset. A margin group that trips on its own runs a press
+   as an event group does (the core's margin group keeper tells main `order-group-tripped`, again every 30 s until a press), and a
+   press's end ends the trip and the keeper's hold on entries, so a missed feed `reset` can't hold them back.
 3. **The core stops and sweeps.** The core's `kill` sets its stopping state, after a good `init` and even after a shutdown began (the safe
    direction). While it is set, the gateway refuses every new order, closes included, with the word `stopping` (it looks first, again
    right before the commit, and right before the send); cancels still go. The never-flip guard skips, funding moves nothing, and the group

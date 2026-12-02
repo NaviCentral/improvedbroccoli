@@ -362,6 +362,17 @@ describe('the perps side: building it', () => {
     noIdInLines();
   });
 
+  it("sends the side's margin group trip to main as order-group-tripped, which runs a press (decision 52's 142a), and gives it the press's state", () => {
+    start();
+    init();
+    side().tripped();
+    expect(control.posted.filter((m) => m.type === 'order-group-tripped')).toEqual([{ type: 'order-group-tripped' }]);
+    // The keeper follows the press's start and end, not only whether one is under way.
+    expect(typeof side().stopping.onChange).toBe('function');
+    expect(side().stopping.isStopping()).toBe(false);
+    noIdInLines();
+  });
+
   it("gives the side's alerts and lines to main's terminal as fixed lines", () => {
     start();
     init();

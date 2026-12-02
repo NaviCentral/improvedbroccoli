@@ -768,3 +768,10 @@ resting entry goes (docs/perps-gateway.md, "5e-2"); and decision 51's 140a.
       production check, its run sheet put to the owner with its exact orders: a far resting long placed and cancelled by Cancel; another
       placed and swept by a press, with the margin group triggered and reset; a take with its stop, then a press, the stop still active
       after it; the owner's Close.
+
+    **6-1's build** (the owner, 2026-12-02, "all as recommended" for 148 and 149, on the points from its reviews):
+    - **A margin group's trigger or reset answered 404 `not_found` or `order_group_not_found` counts as confirmed** (148a), unlike an
+      event group's (only `order_group_not_found`); step 6's production check settles what Kalshi answers. Why: refusing `not_found`
+      could hold a press at its triggers for good, and a false confirm leaves the group untriggered while the core's sweep (143a) still
+      cancels its resting orders.
+    - **6-1 committed as one commit** (149a), then 6-2.

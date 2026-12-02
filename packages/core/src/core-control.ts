@@ -2681,6 +2681,8 @@ export function startCore(deps: CoreDeps): void {
           heldGroup: runMarginGroup,
           heldUnknown: runMarginGroupUnknown,
           report: (id, replaces) => toMain({ type: 'margin-group', id, ...(replaces === undefined ? {} : { replaces }) }),
+          // The margin group tripped outside a press: main runs one (decision 52's 142a), as for an event group (63a).
+          tripped: () => toMain({ type: 'order-group-tripped' }),
           // One fixed line to main's terminal, and the page's alert (decision 50's 120a and decision 45) on the data channel attached now: none attached,
           // only the line goes. The channel never throws; one that does anyway changes nothing.
           alert: (what) => {

@@ -54,9 +54,13 @@ M = [
  ("feed: the feed's state never reaches the gateway", S, "      quietly(() => gateway.onFeedState(live), 'perps side: the feed state could not be handled');", "      void live;", [T]),
  ("saved: main's save never reaches the keeper", S, "      quietly(() => keeper.onSaved(id), 'perps side: a saved group could not be handled');", "      void id;", [T]),
  ('stop: the gateway goes on after stop', S, "      quietly(() => gateway.stop(), 'perps side: the gateway could not be stopped');" + NL, "", [T]),
+ # ---- decision 52's 142a: the keeper follows the press and tells main of a trip
+ ("trip: the keeper is not told of the press", S, "    stopping: o.stopping," + NL + "    tripped: o.tripped,", "    stopping: { isStopping: () => false, onChange: () => () => undefined }," + NL + "    tripped: o.tripped,", [T]),
+ ("trip: the keeper's trip goes nowhere", S, "    tripped: o.tripped," + NL + "    subaccount: o.subaccount,", "    tripped: () => undefined," + NL + "    subaccount: o.subaccount,", [T]),
 ]
 
 GROUPS = {
+    'trip': "the keeper is given the press's state and the trip's report as the side was (decision 52's 142a)",
     'held': "init's marginGroupUnknown read once; a read that throws counts as unknown (96a)",
     'env': 'built only in a production run that is not simulated',
     'takes': 'takes only until step 6: a resting entry is refused before the gateway (decision 46, 100a)',

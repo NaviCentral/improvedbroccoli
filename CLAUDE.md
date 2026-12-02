@@ -43,7 +43,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   check passed the third time (2026-12-02; docs/perps-checks.md, "Check 5f-3"): the position held with Kalshi's cross stop after
   one try refused at the fill (no open position yet), the owner's Close, and no stop left on the flat position. Step 5 is done.
   Step 6, the kill switch for perps and resting entries, is begun (2026-12-02; decision 52, the owner's 142a to 147a), in three parts:
-  6-1 main's margin group at a press, 6-2 the core, 6-3 the ticket; then its production check. Next: 6-1.
+  6-1 main's margin group at a press, 6-2 the core, 6-3 the ticket; then its production check. 6-1 is in (2026-12-02; the owner's
+  148a and 149a). Next: 6-2.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

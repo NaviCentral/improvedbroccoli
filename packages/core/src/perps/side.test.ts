@@ -311,7 +311,7 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
     synthetic: false,
     orders: orders as Orders,
     reads: reads as PerpsAllReads,
-    stopping: { isStopping: vi.fn((): boolean => false) },
+    stopping: { isStopping: vi.fn((): boolean => false), onChange: vi.fn((_l: (on: boolean) => void) => () => undefined) },
     tradingLocked: vi.fn((): boolean => false),
     subaccount,
     ordersKeyAllows,
@@ -320,6 +320,7 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
     heldGroup: HELD,
     heldUnknown: false,
     report,
+    tripped: vi.fn((): void => undefined),
     alert,
     log: (line: string) => logs.push(line),
     now,
@@ -369,7 +370,7 @@ describe('only in production, never in a simulated run', () => {
         synthetic,
         orders: { getGroup, createGroup, getOrders } as unknown as Orders,
         reads: {} as PerpsAllReads,
-        stopping: { isStopping: () => false },
+        stopping: { isStopping: () => false, onChange: () => () => undefined },
         tradingLocked: () => false,
         subaccount: () => SUB,
         ordersKeyAllows: () => true,
@@ -378,6 +379,7 @@ describe('only in production, never in a simulated run', () => {
         heldGroup: HELD,
         heldUnknown: false,
         report: () => undefined,
+        tripped: () => undefined,
         alert: () => undefined,
         log: (line) => logs.push(line),
       }),
@@ -399,11 +401,14 @@ describe('only in production, never in a simulated run', () => {
 });
 
 describe('the links', () => {
-  it('gives the keeper the held group, its unknown flag, the report and the timers', () => {
+  it('gives the keeper the held group, its unknown flag, the report, the press and its trip, and the timers', () => {
     const { parts, options } = setup({ heldGroup: HELD, heldUnknown: false });
     expect(parts.keeperOptions.held).toBe(HELD);
     expect(parts.keeperOptions.heldUnknown).toBe(false);
     expect(parts.keeperOptions.report).toBe(options.report);
+    // Decision 52's 142a: the keeper follows the press and tells main of a trip.
+    expect(parts.keeperOptions.stopping).toBe(options.stopping);
+    expect(parts.keeperOptions.tripped).toBe(options.tripped);
     expect(parts.keeperOptions.orders).toBe(options.orders);
     expect(parts.keeperOptions.setTimer).toBe(options.setTimer);
     expect(parts.keeperOptions.clearTimer).toBe(options.clearTimer);

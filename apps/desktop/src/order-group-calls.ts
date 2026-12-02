@@ -8,7 +8,9 @@ import { isExchangeIndex } from './order-groups-file';
  * Each call first looks up the group's exchange index (Kenning's decision 39: Kalshi's trigger and reset name it, and a group lives on one index), then asks the key
  * service for one signed call and answers the kill switch's two words: 'confirmed' once Kalshi has dealt with the group, 'retry' otherwise. An index that is
  * unknown, invalid or whose lookup throws is 'retry' with no call, never confirmed: the group stays held and the kill switch tries again. A 'not-found' confirms
- * because the call named the group's own saved index, so Kalshi has no such group there. The key service is looked up through a getter at call time, because a press can trigger before main has built it:
+ * because the call named the group's own saved index, so Kalshi has no such group there. **The margin group** (decision 52's 142a): an ID that
+ * is the margin group main holds (`marginGroup`) goes to the key service's margin call instead, in the app's perps subaccount, with no
+ * exchange index; it answers in the same words. The key service is looked up through a getter at call time, because a press can trigger before main has built it:
  * a key service that isn't there yet (or failed to start) is 'retry'. A signal that is already aborted is 'retry' with no call, and an abort while
  * the call is pending is 'retry' at once, so a call that never settles can't hold the kill switch's loop. Nothing here rejects, a logger that
  * throws harms nothing, and no log line carries a group ID.
@@ -22,6 +24,8 @@ export interface GroupCaller {
     exchangeIndex: number,
     signal?: AbortSignal,
   ): Promise<'done' | 'not-found' | 'no-key' | 'failed'>;
+  /** The margin group's trigger or reset in the app's perps subaccount (key-service.ts, `marginGroupCall`; decision 52's 142a). */
+  marginGroupCall(action: 'trigger' | 'reset', orderGroupId: string, signal?: AbortSignal): Promise<'done' | 'not-found' | 'no-key' | 'failed'>;
 }
 
 type Action = 'trigger' | 'reset';
@@ -30,6 +34,8 @@ export function createOrderGroupCalls(o: {
   caller: () => GroupCaller | undefined;
   /** The exchange index main saved for a group: undefined when the group isn't held. */
   indexOf: (id: string) => number | undefined;
+  /** The margin group main holds (decision 52's 142a), or undefined: its calls go to the margin route, with no exchange index. */
+  marginGroup?: () => string | undefined;
   log: (line: string) => void;
 }): {
   trigger: TriggerGroup;
@@ -72,20 +78,30 @@ export function createOrderGroupCalls(o: {
         try {
           if (signal.aborted) return finish('retry');
 
-          let index: number | undefined;
+          // The margin group (decision 52's 142a): no exchange index; a getter that throws counts as none.
+          let margin = false;
           try {
-            index = o.indexOf(id);
+            margin = o.marginGroup !== undefined && o.marginGroup() === id;
           } catch {
-            index = undefined;
+            margin = false;
           }
-          if (!isExchangeIndex(index)) {
-            if (!loggedNoIndex[action]) {
-              loggedNoIndex[action] = true;
-              log(`order group ${action}: the group's exchange index is not known`);
+          let index: number | undefined;
+          if (!margin) {
+            try {
+              index = o.indexOf(id);
+            } catch {
+              index = undefined;
             }
-            return finish('retry');
+            if (!isExchangeIndex(index)) {
+              if (!loggedNoIndex[action]) {
+                loggedNoIndex[action] = true;
+                log(`order group ${action}: the group's exchange index is not known`);
+              }
+              return finish('retry');
+            }
+            loggedNoIndex[action] = false;
           }
-          loggedNoIndex[action] = false;
+          const label = margin ? 'margin group' : 'order group';
 
           let caller: GroupCaller | undefined;
           try {
@@ -107,7 +123,7 @@ export function createOrderGroupCalls(o: {
 
           let pending: Promise<unknown>;
           try {
-            pending = Promise.resolve(caller.orderGroupCall(action, id, index, signal));
+            pending = Promise.resolve(margin ? caller.marginGroupCall(action, id, signal) : caller.orderGroupCall(action, id, index as number, signal));
           } catch {
             return finish('retry');
           }
@@ -117,7 +133,7 @@ export function createOrderGroupCalls(o: {
               if (answer === 'done') return finish('confirmed');
               if (answer === 'not-found') {
                 // Kalshi no longer has the group, so nothing in it can rest or be placed in it: that counts as confirmed.
-                log(`order group ${action}: Kalshi no longer has the group; counted as confirmed`);
+                log(`${label} ${action}: Kalshi no longer has the group; counted as confirmed`);
                 return finish('confirmed');
               }
               // 'no-key', 'failed' and anything unknown

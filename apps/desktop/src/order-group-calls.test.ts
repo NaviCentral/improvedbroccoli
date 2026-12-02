@@ -5,14 +5,21 @@ type Answer = 'done' | 'not-found' | 'no-key' | 'failed';
 const GROUP_ID = 'grp-7f3a9c-secret-id';
 const INDEX = 2;
 
-function setup(impl: GroupCaller['orderGroupCall'] = async () => 'done', indexOf: (id: string) => number | undefined = () => INDEX) {
+function setup(
+  impl: GroupCaller['orderGroupCall'] = async () => 'done',
+  indexOf: (id: string) => number | undefined = () => INDEX,
+  marginImpl: GroupCaller['marginGroupCall'] = async () => 'done',
+  marginGroup?: () => string | undefined,
+) {
   const orderGroupCall = vi.fn(impl);
+  const marginGroupCall = vi.fn(marginImpl);
   const lines: string[] = [];
-  let caller: GroupCaller | undefined = { orderGroupCall };
-  const calls = createOrderGroupCalls({ caller: () => caller, indexOf, log: (l) => lines.push(l) });
+  let caller: GroupCaller | undefined = { orderGroupCall, marginGroupCall };
+  const calls = createOrderGroupCalls({ caller: () => caller, indexOf, ...(marginGroup === undefined ? {} : { marginGroup }), log: (l) => lines.push(l) });
   return {
     calls,
     orderGroupCall,
+    marginGroupCall,
     lines,
     setCaller: (c: GroupCaller | undefined) => {
       caller = c;
@@ -31,6 +38,49 @@ function deferred<T>() {
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+
+describe.each(['trigger', 'reset'] as const)("the margin group's %s (decision 52's 142a)", (action) => {
+  const MARGIN = 'mg-5c1e-secret-id';
+
+  it('goes to the margin call with the action, the id and the signal: no exchange index is looked up', async () => {
+    const indexOf = vi.fn((): number | undefined => undefined);
+    const s = setup(async () => 'done', indexOf, async () => 'done', () => MARGIN);
+    const ctl = new AbortController();
+    expect(await s.calls[action](MARGIN, ctl.signal)).toBe('confirmed');
+    expect(s.marginGroupCall).toHaveBeenCalledWith(action, MARGIN, ctl.signal);
+    expect(s.orderGroupCall).not.toHaveBeenCalled();
+    expect(indexOf).not.toHaveBeenCalled();
+  });
+
+  it('an event group beside it still goes to the event call, with its index', async () => {
+    const s = setup(async () => 'done', () => INDEX, async () => 'done', () => MARGIN);
+    const ctl = new AbortController();
+    expect(await s.calls[action](GROUP_ID, ctl.signal)).toBe('confirmed');
+    expect(s.orderGroupCall).toHaveBeenCalledWith(action, GROUP_ID, INDEX, ctl.signal);
+    expect(s.marginGroupCall).not.toHaveBeenCalled();
+  });
+
+  it("answers as an event group's: done and not-found confirm; no-key, failed, a throw and a rejection retry", async () => {
+    for (const [answer, want] of [['done', 'confirmed'], ['not-found', 'confirmed'], ['no-key', 'retry'], ['failed', 'retry']] as const) {
+      const s = setup(async () => 'done', () => undefined, async () => answer, () => MARGIN);
+      expect(await s.calls[action](MARGIN, new AbortController().signal)).toBe(want);
+    }
+    const rejects = setup(async () => 'done', () => undefined, async () => Promise.reject(new Error(MARGIN)), () => MARGIN);
+    expect(await rejects.calls[action](MARGIN, new AbortController().signal)).toBe('retry');
+    const s = setup(async () => 'done', () => undefined, async () => 'not-found', () => MARGIN);
+    await s.calls[action](MARGIN, new AbortController().signal);
+    expect(s.lines).toEqual([`margin group ${action}: Kalshi no longer has the group; counted as confirmed`]);
+    for (const l of s.lines) expect(l).not.toContain(MARGIN);
+  });
+
+  it('a margin getter that throws counts as none: the ID is an event group, and with no index it retries', async () => {
+    const s = setup(async () => 'done', () => undefined, async () => 'done', () => {
+      throw new Error('getter');
+    });
+    expect(await s.calls[action](MARGIN, new AbortController().signal)).toBe('retry');
+    expect(s.marginGroupCall).not.toHaveBeenCalled();
+  });
+});
 
 describe.each(['trigger', 'reset'] as const)('order group %s', (action) => {
   const pick = (c: ReturnType<typeof setup>['calls']) => c[action];
@@ -333,7 +383,7 @@ describe.each(['trigger', 'reset'] as const)('order group %s', (action) => {
     expect(s.orderGroupCall).not.toHaveBeenCalled();
     expect(s.lines).toEqual([line]);
     // the key service appears: a call is made, and a later outage is logged again
-    s.setCaller({ orderGroupCall: s.orderGroupCall });
+    s.setCaller({ orderGroupCall: s.orderGroupCall, marginGroupCall: s.marginGroupCall });
     expect(await pick(s.calls)(GROUP_ID, new AbortController().signal)).toBe('confirmed');
     s.setCaller(undefined);
     expect(await pick(s.calls)(GROUP_ID, new AbortController().signal)).toBe('retry');
@@ -366,7 +416,7 @@ describe.each(['trigger', 'reset'] as const)('order group %s', (action) => {
 
   it('a logger that throws harms nothing', async () => {
     const orderGroupCall = vi.fn(async (): Promise<Answer> => 'not-found');
-    let caller: GroupCaller | undefined = { orderGroupCall };
+    let caller: GroupCaller | undefined = { orderGroupCall, marginGroupCall: async () => 'failed' };
     const calls = createOrderGroupCalls({
       caller: () => caller,
       indexOf: () => INDEX,
@@ -389,10 +439,11 @@ describe.each(['trigger', 'reset'] as const)('order group %s', (action) => {
       log: (l) => lines.push(l),
     });
     await calls[action](GROUP_ID, new AbortController().signal); // unavailable
-    caller = { orderGroupCall: async () => answer };
+    caller = { orderGroupCall: async () => answer, marginGroupCall: async () => answer };
     await calls[action](GROUP_ID, new AbortController().signal); // not-found
     for (answer of ['done', 'no-key', 'failed'] as Answer[]) await calls[action](GROUP_ID, new AbortController().signal);
     caller = {
+      marginGroupCall: async () => 'failed',
       orderGroupCall: async () => {
         throw new Error(`failed for ${GROUP_ID}`);
       },

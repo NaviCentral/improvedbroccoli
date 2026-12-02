@@ -33,7 +33,7 @@ M = [
  ('limit: the group is made at another limit', K, "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT, { subaccount: account });", "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT * 10, { subaccount: account });", [KT]),
  # ---- what entries carry (83a)
  ('carry: a group main has not saved is carried', K, "groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", "groupId: () => (!stopped && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", [KT]),
- ('carry: a group the feed says triggered is carried', K, "        if (triggered) return;" + NL + "        triggered = true;", "        if (triggered) return;", [KT]),
+ ('carry: a group the feed says triggered is carried', K, "        if (!triggered) {" + NL + "          triggered = true;", "        if (!triggered) {", [KT]),
  ('carry: a reset group stays held back', K, "        if (!triggered) return;" + NL + "        triggered = false;", "        if (!triggered) return;", [KT]),
  ('carry: a stopped keeper still gives its group', K, "groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", "groupId: () => (saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", [KT]),
  # ---- main's save
@@ -72,12 +72,13 @@ M = [
  ('subaccount: a start waiting for the subaccount never goes on', K, "        log(\"margin group: the app's perps subaccount is known\");" + NL + "        begin(heldWaiting);", "        log(\"margin group: the app's perps subaccount is known\");", [KT]),
  ('subaccount: a new subaccount keeps the old group', K, "        if (account !== undefined && account !== groupAccount) {", "        if (account !== undefined && account !== groupAccount && Math.random() > 2) {", [KT]),
  ('replace: the new group starts triggered', K, "    saved = false;" + NL + "    triggered = false;" + NL + "    checkWaits = false;", "    saved = false;" + NL + "    checkWaits = false;", [KT]),
+ ('trip: a feed reset ends the trip', K, "      } else if (eventType === 'reset') {" + NL + "        if (!triggered) return;", "      } else if (eventType === 'reset') {" + NL + "        trip = false;" + NL + "        tripTimer = clear(tripTimer);" + NL + "        if (!triggered) return;", [KT]),
+ ('trip: the group gone ends the trip', K, "    saved = false;" + NL + "    triggered = false;" + NL + "    checkWaits = false;", "    saved = false;" + NL + "    triggered = false;" + NL + "    trip = false;" + NL + "    tripTimer = clear(tripTimer);" + NL + "    checkWaits = false;", [KT]),
  # ---- stop
  ('stop: a make answered after stop reports', K, "    making = false;" + NL + "    if (stopped) return;", "    making = false;", [KT]),
  ('stop: a report that stopped or saved it still sets a timer', K, "    if (stopped || id === undefined || saved) return;" + NL + "    reportTimer = later(", "    reportTimer = later(", [KT]),
  ("held: a held group of another limit says nothing", K, "      if (typeof limit === 'number' && limit !== MARGIN_GROUP_LIMIT) {", "      if (false) {", [KT]),
- ('stop: the report timer is left', K, "      makeTimer = clear(makeTimer);" + NL + "      reportTimer = clear(reportTimer);" + NL + "    },", "      makeTimer = clear(makeTimer);" + NL + "    },", [KT]),
-
+ ('stop: the report timer is left', K, "      makeTimer = clear(makeTimer);" + NL + "      reportTimer = clear(reportTimer);" + NL + "      tripTimer", "      makeTimer = clear(makeTimer);" + NL + "      tripTimer", [KT]),
  # ---- the wait while main can't read its file (the owner's 96a)
  ('wait: heldUnknown is ignored', K, "      if (unknown !== undefined && unknown !== false) {", "      if (false) {", [KT]),
  ('wait: a heldUnknown that throws counts as known', K, "        unknown = true;", "        unknown = false;", [KT]),
@@ -122,9 +123,18 @@ M = [
  ('stop: a stop before the cancels lets a cancel go', S, "    for (const orderId of mine) {" + NL + "      if (stopped) return 'stopped';" + NL, "    for (const orderId of mine) {" + NL, [ST]),
  ('stop: a read answered after stop goes on', S, "      if (stopped) return 'stopped';" + NL + "      if (typeof read !== 'object'", "      if (typeof read !== 'object'", [ST]),
  ("stop: the next round's timer is left", S, "      hasTimer = false;" + NL + "      try {" + NL + "        clearTimer(timer);", "      hasTimer = false;" + NL + "      try {" + NL + "        void timer;", [ST]),
+ # ---- decision 52's 142a: a trip outside a press runs one; a press's end ends the trip and the hold
+ ('trip: a trigger outside a press tells main nothing', K, "        log('margin group: the group tripped outside a press; main is told, and runs one');" + NL + "        tellTripped();", "        log('margin group: the group tripped outside a press; main is told, and runs one');", [KT]),
+ ('trip: a trigger during a press is a trip', K, "        if (trip || stoppingNow()) return;", "        if (trip) return;", [KT]),
+ ('trip: the trip is told once', K, "    tripTimer = later(tellTripped, REPORT_AGAIN_MS);" + NL + "  };", "  };", [KT]),
+ ('trip: a press start keeps the tells armed', K, "      if (on) {" + NL + "        tripTimer = clear(tripTimer);", "      if (on) {" + NL + "        void 0;", [KT]),
+ ("trip: a press's end leaves the hold", K, "      if (triggered) {" + NL + "        triggered = false;" + NL + "        log('margin group: the end of a press reset the group; entries may carry it');", "      if (triggered) {" + NL + "        log('margin group: the end of a press reset the group; entries may carry it');", [KT]),
+ ("trip: a press's end leaves the trip", K, "      if (trip) {" + NL + "        trip = false;" + NL + "        tripTimer = clear(tripTimer);" + NL + "        log('margin group: the end of a press ends the trip');", "      if (trip) {" + NL + "        tripTimer = clear(tripTimer);" + NL + "        log('margin group: the end of a press ends the trip');", [KT]),
+ ('trip: stop leaves the listener', K, "      try {" + NL + "        unlisten();", "      try {" + NL + "        void 0;", [KT]),
 ]
 
 GROUPS = {
+    'trip': "the margin group triggered outside a press is a trip told to main, again every 30 s until a press; only a press's end ends it, and it ends the hold (decision 52's 142a)",
     'subaccount': "the group is made, checked and carried in the app's perps subaccount, and the start-up reads and cancels there; with none, nothing is done (decision 50's 122a)",
     'wait': "while main can't read its file, nothing is made or checked until it says what it holds (96a)",
     'limit': "the group's limit, 100 contracts per 15 s (decision 40)",

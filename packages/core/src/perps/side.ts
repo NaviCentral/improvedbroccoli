@@ -45,8 +45,8 @@ export interface PerpsSideOptions {
   synthetic: unknown;
   orders: Pick<MarginOrderClient, 'create' | 'getOrder' | 'getOrders' | 'cancel' | 'setCrossExitTrigger' | 'getCrossExitTriggers' | 'createGroup' | 'getGroup'>;
   reads: PerpsAllReads;
-  /** A press of the kill switch under way (decision 43). */
-  stopping: Pick<StoppingView, 'isStopping'>;
+  /** A press of the kill switch under way (decision 43); the margin group keeper follows its changes (decision 52's 142a). */
+  stopping: StoppingView;
   tradingLocked: () => boolean;
   /** The app's perps subaccount (decision 50), asked at each look; anything but an integer 1 to 63 is none. */
   subaccount: () => number | undefined;
@@ -61,6 +61,8 @@ export interface PerpsSideOptions {
   heldUnknown: unknown;
   /** To main: a new margin group (`margin-group`), with the one it replaces. */
   report: (id: string, replaces?: string) => void;
+  /** To main: the margin group tripped outside a press (`order-group-tripped`); main runs a press (decision 52's 142a). */
+  tripped: () => void;
   /** The page's alerts (decision 50's 120a and decision 45). */
   alert: (what: 'outside-subaccount' | 'close-not-filling') => void;
   log: (line: string) => void;
@@ -138,6 +140,8 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     held: o.heldGroup,
     heldUnknown,
     report: o.report,
+    stopping: o.stopping,
+    tripped: o.tripped,
     subaccount: o.subaccount,
     log: o.log,
     ...groupTiming,

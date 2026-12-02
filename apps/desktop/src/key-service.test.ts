@@ -2194,6 +2194,101 @@ describe('an order-group call signed with the trading key (orderGroupCall, KaDes
   });
 });
 
+describe("the margin group's call signed with the trading key (marginGroupCall, decision 52's 142a)", () => {
+  type Seen = { url: string; method: string; headers: Record<string, string>; body?: string };
+  /** A service over the keys `keyed()` stored, with the perps subaccount `sub` recorded (null: none), whose Kalshi answers `status` and `body`. */
+  async function margin(sub: number | null = 7, status = 200, body = '{}') {
+    const t = await keyed();
+    if (sub !== null) await t.store.setPerpsSubaccount(sub);
+    const calls: Seen[] = [];
+    const logs: string[] = [];
+    const fetch = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
+      calls.push({ url, method: init.method, headers: init.headers, body: init.body });
+      return { status, ok: status >= 200 && status < 300, text: async () => body };
+    };
+    const service = new KeyService({
+      store: t.store, environment: 'production', http: { fetch, environment: 'production', baseUrl: KALSHI_BASE_URLS.production, now: () => NOW_MS }, mayMakeTradingKey: () => true,
+      sendToCore: () => undefined, log: (line) => void logs.push(line), broadcast: () => undefined, progress: () => undefined, notify: () => undefined,
+      confirm: async () => true, pickKeyFile: async () => null, now: () => NOW, sleep: async () => undefined,
+    });
+    await service.init();
+    const trading = (await t.store.loadKey('trading'))!;
+    return { t, service, calls, logs, trading };
+  }
+
+  it('signs a PUT to the margin trigger and reset routes in the app\'s perps subaccount, with the trading key and an empty JSON body', async () => {
+    const g = await margin(7);
+    expect(g.service.perpsSubaccountNow()).toBe(7);
+    expect(await g.service.marginGroupCall('trigger', 'mg-1')).toBe('done');
+    expect(await g.service.marginGroupCall('reset', 'mg-1')).toBe('done');
+    expect(g.calls.map((c) => [c.method, c.url, c.body])).toEqual([
+      ['PUT', `${KALSHI_BASE_URLS.production}/margin/order_groups/mg-1/trigger?subaccount=7`, '{}'],
+      ['PUT', `${KALSHI_BASE_URLS.production}/margin/order_groups/mg-1/reset?subaccount=7`, '{}'],
+    ]);
+    expect(g.calls[0]!.headers['Content-Type']).toBe('application/json');
+    expect(g.calls[0]!.headers['KALSHI-ACCESS-KEY']).toBe(g.trading.keyId);
+    const base = new URL(KALSHI_BASE_URLS.production).pathname;
+    expect(g.calls[0]!.headers['KALSHI-ACCESS-SIGNATURE']).toBe(
+      authHeaders(loadSigner(g.trading.pem), g.trading.keyId, 'PUT', `${base}/margin/order_groups/mg-1/trigger`, NOW_MS)['KALSHI-ACCESS-SIGNATURE'],
+    );
+    expect(g.logs).toContain('margin group trigger: done');
+    expect(g.logs).toContain('margin group reset: done');
+  });
+
+  it("a later read of the number that fails keeps the run's last one for the kill switch; the core's hand-over goes by the read (decision 52's 142a)", async () => {
+    const g = await margin(9);
+    expect(g.service.perpsSubaccountNow()).toBe(9);
+    vi.spyOn(g.t.store, 'perpsSubaccount').mockRejectedValue(new KeyStoreError('unavailable', 'SECRET-TEXT'));
+    await g.service.init();
+    expect(g.service.status()).not.toHaveProperty('perpsSubaccount'); // the read failed: the page and the core get none
+    expect(g.service.perpsSubaccountNow()).toBe(9);
+    expect(await g.service.marginGroupCall('trigger', 'mg-1')).toBe('done');
+    expect(g.calls.at(-1)!.url).toBe(`${KALSHI_BASE_URLS.production}/margin/order_groups/mg-1/trigger?subaccount=9`);
+  });
+
+  it('with no perps subaccount recorded: failed, nothing sent', async () => {
+    const g = await margin(null);
+    expect(g.service.perpsSubaccountNow()).toBeNull();
+    expect(await g.service.marginGroupCall('trigger', 'mg-1')).toBe('failed');
+    expect(g.calls).toHaveLength(0);
+    expect(g.logs).toContain('margin group trigger: no perps subaccount is recorded');
+  });
+
+  it("a 404 with Kalshi's not_found or order_group_not_found is not-found; any other 404 or refusal fails", async () => {
+    for (const code of ['not_found', 'order_group_not_found']) {
+      const g = await margin(7, 404, JSON.stringify({ error: { code } }));
+      expect(await g.service.marginGroupCall('trigger', 'mg-1')).toBe('not-found');
+    }
+    expect(await (await margin(7, 404, JSON.stringify({ error: { code: 'route_missing' } }))).service.marginGroupCall('trigger', 'mg-1')).toBe('failed');
+    expect(await (await margin(7, 404, '')).service.marginGroupCall('reset', 'mg-1')).toBe('failed');
+    expect(await (await margin(7, 400, JSON.stringify({ error: { code: 'bad' } }))).service.marginGroupCall('trigger', 'mg-1')).toBe('failed');
+  });
+
+  it('a group ID not of the form, an action not known, or a signal already aborted: failed, nothing sent; an event 404 not_found still fails', async () => {
+    const g = await margin(7);
+    expect(await g.service.marginGroupCall('trigger', 'bad id/../x')).toBe('failed');
+    expect(await g.service.marginGroupCall('delete' as 'trigger', 'mg-1')).toBe('failed');
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(await g.service.marginGroupCall('trigger', 'mg-1', aborted.signal)).toBe('failed');
+    expect(g.calls).toHaveLength(0);
+    // The event groups keep their own rule: only order_group_not_found confirms.
+    const e = await margin(7, 404, JSON.stringify({ error: { code: 'not_found' } }));
+    expect(await e.service.orderGroupCall('trigger', 'og-1', 0)).toBe('failed');
+  });
+
+  it('no trading key, or one that cannot be read: no-key, nothing sent, with its own line', async () => {
+    const g = await margin(7);
+    vi.spyOn(g.t.store, 'loadKey').mockResolvedValueOnce(null).mockRejectedValueOnce(new KeyStoreError('unavailable', 'SECRET-TEXT'));
+    expect(await g.service.marginGroupCall('trigger', 'mg-1')).toBe('no-key');
+    expect(await g.service.marginGroupCall('reset', 'mg-1')).toBe('no-key');
+    expect(g.calls).toHaveLength(0);
+    expect(g.logs).toContain('margin group trigger: no trading key');
+    expect(g.logs).toContain('margin group reset: the trading key could not be read');
+    expect(g.logs.join('\n')).not.toContain('SECRET-TEXT');
+  });
+});
+
 describe('the core is told the subaccount of the HELD trading key (the key\'s metadata; absent means the primary account)', () => {
   const named = (sent: MainToCore[]) => keysMessages(sent).map((m) => ('subaccount' in m ? m.subaccount : 'none'));
   /** Stores the held trading key again with `subaccount` in its metadata (or without one); then init() reads it. */

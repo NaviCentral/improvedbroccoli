@@ -389,13 +389,16 @@ describe('main.ts wiring of the kill switch', () => {
     expect(build).toBeLessThan(stripped.indexOf('startDesktopKeys({'));
     expect(build).toBeLessThan(stripped.indexOf('createWindow();'));
     expect(build).toBeLessThan(stripped.indexOf('supervisor.start()'));
-    expect(buildBlock).toMatch(/\bgroups: \(\) => holder\.groups\(\),/);
+    // The event groups main holds and, while main knows the perps subaccount, the margin group (decision 52's 142a; kill-switch-groups.ts).
+    expect(buildBlock).toMatch(/\bgroups: \(\) => pressGroups\(holder\.groups\(\)\),/);
     expect(buildBlock).toMatch(/log: \(line\) => console\.log\(`\[main\] \$\{line\}`\)/);
   });
 
   it('the order-group trigger and reset are passed (step 8a), from one set of group calls that looks the key service up at each call', () => {
     expect(stripped.match(/createOrderGroupCalls\(/g)).toHaveLength(1);
-    expect(stripped).toMatch(/const groupCalls = createOrderGroupCalls\(\{ caller: \(\) => keyService, indexOf: \(id\) => groupsHolder\?\.groupIndex\(id\), log: \(line\) => console\.log\(`\[main\] \$\{line\}`\) \}\);/);
+    expect(stripped).toMatch(
+      /const groupCalls = createOrderGroupCalls\(\{\s*caller: \(\) => keyService,\s*indexOf: \(id\) => groupsHolder\?\.groupIndex\(id\),\s*marginGroup: \(\) => groupsHolder\?\.marginGroup\(\),\s*log: \(line\) => console\.log\(`\[main\] \$\{line\}`\),\s*\}\);/,
+    );
     expect(stripped.indexOf('createOrderGroupCalls(')).toBeLessThan(build);
     // Kenning's decision 39: the core is told each held group's exchange index at every fork
     expect(stripped).toContain('groupIndexes: groupsHolder?.savedGroupIndexes() ?? {},');

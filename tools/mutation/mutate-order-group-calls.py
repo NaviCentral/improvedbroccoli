@@ -35,6 +35,7 @@ R = 'apps/desktop/src/order-group-calls.ts'
 T = 'apps/desktop/src/order-group-calls.test.ts'
 
 GROUPS = {
+    'margin': "the margin group main holds goes to the key service's margin call, with no exchange index; every other group to the event call (decision 52's 142a)",
     'getter': 'the key service is looked up at call time; a missing or throwing one is retry, its line written once until a call is made',
     'answer': "'done' and 'not-found' are confirmed ('not-found' logged); every other answer, a rejection and a throw are retry",
     'pending': 'an abort while the call is pending is retry at once, and a later settle changes nothing and writes nothing',
@@ -50,13 +51,16 @@ M = [
  ('answer: the other answers are confirmed', R, "              finish('retry');" + NL + "            },", "              finish('confirmed');" + NL + "            },", [T]),
  ('answer: a rejection is confirmed', R, "            () => finish('retry'),", "            () => finish('confirmed'),", [T]),
  # ---- the group's exchange index (Kenning's decision 39)
- ('index: an unknown index is confirmed', R, "              log(`order group ${action}: the group's exchange index is not known`);" + NL + "            }" + NL + "            return finish('retry');",
-  "              log(`order group ${action}: the group's exchange index is not known`);" + NL + "            }" + NL + "            return finish('confirmed');", [T]),
- ('index: the call names index 0, not the saved one', R, "caller.orderGroupCall(action, id, index, signal)", "caller.orderGroupCall(action, id, 0, signal)", [T]),
+ ('index: an unknown index is confirmed', R, "                log(`order group ${action}: the group's exchange index is not known`);" + NL + "              }" + NL + "              return finish('retry');", "                log(`order group ${action}: the group's exchange index is not known`);" + NL + "              }" + NL + "              return finish('confirmed');", [T]),
+ ('index: the call names index 0, not the saved one', R, "caller.orderGroupCall(action, id, index as number, signal)", "caller.orderGroupCall(action, id, 0, signal)", [T]),
  # ---- an abort while pending
  ('pending: the abort is confirmed', R, "const onAbort = (): void => finish('retry');", "const onAbort = (): void => finish('confirmed');", [T]),
  # ---- trigger and reset
  ('action: trigger does the reset', R, "trigger: run('trigger')", "trigger: run('reset')", [T]),
+ # ---- decision 52's 142a: the margin group goes to the margin call
+ ('margin: the margin group goes to the event call', R, "pending = Promise.resolve(margin ? caller.marginGroupCall(action, id, signal) : caller.orderGroupCall(action, id, index as number, signal));", "pending = Promise.resolve(caller.orderGroupCall(action, id, index as number, signal));", [T]),
+ ('margin: the margin group needs an exchange index', R, "          if (!margin) {", "          if (true) {", [T]),
+ ('margin: every group is the margin group', R, "            margin = o.marginGroup !== undefined && o.marginGroup() === id;", "            margin = o.marginGroup !== undefined;", [T]),
 ]
 
 if __name__ == '__main__':
