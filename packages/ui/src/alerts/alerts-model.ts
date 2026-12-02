@@ -6,7 +6,7 @@ import type { AccountEndedOrder, AccountView, KillSwitchState, PerpsAlertKind } 
 import type { FeedInfo } from '../feed-marker';
 import { centsText, contractsText } from '../ticket/ticket-model';
 
-/** `perps`: the core's perps alert (decisions 38 and 45), a position not on isolated margin or a close that isn't filling; it interrupts. */
+/** `perps`: the core's perps alert (decision 50's 120a and decision 45), a position of the app's outside its subaccount or a close that isn't filling; it interrupts. */
 export type AlertKind = 'fill' | 'position' | 'refusal' | 'trip' | 'stale' | 'closing' | 'favorite' | 'perps';
 
 /** Rule 8: fills, refusals, trips and stale feeds interrupt (a sound and a taskbar flash); an event closing, a position that moved with no
@@ -81,18 +81,18 @@ export function tripText(state: KillSwitchState | null): string {
     : 'An order group tripped: improvedbroccoli cancelled its resting orders and reset the groups';
 }
 
-/** The core's no-id `perps-alert` push (decisions 38 and 45), if it has the right shape: its word. Anything else is null. */
+/** The core's no-id `perps-alert` push (decision 50's 120a and decision 45), if it has the right shape: its word. Anything else is null. */
 export function perpsAlertOf(data: unknown): PerpsAlertKind | null {
   if (typeof data !== 'object' || data === null) return null;
   const d = data as { type?: unknown; id?: unknown; what?: unknown };
   if (d.type !== 'perps-alert' || d.id !== undefined) return null;
-  return d.what === 'not-isolated' || d.what === 'close-not-filling' ? d.what : null;
+  return d.what === 'outside-subaccount' || d.what === 'close-not-filling' ? d.what : null;
 }
 
-/** A perps alert's words (decisions 38 and 45). */
+/** A perps alert's words (decision 50's 120a and decision 45). */
 export function perpsAlertText(what: PerpsAlertKind): string {
-  return what === 'not-isolated'
-    ? "A perps position isn't on isolated margin: improvedbroccoli is closing it"
+  return what === 'outside-subaccount'
+    ? "A perps position of improvedbroccoli's is outside its subaccount: improvedbroccoli is closing it"
     : "A close isn't filling: improvedbroccoli keeps trying";
 }
 

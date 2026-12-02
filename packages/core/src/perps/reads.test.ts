@@ -594,6 +594,50 @@ describe('positions', () => {
   });
 });
 
+describe("marketPositions (decision 50, the owner's 121a)", () => {
+  it("are every subaccount's in the market, as given: that market asked, no subaccount, the read key", async () => {
+    const t = setup();
+    const every = [
+      position(),
+      position({ subaccount: 0, position: -300 }),
+      position({ subaccount: 8, position: 500 }),
+      position({ subaccount: 64, subaccountType: 'isolated', position: 100 }),
+    ];
+    t.sources.positions.mockResolvedValueOnce(every);
+    expect(await t.reads.marketPositions(BTC)).toEqual(every);
+    expect(t.sources.positions).toHaveBeenCalledWith(KEY_A, { ticker: BTC }, ORDERS);
+  });
+
+  it("goes with no subaccount of the app's, and never asks for one", async () => {
+    const t = setup();
+    t.setSub(undefined);
+    t.sources.positions.mockResolvedValueOnce([position({ subaccount: 0 })]);
+    expect(await t.reads.marketPositions(BTC)).toHaveLength(1);
+    expect(t.subFn).not.toHaveBeenCalled();
+  });
+
+  it('rejects with no read key, and reads nothing', async () => {
+    const t = setup();
+    t.setAuth(undefined);
+    await expect(t.reads.marketPositions(BTC)).rejects.toThrow('perps reads: no read key');
+    expect(t.sources.positions).not.toHaveBeenCalled();
+  });
+
+  it("rejects an answer holding another market's position: Kalshi's filter not kept", async () => {
+    const t = setup();
+    t.sources.positions.mockResolvedValueOnce([position(), position({ ticker: ETH, subaccount: 0 })]);
+    await expect(t.reads.marketPositions(BTC)).rejects.toThrow("perps reads: the positions read gave another market's");
+  });
+
+  it('rejects an answer that is not a list of positions', async () => {
+    const t = setup();
+    t.sources.positions.mockResolvedValueOnce(null as never);
+    await expect(t.reads.marketPositions(BTC)).rejects.toThrow('perps reads: the positions could not be read');
+    t.sources.positions.mockResolvedValueOnce([position(), null] as never);
+    await expect(t.reads.marketPositions(BTC)).rejects.toThrow('perps reads: the positions could not be read');
+  });
+});
+
 describe('resting', () => {
   it("reads every page, every market, in the app's subaccount, the cursor left out on the first page, into views of what rests", async () => {
     const t = setup();

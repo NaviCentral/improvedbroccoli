@@ -19,7 +19,7 @@ the keeper's retry wait and the start-up's round gap (a slower or faster retry c
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
-from _mutlib import main, NL
+from _mutlib import main, NL, sub
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 K = 'packages/core/src/perps/margin-group-keeper.ts'
@@ -30,23 +30,23 @@ ST = 'packages/core/src/perps/start-up.test.ts'
 M = [
  # ==== the keeper
  # ---- the limit (decision 40)
- ('limit: the group is made at another limit', K, "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT);", "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT * 10);", [KT]),
+ ('limit: the group is made at another limit', K, "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT, { subaccount: account });", "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT * 10, { subaccount: account });", [KT]),
  # ---- what entries carry (83a)
- ('carry: a group main has not saved is carried', K, "groupId: () => (!stopped && saved && !triggered ? id : undefined),", "groupId: () => (!stopped && !triggered ? id : undefined),", [KT]),
+ ('carry: a group main has not saved is carried', K, "groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", "groupId: () => (!stopped && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", [KT]),
  ('carry: a group the feed says triggered is carried', K, "        if (triggered) return;" + NL + "        triggered = true;", "        if (triggered) return;", [KT]),
  ('carry: a reset group stays held back', K, "        if (!triggered) return;" + NL + "        triggered = false;", "        if (!triggered) return;", [KT]),
- ('carry: a stopped keeper still gives its group', K, "groupId: () => (!stopped && saved && !triggered ? id : undefined),", "groupId: () => (saved && !triggered ? id : undefined),", [KT]),
+ ('carry: a stopped keeper still gives its group', K, "groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", "groupId: () => (saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", [KT]),
  # ---- main's save
  ("saved: a save of another group's ID counts", K, "    if (stopped || id === undefined || savedId !== id || saved) return;", "    if (stopped || id === undefined || saved) return;", [KT]),
  ('saved: a save with no group counts', K, "    if (stopped || id === undefined || savedId !== id || saved) return;", "    if (stopped || savedId !== id || saved) return;", [KT]),
  # ---- the held group
- ('held: a held group is not used until it is saved again', K, "      id = kept;" + NL + "      saved = true;", "      id = kept;", [KT]),
+ ('held: a held group is not used until it is saved again', K, "      groupAccount = account;" + NL + "      saved = true;" + NL + "      log('margin group: the group main holds is used; it is checked');", "      groupAccount = account;" + NL + "      log('margin group: the group main holds is used; it is checked');", [KT]),
  ('held: a held value not of the form is used', K, "    if (isGroupId(held)) {", "    if (typeof held === 'string' && held !== '') {", [KT]),
- ('held: the held group is never checked', K, "      go(() => check(kept));", "      void kept;", [KT]),
+ ('held: the held group is never checked', K, "      go(() => check(kept, account));", "      void kept;", [KT]),
  ("check: any 404 replaces the held group", K, "    } else if (read?.kind === 'not-found' && (read.code === 'order_group_not_found' || read.code === 'not_found')) {", "    } else if (read?.kind === 'not-found') {", [KT]),
  ("check: a plain not_found keeps the held group", K, "(read.code === 'order_group_not_found' || read.code === 'not_found')", "(read.code === 'order_group_not_found')", [KT]),
  ('check: a check that throws replaces the held group', K, "      read = { kind: 'failed', code: 'unreadable' };", "      read = { kind: 'not-found', code: 'not_found' };", [KT]),
- ("check: an answer for a group replaced meanwhile acts", K, "    if (stopped || id !== target) return;", "    if (stopped) return;", [KT]),
+ ("check: an answer for a group replaced meanwhile acts", K, "    if (stopped || id !== target || groupAccount !== account) return;", "    if (stopped || groupAccount !== account) return;", [KT]),
  ('check: a check refused locally is not made again when the keys change', K, "        checkWaits = true;" + NL, "", [KT]),
  ('check: a key change during the check is lost', K, "        if (checking) keysChangedInCheck = true;", "        if (checking) void 0;", [KT]),
  # ---- making and reporting a group
@@ -63,7 +63,14 @@ M = [
  # ---- the feed's deleted, and replacing
  ('feed: a deleted group is kept', K, "        replace('margin group: the feed says Kalshi deleted the group; another is made');", "        void 0;", [KT]),
  ("feed: another group's update acts on the current one", K, "      if (groupOf !== id) return;" + NL, "", [KT]),
- ('replace: the new group counts as saved', K, "    id = undefined;" + NL + "    saved = false;", "    id = undefined;", [KT]),
+ ('replace: the new group counts as saved', K, "    groupAccount = undefined;" + NL + "    saved = false;", "    groupAccount = undefined;", [KT]),
+ # ---- the app's perps subaccount (decision 50's 122a)
+ ('subaccount: the group is made in the primary', K, "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT, { subaccount: account });", "made = await o.orders.createGroup(MARGIN_GROUP_LIMIT, {});", [KT]),
+ ('subaccount: the held group is checked in the primary', K, "read = await o.orders.getGroup(target, { subaccount: account });", "read = await o.orders.getGroup(target, {});", [KT]),
+ ('subaccount: a group is carried while the subaccount is gone or another', K, "groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),", "groupId: () => (!stopped && saved && !triggered && id !== undefined ? id : undefined),", [KT]),
+ ('subaccount: with none, the start goes on', K, "    if (account === undefined) {" + NL + "      waitingForAccount = true;", "    if (account === undefined && Math.random() > 2) {" + NL + "      waitingForAccount = true;", [KT]),
+ ('subaccount: a start waiting for the subaccount never goes on', K, "        log(\"margin group: the app's perps subaccount is known\");" + NL + "        begin(heldWaiting);", "        log(\"margin group: the app's perps subaccount is known\");", [KT]),
+ ('subaccount: a new subaccount keeps the old group', K, "        if (account !== undefined && account !== groupAccount) {", "        if (account !== undefined && account !== groupAccount && Math.random() > 2) {", [KT]),
  ('replace: the new group starts triggered', K, "    saved = false;" + NL + "    triggered = false;" + NL + "    checkWaits = false;", "    saved = false;" + NL + "    checkWaits = false;", [KT]),
  # ---- stop
  ('stop: a make answered after stop reports', K, "    making = false;" + NL + "    if (stopped) return;", "    making = false;", [KT]),
@@ -85,7 +92,7 @@ M = [
  ('mine: an empty ID counts as a group', S, "      for (const g of ids as unknown[]) if (typeof g === 'string' && g.length > 0) groups.add(g);", "      for (const g of ids as unknown[]) if (typeof g === 'string') groups.add(g);", [ST]),
  ('mine: only the first group counts (the held one, not the current)', S, "      for (const g of ids as unknown[]) if", "      for (const g of (ids as unknown[]).slice(0, 1)) if", [ST]),
  ('mine: with no group, a round reads all and is done', S, "    if (groups.size === 0) {", "    if (false) {", [ST]),
- ('mine: the groups are asked once, not each round', S, "  const round = async (): Promise<RoundEnd> => {" + NL + "    const groups = groupsNow();", "  let firstGroups: Set<string> | undefined;" + NL + "  const round = async (): Promise<RoundEnd> => {" + NL + "    const groups = (firstGroups ??= groupsNow());", [ST]),
+ ('mine: the groups are asked once, not each round', S, None, sub(("  const round = async (): Promise<RoundEnd> => {", "  let firstGroups: Set<string> | undefined;" + NL + "  const round = async (): Promise<RoundEnd> => {"), ("    const groups = groupsNow();", "    const groups = (firstGroups ??= groupsNow());")), [ST]),
  # ---- the reads
  ('read: only the first perps market is read', S, "    for (const ticker of PERPS_MARKETS) {", "    for (const ticker of PERPS_MARKETS.slice(0, 1)) {", [ST]),
  ('read: the read is not of resting orders', S, "{ ticker, status: 'resting', limit: PAGE_LIMIT,", "{ ticker, limit: PAGE_LIMIT,", [ST]),
@@ -97,8 +104,11 @@ M = [
  ('read: more pages than a round reads counts as whole', S, "    log('perps start-up: the resting orders had more pages than a round reads');" + NL + "    return false;", "    log('perps start-up: the resting orders had more pages than a round reads');" + NL + "    return whole;", [ST]),
  ('read: a market not read whole leaves the round done', S, "      if (!read) whole = false;" + NL, "", [ST]),
  # ---- the cancels
- ("cancel: the app's orders are not cancelled", S, "        outcome = await o.orders.cancel(orderId, { priority: 'cancel' });", "        outcome = { kind: 'canceled' } as MarginCancelOutcome;", [ST]),
- ('cancel: the cancel goes at normal priority', S, "o.orders.cancel(orderId, { priority: 'cancel' })", "o.orders.cancel(orderId)", [ST]),
+ ("cancel: the app's orders are not cancelled", S, "        outcome = await o.orders.cancel(orderId, { priority: 'cancel', subaccount });", "        outcome = { kind: 'canceled' } as MarginCancelOutcome;", [ST]),
+ ('cancel: the cancel goes at normal priority', S, "o.orders.cancel(orderId, { priority: 'cancel', subaccount })", "o.orders.cancel(orderId, { subaccount })", [ST]),
+ ('subaccount: the cancel goes to the primary', S, "o.orders.cancel(orderId, { priority: 'cancel', subaccount })", "o.orders.cancel(orderId, { priority: 'cancel' })", [ST]),
+ ('subaccount: the read covers every subaccount', S, "limit: PAGE_LIMIT, ...(cursor === '' ? {} : { cursor }), subaccount });", "limit: PAGE_LIMIT, ...(cursor === '' ? {} : { cursor }) });", [ST]),
+ ('subaccount: with none, a round reads every subaccount', S, "      log('perps start-up: no perps subaccount yet');" + NL + "      return 'not-done';", "      log('perps start-up: no perps subaccount yet');", [ST]),
  ('cancel: an unconfirmed cancel counts as gone', S, "        log(\"perps start-up: a cancel of a resting order of the app's did not confirm\");" + NL + "        gone = false;", "        log(\"perps start-up: a cancel of a resting order of the app's did not confirm\");", [ST]),
  ("cancel: a cancel's not-found counts as gone (it proves nothing alone)", S, "        log(\"perps start-up: a cancel found no order of the app's; the next round's read decides\");" + NL + "        gone = false;", "        log(\"perps start-up: a cancel found no order of the app's; the next round's read decides\");", [ST]),
  # ---- rounds and done
@@ -115,6 +125,7 @@ M = [
 ]
 
 GROUPS = {
+    'subaccount': "the group is made, checked and carried in the app's perps subaccount, and the start-up reads and cancels there; with none, nothing is done (decision 50's 122a)",
     'wait': "while main can't read its file, nothing is made or checked until it says what it holds (96a)",
     'limit': "the group's limit, 100 contracts per 15 s (decision 40)",
     'carry': "a group is carried only once main has saved it, not while triggered, and not after stop (83a)",

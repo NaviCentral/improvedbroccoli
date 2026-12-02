@@ -1,7 +1,7 @@
 /**
  * The perps start-up (start-up.ts; docs/perps-gateway.md, "5d-3: the start and the margin group", "At start"; decisions 39, 40 and 44's
- * 78a): a behaviour test for every rule and fail-closed branch. The order client and the group are fakes, and every timer is fired by
- * hand. Synthetic data only.
+ * 78a; decision 50's 122a, the app's perps subaccount): a behaviour test for every rule and fail-closed branch. The order client, the
+ * group and the subaccount are fakes, and every timer is fired by hand. Synthetic data only.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KalshiMarginOrder, MarginCancelOutcome, MarginOrderClient, MarginOrdersRead } from '../kalshi/orders-margin';
@@ -20,6 +20,9 @@ const ORDER_B = 'ORDER-0d5e6b22';
 const ORDER_C = 'ORDER-5c4b3a21';
 const HAND = 'ORDER-9a8b7c66';
 const IDS = [GROUP, HELD, OTHER_GROUP, ORDER_A, ORDER_B, ORDER_C, HAND];
+/** The app's perps subaccount (synthetic). */
+const SUB = 7;
+const CANCEL = { priority: 'cancel', subaccount: SUB } as const;
 
 const DONE_LINE = "perps start-up: done; no resting order of the app's is left";
 const AGAIN_LINE = 'perps start-up: not done; another round follows';
@@ -84,12 +87,14 @@ function setup(over: Partial<PerpsStartUpOptions> = {}) {
   const getOrders = vi.fn(async (q: OrdersQuery): Promise<MarginOrdersRead> => books[q.ticker ?? '']?.[q.cursor ?? ''] ?? { kind: 'failed', code: 'unreadable' });
   const cancel = vi.fn(async (_orderId: string, _q?: { subaccount?: number; priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome> => ({ kind: 'canceled', reducedBy: 100 }));
   const groupIds = vi.fn((): readonly (string | undefined)[] => [GROUP]);
+  const subaccount = vi.fn((): number | undefined => SUB);
   const clearTimer = vi.fn((x: unknown): void => {
     if (typeof x === 'object' && x !== null) (x as Timer).done = true;
   });
   const s = createPerpsStartUp({
     orders: { getOrders, cancel },
     groupIds,
+    subaccount,
     log: (line) => void logs.push(line),
     setTimer: (fn, ms) => {
       const x: Timer = { fn, ms, done: false };
@@ -114,7 +119,7 @@ function setup(over: Partial<PerpsStartUpOptions> = {}) {
     await flush();
   };
   const reads = (ticker: string): OrdersQuery[] => getOrders.mock.calls.map((c) => c[0]).filter((q) => q.ticker === ticker);
-  return { s, books, getOrders, cancel, groupIds, clearTimer, timers, logs, pending, next, runRound, reads };
+  return { s, books, getOrders, cancel, groupIds, subaccount, clearTimer, timers, logs, pending, next, runRound, reads };
 }
 type T = ReturnType<typeof setup>;
 
@@ -147,12 +152,12 @@ describe('before run()', () => {
 });
 
 describe('a round', () => {
-  it("reads both perps markets' resting orders, a page of 1000 each; with none of the app's it is done at once, with one line", async () => {
+  it("reads both perps markets' resting orders in the app's subaccount, a page of 1000 each; with none of the app's it is done at once, with one line", async () => {
     const t = setup();
     await t.runRound();
     expect(t.getOrders.mock.calls.map((c) => c[0])).toEqual([
-      { ticker: BTC, status: 'resting', limit: 1000 },
-      { ticker: ETH, status: 'resting', limit: 1000 },
+      { ticker: BTC, status: 'resting', limit: 1000, subaccount: SUB },
+      { ticker: ETH, status: 'resting', limit: 1000, subaccount: SUB },
     ]);
     expect(t.cancel).not.toHaveBeenCalled();
     expect(t.s.done()).toBe(true);
@@ -160,14 +165,14 @@ describe('a round', () => {
     expect(t.timers).toHaveLength(0);
   });
 
-  it("cancels each of the app's resting orders in both markets, at priority cancel; each canceled: done, with no read again", async () => {
+  it("cancels each of the app's resting orders in both markets, at priority cancel in the app's subaccount; each canceled: done, with no read again", async () => {
     const t = setup();
     t.books[BTC] = { '': page([order(), order({ orderId: HAND, orderGroupId: undefined })]) };
     t.books[ETH] = { '': page([order({ orderId: ORDER_B, ticker: ETH })]) };
     await t.runRound();
     expect(t.cancel.mock.calls).toEqual([
-      [ORDER_A, { priority: 'cancel' }],
-      [ORDER_B, { priority: 'cancel' }],
+      [ORDER_A, CANCEL],
+      [ORDER_B, CANCEL],
     ]);
     expect(t.s.done()).toBe(true);
     expect(t.getOrders).toHaveBeenCalledTimes(2);
@@ -218,11 +223,11 @@ describe('a round', () => {
     t.books[BTC] = { '': page([order({ orderId: HAND, orderGroupId: undefined })], 'c-one'), 'c-one': page([order()], 'c-two'), 'c-two': page([]) };
     await t.runRound();
     expect(t.reads(BTC)).toEqual([
-      { ticker: BTC, status: 'resting', limit: 1000 },
-      { ticker: BTC, status: 'resting', limit: 1000, cursor: 'c-one' },
-      { ticker: BTC, status: 'resting', limit: 1000, cursor: 'c-two' },
+      { ticker: BTC, status: 'resting', limit: 1000, subaccount: SUB },
+      { ticker: BTC, status: 'resting', limit: 1000, cursor: 'c-one', subaccount: SUB },
+      { ticker: BTC, status: 'resting', limit: 1000, cursor: 'c-two', subaccount: SUB },
     ]);
-    expect(t.cancel.mock.calls).toEqual([[ORDER_A, { priority: 'cancel' }]]);
+    expect(t.cancel.mock.calls).toEqual([[ORDER_A, CANCEL]]);
     expect(t.s.done()).toBe(true);
   });
 
@@ -260,37 +265,68 @@ describe('a round', () => {
 
   const NOT_WHOLE: { name: string; read: () => Promise<MarginOrdersRead>; line: string }[] = [
     { name: 'a failed read', read: async () => ({ kind: 'failed', code: 'unreadable' }), line: 'perps start-up: a read of the resting orders failed' },
-    { name: "a refused read (no read key)", read: async () => ({ kind: 'failed', code: 'no-read-key' }), line: 'perps start-up: a read of the resting orders failed' },
+    {
+      name: 'a refused read (no read key)',
+      read: async () => ({ kind: 'failed', code: 'no-read-key' }),
+      line: 'perps start-up: a read of the resting orders failed',
+    },
     { name: 'a read that rejects', read: () => Promise.reject(new Error('boom')), line: 'perps start-up: a read of the resting orders failed' },
     { name: 'a read that throws', read: boom, line: 'perps start-up: a read of the resting orders failed' },
     { name: 'a read that is not a page', read: async () => null as unknown as MarginOrdersRead, line: 'perps start-up: a read of the resting orders failed' },
-    { name: 'a page whose orders are not a list', read: async () => ({ kind: 'ok', orders: {}, cursor: '', skipped: 0 }) as unknown as MarginOrdersRead, line: 'perps start-up: a read of the resting orders failed' },
-    { name: 'a page whose cursor is not text', read: async () => ({ kind: 'ok', orders: [], cursor: null, skipped: 0 }) as unknown as MarginOrdersRead, line: 'perps start-up: a read of the resting orders failed' },
-    { name: 'a page that skipped an order', read: async () => page([order()], '', 1), line: 'perps start-up: a page of the resting orders had an order it could not read' },
-    { name: "a page whose skipped count isn't a number", read: async () => ({ kind: 'ok', orders: [order()], cursor: '', skipped: undefined }) as unknown as MarginOrdersRead, line: 'perps start-up: a page of the resting orders had an order it could not read' },
-    { name: "an order of the app's with no order ID", read: async () => page([order({ orderId: undefined as unknown as string })]), line: "perps start-up: an order of the app's had no order ID" },
-    { name: "an order of the app's with an empty order ID", read: async () => page([order({ orderId: '' })]), line: "perps start-up: an order of the app's had no order ID" },
+    {
+      name: 'a page whose orders are not a list',
+      read: async () => ({ kind: 'ok', orders: {}, cursor: '', skipped: 0 }) as unknown as MarginOrdersRead,
+      line: 'perps start-up: a read of the resting orders failed',
+    },
+    {
+      name: 'a page whose cursor is not text',
+      read: async () => ({ kind: 'ok', orders: [], cursor: null, skipped: 0 }) as unknown as MarginOrdersRead,
+      line: 'perps start-up: a read of the resting orders failed',
+    },
+    {
+      name: 'a page that skipped an order',
+      read: async () => page([order()], '', 1),
+      line: 'perps start-up: a page of the resting orders had an order it could not read',
+    },
+    {
+      name: "a page whose skipped count isn't a number",
+      read: async () => ({ kind: 'ok', orders: [order()], cursor: '', skipped: undefined }) as unknown as MarginOrdersRead,
+      line: 'perps start-up: a page of the resting orders had an order it could not read',
+    },
+    {
+      name: "an order of the app's with no order ID",
+      read: async () => page([order({ orderId: undefined as unknown as string })]),
+      line: "perps start-up: an order of the app's had no order ID",
+    },
+    {
+      name: "an order of the app's with an empty order ID",
+      read: async () => page([order({ orderId: '' })]),
+      line: "perps start-up: an order of the app's had no order ID",
+    },
   ];
 
-  it.each(NOT_WHOLE)("$name in one market: the other is still read and its order cancelled, the round isn't done, and the next, whole, is", async ({ read, line }) => {
-    const t = setup();
-    t.books[ETH] = { '': page([order({ orderId: ORDER_B, ticker: ETH })]) };
-    t.getOrders.mockImplementationOnce(read);
-    await t.runRound();
-    expect(t.reads(ETH)).toHaveLength(1);
-    expect(t.cancel).toHaveBeenCalledWith(ORDER_B, { priority: 'cancel' });
-    expect(t.logs).toContain(line);
-    expectNotDoneAndAgain(t);
-    await t.next();
-    expect(t.s.done()).toBe(true);
-    expect(t.timers).toHaveLength(1);
-  });
+  it.each(NOT_WHOLE)(
+    "$name in one market: the other is still read and its order cancelled, the round isn't done, and the next, whole, is",
+    async ({ read, line }) => {
+      const t = setup();
+      t.books[ETH] = { '': page([order({ orderId: ORDER_B, ticker: ETH })]) };
+      t.getOrders.mockImplementationOnce(read);
+      await t.runRound();
+      expect(t.reads(ETH)).toHaveLength(1);
+      expect(t.cancel).toHaveBeenCalledWith(ORDER_B, CANCEL);
+      expect(t.logs).toContain(line);
+      expectNotDoneAndAgain(t);
+      await t.next();
+      expect(t.s.done()).toBe(true);
+      expect(t.timers).toHaveLength(1);
+    },
+  );
 
   it("a page that skipped an order still has the app's orders it read cancelled", async () => {
     const t = setup();
     t.books[BTC] = { '': page([order()], '', 1) };
     await t.runRound();
-    expect(t.cancel).toHaveBeenCalledWith(ORDER_A, { priority: 'cancel' });
+    expect(t.cancel).toHaveBeenCalledWith(ORDER_A, CANCEL);
     expectNotDoneAndAgain(t);
   });
 
@@ -334,8 +370,8 @@ describe("the app's groups, asked at each round", () => {
     t.books[ETH] = { '': page([order({ orderId: ORDER_B, ticker: ETH, orderGroupId: GROUP })]) };
     await t.runRound();
     expect(t.cancel.mock.calls).toEqual([
-      [ORDER_A, { priority: 'cancel' }],
-      [ORDER_B, { priority: 'cancel' }],
+      [ORDER_A, CANCEL],
+      [ORDER_B, CANCEL],
     ]);
     expect(t.s.done()).toBe(true);
   });
@@ -361,7 +397,7 @@ describe("the app's groups, asked at each round", () => {
     t.groupIds.mockReturnValue(ids);
     t.books[BTC] = { '': page([order(), order({ orderId: HAND, orderGroupId: OTHER_GROUP })]) };
     await t.runRound();
-    expect(t.cancel.mock.calls).toEqual([[ORDER_A, { priority: 'cancel' }]]);
+    expect(t.cancel.mock.calls).toEqual([[ORDER_A, CANCEL]]);
     expect(t.s.done()).toBe(true);
   });
 
@@ -394,7 +430,7 @@ describe("the app's groups, asked at each round", () => {
     expect(t.logs).toEqual(['perps start-up: no margin group yet', AGAIN_LINE]);
     expectNotDoneAndAgain(t);
     await t.next();
-    expect(t.cancel).toHaveBeenCalledWith(ORDER_A, { priority: 'cancel' });
+    expect(t.cancel).toHaveBeenCalledWith(ORDER_A, CANCEL);
     expect(t.s.done()).toBe(true);
   });
 
@@ -410,6 +446,35 @@ describe("the app's groups, asked at each round", () => {
     await t.next();
     expect(t.groupIds).toHaveBeenCalledTimes(2);
     expect(t.cancel.mock.calls.map((c) => c[0])).toEqual([ORDER_B, ORDER_A]);
+    expect(t.s.done()).toBe(true);
+  });
+});
+
+describe("the app's perps subaccount (decision 50's 122a)", () => {
+  it.each([undefined, 0])("with none (%s): nothing read or cancelled, the round isn't done; once it is there, the next round is", async (none) => {
+    const t = setup();
+    t.books[BTC] = { '': page([order()]) };
+    t.subaccount.mockReturnValueOnce(none);
+    await t.runRound();
+    expect(t.getOrders).not.toHaveBeenCalled();
+    expect(t.cancel).not.toHaveBeenCalled();
+    expect(t.logs).toEqual(['perps start-up: no perps subaccount yet', AGAIN_LINE]);
+    expectNotDoneAndAgain(t);
+    await t.next();
+    expect(t.getOrders.mock.calls.map((c) => c[0].subaccount)).toEqual([SUB, SUB]);
+    expect(t.cancel.mock.calls).toEqual([[ORDER_A, CANCEL]]);
+    expect(t.s.done()).toBe(true);
+  });
+
+  it("an order in the held group (made in the primary before 122a) found in the app's subaccount is the app's too", async () => {
+    const t = setup();
+    t.groupIds.mockReturnValue([HELD, GROUP]);
+    t.books[BTC] = { '': page([order({ orderGroupId: HELD }), order({ orderId: ORDER_B, orderGroupId: GROUP })]) };
+    await t.runRound();
+    expect(t.cancel.mock.calls).toEqual([
+      [ORDER_A, CANCEL],
+      [ORDER_B, CANCEL],
+    ]);
     expect(t.s.done()).toBe(true);
   });
 });

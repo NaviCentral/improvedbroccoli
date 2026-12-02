@@ -82,7 +82,7 @@ export interface AlertStore {
   ingestAccount(view: AccountView): void;
   ingestKillSwitch(state: KillSwitchState | null): void;
   ingestFeed(feed: FeedInfo | null): void;
-  /** The core's `perps-alert` push (decisions 38 and 45): one interrupting, page-wide alert each time. */
+  /** The core's `perps-alert` push (decision 50's 120a and decision 45): one interrupting, page-wide alert each time. */
   ingestPerpsAlert(what: PerpsAlertKind): void;
   getSnapshot(): AlertsSnapshot;
   subscribe(listener: () => void): () => void;
@@ -293,7 +293,7 @@ export const viewed = (tabId: string): void => store.viewed(tabId);
 export const setActiveTab = (tabId: string | null): void => store.setActiveTab(tabId);
 export const marksOf = (tabId: string): TabMarks => store.marksOf(tabId);
 export const markAlertsRead = (): void => store.markRead();
-/** The channel calls this on the core's `perps-alert` push (decisions 38 and 45). */
+/** The channel calls this on the core's `perps-alert` push (decision 50's 120a and decision 45). */
 export const reportPerpsAlert = (what: PerpsAlertKind): void => store.ingestPerpsAlert(what);
 
 /** The history (the last 100, newest first) and the unread count; re-renders on every change (the marks too: read `marksOf` in the same render). */

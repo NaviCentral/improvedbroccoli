@@ -1,5 +1,5 @@
 /**
- * The perps gateway, part 5d-1 (gateway.ts; docs/perps-gateway.md, "5d-1: an entry and its stop"; decisions 33 to 44): a behaviour
+ * The perps gateway, part 5d-1 (gateway.ts; docs/perps-gateway.md, "5d-1: an entry and its stop" and "5f-2"; decisions 33 to 44, 49 and 50): a behaviour
  * test for every check, read, limit word, outcome and fail-closed branch. The order client, the reads, the shared stops and the margin
  * feed are fakes, and every timer is fired by hand. Synthetic data only: the market numbers are limits.test.ts's KXBTCPERP.
  */
@@ -40,6 +40,9 @@ const ORDER_ID = 'ORDER-7f3a9c11';
 const OTHER_ORDER_ID = 'ORDER-0d5e6b22';
 const KEY = 'CLIENT-KEY-b81e2';
 const GROUP = 'GROUP-c42d9';
+/** The app's perps subaccount (decision 50), and another one (a hand position, say). */
+const SUB = 7;
+const ACCOUNT = { subaccount: SUB };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // limits.test.ts's KXBTCPERP: $6.0413 mark, $6.0416 bid, $6.0420 ask, a $0.0001 tick, whole contracts, 1 at least.
@@ -50,8 +53,8 @@ const TAKE: PerpEntryIntent = { ticker: TICKER, side: 'bid', count: 300, price: 
 const REST: PerpEntryIntent = { ...TAKE, take: false, price: 6_041_900 };
 
 const position = (o: Partial<PerpPosition> = {}): PerpPosition => ({
-  subaccount: 1,
-  subaccountType: 'isolated',
+  subaccount: SUB,
+  subaccountType: 'cross',
   ticker: TICKER,
   position: 300,
   entryPrice: 6_042_000,
@@ -146,21 +149,27 @@ function setup(over: Partial<PerpsGatewayOptions> = {}) {
   const logs: string[] = [];
   linesOfEachTest.push(logs);
   let keys = 0;
-  /** The positions read before the create (the entry's) and after it (the isolation check's). */
+  /** The positions read before the create (the entry's) and after it (the subaccount check's). */
   const pos = {
     before: vi.fn(async (): Promise<PerpPosition[]> => []),
     after: vi.fn(async (): Promise<PerpPosition[]> => [position()]),
   };
-  const setExitTrigger = vi.fn(async (r: ExitTriggerRequest): Promise<ExitTriggerSetOutcome> => ({ kind: 'set', trigger: triggerOf(r) }));
+  const setCrossExitTrigger = vi.fn(async (r: ExitTriggerRequest, _q?: { subaccount: number }): Promise<ExitTriggerSetOutcome> => ({
+    kind: 'set',
+    trigger: triggerOf(r),
+  }));
   const orders = {
     create: vi.fn(async (_r: MarginOrderRequest, _o?: { mayStillSend?: () => boolean }): Promise<MarginCreateOutcome> => placed(300, 0)),
     getOrder: vi.fn(async (_orderId: string): Promise<MarginOrderRead> => ({ kind: 'ok', order: order() })),
     getOrders: vi.fn(async (_q: { ticker?: string; minTs?: number; limit?: number }): Promise<MarginOrdersRead> => ordersRead([])),
-    cancel: vi.fn(async (_orderId: string, _q?: { priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome> => ({ kind: 'canceled', reducedBy: 300 })),
-    setExitTrigger,
+    cancel: vi.fn(async (_orderId: string, _q?: { subaccount?: number; priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome> => ({
+      kind: 'canceled',
+      reducedBy: 300,
+    })),
+    setCrossExitTrigger,
     /** Kalshi's read: the last stop set, active as sent; before any set, TAKE's (a position's stop set earlier). */
-    getExitTriggers: vi.fn(async (ticker: string, kind?: ExitTriggerKind): Promise<ExitTriggersRead> => {
-      const last = setExitTrigger.mock.calls.at(-1)?.[0];
+    getCrossExitTriggers: vi.fn(async (ticker: string, _q?: { subaccount: number }, kind?: ExitTriggerKind): Promise<ExitTriggersRead> => {
+      const last = setCrossExitTrigger.mock.calls.at(-1)?.[0];
       const held = last !== undefined ? triggerOf(last) : trigger('bracket', 'active', ticker);
       return triggersRead(kind === undefined || held.kind === kind ? [held] : []);
     }),
@@ -178,9 +187,10 @@ function setup(over: Partial<PerpsGatewayOptions> = {}) {
   const ordersKeyAllows = vi.fn((): boolean => true);
   const alarm = { on: vi.fn((): boolean => false), note: vi.fn((): void => undefined) };
   const groupId = vi.fn((): string | undefined => GROUP);
+  const subaccount = vi.fn((): number | undefined => SUB);
   const feedLive = vi.fn((): boolean => true);
   const closeAtOnce = vi.fn((_ticker: string, _why: CloseWhy): void => undefined);
-  const alert = vi.fn((_what: 'not-isolated'): void => undefined);
+  const alert = vi.fn((_what: 'outside-subaccount'): void => undefined);
   const clearTimer = vi.fn((x: unknown): void => {
     if (typeof x === 'object' && x !== null) (x as Timer).done = true;
   });
@@ -194,6 +204,7 @@ function setup(over: Partial<PerpsGatewayOptions> = {}) {
     ordersKeyAllows,
     alarm,
     groupId,
+    subaccount,
     feedLive,
     closeAtOnce,
     alert,
@@ -236,7 +247,28 @@ function setup(over: Partial<PerpsGatewayOptions> = {}) {
     });
     return { result: () => result };
   };
-  return { gw, orders, reads, pos, isStopping, tradingLocked, ordersKeyAllows, alarm, groupId, feedLive, closeAtOnce, alert, clearTimer, timers, logs, pending, fire, drain, start };
+  return {
+    gw,
+    orders,
+    reads,
+    pos,
+    isStopping,
+    tradingLocked,
+    ordersKeyAllows,
+    alarm,
+    groupId,
+    subaccount,
+    feedLive,
+    closeAtOnce,
+    alert,
+    clearTimer,
+    timers,
+    logs,
+    pending,
+    fire,
+    drain,
+    start,
+  };
 }
 type T = ReturnType<typeof setup>;
 
@@ -245,13 +277,13 @@ const READ_NAMES = ['market', 'positions', 'resting', 'takerRate', 'dayLoss', 's
 
 function expectNothingRead(t: T): void {
   for (const name of READ_NAMES) expect(t.reads[name]).not.toHaveBeenCalled();
-  expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+  expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
   expect(t.orders.getOrders).not.toHaveBeenCalled();
   expect(t.orders.getOrder).not.toHaveBeenCalled();
 }
 function expectNothingSent(t: T): void {
   expect(t.orders.create).not.toHaveBeenCalled();
-  expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+  expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
   expect(t.orders.cancel).not.toHaveBeenCalled();
 }
 /** A resting entry, placed with nothing filled: 3 contracts rest. */
@@ -299,6 +331,11 @@ describe('the checks before the reads (each fails closed)', () => {
     { name: 'the trading lock', word: 'locked', arrange: (t) => t.tradingLocked.mockReturnValue(true) },
     { name: "the lock's answer not a plain false", word: 'locked', arrange: (t) => t.tradingLocked.mockReturnValue(notPlain(null)) },
     { name: "the lock's look throwing", word: 'locked', arrange: (t) => t.tradingLocked.mockImplementation(boom) },
+    { name: "no subaccount of the app's", word: 'no-subaccount', arrange: (t) => t.subaccount.mockReturnValue(undefined) },
+    { name: 'subaccount 0 (the primary account)', word: 'no-subaccount', arrange: (t) => t.subaccount.mockReturnValue(0) },
+    { name: 'subaccount 64 (past the numbered ones)', word: 'no-subaccount', arrange: (t) => t.subaccount.mockReturnValue(64) },
+    { name: 'a subaccount that is not whole', word: 'no-subaccount', arrange: (t) => t.subaccount.mockReturnValue(1.5) },
+    { name: "the subaccount's look throwing", word: 'no-subaccount', arrange: (t) => t.subaccount.mockImplementation(boom) },
     { name: 'no margin group', word: 'no-order-group', arrange: (t) => t.groupId.mockReturnValue(undefined) },
     { name: 'an empty group', word: 'no-order-group', arrange: (t) => t.groupId.mockReturnValue('') },
     { name: 'a group that is not text', word: 'no-order-group', arrange: (t) => t.groupId.mockReturnValue(42 as unknown as string) },
@@ -318,12 +355,13 @@ describe('the checks before the reads (each fails closed)', () => {
     expect(t.logs).toEqual([`perps gateway: an entry was refused (${word})`]);
   });
 
-  it('names the first check that refuses, in the spec\'s order: the key, the press, the alarm, the lock, the group, the feed', async () => {
+  it("names the first check that refuses, in the spec's order: the key, the press, the alarm, the lock, the subaccount, the group, the feed", async () => {
     const t = setup();
     t.ordersKeyAllows.mockReturnValue(false);
     t.isStopping.mockReturnValue(true);
     t.alarm.on.mockReturnValue(true);
     t.tradingLocked.mockReturnValue(true);
+    t.subaccount.mockReturnValue(undefined);
     t.groupId.mockReturnValue(undefined);
     t.feedLive.mockReturnValue(false);
     const word = async (): Promise<string> => {
@@ -338,6 +376,8 @@ describe('the checks before the reads (each fails closed)', () => {
     t.alarm.on.mockReturnValue(false);
     expect(await word()).toBe('locked');
     t.tradingLocked.mockReturnValue(false);
+    expect(await word()).toBe('no-subaccount');
+    t.subaccount.mockReturnValue(SUB);
     expect(await word()).toBe('no-order-group');
     t.groupId.mockReturnValue(GROUP);
     expect(await word()).toBe('feed-not-live');
@@ -368,6 +408,21 @@ describe('the checks before the reads (each fails closed)', () => {
     expect(t.feedLive).toHaveBeenCalled();
   });
 
+  it.each([
+    { name: 'by amount', stop: { kind: 'trailing', trailAmount: 50_000 } },
+    { name: 'by basis points', stop: { kind: 'trailing', trailBps: 50 } },
+  ] as { name: string; stop: PerpEntryIntent['stop'] }[])(
+    'a trailing stop ($name) is refused trailing-stop before the reads: the cross stop is a bracket (119a)',
+    async ({ stop }) => {
+      const t = setup();
+      expect(await t.gw.place({ ...TAKE, stop })).toEqual(refused('trailing-stop'));
+      expect(await t.gw.place({ ...REST, stop })).toEqual(refused('trailing-stop'));
+      expectNothingRead(t);
+      expectNothingSent(t);
+      expect(t.logs).toEqual(['perps gateway: an entry was refused (trailing-stop)', 'perps gateway: an entry was refused (trailing-stop)']);
+    },
+  );
+
   it('an intent that is not one is refused bad-intent, with nothing read', async () => {
     const t = setup();
     expect(await t.gw.place(null as unknown as PerpEntryIntent)).toEqual(refused('bad-intent'));
@@ -397,7 +452,7 @@ describe('the reads, fresh, each within its deadline', () => {
     }
     expect(run.result()).toEqual(refused('reads-failed'));
     expectNothingSent(t);
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
   });
 
   it.each(['positions', 'resting'] as const)('a %s read that is not a list refuses reads-failed', async (read) => {
@@ -456,38 +511,47 @@ describe('an add: a position open in the market (decisions 34 and 39)', () => {
     const t = setup();
     t.pos.before.mockResolvedValue([position()]);
     expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
-    expect(t.orders.getExitTriggers).toHaveBeenNthCalledWith(1, TICKER);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenNthCalledWith(1, TICKER, ACCOUNT);
     expect(t.orders.create).toHaveBeenCalledTimes(1);
   });
 
   it('a trailing stop active on the position counts too', async () => {
     const t = setup();
     t.pos.before.mockResolvedValue([position()]);
-    t.orders.getExitTriggers.mockResolvedValueOnce(triggersRead([trigger('bracket', 'canceled'), trigger('trailing', 'active')]));
+    t.orders.getCrossExitTriggers.mockResolvedValueOnce(triggersRead([trigger('bracket', 'canceled'), trigger('trailing', 'active')]));
     expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
   });
 
   it('an active bracket with a stop-loss and a take-profit counts, beside a take-profit-only one', async () => {
     const t = setup();
     t.pos.before.mockResolvedValue([position()]);
-    t.orders.getExitTriggers.mockResolvedValueOnce(
+    t.orders.getCrossExitTriggers.mockResolvedValueOnce(
       triggersRead([trigger('bracket', 'active', TICKER, { takeProfitPrice: 6_200_000 }), trigger('bracket', 'active', TICKER, { stopLossPrice: 5_900_000, takeProfitPrice: 6_200_000 })]),
     );
     expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
   });
 
   const NO_STOP: { name: string; arrange: (t: T) => void; timesOut?: boolean }[] = [
-    { name: 'no trigger', arrange: (t) => t.orders.getExitTriggers.mockResolvedValue(triggersRead([])) },
-    { name: 'one pending on entry', arrange: (t) => t.orders.getExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'pending_on_entry')])) },
-    { name: 'one cancelled', arrange: (t) => t.orders.getExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'canceled')])) },
+    { name: 'no trigger', arrange: (t) => t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([])) },
+    { name: 'one pending on entry', arrange: (t) => t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'pending_on_entry')])) },
+    { name: 'one cancelled', arrange: (t) => t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'canceled')])) },
     // A take-profit alone protects nothing: no stop-loss leg.
-    { name: 'an active bracket with a take-profit only', arrange: (t) => t.orders.getExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'active', TICKER, { takeProfitPrice: 6_200_000 })])) },
-    { name: "another market's active one", arrange: (t) => t.orders.getExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'active', 'KXETHPERP')])) },
-    { name: 'an active one in a read that skipped one', arrange: (t) => t.orders.getExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'active')], 1)) },
-    { name: 'a failed read', arrange: (t) => t.orders.getExitTriggers.mockResolvedValue({ kind: 'failed', code: 'unreadable' }) },
-    { name: 'a rejected read', arrange: (t) => t.orders.getExitTriggers.mockRejectedValue(new Error('boom')) },
-    { name: 'a read that throws', arrange: (t) => t.orders.getExitTriggers.mockImplementation(boom) },
-    { name: 'a read that times out', arrange: (t) => t.orders.getExitTriggers.mockImplementation(() => never()), timesOut: true },
+    {
+      name: 'an active bracket with a take-profit only',
+      arrange: (t) => t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'active', TICKER, { takeProfitPrice: 6_200_000 })])),
+    },
+    {
+      name: "another market's active one",
+      arrange: (t) => t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'active', 'KXETHPERP')])),
+    },
+    {
+      name: 'an active one in a read that skipped one',
+      arrange: (t) => t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'active')], 1)),
+    },
+    { name: 'a failed read', arrange: (t) => t.orders.getCrossExitTriggers.mockResolvedValue({ kind: 'failed', code: 'unreadable' }) },
+    { name: 'a rejected read', arrange: (t) => t.orders.getCrossExitTriggers.mockRejectedValue(new Error('boom')) },
+    { name: 'a read that throws', arrange: (t) => t.orders.getCrossExitTriggers.mockImplementation(boom) },
+    { name: 'a read that times out', arrange: (t) => t.orders.getCrossExitTriggers.mockImplementation(() => never()), timesOut: true },
   ];
 
   it.each(NO_STOP)('$name: refused no-active-stop, nothing sent', async ({ arrange, timesOut }) => {
@@ -510,11 +574,11 @@ describe('an add: a position open in the market (decisions 34 and 39)', () => {
     t.pos.before.mockResolvedValue([position({ position: 0, entryPrice: 0 })]);
     t.orders.create.mockResolvedValue(placed(0, 0));
     expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
     const u = setup();
     u.pos.before.mockResolvedValue([position({ ticker: 'KXETHPERP', position: 100, entryPrice: 1_700_000 })]);
     expect(await u.gw.place(TAKE)).toEqual(refused('another-market-open'));
-    expect(u.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(u.orders.getCrossExitTriggers).not.toHaveBeenCalled();
   });
 });
 
@@ -526,6 +590,8 @@ describe('the looks again, right before the send', () => {
     { name: 'the error alarm', word: 'error-alarm', flip: (t) => t.alarm.on.mockReturnValue(true) },
     { name: 'the trading lock', word: 'locked', flip: (t) => t.tradingLocked.mockReturnValue(true) },
     { name: 'the margin group gone', word: 'no-order-group', flip: (t) => t.groupId.mockReturnValue(undefined) },
+    { name: 'the subaccount gone', word: 'no-subaccount', flip: (t) => t.subaccount.mockReturnValue(undefined) },
+    { name: 'the subaccount changed to another', word: 'no-subaccount', flip: (t) => t.subaccount.mockReturnValue(8) },
     { name: "the feed dropping, for a resting entry", word: 'feed-not-live', intent: REST, flip: (t) => t.feedLive.mockReturnValue(false) },
   ];
 
@@ -556,7 +622,7 @@ describe('the looks again, right before the send', () => {
     expect(run.result()).toMatchObject({ kind: 'placed' });
   });
 
-  it("the create's own last look (mayStillSend) is false once any check turns on, or the group is not the one sent", async () => {
+  it("the create's own last look (mayStillSend) is false once any check turns on, or the group or the subaccount is not the one sent", async () => {
     const t = setup();
     let look: (() => boolean) | undefined;
     t.orders.create.mockImplementationOnce(async (_r, o) => {
@@ -576,6 +642,9 @@ describe('the looks again, right before the send', () => {
       ['no group', () => t.groupId.mockReturnValue(undefined), () => t.groupId.mockReturnValue(GROUP)],
       ['another group', () => t.groupId.mockReturnValue('GROUP-other'), () => t.groupId.mockReturnValue(GROUP)],
       ['group throws', () => t.groupId.mockImplementation(boom), () => t.groupId.mockReturnValue(GROUP)],
+      ['no subaccount', () => t.subaccount.mockReturnValue(undefined), () => t.subaccount.mockReturnValue(SUB)],
+      ['another subaccount', () => t.subaccount.mockReturnValue(8), () => t.subaccount.mockReturnValue(SUB)],
+      ['subaccount throws', () => t.subaccount.mockImplementation(boom), () => t.subaccount.mockReturnValue(SUB)],
       ['feed', () => t.feedLive.mockReturnValue(false), () => t.feedLive.mockReturnValue(true)],
     ];
     for (const [what, on, off] of flips) {
@@ -598,6 +667,19 @@ describe('the looks again, right before the send', () => {
     expectNothingSent(t);
   });
 
+  it('a subaccount that changes while the create waits withdraws it at the last look: the create names the one judged', async () => {
+    const t = setup();
+    t.orders.create.mockImplementationOnce(async (r, o) => {
+      expect(r.subaccount).toBe(SUB);
+      t.subaccount.mockReturnValue(8);
+      expect(o?.mayStillSend?.()).toBe(false);
+      return { kind: 'refused', status: 0, code: 'withdrawn' };
+    });
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'not-placed', code: 'withdrawn' });
+    expect(t.orders.create).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
+  });
+
   it("a take's last look does not ask the feed", async () => {
     const t = setup();
     let look: (() => boolean) | undefined;
@@ -612,7 +694,7 @@ describe('the looks again, right before the send', () => {
 });
 
 describe('the create', () => {
-  it('a take: limit at its price and count, immediate-or-cancel, not post-only, no cancel-on-pause, never reduce-only, taker_at_cross, the group, the key', async () => {
+  it("a take: limit at its price and count, immediate-or-cancel, not post-only, no cancel-on-pause, never reduce-only, taker_at_cross, the group, the key, the app's subaccount", async () => {
     const t = setup();
     await t.gw.place(TAKE);
     expect(t.orders.create).toHaveBeenCalledTimes(1);
@@ -628,6 +710,7 @@ describe('the create', () => {
       cancelOrderOnPause: false,
       clientOrderId: KEY,
       orderGroupId: GROUP,
+      subaccount: SUB,
     });
   });
 
@@ -646,6 +729,7 @@ describe('the create', () => {
       cancelOrderOnPause: true,
       clientOrderId: KEY,
       orderGroupId: GROUP,
+      subaccount: SUB,
     });
   });
 
@@ -675,7 +759,7 @@ describe('the outcomes', () => {
     const t = setup();
     expect(await t.gw.place(TAKE)).toEqual({ kind: 'placed', orderKey: KEY, orderId: ORDER_ID, filled: 300, resting: 0 });
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(0);
     expect(t.alarm.note).not.toHaveBeenCalled();
     expect(t.logs).toContain('perps gateway: a take was placed');
@@ -686,7 +770,7 @@ describe('the outcomes', () => {
     t.orders.create.mockResolvedValueOnce(placed(0, 0));
     expect(await t.gw.place(TAKE)).toEqual({ kind: 'placed', orderKey: KEY, orderId: ORDER_ID, filled: 0, resting: 0 });
     await flush();
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.pending(WATCH_MS)).toHaveLength(0);
   });
 
@@ -694,18 +778,18 @@ describe('the outcomes', () => {
     const t = setup();
     await restingEntry(t);
     expect(t.logs).toContain('perps gateway: an entry was placed');
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.orders.getOrder).not.toHaveBeenCalled();
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     await t.fire(WATCH_MS);
     expect(t.orders.getOrder).toHaveBeenCalledTimes(1);
     expect(t.orders.getOrder).toHaveBeenCalledWith(ORDER_ID);
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     t.orders.getOrder.mockResolvedValue({ kind: 'ok', order: order({ fillCount: 100, remainingCount: 200 }) });
     await t.fire(WATCH_MS);
     expect(t.orders.getOrder).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     t.orders.getOrder.mockResolvedValue({ kind: 'ok', order: order({ fillCount: 300, remainingCount: 0 }) });
     await t.fire(WATCH_MS);
@@ -713,7 +797,7 @@ describe('the outcomes', () => {
     expect(t.pending(WATCH_MS)).toHaveLength(0);
     await t.fire(WATCH_MS);
     expect(t.orders.getOrder).toHaveBeenCalledTimes(3);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it('placed, resting with a part filled at once: the stop is set and the rest is watched', async () => {
@@ -721,7 +805,7 @@ describe('the outcomes', () => {
     t.orders.create.mockResolvedValueOnce(placed(100, 200));
     expect(await t.gw.place(REST)).toEqual({ kind: 'placed', orderKey: KEY, orderId: ORDER_ID, filled: 100, resting: 200 });
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(1);
   });
 
@@ -737,7 +821,7 @@ describe('the outcomes', () => {
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     t.orders.getOrder.mockResolvedValueOnce({ kind: 'ok', order: order({ fillCount: 100, remainingCount: 200 }) });
     await t.fire(WATCH_MS);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it('a watch read that times out ends at its deadline, and the watch goes on', async () => {
@@ -751,7 +835,7 @@ describe('the outcomes', () => {
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     t.orders.getOrder.mockResolvedValueOnce({ kind: 'ok', order: order({ fillCount: 100, remainingCount: 200 }) });
     await t.fire(WATCH_MS);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it('refused by Kalshi: not-placed with its code, the alarm noted once, nothing watched or looked up', async () => {
@@ -763,7 +847,7 @@ describe('the outcomes', () => {
     expect(t.logs).toContain('perps gateway: an entry was not placed (insufficient_balance)');
     expect(t.pending(WATCH_MS)).toHaveLength(0);
     expect(t.orders.getOrders).not.toHaveBeenCalled();
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.orders.create).toHaveBeenCalledTimes(1);
   });
 
@@ -785,14 +869,16 @@ describe('the outcomes', () => {
     expect(t.alarm.note).toHaveBeenCalledTimes(1);
     expect(t.orders.getOrders).toHaveBeenCalledTimes(1);
     expect(t.orders.getOrders).toHaveBeenCalledWith(LOOKUP_QUERY);
+    // The lookup names no subaccount: it reads every subaccount's orders, so the order is found wherever it landed (decision 50).
+    expect(t.orders.getOrders.mock.calls[0]![0]).not.toHaveProperty('subaccount');
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     await t.fire(WATCH_MS);
     expect(t.orders.getOrders).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     t.orders.getOrders.mockResolvedValue(ordersRead([order({ orderId: OTHER_ORDER_ID, clientOrderId: 'SOMEONE-ELSE' }), order({ fillCount: 100, remainingCount: 200 })]));
     await t.fire(WATCH_MS);
     expect(t.orders.getOrders).toHaveBeenCalledTimes(3);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.logs).toContain('perps gateway: an entry of unknown outcome was found');
     // Found, it is read by its order ID from now on.
     await t.fire(WATCH_MS);
@@ -808,7 +894,7 @@ describe('the outcomes', () => {
     t.orders.getOrders.mockResolvedValue(ordersRead([order({ fillCount: 300, remainingCount: 0 })]));
     expect(await t.gw.place(TAKE)).toEqual({ kind: 'unknown', orderKey: KEY });
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(0);
   });
 
@@ -843,7 +929,7 @@ describe('the outcomes', () => {
     expect(t.pending(WATCH_MS)).toHaveLength(0);
     t.gw.onFill(fillOf());
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it('a lookup that times out counts as one, and the watch goes on', async () => {
@@ -858,7 +944,7 @@ describe('the outcomes', () => {
     t.orders.getOrders.mockResolvedValueOnce(ordersRead([order({ fillCount: 100, remainingCount: 200 })]));
     await t.fire(WATCH_MS);
     expect(t.orders.getOrders).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -934,12 +1020,12 @@ describe('nothing throws, and place never rejects', () => {
     t.alert.mockImplementation(boom);
     t.orders.create.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'insufficient_balance' });
     expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'not-placed' });
-    t.pos.after.mockResolvedValue([position({ subaccountType: 'cross' })]);
+    t.pos.after.mockResolvedValue([position({ subaccount: 8 })]);
     expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
-    await flush();
+    await t.drain();
     // The alert threw, and the close was still asked for.
     expect(t.alert).toHaveBeenCalledTimes(1);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
   });
 
   it('feed messages that are not ones are ignored', async () => {
@@ -961,9 +1047,9 @@ describe('the stop at the first fill (decision 33)', () => {
     await restingEntry(t);
     t.gw.onFill(fillOf());
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledWith({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null });
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledWith({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null }, ACCOUNT);
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
     t.gw.onFill(fillOf({ tradeId: 'TRADE-b' }));
     await flush();
     // A feed fill never adds to the count, so the update's 200 is a later fill to the reads: one more re-check, which sets nothing; the
@@ -972,9 +1058,9 @@ describe('the stop at the first fill (decision 33)', () => {
     await flush(); // its re-check's read answers before the watch's timers are fired (its deadline is as long as the watch's period)
     t.orders.getOrder.mockResolvedValue({ kind: 'ok', order: order({ fillCount: 200, remainingCount: 100 }) });
     await t.fire(WATCH_MS);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(2);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledWith(TICKER, 'bracket');
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(2);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledWith(TICKER, ACCOUNT, 'bracket');
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
     expect(t.logs.filter((l) => l === 'perps gateway: an entry filled; setting its stop')).toHaveLength(1);
   });
@@ -992,8 +1078,8 @@ describe('the stop at the first fill (decision 33)', () => {
     held.resolve(placed(0, 300));
     await flush();
     expect(run.result()).toMatchObject({ kind: 'placed', orderId: ORDER_ID });
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledWith({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null });
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledWith({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null }, ACCOUNT);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 
@@ -1010,7 +1096,12 @@ describe('the stop at the first fill (decision 33)', () => {
     held.resolve(placed(300, 0, OTHER_ORDER_ID));
     await flush();
     expect(run.result()).toMatchObject({ kind: 'placed' });
-    expect(t.orders.setExitTrigger.mock.calls.at(-1)?.[0]).toStrictEqual({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_950_000, takeProfitPrice: null });
+    expect(t.orders.setCrossExitTrigger.mock.calls.at(-1)?.[0]).toStrictEqual({
+      ticker: TICKER,
+      kind: 'bracket',
+      stopLossPrice: 5_950_000,
+      takeProfitPrice: null,
+    });
   });
 
   it('unknown, then the feed names it by its client order ID: the stop goes on, and it is read by that order ID from then on', async () => {
@@ -1021,7 +1112,7 @@ describe('the stop at the first fill (decision 33)', () => {
     expect(t.orders.getOrders).toHaveBeenCalledTimes(1);
     t.gw.onFill(fillOf({ orderId: OTHER_ORDER_ID, clientOrderId: KEY }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     await t.fire(WATCH_MS);
     expect(t.orders.getOrders).toHaveBeenCalledTimes(1);
     expect(t.orders.getOrder).toHaveBeenCalledWith(OTHER_ORDER_ID);
@@ -1034,7 +1125,7 @@ describe('the stop at the first fill (decision 33)', () => {
     await flush();
     t.gw.onOrderUpdate(updateOf({ orderId: OTHER_ORDER_ID, clientOrderId: KEY }));
     await t.fire(WATCH_MS);
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.orders.getOrders).toHaveBeenCalledTimes(1);
     expect(t.orders.getOrder).toHaveBeenCalledWith(OTHER_ORDER_ID);
   });
@@ -1044,10 +1135,10 @@ describe('the stop at the first fill (decision 33)', () => {
     await restingEntry(t);
     t.gw.onOrderUpdate(updateOf({ fillCount: 0, remainingCount: 300 }));
     await flush();
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     t.gw.onOrderUpdate(updateOf({ fillCount: 100, remainingCount: 200 }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     t.gw.onOrderUpdate(updateOf({ fillCount: 100, remainingCount: 0 }));
     expect(t.pending(WATCH_MS)).toHaveLength(0);
@@ -1061,7 +1152,7 @@ describe('the stop at the first fill (decision 33)', () => {
     t.gw.onOrderUpdate(updateOf({ fillCount: 0, remainingCount: 0 }));
     await t.fire(WATCH_MS);
     expect(t.orders.getOrder).not.toHaveBeenCalled();
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
   });
 
   it.each([0, -100, 1.5, Number.NaN])('a feed fill of count %s sets nothing', async (count) => {
@@ -1069,7 +1160,7 @@ describe('the stop at the first fill (decision 33)', () => {
     await restingEntry(t);
     t.gw.onFill(fillOf({ count }));
     await flush();
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
   });
 
   it("a fill or an update of an order that is not the gateway's sets nothing", async () => {
@@ -1079,7 +1170,7 @@ describe('the stop at the first fill (decision 33)', () => {
     t.gw.onFill(fillOf({ orderId: OTHER_ORDER_ID, clientOrderId: 'SOMEONE-ELSE' }));
     t.gw.onOrderUpdate(updateOf({ orderId: OTHER_ORDER_ID, clientOrderId: undefined, fillCount: 100, remainingCount: 0 }));
     await flush();
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.pending(WATCH_MS)).toHaveLength(1);
   });
 
@@ -1092,34 +1183,44 @@ describe('the stop at the first fill (decision 33)', () => {
     t.feedLive.mockReturnValue(false);
     t.gw.onFill(fillOf());
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pos.after).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 
   it.each([
-    { name: 'a bracket with its take-profit', stop: { kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: 6_200_000 }, request: { ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: 6_200_000 } },
-    { name: 'a bracket with no take-profit', stop: { kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null }, request: { ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null } },
-    { name: 'a trailing stop by amount', stop: { kind: 'trailing', trailAmount: 50_000 }, request: { ticker: TICKER, kind: 'trailing', trailAmount: 50_000 } },
-    { name: 'a trailing stop by basis points', stop: { kind: 'trailing', trailBps: 50 }, request: { ticker: TICKER, kind: 'trailing', trailBps: 50 } },
-  ] as { name: string; stop: PerpEntryIntent['stop']; request: ExitTriggerRequest }[])("$name: the set is the intent's stop, and its confirm reads ask for its kind", async ({ stop, request }) => {
-    const t = setup();
-    t.orders.setExitTrigger.mockResolvedValueOnce({ kind: 'set', trigger: trigger(request.kind, 'pending_on_entry') });
-    expect(await t.gw.place({ ...TAKE, stop })).toMatchObject({ kind: 'placed' });
-    await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger.mock.calls[0]![0]).toStrictEqual(request);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledWith(TICKER, request.kind);
-    expect(t.closeAtOnce).not.toHaveBeenCalled();
-  });
+    {
+      name: 'a bracket with its take-profit',
+      stop: { kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: 6_200_000 },
+      request: { ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: 6_200_000 },
+    },
+    {
+      name: 'a bracket with no take-profit',
+      stop: { kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null },
+      request: { ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null },
+    },
+  ] as { name: string; stop: PerpEntryIntent['stop']; request: ExitTriggerRequest }[])(
+    "$name: the set is the intent's stop in the app's subaccount, and its confirm reads ask there for its kind",
+    async ({ stop, request }) => {
+      const t = setup();
+      t.orders.setCrossExitTrigger.mockResolvedValueOnce({ kind: 'set', trigger: trigger(request.kind, 'pending_on_entry') });
+      expect(await t.gw.place({ ...TAKE, stop })).toMatchObject({ kind: 'placed' });
+      await flush();
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+      expect(t.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual(request);
+      expect(t.orders.setCrossExitTrigger.mock.calls[0]![1]).toStrictEqual(ACCOUNT);
+      expect(t.orders.getCrossExitTriggers).toHaveBeenCalledWith(TICKER, ACCOUNT, request.kind);
+      expect(t.closeAtOnce).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("the stop's confirmation", () => {
-  it("the set's answer active: no trigger read; then the isolation read, and done", async () => {
+  it("the set's answer active: no trigger read; then the subaccount read, and done", async () => {
     const t = setup();
     await t.gw.place(TAKE);
     await flush();
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
     expect(t.pos.after).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
     expect(t.alert).not.toHaveBeenCalled();
@@ -1127,42 +1228,42 @@ describe("the stop's confirmation", () => {
       'perps gateway: a take was placed',
       'perps gateway: an entry filled; setting its stop',
       'perps gateway: the stop is active',
-      'perps gateway: the position is on isolated margin',
+      "perps gateway: the position is in the app's subaccount",
     ]);
   });
 
   it('set but not active, and never read active: CONFIRM_TRIES reads CONFIRM_GAP_MS apart, then a close at once (stop-unconfirmed)', async () => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
-    t.orders.getExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'pending_on_entry')]));
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
+    t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([trigger('bracket', 'pending_on_entry')]));
     await t.gw.place(TAKE);
     await flush();
     for (let i = 1; i < CONFIRM_TRIES; i++) {
-      expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(i);
+      expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(i);
       expect(t.pending(CONFIRM_GAP_MS)).toHaveLength(1);
       expect(t.closeAtOnce).not.toHaveBeenCalled();
       await t.fire(CONFIRM_GAP_MS);
     }
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
-    expect(t.orders.getExitTriggers).toHaveBeenLastCalledWith(TICKER, 'bracket');
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenLastCalledWith(TICKER, ACCOUNT, 'bracket');
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-unconfirmed');
     expect(t.pending(CONFIRM_GAP_MS)).toHaveLength(0);
-    // One positions read after the failed stop, for the alert (decision 38): isolated here, so no alert.
-    expect(t.pos.after).toHaveBeenCalledTimes(1);
+    // A failed stop asks its close only: no positions read after it, no alert (decision 50's 120a).
+    expect(t.pos.after).not.toHaveBeenCalled();
     expect(t.alert).not.toHaveBeenCalled();
     expect(t.alarm.note).not.toHaveBeenCalled();
     expect(t.logs).toContain('perps gateway: the position is closed at once (stop-unconfirmed)');
   });
 
-  it('set but not active, read active on the last try: confirmed, then the isolation read', async () => {
+  it('set but not active, read active on the last try: confirmed, then the subaccount read', async () => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
     const notYet = triggersRead([trigger('bracket', 'pending_on_entry')]);
-    for (let i = 1; i < CONFIRM_TRIES; i++) t.orders.getExitTriggers.mockResolvedValueOnce(notYet);
+    for (let i = 1; i < CONFIRM_TRIES; i++) t.orders.getCrossExitTriggers.mockResolvedValueOnce(notYet);
     await t.gw.place(TAKE);
     await t.drain();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
     expect(t.pos.after).toHaveBeenCalledTimes(1);
   });
@@ -1183,81 +1284,53 @@ describe("the stop's confirmation", () => {
 
   it.each(UNCONFIRMING)('$name confirms nothing: after CONFIRM_TRIES, a close at once (stop-unconfirmed)', async ({ read }) => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
-    t.orders.getExitTriggers.mockImplementation(read);
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
+    t.orders.getCrossExitTriggers.mockImplementation(read);
     await t.gw.place(TAKE);
     await t.drain();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-unconfirmed');
-    expect(t.pos.after).toHaveBeenCalledTimes(1);
+    expect(t.pos.after).not.toHaveBeenCalled();
     expect(t.alert).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { name: 'by amount, read with another amount', stop: { kind: 'trailing', trailAmount: 50_000 }, read: { trailAmount: 60_000 } },
-    { name: 'by amount, read in basis points', stop: { kind: 'trailing', trailAmount: 50_000 }, read: { trailBps: 50 } },
-    { name: 'in basis points, read with other basis points', stop: { kind: 'trailing', trailBps: 50 }, read: { trailBps: 40 } },
-    { name: 'in basis points, read by amount', stop: { kind: 'trailing', trailBps: 50 }, read: { trailAmount: 50_000 } },
-  ] as { name: string; stop: PerpEntryIntent['stop']; read: Partial<KalshiExitTrigger> }[])('a trailing stop $name confirms nothing: a close at once (stop-unconfirmed)', async ({ stop, read }) => {
-    const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('trailing', 'pending_on_entry') });
-    t.orders.getExitTriggers.mockResolvedValue(triggersRead([trigger('trailing', 'active', TICKER, read)]));
-    await t.gw.place({ ...TAKE, stop });
-    await t.drain();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-unconfirmed');
   });
 
   it.each([
     { name: 'refused', set: { kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' }, why: 'stop-refused' },
     { name: 'never confirmed', set: { kind: 'set', trigger: trigger('bracket', 'pending_on_entry') }, why: 'stop-unconfirmed' },
-  ] as { name: string; set: ExitTriggerSetOutcome; why: CloseWhy }[])('a stop $name with the position found on cross: the close at once ($why), then the alert and a close at once for decision 38 (not-isolated), which joins and widens it', async ({ set, why }) => {
-    const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue(set);
-    t.orders.getExitTriggers.mockResolvedValue(triggersRead([]));
-    t.pos.after.mockResolvedValue([position({ subaccount: 0, subaccountType: 'cross' })]);
-    await t.gw.place(TAKE);
-    await t.drain();
-    expect(t.closeAtOnce).toHaveBeenCalledTimes(2);
-    expect(t.closeAtOnce).toHaveBeenNthCalledWith(1, TICKER, why);
-    expect(t.closeAtOnce).toHaveBeenNthCalledWith(2, TICKER, 'not-isolated');
-    expect(t.pos.after).toHaveBeenCalledTimes(1);
-    expect(t.alert).toHaveBeenCalledTimes(1);
-    expect(t.alert).toHaveBeenCalledWith('not-isolated');
-  });
-
-  it.each([
-    { name: 'fails', after: (): Promise<PerpPosition[]> => Promise.reject(new Error('boom')) },
-    { name: 'finds no position', after: (): Promise<PerpPosition[]> => Promise.resolve([]) },
-  ])('after a refused stop, a positions read that $name raises no alert (one read only)', async ({ after }) => {
-    const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' });
-    t.pos.after.mockImplementation(after);
-    await t.gw.place(TAKE);
-    await t.drain();
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-refused');
-    expect(t.pos.after).toHaveBeenCalledTimes(1);
-    expect(t.alert).not.toHaveBeenCalled();
-  });
+  ] as { name: string; set: ExitTriggerSetOutcome; why: CloseWhy }[])(
+    'a stop $name asks its close ($why) only: no positions read after it and no alert, even with the position outside the subaccount',
+    async ({ set, why }) => {
+      const t = setup();
+      t.orders.setCrossExitTrigger.mockResolvedValue(set);
+      t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([]));
+      t.pos.after.mockResolvedValue([position({ subaccount: 8 })]);
+      await t.gw.place(TAKE);
+      await t.drain();
+      expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
+      expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, why);
+      expect(t.pos.after).not.toHaveBeenCalled();
+      expect(t.alert).not.toHaveBeenCalled();
+    },
+  );
 
   it('refused by Kalshi: a close at once (stop-refused), the alarm noted once, no trigger read', async () => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' });
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' });
     await t.gw.place(TAKE);
     await t.drain();
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-refused');
     expect(t.alarm.note).toHaveBeenCalledTimes(1);
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
-    expect(t.pos.after).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+    expect(t.pos.after).not.toHaveBeenCalled();
     expect(t.alert).not.toHaveBeenCalled();
     expect(t.logs).toContain('perps gateway: Kalshi refused the stop');
   });
 
   it('refused by the order client itself (status 0): a close at once (stop-refused), the alarm not noted', async () => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'refused', status: 0, code: 'no-trading-key' });
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'refused', status: 0, code: 'no-trading-key' });
     await t.gw.place(TAKE);
     await t.drain();
     expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-refused');
@@ -1270,23 +1343,23 @@ describe("the stop's confirmation", () => {
     { name: 'thrown', set: (): Promise<ExitTriggerSetOutcome> => boom() },
   ])('a set $name: the alarm noted once, then the reads decide (active: no close)', async ({ set }) => {
     const t = setup();
-    t.orders.setExitTrigger.mockImplementation(set);
+    t.orders.setCrossExitTrigger.mockImplementation(set);
     await t.gw.place(TAKE);
     await t.drain();
     expect(t.alarm.note).toHaveBeenCalledTimes(1);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
     expect(t.pos.after).toHaveBeenCalledTimes(1);
   });
 
   it('a set of unknown outcome that the reads never show active: a close at once (stop-unconfirmed)', async () => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'unknown' });
-    t.orders.getExitTriggers.mockResolvedValue(triggersRead([]));
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'unknown' });
+    t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([]));
     await t.gw.place(TAKE);
     await t.drain();
     expect(t.alarm.note).toHaveBeenCalledTimes(1);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(CONFIRM_TRIES);
     expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-unconfirmed');
   });
 
@@ -1295,7 +1368,7 @@ describe("the stop's confirmation", () => {
     { name: 'a set with no trigger', answer: { kind: 'set' } },
   ])('a throw inside the stop\'s set path ($name): a close at once (stop-unconfirmed)', async ({ answer }) => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue(answer as unknown as ExitTriggerSetOutcome);
+    t.orders.setCrossExitTrigger.mockResolvedValue(answer as unknown as ExitTriggerSetOutcome);
     await t.gw.place(TAKE);
     await t.drain();
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
@@ -1304,41 +1377,24 @@ describe("the stop's confirmation", () => {
   });
 });
 
-describe('isolated margin after an active stop (decision 38)', () => {
-  it("the market's position on cross margin: the alert, and a close at once (not-isolated)", async () => {
-    const t = setup();
-    t.pos.after.mockResolvedValue([position({ subaccount: 0, subaccountType: 'cross' })]);
-    await t.gw.place(TAKE);
-    await flush();
-    expect(t.alert).toHaveBeenCalledTimes(1);
-    expect(t.alert).toHaveBeenCalledWith('not-isolated');
-    expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
-    expect(t.pos.after).toHaveBeenCalledTimes(1);
-    expect(t.logs).toContain('perps gateway: the position is not on isolated margin');
-  });
+describe("the app's subaccount after an active stop (decision 50's 120a)", () => {
+  const IN = "perps gateway: the position is in the app's subaccount";
+  const OUTSIDE = "perps gateway: the position is not in the app's subaccount";
+  const UNCONFIRMED = "perps gateway: the position could not be confirmed in the app's subaccount";
 
-  it('with no subaccount named, an isolated position beside one on cross counts as isolated: the cross one may be a hand position (decision 39)', async () => {
+  it("a read showing the market's position open in the app's subaccount confirms it: no close, no alert", async () => {
     const t = setup();
-    t.pos.after.mockResolvedValue([position(), position({ subaccount: 0, subaccountType: 'cross', position: 100 })]);
     await t.gw.place(TAKE);
     await flush();
+    expect(t.pos.after).toHaveBeenCalledTimes(1);
     expect(t.alert).not.toHaveBeenCalled();
     expect(t.closeAtOnce).not.toHaveBeenCalled();
+    expect(t.logs).toContain(IN);
   });
 
-  it('with no subaccount named, only positions on cross count as not isolated', async () => {
+  it("a position in another subaccount beside the app's own decides nothing: the app's confirms it", async () => {
     const t = setup();
-    t.pos.after.mockResolvedValue([position({ subaccount: 0, subaccountType: 'cross' })]);
-    await t.gw.place(TAKE);
-    await flush();
-    expect(t.alert).toHaveBeenCalledTimes(1);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
-  });
-
-  it("another market's position on cross does not count against this one", async () => {
-    const t = setup();
-    t.pos.after.mockResolvedValue([position(), position({ ticker: 'KXETHPERP', subaccount: 0, subaccountType: 'cross' })]);
+    t.pos.after.mockResolvedValue([position({ subaccount: 8, position: 100 }), position()]);
     await t.gw.place(TAKE);
     await flush();
     expect(t.alert).not.toHaveBeenCalled();
@@ -1355,14 +1411,15 @@ describe('isolated margin after an active stop (decision 38)', () => {
     await t.fire(CONFIRM_GAP_MS);
     expect(t.pos.after).toHaveBeenCalledTimes(2);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
-    expect(t.logs).toContain('perps gateway: the position is on isolated margin');
+    expect(t.logs).toContain(IN);
   });
 
   it.each([
     { name: 'no position at all', after: [] as PerpPosition[] },
     { name: "only another market's", after: [position({ ticker: 'KXETHPERP' })] },
     { name: 'a position of 0', after: [position({ position: 0 })] },
-  ])('$name in every read: CONFIRM_TRIES reads CONFIRM_GAP_MS apart, then a close at once (not-isolated) without the alert', async ({ after }) => {
+    { name: 'the position only in another subaccount', after: [position({ subaccount: 8 })] },
+  ])('$name in every read: CONFIRM_TRIES reads CONFIRM_GAP_MS apart, then the alert and a close at once (outside-subaccount)', async ({ after }) => {
     const t = setup();
     t.pos.after.mockResolvedValue(after);
     await t.gw.place(TAKE);
@@ -1370,13 +1427,16 @@ describe('isolated margin after an active stop (decision 38)', () => {
     for (let i = 1; i < CONFIRM_TRIES; i++) {
       expect(t.pos.after).toHaveBeenCalledTimes(i);
       expect(t.closeAtOnce).not.toHaveBeenCalled();
+      expect(t.alert).not.toHaveBeenCalled();
       await t.fire(CONFIRM_GAP_MS);
     }
     expect(t.pos.after).toHaveBeenCalledTimes(CONFIRM_TRIES);
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
-    expect(t.alert).not.toHaveBeenCalled();
-    expect(t.logs).toContain('perps gateway: the position could not be confirmed on isolated margin');
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+    expect(t.alert).toHaveBeenCalledTimes(1);
+    expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
+    expect(t.logs).toContain(UNCONFIRMED);
+    expect(t.logs).toContain(OUTSIDE);
   });
 
   it.each([
@@ -1384,15 +1444,122 @@ describe('isolated margin after an active stop (decision 38)', () => {
     { name: 'throws', after: (): Promise<PerpPosition[]> => boom() },
     { name: 'times out', after: (): Promise<PerpPosition[]> => never() },
     { name: 'is not a list', after: (): Promise<PerpPosition[]> => Promise.resolve({} as unknown as PerpPosition[]) },
-  ])('a positions read that $name every time: a close at once (not-isolated) without the alert', async ({ after }) => {
+  ])('a positions read that $name every time: the alert and a close at once (outside-subaccount)', async ({ after }) => {
     const t = setup();
     t.pos.after.mockImplementation(after);
     await t.gw.place(TAKE);
     await t.drain();
     expect(t.pos.after).toHaveBeenCalledTimes(CONFIRM_TRIES);
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+    expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
+  });
+
+  // A take's fill often reaches its create's answer before the feed: its stop is set with no word from the feed, and confirmed by reads
+  // that may lag. The feed's fill that comes meanwhile counts before the next read, once.
+  /** The take's fill as the feed reports it after the create's answer, naming where it landed. */
+  const takeFill = (subaccount: number): MarginFill =>
+    fillOf({ count: 300, isTaker: true, price: 6_042_000, postPosition: 300, subaccount, subaccountType: 'cross' });
+  /** A take filled by its create's answer, its stop set and active, and the first confirm read lagging: the second waits on its gap. */
+  async function takeOnFirstConfirmRead(t: T): Promise<void> {
+    t.pos.after.mockResolvedValue([]); // the reads lag: they never show the position
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed', filled: 300, resting: 0 });
+    await flush();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.logs).toContain('perps gateway: the stop is active');
+    expect(t.pos.after).toHaveBeenCalledTimes(1);
+    expect(t.pending(CONFIRM_GAP_MS)).toHaveLength(1);
+  }
+
+  it("the feed's fill naming the app's subaccount between the confirm reads: confirmed at once, no close, no alert, no more reads", async () => {
+    const t = setup();
+    await takeOnFirstConfirmRead(t);
+    t.gw.onFill(takeFill(SUB));
+    await t.fire(CONFIRM_GAP_MS);
+    await t.drain();
+    expect(t.pos.after).toHaveBeenCalledTimes(1);
     expect(t.alert).not.toHaveBeenCalled();
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
+    expect(t.logs).toContain(IN);
+    expect(t.logs).not.toContain(UNCONFIRMED);
+    expect(t.logs).not.toContain(OUTSIDE);
+    // The feed's fill is a later fill of a protected entry: one re-check of the stop, and no second set.
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it("the feed's fill naming another subaccount between the confirm reads: at the next read's turn, the alert and a close at once (outside-subaccount), not after the reads", async () => {
+    const t = setup();
+    await takeOnFirstConfirmRead(t);
+    t.gw.onFill(takeFill(8));
+    expect(t.alert).not.toHaveBeenCalled();
+    await t.fire(CONFIRM_GAP_MS);
+    expect(t.alert).toHaveBeenCalledTimes(1);
+    expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
+    expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+    expect(t.logs).toContain(OUTSIDE);
+    expect(t.logs).not.toContain(UNCONFIRMED);
+    expect(t.logs).not.toContain(IN);
+  });
+
+  it("... and nothing after it: the run the fill queued is dropped, so no second set of the stop, no more reads, no second alert or close", async () => {
+    // The feed's fill is a later fill of a protected entry: it queues the stop's run again ('set'). The confirm's verdict covers the
+    // market, so that run is dropped; else it would set the stop again, read CONFIRM_TRIES more times, and alert and close again.
+    const t = setup();
+    await takeOnFirstConfirmRead(t);
+    t.gw.onFill(takeFill(8));
+    await t.fire(CONFIRM_GAP_MS);
+    await t.drain();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.pos.after).toHaveBeenCalledTimes(1);
+    expect(t.alert).toHaveBeenCalledTimes(1);
+    expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+    expect(t.logs.filter((l) => l === 'perps gateway: the stop is active')).toHaveLength(1);
+  });
+
+  it("a set that starts on the feed's outside word drops the run the same fill queued: one alert, one close, no stop set, nothing read", async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.gw.onFill(fillOf({ subaccount: SUB })); // the first fill, in the app's subaccount: the stop set, confirmed by the feed's word
+    await flush();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    // A later fill outside: its re-check of the stop starts (the read held), and it queues the stop's run again ('set').
+    const read = deferred<ExitTriggersRead>();
+    t.orders.getCrossExitTriggers.mockReturnValueOnce(read.promise);
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', subaccount: 8, postPosition: 200 }));
+    await flush();
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.alert).not.toHaveBeenCalled();
+    // The stop is gone (it fired, say): the re-check's set starts on the outside word, closes, and the queued run is dropped.
+    read.resolve(triggersRead([]));
+    await t.drain();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.pos.after).not.toHaveBeenCalled();
+    expect(t.alert).toHaveBeenCalledTimes(1);
+    expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
+    expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+    expect(t.logs).toContain(OUTSIDE);
+  });
+
+  it("the feed's word is used up by the confirm that took it: a later set in the market reads the positions again", async () => {
+    const t = setup();
+    await takeOnFirstConfirmRead(t);
+    t.gw.onFill(takeFill(SUB));
+    await t.fire(CONFIRM_GAP_MS);
+    await t.drain();
+    expect(t.pos.after).toHaveBeenCalledTimes(1);
+    // A second take in the market, filled by its create's answer with no word from the feed: its entry read, then its confirm read.
+    t.pos.after.mockResolvedValue([position({ position: 300 })]);
+    t.orders.create.mockResolvedValueOnce(placed(300, 0, OTHER_ORDER_ID));
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed', filled: 300 });
+    await t.drain();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.pos.after).toHaveBeenCalledTimes(3);
+    expect(t.logs.filter((l) => l === IN)).toHaveLength(2);
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 });
 
@@ -1401,6 +1568,16 @@ describe('the margin feed dropping (decision 44)', () => {
   const NOT_CANCELLED = 'perps gateway: a resting entry could not be cancelled (the margin feed dropped); its watch goes on';
   const GONE: MarginOrderRead = { kind: 'ok', order: order({ fillCount: 0, remainingCount: 0 }) };
 
+  it("an entry's cancel names the subaccount its create named, even after the app's subaccount changed", async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.subaccount.mockReturnValue(9);
+    t.gw.onFeedState(false);
+    await flush();
+    expect(t.orders.cancel).toHaveBeenCalledTimes(1);
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
+  });
+
   it('cancels a resting entry at cancel priority, then reads it: a read showing nothing resting ends it (no more watch, no second cancel)', async () => {
     const t = setup();
     await restingEntry(t);
@@ -1408,12 +1585,12 @@ describe('the margin feed dropping (decision 44)', () => {
     t.gw.onFeedState(false);
     await flush();
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
     expect(t.orders.getOrder).toHaveBeenCalledTimes(1);
     expect(t.orders.getOrder).toHaveBeenCalledWith(ORDER_ID);
     expect(t.logs).toContain(CANCELLED);
     expect(t.pending(WATCH_MS)).toHaveLength(0);
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     t.gw.onFeedState(false);
     await t.fire(WATCH_MS);
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
@@ -1446,7 +1623,7 @@ describe('the margin feed dropping (decision 44)', () => {
       t.gw.onFeedState(false);
       await flush();
       expect(t.orders.cancel).toHaveBeenCalledTimes(2);
-      expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+      expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     },
   );
 
@@ -1490,7 +1667,7 @@ describe('the margin feed dropping (decision 44)', () => {
     t.gw.onFeedState(false);
     await flush();
     expect(t.orders.cancel).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
   });
 
   it('the read after the cancel shows a part filled and the rest still resting (reads lag): the stop goes on, and the entry stays watched', async () => {
@@ -1499,7 +1676,7 @@ describe('the margin feed dropping (decision 44)', () => {
     t.orders.getOrder.mockResolvedValueOnce({ kind: 'ok', order: order({ fillCount: 100, remainingCount: 200 }) });
     t.gw.onFeedState(false);
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(1);
   });
 
@@ -1536,7 +1713,7 @@ describe('the margin feed dropping (decision 44)', () => {
     t.gw.onFeedState(false);
     await flush();
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-    expect(t.orders.cancel).toHaveBeenCalledWith('ORDER-resting', { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith('ORDER-resting', { priority: 'cancel', subaccount: SUB });
   });
 
   it('the feed going live does nothing', async () => {
@@ -1558,7 +1735,7 @@ describe('the margin feed dropping (decision 44)', () => {
     t.gw.onFeedState(false);
     await flush();
     expect(t.orders.getOrder).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(0);
   });
 
@@ -1570,7 +1747,7 @@ describe('the margin feed dropping (decision 44)', () => {
     t.gw.onFeedState(false);
     await flush();
     expect(t.orders.getOrder).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(0);
   });
 
@@ -1587,7 +1764,7 @@ describe('the margin feed dropping (decision 44)', () => {
     await flush();
     expect(run.result()).toMatchObject({ kind: 'placed' });
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
     expect(t.orders.getOrder).toHaveBeenCalledWith(ORDER_ID);
   });
 
@@ -1610,7 +1787,7 @@ describe('the margin feed dropping (decision 44)', () => {
     t.orders.getOrders.mockResolvedValue(ordersRead([order()]));
     await t.fire(WATCH_MS);
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
   });
 
   it('an entry of unknown outcome found resting while the feed is live is not cancelled', async () => {
@@ -1641,7 +1818,7 @@ describe('stop()', () => {
     t.gw.onOrderUpdate(updateOf({ fillCount: 100, remainingCount: 200 }));
     t.gw.onFeedState(false);
     await flush();
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.orders.cancel).not.toHaveBeenCalled();
     expect(await t.gw.place(TAKE)).toEqual(refused('stopped'));
     expect(t.reads.market).toHaveBeenCalledTimes(1);
@@ -1651,18 +1828,18 @@ describe('stop()', () => {
   // The header: stop() "Ends it: no entry, read, set or timer after this", a gap's sleep included.
   it("during the stop's confirm reads (in a gap): no read after it, and no close", async () => {
     const t = setup();
-    t.orders.setExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
-    t.orders.getExitTriggers.mockResolvedValue(triggersRead([]));
+    t.orders.setCrossExitTrigger.mockResolvedValue({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
+    t.orders.getCrossExitTriggers.mockResolvedValue(triggersRead([]));
     await t.gw.place(TAKE);
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
     t.gw.stop();
     await t.drain();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 
-  it('during the isolation reads (in a gap): no read after it, and no close', async () => {
+  it('during the subaccount reads (in a gap): no read after it, and no close', async () => {
     const t = setup();
     t.pos.after.mockResolvedValue([]);
     await t.gw.place(TAKE);
@@ -1677,7 +1854,7 @@ describe('stop()', () => {
   it("while the stop's set is in flight: its refusal asks for no close", async () => {
     const t = setup();
     const held = deferred<ExitTriggerSetOutcome>();
-    t.orders.setExitTrigger.mockReturnValueOnce(held.promise);
+    t.orders.setCrossExitTrigger.mockReturnValueOnce(held.promise);
     await t.gw.place(TAKE);
     await flush();
     t.gw.stop();
@@ -1709,7 +1886,7 @@ describe('stop()', () => {
     held.resolve(placed(300, 0));
     await flush();
     expect(run.result()).toMatchObject({ kind: 'placed' });
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(t.timers.filter((x) => !x.done)).toHaveLength(0);
   });
 
@@ -1737,9 +1914,9 @@ describe('lines: fixed phrases with counts only', () => {
     'perps gateway: the stop is active',
     'perps gateway: the stop could not be confirmed active',
     'perps gateway: Kalshi refused the stop',
-    'perps gateway: the position is on isolated margin',
-    'perps gateway: the position is not on isolated margin',
-    'perps gateway: the position could not be confirmed on isolated margin',
+    "perps gateway: the position is in the app's subaccount",
+    "perps gateway: the position is not in the app's subaccount",
+    "perps gateway: the position could not be confirmed in the app's subaccount",
     'perps gateway: an entry has an unknown outcome; looking it up',
     'perps gateway: an entry of unknown outcome was found',
     'perps gateway: a resting entry was cancelled (the margin feed dropped); reading it',
@@ -1753,7 +1930,10 @@ describe('lines: fixed phrases with counts only', () => {
     "perps gateway: a system fill left the position open; setting the market's stop again",
     'perps gateway: an entry Kalshi no longer finds is no longer counted',
   ]);
-  const WORDED = [/^perps gateway: an entry was refused \([a-z-]+\)$/, /^perps gateway: an entry was not placed \([a-z_-]+\)$/, /^perps gateway: the position is closed at once \((stop-refused|stop-unconfirmed|not-isolated)\)$/,
+  const WORDED = [
+    /^perps gateway: an entry was refused \([a-z-]+\)$/,
+    /^perps gateway: an entry was not placed \([a-z_-]+\)$/,
+    /^perps gateway: the position is closed at once \((stop-refused|stop-unconfirmed|outside-subaccount)\)$/,
     /^perps gateway: a fill of the app's is on ((cross|isolated|auto_rebalance|managed_isolated|swaps) margin|an unnamed kind of margin), in (the primary account|a numbered subaccount|a market's isolated subaccount|an unknown subaccount|no subaccount named)$/,
   ];
 
@@ -1761,11 +1941,10 @@ describe('lines: fixed phrases with counts only', () => {
     const t = setup();
     t.tradingLocked.mockReturnValueOnce(true);
     await t.gw.place(TAKE);
-    // A resting entry fills on the feed and lands on cross margin; then the feed drops twice, the first cancel failing.
+    // A resting entry fills on the feed and lands outside the app's subaccount; then the feed drops twice, the first cancel failing.
     t.orders.create.mockResolvedValueOnce(placed(0, 300));
-    t.pos.after.mockResolvedValueOnce([position({ subaccountType: 'cross' })]);
     await t.gw.place(REST);
-    t.gw.onFill(fillOf());
+    t.gw.onFill(fillOf({ subaccount: 8, subaccountType: 'cross' }));
     await flush();
     t.orders.cancel.mockResolvedValueOnce({ kind: 'unknown' });
     t.gw.onFeedState(false);
@@ -1778,11 +1957,11 @@ describe('lines: fixed phrases with counts only', () => {
     await t.gw.place(TAKE);
     t.orders.create.mockResolvedValueOnce({ kind: 'unknown' });
     t.orders.getOrders.mockResolvedValueOnce(ordersRead([order({ clientOrderId: `${KEY}-3`, fillCount: 300, remainingCount: 0 })]));
-    t.orders.setExitTrigger.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' });
+    t.orders.setCrossExitTrigger.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' });
     await t.gw.place(TAKE);
     await flush();
     expect(t.closeAtOnce.mock.calls).toEqual([
-      [TICKER, 'not-isolated'],
+      [TICKER, 'outside-subaccount'],
       [TICKER, 'stop-refused'],
     ]);
     expect(t.logs).toContain('perps gateway: a resting entry was cancelled (the margin feed dropped); reading it');
@@ -1803,12 +1982,12 @@ describe('one stop per market (86a)', () => {
     t.orders.create.mockResolvedValueOnce(placed(300, 0, OTHER_ORDER_ID));
     expect(await t.gw.place({ ...TAKE, stop: SB })).toMatchObject({ kind: 'placed', filled: 300 });
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
     t.gw.onFill(fillOf()); // A's first fill
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger.mock.calls[1]![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger.mock.calls[1]![0]).toStrictEqual({ ticker: TICKER, ...SB });
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 
@@ -1819,8 +1998,8 @@ describe('one stop per market (86a)', () => {
     expect(await t.gw.place({ ...TAKE, stop: SB })).toMatchObject({ kind: 'not-placed' });
     t.gw.onFill(fillOf());
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
   });
 
   it("an entry of unknown outcome becomes the market's stop", async () => {
@@ -1830,8 +2009,8 @@ describe('one stop per market (86a)', () => {
     expect(await t.gw.place({ ...TAKE, stop: SB })).toMatchObject({ kind: 'unknown' });
     t.gw.onFill(fillOf());
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SB });
   });
 
   it('the entry keeps its own copy of the intent: changing it during the reads, or after, changes nothing', async () => {
@@ -1854,7 +2033,7 @@ describe('one stop per market (86a)', () => {
     (mine.stop as { stopLossPrice: number }).stopLossPrice = 6_200_000;
     t.gw.onFill(fillOf());
     await flush();
-    expect(t.orders.setExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SA });
+    expect(t.orders.setCrossExitTrigger.mock.calls[0]![0]).toStrictEqual({ ticker: TICKER, ...SA });
   });
 });
 
@@ -1865,12 +2044,12 @@ describe('a later fill (85a)', () => {
     const t = setup();
     await t.gw.place(TAKE);
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     t.gw.onFill(fillOf({ count: 100, isTaker: true }));
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledWith(TICKER, 'bracket');
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledWith(TICKER, ACCOUNT, 'bracket');
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
     expect(t.logs).not.toContain(AGAIN);
   });
@@ -1890,14 +2069,14 @@ describe('a later fill (85a)', () => {
     const t = setup();
     await t.gw.place(TAKE);
     await flush();
-    t.orders.getExitTriggers.mockImplementationOnce(read);
+    t.orders.getCrossExitTriggers.mockImplementationOnce(read);
     t.gw.onFill(fillOf({ count: 100, isTaker: true }));
     await t.drain();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger.mock.calls[1]![0]).toStrictEqual(t.orders.setExitTrigger.mock.calls[0]![0]);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger.mock.calls[1]![0]).toStrictEqual(t.orders.setCrossExitTrigger.mock.calls[0]![0]);
     expect(t.logs).toContain(AGAIN);
-    // Set again and active: the isolation check after it, and no close.
+    // Set again and active: the subaccount check after it, and no close.
     expect(t.pos.after).toHaveBeenCalledTimes(2);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
@@ -1906,8 +2085,8 @@ describe('a later fill (85a)', () => {
     const t = setup();
     await t.gw.place(TAKE);
     await flush();
-    t.orders.getExitTriggers.mockResolvedValueOnce(triggersRead([]));
-    t.orders.setExitTrigger.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'stop_loss_already_breached' });
+    t.orders.getCrossExitTriggers.mockResolvedValueOnce(triggersRead([]));
+    t.orders.setCrossExitTrigger.mockResolvedValueOnce({ kind: 'refused', status: 400, code: 'stop_loss_already_breached' });
     t.gw.onFill(fillOf({ count: 100, isTaker: true }));
     await t.drain();
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
@@ -1919,36 +2098,36 @@ describe('a later fill (85a)', () => {
     await restingEntry(t);
     t.gw.onOrderUpdate(updateOf({ fillCount: 100, remainingCount: 200 }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     t.gw.onOrderUpdate(updateOf({ fillCount: 100, remainingCount: 200 }));
     await flush();
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
     t.gw.onOrderUpdate(updateOf({ fillCount: 150, remainingCount: 150 }));
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
     t.orders.getOrder.mockResolvedValue({ kind: 'ok', order: order({ fillCount: 200, remainingCount: 100 }) });
     await t.fire(WATCH_MS);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(2);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(2);
     await t.fire(WATCH_MS);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it('fills while the stop is being set are looked at once more after it: one re-check', async () => {
     const t = setup();
     await restingEntry(t);
     const held = deferred<ExitTriggerSetOutcome>();
-    t.orders.setExitTrigger.mockReturnValueOnce(held.promise);
+    t.orders.setCrossExitTrigger.mockReturnValueOnce(held.promise);
     t.gw.onFill(fillOf());
     t.gw.onFill(fillOf({ tradeId: 'TRADE-b' }));
     t.gw.onFill(fillOf({ tradeId: 'TRADE-c' }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
     held.resolve({ kind: 'set', trigger: triggerOf({ ticker: TICKER, ...REST.stop }) });
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it('a first fill while a re-check runs: the set wins, and runs once after it (a later fill meanwhile adds nothing)', async () => {
@@ -1959,21 +2138,21 @@ describe('a later fill (85a)', () => {
     t.orders.create.mockResolvedValueOnce(placed(0, 300, OTHER_ORDER_ID));
     expect(await t.gw.place(REST)).toMatchObject({ kind: 'placed', orderKey: `${KEY}-2` }); // B (an add: its check read the triggers)
     await flush();
-    const before = t.orders.getExitTriggers.mock.calls.length;
+    const before = t.orders.getCrossExitTriggers.mock.calls.length;
     const read = deferred<ExitTriggersRead>();
-    t.orders.getExitTriggers.mockReturnValueOnce(read.promise);
+    t.orders.getCrossExitTriggers.mockReturnValueOnce(read.promise);
     t.gw.onFill(fillOf({ tradeId: 'TRADE-b' })); // A's later fill: a re-check
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(before + 1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(before + 1);
     t.gw.onFill(fillOf({ tradeId: 'TRADE-c', orderId: OTHER_ORDER_ID, clientOrderId: `${KEY}-2` })); // B's first fill
     t.gw.onFill(fillOf({ tradeId: 'TRADE-d' })); // A again
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     read.resolve(triggersRead([triggerOf({ ticker: TICKER, ...REST.stop })]));
     await flush();
     // The set ran after the re-check, and no re-check read came after it.
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(before + 1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(before + 1);
   });
 });
 
@@ -1987,11 +2166,11 @@ describe('a position that closes (85a)', () => {
     t.gw.onFill(fillOf(STOP_FILL));
     await flush();
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
     expect(t.orders.getOrder).toHaveBeenCalledWith(ORDER_ID);
     expect(t.logs).toContain('perps gateway: a resting entry was cancelled (its position closed); reading it');
     expect(t.pending(WATCH_MS)).toHaveLength(0);
-    expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
   });
 
   it("an entry whose create was in flight when its position closed is cancelled, then read, once it is placed resting", async () => {
@@ -2008,7 +2187,7 @@ describe('a position that closes (85a)', () => {
     create.resolve(placed(0, 300));
     expect(await result).toMatchObject({ kind: 'placed', resting: 300 });
     await flush();
-    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
     expect(t.orders.getOrder).toHaveBeenCalledWith(ORDER_ID);
     expect(t.logs).toContain('perps gateway: a resting entry was cancelled (its position closed); reading it');
   });
@@ -2046,7 +2225,7 @@ describe('settling (no entry judged on reads that may not show the one before)',
     const t = setup();
     await restingEntry(t);
     const held = deferred<ExitTriggerSetOutcome>();
-    t.orders.setExitTrigger.mockReturnValueOnce(held.promise);
+    t.orders.setCrossExitTrigger.mockReturnValueOnce(held.promise);
     t.gw.onFill(fillOf());
     expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
     expect(t.reads.market).toHaveBeenCalledTimes(1);
@@ -2061,7 +2240,7 @@ describe('settling (no entry judged on reads that may not show the one before)',
     await t.gw.place(TAKE);
     await flush();
     const read = deferred<ExitTriggersRead>();
-    t.orders.getExitTriggers.mockReturnValueOnce(read.promise);
+    t.orders.getCrossExitTriggers.mockReturnValueOnce(read.promise);
     t.gw.onFill(fillOf({ count: 100, isTaker: true }));
     expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
     read.resolve(triggersRead([triggerOf({ ticker: TICKER, ...TAKE.stop })]));
@@ -2105,7 +2284,7 @@ describe('settling (no entry judged on reads that may not show the one before)',
     const run = t.start(TAKE);
     await flush();
     const set = deferred<ExitTriggerSetOutcome>();
-    t.orders.setExitTrigger.mockReturnValueOnce(set.promise);
+    t.orders.setCrossExitTrigger.mockReturnValueOnce(set.promise);
     t.gw.onFill(fillOf());
     expect(look?.()).toBe(false);
     market.resolve(MARKET);
@@ -2121,7 +2300,7 @@ describe('settling (no entry judged on reads that may not show the one before)',
   it('settling is looked at after the group and before the feed', async () => {
     const t = setup();
     await restingEntry(t);
-    t.orders.setExitTrigger.mockReturnValueOnce(never());
+    t.orders.setCrossExitTrigger.mockReturnValueOnce(never());
     t.gw.onFill(fillOf());
     t.groupId.mockReturnValue(undefined);
     t.feedLive.mockReturnValue(false);
@@ -2254,24 +2433,31 @@ describe('the wait after a fill (87a)', () => {
     },
   ];
 
-  it.each(FILLED_ONE)('after a fill from $name, a new entry is refused settling while the positions read shows less; it goes once the read shows it', async ({ fill }) => {
-    const t = setup();
-    await fill(t);
-    await flush(); // the stop set, and confirmed isolated by a read that showed the position
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    const creates = t.orders.create.mock.calls.length;
-    t.pos.after.mockResolvedValue([]);
-    expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
-    t.pos.after.mockResolvedValue([position({ position: 99 })]);
-    expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
-    expect(t.orders.create).toHaveBeenCalledTimes(creates);
-    t.pos.after.mockResolvedValue([position({ position: 100 })]);
-    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
-  });
+  it.each(FILLED_ONE)(
+    'after a fill from $name, a new entry is refused settling while the positions read shows less; it goes once the read shows it',
+    async ({ fill }) => {
+      const t = setup();
+      await fill(t);
+      await flush(); // the stop set, and confirmed in the app's subaccount by a read that showed the position
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+      const creates = t.orders.create.mock.calls.length;
+      t.pos.after.mockResolvedValue([]);
+      expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
+      t.pos.after.mockResolvedValue([position({ position: 99 })]);
+      expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
+      expect(t.orders.create).toHaveBeenCalledTimes(creates);
+      t.pos.after.mockResolvedValue([position({ position: 100 })]);
+      expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
+    },
+  );
 
   it.each([
     { name: 'a long add: 3 held and 3 more', held: 300, intent: TAKE },
-    { name: 'a short add: 3 short and 3 more', held: -300, intent: { ...TAKE, side: 'ask', price: 6_041_600, stop: { kind: 'bracket', stopLossPrice: 6_200_000, takeProfitPrice: 5_800_000 } } as PerpEntryIntent },
+    {
+      name: 'a short add: 3 short and 3 more',
+      held: -300,
+      intent: { ...TAKE, side: 'ask', price: 6_041_600, stop: { kind: 'bracket', stopLossPrice: 6_200_000, takeProfitPrice: 5_800_000 } } as PerpEntryIntent,
+    },
   ])('the size counts the position the entry was judged on ($name): the read must show 6', async ({ held, intent }) => {
     const t = setup();
     t.pos.before.mockResolvedValue([position({ position: held })]);
@@ -2301,7 +2487,7 @@ describe('the wait after a fill (87a)', () => {
   /** A resting entry filled through the feed, in the app's own subaccount: the wait's size is the feed's position after the fill. */
   async function ownFill(t: T, count: number, postPosition: number): Promise<void> {
     await restingEntry(t);
-    // The isolation check reads only the named subaccount's position (the reviews of 5d-2).
+    // The subaccount check reads only the app's subaccount's position (decision 50).
     t.pos.after.mockResolvedValue([position({ subaccount: OWN_SUB, position: postPosition })]);
     t.gw.onFill(fillOf({ count, subaccount: OWN_SUB, postPosition }));
     await flush();
@@ -2338,11 +2524,11 @@ describe('the wait after a fill (87a)', () => {
     await flush();
     expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
     // It still cancels the app's resting entry there, and the next fill's stop is set with no re-check read.
-    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
     t.gw.onOrderUpdate(updateOf({ fillCount: 200, remainingCount: 100 }));
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(2); // the two refused entries' add checks only
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(2); // the two refused entries' add checks only
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
   });
 
   it("a later feed fill's position after it raises what the read must show", async () => {
@@ -2443,18 +2629,18 @@ describe('a position that reopens', () => {
     const t = setup();
     await t.gw.place(TAKE);
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     t.gw.onFill(fillOf(CLOSING_FILL));
     await flush();
     // The take's order fills again: a re-check would find the old stop still active in the (lagging) read, so it is set.
     t.gw.onFill(fillOf({ count: 100, isTaker: true, postPosition: 100 }));
     await flush();
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
     t.gw.onFill(fillOf({ tradeId: 'TRADE-b', count: 100, isTaker: true, postPosition: 200 }));
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -2476,7 +2662,7 @@ describe('an entry of unknown outcome, and the feed', () => {
     t.orders.cancel.mockResolvedValue({ kind: 'unknown' });
     await t.fire(WATCH_MS);
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
     await t.fire(WATCH_MS);
     expect(t.orders.cancel).toHaveBeenCalledTimes(2);
     expect(t.logs).toContain('perps gateway: a resting entry could not be cancelled (its position closed); its watch goes on');
@@ -2488,7 +2674,7 @@ describe('an entry of unknown outcome, and the feed', () => {
     t.gw.onFill(fillOf(CLOSING_FILL));
     t.gw.onOrderUpdate(updateOf({ orderId: OTHER_ORDER_ID, clientOrderId: KEY }));
     await flush();
-    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel', subaccount: SUB });
     expect(t.logs).toContain('perps gateway: a resting entry was cancelled (its position closed); reading it');
   });
 
@@ -2499,7 +2685,7 @@ describe('an entry of unknown outcome, and the feed', () => {
     expect(t.pending(WATCH_MS)).toHaveLength(0);
     t.gw.onFill(fillOf({ orderId: OTHER_ORDER_ID, clientOrderId: KEY, count: 100, postPosition: 100 }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(1);
     // What rests isn't read yet: entries wait.
     expect(await t.gw.place(TAKE)).toEqual(refused('settling'));
@@ -2518,7 +2704,7 @@ describe('an entry of unknown outcome, and the feed', () => {
     t.feedLive.mockReturnValue(false);
     t.gw.onOrderUpdate(updateOf({ orderId: OTHER_ORDER_ID, clientOrderId: KEY }));
     await flush();
-    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel', subaccount: SUB });
   });
 
   it.each([
@@ -2532,7 +2718,7 @@ describe('an entry of unknown outcome, and the feed', () => {
     act(t);
     await flush();
     expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel', subaccount: SUB });
   });
 
   it('one found by a feed fill: entries wait (settling) until a read says what rests', async () => {
@@ -2547,7 +2733,10 @@ describe('an entry of unknown outcome, and the feed', () => {
   });
 });
 
-describe('isolated margin from the feed (decision 38)', () => {
+describe("the app's subaccount from the feed (decision 50's 120a)", () => {
+  const IN = "perps gateway: the position is in the app's subaccount";
+  const OUTSIDE = "perps gateway: the position is not in the app's subaccount";
+
   it.each([
     [{ subaccountType: 'cross', subaccount: 0 }, "perps gateway: a fill of the app's is on cross margin, in the primary account"],
     [{ subaccountType: 'isolated', subaccount: 2049 }, "perps gateway: a fill of the app's is on isolated margin, in a market's isolated subaccount"],
@@ -2563,33 +2752,40 @@ describe('isolated margin from the feed (decision 38)', () => {
     for (const l of t.logs) expect(l).not.toMatch(/2049|4095|SECRET/);
   });
 
-  it("an app entry's fill on an isolated subaccount confirms it: no positions read after the stop is active", async () => {
+  it("an app entry's fill naming the app's subaccount confirms it (the hint in): the stop is set, and no positions read after it", async () => {
     const t = setup();
     await restingEntry(t);
-    t.gw.onFill(fillOf({ subaccountType: 'isolated' }));
+    t.gw.onFill(fillOf({ subaccount: SUB }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pos.after).not.toHaveBeenCalled();
-    expect(t.logs).toContain('perps gateway: the position is on isolated margin');
+    expect(t.logs).toContain(IN);
+    expect(t.alert).not.toHaveBeenCalled();
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 
-  it('one on cross: the alert, and a close at once (not-isolated), with no positions read', async () => {
-    const t = setup();
-    await restingEntry(t);
-    t.gw.onFill(fillOf({ subaccountType: 'cross' }));
-    await flush();
-    expect(t.pos.after).not.toHaveBeenCalled();
-    expect(t.alert).toHaveBeenCalledTimes(1);
-    expect(t.alert).toHaveBeenCalledWith('not-isolated');
-    expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
-  });
+  it.each([0, 8, 2049])(
+    'one naming another subaccount (%s; the hint outside): no stop set, and at once the alert and a close (outside-subaccount), with nothing read',
+    async (subaccount) => {
+      const t = setup();
+      await restingEntry(t);
+      t.gw.onFill(fillOf({ subaccount }));
+      await flush();
+      expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
+      expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
+      expect(t.pos.after).not.toHaveBeenCalled();
+      expect(t.alert).toHaveBeenCalledTimes(1);
+      expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
+      expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
+      expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+      expect(t.logs).toContain(OUTSIDE);
+    },
+  );
 
   it("a fill that is not the app's names nothing: the app's own fill is still read", async () => {
     const t = setup();
     await restingEntry(t);
-    t.gw.onFill(fillOf({ orderId: 'ORDER-hand', clientOrderId: undefined, subaccountType: 'cross', postPosition: 100 }));
+    t.gw.onFill(fillOf({ orderId: 'ORDER-hand', clientOrderId: undefined, subaccount: 8, subaccountType: 'cross', postPosition: 100 }));
     t.gw.onFill(fillOf());
     await flush();
     expect(t.pos.after).toHaveBeenCalledTimes(1);
@@ -2600,48 +2796,253 @@ describe('isolated margin from the feed (decision 38)', () => {
   it("the hint counts once: a later set in the market with no new hint (a take's fill from its create's answer) reads the positions again", async () => {
     const t = setup();
     await restingEntry(t);
-    t.gw.onFill(fillOf({ subaccountType: 'isolated' }));
+    t.gw.onFill(fillOf({ subaccount: SUB }));
     await flush();
     expect(t.pos.after).not.toHaveBeenCalled(); // the hint confirmed it
     t.orders.create.mockResolvedValueOnce(placed(300, 0, OTHER_ORDER_ID));
     expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed', filled: 300 });
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
-    // The take's own entry read, and the isolation read after its stop: the hint was used up.
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    // The take's own entry read, and the subaccount read after its stop: the hint was used up.
     expect(t.pos.after).toHaveBeenCalledTimes(2);
-    expect(t.logs.filter((l) => l === 'perps gateway: the position is on isolated margin')).toHaveLength(2);
+    expect(t.logs.filter((l) => l === IN)).toHaveLength(2);
     expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 
-  it("a fill leaving the position at 0 clears it: the next position's margin is read again", async () => {
+  it("a fill leaving the position at 0 clears it: the next position's subaccount is read again", async () => {
     const t = setup();
-    await t.gw.place(TAKE); // the stop set, and the position read: isolated
+    await t.gw.place(TAKE); // the stop set, and the position read: in the app's subaccount
     await flush();
     expect(t.pos.after).toHaveBeenCalledTimes(1);
-    t.gw.onFill(fillOf({ count: 100, isTaker: true, subaccountType: 'isolated', postPosition: 400 }));
+    t.gw.onFill(fillOf({ count: 100, isTaker: true, subaccount: SUB, postPosition: 400 }));
     await flush();
     t.gw.onFill(fillOf(CLOSING_FILL));
-    // The position opens again: its stop is set, and with the hint gone its margin is read.
+    // The position opens again: its stop is set, and with the hint gone its subaccount is read.
     t.gw.onFill(fillOf({ tradeId: 'TRADE-b', count: 100, isTaker: true, postPosition: 100 }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
     expect(t.pos.after).toHaveBeenCalledTimes(2);
   });
 
-  it('a later app fill naming another kind of subaccount sets the stop again, and its check (the hint) raises the alert and closes at once', async () => {
+  it("a later app fill outside the app's subaccount runs the stop again, and its check (the hint) raises the alert and closes at once, setting nothing", async () => {
     const t = setup();
     await restingEntry(t);
-    t.gw.onFill(fillOf({ subaccountType: 'isolated' }));
+    t.gw.onFill(fillOf({ subaccount: SUB }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', subaccountType: 'cross', postPosition: 200 }));
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', subaccount: 8, postPosition: 200 }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pos.after).not.toHaveBeenCalled();
     expect(t.alert).toHaveBeenCalledTimes(1);
-    expect(t.alert).toHaveBeenCalledWith('not-isolated');
+    expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
     expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
-    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+  });
+
+  it("the hint compares with the market's subaccount, not the entry's: after the app's subaccount changed, a fill naming the first entry's counts as outside", async () => {
+    const t = setup();
+    await restingEntry(t); // in SUB (7)
+    t.subaccount.mockReturnValue(9);
+    t.pos.after.mockResolvedValue([]);
+    t.orders.create.mockResolvedValueOnce(placed(0, 300, OTHER_ORDER_ID));
+    expect(await t.gw.place(REST)).toMatchObject({ kind: 'placed', orderId: OTHER_ORDER_ID, filled: 0, resting: 300 });
+    await flush();
+    expect(t.orders.create).toHaveBeenCalledTimes(2);
+    expect(t.orders.create.mock.calls[1]?.[0]).toMatchObject({ subaccount: 9 });
+    const reads = t.pos.after.mock.calls.length;
+    // The first entry fills in the subaccount its create named; the market's stop is now set in 9.
+    t.gw.onFill(fillOf({ subaccount: SUB }));
+    await flush();
+    expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
+    expect(t.pos.after).toHaveBeenCalledTimes(reads);
+    expect(t.alert).toHaveBeenCalledTimes(1);
+    expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
+    expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+    expect(t.logs).toContain(OUTSIDE);
+    expect(t.logs).not.toContain(IN);
+  });
+
+  it("a later app fill in the app's subaccount runs nothing again: the re-check alone, no alert", async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.gw.onFill(fillOf({ subaccount: SUB }));
+    await flush();
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', subaccount: SUB, postPosition: 200 }));
+    await flush();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
+  });
+});
+
+describe("outsideNetOf: what the app's own fills put outside its subaccount, for a close there (the owner's 130a)", () => {
+  const ETH = 'KXETHPERP';
+  const CLOSE_KEY = 'CLOSE-KEY-out';
+  /** A fill of a close order the closer noted, as the feed reports it (no entry of the app's). */
+  const closeFill = (o: Partial<MarginFill>): MarginFill =>
+    fillOf({ tradeId: 'TRADE-close', orderId: 'ORDER-close', clientOrderId: CLOSE_KEY, isTaker: true, ...o });
+  /** A fill that is not the app's: a hand order's, or another app's. */
+  const handFill = (o: Partial<MarginFill>): MarginFill => fillOf({ tradeId: 'TRADE-hand', orderId: 'ORDER-hand', clientOrderId: undefined, ...o });
+  /** A resting short: 3 contracts offered at the ask, the stop-loss above. */
+  const REST_ASK: PerpEntryIntent = { ...REST, side: 'ask', price: 6_042_000, stop: { kind: 'bracket', stopLossPrice: 6_200_000, takeProfitPrice: 5_800_000 } };
+  async function restingAsk(t: T): Promise<void> {
+    t.orders.create.mockResolvedValueOnce(placed(0, 300));
+    expect(await t.gw.place(REST_ASK)).toMatchObject({ kind: 'placed', resting: 300 });
+    await flush();
+  }
+
+  it('is 0 before anything: no entry in the market, then an entry with nothing filled', async () => {
+    const t = setup();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(0);
+    await restingEntry(t);
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(0);
+    expect(t.gw.outsideNetOf(TICKER, SUB)).toBe(0);
+  });
+
+  it("a bid entry's fill outside (the primary account, 0) adds its count", async () => {
+    const t = setup();
+    await restingEntry(t);
+    // The app's 1 beside another's 2 there.
+    t.gw.onFill(fillOf({ count: 100, subaccount: 0, postPosition: 300 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(100);
+  });
+
+  it("an ask entry's fill outside subtracts its count", async () => {
+    const t = setup();
+    await restingAsk(t);
+    t.gw.onFill(fillOf({ side: 'ask', count: 100, subaccount: 0, postPosition: -300 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(-100);
+  });
+
+  it('fills outside add up, per subaccount: the primary account (0) and another numbered one (8) kept apart', async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.gw.onFill(fillOf({ count: 100, subaccount: 0, postPosition: 100 }));
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', count: 100, subaccount: 0, postPosition: 200 }));
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-c', count: 100, subaccount: 8, postPosition: 100 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(200);
+    expect(t.gw.outsideNetOf(TICKER, 8)).toBe(100);
+  });
+
+  it("adds nothing for an app fill in the app's own subaccount, one naming no subaccount, or a fill outside that is not the app's", async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.gw.onFill(fillOf({ count: 100, subaccount: SUB, postPosition: 100 }));
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', count: 100, postPosition: 200 }));
+    t.gw.onFill(handFill({ count: 100, subaccount: 0, postPosition: 500 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, SUB)).toBe(0);
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(0);
+  });
+
+  it("a close order's fill there moves a long net down toward 0 by its count, never past it; a close fill elsewhere, or a fill not noted as a close, moves nothing", async () => {
+    const t = setup();
+    await restingEntry(t);
+    // The app's 2 beside another's 3.
+    t.gw.onFill(fillOf({ count: 200, subaccount: 0, postPosition: 500 }));
+    await flush();
+    t.gw.noteCloseOrder(TICKER, CLOSE_KEY);
+    t.gw.onFill(closeFill({ side: 'ask', count: 100, subaccount: 0, postPosition: 400 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(100);
+    // In subaccount 8, where the app put nothing: neither 8's nor 0's moves.
+    t.gw.onFill(closeFill({ tradeId: 'TRADE-close-b', side: 'ask', count: 100, subaccount: 8, postPosition: 200 }));
+    // Another's order filling in the primary account is not the app's close.
+    t.gw.onFill(handFill({ side: 'ask', count: 100, subaccount: 0, postPosition: 300 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(100);
+    expect(t.gw.outsideNetOf(TICKER, 8)).toBe(0);
+    // More than the app's 1 left there: 0, not below it.
+    t.gw.onFill(closeFill({ tradeId: 'TRADE-close-c', side: 'ask', count: 200, subaccount: 0, postPosition: 100 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(0);
+  });
+
+  it("a close order's fill there moves a short net up toward 0, never past it", async () => {
+    const t = setup();
+    await restingAsk(t);
+    t.gw.onFill(fillOf({ side: 'ask', count: 200, subaccount: 0, postPosition: -500 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(-200);
+    t.gw.noteCloseOrder(TICKER, CLOSE_KEY);
+    t.gw.onFill(closeFill({ side: 'bid', count: 100, subaccount: 0, postPosition: -400 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(-100);
+    t.gw.onFill(closeFill({ tradeId: 'TRADE-close-b', side: 'bid', count: 200, subaccount: 0, postPosition: -200 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(0);
+  });
+
+  it("a fill there leaving the position at 0 clears it, whoever's fill it is; another subaccount's net is kept", async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.gw.onFill(fillOf({ count: 200, subaccount: 0, postPosition: 200 }));
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', count: 100, subaccount: 8, postPosition: 100 }));
+    await flush();
+    // A stop's fill leaves the primary account flat: nothing of the app's is left there.
+    t.gw.onFill(fillOf({ ...CLOSING_FILL, tradeId: 'TRADE-c', count: 200, subaccount: 0 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(0);
+    expect(t.gw.outsideNetOf(TICKER, 8)).toBe(100);
+  });
+
+  // One market at a time (limits.ts, another-market-open): the other market's fills here are a close's and a stop's, not an entry's.
+  it("another market's net is apart: 0 there, and a close order's fill or a position closing there in the same subaccount touches none of this market's", async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.gw.onFill(fillOf({ count: 200, subaccount: 0, postPosition: 200 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(200);
+    expect(t.gw.outsideNetOf(ETH, 0)).toBe(0);
+    t.gw.noteCloseOrder(ETH, CLOSE_KEY);
+    t.gw.onFill(closeFill({ ticker: ETH, side: 'ask', count: 100, subaccount: 0, postPosition: 100 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(200);
+    t.gw.onFill(fillOf({ ...CLOSING_FILL, tradeId: 'TRADE-eth-stop', ticker: ETH, subaccount: 0 }));
+    await flush();
+    expect(t.gw.outsideNetOf(TICKER, 0)).toBe(200);
+    expect(t.gw.outsideNetOf(ETH, 0)).toBe(0);
+  });
+});
+
+describe("the market's stop in the subaccount its entries named (decision 50)", () => {
+  it("is set, confirmed and its position read in the subaccount the latest entry named, not the app's subaccount now", async () => {
+    const t = setup();
+    await restingEntry(t);
+    t.subaccount.mockReturnValue(9);
+    t.orders.setCrossExitTrigger.mockResolvedValueOnce({ kind: 'set', trigger: trigger('bracket', 'pending_on_entry') });
+    t.gw.onFill(fillOf());
+    await flush();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledWith({ ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null }, ACCOUNT);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledWith(TICKER, ACCOUNT, 'bracket');
+    expect(t.pos.after).toHaveBeenCalledTimes(1);
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
+    expect(t.alert).not.toHaveBeenCalled();
+  });
+
+  it("a later entry in another subaccount moves the market's stop there", async () => {
+    const t = setup();
+    await t.gw.place(TAKE);
+    await flush();
+    t.subaccount.mockReturnValue(9);
+    t.pos.before.mockResolvedValue([position({ subaccount: 9 })]);
+    t.pos.after.mockResolvedValue([position({ subaccount: 9 })]);
+    t.orders.create.mockResolvedValueOnce(placed(300, 0, OTHER_ORDER_ID));
+    expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed' });
+    await flush();
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledWith(TICKER, { subaccount: 9 });
+    expect(t.orders.create.mock.calls[1]![0]).toMatchObject({ subaccount: 9 });
+    expect(t.orders.setCrossExitTrigger).toHaveBeenLastCalledWith(
+      { ticker: TICKER, kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null },
+      { subaccount: 9 },
+    );
+    expect(t.closeAtOnce).not.toHaveBeenCalled();
   });
 });
 
@@ -2656,21 +3057,27 @@ describe('a system fill leaving the position open', () => {
     t.pos.after.mockResolvedValue([position({ subaccount: 7 })]);
     t.gw.onFill(fillOf({ count: 300, subaccount: 7, postPosition: 300 }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     t.gw.onFill(partial({ subaccount: 7 }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
-    expect(t.orders.setExitTrigger).toHaveBeenLastCalledWith({ ticker: TICKER, ...REST.stop });
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenLastCalledWith({ ticker: TICKER, ...REST.stop }, ACCOUNT);
     expect(t.logs).toContain(SYSTEM_LINE);
   });
 
-  it("before any fill of the app's named its subaccount: set again too", async () => {
+  it("before any fill of the app's named its subaccount: one in the subaccount its entries name sets it again; one in another, or none named, sets nothing", async () => {
     const t = setup();
     await t.gw.place(TAKE); // filled from the create's answer
     await flush();
     t.gw.onFill(partial({ subaccount: 8 }));
+    t.gw.onFill(partial({ tradeId: 'TRADE-x' }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.logs).not.toContain(SYSTEM_LINE);
+    t.gw.onFill(partial({ tradeId: 'TRADE-y', subaccount: SUB }));
+    await flush();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenLastCalledWith({ ticker: TICKER, ...TAKE.stop }, ACCOUNT);
     expect(t.logs).toContain(SYSTEM_LINE);
   });
 
@@ -2682,28 +3089,91 @@ describe('a system fill leaving the position open', () => {
     t.gw.onFill(partial({ subaccount: 8 }));
     t.gw.onFill(partial({ subaccount: 7, orderSource: 'user', orderId: 'ORDER-hand' }));
     await flush();
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.logs).not.toContain(SYSTEM_LINE);
   });
 });
 
+describe("after an app fill landed outside its subaccount, the app's own is still the subaccount its entries name (decision 50)", () => {
+  const SYSTEM_LINE = "perps gateway: a system fill left the position open; setting the market's stop again";
+  const CLOSE_KEY = 'CLOSE-KEY-in';
+  /** A fill that is not the app's: a hand order's, or another app's. */
+  const handFill = (o: Partial<MarginFill>): MarginFill => fillOf({ tradeId: 'TRADE-hand', orderId: 'ORDER-hand', clientOrderId: undefined, ...o });
+  /**
+   * The entry's first fill lands in the app's subaccount (2 there) and its stop is set; a later fill of it lands in the primary account (0),
+   * the app's 1 beside another's 2 there: the feed names 0 on the app's latest fill, and the alert and the close at once come.
+   */
+  async function inThenOutside(t: T): Promise<void> {
+    await restingEntry(t);
+    t.gw.onFill(fillOf({ count: 200, subaccount: SUB, postPosition: 200 }));
+    await flush();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', count: 100, subaccount: 0, postPosition: 300 }));
+    await flush();
+    expect(t.gw.subaccountOf(TICKER)).toBe(0);
+    expect(t.alert).toHaveBeenCalledWith('outside-subaccount');
+    expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'outside-subaccount');
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.gw.knownPosition(TICKER)).toBe(300);
+  }
+
+  it("a system fill in the app's subaccount leaving the position open sets the market's stop again there, and moves the known position", async () => {
+    const t = setup();
+    await inThenOutside(t);
+    // The app's stop's partial exit in its subaccount: 1 left there.
+    t.gw.onFill(fillOf({ ...CLOSING_FILL, tradeId: 'TRADE-c', count: 100, subaccount: SUB, postPosition: 100 }));
+    await flush();
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenLastCalledWith({ ticker: TICKER, ...REST.stop }, ACCOUNT);
+    expect(t.logs).toContain(SYSTEM_LINE);
+    expect(t.gw.knownPosition(TICKER)).toBe(100);
+    expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hand fill in the outside subaccount leaving a position there moves nothing of the known position', async () => {
+    const t = setup();
+    await inThenOutside(t);
+    t.gw.onFill(handFill({ count: 200, subaccount: 0, postPosition: 500 }));
+    await flush();
+    expect(t.gw.knownPosition(TICKER)).toBe(300);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hand fill in the outside subaccount leaving it flat neither ends the wait nor clears the known position', async () => {
+    const t = setup();
+    await inThenOutside(t);
+    t.gw.onFill(handFill({ side: 'ask', count: 300, subaccount: 0, postPosition: 0 }));
+    await flush();
+    expect(t.gw.knownPosition(TICKER)).toBe(300);
+  });
+
+  it("a close order's fill in the app's subaccount is named: the feed's position there is the known one, not the known one moved by the fill", async () => {
+    const t = setup();
+    await inThenOutside(t);
+    t.gw.noteCloseOrder(TICKER, CLOSE_KEY);
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-close', orderId: 'ORDER-close', clientOrderId: CLOSE_KEY, isTaker: true, side: 'ask', count: 100, subaccount: SUB, postPosition: 100 }));
+    await flush();
+    expect(t.gw.knownPosition(TICKER)).toBe(100);
+  });
+});
+
 describe('the feed dropping: what it may have missed', () => {
-  it("marks every market reopened and forgets the isolated hint: the next fill's stop is set with no re-check read, and its margin read", async () => {
+  it("marks every market reopened and forgets the subaccount hint: the next fill's stop is set with no re-check read, and its subaccount read", async () => {
     const t = setup();
     await restingEntry(t);
-    t.gw.onFill(fillOf({ subaccountType: 'isolated' })); // the first fill: set, the hint used
+    t.gw.onFill(fillOf({ subaccount: SUB })); // the first fill: set, the hint used
     await flush();
-    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', subaccountType: 'isolated', postPosition: 200 })); // a later one: re-checked; the hint again
+    t.gw.onFill(fillOf({ tradeId: 'TRADE-b', subaccount: SUB, postPosition: 200 })); // a later one: re-checked; the hint again
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pos.after).not.toHaveBeenCalled();
     t.gw.onFeedState(false);
     await flush();
     t.gw.onOrderUpdate(updateOf({ fillCount: 200, remainingCount: 100 }));
     await flush();
-    expect(t.orders.getExitTriggers).toHaveBeenCalledTimes(1);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(2);
+    expect(t.orders.getCrossExitTriggers).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(2);
     expect(t.pos.after).toHaveBeenCalledTimes(1);
   });
 });
@@ -2722,7 +3192,7 @@ describe('an order Kalshi answers not found', () => {
     t.orders.getOrders.mockResolvedValueOnce(ordersRead([order({ orderId: 'ORDER-hand', clientOrderId: 'SOMEONE-ELSE' }), found]));
     await t.fire(WATCH_MS);
     expect(t.orders.getOrders).toHaveBeenCalledWith(LOOKUP_QUERY);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
   });
 
   it("not found by either read for LOOKUP_TRIES watches in a row: no longer counted (a line says so), and no longer watched", async () => {
@@ -2764,7 +3234,7 @@ describe('an order Kalshi answers not found', () => {
     t.gw.onFeedState(false);
     await flush();
     expect(t.orders.getOrders).toHaveBeenCalledWith(LOOKUP_QUERY);
-    expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     expect(t.pending(WATCH_MS)).toHaveLength(0);
   });
 });
@@ -2780,7 +3250,7 @@ describe('the third review: an unknown outcome closed, the resting top-up, and s
     t.gw.onFill(fillOf(CLOSING_FILL));
     t.gw.onOrderUpdate(updateOf({ orderId: OTHER_ORDER_ID, clientOrderId: KEY }));
     await flush();
-    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel' });
+    expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel', subaccount: SUB });
     expect(t.logs).toContain('perps gateway: a resting entry was cancelled (its position closed); reading it');
   });
 
@@ -2813,7 +3283,7 @@ describe('the third review: an unknown outcome closed, the resting top-up, and s
     held.resolve(MARKET);
     await flush();
     expect(run.result()).toEqual(refused('stopped'));
-    expect(t.orders.getExitTriggers).not.toHaveBeenCalled();
+    expect(t.orders.getCrossExitTriggers).not.toHaveBeenCalled();
     expectNothingSent(t);
   });
 });
@@ -2926,7 +3396,7 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
       });
       await flush();
       expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-      expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+      expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
       expect(t.orders.getOrder).toHaveBeenCalledTimes(1);
       expect(t.orders.getOrder).toHaveBeenCalledWith(ORDER_ID);
       expect(t.logs).toContain(CLOSING_CANCELLED);
@@ -2936,7 +3406,7 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
       expect(done).toBe(true);
       // The read showed nothing resting: the entry ended, its watch with it.
       expect(t.pending(WATCH_MS)).toHaveLength(0);
-      expect(t.orders.setExitTrigger).not.toHaveBeenCalled();
+      expect(t.orders.setCrossExitTrigger).not.toHaveBeenCalled();
     });
 
     it('resolves only after the cancel answers', async () => {
@@ -2965,7 +3435,7 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
       t.orders.getOrder.mockResolvedValueOnce({ kind: 'ok', order: order({ fillCount: 100, remainingCount: 0 }) });
       await t.gw.cancelEntriesIn(TICKER);
       await flush();
-      expect(t.orders.setExitTrigger).toHaveBeenCalledTimes(1);
+      expect(t.orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
       expect(t.pending(WATCH_MS)).toHaveLength(0);
     });
 
@@ -3039,7 +3509,7 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
       await flush();
       expect(run.result()).toMatchObject({ kind: 'placed', resting: 300 });
       expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-      expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+      expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
       expect(t.orders.getOrder).toHaveBeenCalledWith(ORDER_ID);
     });
 
@@ -3053,7 +3523,7 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
       t.orders.getOrders.mockResolvedValue(ordersRead([order()]));
       await t.fire(WATCH_MS);
       expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-      expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel' });
+      expect(t.orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
     });
 
     it('an entry whose lookups gave up is cancelled when the feed finds it later', async () => {
@@ -3067,7 +3537,7 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
       expect(t.orders.cancel).not.toHaveBeenCalled();
       t.gw.onOrderUpdate(updateOf({ orderId: OTHER_ORDER_ID, clientOrderId: KEY }));
       await flush();
-      expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel' });
+      expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel', subaccount: SUB });
     });
 
     it('an entry known only from a feed fill (what rests not read yet) is cancelled too', async () => {
@@ -3079,7 +3549,7 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
       await flush();
       await t.gw.cancelEntriesIn(TICKER);
       expect(t.orders.cancel).toHaveBeenCalledTimes(1);
-      expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel' });
+      expect(t.orders.cancel).toHaveBeenCalledWith(OTHER_ORDER_ID, { priority: 'cancel', subaccount: SUB });
       expect(t.logs).toContain(CLOSING_CANCELLED);
     });
 
@@ -3328,64 +3798,30 @@ describe("a close under way (the closes' part, 5d-2; decisions 37 and 45)", () =
   });
 
   describe("the app's own positions only (the reviews of 5d-2): not a hand position", () => {
-    it('with no subaccount named, the read an entry is judged on counts the isolated positions, not one on cross (2 held, 3 taken: 5, not 10)', async () => {
+    it("the read an entry is judged on counts only the app's subaccount's position, not another subaccount's (2 held, 3 taken: 5, not 10)", async () => {
       const t = setup();
-      const hand = position({ subaccount: 8, subaccountType: 'cross', position: 500 });
-      t.pos.before.mockResolvedValue([hand, position({ subaccount: 2, position: 200 })]);
-      t.pos.after.mockResolvedValue([hand, position({ subaccount: 2, position: 500 })]);
+      const hand = position({ subaccount: 8, position: 500 });
+      t.pos.before.mockResolvedValue([hand, position({ position: 200 })]);
+      t.pos.after.mockResolvedValue([hand, position({ position: 500 })]);
       expect(await t.gw.place(TAKE)).toMatchObject({ kind: 'placed', filled: 300 });
       await flush();
       expect(t.gw.knownPosition(TICKER)).toBe(500);
-      // The next entry is judged on a read showing the 5 and the hand's 5 on cross: 5 known.
+      // The next entry is judged on a read showing the 5 and another subaccount's 5: 5 known.
       t.orders.create.mockResolvedValueOnce(placed(0, 300, OTHER_ORDER_ID));
       expect(await t.gw.place(REST)).toMatchObject({ kind: 'placed', resting: 300 });
       expect(t.gw.knownPosition(TICKER)).toBe(500);
     });
 
-    it("with a subaccount named, only its position counts, not another isolated one's", async () => {
+    it("with a subaccount named by the feed, only its position counts, not another's", async () => {
       const t = setup();
       await restingEntry(t);
-      t.pos.after.mockResolvedValue([position({ subaccount: 7, position: 100 })]);
-      t.gw.onFill(fillOf({ count: 100, subaccount: 7, postPosition: 100 }));
+      t.pos.after.mockResolvedValue([position({ position: 100 })]);
+      t.gw.onFill(fillOf({ count: 100, subaccount: SUB, postPosition: 100 }));
       await flush();
-      t.pos.after.mockResolvedValue([position({ subaccount: 7, position: 100 }), position({ subaccount: 2, position: 400 })]);
+      t.pos.after.mockResolvedValue([position({ position: 100 }), position({ subaccount: 2, position: 400 })]);
       t.orders.create.mockResolvedValueOnce(placed(0, 300, OTHER_ORDER_ID));
       expect(await t.gw.place(REST)).toMatchObject({ kind: 'placed', resting: 300 });
       expect(t.gw.knownPosition(TICKER)).toBe(100);
-    });
-
-    it("with a subaccount named, the isolation check reads only its position: a hand position on cross beside it doesn't count", async () => {
-      const t = setup();
-      await restingEntry(t);
-      t.pos.after.mockResolvedValue([position({ subaccount: 7 }), position({ subaccount: 8, subaccountType: 'cross', position: 500 })]);
-      t.gw.onFill(fillOf({ count: 300, subaccount: 7, postPosition: 300 }));
-      await flush();
-      expect(t.pos.after).toHaveBeenCalledTimes(1);
-      expect(t.logs).toContain('perps gateway: the position is on isolated margin');
-      expect(t.alert).not.toHaveBeenCalled();
-      expect(t.closeAtOnce).not.toHaveBeenCalled();
-    });
-
-    it('with a subaccount named, its own position on cross is not isolated: the alert, and a close at once (not-isolated)', async () => {
-      const t = setup();
-      await restingEntry(t);
-      t.pos.after.mockResolvedValue([position({ subaccount: 7, subaccountType: 'cross' }), position({ subaccount: 2 })]);
-      t.gw.onFill(fillOf({ count: 300, subaccount: 7, postPosition: 300 }));
-      await flush();
-      expect(t.alert).toHaveBeenCalledWith('not-isolated');
-      expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
-      expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'not-isolated');
-    });
-
-    it('a stop refused with the position found isolated: one close at once (stop-refused), no alert and no second close', async () => {
-      const t = setup();
-      t.orders.setExitTrigger.mockResolvedValue({ kind: 'refused', status: 400, code: 'stop_loss_past_liquidation' });
-      await t.gw.place(TAKE);
-      await t.drain();
-      expect(t.pos.after).toHaveBeenCalledTimes(1);
-      expect(t.closeAtOnce).toHaveBeenCalledTimes(1);
-      expect(t.closeAtOnce).toHaveBeenCalledWith(TICKER, 'stop-refused');
-      expect(t.alert).not.toHaveBeenCalled();
     });
   });
 });
@@ -3448,7 +3884,7 @@ describe('the start-up (decision 39; perps/start-up.ts, step 5d-3): no entry unt
     let started = true;
     const t = setup({ startedUp: () => started });
     await restingEntry(t);
-    t.orders.setExitTrigger.mockReturnValueOnce(never());
+    t.orders.setCrossExitTrigger.mockReturnValueOnce(never());
     t.gw.onFill(fillOf());
     started = false;
     expect(await t.gw.place(TAKE)).toEqual(refused('starting'));

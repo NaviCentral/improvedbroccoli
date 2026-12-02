@@ -9,7 +9,8 @@
  * - **A take:** filled in full by default (`placed`, filled = count, resting 0), moving the fake's position in that market (+ for a bid, − for
  *   an ask); `nextTake` answers the next one instead (once), and the position moves only by what that answer says filled.
  * - **A close:** `closed`, the position flattened; `nextClose` answers the next one instead (once), and the position stays unless it says `closed`.
- * - **A positions read:** one isolated position per market that isn't flat, or none; `nextPositions` answers the next one instead (once).
+ * - **A positions read:** one position per market that isn't flat, on cross margin as the app's are (in its subaccount, decisions 49 and
+ *   50), or none; `nextPositions` answers the next one instead (once).
  * - **The alert:** `alert(what)` pushes `perps-alert` to the page.
  */
 import type { CoreToUi, PerpsAlertKind, PerpsTicketCloseResult, PerpsTicketIntent, PerpsTicketPosition, PerpsTicketTakeResult, UiToCore } from '@improvedbroccoli/protocol';
@@ -19,8 +20,8 @@ export const FAKE_PERPS_MARKETS: readonly string[] = ['KXBTCPERP', 'KXETHPERP'];
 /** The real core's words (data-channel.ts): a ticker that is no perps market, and a positions read that failed. */
 export const NOT_A_PERPS_MARKET = 'not-a-perps-market';
 export const PERPS_READ_FAILED = 'read-failed';
-/** The subaccount type word the fake's positions carry (Kalshi's word for isolated margin). */
-export const FAKE_PERPS_SUBACCOUNT = 'isolated';
+/** The subaccount type word the fake's positions carry: Kalshi's word for cross margin, which the app's positions are on (decisions 49 and 50). */
+export const FAKE_PERPS_SUBACCOUNT = 'cross';
 
 export interface FakePerpsTicketOptions {
   /** A reply or push to the page. */
@@ -58,7 +59,10 @@ export class FakePerpsTicket {
     else this.held.set(ticker, position);
   }
 
-  /** Pushes a `perps-alert` to the page (no id), as the real core does for a position not on isolated margin or a close that isn't filling. */
+  /**
+   * Pushes a `perps-alert` to the page (no id), as the real core does for a position of the app's outside its subaccount or a close that
+   * isn't filling.
+   */
   alert(what: PerpsAlertKind): void {
     this.o.push({ type: 'perps-alert', what });
   }

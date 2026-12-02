@@ -1,7 +1,7 @@
 /**
  * The app's margin order group (margin-group-keeper.ts; docs/perps-gateway.md, "5d-3: the start and the margin group"; decisions 40 and
- * 44): a behaviour test for every rule and fail-closed branch. The order client, main's report and the log are fakes, and every timer is
- * fired by hand. Synthetic IDs only.
+ * 44; decision 50's 122a, the app's perps subaccount): a behaviour test for every rule and fail-closed branch. The order client, main's
+ * report, the subaccount and the log are fakes, and every timer is fired by hand. Synthetic IDs and subaccount numbers only.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MarginGroupCreated, MarginGroupRead } from '../kalshi/orders-margin';
@@ -21,6 +21,10 @@ const MADE = 'grp-made-5202';
 const MADE_2 = 'grp-made-6303';
 const OTHER = 'grp-other-7404';
 const IDS = [HELD, MADE, MADE_2, OTHER];
+/** The app's perps subaccount (synthetic), and another. */
+const SUB = 7;
+const SUB_2 = 9;
+const IN_SUB = { subaccount: SUB };
 
 interface Timer {
   fn: () => void;
@@ -70,6 +74,8 @@ afterEach(() => {
 
 interface SetupOptions {
   held?: unknown;
+  /** The app's perps subaccount at the start (default SUB); `account.now` changes it later. */
+  subaccount?: number | undefined;
   /** init's marginGroupUnknown (96a); `'throws'` makes its read throw. */
   heldUnknown?: unknown;
   /** The answers of `createGroup`, in order; after them, one that never comes. */
@@ -92,6 +98,7 @@ function setup(opts: SetupOptions = {}) {
   const reports: unknown[][] = [];
   const makes = [...(opts.makes ?? [])];
   const reads = [...(opts.reads ?? [])];
+  const account: { now: number | undefined } = { now: 'subaccount' in opts ? opts.subaccount : SUB };
   const answer = <T>(step: T | 'reject' | 'sync-throw' | Deferred<T> | undefined): Promise<T> => {
     if (step === undefined) return new Promise<T>(() => undefined);
     if (step === 'sync-throw') throw new Error(`boom ${MADE}`);
@@ -104,6 +111,7 @@ function setup(opts: SetupOptions = {}) {
   const o: MarginGroupKeeperOptions = {
     orders: { createGroup, getGroup } as unknown as MarginGroupKeeperOptions['orders'],
     held: opts.held,
+    subaccount: () => account.now,
     report: (...args: unknown[]) => {
       reports.push(args);
       opts.onReport?.();
@@ -156,7 +164,7 @@ function setup(opts: SetupOptions = {}) {
     keeper.start();
     await flush();
   };
-  return { keeper, createGroup, getGroup, reports, lines, timers, live, only, fire, start };
+  return { keeper, createGroup, getGroup, reports, lines, timers, live, only, fire, start, account };
 }
 
 describe('the constants (decision 40; docs/perps-gateway.md, 5d-3)', () => {
@@ -182,11 +190,11 @@ describe('the start with no group held', () => {
     expect(s.lines).toEqual([]);
   });
 
-  it('makes one group at 100 contracts, naming no account, and reports it to main with nothing it replaces', async () => {
+  it("makes one group at 100 contracts in the app's subaccount, and reports it to main with nothing it replaces", async () => {
     const s = setup({ makes: [created(MADE)] });
     await s.start();
     expect(s.createGroup).toHaveBeenCalledTimes(1);
-    expect(s.createGroup.mock.calls[0]).toEqual([MARGIN_GROUP_LIMIT]);
+    expect(s.createGroup.mock.calls[0]).toEqual([MARGIN_GROUP_LIMIT, IN_SUB]);
     expect(s.getGroup).not.toHaveBeenCalled();
     expect(s.reports).toEqual([[MADE]]);
     expect(s.lines).toEqual(['margin group: main holds none; one is made', 'margin group: a group is made; main is to save it']);
@@ -277,7 +285,12 @@ describe('the start with no group held', () => {
 
   it('a held option whose read throws counts as none', async () => {
     const s = setup({ makes: [created(MADE)] });
-    const o = { orders: { createGroup: s.createGroup, getGroup: s.getGroup }, report: () => undefined, log: () => undefined } as unknown as MarginGroupKeeperOptions;
+    const o = {
+      orders: { createGroup: s.createGroup, getGroup: s.getGroup },
+      subaccount: () => SUB,
+      report: () => undefined,
+      log: () => undefined,
+    } as unknown as MarginGroupKeeperOptions;
     Object.defineProperty(o, 'held', {
       get() {
         throw new Error('held');
@@ -289,6 +302,166 @@ describe('the start with no group held', () => {
     expect(s.createGroup).toHaveBeenCalledTimes(1);
     expect(s.getGroup).not.toHaveBeenCalled();
     k.stop();
+  });
+});
+
+describe("the app's perps subaccount (decision 50's 122a)", () => {
+  const NONE_LINE = 'margin group: the app has no perps subaccount yet; no group is made or checked until it has';
+  const KNOWN_LINE = "margin group: the app's perps subaccount is known";
+
+  it.each([undefined, 0])('with none (%s), the start makes nothing and checks nothing, and no group is carried', async (none) => {
+    const s = setup({ held: HELD, subaccount: none, makes: [created(MADE)], reads: [found(HELD)] });
+    await s.start();
+    s.keeper.onSaved(HELD);
+    expect(s.createGroup).not.toHaveBeenCalled();
+    expect(s.getGroup).not.toHaveBeenCalled();
+    expect(s.reports).toEqual([]);
+    expect(s.keeper.groupId()).toBeUndefined();
+    expect(s.lines).toEqual([NONE_LINE]);
+  });
+
+  it('a key change with still none does nothing; the one that brings it starts the work: none held, one is made there', async () => {
+    const s = setup({ subaccount: undefined, makes: [created(MADE)] });
+    await s.start();
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.createGroup).not.toHaveBeenCalled();
+    s.account.now = SUB;
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.createGroup.mock.calls).toEqual([[MARGIN_GROUP_LIMIT, IN_SUB]]);
+    expect(s.reports).toEqual([[MADE]]);
+    s.keeper.onSaved(MADE);
+    expect(s.keeper.groupId()).toBe(MADE);
+    expect(s.lines.slice(0, 3)).toEqual([NONE_LINE, KNOWN_LINE, 'margin group: main holds none; one is made']);
+  });
+
+  it('a group held while there was none is used and checked there once it comes', async () => {
+    const s = setup({ held: HELD, subaccount: undefined, reads: [found(HELD)] });
+    await s.start();
+    s.account.now = SUB;
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.getGroup.mock.calls).toEqual([[HELD, IN_SUB]]);
+    expect(s.createGroup).not.toHaveBeenCalled();
+    expect(s.keeper.groupId()).toBe(HELD);
+  });
+
+  it("main's file read (96a) while there is none: the start waits for it still, then goes on", async () => {
+    const s = setup({ heldUnknown: true, subaccount: undefined, reads: [found(HELD)] });
+    await s.start();
+    s.keeper.onHeldKnown(HELD);
+    await flush();
+    expect(s.getGroup).not.toHaveBeenCalled();
+    expect(s.keeper.groupId()).toBeUndefined();
+    s.account.now = SUB;
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.getGroup.mock.calls).toEqual([[HELD, IN_SUB]]);
+    expect(s.keeper.groupId()).toBe(HELD);
+  });
+
+  it.each([
+    ['not found there (order_group_not_found)', notFound('order_group_not_found')],
+    ['not found there (not_found)', notFound('not_found')],
+  ])("a held group %s (made in the primary before 122a) is replaced by one made in the app's subaccount", async (_label, read) => {
+    const s = setup({ held: HELD, reads: [read], makes: [created(MADE)] });
+    await s.start();
+    expect(s.keeper.groupId()).toBeUndefined();
+    expect(s.createGroup.mock.calls).toEqual([[MARGIN_GROUP_LIMIT, IN_SUB]]);
+    expect(s.reports).toEqual([[MADE, HELD]]);
+    s.keeper.onSaved(MADE);
+    expect(s.keeper.groupId()).toBe(MADE);
+  });
+
+  it("a held group Kalshi finds in the app's subaccount is kept", async () => {
+    const here = { kind: 'ok', group: { id: HELD, autoCancel: false, contractsLimit: MARGIN_GROUP_LIMIT } } as MarginGroupRead;
+    const s = setup({ held: HELD, reads: [here] });
+    await s.start();
+    expect(s.createGroup).not.toHaveBeenCalled();
+    expect(s.keeper.groupId()).toBe(HELD);
+  });
+
+  it('while the subaccount is gone no group is carried, and the group is carried again when it is back', async () => {
+    const s = setup({ makes: [created(MADE)] });
+    await s.start();
+    s.keeper.onSaved(MADE);
+    s.account.now = undefined;
+    expect(s.keeper.groupId()).toBeUndefined();
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.createGroup).toHaveBeenCalledTimes(1);
+    s.account.now = SUB;
+    expect(s.keeper.groupId()).toBe(MADE);
+  });
+
+  it('a key change that brings another subaccount replaces the group with one made there', async () => {
+    const s = setup({ makes: [created(MADE), created(MADE_2)] });
+    await s.start();
+    s.keeper.onSaved(MADE);
+    s.account.now = SUB_2;
+    expect(s.keeper.groupId()).toBeUndefined();
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.createGroup.mock.calls).toEqual([
+      [MARGIN_GROUP_LIMIT, IN_SUB],
+      [MARGIN_GROUP_LIMIT, { subaccount: SUB_2 }],
+    ]);
+    expect(s.reports).toEqual([[MADE], [MADE_2, MADE]]);
+    s.keeper.onSaved(MADE_2);
+    expect(s.keeper.groupId()).toBe(MADE_2);
+  });
+
+  it('a key change that brings another subaccount while the group is made: the group made in the old one is reported, then replaced by one made in the new one', async () => {
+    const first = deferred<MarginGroupCreated>();
+    const s = setup({ makes: [first, created(MADE_2)] });
+    await s.start();
+    expect(s.createGroup.mock.calls).toEqual([[MARGIN_GROUP_LIMIT, IN_SUB]]);
+    // The keys bring another subaccount while the create in the first is on its way.
+    s.account.now = SUB_2;
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.createGroup).toHaveBeenCalledTimes(1);
+    first.resolve(created(MADE));
+    await flush();
+    // The first group is reported (main may trigger it at a press), then one is made in the new subaccount, reported as replacing it.
+    expect(s.createGroup.mock.calls).toEqual([
+      [MARGIN_GROUP_LIMIT, IN_SUB],
+      [MARGIN_GROUP_LIMIT, { subaccount: SUB_2 }],
+    ]);
+    expect(s.reports).toEqual([[MADE], [MADE_2, MADE]]);
+    expect(s.lines).toEqual([
+      'margin group: main holds none; one is made',
+      'margin group: a group is made; main is to save it',
+      "margin group: the app's perps subaccount changed; another group is made in it",
+      'margin group: a group is made; main is to save it',
+    ]);
+    // A save of the first carries nothing; the second is carried once saved.
+    s.keeper.onSaved(MADE);
+    expect(s.keeper.groupId()).toBeUndefined();
+    s.keeper.onSaved(MADE_2);
+    expect(s.keeper.groupId()).toBe(MADE_2);
+    // Only the second group's report timer was live, and the save cleared it.
+    expect(s.live()).toEqual([]);
+  });
+
+  it('a make due while the subaccount is gone makes nothing, and makes at the key change that brings it back', async () => {
+    const s = setup({ makes: [created(MADE), created(MADE_2)] });
+    await s.start();
+    s.keeper.onGroupUpdate(upd('deleted', MADE));
+    await flush();
+    expect(s.createGroup).toHaveBeenCalledTimes(2);
+    // The second make answers MADE_2; a third (after a deletion while there is no subaccount) waits.
+    s.account.now = undefined;
+    s.keeper.onGroupUpdate(upd('deleted', MADE_2));
+    await flush();
+    expect(s.createGroup).toHaveBeenCalledTimes(2);
+    expect(s.lines).toContain('margin group: none is made (the app has no perps subaccount); one is made when the keys change');
+    expect(s.live()).toEqual([]);
+    s.account.now = SUB;
+    s.keeper.onKeysChanged();
+    await flush();
+    expect(s.createGroup).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -485,12 +658,12 @@ describe('a make that fails', () => {
 });
 
 describe('the start with a group held', () => {
-  it('uses it at once while its one check runs, naming no account', async () => {
+  it("uses it at once while its one check runs, in the app's subaccount", async () => {
     const s = setup({ held: HELD });
     await s.start();
     expect(s.keeper.groupId()).toBe(HELD);
     expect(s.getGroup).toHaveBeenCalledTimes(1);
-    expect(s.getGroup.mock.calls[0]).toEqual([HELD]);
+    expect(s.getGroup.mock.calls[0]).toEqual([HELD, IN_SUB]);
     expect(s.createGroup).not.toHaveBeenCalled();
     expect(s.lines).toEqual(['margin group: the group main holds is used; it is checked']);
   });
@@ -981,7 +1154,7 @@ describe("while main can't read its order groups file (the owner's 96a)", () => 
     s.keeper.onHeldKnown(HELD);
     await flush();
     expect(s.keeper.groupId()).toBe(HELD);
-    expect(s.getGroup.mock.calls).toEqual([[HELD]]);
+    expect(s.getGroup.mock.calls).toEqual([[HELD, IN_SUB]]);
     expect(s.createGroup).not.toHaveBeenCalled();
     expect(s.lines.slice(0, 3)).toEqual([WAIT_LINE, READ_LINE, 'margin group: the group main holds is used; it is checked']);
   });

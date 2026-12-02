@@ -253,3 +253,50 @@ subaccount of its own (1 to 63), whose cash bounds what a position can lose.
 - **The limits** (121a): `perps/reads.ts` reads the app's subaccount only (positions, resting orders, the day's fills and funding, its
   equity as the settled funds), and refuses every entry while there is none.
 - **Next, 5f-2:** the gateway, the closer, the margin group keeper and the start-up on the subaccount, with Kalshi's cross stop.
+
+## 5f-2: on the app's subaccount
+
+**Decisions 49 and 50 (119a, 120a, 122a).** Every perps order, stop, group and cancel the app sends names its subaccount; with none,
+nothing of the app's goes.
+- **The stop** (119a) is Kalshi's cross exit trigger on the whole position, a bracket, set at the first fill in the app's subaccount
+  (`PUT /margin/cross/positions/{ticker}/exit_trigger?subaccount=N`, `kalshi/orders-margin.ts` `setCrossExitTrigger`; read with
+  `getCrossExitTriggers`). Leaving out `count` covers the whole position, so an add needs no new size, only the set again. A trailing
+  stop is refused before the reads (`trailing-stop`) until step 8. A stop anchored to the entry order comes back with resting entries
+  in step 6.
+- **Decision 38's replacement** (120a): after the stop is active, the position must be in the app's subaccount: the feed's fill naming
+  it, or a positions read of the subaccount showing it, up to `CONFIRM_TRIES` reads. A fill the feed names in another subaccount sets
+  no stop; that, or no read confirming it, raises the page's alert (`outside-subaccount`) and asks the closer for a close at once.
+- **The gateway** (`perps/gateway.ts`): an entry is refused while there is no subaccount (`no-subaccount`), holds the one it was judged
+  in through its create's last look, names it on its create, sets and reads the market's stop there, and names it on its cancels
+  (Kalshi's cancel by order ID defaults to the primary). Its lookups by client order ID read every subaccount's orders, so an order is
+  found wherever it landed.
+- **The closer** (`perps/closer.ts`): a close names the subaccount it closes in. The app's own position is the one in its subaccount;
+  a position in another subaccount is never the app's, except the one the feed named on the app's own fills when the gateway asks an
+  `outside-subaccount` close: that one is closed there (0 to 63; the primary included), read from every subaccount's positions in the
+  market (`perps/reads.ts` `marketPositions`), for at most what the app's own fills put there (the owner's 130a: the gateway's
+  `outsideNetOf`, its entry fills there less its close orders' fills there), and only when that is on the position's side, so a hand
+  position or fluffyfiesta's netted with it is never closed. With no subaccount of the app's, a close is refused (`no-subaccount`), apart from that
+  outside close.
+- **The margin group** (122a; `perps/margin-group-keeper.ts`): made and checked in the app's subaccount. Kalshi's group read names no
+  owning subaccount, so a held group made in the primary is replaced when the read in the subaccount answers not found; the old one is
+  left empty. No group is carried while there is no subaccount, and a key change that brings another subaccount replaces it. If that
+  first read fails, the old group stays in use for the run (5d-3's rule), so decision 32's check confirms the replacement's log line on
+  its first start (the owner's 131a).
+- **The start-up** (`perps/start-up.ts`): reads and cancels the app's resting orders in its subaccount; with none, it waits.
+- **The isolated exit-trigger calls are gone** (129a): the order client keeps only the cross ones.
+- **The ticket's positions** (121a): every subaccount's positions in the market (`marketPositions`), as its note says; Close acts only
+  on the app's own.
+- **The reviews** (three fresh reviews at `xhigh`, 2026-12-01): no blocking finding. Fixed as recommended:
+  - the closer keeps the outside subaccount on the close once named, since the gateway's answer can change mid-close;
+  - the keeper replaces a group made in a subaccount the keys changed while it was made;
+  - the gateway's subaccount confirm takes the feed's word that comes during its reads (a take's fill reaches the create's answer first,
+    and lagging reads would otherwise close a protected position), and compares a fill's subaccount with the market's.
+
+  Left as notes, each needing Kalshi to put a subaccount-named order elsewhere (decision 32's check shows whether it does): the outside
+  cap fixed at a close's first sight misses an outside fill that comes after it; the outside net shrinks only by the feed's close fills;
+  after an outside fill the gateway's known position is that subaccount's (its own subaccount stays the app's, after the mutation run
+  found the review's suggestion untested and it was taken); a take sent with the feed down that
+  lands outside isn't found; a close keeps the first outside subaccount it is told, so an app fill landing in a second one while it runs
+  isn't closed by it. Also: a hand position netted with the app's outside fills makes the close wait out `LAG_MAX_MS` (nothing
+  more is sent); with no subaccount a close ends before cancelling the resting entries, as a run that can't trade does.
+- **For step 6:** triggering and resetting the margin group at a press must name the app's subaccount (the group lives there).

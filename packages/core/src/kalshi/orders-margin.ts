@@ -1,7 +1,8 @@
 /**
  * Kalshi's margin (perps) order calls (the perps phase's step 4; docs/kalshi-facts.md, "Perpetuals: orders, exit triggers and the account";
  * Kalshi's `perps_openapi.yaml` and margin guide, read 2026-11-30): create, amend, decrease and cancel a margin order, and the two order reads
- * an unknown outcome needs; set, read and delete an isolated position's exit trigger; and the margin order groups. Guarded: with the event
+ * an unknown outcome needs; set, read and delete a cross position's exit trigger in a numbered subaccount; and the margin order groups.
+ * Guarded: with the event
  * client (orders.ts), the only code that sends an order. Nothing here decides whether an order may go (the perps gateway does); this client
  * refuses only what it cannot or must not send, and tells apart what Kalshi did from what it may have done. It follows the event client's
  * rules, which have traded in production; it shares none of its code, so the event path is untouched.
@@ -30,21 +31,28 @@
  *   timeout or no answer: 3 attempts, 500 ms then 1 s apart, then `unknown`. After a lost attempt any answer but a 200 is `unknown` (the
  *   lost attempt may have done it; stricter than the event client, which reports a later refusal as one). A `not-found` (a 404, or the `not_found` code) proves nothing alone either: read the order before counting it gone. A
  *   sweep loops on `unknown` itself.
- * - **The isolated exit trigger** (`/margin/isolated/positions/{ticker}/exit_trigger`, Kalshi's stop): a position holds at most one bracket
- *   (a stop-loss, a take-profit or both) and one trailing stop, each closing it in full, and Kalshi takes one only on an open position. A set
- *   is a `PUT` that replaces the trigger of its kind, and **a leg it leaves out is cleared**: so a bracket names both legs, each a price or
- *   `null` to clear it on purpose, and a leg left out or `undefined` is `bad-request`. A set goes as a create does: only while the key may
- *   place orders (a trigger places an order when it fires), sent once, and a 200 that isn't the trigger sent (its market, kind, legs and
- *   trail) is `unknown`: read the triggers before setting again. A `set` gives the trigger as Kalshi held it when it answered; only an
- *   `active` one protects the position. A delete (one kind, or every kind) is retried as a cancel is (3 attempts), but it only ever takes a
- *   stop away: it goes only while the key may place orders, as a set does, so a key held for cancels only can't leave a position bare
- *   that it couldn't protect again; and at order priority, behind cancels. Only a 204 is `deleted` (Kalshi answers 204 even when nothing
- *   was live); a 200 is `unknown`, and after a lost attempt anything but a 204 is `unknown`.
- * - **One trigger write per position at a time:** a set and a delete of the same market (a delete with all its attempts) go one after
- *   another, never side by side, so an older write can't land after a newer one. A lost attempt Kalshi applies late still can: after a
- *   delete that was retried or came back `unknown`, a later set counts only once a read of the triggers shows it.
+ * - **The cross exit trigger** (`/margin/cross/positions/{ticker}/exit_trigger`, Kalshi's stop; decisions 49 and 50: the app's perps trade
+ *   on cross margin in a numbered subaccount of its own, and this is their stop). Each call names that subaccount, 1 to 63, in the query
+ *   (`?subaccount=N`; left out, Kalshi would use the primary account); any other is `bad-request`, as is a trailing stop's set until step 8.
+ * - **A set** is a `PUT` of the whole-position bracket: no `count`, no `anchor_order_id` and no `client_trigger_id` (Kalshi refuses that on
+ *   such a write), so it replaces the position's whole-position bracket, and **a leg it leaves out is cleared**. Its stop-loss is a price;
+ *   its take-profit a price, or `null` to clear it on purpose, left out of the body so Kalshi clears it; a leg left out or `undefined` is
+ *   `bad-request`. A set goes as a create does: only while the key may place orders (a trigger places an order when it fires), sent once,
+ *   and a 200 that isn't the trigger sent (its market, kind and legs, no trail, and `count` 0, the whole position) is `unknown`: read the
+ *   triggers before setting again. A `set` gives the trigger as Kalshi held it when it answered; only an `active` one protects the
+ *   position. A stop-loss equal to the take-profit, or legs on the wrong sides, are a 400 whose code Kalshi doesn't keep stable: refused,
+ *   by its status.
+ * - **A delete** (`DELETE` on the collection) cancels every trigger on the position, or every one of a kind, partial and anchored brackets
+ *   included. It is retried as a cancel is (3 attempts), but it only ever takes a stop away: it goes only while the key may place orders,
+ *   as a set does, so a key held for cancels only can't leave a position bare that it couldn't protect again; and at order priority,
+ *   behind cancels. Only a 204 is `deleted` (Kalshi answers 204 even when nothing was live); a 200 is `unknown`, and after a lost attempt
+ *   anything but a 204 is `unknown`.
+ * - **One trigger write per position at a time:** a set and a delete of the same position, its market in its subaccount (a delete with all
+ *   its attempts), go one after another, never side by side, so an older write can't land after a newer one; a market's positions in two
+ *   subaccounts are apart. A lost attempt Kalshi applies late still can: after a delete that was retried or came back `unknown`, a later
+ *   set counts only once a read of the triggers shows it.
  * - **A read of the triggers** fails whole for a trigger of another market or kind, and counts one it can't read: with `skipped > 0`, no
- *   stop in the list proves nothing. The isolated routes take no subaccount: the market names the position.
+ *   stop in the list proves nothing.
  * - **Margin order groups** (`/margin/order_groups`, Kalshi's backstop: a contracts limit over a rolling 15 s, and a trigger that cancels
  *   the group's orders and refuses new ones in it until a reset; a group may hold orders on any perps market) go as the event client's
  *   do. Every write is signed with the trading key, even one held for cancels only, so a trigger always goes. The get and the list use the
@@ -60,14 +68,15 @@
  *   triggers again: Kalshi may apply a lost attempt late. One group's resets and limit updates go one after another; a trigger never waits.
  * - **Who holds what:** the trigger, the reset, the delete and the limit's update are on `MarginOrderGroupAdmin`, apart from
  *   `MarginOrderClient`, so the code that trades never holds them: a reset, a delete or a raised limit (which may un-trigger a group,
- *   unverified) could undo the backstop without the owner, and no perps group keeper is decided. Whether a trigger also takes away a
- *   position's exit trigger is unverified (decision 32's check).
+ *   unverified) could undo the backstop without the owner; the perps margin group keeper (perps/margin-group-keeper.ts) makes and checks
+ *   a group, and its trigger and reset are step 6's. Whether a trigger also takes away a position's exit trigger is unverified (decision
+ *   32's check).
  * - **The account:** an order names `subaccount` only when the request gives one (0 to 4095); left out, Kalshi uses the primary account. A
  *   cancel, a decrease, an amend and the order-group writes name it in the query (a group's create, in the body) when given; left out,
  *   Kalshi uses the primary account (a key restricted to a subaccount, its own). A group read always names one, the primary account when
- *   none is given, so a group call left without one means the same account throughout. How an API order opens an isolated position is
- *   unverified (decision 32's
- *   minimum-quantity check settles it), so nothing here assumes one numbering or the other.
+ *   none is given, so a group call left without one means the same account throughout. An API order opens a cross position in the
+ *   account it names (decision 32's check, docs/perps-checks.md, "Check 5e-3"); the app's perps name a numbered subaccount of its own
+ *   (decisions 49 and 50).
  * - **Units:** prices and dollars in $0.000001 units, sent as dollar text with 4 decimals (Kalshi takes 2 to 4; a price that isn't a whole
  *   $0.0001 is `bad-request`); counts in 0.01-contract units, sent with 2 decimals (a group's limit, as a JSON integer of whole contracts).
  * - **Logging** is fixed phrases (prefix `perps order `): the call, the outcome and the code it maps to (a group call also gives Kalshi's own
@@ -213,10 +222,9 @@ export type ExitTriggerKind = 'bracket' | 'trailing';
 export type ExitTriggerStatus = 'pending_on_entry' | 'active' | 'filled' | 'failed' | 'canceled' | 'unknown';
 
 /**
- * An isolated position's exit trigger to set. Prices are a create's ($0.000001 units, a whole $0.0001): Kalshi's mark price per contract.
- * A bracket names both legs: a price, or `null` to clear that leg (Kalshi clears a leg it isn't sent, so none is ever left out by mistake),
- * and at least one is a price. A trailing stop gives exactly one of `trailAmount` (a distance in dollars, as a price) and `trailBps` (1 to
- * 9999 basis points of the watermark); setting it again keeps its watermark.
+ * An exit trigger to set. Prices are a create's ($0.000001 units, a whole $0.0001): Kalshi's mark price per contract. A bracket names both
+ * legs (Kalshi clears a leg it isn't sent, so none is ever left out by mistake): its stop-loss a price, its take-profit a price or `null`
+ * to clear it. A trailing stop (`trailAmount`, a distance in dollars as a price, or `trailBps`) is refused until step 8.
  */
 export type ExitTriggerRequest =
   | { ticker: string; kind: 'bracket'; stopLossPrice: number | null; takeProfitPrice: number | null }
@@ -300,15 +308,18 @@ export interface MarginOrderClient {
    * is milliseconds by mistake and is refused, since Kalshi would answer an empty page for it.
    */
   getOrders(q: { ticker?: string; status?: 'resting' | 'canceled' | 'executed'; minTs?: number; maxTs?: number; cursor?: string; limit?: number; subaccount?: number }): Promise<MarginOrdersRead>;
-  /** Sets the isolated position's trigger of `r.kind`, replacing the one there: a bracket's leg left out is cleared. Sent once, as a create. */
-  setExitTrigger(r: ExitTriggerRequest, opts?: { mayStillSend?: () => boolean }): Promise<ExitTriggerSetOutcome>;
   /**
-   * Cancels the isolated position's trigger of `kind`, or of every kind when left out; the position itself is untouched. Retried, as a cancel,
-   * but only while the key may place orders. After one retried or `unknown`, a later set counts only once a read shows it.
+   * Sets the cross position's whole-position bracket in `q.subaccount` (1 to 63), replacing the one there: no count, no anchor. A bracket
+   * only, its stop-loss a price; a `null` take-profit is left out, so Kalshi clears it. Sent once, as a create.
    */
-  deleteExitTriggers(ticker: string, kind?: ExitTriggerKind): Promise<ExitTriggerDeleteOutcome>;
-  /** The isolated position's live triggers, of `kind` or every kind. */
-  getExitTriggers(ticker: string, kind?: ExitTriggerKind): Promise<ExitTriggersRead>;
+  setCrossExitTrigger(r: ExitTriggerRequest, q: { subaccount: number }, opts?: { mayStillSend?: () => boolean }): Promise<ExitTriggerSetOutcome>;
+  /** The cross position's live triggers in `q.subaccount`, of `kind` or every kind. */
+  getCrossExitTriggers(ticker: string, q: { subaccount: number }, kind?: ExitTriggerKind): Promise<ExitTriggersRead>;
+  /**
+   * Cancels every trigger on the cross position in `q.subaccount`, of `kind` when given; the position itself is untouched. Retried, as a
+   * cancel, but only while the key may place orders. After one retried or `unknown`, a later set counts only once a read shows it.
+   */
+  deleteCrossExitTriggers(ticker: string, q: { subaccount: number }, kind?: ExitTriggerKind): Promise<ExitTriggerDeleteOutcome>;
   /** `POST /margin/order_groups/create`: a group of `contractsLimit` (0.01-contract units, whole contracts: 100 to `MAX_MARGIN_COUNT`). Sent once. */
   createGroup(contractsLimit: number, q?: MarginGroupAccount): Promise<MarginGroupCreated>;
   getGroup(orderGroupId: string, q?: MarginGroupAccount): Promise<MarginGroupRead>;
@@ -370,6 +381,8 @@ export const MAX_MARGIN_PRICE = 1_000_000_000_000;
 /** 10,000 contracts, in 0.01-contract units: the same last guard on a count. */
 export const MAX_MARGIN_COUNT = 1_000_000;
 const MAX_SUBACCOUNT = 4095;
+/** A numbered perps subaccount: 1 to 63 (Kalshi's spec; 0 is the primary account, which the app's cross stop never names). */
+const MAX_PERPS_SUBACCOUNT = 63;
 const MAX_ORDERS_LIMIT = 1000;
 const MAX_TRAIL_BPS = 9999;
 /** The year 2286 in Unix seconds: anything larger is a time in milliseconds. */
@@ -428,9 +441,9 @@ type Call =
   | 'cancel'
   | 'get-order'
   | 'get-orders'
-  | 'set-trigger'
-  | 'delete-trigger'
-  | 'get-triggers'
+  | 'set-cross-trigger'
+  | 'delete-cross-trigger'
+  | 'get-cross-triggers'
   | 'group-create'
   | 'group-get'
   | 'group-list'
@@ -442,6 +455,9 @@ type GroupWrite = 'group-trigger' | 'group-reset' | 'group-delete' | 'group-upda
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isAccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_SUBACCOUNT;
+/** The cross stop's account: `{ subaccount }`, a numbered perps subaccount. */
+const isCrossAccount = (q: unknown): q is { subaccount: number } =>
+  isRecord(q) && typeof q.subaccount === 'number' && Number.isInteger(q.subaccount) && q.subaccount >= 1 && q.subaccount <= MAX_PERPS_SUBACCOUNT;
 const isCount = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= MAX_MARGIN_COUNT;
 const isPrice = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= MAX_MARGIN_PRICE && v % 100 === 0;
 const isTrailBps = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_TRAIL_BPS;
@@ -889,7 +905,8 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
     });
     return run;
   };
-  const exitTurn = (ticker: string): string => `exit:${ticker.toUpperCase()}`;
+  /** A cross position is its market in its subaccount: apart from the market's position in another subaccount. */
+  const crossExitTurn = (ticker: string, subaccount: number): string => `cross-exit:${subaccount}:${ticker.toUpperCase()}`;
   const groupTurn = (orderGroupId: string): string => `group:${orderGroupId}`;
   /** Each group's triggers so far: a reset or a limit's update that one overtook sends nothing more. */
   const groupTriggers = new Map<string, number>();
@@ -973,8 +990,9 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
       groupWrite(call, 'order', unlessTriggered(orderGroupId, seen, () => send('PUT', groupRoute(orderGroupId, '/reset', account), writeKey, {}))),
     );
   };
-  const triggerRoute = (ticker: string, kind: ExitTriggerKind | undefined): string =>
-    `/margin/isolated/positions/${encodeURIComponent(ticker)}/exit_trigger${kind === undefined ? '' : `?kind=${kind}`}`;
+  /** The cross route always names the subaccount: left out, Kalshi would use the primary account. Signed without the query, as every route. */
+  const crossTriggerRoute = (ticker: string, subaccount: number, kind: ExitTriggerKind | undefined): string =>
+    `/margin/cross/positions/${encodeURIComponent(ticker)}/exit_trigger?subaccount=${subaccount}${kind === undefined ? '' : `&kind=${kind}`}`;
   /** A create's, an amend's or a trigger set's answer that isn't a 2xx: refused, or unknown. */
   const refusedOrUnknown = (call: Call, wire: Wire): MarginRefused | { kind: 'unknown' } => {
     if (wire.kind === 'local') return refusedLocally(call, wire.code);
@@ -1232,98 +1250,91 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
       return { kind: 'ok', orders, cursor: typeof parsed.cursor === 'string' ? parsed.cursor : '', skipped };
     },
 
-    async setExitTrigger(r, opts) {
-      if (!isRecord(r) || typeof r.ticker !== 'string' || !TICKER.test(r.ticker)) return refusedLocally('set-trigger', 'bad-request');
+    async setCrossExitTrigger(r, q, opts) {
+      if (!isRecord(r) || typeof r.ticker !== 'string' || !TICKER.test(r.ticker)) return refusedLocally('set-cross-trigger', 'bad-request');
+      if (!isCrossAccount(q)) return refusedLocally('set-cross-trigger', 'bad-request');
+      // A bracket only, for now: a trailing stop waits for step 8.
+      if (r.kind !== 'bracket') return refusedLocally('set-cross-trigger', 'bad-request');
       const x = r as Record<string, unknown>;
-      const given = (key: string): boolean => x[key] !== undefined;
-      // Read once: a caller changing its object while the set waits changes nothing.
-      const sent: { ticker: string; kind: ExitTriggerKind; stopLossPrice?: number; takeProfitPrice?: number; trailAmount?: number; trailBps?: number } = { ticker: r.ticker, kind: 'bracket' };
-      const body: Record<string, unknown> = {};
-      if (r.kind === 'bracket') {
-        if (given('trailAmount') || given('trailBps')) return refusedLocally('set-trigger', 'bad-request');
-        // Both legs named: a price, or null to clear it on purpose. A leg left out or undefined would be cleared by Kalshi unasked.
-        for (const [field, key] of [['stopLossPrice', 'stop_loss_price'], ['takeProfitPrice', 'take_profit_price']] as const) {
-          const v = x[field];
-          if (v === null) continue;
-          if (!isPrice(v)) return refusedLocally('set-trigger', 'bad-request');
-          sent[field] = v;
-          body[key] = marginPriceText(v);
-        }
-        if (sent.stopLossPrice === undefined && sent.takeProfitPrice === undefined) return refusedLocally('set-trigger', 'bad-request');
-      } else if (r.kind === 'trailing') {
-        if (given('stopLossPrice') || given('takeProfitPrice')) return refusedLocally('set-trigger', 'bad-request');
-        if (given('trailAmount') === given('trailBps')) return refusedLocally('set-trigger', 'bad-request');
-        if (given('trailAmount')) {
-          if (!isPrice(x.trailAmount)) return refusedLocally('set-trigger', 'bad-request');
-          sent.trailAmount = x.trailAmount;
-          body.trail_amount = marginPriceText(x.trailAmount);
-        } else {
-          if (!isTrailBps(x.trailBps)) return refusedLocally('set-trigger', 'bad-request');
-          sent.trailBps = x.trailBps;
-          body.trail_bps = x.trailBps;
-        }
-        sent.kind = 'trailing';
-      } else {
-        return refusedLocally('set-trigger', 'bad-request');
-      }
-      body.kind = sent.kind;
-      const route = triggerRoute(sent.ticker, undefined);
+      if (x.trailAmount !== undefined || x.trailBps !== undefined) return refusedLocally('set-cross-trigger', 'bad-request');
+      // The stop-loss is a price. The take-profit is a price, or null to clear it on purpose; left out or undefined, Kalshi would clear it unasked.
+      const stopLoss = x.stopLossPrice;
+      const takeProfit = x.takeProfitPrice;
+      if (!isPrice(stopLoss)) return refusedLocally('set-cross-trigger', 'bad-request');
+      if (takeProfit !== null && !isPrice(takeProfit)) return refusedLocally('set-cross-trigger', 'bad-request');
+      // Read once: a caller changing its objects while the set waits changes nothing.
+      const sent = { ticker: r.ticker, subaccount: q.subaccount, stopLossPrice: stopLoss, takeProfitPrice: takeProfit === null ? undefined : takeProfit };
+      // The whole position: no count, no anchor, and no client trigger ID (Kalshi refuses one on any write but a count or anchored create).
+      const body: Record<string, unknown> = {
+        kind: 'bracket',
+        stop_loss_price: marginPriceText(sent.stopLossPrice),
+        ...(sent.takeProfitPrice === undefined ? {} : { take_profit_price: marginPriceText(sent.takeProfitPrice) }),
+      };
+      const route = crossTriggerRoute(sent.ticker, sent.subaccount, undefined);
       const early = placeKey();
-      if (typeof early === 'string') return refusedLocally('set-trigger', early);
-      const wire = await inTurn(exitTurn(sent.ticker), () => writeOnce('set-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('PUT', route, placeKey, body), opts?.mayStillSend));
+      if (typeof early === 'string') return refusedLocally('set-cross-trigger', early);
+      const wire = await inTurn(crossExitTurn(sent.ticker, sent.subaccount), () =>
+        writeOnce('set-cross-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('PUT', route, placeKey, body), opts?.mayStillSend),
+      );
       if (wire.kind === 'answer' && wire.status >= 200 && wire.status < 300) {
         const trigger = wire.status === 200 ? parseExitTrigger(parseJson(wire.body)) : null;
         if (trigger === null) {
-          log('set-trigger', `answer ${wire.status} could not be read; outcome unknown`);
+          log('set-cross-trigger', `answer ${wire.status} could not be read; outcome unknown`);
           return { kind: 'unknown' };
         }
-        // An answer that isn't the trigger sent (another market or kind, a leg changed, kept or added) proves nothing about this one.
+        // An answer that isn't the trigger sent (another market or kind, a leg changed, kept or added, a trail, a part of the position) proves nothing about this one.
         if (
           trigger.ticker !== sent.ticker ||
-          trigger.kind !== sent.kind ||
+          trigger.kind !== 'bracket' ||
           trigger.stopLossPrice !== sent.stopLossPrice ||
           trigger.takeProfitPrice !== sent.takeProfitPrice ||
-          trigger.trailAmount !== sent.trailAmount ||
-          trigger.trailBps !== sent.trailBps
+          trigger.trailAmount !== undefined ||
+          trigger.trailBps !== undefined ||
+          trigger.count !== 0
         ) {
-          log('set-trigger', 'answer 200 does not match the trigger sent; outcome unknown');
+          log('set-cross-trigger', 'answer 200 does not match the trigger sent; outcome unknown');
           return { kind: 'unknown' };
         }
-        log('set-trigger', `set (${trigger.status})`);
+        log('set-cross-trigger', `set (${trigger.status})`);
         return { kind: 'set', trigger };
       }
-      return refusedOrUnknown('set-trigger', wire);
+      return refusedOrUnknown('set-cross-trigger', wire);
     },
 
-    async deleteExitTriggers(ticker, kind) {
-      if (typeof ticker !== 'string' || !TICKER.test(ticker) || (kind !== undefined && !isTriggerKind(kind))) return refusedLocally('delete-trigger', 'bad-request');
+    async deleteCrossExitTriggers(ticker, q, kind) {
+      if (typeof ticker !== 'string' || !TICKER.test(ticker) || (kind !== undefined && !isTriggerKind(kind)))
+        return refusedLocally('delete-cross-trigger', 'bad-request');
+      if (!isCrossAccount(q)) return refusedLocally('delete-cross-trigger', 'bad-request');
+      const account = q.subaccount;
       // It only ever takes a stop away: only while the key may place orders, so a position is never left bare by a key that couldn't set one again.
       const early = placeKey();
-      if (typeof early === 'string') return refusedLocally('delete-trigger', early);
-      const route = triggerRoute(ticker, kind);
-      const { answer, lost, local } = await inTurn(exitTurn(ticker), () => writeWithRetry('delete-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('DELETE', route, placeKey)));
+      if (typeof early === 'string') return refusedLocally('delete-cross-trigger', early);
+      const route = crossTriggerRoute(ticker, account, kind);
+      const { answer, lost, local } = await inTurn(crossExitTurn(ticker, account), () =>
+        writeWithRetry('delete-cross-trigger', 'order', MARGIN_EXIT_TRIGGER_COST, () => send('DELETE', route, placeKey)),
+      );
       if (answer?.status === 204) {
-        log('delete-trigger', 'deleted');
+        log('delete-cross-trigger', 'deleted');
         return { kind: 'deleted' };
       }
-      return endOfRetried('delete-trigger', answer, lost, local);
+      return endOfRetried('delete-cross-trigger', answer, lost, local);
     },
 
-    async getExitTriggers(ticker, kind) {
-      if (typeof ticker !== 'string' || !TICKER.test(ticker) || (kind !== undefined && !isTriggerKind(kind))) {
-        log('get-triggers', 'not sent (bad-request)');
+    async getCrossExitTriggers(ticker, q, kind) {
+      if (typeof ticker !== 'string' || !TICKER.test(ticker) || (kind !== undefined && !isTriggerKind(kind)) || !isCrossAccount(q)) {
+        log('get-cross-triggers', 'not sent (bad-request)');
         return { kind: 'failed', code: 'bad-request' };
       }
-      const got = await readWithRetry('get-triggers', triggerRoute(ticker, kind));
+      const got = await readWithRetry('get-cross-triggers', crossTriggerRoute(ticker, q.subaccount, kind));
       if ('failed' in got) return { kind: 'failed', code: got.failed };
       if (got.answer.status !== 200) {
         const code = codeOf(got.answer.status, got.answer.body);
-        log('get-triggers', `read failed (${got.answer.status}, ${code})`);
+        log('get-cross-triggers', `read failed (${got.answer.status}, ${code})`);
         return { kind: 'failed', code };
       }
       const parsed = parseJson(got.answer.body);
       if (!isRecord(parsed) || !Array.isArray(parsed.exit_triggers)) {
-        log('get-triggers', 'the answer could not be read');
+        log('get-cross-triggers', 'the answer could not be read');
         return { kind: 'failed', code: 'unreadable' };
       }
       const triggers: KalshiExitTrigger[] = [];
@@ -1336,12 +1347,12 @@ export function createMarginOrderClient(o: MarginOrderClientOptions): MarginOrde
         }
         // A trigger of another market or kind: the answer isn't about this position.
         if (trigger.ticker !== ticker || (kind !== undefined && trigger.kind !== kind)) {
-          log('get-triggers', 'the answer names another market or kind');
+          log('get-cross-triggers', 'the answer names another market or kind');
           return { kind: 'failed', code: 'unreadable' };
         }
         triggers.push(trigger);
       }
-      if (unread > 0) log('get-triggers', `${unread} trigger(s) could not be read`);
+      if (unread > 0) log('get-cross-triggers', `${unread} trigger(s) could not be read`);
       return { kind: 'ok', triggers, skipped: unread };
     },
 

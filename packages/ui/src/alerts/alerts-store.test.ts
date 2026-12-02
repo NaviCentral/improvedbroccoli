@@ -238,9 +238,9 @@ describe('the unread count', () => {
   });
 });
 
-describe('a perps alert (decisions 38 and 45)', () => {
+describe("a perps alert (decision 50's 120a and decision 45)", () => {
   it.each([
-    ['not-isolated', "A perps position isn't on isolated margin: improvedbroccoli is closing it"],
+    ['outside-subaccount', "A perps position of improvedbroccoli's is outside its subaccount: improvedbroccoli is closing it"],
     ['close-not-filling', "A close isn't filling: improvedbroccoli keeps trying"],
   ] as const)('raises one interrupting, page-wide alert for %s', (what, text) => {
     const { store, interrupt } = setup();

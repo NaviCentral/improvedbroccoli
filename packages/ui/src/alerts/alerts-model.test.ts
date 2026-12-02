@@ -143,10 +143,10 @@ describe('the history', () => {
 
 describe('the perps alert push', () => {
   it('reads only a no-id perps-alert with one of its two words', () => {
-    expect(perpsAlertOf({ type: 'perps-alert', what: 'not-isolated' })).toBe('not-isolated');
+    expect(perpsAlertOf({ type: 'perps-alert', what: 'outside-subaccount' })).toBe('outside-subaccount');
     expect(perpsAlertOf({ type: 'perps-alert', what: 'close-not-filling' })).toBe('close-not-filling');
     expect(perpsAlertOf({ type: 'perps-alert', what: 'other' })).toBeNull();
-    expect(perpsAlertOf({ type: 'perps-alert', id: 3, what: 'not-isolated' })).toBeNull();
+    expect(perpsAlertOf({ type: 'perps-alert', id: 3, what: 'outside-subaccount' })).toBeNull();
     expect(perpsAlertOf({ type: 'feed', state: 'live', detail: '' })).toBeNull();
     expect(perpsAlertOf(null)).toBeNull();
   });

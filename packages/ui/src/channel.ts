@@ -42,10 +42,10 @@ export const accountClient: AccountClient = createAccountClient(liveClient, tick
 export const perpsTicketClient: PerpsTicketClient = createPerpsTicketClient(liveClient);
 
 /**
- * The port client the channel hands messages to: the core's no-id `perps-alert` push (decisions 38 and 45) raises its alert, as the `feed`
+ * The port client the channel hands messages to: the core's no-id `perps-alert` push (decision 50's 120a and decision 45) raises its alert, as the `feed`
  * push reaches the alerts store; every other message goes on to the request client.
  */
-export function withPerpsAlerts(client: PortClient, report: (what: 'not-isolated' | 'close-not-filling') => void): PortClient {
+export function withPerpsAlerts(client: PortClient, report: (what: 'outside-subaccount' | 'close-not-filling') => void): PortClient {
   return {
     nextId: () => client.nextId(),
     attach: (port) => client.attach(port),

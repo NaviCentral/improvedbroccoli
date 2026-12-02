@@ -2674,17 +2674,19 @@ export function startCore(deps: CoreDeps): void {
           // The trading lock: set until main has told the core otherwise (fail closed).
           tradingLocked: () => tradingLocked !== false,
           ordersKeyAllows: () => accountKeys?.ordersAllowed() === true,
+          // The app's perps subaccount (decisions 49 and 50): every perps part's orders, stops, groups and cancels name it.
+          subaccount: () => accountKeys?.perpsAccount(),
           alarm,
           feedLive: () => marginFeed?.isLive() === true,
           heldGroup: runMarginGroup,
           heldUnknown: runMarginGroupUnknown,
           report: (id, replaces) => toMain({ type: 'margin-group', id, ...(replaces === undefined ? {} : { replaces }) }),
-          // One fixed line to main's terminal, and the page's alert (decisions 38 and 45) on the data channel attached now: none attached, only the line
-          // goes. The channel never throws; one that does anyway changes nothing.
+          // One fixed line to main's terminal, and the page's alert (decision 50's 120a and decision 45) on the data channel attached now: none attached,
+          // only the line goes. The channel never throws; one that does anyway changes nothing.
           alert: (what) => {
             tellMain(
-              what === 'not-isolated'
-                ? 'perps: alert: a position is not isolated'
+              what === 'outside-subaccount'
+                ? "perps: alert: a position is outside the app's subaccount"
                 : what === 'close-not-filling'
                   ? 'perps: alert: a close is not filling'
                   : 'perps: alert',

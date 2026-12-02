@@ -7,20 +7,28 @@
  * both fail closed: a group made while the keys changed isn't checked again, and an order refused for its group doesn't replace it
  * (entries in it are refused, and the log tells). Like the gateway it does no I/O of its own: step 5e wires it.
  *
+ * - **In the app's perps subaccount** (decisions 49 and 50, the owner's 122a): every create and read names `subaccount()`, the numbered
+ *   perps subaccount (1 to 63) the app's perps trade in. With none (anything but 1 to 63), nothing is made or checked and `groupId()` is
+ *   undefined; the start waits, and goes on at the key change that brings one (the number comes with the keys). A group is carried only
+ *   while `subaccount()` is the one it was made or checked in; a key change that brings another subaccount replaces it. The group made
+ *   earlier in the primary account is left empty.
  * - **One group, kept across runs.** Main holds its ID in its order groups file, marked as the margin group, and hands it over in `init`
  *   (`marginGroup`). A held group is used at once (main saved it in an earlier run) while its one check at the start runs. Anything but
  *   a group ID of the margin order client's form counts as none.
- * - **The start's check** (`orders.getGroup`: the read key, naming the primary account, where a create with no account makes a group):
- *   found, the group is kept (a limit other than `MARGIN_GROUP_LIMIT` is logged, and kept: a change of the caps is the owner's). Kalshi's
- *   not-found makes a new one, reported as replacing it: `order_group_not_found`, or a plain `not_found` (production's answer for a group
- *   a read couldn't find, docs/kalshi-facts.md; the client gives it for a 404 whose code it doesn't know too, so the start-up covers the
- *   held group as well as the new one). A 404 with any other code, and a read that fails, leave it in use. A read refused locally (`no-read-key`, `synthetic`: nothing was
- *   asked) is made again when the keys change, and at once if they changed while it ran.
+ * - **The start's check** (`orders.getGroup`: the read key, naming the app's subaccount): found there, the group is kept (a limit other
+ *   than `MARGIN_GROUP_LIMIT` is logged, and kept: a change of the caps is the owner's). Kalshi's not-found in this one (a group read
+ *   names no owning subaccount) makes a new one in the app's subaccount, reported as replacing it: the group main held
+ *   before 122a was made in the primary, and an order in the app's subaccount can't carry it. The not-found is `order_group_not_found`
+ *   (also a group of another subaccount, Kalshi's Order Errors page), or a plain `not_found` (production's answer for a group a read
+ *   couldn't find, and demo's for a group of the primary read in a subaccount, docs/kalshi-facts.md; the client gives it for a 404 whose
+ *   code it doesn't know too, so the start-up covers the held group as well as the new one). A 404 with any other code, and a read that
+ *   fails, leave it in use. A read refused locally (`no-read-key`, `synthetic`: nothing was asked) is made again when the keys change,
+ *   and at once if they changed while it ran.
  * - **While main can't read its order groups file** (`heldUnknown`, init's `marginGroupUnknown`; the owner's 96a), nothing is made or
  *   checked: the file may hold a group whose resting entries are still the app's. `onHeldKnown` gives what the file holds once main has
  *   read it (`margin-group-known`), and the start goes on from there as it would have with that group held, or with none. Until then
  *   `groupId()` is undefined, so no entry goes.
- * - **With none held, one is made** (`orders.createGroup`: the trading key, sent once by the client) and reported to main
+ * - **With none held, one is made** (`orders.createGroup` in the app's subaccount: the trading key, sent once by the client) and reported to main
  *   (`margin-group`), and the report is repeated every `REPORT_AGAIN_MS` until main says it is saved (`onSaved` with that ID; one for
  *   another ID changes nothing). A group made is carried by no entry until then, so main can always trigger the group an entry carries.
  * - **A make that fails:** one Kalshi refuses (a status other than 0), or whose outcome is unknown, is tried again after
@@ -30,8 +38,8 @@
  *   then ends without a group is tried again at once. One make at a time.
  * - **The margin feed** (`onGroupUpdate`): `triggered` for the current group holds it back from entries until a `reset` for it; `deleted`
  *   for it makes a new one, reported as replacing it. Updates for any other group, and its `created` and `limit_updated`, change nothing.
- * - **`groupId()`** is the current group while main has saved it (or held it at the start) and the feed hasn't reported it triggered;
- *   else undefined. `replaces` in a report is the group found gone.
+ * - **`groupId()`** is the current group while main has saved it (or held it at the start), the feed hasn't reported it triggered, and
+ *   `subaccount()` is the one it is in; else undefined. `replaces` in a report is the group found gone.
  * - **`stop()`** ends it: no make, read, report or timer after it, and an answer still on its way changes nothing.
  * - It never triggers, resets or deletes a group (main's, at a press: step 6). Nothing here throws. Lines are fixed phrases with Kalshi's
  *   code words at most: never a group ID.
@@ -52,6 +60,8 @@ export interface MarginGroupKeeperOptions {
   held: unknown;
   /** init's marginGroupUnknown (96a): main couldn't read its file; `start` waits for `onHeldKnown`. Anything but a plain false or undefined waits. */
   heldUnknown?: unknown;
+  /** The app's perps subaccount (1 to 63; decision 50's 122a), asked at each create, read and `groupId()`. Anything else is none. */
+  subaccount: () => number | undefined;
   /** Tells main of a new group (`margin-group`), with the one it replaces. */
   report: (id: string, replaces?: string) => void;
   log: (line: string) => void;
@@ -68,9 +78,12 @@ export interface MarginGroupKeeper {
   onSaved(id: unknown): void;
   /** The margin feed's group update: `triggered` for the group holds it back until `reset`; `deleted` makes a new one. */
   onGroupUpdate(u: unknown): void;
-  /** The keys changed: a make refused locally (no trading key, a simulated run) is tried again; a retry wait is cut short. */
+  /**
+   * The keys changed: a start waiting for the app's subaccount goes on once there is one; a group in another subaccount than the one now
+   * given is replaced; a make refused locally (no trading key, a simulated run) is tried again; a retry wait is cut short.
+   */
   onKeysChanged(): void;
-  /** The group perps entries carry: one main has saved (or held at start and the check didn't find gone) and the feed hasn't reported triggered; else undefined. Never throws. */
+  /** The group perps entries carry: one main has saved (or held at start and the check didn't find gone), in the app's subaccount, and the feed hasn't reported triggered; else undefined. Never throws. */
   groupId(): string | undefined;
   /** Ends it: no make, read, report or timer after this. */
   stop(): void;
@@ -83,6 +96,8 @@ const isGroupId = (v: unknown): v is string => typeof v === 'string' && GROUP_ID
 const PLAIN_WORD = /^[a-z][a-z_-]{0,60}$/;
 const word = (v: unknown): string => (typeof v === 'string' && PLAIN_WORD.test(v) ? v : 'other');
 const statusText = (v: unknown): string => (typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : 'no status');
+/** A numbered perps subaccount: Kalshi numbers them 1 to 63 (0 is the primary). */
+const isSubaccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 63;
 
 export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGroupKeeper {
   const log = (line: string): void => {
@@ -105,6 +120,11 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
   let stopped = false;
   /** The start waits for main to read its file (96a). */
   let waitingForHeld = false;
+  /** The start waits for the app's subaccount (122a), with what main holds. */
+  let waitingForAccount = false;
+  let heldWaiting: unknown;
+  /** The subaccount the current group was made or checked in. */
+  let groupAccount: number | undefined;
   /** The current group: held at the start, or made in this run. */
   let id: string | undefined;
   /** Main has saved the current group (a held one was saved in an earlier run). Cleared, with `triggered`, when the group goes. */
@@ -124,6 +144,11 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
   let checkWaits = false;
   /** A key change came during the check: if it ends refused locally, it runs again at once. */
   let keysChangedInCheck = false;
+
+  const accountNow = (): number | undefined => {
+    const a = o.subaccount();
+    return isSubaccount(a) ? a : undefined;
+  };
 
   const clear = (t: unknown): undefined => {
     if (t !== undefined) {
@@ -167,10 +192,15 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
   const make = async (): Promise<void> => {
     // A retry timer that fires late (its clear lost) finds a make under way or a group made.
     if (stopped || making || id !== undefined) return;
+    const account = accountNow();
+    if (account === undefined) {
+      log('margin group: none is made (the app has no perps subaccount); one is made when the keys change');
+      return;
+    }
     making = true;
     let made: MarginGroupCreated;
     try {
-      made = await o.orders.createGroup(MARGIN_GROUP_LIMIT);
+      made = await o.orders.createGroup(MARGIN_GROUP_LIMIT, { subaccount: account });
     } catch {
       made = { kind: 'unknown' };
     }
@@ -180,10 +210,15 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
     keysChangedInMake = false;
     if (made?.kind === 'created' && isGroupId(made.orderGroupId)) {
       // Not saved and not triggered: the start and `replace` leave both false while there is no group.
+      // The client gives `created` only when the answer names the account asked for.
       id = made.orderGroupId;
+      groupAccount = account;
       makeDelay = MAKE_RETRY_FIRST_MS;
       log('margin group: a group is made; main is to save it');
       sendReport();
+      // The keys brought another subaccount while it was made: the group can't carry orders there, so one is made in it.
+      const now = accountNow();
+      if (now !== undefined && now !== account) replace("margin group: the app's perps subaccount changed; another group is made in it");
       return;
     }
     let local = false;
@@ -215,6 +250,7 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
     log(line);
     replaces = id;
     id = undefined;
+    groupAccount = undefined;
     saved = false;
     triggered = false;
     checkWaits = false;
@@ -223,20 +259,20 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
   };
 
   // ---- the one check of a held group (run only while none runs: `start` and `onKeysChanged` see to it)
-  const check = async (target: string): Promise<void> => {
+  const check = async (target: string, account: number): Promise<void> => {
     checking = true;
     checkWaits = false;
     let read: MarginGroupRead;
     try {
-      read = await o.orders.getGroup(target);
+      read = await o.orders.getGroup(target, { subaccount: account });
     } catch {
       read = { kind: 'failed', code: 'unreadable' };
     }
     checking = false;
     const keysChanged = keysChangedInCheck;
     keysChangedInCheck = false;
-    // Stopped, or the group replaced meanwhile (the feed's `deleted`): the answer is of no use.
-    if (stopped || id !== target) return;
+    // Stopped, or the group replaced meanwhile (the feed's `deleted`, another subaccount): the answer is of no use.
+    if (stopped || id !== target || groupAccount !== account) return;
     if (read?.kind === 'ok') {
       log('margin group: Kalshi still has the group main holds');
       const limit = read.group?.contractsLimit;
@@ -250,7 +286,7 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
     } else if (read?.kind === 'failed' && (read.code === 'no-read-key' || read.code === 'synthetic')) {
       if (keysChanged) {
         log(`margin group: the group main holds is not checked yet (${read.code}); the keys changed meanwhile, so it is checked again at once`);
-        go(() => check(target));
+        go(() => check(target, account));
       } else {
         checkWaits = true;
         log(`margin group: the group main holds is not checked yet (${read.code}); it stays in use and is checked when the keys change`);
@@ -262,12 +298,22 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
 
   /** The start with `held` as main holds it: the held group used and checked, or one made. */
   const begin = (held: unknown): void => {
+    const account = accountNow();
+    if (account === undefined) {
+      waitingForAccount = true;
+      heldWaiting = held;
+      log('margin group: the app has no perps subaccount yet; no group is made or checked until it has');
+      return;
+    }
+    waitingForAccount = false;
+    heldWaiting = undefined;
     if (isGroupId(held)) {
       const kept = held;
       id = kept;
+      groupAccount = account;
       saved = true;
       log('margin group: the group main holds is used; it is checked');
-      go(() => check(kept));
+      go(() => check(kept, account));
       return;
     }
     log(
@@ -343,11 +389,23 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
     onKeysChanged() {
       // While the start waits for main's file (96a), a key change makes nothing.
       if (stopped || !started || waitingForHeld) return;
+      if (waitingForAccount) {
+        if (accountNow() === undefined) return;
+        log("margin group: the app's perps subaccount is known");
+        begin(heldWaiting);
+        return;
+      }
       if (id !== undefined) {
+        const account = accountNow();
+        if (account !== undefined && account !== groupAccount) {
+          replace("margin group: the app's perps subaccount changed; another group is made in it");
+          return;
+        }
         // A held group's check refused locally runs now; one under way runs again if it ends refused locally.
         const target = id;
+        const checkAccount = groupAccount;
         if (checking) keysChangedInCheck = true;
-        else if (checkWaits) go(() => check(target));
+        else if (checkWaits && checkAccount !== undefined) go(() => check(target, checkAccount));
         return;
       }
       if (making) {
@@ -359,8 +417,8 @@ export function createMarginGroupKeeper(o: MarginGroupKeeperOptions): MarginGrou
       makeDelay = MAKE_RETRY_FIRST_MS;
       go(make);
     },
-    // `saved` is never true without a group.
-    groupId: () => (!stopped && saved && !triggered ? id : undefined),
+    // `saved` is never true without a group, nor `groupAccount` undefined with one.
+    groupId: () => (!stopped && saved && !triggered && id !== undefined && accountNow() === groupAccount ? id : undefined),
     stop() {
       stopped = true;
       makeTimer = clear(makeTimer);

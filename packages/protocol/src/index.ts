@@ -1961,8 +1961,8 @@ export interface PerpsTicketPosition {
   position: number;
   subaccountType: string;
 }
-/** A perps alert the page shows (decisions 38 and 45): a position not on isolated margin, or a close that isn't filling. */
-export type PerpsAlertKind = 'not-isolated' | 'close-not-filling';
+/** A perps alert the page shows (decision 50's 120a and decision 45): a position of the app's outside its subaccount, or a close that isn't filling. */
+export type PerpsAlertKind = 'outside-subaccount' | 'close-not-filling';
 /** The most one `ticket-perps-transfer` may move, in cents: $100, decision 30's cap (decision 50, 118a). The validator refuses more. */
 export const PERPS_TRANSFER_MAX_CENTS = 10_000;
 /** A cash move's outcome (decision 50, 118a). */

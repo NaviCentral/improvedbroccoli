@@ -25,8 +25,8 @@ const INTENT: PerpsTicketIntent = { ticker: BTC, side: 'bid', count: 300, price:
 type Side = Pick<PerpsSide, 'place' | 'close' | 'positionsIn'>;
 
 const position = (o: Partial<PerpPosition> = {}): PerpPosition => ({
-  subaccount: 64,
-  subaccountType: 'isolated',
+  subaccount: 5,
+  subaccountType: 'cross',
   ticker: BTC,
   position: 300,
   entryPrice: 6_042_000,
@@ -169,7 +169,7 @@ describe('ticket-perps-close', () => {
 describe('ticket-perps-position', () => {
   it("reads the market's positions and answers each as its position and subaccount type only", async () => {
     const side = fakeSide();
-    side.positionsIn.mockResolvedValueOnce([position(), position({ subaccount: 0, subaccountType: 'cross', position: -100, isPortfolio: true })]).mockResolvedValueOnce([]);
+    side.positionsIn.mockResolvedValueOnce([position(), position({ subaccount: 64, subaccountType: 'isolated', position: -100 })]).mockResolvedValueOnce([]);
     const { c, sent } = make({}, side);
     c.handle(positions(1, BTC));
     await idle(c);
@@ -181,8 +181,8 @@ describe('ticket-perps-position', () => {
         type: 'ticket-perps-position-result',
         id: 1,
         positions: [
-          { position: 300, subaccountType: 'isolated' },
-          { position: -100, subaccountType: 'cross' },
+          { position: 300, subaccountType: 'cross' },
+          { position: -100, subaccountType: 'isolated' },
         ],
         error: null,
       },
@@ -352,7 +352,7 @@ describe('the perps requests on the channel', () => {
 
 describe('the positions read: out of the order pool, one at a time per channel', () => {
   const busy = (id: number) => ({ type: 'ticket-perps-position-result', id, positions: null, error: 'busy' });
-  const answered = (id: number) => ({ type: 'ticket-perps-position-result', id, positions: [{ position: 300, subaccountType: 'isolated' }], error: null });
+  const answered = (id: number) => ({ type: 'ticket-perps-position-result', id, positions: [{ position: 300, subaccountType: 'cross' }], error: null });
 
   it('with position reads held in flight, a take and a Close still reach the side and answer', async () => {
     const side = fakeSide();
@@ -434,10 +434,10 @@ describe('the positions read: out of the order pool, one at a time per channel',
 describe('the perps alert push', () => {
   it('posts each alert to the page with no id', () => {
     const { c, sent } = make();
-    c.perpsAlert('not-isolated');
+    c.perpsAlert('outside-subaccount');
     c.perpsAlert('close-not-filling');
     expect(sent).toStrictEqual([
-      { type: 'perps-alert', what: 'not-isolated' },
+      { type: 'perps-alert', what: 'outside-subaccount' },
       { type: 'perps-alert', what: 'close-not-filling' },
     ]);
   });
@@ -445,7 +445,7 @@ describe('the perps alert push', () => {
   it('posts nothing once the channel is closed', () => {
     const { c, sent } = make();
     c.close();
-    c.perpsAlert('not-isolated');
+    c.perpsAlert('outside-subaccount');
     expect(sent).toStrictEqual([]);
   });
 
@@ -469,7 +469,7 @@ describe('the perps alert push', () => {
         throw new Error('logger failed');
       },
     });
-    expect(() => quiet.perpsAlert('not-isolated')).not.toThrow();
+    expect(() => quiet.perpsAlert('outside-subaccount')).not.toThrow();
   });
 });
 

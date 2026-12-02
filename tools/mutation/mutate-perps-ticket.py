@@ -119,7 +119,7 @@ M = [
  ('push: a send that throws reaches the side', DC, "    try {" + NL + PUSH + NL + "    } catch {", PUSH[2:] + NL + "    if (false) {", [DCT]),
 
  # ======== the perps side's positions read (perps/side.ts)
- ("read: every market's positions are answered", S, "      return all.filter((p) => p.ticker === ticker);", "      return all;", [ST]),
+ ("read: only the app's subaccount's positions are answered", S, "      return o.reads.marketPositions(ticker);", "      return o.reads.positions();", [ST]),
  ('read: a stopped side answers no position', S, "    if (stopped) throw new Error('the perps side is stopped');", "    if (stopped) return [];", [ST]),
 
  # ======== the core (core-control.ts)

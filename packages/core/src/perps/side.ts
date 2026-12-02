@@ -1,6 +1,6 @@
 /**
- * The perps side (GUARDED: the money path; the perps phase's step 5e-2; decisions 39, 40, 44 to 47, the owner's 96a and 100a;
- * docs/perps-gateway.md, "For 5e and step 6"). It builds the perps parts from one set of options, links them, and gives the core one
+ * The perps side (GUARDED: the money path; the perps phase's step 5e-2; decisions 39, 40, 44 to 47, 49 and 50, the owner's 96a and
+ * 100a; docs/perps-gateway.md, "For 5e and step 6"). It builds the perps parts from one set of options, links them, and gives the core one
  * object to route the margin feed's events, main's group messages and the owner's orders to. It does no I/O of its own.
  *
  * - **Only in production, never in a simulated run:** `createPerpsSide` throws unless the environment is `production` and the run isn't
@@ -8,6 +8,8 @@
  * - **The parts:** the margin group keeper (perps/margin-group-keeper.ts), the start-up (perps/start-up.ts), the entries and their stops
  *   (perps/gateway.ts) and the closes (perps/closer.ts). The gateway carries the keeper's group and waits for the start-up; it and the
  *   closer refer to each other (`closing`, `closeAtOnce`; `cancelEntries`, `ownSubaccount`, the known position and the close orders).
+ * - **The app's perps subaccount** (decisions 49 and 50): every part asks `subaccount()` at each look, never holding it; with none, the
+ *   keeper makes no group, the start-up waits, and the gateway and the closer refuse (an outside close excepted, perps/closer.ts).
  * - **The start-up's groups** are the held group known now (init's, or the one `onHeldKnown` gave) and the keeper's current one.
  * - **The start-up runs once**, at the first moment the held group is known (96a), the trading key may place orders and the side isn't
  *   stopped: looked at on creation, and at each key change, `onHeldKnown` and `onSaved`. A second run would cancel this run's own
@@ -18,7 +20,8 @@
  * - **init's held-unknown flag is read once**, guarded (a throw counts as unknown, as the keeper's own read does); the side and the
  *   keeper act on that one read.
  * - **`positionsIn(ticker)`** (step 5e-3, the perps ticket): the positions in one market, every subaccount's, read fresh from the
- *   reads' `positions()` at each call. A failed read rejects, as the read does; after `stop()` it rejects with no read (fail closed:
+ *   reads' `marketPositions(ticker)` at each call (decision 50's 121a: other subaccounts' positions show, but are never the app's). The
+ *   closer's outside close reads the same. A failed read rejects, as the read does; after `stop()` it rejects with no read (fail closed:
  *   `[]` would read as no position).
  * - **`stop()`** stops the gateway and the closer first, then the start-up and the keeper. After it the events do nothing, and `place`
  *   and `close` answer as their stopped parts do.
@@ -40,11 +43,13 @@ export interface PerpsSideOptions {
   environment: unknown;
   /** Whether the run is simulated; anything but a plain false throws. */
   synthetic: unknown;
-  orders: Pick<MarginOrderClient, 'create' | 'getOrder' | 'getOrders' | 'cancel' | 'setExitTrigger' | 'getExitTriggers' | 'createGroup' | 'getGroup'>;
+  orders: Pick<MarginOrderClient, 'create' | 'getOrder' | 'getOrders' | 'cancel' | 'setCrossExitTrigger' | 'getCrossExitTriggers' | 'createGroup' | 'getGroup'>;
   reads: PerpsAllReads;
   /** A press of the kill switch under way (decision 43). */
   stopping: Pick<StoppingView, 'isStopping'>;
   tradingLocked: () => boolean;
+  /** The app's perps subaccount (decision 50), asked at each look; anything but an integer 1 to 63 is none. */
+  subaccount: () => number | undefined;
   /** Whether the trading key may place orders; the start-up runs only once this is exactly true (its cancels need the trading key). */
   ordersKeyAllows: () => boolean;
   /** The shared error alarm (decision 44's 82a). */
@@ -56,8 +61,8 @@ export interface PerpsSideOptions {
   heldUnknown: unknown;
   /** To main: a new margin group (`margin-group`), with the one it replaces. */
   report: (id: string, replaces?: string) => void;
-  /** The page's alerts (decisions 38 and 45). */
-  alert: (what: 'not-isolated' | 'close-not-filling') => void;
+  /** The page's alerts (decision 50's 120a and decision 45). */
+  alert: (what: 'outside-subaccount' | 'close-not-filling') => void;
   log: (line: string) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -133,11 +138,13 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     held: o.heldGroup,
     heldUnknown,
     report: o.report,
+    subaccount: o.subaccount,
     log: o.log,
     ...groupTiming,
   });
   const startUp = createPerpsStartUp({
     orders: o.orders,
+    subaccount: o.subaccount,
     groupIds: () => [typeof heldNow === 'string' ? heldNow : undefined, keeper.groupId()],
     log: o.log,
     ...groupTiming,
@@ -148,10 +155,13 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     synthetic: o.synthetic,
     orders: o.orders,
     reads: closerReadsOf(o.reads),
+    positionsInMarket: (t) => o.reads.marketPositions(t),
+    subaccount: o.subaccount,
     ordersKeyAllows: o.ordersKeyAllows,
     alarm: o.alarm,
     cancelEntries: (t) => gateway.cancelEntriesIn(t),
     ownSubaccount: (t) => gateway.subaccountOf(t),
+    outsideNet: (t, sub) => gateway.outsideNetOf(t, sub),
     knownPosition: (t) => gateway.knownPosition(t),
     noteCloseOrder: (t, clientOrderId) => gateway.noteCloseOrder(t, clientOrderId),
     noteCloseFill: (clientOrderId, fillCount) => gateway.noteCloseFill(clientOrderId, fillCount),
@@ -169,6 +179,7 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     ordersKeyAllows: o.ordersKeyAllows,
     alarm: o.alarm,
     groupId: () => keeper.groupId(),
+    subaccount: o.subaccount,
     feedLive: o.feedLive,
     closeAtOnce: (t, why) => closer.closeAtOnce(t, why),
     alert: o.alert,
@@ -228,8 +239,7 @@ export function createPerpsSide(o: PerpsSideOptions): PerpsSide {
     },
     async positionsIn(ticker) {
       if (stopped) throw new Error('the perps side is stopped');
-      const all = await o.reads.positions();
-      return all.filter((p) => p.ticker === ticker);
+      return o.reads.marketPositions(ticker);
     },
     onFill(fill) {
       if (stopped) return;

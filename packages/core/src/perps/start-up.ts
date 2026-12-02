@@ -5,20 +5,25 @@
  * done, the entry part refuses entries (`starting`). Like the gateway it does no I/O of its own: step 5e wires it, and calls `run` once
  * the group is known and the trading key is held.
  *
+ * - **In the app's perps subaccount** (decisions 49 and 50, the owner's 122a): each round asks `subaccount()`, the numbered perps
+ *   subaccount (1 to 63) the app's perps trade in, and every read and cancel names it. With none (anything but 1 to 63), nothing is read
+ *   or cancelled and the round isn't done, as with no group. Its groups stay as they are: an order in the app's subaccount carrying either
+ *   is the app's.
  * - **A round** asks the app's groups (`groupIds()`) once: init's held margin group and the keeper's current one, which differ when the
  *   keeper replaced a group Kalshi no longer has (the old group's resting orders, if any, are still the app's: 78a). An ID that is empty
  *   or not text is no group; one usable ID is enough. With none (an empty list, not a list, or a look that throws) nothing is read or
- *   cancelled and the round isn't done. Then, in each of `PERPS_MARKETS`, it reads every page of the resting orders (`getOrders`, by
- *   cursor, `PAGE_LIMIT` a page, up to `MAX_PAGES` pages), and cancels each of the app's found (priority `cancel`), one after another,
- *   each once (an order a page repeats is one).
- * - **The app's** are the orders whose `orderGroupId` is any of the round's groups. A hand-placed order (no group, or one not the app's)
- *   is never cancelled (decision 39): Kalshi holds the group on each order, so one is never taken for the app's.
+ *   cancelled and the round isn't done. Then, in each of `PERPS_MARKETS`, it reads every page of the resting orders in the app's
+ *   subaccount (`getOrders`, by cursor, `PAGE_LIMIT` a page, up to `MAX_PAGES` pages), and cancels each of the app's found (priority
+ *   `cancel`, naming the subaccount), one after another, each once (an order a page repeats is one).
+ * - **The app's** are the orders in the app's subaccount whose `orderGroupId` is any of the round's groups. A hand-placed order (no
+ *   group, or one not the app's) is never cancelled (decision 39): Kalshi holds the group on each order, so one is never taken for the
+ *   app's.
  * - **A read that isn't whole** makes the round not done: a failed read, one that throws or isn't a page, a page with `skipped > 0` (a
  *   missing order proves nothing), a cursor that repeats, a cursor still given after `MAX_PAGES` pages, or an order of the app's with no
  *   order ID. The app's orders it did find are still cancelled.
- * - **A cancel** counts as gone only when Kalshi answers `canceled`. A `not-found` proves nothing alone (the order client's rule: the cancel
- *   names no subaccount, and the list read covers them all), so it leaves the round not done, and the next round's read decides: an order
- *   gone is no longer listed. Anything else (refused, unknown, a throw) leaves the round not done too.
+ * - **A cancel** counts as gone only when Kalshi answers `canceled`. A `not-found` proves nothing alone (the order client's rule: Kalshi's
+ *   reads lag its writes), so it leaves the round not done, and the next round's read decides: an order gone is no longer listed. Anything
+ *   else (refused, unknown, a throw) leaves the round not done too.
  * - **Done:** a round that read every page whole and found none of the app's, or cancelled all it found. `done()` turns true then, with
  *   one line, and nothing more runs. Otherwise another round follows, `ROUND_GAP_FIRST_MS` after the first, the gap doubling to
  *   `ROUND_GAP_MAX_MS`.
@@ -44,6 +49,8 @@ export interface PerpsStartUpOptions {
    * empty or not text is none; an order in any of the others is the app's.
    */
   groupIds: () => readonly (string | undefined)[];
+  /** The app's perps subaccount (1 to 63; decision 50's 122a), asked at each round. Anything else is none: the round isn't done. */
+  subaccount: () => number | undefined;
   log: (line: string) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
@@ -56,6 +63,9 @@ export interface PerpsStartUp {
   done(): boolean;
   stop(): void;
 }
+
+/** A numbered perps subaccount: Kalshi numbers them 1 to 63 (0 is the primary). */
+const isSubaccount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 63;
 
 /** What a round came to; `stopped` when `stop()` came during it (nothing more is done). */
 type RoundEnd = 'done' | 'not-done' | 'stopped';
@@ -98,7 +108,7 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
   };
 
   /** One market's resting orders, every page: the app's go into `mine`. Whether the read was whole, or 'stopped'. */
-  const readMarket = async (ticker: string, groups: ReadonlySet<string>, mine: Set<string>): Promise<boolean | 'stopped'> => {
+  const readMarket = async (ticker: string, subaccount: number, groups: ReadonlySet<string>, mine: Set<string>): Promise<boolean | 'stopped'> => {
     const cursors = new Set<string>();
     let cursor = '';
     let whole = true;
@@ -106,7 +116,7 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
       if (stopped) return 'stopped';
       let read: MarginOrdersRead | undefined;
       try {
-        read = await o.orders.getOrders({ ticker, status: 'resting', limit: PAGE_LIMIT, ...(cursor === '' ? {} : { cursor }) });
+        read = await o.orders.getOrders({ ticker, status: 'resting', limit: PAGE_LIMIT, ...(cursor === '' ? {} : { cursor }), subaccount });
       } catch {
         read = undefined;
       }
@@ -143,6 +153,11 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
   };
 
   const round = async (): Promise<RoundEnd> => {
+    const subaccount = o.subaccount();
+    if (!isSubaccount(subaccount)) {
+      log('perps start-up: no perps subaccount yet');
+      return 'not-done';
+    }
     const groups = groupsNow();
     if (groups.size === 0) {
       log('perps start-up: no margin group yet');
@@ -151,7 +166,7 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
     const mine = new Set<string>();
     let whole = true;
     for (const ticker of PERPS_MARKETS) {
-      const read = await readMarket(ticker, groups, mine);
+      const read = await readMarket(ticker, subaccount, groups, mine);
       if (read === 'stopped') return 'stopped';
       if (!read) whole = false;
     }
@@ -160,7 +175,7 @@ export function createPerpsStartUp(o: PerpsStartUpOptions): PerpsStartUp {
       if (stopped) return 'stopped';
       let outcome: MarginCancelOutcome | undefined;
       try {
-        outcome = await o.orders.cancel(orderId, { priority: 'cancel' });
+        outcome = await o.orders.cancel(orderId, { priority: 'cancel', subaccount });
       } catch {
         outcome = undefined;
       }

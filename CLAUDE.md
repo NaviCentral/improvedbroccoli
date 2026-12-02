@@ -34,8 +34,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`). fluff
   5e-3, the small perps ticket, is in (2026-12-01). Decision 32's check found that an API order opens on cross margin, which breaks
   decision 38 (docs/perps-checks.md, "Check 5e-3"). Next: step 5f, perps on cross margin in a subaccount of the app's own with Kalshi's
   cross stop (decisions 49 and 50), in two parts, then decision 32's check again. 5f-1, the subaccount made and funded at the owner's
-  command with the limits on it, is in (2026-12-01), and its production check passed the same day. Next: 5f-2, the gateway, the
-  closer, the keeper and the start-up on the subaccount, with Kalshi's cross stop.
+  command with the limits on it, is in (2026-12-01), and its production check passed the same day. 5f-2, the gateway, the closer,
+  the keeper and the start-up on the subaccount with Kalshi's cross stop, is in too (2026-12-02; the owner's 129a to 132a). Next:
+  decision 32's check again.
 - **The primary workstation is tara** (Windows 11 Pro x64; decisions 24 and 26), set up on 2026-11-30. improvedbroccoli's keys are made
   there and the cut-over's production checks run there. Kusanagi, the PC the import was made on, stays a development PC.
 - **Perps orders are the primary use** (decisions 12 to 17). The order: the cut-over; the perps money path, which improvedbroccoli builds

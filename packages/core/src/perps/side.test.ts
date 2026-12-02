@@ -1,5 +1,5 @@
 /**
- * The perps side (side.ts; docs/perps-gateway.md, "For 5e and step 6"; decisions 39, 40, 44 to 47, the owner's 96a and 100a): a behaviour
+ * The perps side (side.ts; docs/perps-gateway.md, "For 5e and step 6"; decisions 39, 40, 44 to 47, 49 and 50, the owner's 96a and 100a): a behaviour
  * test for every rule of the wiring. The parts are the real ones, each recorded as it is built (so a test can watch a call reach it, or
  * make it throw); the order client and the reads are fakes, and every timer is fired by hand. Synthetic data only: the market numbers
  * are limits.test.ts's KXBTCPERP.
@@ -15,6 +15,7 @@ import type {
   KalshiMarginOrder,
   MarginCancelOutcome,
   MarginCreateOutcome,
+  MarginGroupAccount,
   MarginGroupCreated,
   MarginGroupRead,
   MarginOrderClient,
@@ -27,7 +28,7 @@ import type { MarginFill, MarginOrderUpdate } from '../live/private-margin-messa
 import type { PerpsCloser, PerpsCloserOptions } from './closer';
 import type { PerpsGateway, PerpsGatewayOptions } from './gateway';
 import { PERPS_MARKETS, type PerpEntryIntent, type PerpMarketView, type PerpRestingView } from './limits';
-import type { MarginGroupKeeper, MarginGroupKeeperOptions } from './margin-group-keeper';
+import { MARGIN_GROUP_LIMIT, type MarginGroupKeeper, type MarginGroupKeeperOptions } from './margin-group-keeper';
 import type { PerpsAllReads } from './reads';
 import { createPerpsSide, type PerpsSideOptions } from './side';
 import { ROUND_GAP_FIRST_MS, type PerpsStartUp, type PerpsStartUpOptions } from './start-up';
@@ -110,6 +111,10 @@ const NEW = 'GROUP-c42d9';
 const OTHER_GROUP = 'GROUP-e71f3';
 const IDS = [ORDER_ID, ORDER_B, HAND, HELD, NEW, OTHER_GROUP];
 
+/** The app's perps subaccount (decisions 49 and 50), and another numbered one (a hand position's). */
+const SUB = 5;
+const HAND_SUB = 8;
+
 const TAKES_ONLY_LINE = 'perps side: a resting entry is refused; takes only until step 6';
 
 // limits.test.ts's KXBTCPERP: $6.0413 mark, $6.0416 bid, $6.0420 ask, a $0.0001 tick, whole contracts, 1 at least.
@@ -119,9 +124,10 @@ const TAKE: PerpEntryIntent = { ticker: BTC, side: 'bid', count: 300, price: 6_0
 /** The same, resting a tick under the ask. */
 const REST: PerpEntryIntent = { ...TAKE, take: false, price: 6_041_900 };
 
+/** 3 contracts long on cross margin in the app's subaccount. */
 const position = (o: Partial<PerpPosition> = {}): PerpPosition => ({
-  subaccount: 1,
-  subaccountType: 'isolated',
+  subaccount: SUB,
+  subaccountType: 'cross',
   ticker: BTC,
   position: 300,
   entryPrice: 6_042_000,
@@ -235,7 +241,12 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
   const timers: Timer[] = [];
   const logs: string[] = [];
   linesOfEachTest.push(logs);
-  const setExitTrigger = vi.fn(async (r: ExitTriggerRequest): Promise<ExitTriggerSetOutcome> => ({ kind: 'set', trigger: triggerOf(r) }));
+  const setCrossExitTrigger = vi.fn(
+    async (r: ExitTriggerRequest, _q: { subaccount: number }, _o?: { mayStillSend?: () => boolean }): Promise<ExitTriggerSetOutcome> => ({
+      kind: 'set',
+      trigger: triggerOf(r),
+    }),
+  );
   /** Each market's resting orders as the start-up reads them. */
   const books: Record<string, KalshiMarginOrder[]> = { [BTC]: [], [ETH]: [] };
   const orders = {
@@ -248,20 +259,34 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
     })),
     getOrder: vi.fn(async (_orderId: string): Promise<MarginOrderRead> => ({ kind: 'ok', order: order() })),
     getOrders: vi.fn(async (q: Parameters<MarginOrderClient['getOrders']>[0]): Promise<MarginOrdersRead> => page(books[q.ticker ?? ''] ?? [])),
-    cancel: vi.fn(async (_orderId: string, _q?: { priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome> => ({ kind: 'canceled', reducedBy: 100 })),
-    setExitTrigger,
-    getExitTriggers: vi.fn(async (ticker: string, _kind?: ExitTriggerKind): Promise<ExitTriggersRead> => {
-      const last = setExitTrigger.mock.calls.at(-1)?.[0];
-      return { kind: 'ok', triggers: last !== undefined && last.ticker === ticker ? [triggerOf(last)] : [], skipped: 0 };
+    cancel: vi.fn(async (_orderId: string, _q?: { subaccount?: number; priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome> => ({
+      kind: 'canceled',
+      reducedBy: 100,
+    })),
+    setCrossExitTrigger,
+    /** The market's cross stop in the subaccount the last set named. */
+    getCrossExitTriggers: vi.fn(async (ticker: string, q: { subaccount: number }, _kind?: ExitTriggerKind): Promise<ExitTriggersRead> => {
+      const last = setCrossExitTrigger.mock.calls.at(-1);
+      return {
+        kind: 'ok',
+        triggers: last !== undefined && last[0].ticker === ticker && last[1].subaccount === q.subaccount ? [triggerOf(last[0])] : [],
+        skipped: 0,
+      };
     }),
-    createGroup: vi.fn(async (_limit: number): Promise<MarginGroupCreated> => ({ kind: 'created', orderGroupId: NEW })),
-    getGroup: vi.fn(async (id: string): Promise<MarginGroupRead> => groupOk(id)),
+    createGroup: vi.fn(async (_limit: number, q?: MarginGroupAccount): Promise<MarginGroupCreated> => ({
+      kind: 'created',
+      orderGroupId: NEW,
+      ...(q?.subaccount === undefined ? {} : { subaccount: q.subaccount }),
+    })),
+    getGroup: vi.fn(async (id: string, _q?: MarginGroupAccount): Promise<MarginGroupRead> => groupOk(id)),
   };
-  /** The positions: none before the create, the take's after it (isolated). */
+  /** The app's subaccount's positions: none before the create, the take's after it (on cross, in the app's subaccount). */
   const reads = {
     market: vi.fn(async (_ticker: string): Promise<PerpMarketView> => MARKET),
     closeMarket: vi.fn(async (_ticker: string) => MARKET),
     positions: vi.fn(async (): Promise<PerpPosition[]> => (orders.create.mock.calls.length > 0 ? [position()] : [])),
+    /** Every subaccount's positions in one market: none by default. */
+    marketPositions: vi.fn(async (_ticker: string): Promise<PerpPosition[]> => []),
     resting: vi.fn(async (): Promise<PerpRestingView[]> => []),
     takerRate: vi.fn(async (_ticker: string): Promise<string | undefined> => '0.0012'),
     dayLoss: vi.fn(async (): Promise<number> => 0),
@@ -270,7 +295,8 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
   const ordersKeyAllows = (over.ordersKeyAllows ?? vi.fn((): boolean => true)) as Mock<() => boolean>;
   const alarm = { on: vi.fn((): boolean => false), note: vi.fn((): void => undefined) };
   const report = vi.fn((_id: string, _replaces?: string): void => undefined);
-  const alert = vi.fn((_what: 'not-isolated' | 'close-not-filling'): void => undefined);
+  const alert = vi.fn((_what: 'outside-subaccount' | 'close-not-filling'): void => undefined);
+  const subaccount = vi.fn((): number | undefined => SUB);
   const now = vi.fn((): number => 1_764_590_400_123);
   const setTimer = vi.fn((fn: () => void, ms: number): unknown => {
     const t: Timer = { fn, ms, done: false };
@@ -287,6 +313,7 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
     reads: reads as PerpsAllReads,
     stopping: { isStopping: vi.fn((): boolean => false) },
     tradingLocked: vi.fn((): boolean => false),
+    subaccount,
     ordersKeyAllows,
     alarm,
     feedLive: vi.fn((): boolean => true),
@@ -319,7 +346,7 @@ function setup(over: Partial<PerpsSideOptions> = {}, before: (orders: FakeOrders
     startUp: built.startUp.at(-1)?.part as PerpsStartUp,
     startUpOptions: built.startUp.at(-1)?.options as PerpsStartUpOptions,
   };
-  return { side, orders, reads, books, ordersKeyAllows, alarm, report, alert, now, setTimer, clearTimer, timers, fire, logs, options, parts };
+  return { side, orders, reads, books, ordersKeyAllows, subaccount, alarm, report, alert, now, setTimer, clearTimer, timers, fire, logs, options, parts };
 }
 
 describe('only in production, never in a simulated run', () => {
@@ -344,6 +371,7 @@ describe('only in production, never in a simulated run', () => {
         reads: {} as PerpsAllReads,
         stopping: { isStopping: () => false },
         tradingLocked: () => false,
+        subaccount: () => SUB,
         ordersKeyAllows: () => true,
         alarm: { on: () => false, note: () => undefined },
         feedLive: () => true,
@@ -379,6 +407,8 @@ describe('the links', () => {
     expect(parts.keeperOptions.orders).toBe(options.orders);
     expect(parts.keeperOptions.setTimer).toBe(options.setTimer);
     expect(parts.keeperOptions.clearTimer).toBe(options.clearTimer);
+    expect(parts.keeperOptions.subaccount).toBe(options.subaccount);
+    expect(parts.startUpOptions.subaccount).toBe(options.subaccount);
     const unknown = setup({ heldGroup: undefined, heldUnknown: true });
     expect(unknown.parts.keeperOptions.heldUnknown).toBe(true);
   });
@@ -396,6 +426,7 @@ describe('the links', () => {
     expect(g.alarm).toBe(options.alarm);
     expect(g.feedLive).toBe(options.feedLive);
     expect(g.alert).toBe(options.alert);
+    expect(g.subaccount).toBe(options.subaccount);
     expect(g.now).toBe(options.now);
     expect(g.setTimer).toBe(options.setTimer);
     expect(g.clearTimer).toBe(options.clearTimer);
@@ -419,6 +450,47 @@ describe('the links', () => {
     expect(reads.market).not.toHaveBeenCalled();
     await c.reads.positions();
     expect(reads.positions).toHaveBeenCalled();
+    // An outside close's positions: every subaccount's in the market (decision 50's 121a).
+    expect(c.subaccount).toBe(options.subaccount);
+    const everyones = [position({ subaccount: 0, position: 300 }), position({ subaccount: HAND_SUB, position: -100 })];
+    reads.marketPositions.mockResolvedValueOnce(everyones);
+    expect(await c.positionsInMarket(ETH)).toBe(everyones);
+    expect(reads.marketPositions).toHaveBeenCalledWith(ETH);
+    // What an outside close may take (130a): the gateway's own count of the app's fills there, asked at each call.
+    const outsideNetOf = vi.spyOn(parts.gateway, 'outsideNetOf').mockReturnValue(-200);
+    expect(c.outsideNet(ETH, HAND_SUB)).toBe(-200);
+    expect(outsideNetOf).toHaveBeenCalledWith(ETH, HAND_SUB);
+    outsideNetOf.mockReturnValue(300);
+    expect(c.outsideNet(BTC, 0)).toBe(300);
+    expect(outsideNetOf).toHaveBeenLastCalledWith(BTC, 0);
+  });
+
+  it("passes the subaccount to each part: the keeper's group create, the start-up's order reads, the entry and its stop all name it", async () => {
+    const { side, orders, reads, fire } = setup({ heldGroup: undefined }, (_orders, options) => {
+      (options.subaccount as Mock<() => number | undefined>).mockReturnValue(23);
+    });
+    await flush();
+    expect(orders.createGroup).toHaveBeenCalledWith(MARGIN_GROUP_LIMIT, { subaccount: 23 });
+    side.onSaved(NEW);
+    fire(ROUND_GAP_FIRST_MS);
+    await flush();
+    expect(orders.getOrders.mock.calls.map((c) => c[0].subaccount)).toEqual(PERPS_MARKETS.map(() => 23));
+    // The entry, its stop, its read of the stop and its read of the subaccount's position, all in 23.
+    reads.positions.mockImplementation(async () => (orders.create.mock.calls.length > 0 ? [position({ subaccount: 23 })] : []));
+    expect(await side.place(TAKE)).toMatchObject({ kind: 'placed' });
+    await flush();
+    expect(orders.create.mock.calls[0]![0]).toMatchObject({ ticker: BTC, subaccount: 23, orderGroupId: NEW });
+    expect(orders.setCrossExitTrigger.mock.calls[0]![1]).toEqual({ subaccount: 23 });
+    expect(orders.getCrossExitTriggers.mock.calls.every((c) => c[1].subaccount === 23)).toBe(true);
+  });
+
+  it("the start-up's read and cancel name the subaccount", async () => {
+    const { orders } = setup({ heldGroup: HELD }, (o) => {
+      o.getOrders.mockImplementation(async (q) => page(q.ticker === BTC ? [order({ orderGroupId: HELD })] : []));
+    });
+    await flush();
+    expect(orders.getOrders).toHaveBeenCalledWith(expect.objectContaining({ ticker: BTC, subaccount: SUB }));
+    expect(orders.cancel).toHaveBeenCalledWith(ORDER_ID, { priority: 'cancel', subaccount: SUB });
   });
 
   it("gives the gateway the keeper's group and the start-up's done", async () => {
@@ -464,12 +536,12 @@ describe('the links', () => {
     const { side, orders, reads } = setup();
     await flush();
     const refused: MarginRefused = { kind: 'refused', status: 400, code: 'invalid_parameters' as MarginRefused['code'] };
-    orders.setExitTrigger.mockResolvedValue(refused);
+    orders.setCrossExitTrigger.mockResolvedValue(refused);
     // The close's market read waits, so the close stays under way.
     reads.closeMarket.mockReturnValue(new Promise(() => undefined));
     expect(await side.place(TAKE)).toMatchObject({ kind: 'placed' });
     await flush();
-    expect(orders.setExitTrigger).toHaveBeenCalled();
+    expect(orders.setCrossExitTrigger).toHaveBeenCalled();
     expect(reads.closeMarket).toHaveBeenCalledWith(BTC);
     expect(await side.place(TAKE)).toEqual({ kind: 'refused', reason: 'closing' });
     expect(orders.create).toHaveBeenCalledTimes(1);
@@ -534,7 +606,7 @@ describe('the start-up', () => {
     books[BTC] = [order({ orderGroupId: HELD })];
     side.onHeldKnown(HELD);
     await flush();
-    expect(orders.getGroup).toHaveBeenCalledWith(HELD);
+    expect(orders.getGroup).toHaveBeenCalledWith(HELD, { subaccount: SUB });
     expect(orders.cancel.mock.calls.map((c) => c[0])).toEqual([ORDER_ID]);
     // A later onHeldKnown changes nothing, and runs nothing.
     ordersKeyAllows.mockClear();
@@ -560,7 +632,7 @@ describe('the start-up', () => {
     books[BTC] = [order({ orderGroupId: HELD })];
     side.onHeldKnown(HELD);
     await flush();
-    expect(orders.getGroup).toHaveBeenCalledWith(HELD);
+    expect(orders.getGroup).toHaveBeenCalledWith(HELD, { subaccount: SUB });
     expect(parts.keeper.groupId()).toBe(HELD);
     expect(orders.getOrders).toHaveBeenCalledTimes(PERPS_MARKETS.length);
     expect(orders.cancel.mock.calls.map((c) => c[0])).toEqual([ORDER_ID]);
@@ -689,7 +761,7 @@ describe('takes only, until step 6', () => {
     const r = await side.place(TAKE);
     expect(r).toMatchObject({ kind: 'placed', orderId: ORDER_ID, filled: 300, resting: 0 });
     expect(orders.create).toHaveBeenCalledTimes(1);
-    expect(orders.create.mock.calls[0]![0]).toMatchObject({ ticker: BTC, side: 'bid', count: 300, price: 6_042_000, orderGroupId: NEW });
+    expect(orders.create.mock.calls[0]![0]).toMatchObject({ ticker: BTC, side: 'bid', count: 300, price: 6_042_000, orderGroupId: NEW, subaccount: SUB });
   });
 });
 
@@ -702,29 +774,69 @@ describe('close', () => {
     expect(await side.close(BTC)).toEqual({ kind: 'closed' });
     expect(close).toHaveBeenCalledWith(BTC);
     expect(orders.create).toHaveBeenCalledTimes(1);
-    expect(orders.create.mock.calls[0]![0]).toMatchObject({ ticker: BTC, side: 'bid', count: 200, reduceOnly: true });
+    expect(orders.create.mock.calls[0]![0]).toMatchObject({ ticker: BTC, side: 'bid', count: 200, reduceOnly: true, subaccount: SUB });
+  });
+
+  it('the close is in the subaccount asked at its try: the closer never holds one', async () => {
+    const { side, orders, reads, subaccount } = setup();
+    await flush();
+    subaccount.mockReturnValue(24);
+    reads.positions.mockResolvedValueOnce([position({ subaccount: 24, position: -200 })]).mockResolvedValue([]);
+    expect(await side.close(BTC)).toEqual({ kind: 'closed' });
+    expect(orders.create).toHaveBeenCalledTimes(1);
+    expect(orders.create.mock.calls[0]![0]).toMatchObject({ ticker: BTC, side: 'bid', count: 200, reduceOnly: true, subaccount: 24 });
+  });
+
+  it("a fill the feed finds outside the app's subaccount: the alert, and the closer's close there reads every subaccount's positions in the market and takes only the app's fill (130a)", async () => {
+    const { side, orders, reads, alert, parts } = setup();
+    await flush();
+    const answer = deferred<MarginCreateOutcome>();
+    orders.create.mockReturnValueOnce(answer.promise);
+    const placing = side.place(TAKE);
+    await flush();
+    const sent = orders.create.mock.calls[0]![0];
+    // Every subaccount's positions in the market: 3 in the primary account (the app's 1 beside another's 2), and a hand position in another.
+    reads.marketPositions
+      .mockResolvedValueOnce([position({ subaccount: 0, position: 300 }), position({ subaccount: HAND_SUB, position: -500 })])
+      .mockResolvedValue([]);
+    // The take fills 1 of its 3, in the primary account; the rest is cancelled (immediate-or-cancel).
+    side.onFill(fillOf({ clientOrderId: sent.clientOrderId, subaccount: 0, subaccountType: 'cross', count: 100, postPosition: 300 }));
+    answer.resolve({ kind: 'placed', orderId: ORDER_ID, clientOrderId: sent.clientOrderId, fillCount: 100, remainingCount: 0 });
+    await placing;
+    await flush();
+    expect(alert).toHaveBeenCalledWith('outside-subaccount');
+    expect(parts.gateway.outsideNetOf(BTC, 0)).toBe(100);
+    // No stop is set for a fill outside: the close comes at once, in the primary account, for the app's 1 there only, never the other's 2.
+    expect(orders.setCrossExitTrigger).not.toHaveBeenCalled();
+    expect(reads.marketPositions).toHaveBeenCalledWith(BTC);
+    expect(orders.create).toHaveBeenCalledTimes(2);
+    expect(orders.create.mock.calls[1]![0]).toMatchObject({ ticker: BTC, side: 'ask', count: 100, reduceOnly: true, subaccount: 0 });
+    side.stop();
   });
 });
 
 describe('positionsIn', () => {
-  it("reads the positions fresh at each call and keeps the market's, every subaccount's", async () => {
+  it("is marketPositions' answer whole, every subaccount's, read fresh at each call", async () => {
     const { side, reads } = setup();
     await flush();
-    const mine = position({ subaccount: 64, position: 300 });
-    const cross = position({ subaccount: 0, subaccountType: 'cross', position: -100 });
-    const eth = position({ ticker: ETH, position: 500 });
-    reads.positions.mockResolvedValueOnce([mine, eth, cross]).mockResolvedValueOnce([eth]);
-    const before = reads.positions.mock.calls.length;
-    expect(await side.positionsIn(BTC)).toEqual([mine, cross]);
-    expect(await side.positionsIn(BTC)).toEqual([]);
-    expect(reads.positions.mock.calls.length - before).toBe(2);
+    const mine = position({ position: 300 });
+    const primary = position({ subaccount: 0, position: -100 });
+    const hand = position({ subaccount: HAND_SUB, position: 500 });
+    const first = [mine, primary, hand];
+    reads.marketPositions.mockResolvedValueOnce(first).mockResolvedValueOnce([]);
+    const positionsBefore = reads.positions.mock.calls.length;
+    expect(await side.positionsIn(BTC)).toBe(first);
+    expect(await side.positionsIn(ETH)).toEqual([]);
+    expect(reads.marketPositions.mock.calls).toEqual([[BTC], [ETH]]);
+    // Never the app's subaccount's read, filtered: other subaccounts' would be missing.
+    expect(reads.positions.mock.calls.length).toBe(positionsBefore);
   });
 
   it('a failed read rejects', async () => {
     const { side, reads } = setup();
     await flush();
     const failed = new Error('no read key');
-    reads.positions.mockRejectedValueOnce(failed);
+    reads.marketPositions.mockRejectedValueOnce(failed);
     await expect(side.positionsIn(BTC)).rejects.toBe(failed);
   });
 
@@ -732,10 +844,9 @@ describe('positionsIn', () => {
     const { side, reads } = setup();
     await flush();
     side.stop();
-    const before = reads.positions.mock.calls.length;
-    reads.positions.mockResolvedValue([position()]);
+    reads.marketPositions.mockResolvedValue([position()]);
     await expect(side.positionsIn(BTC)).rejects.toThrow('the perps side is stopped');
-    expect(reads.positions.mock.calls.length).toBe(before);
+    expect(reads.marketPositions).not.toHaveBeenCalled();
   });
 });
 
@@ -748,11 +859,11 @@ describe("the feed's events", () => {
     const placing = side.place(TAKE);
     await flush();
     const sent = orders.create.mock.calls[0]![0];
-    expect(orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(orders.setCrossExitTrigger).not.toHaveBeenCalled();
     side.onFill(fillOf({ clientOrderId: sent.clientOrderId }));
     await flush();
-    expect(orders.setExitTrigger).toHaveBeenCalledTimes(1);
-    expect(orders.setExitTrigger.mock.calls[0]![0]).toMatchObject({ ticker: BTC, kind: 'bracket', stopLossPrice: 5_900_000 });
+    expect(orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
+    expect(orders.setCrossExitTrigger.mock.calls[0]![0]).toMatchObject({ ticker: BTC, kind: 'bracket', stopLossPrice: 5_900_000 });
     answer.resolve({ kind: 'placed', orderId: ORDER_ID, clientOrderId: sent.clientOrderId, fillCount: 300, remainingCount: 0 });
     await placing;
   });
@@ -767,7 +878,7 @@ describe("the feed's events", () => {
     const sent = orders.create.mock.calls[0]![0];
     side.onOrderUpdate(updateOf({ clientOrderId: sent.clientOrderId }));
     await flush();
-    expect(orders.setExitTrigger).toHaveBeenCalledTimes(1);
+    expect(orders.setCrossExitTrigger).toHaveBeenCalledTimes(1);
     answer.resolve({ kind: 'placed', orderId: ORDER_ID, clientOrderId: sent.clientOrderId, fillCount: 300, remainingCount: 0 });
     await placing;
   });
@@ -845,7 +956,7 @@ describe('stop', () => {
     await flush();
     for (const f of [onFill, onOrderUpdate, onFeedState, onGroupUpdate, onSaved, onHeldKnown, onKeysChanged]) expect(f).not.toHaveBeenCalled();
     expect(orders.create).not.toHaveBeenCalled();
-    expect(orders.setExitTrigger).not.toHaveBeenCalled();
+    expect(orders.setCrossExitTrigger).not.toHaveBeenCalled();
     expect(reads.market).not.toHaveBeenCalled();
   });
 });

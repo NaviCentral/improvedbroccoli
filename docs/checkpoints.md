@@ -5,6 +5,27 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: perps in the app's subaccount, with Kalshi's cross stop (step 5f-2)
+
+**What changed:**
+- **Every perps order of the app's goes in its own subaccount** (decisions 49 and 50): the Perps ticket's take, its stop, its Close,
+  the margin group and the start's cancels all name the subaccount 5f-1 made. With no subaccount, a take and a Close are refused.
+- **The stop is Kalshi's cross stop** on the whole position in the subaccount, set at the take's first fill. A trailing stop is
+  refused until step 8.
+- **The alert "A perps position of improvedbroccoli's is outside its subaccount: improvedbroccoli is closing it"** replaces the
+  isolated-margin one: if a fill of the app's lands anywhere but its subaccount, the app closes it at once, at most what its own fills
+  put there (130a).
+- **The ticket's Position** lists every subaccount's positions in the market again; Close acts only on the app's own.
+
+**To try:** the production steps are decision 32's check again, in [perps-checks.md](perps-checks.md), to be written and approved
+before it runs. Its first start must show, in the log, the margin group's move to the subaccount (131a). With the simulated Kalshi
+(`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`), the perp tab shows the ticket, and a take is refused `unavailable`: no perps side
+is built in a simulated run.
+
+**Not done:** the take-profit leg, a trailing stop and resting entries (step 8 and step 6); a press of the kill switch doesn't yet
+trigger and reset the margin group in the subaccount (step 6); whether Kalshi ever puts an order that names the subaccount somewhere
+else is decision 32's check's to show.
+
 ### 2026-12-01: the small perps ticket (step 5e-3)
 
 **What changed:**

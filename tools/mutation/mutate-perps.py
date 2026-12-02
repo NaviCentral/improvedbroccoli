@@ -18,11 +18,13 @@ What the entries aim at, one per rule whose failure would cost the most:
   time, and only one that may place orders; nothing is sent in a synthetic run, nor a request Kalshi would round or misread (a list time
   in milliseconds included); an amend's count is the order's total; a decrease sends `reduce_to`; an answer about another order is never
   taken; a not-found or refusal after a lost attempt is unknown, for a cancel and a decrease; the reads use the read key;
-- the isolated exit trigger: a set is never taken as done when its answer isn't the trigger sent (another market, kind, leg or trail, or a
-  leg the set cleared still there), a bracket never leaves a leg out unasked (Kalshi would clear it), a set and a delete go only with a key
-  that may place orders, and a request Kalshi would refuse or misread isn't sent; one position's trigger writes go in turn; a delete keeps
-  its kind and is signed with the trading key, and a 200, a 404 or a lost attempt is never deleted; a read fails whole for another market
-  or kind, counts what it can't read, and never reads a price of 0 as a stop at 0;
+- the cross exit trigger (decisions 49 and 50): each call names the app's subaccount, 1 to 63, in the query; a set is never taken as
+  done when its answer isn't the trigger sent (another market, kind or leg, a trail, part of the position, or a take-profit the set
+  cleared still there); a bracket's stop-loss is always a price and its take-profit is never left out unasked (Kalshi would clear it);
+  its body never carries a count, an anchor or a client trigger ID; a trailing stop isn't sent before step 8; a set and a delete go only
+  with a key that may place orders, and a request Kalshi would refuse or misread isn't sent; one position's trigger writes go in turn; a
+  delete keeps its kind and is signed with the trading key, and a 200, a 404 or a lost attempt is never deleted; a read fails whole for
+  another market or kind, counts what it can't read, and never reads a price of 0 as a stop at 0;
 - the margin order groups: a trigger goes at kill priority, with an empty JSON body, and with a key held for cancels only, as do a
   delete and a limit's update; a trigger overtaking a reset or a limit's update stops it, and one group's resets and updates go in turn;
   a reset never jumps the queue; a limit is sent in whole contracts; a group made in another account than asked is unknown; after a lost
@@ -37,6 +39,8 @@ What the entries aim at, one per rule whose failure would cost the most:
 
 Added with the perps phase's step 3 (2026-11-30): 7 entries; the margin feed's on the same day (15); the order client's (step 4) on the same
 day (45); the exit triggers' (step 4b) on the same day (69); the order groups' (step 4c) on the same day (89); step 5a's reads on the same day (99); step 5b's limits on the same day (131).
+The isolated exit trigger's calls went with the owner's 129a (2026-12-01; decision 49 retired isolated margin): their entries point at the
+cross calls' passages now, those of rules the cross calls lack went, and the cross calls' own rules got entries (142).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # so `python -I` finds _mutlib beside it
@@ -234,7 +238,7 @@ M = [
   "() => send('PUT', route, placeKey, body), opts?.mayStillSend)",
   "() => send('PUT', route, writeKey, body), opts?.mayStillSend)", [T_ORD]),
  ('orders: a trigger set queues with a key that may not place orders', ORD,
-  "      if (typeof early === 'string') return refusedLocally('set-trigger', early);",
+  "      if (typeof early === 'string') return refusedLocally('set-cross-trigger', early);",
   "", [T_ORD]),
  ('orders: a trigger answer about another market is taken', ORD,
   "          trigger.ticker !== sent.ticker ||",
@@ -245,21 +249,15 @@ M = [
  ('orders: a trigger answer keeping a take-profit the set cleared is taken', ORD,
   "          trigger.takeProfitPrice !== sent.takeProfitPrice ||",
   "          (trigger.takeProfitPrice !== undefined && sent.takeProfitPrice !== undefined && trigger.takeProfitPrice !== sent.takeProfitPrice) ||", [T_ORD]),
- ('orders: a trailing answer with another trail is taken', ORD,
-  "          trigger.trailAmount !== sent.trailAmount ||",
+ ('orders: a cross set answer with a trail is taken', ORD,
+  "          trigger.trailAmount !== undefined ||",
   "", [T_ORD]),
- ('orders: a bracket with no leg is sent', ORD,
-  "        if (sent.stopLossPrice === undefined && sent.takeProfitPrice === undefined) return refusedLocally('set-trigger', 'bad-request');",
-  "", [T_ORD]),
- ('orders: a bracket leg left out is sent, and Kalshi clears it unasked', ORD,
-  "          if (v === null) continue;",
-  "          if (v === null || v === undefined) continue;", [T_ORD]),
+ ('orders: a take-profit left out is sent, and Kalshi clears it unasked', ORD,
+  "      if (takeProfit !== null && !isPrice(takeProfit)) return refusedLocally('set-cross-trigger', 'bad-request');",
+  "      if (takeProfit !== null && takeProfit !== undefined && !isPrice(takeProfit)) return refusedLocally('set-cross-trigger', 'bad-request');", [T_ORD]),
  ("orders: a position's trigger writes go side by side", ORD,
   "    const run = before.then(task);",
   "    const run = task();", [T_ORD]),
- ('orders: a trailing stop with both its amount and its basis points is sent', ORD,
-  "        if (given('trailAmount') === given('trailBps')) return refusedLocally('set-trigger', 'bad-request');",
-  "        if (!given('trailAmount') && !given('trailBps')) return refusedLocally('set-trigger', 'bad-request');", [T_ORD]),
  ('orders: a trail past 9999 basis points is sent', ORD,
   "const MAX_TRAIL_BPS = 9999;",
   "const MAX_TRAIL_BPS = 10_000;", [T_ORD]),
@@ -270,7 +268,7 @@ M = [
   "() => send('DELETE', route, placeKey))",
   "() => send('DELETE', route, writeKey))", [T_ORD]),
  ('orders: a trigger delete queues with a key that may not place orders', ORD,
-  "      if (typeof early === 'string') return refusedLocally('delete-trigger', early);",
+  "      if (typeof early === 'string') return refusedLocally('delete-cross-trigger', early);",
   "", [T_ORD]),
  ('orders: a trigger delete is signed with the read key', ORD,
   "() => send('DELETE', route, placeKey))",
@@ -279,14 +277,14 @@ M = [
   "      if (answer?.status === 204) {",
   "      if (answer?.status === 204 || answer?.status === 404) {", [T_ORD]),
  ('orders: a trigger delete forgets its kind and deletes every kind', ORD,
-  "      const route = triggerRoute(ticker, kind);",
-  "      const route = triggerRoute(ticker, undefined);", [T_ORD]),
+  "      const route = crossTriggerRoute(ticker, account, kind);",
+  "      const route = crossTriggerRoute(ticker, account, undefined);", [T_ORD]),
  ('orders: a trigger delete forgets a lost attempt', ORD,
-  "      return endOfRetried('delete-trigger', answer, lost, local);",
-  "      return endOfRetried('delete-trigger', answer, false, local);", [T_ORD]),
+  "      return endOfRetried('delete-cross-trigger', answer, lost, local);",
+  "      return endOfRetried('delete-cross-trigger', answer, false, local);", [T_ORD]),
  ('orders: a trigger delete jumps ahead of the queue at cancel priority', ORD,
-  "writeWithRetry('delete-trigger', 'order',",
-  "writeWithRetry('delete-trigger', 'cancel',", [T_ORD]),
+  "writeWithRetry('delete-cross-trigger', 'order',",
+  "writeWithRetry('delete-cross-trigger', 'cancel',", [T_ORD]),
  ('orders: a trigger read takes a trigger of another market', ORD,
   "        if (trigger.ticker !== ticker || (kind !== undefined && trigger.kind !== kind)) {",
   "        if (kind !== undefined && trigger.kind !== kind) {", [T_ORD]),
@@ -362,6 +360,33 @@ M = [
  ("orders: a trigger read counts none it can't read", ORD,
   "          unread += 1;",
   "          unread += 0;", [T_ORD]),
+ ('orders: a cross trigger call leaves out its subaccount, so Kalshi uses the primary account', ORD,
+  "/exit_trigger?subaccount=${subaccount}${kind === undefined ? '' : `&kind=${kind}`}`;",
+  "/exit_trigger${kind === undefined ? '' : `?kind=${kind}`}`;", [T_ORD]),
+ ('orders: a cross trigger call names the primary account (0)', ORD,
+  "q.subaccount >= 1 && q.subaccount <= MAX_PERPS_SUBACCOUNT;",
+  "q.subaccount >= 0 && q.subaccount <= MAX_PERPS_SUBACCOUNT;", [T_ORD]),
+ ('orders: a cross trigger call names a subaccount past 63', ORD,
+  "const MAX_PERPS_SUBACCOUNT = 63;",
+  "const MAX_PERPS_SUBACCOUNT = 64;", [T_ORD]),
+ ('orders: a cross trailing stop is sent before step 8', ORD,
+  "      if (r.kind !== 'bracket') return refusedLocally('set-cross-trigger', 'bad-request');",
+  "      if (r.kind !== 'bracket' && r.kind !== 'trailing') return refusedLocally('set-cross-trigger', 'bad-request');", [T_ORD]),
+ ('orders: a cross bracket without its stop-loss is sent, and Kalshi clears the stop', ORD,
+  "      if (!isPrice(stopLoss)) return refusedLocally('set-cross-trigger', 'bad-request');",
+  "      if (stopLoss !== null && !isPrice(stopLoss)) return refusedLocally('set-cross-trigger', 'bad-request');", [T_ORD]),
+ ('orders: a cross set answer about part of the position is taken', ORD,
+  "          trigger.trailBps !== undefined ||" + NL + "          trigger.count !== 0" + NL,
+  "          trigger.trailBps !== undefined" + NL, [T_ORD]),
+ ('orders: a cross set sends a count', ORD,
+  "        kind: 'bracket'," + NL + "        stop_loss_price: marginPriceText(sent.stopLossPrice),",
+  "        kind: 'bracket'," + NL + "        count: '0.00'," + NL + "        stop_loss_price: marginPriceText(sent.stopLossPrice),", [T_ORD]),
+ ('orders: a cross set sends an anchor order ID', ORD,
+  "        kind: 'bracket'," + NL + "        stop_loss_price: marginPriceText(sent.stopLossPrice),",
+  "        kind: 'bracket'," + NL + "        anchor_order_id: ''," + NL + "        stop_loss_price: marginPriceText(sent.stopLossPrice),", [T_ORD]),
+ ('orders: a cross set sends a client trigger ID, which Kalshi refuses on such a write', ORD,
+  "        kind: 'bracket'," + NL + "        stop_loss_price: marginPriceText(sent.stopLossPrice),",
+  "        kind: 'bracket'," + NL + "        client_trigger_id: ''," + NL + "        stop_loss_price: marginPriceText(sent.stopLossPrice),", [T_ORD]),
  ("limits: the notional is counted at the order's price though the mark is higher", LIM,
   "  const highest = Math.max(market.markPrice, ...parts.filter((p) => !p.filled).map((p) => p.price), ...shortTakeBid);",
   "  const highest = Math.max(...parts.filter((p) => !p.filled).map((p) => p.price), ...shortTakeBid);", [T_LIM]),

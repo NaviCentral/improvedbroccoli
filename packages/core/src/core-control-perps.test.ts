@@ -69,7 +69,7 @@ function makeFakeSide(order: string[]): FakeSide {
         close: async () => ({ kind: 'stopped' }) as never,
         positionsIn: async (ticker) => {
           call('positionsIn', ticker);
-          return [{ position: 3, subaccountType: 'isolated' }] as never;
+          return [{ position: 3, subaccountType: 'cross' }] as never;
         },
         onFill: (fill) => {
           call('onFill', fill);
@@ -336,6 +336,20 @@ describe('the perps side: building it', () => {
     noIdInLines();
   });
 
+  it("gives the side the keys message's perps subaccount, asked at each look, and none without keys (decisions 49 and 50)", () => {
+    start();
+    init();
+    const subaccount = side().subaccount;
+    expect(subaccount()).toBeUndefined();
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, perpsSubaccount: 7 });
+    expect(subaccount()).toBe(7);
+    control.deliver({ type: 'keys', read: READ, trading: TRADING, perpsSubaccount: 63 });
+    expect(subaccount()).toBe(63);
+    control.deliver({ type: 'keys', read: READ, trading: TRADING });
+    expect(subaccount()).toBeUndefined();
+    noIdInLines();
+  });
+
   it("sends the side's report to main as margin-group, with replaces only when given", () => {
     start();
     init();
@@ -351,12 +365,12 @@ describe('the perps side: building it', () => {
   it("gives the side's alerts and lines to main's terminal as fixed lines", () => {
     start();
     init();
-    side().alert('not-isolated');
+    side().alert('outside-subaccount');
     side().alert('close-not-filling');
     side().alert('surprise' as never);
     side().log('perps side: a fixed line');
     expect(diagnostics().filter((d) => d.startsWith('perps:'))).toEqual([
-      'perps: alert: a position is not isolated',
+      "perps: alert: a position is outside the app's subaccount",
       'perps: alert: a close is not filling',
       'perps: alert',
       'perps: perps side: a fixed line',
@@ -736,7 +750,12 @@ describe('the side on the data channel (step 5e-3)', () => {
     expect(await askPositions(port, 1)).toEqual(unavailable(1));
     init(); // the channel is built again on the same port, with the hub
     expect(lastOpts().perpsSide).toBe(fakeSide.sides[0]);
-    expect(await askPositions(port, 2)).toEqual({ type: 'ticket-perps-position-result', id: 2, positions: [{ position: 3, subaccountType: 'isolated' }], error: null });
+    expect(await askPositions(port, 2)).toEqual({
+      type: 'ticket-perps-position-result',
+      id: 2,
+      positions: [{ position: 3, subaccountType: 'cross' }],
+      error: null,
+    });
     expect(calls('positionsIn')).toEqual([BTC]);
   });
 
@@ -781,24 +800,24 @@ describe('the side on the data channel (step 5e-3)', () => {
     start();
     const before = attachPort(control); // attached before init: its channel is built again at init, on the same port
     init();
-    side().alert('not-isolated');
-    expect(alertsOn(before)).toEqual([{ type: 'perps-alert', what: 'not-isolated' }]);
+    side().alert('outside-subaccount');
+    expect(alertsOn(before)).toEqual([{ type: 'perps-alert', what: 'outside-subaccount' }]);
     const port = attachPort(control); // the page reloaded: only the new port hears
     side().alert('close-not-filling');
     expect(alertsOn(before)).toHaveLength(1);
     expect(alertsOn(port)).toEqual([{ type: 'perps-alert', what: 'close-not-filling' }]);
-    expect(alertLines()).toEqual(['perps: alert: a position is not isolated', 'perps: alert: a close is not filling']);
+    expect(alertLines()).toEqual(["perps: alert: a position is outside the app's subaccount", 'perps: alert: a close is not filling']);
   });
 
   it('sends only the line with no channel attached, before a port and after it closed', () => {
     start();
     init();
-    expect(() => side().alert('not-isolated')).not.toThrow();
+    expect(() => side().alert('outside-subaccount')).not.toThrow();
     const port = attachPort(control);
     port.closed();
     expect(() => side().alert('close-not-filling')).not.toThrow();
     expect(alertsOn(port)).toEqual([]);
-    expect(alertLines()).toEqual(['perps: alert: a position is not isolated', 'perps: alert: a close is not filling']);
+    expect(alertLines()).toEqual(["perps: alert: a position is outside the app's subaccount", 'perps: alert: a close is not filling']);
   });
 
   it('is harmed by nothing when the channel throws: the line still goes, and the next alert reaches the page', () => {
@@ -808,9 +827,9 @@ describe('the side on the data channel (step 5e-3)', () => {
     const throwing = vi.spyOn(channels.at(-1)!.channel, 'perpsAlert').mockImplementation(() => {
       throw new Error('push failed for GROUP-SECRET-9');
     });
-    expect(() => side().alert('not-isolated')).not.toThrow();
-    expect(throwing).toHaveBeenCalledWith('not-isolated');
-    expect(alertLines()).toEqual(['perps: alert: a position is not isolated']);
+    expect(() => side().alert('outside-subaccount')).not.toThrow();
+    expect(throwing).toHaveBeenCalledWith('outside-subaccount');
+    expect(alertLines()).toEqual(["perps: alert: a position is outside the app's subaccount"]);
     throwing.mockRestore();
     side().alert('close-not-filling');
     expect(alertsOn(port)).toEqual([{ type: 'perps-alert', what: 'close-not-filling' }]);

@@ -66,7 +66,7 @@ test('the ticket starts empty with Take disabled; a long take sends the five fie
   await expect(result(t)).toHaveText('Placed: 1 filled, 0 resting');
   expect(sentOf(desk, 'ticket-perps-take').map((m) => m.intent)).toEqual([{ ticker: ETH, side: 'bid', count: 100, price: 1_700_000, stopLossPrice: 1_600_000 }]);
   await expect(positions(t).getByText(/contracts, /)).toHaveCount(1);
-  await expect(positions(t)).toContainText('+1 contracts, isolated');
+  await expect(positions(t)).toContainText('+1 contracts, cross');
   expect(desk.core.perpsTicket.position(ETH)).toBe(100);
 
   await expect(closeButton(t)).toBeEnabled();
@@ -94,10 +94,10 @@ test('each perps-alert push raises an interrupting alert with its words', async 
   await openTicket(page, desk);
   await expect(alertsButton(page)).toHaveText('alerts 0');
   const words: Record<PerpsAlertKind, string> = {
-    'not-isolated': "A perps position isn't on isolated margin: improvedbroccoli is closing it",
+    'outside-subaccount': "A perps position of improvedbroccoli's is outside its subaccount: improvedbroccoli is closing it",
     'close-not-filling': "A close isn't filling: improvedbroccoli keeps trying",
   };
-  desk.core.perpsTicket.alert('not-isolated');
+  desk.core.perpsTicket.alert('outside-subaccount');
   await desk.flush();
   await expect(alertsButton(page)).toHaveText('alerts 1');
   desk.core.perpsTicket.alert('close-not-filling');
@@ -107,7 +107,7 @@ test('each perps-alert push raises an interrupting alert with its words', async 
   await expect(historyList(page)).toHaveCount(2);
   // Newest first, each marked "!" (interrupting).
   await expect(historyList(page).nth(0)).toContainText(words['close-not-filling']);
-  await expect(historyList(page).nth(1)).toContainText(words['not-isolated']);
+  await expect(historyList(page).nth(1)).toContainText(words['outside-subaccount']);
   for (const i of [0, 1]) await expect(historyList(page).nth(i).getByText('!', { exact: true })).toBeVisible();
 });
 

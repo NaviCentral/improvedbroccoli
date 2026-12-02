@@ -31,7 +31,7 @@ describe("the fake core's perps ticket", () => {
     expect(ask(read())).toEqual({ type: 'ticket-perps-position-result', id: 3, positions: [{ position: 100, subaccountType: FAKE_PERPS_SUBACCOUNT }], error: null });
     ask(take({ side: 'ask', count: 250, stopLossPrice: 1_800_000 }));
     expect(core.perpsTicket.position(ETH)).toBe(-150);
-    expect(ask(read())).toMatchObject({ positions: [{ position: -150, subaccountType: 'isolated' }] });
+    expect(ask(read())).toMatchObject({ positions: [{ position: -150, subaccountType: 'cross' }] });
     // Each market holds its own.
     expect(ask(read(BTC))).toMatchObject({ positions: [], error: null });
     expect(core.perpsTicket.takes).toEqual([intent(), intent({ side: 'ask', count: 250, stopLossPrice: 1_800_000 })]);
@@ -70,8 +70,8 @@ describe("the fake core's perps ticket", () => {
     const { core, ask } = made();
     core.perpsTicket.nextPositions = { positions: null, error: PERPS_READ_FAILED };
     expect(ask(read())).toEqual({ type: 'ticket-perps-position-result', id: 3, positions: null, error: 'read-failed' });
-    core.perpsTicket.nextPositions = { positions: [{ position: 500, subaccountType: 'cross' }], error: null };
-    expect(ask(read())).toMatchObject({ positions: [{ position: 500, subaccountType: 'cross' }] });
+    core.perpsTicket.nextPositions = { positions: [{ position: 500, subaccountType: 'isolated' }], error: null };
+    expect(ask(read())).toMatchObject({ positions: [{ position: 500, subaccountType: 'isolated' }] });
     expect(ask(read())).toMatchObject({ positions: [], error: null });
   });
 
@@ -88,15 +88,15 @@ describe("the fake core's perps ticket", () => {
 
   it('pushes a perps alert with no id, and nothing while silent', () => {
     const { core, sent } = made();
-    core.perpsTicket.alert('not-isolated');
+    core.perpsTicket.alert('outside-subaccount');
     core.perpsTicket.alert('close-not-filling');
     expect(sent).toEqual([
-      { type: 'perps-alert', what: 'not-isolated' },
+      { type: 'perps-alert', what: 'outside-subaccount' },
       { type: 'perps-alert', what: 'close-not-filling' },
     ]);
     sent.length = 0;
     core.silent = true;
-    core.perpsTicket.alert('not-isolated');
+    core.perpsTicket.alert('outside-subaccount');
     expect(sent).toEqual([]);
   });
 });

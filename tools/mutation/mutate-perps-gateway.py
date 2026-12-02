@@ -1,7 +1,7 @@
 """Mutation checks for the perps gateway, part 5d-1, a guarded path: each entry changes one thing, and the named tests must then fail.
 
 Covers packages/core/src/perps/gateway.ts (tests: packages/core/src/perps/gateway.test.ts): an entry and its stop, the perps phase's step 5d-1
-(decisions 30 and 33 to 44; docs/perps-gateway.md, "5d-1: an entry and its stop"). The limits themselves (`judgeEntry`) are mutate-perps.py's.
+(decisions 30, 33 to 44, 49 and 50; docs/perps-gateway.md, "5d-1: an entry and its stop" and "5f-2: on the app's subaccount"). The limits themselves (`judgeEntry`) are mutate-perps.py's.
 What the entries aim at, one per rule whose failure would cost the most:
 - the checks before the reads fail closed: the environment, a press under way, the trading lock, the app's margin group, the margin feed
   for a resting entry;
@@ -12,7 +12,9 @@ What the entries aim at, one per rule whose failure would cost the most:
 - one intent at a time;
 - the stop at the first fill: set at all, counted only when `active`, a read that skipped a trigger proving nothing, a refused stop
   closed at once (decision 33);
-- isolated margin: a position on another kind of subaccount, or one never confirmed, closed at once (decision 38);
+- the app's subaccount (decisions 49 and 50): none refuses; the create, the stop, its reads and the cancels name it; a fill outside it,
+  or a position never confirmed there, alerted and closed at once (120a); what the app put outside it, the cap of that close (130a);
+- a trailing stop refused until step 8 (119a);
 - the feed dropping cancels the resting entries, and the watch reads them (decision 44);
 - a refusal Kalshi gave counts toward the shared error alarm.
 
@@ -40,30 +42,28 @@ M = [
  ('add: an add goes with no active stop', G, "!read.triggers.some((t) => t.ticker === ticker && t.status === 'active' && (t.kind === 'trailing' || t.stopLossPrice !== undefined))) return refuse('no-active-stop');", "false) return refuse('no-active-stop');", [T]),
  ('limits: the limits do not stop the entry', G, "    if (!verdict.ok) return refuse(verdict.refused);" + NL, "", [T]),
  # ---- the looks again and the create
- ('again: the checks are not looked at again before the send', G, "    const again = checkWord(resting) ?? (closingIn(ticker) ? 'closing' : undefined);" + NL + "    if (again !== undefined) return refuse(again);" + NL, "", [T]),
- ('create: the last look always lets it go', G, "{ mayStillSend: () => checkWord(resting) === undefined && !closingIn(ticker) && groupNow() === group && fillEpoch === epoch }", "{ mayStillSend: () => true }", [T]),
- ("wait: the create's last look ignores a fill after the reads", G, " && groupNow() === group && fillEpoch === epoch }", " && groupNow() === group }", [T]),
+ ('again: the checks are not looked at again before the send', G, "    const again = checkWord(resting) ?? (closingIn(ticker) ? 'closing' : subNow() !== account ? 'no-subaccount' : undefined);" + NL + "    if (again !== undefined) return refuse(again);" + NL, "", [T]),
+ ('create: the last look always lets it go', G, "        mayStillSend: () => checkWord(resting) === undefined && !closingIn(ticker) && groupNow() === group && subNow() === account && fillEpoch === epoch,", "        mayStillSend: () => true,", [T]),
+ ("wait: the create's last look ignores a fill after the reads", G, " && subNow() === account && fillEpoch === epoch,", " && subNow() === account,", [T]),
  ("wait: another fill's position doesn't move the wait", G, "              w.need = { size: Math.abs(fill.postPosition), untilMs: w.need.untilMs };" + NL, "", [T]),
  # ---- the third review: one known position per market, the subaccount, a stop's partial exit, the feed's drop, "not found"
  ("known: another entry's fill doesn't move the known position", G, "    m.known = (m.known ?? e.judgedPosition) + (e.intent.side === 'bid' ? delta : -delta);", "    m.known = e.judgedPosition + (e.intent.side === 'bid' ? delta : -delta);", [T]),
- ("known: the read an entry is judged on isn't the known position", G, "    if (judgedMarket !== undefined) judgedMarket.known = ownIn(positions, ticker).reduce((sum, p) => sum + p.position, 0);" + NL, "", [T]),
- ("own: a hand position on cross counts in the known position", G, "return ps.filter((p) => p.ticker === ticker && (sub !== undefined ? p.subaccount === sub : p.subaccountType === 'isolated'));", "return ps.filter((p) => p.ticker === ticker);", [T]),
+ ("known: the read an entry is judged on isn't the known position", G, "    if (judgedMarket !== undefined) judgedMarket.known = ownIn(positions, ticker, account).reduce((sum, p) => sum + p.position, 0);" + NL, "", [T]),
+ ("own: another subaccount's position counts in the known position", G, "    ps.filter((p) => p.ticker === ticker && p.subaccount === account);", "    ps.filter((p) => p.ticker === ticker);", [T]),
  ("closefill: a close's answer doesn't move the known position", G, "        co.answered = fillCount;" + NL + "        applyClose(co, true);", "        co.answered = fillCount;", [T]),
  ("closefill: the feed's and the answer's counts add up (a fill counted twice)", G, "    const now = Math.max(co.fed, co.answered);", "    const now = co.fed + co.answered;", [T]),
  ("closefill: the feed's fill outside the named subaccount doesn't move it", G, "          applyClose(co, !named);", "          applyClose(co, false);", [T]),
- ('isolated: with no subaccount named, a hand position on cross decides it', G, "        return open.some((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';", "        return open.every((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';", [T]),
- ("isolated: a position found on cross after a failed stop is only alerted", G, "          closeNow(ticker, 'not-isolated');" + NL + "        }", "        }", [T]),
- ('account: a fill in another subaccount moves the wait', G, "const ownAccount = w !== undefined && w.subaccount !== undefined && fill.subaccount === w.subaccount;", "const ownAccount = w !== undefined;", [T]),
- ('account: a hand position closing ends the wait', G, "const own = e !== undefined || co !== undefined || (closed.subaccount !== undefined && fill.subaccount === closed.subaccount);", "const own = true;", [T]),
+ ('account: a fill in another subaccount moves the wait', G, "const ownAccount = w !== undefined && fill.subaccount === ownAccountOf(w);", "const ownAccount = w !== undefined;", [T]),
+ ('account: a hand position closing ends the wait', G, "const own = e !== undefined || co !== undefined || fill.subaccount === ownAccountOf(closed);", "const own = true;", [T]),
  ("system: a stop's partial exit doesn't set the stop again", G, "            requestStop(fill.ticker, 'set');" + NL, "", [T]),
- ("cross: a later fill on cross isn't set again", G, "          if (wasProtecting && m?.isolatedHint === 'no') requestStop(e.intent.ticker, 'set');" + NL, "", [T]),
+ ("outside: a later app fill outside isn't run again", G, "          if (wasProtecting && m?.placeHint === 'outside') requestStop(e.intent.ticker, 'set');" + NL, "", [T]),
  ("blind: a feed drop doesn't mark the markets reopened", G, "          m.reopened = true;" + NL, "", [T]),
  ('notfound: a read that finds nothing settles nothing', G, "      } else if (read.kind === 'not-found') await settleNotFound(e);" + NL, "      }" + NL, [T]),
  ('notfound: an entry Kalshi never finds is counted forever', G, "    if (e.notFound >= LOOKUP_TRIES && !e.ended) {", "    if (false) {", [T]),
  ("givenup: a given-up entry isn't marked when its position closes", G, "(x.ended && !x.givenUp)) continue;", "x.ended) continue;", [T]),
  ('topup: an app order shown with less resting counts twice', G, "restingOrders = restingOrders.map((r, j) => (j === i ? { ...r, remaining: x.resting } : r));", "restingOrders = [...restingOrders, { ...restingOrders[i]!, remaining: x.resting - restingOrders[i]!.remaining }];", [T]),
  ("stopped: an add's trigger read goes after stop()", G, "      return refuse('reads-failed');" + NL + "    }" + NL + "    if (stopped) return refuse('stopped');" + NL, "      return refuse('reads-failed');" + NL + "    }" + NL, [T]),
- ("hint: the feed's hint is used more than once", G, "    if (hintOf !== undefined) hintOf.isolatedHint = undefined;" + NL, "", [T]),
+ ("hint: the feed's hint is used more than once", G, "    m.placeHint = undefined;" + NL + "    if (hint === 'outside') {", "    if (hint === 'outside') {", [T]),
  ('create: a take rests', G, "      timeInForce: intent.take ? 'immediate_or_cancel' : 'good_till_canceled'," + NL, "      timeInForce: 'good_till_canceled'," + NL, [T]),
  ('create: a resting entry is not post-only', G, "      postOnly: !intent.take," + NL, "      postOnly: false," + NL, [T]),
  ('create: a resting entry is not cancelled on a pause', G, "      cancelOrderOnPause: !intent.take," + NL, "      cancelOrderOnPause: false," + NL, [T]),
@@ -77,9 +77,9 @@ M = [
  ('stop: a read that skipped a trigger confirms it', G, "read.kind === 'ok' && read.skipped === 0 && read.triggers.some((t) => t.status === 'active' && matches(t, ticker, stop))) return true;", "read.kind === 'ok' && read.triggers.some((t) => t.status === 'active' && matches(t, ticker, stop))) return true;", [T]),
  ('stop: a trigger of the kind with other legs confirms it', G, "    if (stop.kind === 'bracket') return (t.stopLossPrice ?? null) === stop.stopLossPrice && (t.takeProfitPrice ?? null) === stop.takeProfitPrice;", "    if (stop.kind === 'bracket') return true;", [T]),
  ('stop: a stop Kalshi refused is not closed at once', G, "      closeNow(ticker, 'stop-refused');" + NL, "", [T]),
- ('stop: a stop never confirmed is not closed at once', G, "      closeNow(ticker, 'stop-unconfirmed');" + NL + "      alertIfNotIsolated(ticker);" + NL + "      return;" + NL + "    }" + NL + "    log('perps gateway: the stop is active');", "      alertIfNotIsolated(ticker);" + NL + "      return;" + NL + "    }" + NL + "    log('perps gateway: the stop is active');", [T]),
+ ('stop: a stop never confirmed is not closed at once', G, "      log('perps gateway: the stop could not be confirmed active');" + NL + "      closeNow(ticker, 'stop-unconfirmed');" + NL, "      log('perps gateway: the stop could not be confirmed active');" + NL, [T]),
  # ---- one stop per market, and later fills (the owner's 86a and 85a)
- ("market: a later entry's stop doesn't become the market's", G, "    else m.stop = intent.stop;" + NL, "    else void m;" + NL, [T]),
+ ("market: a later entry's stop doesn't become the market's", G, "    else {" + NL + "      m.stop = intent.stop;", "    else {" + NL + "      void m;", [T]),
  ('later: a later fill re-checks nothing', G, "    requestStop(e.intent.ticker, 'recheck');" + NL, "", [T]),
  ('later: an active stop is set again anyway', G, "        if (await stopActive(ticker, stop, 1)) return;" + NL, "", [T]),
  ('closed: a position that closed leaves the resting entries', G, "if (fill.postPosition === 0 && typeof fill.ticker === 'string') {", "if (false) {", [T]),
@@ -100,10 +100,44 @@ M = [
  ("closing: the create's last look ignores a close", G, " && !closingIn(ticker) && groupNow() === group", " && groupNow() === group", [T]),
  ("closing: a close's cancels skip the market's resting entries", G, "        await Promise.all(mine.filter((x) => x.orderId !== undefined).map((x) => cancelEntry(x, 'closing').catch(() => undefined)));" + NL, "", [T]),
  ('add: a take-profit-only bracket counts as a stop', G, " && (t.kind === 'trailing' || t.stopLossPrice !== undefined)", "", [T]),
- ('hint: a fill on any subaccount counts as isolated', G, "m.isolatedHint = fill.subaccountType === 'isolated' ? 'yes' : 'no';", "m.isolatedHint = 'yes';", [T]),
- # ---- isolated margin (decision 38)
- ('isolated: a position on any subaccount counts as isolated', G, "return open.every((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';", "return 'yes';", [T]),
- ('isolated: a position not confirmed isolated is not closed', G, "    closeNow(ticker, 'not-isolated');" + NL + "  };", "  };", [T]),
+ ("hint: a fill in any subaccount counts as the app's", G, "m.placeHint = fill.subaccount === m.account ? 'in' : 'outside';", "m.placeHint = 'in';", [T]),
+ # ---- the position in the app's subaccount (decision 50's 120a)
+ ('subaccount: a position in any subaccount confirms it', G, "if (read.some((p) => p.ticker === ticker && p.position !== 0 && p.subaccount === account)) return 'yes';", "if (read.some((p) => p.ticker === ticker && p.position !== 0)) return 'yes';", [T]),
+ ('subaccount: a flat position confirms it', G, "if (read.some((p) => p.ticker === ticker && p.position !== 0 && p.subaccount === account)) return 'yes';", "if (read.some((p) => p.ticker === ticker && p.subaccount === account)) return 'yes';", [T]),
+ ('subaccount: a position not confirmed there is not closed', G, "    if (there === 'unknown') log(\"perps gateway: the position could not be confirmed in the app's subaccount\");" + NL + "    goOutside();", "    if (there === 'unknown') log(\"perps gateway: the position could not be confirmed in the app's subaccount\");", [T]),
+ ("subaccount: the feed's word during the confirm reads is ignored", G, "      if (hinted !== undefined && hint !== undefined) {" + NL + "        hinted.placeHint = undefined;" + NL + "        return hint === 'in' ? 'yes' : 'outside';" + NL + "      }" + NL, "", [T]),
+ ("subaccount: the feed's outside word during the confirm reads confirms it", G, "        return hint === 'in' ? 'yes' : 'outside';", "        return 'yes';", [T]),
+ ("hint: a fill in the entry's subaccount, not the market's, counts", G, "m.placeHint = fill.subaccount === m.account ? 'in' : 'outside';", "m.placeHint = fill.subaccount === e.account ? 'in' : 'outside';", [T]),
+ ('subaccount: the hint in still reads the positions', G, "const there = hint === 'in' ? 'yes' : await confirmInSubaccount(ticker, CONFIRM_TRIES);", "const there = await confirmInSubaccount(ticker, CONFIRM_TRIES);", [T]),
+ ('subaccount: an entry goes with no subaccount', G, "    if (subNow() === undefined) return 'no-subaccount';" + NL, "", [T]),
+ ('subaccount: 0 or 64 counts as the app\'s subaccount', G, "      return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 63 ? n : undefined;", "      return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 4095 ? n : undefined;", [T]),
+ ('subaccount: the create names none', G, "      orderGroupId: group," + NL + "      subaccount: account," + NL, "      orderGroupId: group," + NL, [T]),
+ ('subaccount: the stop is set in the primary', G, "setCrossExitTrigger(stopRequest(ticker, stop), { subaccount: m.account })", "setCrossExitTrigger(stopRequest(ticker, stop), { subaccount: 0 })", [T]),
+ ("subaccount: the stop is set in the app's subaccount now, not the entries'", G, "setCrossExitTrigger(stopRequest(ticker, stop), { subaccount: m.account })", "setCrossExitTrigger(stopRequest(ticker, stop), { subaccount: subNow() ?? m.account })", [T]),
+ ('subaccount: the confirm read asks the primary', G, "getCrossExitTriggers(ticker, { subaccount: account }, stop.kind)", "getCrossExitTriggers(ticker, { subaccount: 0 }, stop.kind)", [T]),
+ ("subaccount: the add's read asks the primary", G, "o.orders.getCrossExitTriggers(ticker, { subaccount: account }), READ_DEADLINE_MS)", "o.orders.getCrossExitTriggers(ticker, { subaccount: 0 }), READ_DEADLINE_MS)", [T]),
+ ('subaccount: the cancel goes to the primary', G, "o.orders.cancel(orderId, { priority: 'cancel', subaccount: e.account })", "o.orders.cancel(orderId, { priority: 'cancel' })", [T]),
+ ("subaccount: a later entry doesn't move the market's subaccount", G, "      m.account = account;" + NL, "", [T]),
+ ('subaccount: a change during the reads goes on', G, "(closingIn(ticker) ? 'closing' : subNow() !== account ? 'no-subaccount' : undefined)", "(closingIn(ticker) ? 'closing' : undefined)", [T]),
+ ('subaccount: the last look ignores a changed subaccount', G, " && subNow() === account && fillEpoch === epoch,", " && fillEpoch === epoch,", [T]),
+ ("own: an outside subaccount the feed named counts as the app's own", G, "const ownAccountOf = (m: MarketStop): number => m.account;", "const ownAccountOf = (m: MarketStop): number => m.subaccount ?? m.account;", [T]),
+ ('own: a system fill naming no subaccount sets the stop', G, "if (w !== undefined && fill.orderSource === 'system' && ownAccount) {", "if (w !== undefined && fill.orderSource === 'system' && (ownAccount || fill.subaccount === undefined)) {", [T]),
+ # ---- a trailing stop, until step 8 (decision 50's 119a)
+ ('trailing: a trailing stop is sent', G, "    if (typeof given.stop === 'object' && given.stop !== null && given.stop.kind === 'trailing') return refuse('trailing-stop');" + NL, "", [T]),
+ # ---- a fill outside the app's subaccount (decision 50's 120a)
+ ('outside: an outside fill sets the stop', G, "    if (hint === 'outside') {" + NL + "      goOutside();" + NL + "      return;" + NL + "    }" + NL, "", [T]),
+ ('outside: a run queued meanwhile sets the stop again', G, "    const goOutside = (): void => {" + NL + "      m.again = undefined;", "    const goOutside = (): void => {" + NL + "      void m.again;", [T]),
+ ('outside: no alert', G, "    quietly(() => o.alert('outside-subaccount'), 'perps gateway: the alert could not be raised');" + NL, "", [T]),
+ ('outside: no close', G, "    closeNow(ticker, 'outside-subaccount');" + NL + "  };", "  };", [T]),
+ # ---- what the app put outside its subaccount (the owner's 130a)
+ ('outsidenet: an outside fill adds nothing', G, "if (at !== e.account) m.outsideNet.set(at, (m.outsideNet.get(at) ?? 0) + (e.intent.side === 'bid' ? fill.count : -fill.count));", "void at;", [T]),
+ ("outsidenet: an ask's fill adds", G, "(m.outsideNet.get(at) ?? 0) + (e.intent.side === 'bid' ? fill.count : -fill.count)", "(m.outsideNet.get(at) ?? 0) + fill.count", [T]),
+ ('outsidenet: fills outside replace, not add', G, "(m.outsideNet.get(at) ?? 0) + (e.intent.side === 'bid' ? fill.count : -fill.count)", "(e.intent.side === 'bid' ? fill.count : -fill.count)", [T]),
+ ("outsidenet: a fill in the app's own subaccount adds", G, "if (at !== e.account) m.outsideNet.set(", "if (at !== -1) m.outsideNet.set(", [T]),
+ ("outsidenet: a close's fill takes nothing back", G, "            cm.outsideNet.set(at, net > 0 ? Math.max(0, net - fill.count) : Math.min(0, net + fill.count));", "            void net;", [T]),
+ ("outsidenet: a close's fill passes 0", G, "net > 0 ? Math.max(0, net - fill.count) : Math.min(0, net + fill.count)", "net > 0 ? net - fill.count : net + fill.count", [T]),
+ ('outsidenet: a flat subaccount keeps its net', G, "          if (closed !== undefined && typeof fill.subaccount === 'number') closed.outsideNet.delete(fill.subaccount);" + NL, "", [T]),
+ ('outsidenet: the closer is told nothing', G, "      return markets.get(ticker)?.outsideNet.get(subaccount) ?? 0;", "      return 0;", [T]),
  # ---- the watch and the feed (decision 44)
  ('watch: a resting entry\'s read learns nothing', G, "        e.notFound = 0;" + NL + "        learn(e, read.order.fillCount, read.order.remainingCount);" + NL, "        e.notFound = 0;" + NL, [T]),
  ('feed: a drop leaves the resting entries', G, "        cancelResting();" + NL, "", [T]),
@@ -136,20 +170,22 @@ GROUPS = {
     'wait': "after the app's own fill, no entry until a positions read shows it, for at most 30 s (87a)",
     'reopen': "a position that reopens after closing gets its stop set, not re-checked",
     'found': "an entry of unknown outcome found late is protected and can be cancelled",
-    'hint': "the feed's subaccount kind confirms isolated margin, or not (decision 38)",
+    'hint': "the feed's subaccount confirms the position in the app's subaccount, or not, once (decision 50's 120a)",
     'known': 'one known position per market: the judged read plus every fill of the app\'s own (87a)',
     'account': "only a fill in the app's own subaccount moves the wait",
     'system': "a system fill leaving the app's position open sets the stop again",
-    'cross': 'a later fill on another kind of subaccount sets the stop again (decision 38)',
+    'outside': "a fill outside the app's subaccount sets no stop: the alert and a close at once (decision 50's 120a)",
+    'subaccount': "the app's subaccount: none refuses, and the create, the stop, its reads and the cancels name the entry's (decisions 49 and 50)",
+    'trailing': 'a trailing stop is refused until step 8: the cross stop is a bracket (119a)',
+    'outsidenet': "what the app's own fills put outside its subaccount, less its closes' fills there: the outside close's cap (130a)",
     'blind': 'a feed drop makes each market\'s next fill set its stop',
     'notfound': 'an order Kalshi answers "not found" is looked up by its client order ID, and dropped after LOOKUP_TRIES',
     'givenup': 'an entry whose lookups gave up is marked when its position closes',
     'topup': "the app's own resting order is counted once",
     'stopped': 'no read after stop()',
     'closing': 'a close under way refuses entries in its market, and its cancels come first (decisions 37 and 45)',
-    'own': "the known position counts the app's own positions only",
+    'own': "the known position counts the app's own positions only: those in its subaccount, or where the feed named its fills",
     'closefill': "a close's fills move the known position toward 0, once (93a)",
-    'isolated': 'a position not on isolated margin, or not confirmed, closed at once (decision 38)',
     'watch': 'a resting entry is read as the feed\'s backstop (decision 44)',
     'feed': 'the feed dropping cancels the resting entries (decision 44)',
 }

@@ -780,7 +780,8 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
     `unknown`); what the trigger writes cost (the client counts Kalshi's default, 10).
 
   [docs: `perps_openapi.yaml`, margin.md, read 2026-11-30]
-- **The account:** `GET /margin/positions` (`position` signed, `entry_price`, `unrealized_pnl`, `margin_used`, `fees`); `GET
+- **The account:** `GET /margin/positions` (`position` signed, `entry_price`, `unrealized_pnl`, `margin_used`, `fees`; its `subaccount`
+  query left out returns every subaccount's, isolated ones included, and `0` only the primary's cross positions, read 2026-12-01); `GET
   /margin/balance` per subaccount (`available_balance` only with `compute_available_balance=true`, which costs 50 tokens, not 5); `GET
   /margin/risk` (`estimated_liquidation_price`, `position_leverage`, `account_leverage`); `GET /margin/enabled`. A liquidation is an order
   with `order_reason` `liquidation`; a fired exit trigger's is `take_profit_stop_loss`. **Unverified: whether a loss can exceed an isolated

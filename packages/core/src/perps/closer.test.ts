@@ -1,6 +1,6 @@
 /**
- * The perps gateway, part 5d-2: the closes (closer.ts; docs/perps-gateway.md, "5d-2: the closes"; decisions 33, 37, 38, 41, 44 and
- * 45): a behaviour test for every rule, limit and fail-closed branch. The order client, the reads, the entry part's cancels and
+ * The perps gateway, part 5d-2: the closes (closer.ts; docs/perps-gateway.md, "5d-2: the closes"; decisions 33, 37, 41, 44, 45 and
+ * 49): a behaviour test for every rule, limit and fail-closed branch. The order client, the reads, the entry part's cancels, the app's
  * subaccount, the alarm and the alert are fakes, and every timer is fired by hand. Synthetic data only: the market numbers are
  * limits.test.ts's KXBTCPERP.
  */
@@ -48,14 +48,14 @@ const LONG_CLOSE_PRICE = 5_981_200;
 /** A short's close buys: 1% over the $6.0420 ask, on the tick grid on the near side ($6.10242 down to $6.1024). */
 const SHORT_CLOSE_PRICE = 6_102_400;
 
-/** The subaccount the feed named on the app's entry fills, and another one (a hand position's). */
+/** The app's perps subaccount (decision 49), and another numbered one (a hand position's). */
 const OWN_SUB = 7;
 const HAND_SUB = 8;
 
-/** 3 contracts long on isolated margin (subaccount 1). */
+/** 3 contracts long on cross margin in the app's subaccount. */
 const position = (o: Partial<PerpPosition> = {}): PerpPosition => ({
-  subaccount: 1,
-  subaccountType: 'isolated',
+  subaccount: OWN_SUB,
+  subaccountType: 'cross',
   ticker: TICKER,
   position: 300,
   entryPrice: 6_042_000,
@@ -66,6 +66,11 @@ const position = (o: Partial<PerpPosition> = {}): PerpPosition => ({
   isPortfolio: false,
   ...o,
 });
+/** Every subaccount's positions in the market an outside close reads: the primary's, a hand subaccount's, and the app's own. */
+const MARKET_POSITIONS = [position({ subaccount: 0, position: -500 }), position({ subaccount: HAND_SUB, position: 900 }), position({ position: 300 })];
+/** What the app's own fills put in a subaccount (the owner's 130a), by default: the whole of MARKET_POSITIONS's position there. */
+const wholeNet = (_ticker: string, subaccount: number): number =>
+  MARKET_POSITIONS.filter((p) => p.subaccount === subaccount).reduce((sum, p) => sum + p.position, 0);
 const placed = (fillCount: number, remainingCount = 0): MarginCreateOutcome => ({ kind: 'placed', orderId: ORDER_ID, clientOrderId: KEY, fillCount, remainingCount });
 
 function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
@@ -103,6 +108,10 @@ const CANNOT_TRADE = 'perps closer: nothing can trade in this run; the close end
 /** A try that threw: a read that rejected or held what isn't one, or no client order ID. */
 const TRY_FAILED = 'perps closer: a try failed; trying again';
 const NOT_YET = 'perps closer: the reads show no position yet; trying again';
+const NO_MORE_YET = "perps closer: the reads show no more of the app's position yet; trying again";
+const NO_SUBACCOUNT = 'perps closer: the app has no perps subaccount; the close ends';
+const UNNAMABLE = "perps closer: the position outside the app's subaccount is in one an order can't name; it is closed in the app's own";
+const OUTSIDE_DONE = 'perps closer: nothing the app put outside its subaccount is left there; the close ends';
 
 interface Timer {
   fn: () => void;
@@ -124,13 +133,18 @@ function setup(over: Partial<PerpsCloserOptions> = {}) {
   };
   const reads = {
     market: vi.fn(async (_ticker: string): Promise<PerpMarketView> => MARKET),
-    /** The app's 3 contracts long, on isolated margin; a read that lags the close's fills keeps showing them. */
+    /** The app's 3 contracts long, in its subaccount; a read that lags the close's fills keeps showing them. */
     positions: vi.fn(async (): Promise<PerpPosition[]> => [position()]),
   };
   const ordersKeyAllows = vi.fn((): boolean => true);
   const alarm = { note: vi.fn((): void => undefined) };
   const cancelEntries = vi.fn(async (_ticker: string): Promise<void> => undefined);
+  const subaccount = vi.fn((): number | undefined => OWN_SUB);
   const ownSubaccount = vi.fn((_ticker: string): number | undefined => undefined);
+  /** Every subaccount's positions in the market: the app's 3 contracts long by default. */
+  const positionsInMarket = vi.fn(async (_ticker: string): Promise<PerpPosition[]> => [position()]);
+  /** The entry part's net of the app's own fills outside its subaccount (130a): by default, all of MARKET_POSITIONS's there. */
+  const outsideNet = vi.fn(wholeNet);
   const alert = vi.fn((_what: 'close-not-filling'): void => undefined);
   const clearTimer = vi.fn((x: unknown): void => {
     if (typeof x === 'object' && x !== null) (x as Timer).done = true;
@@ -143,7 +157,10 @@ function setup(over: Partial<PerpsCloserOptions> = {}) {
     ordersKeyAllows,
     alarm,
     cancelEntries,
+    subaccount,
     ownSubaccount,
+    outsideNet,
+    positionsInMarket,
     alert,
     newOrderKey: () => (++keys === 1 ? KEY : `${KEY}-${keys}`),
     setTimer: (fn, ms) => {
@@ -177,13 +194,35 @@ function setup(over: Partial<PerpsCloserOptions> = {}) {
   /** The tries made so far: each reads the market once. */
   const tries = (): number => reads.market.mock.calls.length;
   const sent = (): MarginOrderRequest[] => orders.create.mock.calls.map((c) => c[0]);
-  return { closer, options, orders, reads, ordersKeyAllows, alarm, cancelEntries, ownSubaccount, alert, clearTimer, timers, logs, pending, fire, start, tries, sent };
+  return {
+    closer,
+    options,
+    orders,
+    reads,
+    ordersKeyAllows,
+    alarm,
+    cancelEntries,
+    subaccount,
+    ownSubaccount,
+    outsideNet,
+    positionsInMarket,
+    alert,
+    clearTimer,
+    timers,
+    logs,
+    pending,
+    fire,
+    start,
+    tries,
+    sent,
+  };
 }
 type T = ReturnType<typeof setup>;
 
 function expectNothingReadOrSent(t: T): void {
   expect(t.reads.market).not.toHaveBeenCalled();
   expect(t.reads.positions).not.toHaveBeenCalled();
+  expect(t.positionsInMarket).not.toHaveBeenCalled();
   expect(t.orders.create).not.toHaveBeenCalled();
 }
 
@@ -338,74 +377,49 @@ describe('a run that cannot trade (decision 41)', () => {
     { name: 'the demo environment', over: { environment: 'demo' } },
     { name: 'production in capitals', over: { environment: 'Production' } },
     { name: 'no environment', over: { environment: undefined } },
-  ] as { name: string; over: Partial<PerpsCloserOptions> }[])('$name: the close ends at once, refused simulated, with nothing cancelled, read or sent', async ({ over }) => {
-    const t = setup(over);
-    t.closer.closeAtOnce(TICKER, 'not-isolated');
-    expect(await t.closer.close(TICKER)).toEqual({ kind: 'refused', reason: 'simulated' });
-    await flush();
-    expect(t.cancelEntries).not.toHaveBeenCalled();
-    expect(t.ownSubaccount).not.toHaveBeenCalled();
-    expectNothingReadOrSent(t);
-    expect(t.alarm.note).not.toHaveBeenCalled();
-    expect(t.alert).not.toHaveBeenCalled();
-    expect(t.closer.closing(TICKER)).toBe(false);
-    expect(t.logs).toEqual([CANNOT_TRADE]);
-  });
+  ] as { name: string; over: Partial<PerpsCloserOptions> }[])(
+    '$name: the close ends at once, refused simulated, with nothing cancelled, read or sent',
+    async ({ over }) => {
+      const t = setup(over);
+      t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+      expect(await t.closer.close(TICKER)).toEqual({ kind: 'refused', reason: 'simulated' });
+      await flush();
+      expect(t.cancelEntries).not.toHaveBeenCalled();
+      expect(t.subaccount).not.toHaveBeenCalled();
+      expect(t.ownSubaccount).not.toHaveBeenCalled();
+      expectNothingReadOrSent(t);
+      expect(t.alarm.note).not.toHaveBeenCalled();
+      expect(t.alert).not.toHaveBeenCalled();
+      expect(t.closer.closing(TICKER)).toBe(false);
+      expect(t.logs).toEqual([CANNOT_TRADE]);
+    },
+  );
 });
 
-describe("the app's own position (decision 45)", () => {
-  it("with the subaccount the feed named: only that subaccount's position is closed, whatever its kind", async () => {
-    const t = setup();
-    t.ownSubaccount.mockReturnValue(OWN_SUB);
-    t.reads.positions.mockResolvedValue([position({ subaccount: HAND_SUB, position: 500 }), position({ subaccount: OWN_SUB, subaccountType: 'cross', position: -200 })]);
-    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
-    expect(t.ownSubaccount).toHaveBeenCalledWith(TICKER);
-    expect(t.sent()).toHaveLength(1);
-    expect(t.sent()[0]).toMatchObject({ side: 'bid', count: 200 });
-  });
-
-  it('subaccount 0 named is a subaccount like any other', async () => {
+describe("the app's own position: the one in its subaccount (decisions 45 and 49)", () => {
+  it("an ordinary close: only the app's subaccount's position, from its read; one elsewhere (the primary's, a hand one, a market's isolated one) never, whatever the feed named", async () => {
     const t = setup();
     t.ownSubaccount.mockReturnValue(0);
-    t.reads.positions.mockResolvedValue([position({ subaccount: 1, position: 500 }), position({ subaccount: 0, position: 100 })]);
+    t.reads.positions.mockResolvedValue([
+      position({ subaccount: 0, position: 400 }),
+      position({ subaccount: HAND_SUB, position: 500 }),
+      position({ subaccount: 70, subaccountType: 'isolated', position: 600 }),
+      position({ position: -200 }),
+    ]);
     expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
+    expect(t.positionsInMarket).not.toHaveBeenCalled();
     expect(t.sent()).toHaveLength(1);
-    expect(t.sent()[0]).toMatchObject({ side: 'ask', count: 100 });
-  });
-
-  it.each([
-    { name: "the owner's Close", ask: (t: T): Promise<PerpsCloseResult> => t.closer.close(TICKER) },
-    {
-      name: 'a close at once for a position not on isolated margin',
-      ask: (t: T): Promise<PerpsCloseResult> => {
-        t.closer.closeAtOnce(TICKER, 'not-isolated');
-        return t.closer.close(TICKER);
-      },
-    },
-  ])("with the subaccount named, a hand position in another subaccount is never closed ($name): with only that, the close is done, nothing sent", async ({ ask }) => {
-    const t = setup();
-    t.ownSubaccount.mockReturnValue(OWN_SUB);
-    t.reads.positions.mockResolvedValue([position({ subaccount: HAND_SUB, position: 500 }), position({ subaccount: HAND_SUB + 1, subaccountType: 'cross', position: -300 })]);
-    expect(await ask(t)).toEqual({ kind: 'closed' });
-    expect(t.orders.create).not.toHaveBeenCalled();
-    expect(t.logs).toEqual([BEGINS, FLAT]);
-  });
-
-  it('with none named: the isolated positions only, never one on cross (a hand position)', async () => {
-    const t = setup();
-    t.reads.positions.mockResolvedValue([position({ subaccount: HAND_SUB, subaccountType: 'cross', position: 500 }), position({ subaccount: 2, subaccountType: 'isolated', position: 300 })]);
-    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
-    expect(t.sent()).toHaveLength(1);
-    expect(t.sent()[0]).toMatchObject({ side: 'ask', count: 300 });
+    expect(t.sent()[0]).toMatchObject({ side: 'bid', count: 200, subaccount: OWN_SUB });
   });
 
   it.each([
     { name: "the owner's Close", ask: (t: T): void => void t.closer.close(TICKER) },
     { name: 'a close at once for a stop Kalshi refused', ask: (t: T): void => t.closer.closeAtOnce(TICKER, 'stop-refused') },
     { name: 'a close at once for a stop never confirmed', ask: (t: T): void => t.closer.closeAtOnce(TICKER, 'stop-unconfirmed') },
-  ])('with none named, only positions on cross or another kind ($name): the close is done, nothing sent', async ({ ask }) => {
+  ])('with positions only outside the subaccount ($name): the close is done, nothing sent', async ({ ask }) => {
     const t = setup();
-    t.reads.positions.mockResolvedValue([position({ subaccountType: 'cross', position: 500 }), position({ subaccount: 3, subaccountType: 'portfolio', position: 200 })]);
+    t.ownSubaccount.mockReturnValue(0);
+    t.reads.positions.mockResolvedValue([position({ subaccount: 0, position: 500 }), position({ subaccount: HAND_SUB, position: -300 })]);
     ask(t);
     await flush();
     expect(t.closer.closing(TICKER)).toBe(false);
@@ -413,54 +427,34 @@ describe("the app's own position (decision 45)", () => {
     expect(t.logs).toEqual([BEGINS, FLAT]);
   });
 
-  it('with none named, a close asked for a position not on isolated margin (decision 38) closes one on cross too', async () => {
+  it.each([1, 63])("subaccount %i, the first and the last numbered one, is the app's: its position is closed, and the order names it", async (sub) => {
     const t = setup();
-    t.reads.positions.mockResolvedValue([position({ subaccountType: 'cross', position: -500 })]);
-    t.closer.closeAtOnce(TICKER, 'not-isolated');
+    t.subaccount.mockReturnValue(sub);
+    t.reads.positions.mockResolvedValue([position({ position: 900 }), position({ subaccount: sub, position: 100 })]);
     expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
     expect(t.sent()).toHaveLength(1);
-    expect(t.sent()[0]).toMatchObject({ side: 'bid', count: 500, price: SHORT_CLOSE_PRICE });
+    expect(t.sent()[0]).toMatchObject({ side: 'ask', count: 100, subaccount: sub });
   });
 
-  it("a 'not-isolated' ask that joins a running close widens it from its next read", async () => {
+  it.each([
+    { name: 'none', sub: undefined },
+    { name: "the primary account's 0", sub: 0 },
+    { name: "a market's isolated one, 64", sub: 64 },
+    { name: 'a negative one', sub: -1 },
+    { name: 'a fraction', sub: 1.5 },
+    { name: 'not a number', sub: Number.NaN },
+  ])("no subaccount of the app's ($name): the close ends at once, refused no-subaccount, with nothing cancelled, read or sent", async ({ sub }) => {
     const t = setup();
-    t.reads.positions.mockResolvedValue([position({ subaccountType: 'cross', position: 500 })]);
-    const held = deferred<void>();
-    t.cancelEntries.mockReturnValueOnce(held.promise);
-    const run = t.start();
+    t.subaccount.mockReturnValue(sub);
+    t.closer.closeAtOnce(TICKER, 'stop-refused');
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'refused', reason: 'no-subaccount' });
     await flush();
-    t.closer.closeAtOnce(TICKER, 'not-isolated');
-    held.resolve();
-    expect(await run.promise).toEqual({ kind: 'closed' });
-    expect(t.sent()).toHaveLength(1);
-    expect(t.sent()[0]).toMatchObject({ side: 'ask', count: 500 });
-  });
-
-  it("a 'not-isolated' ask that joins between tries counts from the next try", async () => {
-    const t = setup();
-    // The first try's reads fail; by the next, the 'not-isolated' ask has joined, and the position on cross is the app's.
-    t.reads.positions.mockRejectedValueOnce(new Error('boom')).mockResolvedValue([position({ subaccountType: 'cross', position: 200 })]);
-    const run = t.start();
-    await flush();
-    expect(t.logs).toContain(TRY_FAILED);
-    t.closer.closeAtOnce(TICKER, 'not-isolated');
-    await t.fire(QUICK_GAP_MS);
-    expect(t.sent()).toHaveLength(1);
-    expect(t.sent()[0]).toMatchObject({ side: 'ask', count: 200 });
-    expect(run.result()).toEqual({ kind: 'closed' });
-  });
-
-  it.each(['stop-refused', 'stop-unconfirmed'] as const)("a '%s' ask that joins a running close does not widen it", async (why) => {
-    const t = setup();
-    t.reads.positions.mockResolvedValue([position({ subaccountType: 'cross', position: 500 })]);
-    const held = deferred<void>();
-    t.cancelEntries.mockReturnValueOnce(held.promise);
-    const run = t.start();
-    await flush();
-    t.closer.closeAtOnce(TICKER, why);
-    held.resolve();
-    expect(await run.promise).toEqual({ kind: 'closed' });
-    expect(t.orders.create).not.toHaveBeenCalled();
+    expect(t.cancelEntries).not.toHaveBeenCalled();
+    expectNothingReadOrSent(t);
+    expect(t.alarm.note).not.toHaveBeenCalled();
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(t.closer.closing(TICKER)).toBe(false);
+    expect(t.logs).toEqual([NO_SUBACCOUNT]);
   });
 
   it("only the market's own positions, and none at 0 or not a whole number of units", async () => {
@@ -476,19 +470,613 @@ describe("the app's own position (decision 45)", () => {
     expect(t.orders.create).not.toHaveBeenCalled();
     expect(t.logs).toEqual([BEGINS, FLAT]);
   });
+});
 
-  it("a subaccount look that throws counts as none named: the isolated positions only", async () => {
+describe("a position of the app's outside its subaccount (decision 49, 120a)", () => {
+  it.each([
+    { name: 'the primary account, 0', named: 0, side: 'bid', count: 500 },
+    { name: 'another numbered one', named: HAND_SUB, side: 'ask', count: 900 },
+  ])(
+    "is closed in the subaccount the feed named ($name), from the market's read, the order naming it; then the app's own subaccount's position from the same read, whole, its order naming the app's",
+    async ({ named, side, count }) => {
+      const t = setup();
+      t.ownSubaccount.mockReturnValue(named);
+      t.positionsInMarket.mockResolvedValue(MARKET_POSITIONS);
+      t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+      const run = t.start();
+      await flush();
+      expect(t.ownSubaccount).toHaveBeenCalledWith(TICKER);
+      expect(t.positionsInMarket).toHaveBeenCalledWith(TICKER);
+      expect(t.outsideNet).toHaveBeenCalledWith(TICKER, named);
+      // The outside position first; the app's own is the next try's.
+      expect(t.sent()).toHaveLength(1);
+      expect(t.sent()[0]).toMatchObject({ side, count, subaccount: named, reduceOnly: true, timeInForce: 'immediate_or_cancel' });
+      expect(run.result()).toBeUndefined();
+      await t.fire(QUICK_GAP_MS);
+      expect(t.sent()).toHaveLength(2);
+      expect(t.sent()[1]).toMatchObject({ side: 'ask', count: 300, subaccount: OWN_SUB, reduceOnly: true, timeInForce: 'immediate_or_cancel' });
+      expect(run.result()).toEqual({ kind: 'closed' });
+      expect(t.positionsInMarket).toHaveBeenCalledTimes(2);
+      expect(t.reads.positions).not.toHaveBeenCalled();
+      expect(t.logs).toEqual([BEGINS, WHOLE, WHOLE, COVERED]);
+    },
+  );
+
+  it("goes with no subaccount of the app's, and closes only outside: one order naming the outside subaccount, and its fill ends the close", async () => {
+    const t = setup();
+    t.subaccount.mockReturnValue(undefined);
+    t.ownSubaccount.mockReturnValue(0);
+    // Subaccount 7 shows a position too, but it isn't the app's in this run: it is left.
+    t.positionsInMarket.mockResolvedValue(MARKET_POSITIONS);
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['bid', 500, 0]]);
+    expect(t.reads.positions).not.toHaveBeenCalled();
+    expect(t.logs).toEqual([BEGINS, WHOLE, COVERED]);
+  });
+
+  it.each([
+    { name: "the app's own named", named: OWN_SUB, logs: [BEGINS, WHOLE, COVERED] },
+    { name: 'none named', named: undefined, logs: [BEGINS, WHOLE, COVERED] },
+    { name: 'one an order cannot name, 64', named: 64, logs: [UNNAMABLE, BEGINS, WHOLE, COVERED] },
+  ])("with $name: closed in the app's subaccount, from its read", async ({ named, logs }) => {
+    const t = setup();
+    t.ownSubaccount.mockReturnValue(named);
+    t.reads.positions.mockResolvedValue([position({ subaccount: 0, position: -500 }), position({ position: 300 })]);
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
+    expect(t.positionsInMarket).not.toHaveBeenCalled();
+    expect(t.sent()).toHaveLength(1);
+    expect(t.sent()[0]).toMatchObject({ side: 'ask', count: 300, subaccount: OWN_SUB });
+    expect(t.logs).toEqual(logs);
+  });
+
+  it("one an order can't name, with no subaccount of the app's: refused no-subaccount", async () => {
+    const t = setup();
+    t.subaccount.mockReturnValue(undefined);
+    t.ownSubaccount.mockReturnValue(70);
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'refused', reason: 'no-subaccount' });
+    expectNothingReadOrSent(t);
+    expect(t.logs).toEqual([UNNAMABLE, NO_SUBACCOUNT]);
+  });
+
+  it("a subaccount look that throws counts as none named: the app's subaccount", async () => {
     const t = setup();
     t.ownSubaccount.mockImplementation(boom);
-    t.reads.positions.mockResolvedValue([position({ subaccount: HAND_SUB, subaccountType: 'cross', position: 500 }), position({ subaccount: 2, position: 300 })]);
+    t.reads.positions.mockResolvedValue([position({ subaccount: 0, position: 500 }), position({ position: 300 })]);
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
+    expect(t.positionsInMarket).not.toHaveBeenCalled();
+    expect(t.sent()).toHaveLength(1);
+    expect(t.sent()[0]).toMatchObject({ count: 300, subaccount: OWN_SUB });
+  });
+
+  it("an ask that joins a running close moves it there from its next read: the outside position, then the app's own", async () => {
+    const t = setup();
+    t.ownSubaccount.mockReturnValue(0);
+    t.positionsInMarket.mockResolvedValue(MARKET_POSITIONS);
+    t.reads.positions.mockResolvedValue([]);
+    const held = deferred<void>();
+    t.cancelEntries.mockReturnValueOnce(held.promise);
+    const run = t.start();
+    await flush();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    held.resolve();
+    await flush();
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['bid', 500, 0]]);
+    expect(run.result()).toBeUndefined();
+    await t.fire(QUICK_GAP_MS);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.reads.positions).not.toHaveBeenCalled();
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['bid', 500, 0],
+      ['ask', 300, OWN_SUB],
+    ]);
+  });
+
+  it('an ask that joins between tries counts from the next try', async () => {
+    const t = setup();
+    t.ownSubaccount.mockReturnValue(0);
+    t.positionsInMarket.mockResolvedValue(MARKET_POSITIONS);
+    // The first try's reads fail; by the next, the outside ask has joined: the primary's position is closed, then the app's own.
+    t.reads.positions.mockRejectedValueOnce(new Error('boom'));
+    const run = t.start();
+    await flush();
+    expect(t.logs).toContain(TRY_FAILED);
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['bid', 500, 0]]);
+    expect(run.result()).toBeUndefined();
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['bid', 500, 0],
+      ['ask', 300, OWN_SUB],
+    ]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+  });
+
+  it.each([
+    { name: 'cleared (undefined)', later: undefined },
+    { name: "turned to the app's own subaccount", later: OWN_SUB },
+  ])(
+    "the subaccount named is kept for the rest of the close: the entry part's answer $name from the second try on still closes the app's position in the primary (within its cap) before the close ends",
+    async ({ later }) => {
+      const t = setup();
+      // The primary (0) is named through the first try; from the second try on, the entry part's answer is `later`.
+      t.ownSubaccount.mockImplementation(() => (t.tries() === 0 ? 0 : later));
+      // The app's 100 in the primary (with a hand's 400 there), and its own 300 in its subaccount.
+      t.outsideNet.mockImplementation((_ticker, sub) => (sub === 0 ? 100 : 0));
+      t.positionsInMarket.mockResolvedValue([position({ subaccount: 0, position: 500 }), position({ position: 300 })]);
+      // The first try's close in the primary fills nothing: the app's position there is still open.
+      t.orders.create.mockResolvedValueOnce(placed(0));
+      t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+      const run = t.start();
+      await flush();
+      expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['ask', 100, 0]]);
+      expect(run.result()).toBeUndefined();
+      // The second try: the answer is now `later`, but the close still takes from the primary first.
+      await t.fire(QUICK_GAP_MS);
+      expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+        ['ask', 100, 0],
+        ['ask', 100, 0],
+      ]);
+      expect(run.result()).toBeUndefined();
+      // The third: the app's own subaccount's whole position, and the close ends.
+      await t.fire(QUICK_GAP_MS);
+      expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+        ['ask', 100, 0],
+        ['ask', 100, 0],
+        ['ask', 300, OWN_SUB],
+      ]);
+      expect(run.result()).toEqual({ kind: 'closed' });
+      // Asked only until it named one: once, before the first try.
+      expect(t.ownSubaccount).toHaveBeenCalledTimes(1);
+      expect(t.positionsInMarket).toHaveBeenCalledTimes(3);
+      expect(t.reads.positions).not.toHaveBeenCalled();
+      expect(t.outsideNet).toHaveBeenCalledTimes(1);
+      expect(t.outsideNet).toHaveBeenCalledWith(TICKER, 0);
+      expect(t.logs).toEqual([BEGINS, NOTHING, WHOLE, WHOLE, COVERED]);
+      expect(t.alert).not.toHaveBeenCalled();
+    },
+  );
+
+  it("an outside close with none named at first: the app's own subaccount alone until a later try names one, which is then kept", async () => {
+    const t = setup();
+    // None named through the first try; the primary (0) at the second try's look only; none again after.
+    t.ownSubaccount.mockImplementation(() => (t.tries() === 1 ? 0 : undefined));
+    t.reads.positions.mockResolvedValue([position({ position: 300 })]);
+    t.outsideNet.mockImplementation((_ticker, sub) => (sub === 0 ? 100 : 0));
+    t.positionsInMarket.mockResolvedValue([position({ subaccount: 0, position: 500 }), position({ position: 300 })]);
+    // The first try's close in the app's own subaccount, and the second's in the primary, fill nothing.
+    t.orders.create.mockResolvedValueOnce(placed(0)).mockResolvedValueOnce(placed(0));
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    const run = t.start();
+    await flush();
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['ask', 300, OWN_SUB]]);
+    expect(t.reads.positions).toHaveBeenCalledTimes(1);
+    expect(t.positionsInMarket).not.toHaveBeenCalled();
+    expect(run.result()).toBeUndefined();
+    // The second try: the primary is named, so the close reads every subaccount's and takes the app's 100 there first.
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 300, OWN_SUB],
+      ['ask', 100, 0],
+    ]);
+    expect(run.result()).toBeUndefined();
+    // The third: none named now, but the primary is kept, and the app's 100 there, still open, is sent again.
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 300, OWN_SUB],
+      ['ask', 100, 0],
+      ['ask', 100, 0],
+    ]);
+    expect(run.result()).toBeUndefined();
+    // The fourth (a slow try, after three): the app's own 300, and the close ends.
+    await t.fire(SLOW_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 300, OWN_SUB],
+      ['ask', 100, 0],
+      ['ask', 100, 0],
+      ['ask', 300, OWN_SUB],
+    ]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    // Asked before the first try, at the first try and at the second (which named it); not after.
+    expect(t.ownSubaccount).toHaveBeenCalledTimes(3);
+    expect(t.positionsInMarket).toHaveBeenCalledTimes(3);
+    expect(t.reads.positions).toHaveBeenCalledTimes(1);
+    expect(t.outsideNet).toHaveBeenCalledTimes(1);
+    expect(t.outsideNet).toHaveBeenCalledWith(TICKER, 0);
+    expect(t.logs).toEqual([BEGINS, NOTHING, NOTHING, WHOLE, WHOLE, COVERED]);
+    // The third try filled what it sent: no alert.
+    expect(t.alert).not.toHaveBeenCalled();
+  });
+
+  it.each(['stop-refused', 'stop-unconfirmed'] as const)("a '%s' ask that joins a running close does not move it", async (why) => {
+    const t = setup();
+    t.ownSubaccount.mockReturnValue(0);
+    t.positionsInMarket.mockResolvedValue(MARKET_POSITIONS);
+    t.reads.positions.mockResolvedValue([position({ subaccount: 0, position: 500 })]);
+    const held = deferred<void>();
+    t.cancelEntries.mockReturnValueOnce(held.promise);
+    const run = t.start();
+    await flush();
+    t.closer.closeAtOnce(TICKER, why);
+    held.resolve();
+    expect(await run.promise).toEqual({ kind: 'closed' });
+    expect(t.positionsInMarket).not.toHaveBeenCalled();
+    expect(t.orders.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("an outside close takes at most what the app's own fills put there (the owner's 130a; decisions 5 and 45)", () => {
+  /** The primary account's position in the market, signed. */
+  const primary = (n: number): PerpPosition => position({ subaccount: 0, position: n });
+  /** An outside close in the primary account, its read showing `n` there. */
+  const outsideIn = (n: number, over: Partial<PerpsCloserOptions> = {}): T => {
+    const t = setup(over);
+    t.ownSubaccount.mockReturnValue(0);
+    t.positionsInMarket.mockResolvedValue([primary(n)]);
+    return t;
+  };
+  const CLOCK_MS = 1_764_590_400_123;
+  /** The lag gaps a wait fires after its first pass: more than QUICK_TRIES, so a pass that only waits is shown not to be a try. */
+  const WAIT_PASSES = QUICK_TRIES + 3;
+  /**
+   * A close waiting out a lagging read (its first wait already logged): WAIT_PASSES lag gaps, each only waiting (`line`) and sending
+   * nothing; then one at LAG_MAX_MS less 1 still waits, and the one at LAG_MAX_MS after the start reads alone, with nothing more sent.
+   */
+  const waitOut = async (t: T, run: { result: () => PerpsCloseResult | undefined }, setClock: (ms: number) => void, line: string): Promise<void> => {
+    const sentBefore = t.sent().length;
+    for (let i = 0; i < WAIT_PASSES; i++) {
+      expect(t.pending(LAG_GAP_MS)).toHaveLength(1);
+      expect(t.pending(QUICK_GAP_MS)).toHaveLength(0);
+      await t.fire(LAG_GAP_MS);
+      expect(t.logs.at(-1)).toBe(line);
+      expect(t.sent()).toHaveLength(sentBefore);
+    }
+    setClock(CLOCK_MS + LAG_MAX_MS - 1);
+    await t.fire(LAG_GAP_MS);
+    expect(t.logs.at(-1)).toBe(line);
+    expect(t.sent()).toHaveLength(sentBefore);
+    expect(run.result()).toBeUndefined();
+    setClock(CLOCK_MS + LAG_MAX_MS);
+    await t.fire(LAG_GAP_MS);
+    expect(t.sent()).toHaveLength(sentBefore);
+    // A pass that only waits isn't a try (94a): no alert, however many.
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(t.alarm.note).not.toHaveBeenCalled();
+  };
+
+  it("asks outsideNet with the ticker and the named subaccount, once a close, at its first sight of the position there (not again at the next try's)", async () => {
+    const t = setup();
+    t.ownSubaccount.mockReturnValue(HAND_SUB);
+    t.positionsInMarket.mockResolvedValue(MARKET_POSITIONS);
+    t.outsideNet.mockImplementation((ticker, sub) => (ticker === TICKER && sub === HAND_SUB ? 400 : 0));
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    const run = t.start();
+    await flush();
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['ask', 400, HAND_SUB]]);
+    // The next try reads the subaccount again (the app's own position is its order).
+    await t.fire(QUICK_GAP_MS);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.positionsInMarket).toHaveBeenCalledTimes(2);
+    expect(t.outsideNet).toHaveBeenCalledTimes(1);
+    expect(t.outsideNet).toHaveBeenCalledWith(TICKER, HAND_SUB);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 400, HAND_SUB],
+      ['ask', 300, OWN_SUB],
+    ]);
+  });
+
+  it("an owner's Close joined by an outside ask: the outside position, capped (the app's 100 of 500 in the primary), then the app's own subaccount's whole, each order naming its own subaccount", async () => {
+    const t = setup();
+    t.ownSubaccount.mockReturnValue(0);
+    t.outsideNet.mockImplementation((_ticker, sub) => (sub === 0 ? 100 : 0));
+    t.positionsInMarket.mockResolvedValue([primary(500), position({ subaccount: HAND_SUB, position: 900 }), position({ position: -200 })]);
+    const held = deferred<void>();
+    t.cancelEntries.mockReturnValueOnce(held.promise);
+    const run = t.start();
+    await flush();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    held.resolve();
+    await flush();
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['ask', 100, 0]]);
+    expect(run.result()).toBeUndefined();
+    // The read still shows the primary's 500 (the hand's 400 and a lag): its cap is used up, so the app's own short is next.
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 100, 0],
+      ['bid', 200, OWN_SUB],
+    ]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.reads.positions).not.toHaveBeenCalled();
+    expect(t.outsideNet).toHaveBeenCalledTimes(1);
+    expect(t.outsideNet).toHaveBeenCalledWith(TICKER, 0);
+    expect(t.logs).toEqual([BEGINS, WHOLE, WHOLE, COVERED]);
+    expect(t.closer.closing(TICKER)).toBe(false);
+  });
+
+  it.each([
+    { name: 'a long of 100 netted with a hand long, 500 in all', net: 100, at: 500, side: 'ask', count: 100 },
+    { name: 'a short of 200 netted with a hand short, 500 in all', net: -200, at: -500, side: 'bid', count: 200 },
+    { name: 'the whole position, 500 of 500', net: 500, at: 500, side: 'ask', count: 500 },
+    { name: 'a net larger than the position there (a hand short took part of it): the position, no more', net: 900, at: 500, side: 'ask', count: 500 },
+  ])('$name: one reduce-only close of $count, naming the primary account, and it ends', async ({ net, at, side, count }) => {
+    const t = outsideIn(at);
+    t.outsideNet.mockReturnValue(net);
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
     expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
     expect(t.sent()).toHaveLength(1);
-    expect(t.sent()[0]).toMatchObject({ count: 300 });
+    expect(t.sent()[0]).toMatchObject({ side, count, subaccount: 0, reduceOnly: true, timeInForce: 'immediate_or_cancel' });
+    expect(t.logs).toEqual([BEGINS, WHOLE, COVERED]);
+    expect(t.closer.closing(TICKER)).toBe(false);
+  });
+
+  it("a hand long of 400 netted with the app's 100 in the primary: one ask of 100 naming 0; the read still showing 400 there while the entry part knows of it is waited out, nothing more sent, and the close ends at LAG_MAX_MS", async () => {
+    // The entry part as the gateway is: the feed's position there after the app's fill, +500, moved down by the close's own fills.
+    let clock = CLOCK_MS;
+    let known = 500;
+    let net = 100;
+    const t = outsideIn(500, {
+      now: () => clock,
+      knownPosition: () => known,
+      noteCloseFill: (_clientOrderId, fillCount) => {
+        known -= fillCount;
+        net -= fillCount;
+      },
+    });
+    t.outsideNet.mockImplementation(() => net);
+    t.positionsInMarket.mockResolvedValueOnce([primary(500)]).mockResolvedValue([primary(400)]);
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount, r.reduceOnly])).toEqual([['ask', 100, 0, true]]);
+    // The entry part still knows of a position there (the hand's 400): the close isn't done.
+    expect(run.result()).toBeUndefined();
+    // The next read shows the hand's 400: the app's 100 there is covered, so it only waits, and keeps waiting until LAG_MAX_MS.
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent()).toHaveLength(1);
+    expect(t.logs).toEqual([BEGINS, WHOLE, NO_MORE_YET]);
+    await waitOut(t, run, (ms) => void (clock = ms), NO_MORE_YET);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.sent()).toHaveLength(1);
+    expect(t.outsideNet).toHaveBeenCalledTimes(1);
+    expect(t.logs).toEqual([BEGINS, WHOLE, NO_MORE_YET, ...Array<string>(WAIT_PASSES + 1).fill(NO_MORE_YET), COVERED]);
+    expect(t.closer.closing(TICKER)).toBe(false);
+    expect(t.timers.filter((x) => !x.done)).toHaveLength(0);
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(t.alarm.note).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'a long net, a short there', net: 100, at: -300 },
+    { name: 'a short net, a long there', net: -100, at: 300 },
+    { name: 'a net of 0', net: 0, at: 500 },
+    { name: 'a net of 0, a short there', net: 0, at: -500 },
+  ])("$name: the app's fills only reduced another's position there, so nothing is sent and the close ends closed with a line", async ({ net, at }) => {
+    const t = outsideIn(at);
+    t.outsideNet.mockReturnValue(net);
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
+    expect(t.orders.create).not.toHaveBeenCalled();
+    expect(t.logs).toEqual([BEGINS, OUTSIDE_DONE]);
+    expect(t.closer.closing(TICKER)).toBe(false);
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(t.alarm.note).not.toHaveBeenCalled();
+  });
+
+  it('the cap is fixed at first sight: the entry part lowering its net as the close fills (100, then 40 after 60 filled) leaves 40 to send, not none', async () => {
+    let net = 100;
+    const t = outsideIn(500, {
+      noteCloseFill: (_clientOrderId, fillCount) => {
+        net -= fillCount;
+      },
+    });
+    t.outsideNet.mockImplementation(() => net);
+    t.positionsInMarket.mockResolvedValueOnce([primary(500)]).mockResolvedValue([primary(440)]);
+    t.orders.create.mockResolvedValueOnce(placed(60));
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    expect(t.sent().map((r) => r.count)).toEqual([100]);
+    expect(net).toBe(40);
+    expect(run.result()).toBeUndefined();
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 100, 0],
+      ['ask', 40, 0],
+    ]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.outsideNet).toHaveBeenCalledTimes(1);
+    expect(t.logs).toEqual([BEGINS, PART, WHOLE, COVERED]);
+  });
+
+  it("the lag adjustment never passes the cap: a read lagging at 500 and a known position of 400 after the app's 100 filled are waited out, nothing more sent, and the close ends at LAG_MAX_MS", async () => {
+    let clock = CLOCK_MS;
+    let known = 500;
+    const t = outsideIn(500, {
+      now: () => clock,
+      knownPosition: () => known,
+      noteCloseFill: (_clientOrderId, fillCount) => {
+        known -= fillCount;
+      },
+    });
+    t.outsideNet.mockReturnValue(100);
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    expect(t.sent().map((r) => r.count)).toEqual([100]);
+    expect(known).toBe(400);
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent()).toHaveLength(1);
+    expect(t.logs).toEqual([BEGINS, WHOLE, NO_MORE_YET]);
+    await waitOut(t, run, (ms) => void (clock = ms), NO_MORE_YET);
+    expect(t.sent().map((r) => r.count)).toEqual([100]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.logs).toEqual([BEGINS, WHOLE, NO_MORE_YET, ...Array<string>(WAIT_PASSES + 1).fill(NO_MORE_YET), COVERED]);
+  });
+
+  it('a partial fill and a read lagging at 500: the rest of the cap (40 of 100) is sent, then the read is waited out with nothing past it, and the close ends at LAG_MAX_MS', async () => {
+    let clock = CLOCK_MS;
+    let known = 500;
+    const t = outsideIn(500, {
+      now: () => clock,
+      knownPosition: () => known,
+      noteCloseFill: (_clientOrderId, fillCount) => {
+        known -= fillCount;
+      },
+    });
+    t.outsideNet.mockReturnValue(100);
+    t.orders.create.mockResolvedValueOnce(placed(60));
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => r.count)).toEqual([100, 40]);
+    expect(run.result()).toBeUndefined();
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent()).toHaveLength(2);
+    expect(t.logs).toEqual([BEGINS, PART, WHOLE, NO_MORE_YET]);
+    await waitOut(t, run, (ms) => void (clock = ms), NO_MORE_YET);
+    expect(t.sent().map((r) => r.count)).toEqual([100, 40]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.logs).toEqual([BEGINS, PART, WHOLE, NO_MORE_YET, ...Array<string>(WAIT_PASSES + 1).fill(NO_MORE_YET), COVERED]);
+  });
+
+  it("the lag adjustment still raises the target up to the cap: the app's 200 there, a read lagging at 100, both halves sent", async () => {
+    let known = 200;
+    const t = outsideIn(100, {
+      knownPosition: () => known,
+      noteCloseFill: (_clientOrderId, fillCount) => {
+        known -= fillCount;
+      },
+    });
+    t.outsideNet.mockReturnValue(200);
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    expect(t.sent().map((r) => r.count)).toEqual([100]);
+    expect(run.result()).toBeUndefined();
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 100, 0],
+      ['ask', 100, 0],
+    ]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.logs).toEqual([BEGINS, WHOLE, WHOLE, COVERED]);
+  });
+
+  it("the lag adjustment raises the target only up to the cap: the app's 150 there, a read lagging at 100 and a known 400 send 100, then the 50 left of the cap (not 100), then nothing more until LAG_MAX_MS", async () => {
+    let clock = CLOCK_MS;
+    let known = 400;
+    const t = outsideIn(100, {
+      now: () => clock,
+      knownPosition: () => known,
+      noteCloseFill: (_clientOrderId, fillCount) => {
+        known -= fillCount;
+      },
+    });
+    t.outsideNet.mockReturnValue(150);
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    expect(t.sent().map((r) => r.count)).toEqual([100]);
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([
+      ['ask', 100, 0],
+      ['ask', 50, 0],
+    ]);
+    expect(run.result()).toBeUndefined();
+    await t.fire(QUICK_GAP_MS);
+    expect(t.sent()).toHaveLength(2);
+    expect(t.logs).toEqual([BEGINS, WHOLE, WHOLE, NO_MORE_YET]);
+    await waitOut(t, run, (ms) => void (clock = ms), NO_MORE_YET);
+    expect(t.sent().map((r) => r.count)).toEqual([100, 50]);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.logs.at(-1)).toBe(COVERED);
+  });
+
+  it.each([
+    { name: "the owner's Close", ask: (t: T): void => void t.closer.close(TICKER), named: 0 },
+    { name: 'an outside ask with none named', ask: (t: T): void => t.closer.closeAtOnce(TICKER, 'outside-subaccount'), named: undefined },
+    { name: "an outside ask with the app's own named", ask: (t: T): void => t.closer.closeAtOnce(TICKER, 'outside-subaccount'), named: OWN_SUB },
+  ])("a close in the app's own subaccount ($name) takes its whole position, whatever outsideNet says, and never asks it", async ({ ask, named }) => {
+    const t = setup();
+    t.ownSubaccount.mockReturnValue(named);
+    t.outsideNet.mockReturnValue(0);
+    t.reads.positions.mockResolvedValue([position({ position: 800 }), primary(-500)]);
+    ask(t);
+    expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
+    expect(t.outsideNet).not.toHaveBeenCalled();
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount])).toEqual([['ask', 800, OWN_SUB]]);
+  });
+
+  it("a first read lagging on the other side (a hand short of 50 before the app's 100 long landed) is waited out while the entry part knows of the app's 50 there; a read showing it closes it: one ask of 50 naming 0", async () => {
+    // The feed's position in the primary after the app's fill is +50 (the entry part's known position), its net there +100 (outsideNet).
+    const ep = entryPart(50);
+    const t = outsideIn(-50, { ...ep.options, now: () => CLOCK_MS });
+    t.outsideNet.mockReturnValue(100);
+    t.positionsInMarket.mockResolvedValueOnce([primary(-50)]).mockResolvedValue([primary(50)]);
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    // The read shows the hand's short there: nothing the close may take, so it waits (not a try), sending nothing.
+    expect(t.orders.create).not.toHaveBeenCalled();
+    expect(run.result()).toBeUndefined();
+    expect(t.logs).toEqual([BEGINS, NO_MORE_YET]);
+    expect(t.pending(QUICK_GAP_MS)).toHaveLength(0);
+    expect(t.pending(LAG_GAP_MS)).toHaveLength(1);
+    await t.fire(LAG_GAP_MS);
+    expect(t.sent().map((r) => [r.side, r.count, r.subaccount, r.reduceOnly])).toEqual([['ask', 50, 0, true]]);
+    expect(ep.known()).toBe(0);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.outsideNet).toHaveBeenCalledTimes(1);
+    expect(t.logs).toEqual([BEGINS, NO_MORE_YET, WHOLE, COVERED]);
+    expect(t.alert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: 'nothing shown where it closes (a hand position in another subaccount only): the position is flat',
+      at: [position({ subaccount: HAND_SUB, position: 900 })],
+      sent: 0,
+      logs: [BEGINS, NOT_YET, FLAT],
+    },
+    {
+      name: "only another's position shown (a short there, the app's net long): nothing the app put there is left",
+      at: [primary(-300)],
+      sent: 0,
+      logs: [BEGINS, NO_MORE_YET, OUTSIDE_DONE],
+    },
+    {
+      name: "the app's position shown, its own fills covering it: the fills cover the position",
+      at: [primary(100)],
+      sent: 1,
+      logs: [BEGINS, WHOLE, COVERED],
+    },
+  ])("an outside close's read past LAG_MAX_MS ends it with a line that says why: $name", async ({ at, sent, logs }) => {
+    let clock = CLOCK_MS;
+    // The entry part knows of 100 there throughout (the fills not told): only LAG_MAX_MS lets the read alone decide.
+    const t = setup({ knownPosition: () => 100, now: () => clock });
+    t.ownSubaccount.mockReturnValue(0);
+    t.positionsInMarket.mockResolvedValue(at);
+    t.outsideNet.mockReturnValue(100);
+    const run = t.start();
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
+    await flush();
+    expect(t.sent()).toHaveLength(sent);
+    expect(run.result()).toBeUndefined();
+    clock = CLOCK_MS + LAG_MAX_MS;
+    await t.fire(sent === 0 ? LAG_GAP_MS : QUICK_GAP_MS);
+    expect(run.result()).toEqual({ kind: 'closed' });
+    expect(t.sent()).toHaveLength(sent);
+    expect(t.logs).toEqual(logs);
   });
 });
 
 describe('the order (decisions 37, 44 and 45)', () => {
-  it('a long is closed by an ask: reduce-only, immediate-or-cancel, not post-only, maker, no cancel-on-pause, no group, no subaccount, 1% under the bid, its size', async () => {
+  it("a long is closed by an ask: reduce-only, immediate-or-cancel, not post-only, maker, no cancel-on-pause, no group, the app's subaccount, 1% under the bid, its size", async () => {
     const t = setup();
     expect(await t.closer.close(TICKER)).toEqual({ kind: 'closed' });
     expect(t.orders.create).toHaveBeenCalledTimes(1);
@@ -503,6 +1091,7 @@ describe('the order (decisions 37, 44 and 45)', () => {
       selfTradePrevention: 'maker',
       cancelOrderOnPause: false,
       clientOrderId: KEY,
+      subaccount: OWN_SUB,
     });
     expect(t.orders.create.mock.calls[0]![1]?.mayStillSend).toBeTypeOf('function');
   });
@@ -522,6 +1111,7 @@ describe('the order (decisions 37, 44 and 45)', () => {
       selfTradePrevention: 'maker',
       cancelOrderOnPause: false,
       clientOrderId: KEY,
+      subaccount: OWN_SUB,
     });
   });
 
@@ -1179,58 +1769,6 @@ describe("telling the entry part of the close's orders (93a)", () => {
   });
 });
 
-describe("several positions counted as the app's: closed in turn (decision 45)", () => {
-  /** Two isolated positions and no subaccount named: both count as the app's. Reads that lag the close's fills keep showing both. */
-  const BOTH = [position({ subaccount: 1, position: 300 }), position({ subaccount: 2, position: -200 })];
-
-  it('the first, then the second; the close ends once its own fills cover both', async () => {
-    const t = setup();
-    t.reads.positions.mockResolvedValue(BOTH);
-    const run = t.start();
-    await flush();
-    expect(t.sent().map((r) => [r.side, r.count])).toEqual([['ask', 300]]);
-    // The first is covered, the second isn't: not done, and tried again after the quick gap.
-    expect(run.result()).toBeUndefined();
-    expect(t.pending(QUICK_GAP_MS)).toHaveLength(1);
-    await t.fire(QUICK_GAP_MS);
-    expect(t.sent().map((r) => [r.side, r.count, r.price])).toEqual([
-      ['ask', 300, LONG_CLOSE_PRICE],
-      ['bid', 200, SHORT_CLOSE_PRICE],
-    ]);
-    expect(run.result()).toEqual({ kind: 'closed' });
-    expect(t.logs).toEqual([BEGINS, WHOLE, WHOLE, COVERED]);
-    expect(t.alert).not.toHaveBeenCalled();
-  });
-
-  it('the first is finished (after a part fill) before the second is started', async () => {
-    const t = setup();
-    t.reads.positions.mockResolvedValue(BOTH);
-    t.orders.create.mockResolvedValueOnce(placed(100));
-    const run = t.start();
-    await flush();
-    await t.fire(QUICK_GAP_MS);
-    await t.fire(QUICK_GAP_MS);
-    expect(t.sent().map((r) => [r.side, r.count])).toEqual([
-      ['ask', 300],
-      ['ask', 200],
-      ['bid', 200],
-    ]);
-    expect(run.result()).toEqual({ kind: 'closed' });
-    expect(t.logs).toEqual([BEGINS, PART, WHOLE, WHOLE, COVERED]);
-  });
-
-  it('a read showing none after the first is covered ends it', async () => {
-    const t = setup();
-    t.reads.positions.mockResolvedValueOnce(BOTH).mockResolvedValue([]);
-    const run = t.start();
-    await flush();
-    await t.fire(QUICK_GAP_MS);
-    expect(run.result()).toEqual({ kind: 'closed' });
-    expect(t.sent()).toHaveLength(1);
-    expect(t.logs).toEqual([BEGINS, WHOLE, FLAT]);
-  });
-});
-
 describe("the order client's last look (decisions 41 and 45)", () => {
   it('is false after stop(), in a run that cannot trade, and with a key held for cancels only; nothing else holds a close back', async () => {
     const t = setup();
@@ -1351,7 +1889,7 @@ describe('stop()', () => {
   it('after it: a Close is refused stopped and a close at once does nothing, with nothing cancelled, read or sent', async () => {
     const t = setup();
     t.closer.stop();
-    t.closer.closeAtOnce(TICKER, 'not-isolated');
+    t.closer.closeAtOnce(TICKER, 'outside-subaccount');
     expect(await t.closer.close(TICKER)).toEqual({ kind: 'refused', reason: 'stopped' });
     await flush();
     expect(t.closer.closing(TICKER)).toBe(false);
@@ -1410,7 +1948,7 @@ describe('nothing throws, and close never rejects', () => {
     t.orders.create.mockImplementation(boom);
     t.alarm.note.mockImplementation(boom);
     t.alert.mockImplementation(boom);
-    expect(() => t.closer.closeAtOnce(TICKER, 'not-isolated')).not.toThrow();
+    expect(() => t.closer.closeAtOnce(TICKER, 'outside-subaccount')).not.toThrow();
     const run = t.start();
     await flush();
     await t.fire(QUICK_GAP_MS);
@@ -1447,13 +1985,14 @@ describe('lines: fixed phrases with counts only', () => {
 });
 
 describe('the closes wired to the real entry part (the review of 5d-2; 93a)', () => {
-  const SUB = 70;
+  /** The app's subaccount, which the feed names on its fills too. */
+  const SUB = 9;
   const GROUP = 'GROUP-c42d9';
   const NOW_MS = 1_764_590_400_123;
   /** 2 contracts long, taken at the ask, the stop-loss at $5.90. */
   const ENTRY: PerpEntryIntent = { ticker: TICKER, side: 'bid', count: 200, price: 6_042_000, take: true, stop: { kind: 'bracket', stopLossPrice: 5_900_000, takeProfitPrice: null } };
-  /** The app's position in its subaccount, on isolated margin. */
-  const own = (n: number): PerpPosition => position({ subaccount: SUB, position: n });
+  /** The app's position on cross margin in its subaccount. */
+  const own = (n: number): PerpPosition => position({ subaccount: SUB, subaccountType: 'cross', position: n });
   const triggerOf = (r: ExitTriggerRequest): KalshiExitTrigger => ({
     id: 'TRIGGER-a',
     ticker: r.ticker,
@@ -1478,12 +2017,12 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
     feeCost: 0,
     postPosition: 200,
     subaccount: SUB,
-    subaccountType: 'isolated',
+    subaccountType: 'cross',
     orderSource: 'user',
     ...o,
   });
 
-  it("2 held in subaccount 70, an add fills 1 (the feed: 3), the owner's Close: the lagging read shows 2; its 2 fill (the feed: 1 left), so it isn't done; the 1 left is sent, and its fill (flat) ends it", async () => {
+  it("2 held in the app's subaccount, an add fills 1 (the feed: 3), the owner's Close: the lagging read shows 2; its 2 fill (the feed: 1 left), so it isn't done; the 1 left is sent, and its fill (flat) ends it", async () => {
     const timers: Timer[] = [];
     const setTimer = (fn: () => void, ms: number): unknown => {
       const x: Timer = { fn, ms, done: false };
@@ -1515,19 +2054,31 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
       return { kind: 'placed', orderId: r.clientOrderId === 'ENTRY-KEY-a' ? 'ORDER-entry-a' : 'ORDER-entry-b', clientOrderId: r.clientOrderId, fillCount: r.count, remainingCount: 0 };
     });
     let closer!: PerpsCloser;
+    const gatewayAlert = vi.fn((_what: 'outside-subaccount'): void => undefined);
     const gw = createPerpsGateway({
       environment: 'production',
       synthetic: false,
       orders: {
         create: entryCreate,
         getOrder: vi.fn(async (_orderId: string): Promise<MarginOrderRead> => ({ kind: 'not-found' })),
-        getOrders: vi.fn(async (_q: { ticker?: string; minTs?: number; limit?: number }): Promise<MarginOrdersRead> => ({ kind: 'ok', orders: [], cursor: '', skipped: 0 })),
-        cancel: vi.fn(async (_orderId: string, _q?: { priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome> => ({ kind: 'not-found' })),
-        setExitTrigger: vi.fn(async (r: ExitTriggerRequest): Promise<ExitTriggerSetOutcome> => {
-          lastStop = r;
+        getOrders: vi.fn(async (_q: { ticker?: string; minTs?: number; limit?: number }): Promise<MarginOrdersRead> => ({
+          kind: 'ok',
+          orders: [],
+          cursor: '',
+          skipped: 0,
+        })),
+        cancel: vi.fn(async (_orderId: string, _q?: { subaccount?: number; priority?: 'cancel' | 'kill' }): Promise<MarginCancelOutcome> => ({
+          kind: 'not-found',
+        })),
+        setCrossExitTrigger: vi.fn(async (r: ExitTriggerRequest, q: { subaccount: number }): Promise<ExitTriggerSetOutcome> => {
+          lastStop = q.subaccount === SUB ? r : undefined;
           return { kind: 'set', trigger: triggerOf(r) };
         }),
-        getExitTriggers: vi.fn(async (_ticker: string, _kind?: unknown): Promise<ExitTriggersRead> => ({ kind: 'ok', triggers: lastStop !== undefined ? [triggerOf(lastStop)] : [], skipped: 0 })),
+        getCrossExitTriggers: vi.fn(async (_ticker: string, q: { subaccount: number }, _kind?: unknown): Promise<ExitTriggersRead> => ({
+          kind: 'ok',
+          triggers: lastStop !== undefined && q.subaccount === SUB ? [triggerOf(lastStop)] : [],
+          skipped: 0,
+        })),
       },
       reads: {
         market: async () => MARKET,
@@ -1542,9 +2093,10 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
       ordersKeyAllows: () => true,
       alarm: { on: () => false, note: () => undefined },
       groupId: () => GROUP,
+      subaccount: () => SUB,
       feedLive: () => true,
       closeAtOnce: (ticker, why) => closer.closeAtOnce(ticker, why),
-      alert: vi.fn(),
+      alert: gatewayAlert,
       closing: (ticker) => closer.closing(ticker),
       newOrderKey: () => (++entryKeys === 1 ? 'ENTRY-KEY-a' : 'ENTRY-KEY-b'),
       now: () => NOW_MS,
@@ -1573,7 +2125,10 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
       ordersKeyAllows: () => true,
       alarm: { note: () => undefined },
       cancelEntries: (ticker) => gw.cancelEntriesIn(ticker),
+      subaccount: () => SUB,
       ownSubaccount: (ticker) => gw.subaccountOf(ticker),
+      outsideNet: (ticker, sub) => gw.outsideNetOf(ticker, sub),
+      positionsInMarket: async () => shown,
       alert: closerAlert,
       knownPosition: (ticker) => gw.knownPosition(ticker),
       noteCloseOrder: (ticker, clientOrderId) => gw.noteCloseOrder(ticker, clientOrderId),
@@ -1585,8 +2140,9 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
       log: (line) => void closerLines.push(line),
     });
 
-    // The app's entry: 2, filled at once; the feed names its subaccount, 70.
+    // The app's entry: 2, filled at once; the feed names its subaccount, the app's.
     expect(await gw.place(ENTRY)).toMatchObject({ kind: 'placed', filled: 200 });
+    expect(entryCreate.mock.calls[0]![0]).toMatchObject({ subaccount: SUB });
     await flush();
     gw.onFill(fillOf({}));
     await flush();
@@ -1610,14 +2166,14 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
     await flush();
     // The lagging read shows 2: the close sends 2, which fill; the feed says 1 is left. It isn't done.
     expect(closeCreate).toHaveBeenCalledTimes(1);
-    expect(closeCreate.mock.calls[0]![0]).toMatchObject({ side: 'ask', count: 200, reduceOnly: true });
+    expect(closeCreate.mock.calls[0]![0]).toMatchObject({ side: 'ask', count: 200, reduceOnly: true, subaccount: SUB });
     expect(gw.knownPosition(TICKER)).toBe(100);
     expect(result).toBeUndefined();
     expect(closer.closing(TICKER)).toBe(true);
     // The read still shows 2: the close sends the 1 left, whose fill leaves the position flat, and that ends it.
     await fire(QUICK_GAP_MS);
     expect(closeCreate).toHaveBeenCalledTimes(2);
-    expect(closeCreate.mock.calls[1]![0]).toMatchObject({ side: 'ask', count: 100, reduceOnly: true });
+    expect(closeCreate.mock.calls[1]![0]).toMatchObject({ side: 'ask', count: 100, reduceOnly: true, subaccount: SUB });
     expect(held).toBe(0);
     expect(gw.knownPosition(TICKER)).toBe(0);
     expect(gw.subaccountOf(TICKER)).toBeUndefined();
@@ -1626,6 +2182,8 @@ describe('the closes wired to the real entry part (the review of 5d-2; 93a)', ()
     expect(await entryMeanwhile).toEqual<PerpsPlaceResult>({ kind: 'refused', reason: 'closing' });
     expect(entryCreate).toHaveBeenCalledTimes(2);
     expect(closerAlert).not.toHaveBeenCalled();
+    // The position was confirmed in the app's subaccount: no outside alert.
+    expect(gatewayAlert).not.toHaveBeenCalled();
     for (const line of gatewayLines) expect(line).toMatch(/^perps gateway: [^0-9]+$/);
     closer.stop();
     gw.stop();

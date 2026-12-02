@@ -672,3 +672,21 @@ cents, refused around each settlement or funding run); reads, order groups and t
     - **The cash mover guards the cap against a lagging read** (126a) with a floor it raises by the balance it checked plus the move (the
       review's wording, the balance read plus the move, would let three quick moves pass $100); and no move in goes while the subaccount
       holds a position (its equity would hide an open loss).
+
+    **5f-2's build** (the owner, 2026-12-01, on the points put to them during the build: "Delete them" for 129, "Cap at the app's
+    fills" for 130; and 2026-12-02, "all as recommended" for 131 and 132):
+    - **The isolated exit-trigger calls are deleted** (129a): the order client's `setExitTrigger`, `getExitTriggers` and
+      `deleteExitTriggers`, with their tests and mutation entries, left with no caller once the gateway set Kalshi's cross stop. Why:
+      decision 49 retired isolated margin, and step 8's trailing stop will be a cross trigger too.
+    - **A close outside the app's subaccount takes at most what the app's own fills put there** (130a): the gateway counts, per market
+      and subaccount, the app's own entry fills the feed named outside its subaccount, less its close orders' fills there, and the
+      closer takes at most that, reduce-only, and only when it is on the position's side. Why: decisions 5 and 45, the app never closes
+      a position it didn't open; a hand position or fluffyfiesta's netted with the app's fill in the primary stays.
+    - **The held margin group's move to the subaccount is checked by hand, once** (131a): no code change. The group main holds was made
+      in the primary; on the first start after 5f-2, the keeper reads it in the subaccount and replaces it on Kalshi's "not found". If
+      that one read fails, 5d-3's rule keeps the old group for the run and the app's entries likely fail for it. So decision 32's check
+      confirms the log line "Kalshi no longer has the group main holds; another is made" on its first start, and stops if it is
+      missing. Why: the switch happens once, and after it every group is made and checked in the subaccount; retrying the read until
+      it answers (131b) would change a decided rule, and recording each group's subaccount in main's file (131c) would change a
+      guarded file's format for a one-time switch.
+    - **5f-2 committed as one commit** (132a).

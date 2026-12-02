@@ -65,10 +65,14 @@ M = [
  ("close: a close's tick size is not checked", R, "      if (!isUnits(m.tickSize, 1)) fail('the market could not be read');" + NL + "      if (!isObject(book)) fail('the book could not be read');" + NL + "      const view: PerpCloseMarketView", "      if (!isObject(book)) fail('the book could not be read');" + NL + "      const view: PerpCloseMarketView", [T]),
  ("close: a close's best price needs a size", R, "bestBid: bestOf(book.bids, false), bestAsk: bestOf(book.asks, false) };", "bestBid: bestOf(book.bids, true), bestAsk: bestOf(book.asks, true) };", [T]),
  ("close: the close's read also reads the exchange status", R, "      const [m, book] = await Promise.all([o.market.market(t, opts()), o.market.orderbook(t, { depth: 1 }, opts())]);", "      const [m, book] = await Promise.all([o.market.market(t, opts()), o.market.orderbook(t, { depth: 1 }, opts()), o.account.exchangeStatus(opts())]);", [T]),
+ ("market: the market's positions name a subaccount", R, "const got = await o.account.positions(auth, { ticker: t }, opts());", "const got = await o.account.positions(auth, { ticker: t, subaccount: sub() }, opts());", [T]),
+ ("market: the market's positions read every market", R, "const got = await o.account.positions(auth, { ticker: t }, opts());", "const got = await o.account.positions(auth, {}, opts());", [T]),
+ ("market: another market's position is taken", R, "      if (!got.every((p) => p.ticker === t)) fail(\"the positions read gave another market's\");" + NL, "", [T]),
  ("close: the closer's reads take the entry's market", R, "  return { market: r.closeMarket, positions: r.positions };", "  return { market: (r as unknown as PerpsReads).market, positions: r.positions };", [T]),
 ]
 
 GROUPS = {
+    'market': "every subaccount's positions in one market, for the ticket and the closer's outside close: no subaccount named, never another market's (decision 50's 121a)",
     'close': "the close's own market read: no mark, minimum or status needed, but never another market's or a bad tick (decision 45's 90a)",
     'key': 'every read rejects with no read key',
     'active': 'a market counts as active only when it, its halt sources and the exchange all say so',

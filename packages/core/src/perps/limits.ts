@@ -20,7 +20,7 @@
  *   that day's funding payments, every perps market's and every app's.
  * - **A bracket's stop** is beyond both the order's price and the mark (a long's below the lower of them): a stop the mark has already
  *   crossed would fire as soon as it is set, and its exit would be a close at once, not the loss counted here.
- * - **Kalshi's words** (`subaccountType`) are not judged here: isolated margin is the gateway's check after the fill (decision 38).
+ * - **Kalshi's words** (`subaccountType`) are not judged here: where the position is, the app's subaccount, is the gateway's check after the fill (decision 50's 120a).
  */
 import type { PerpFill, PerpFundingPayment } from '../kalshi/margin-account';
 

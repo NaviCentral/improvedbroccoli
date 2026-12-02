@@ -1,6 +1,6 @@
 /**
- * The perps gateway, part 5d-1: an entry and its stop (GUARDED: the money path; the perps phase's step 5d; decisions 30 and 33 to 44;
- * docs/perps-gateway.md, "5d-1: an entry and its stop"). It sends a perps entry (a take or a resting post-only order, or an add) with the
+ * The perps gateway, part 5d-1: an entry and its stop (GUARDED: the money path; the perps phase's step 5d; decisions 30, 33 to 44, 49
+ * and 50; docs/perps-gateway.md, "5d-1: an entry and its stop", and "5f-2: on the app's subaccount"). It sends a perps entry (a take or a resting post-only order, or an add) with the
  * app's margin order group, and at the entry's first fill sets the position's Kalshi-held stop and confirms it, or asks for a close at
  * once. It does no I/O of its own: the margin order client, the reads, the shared stops and the margin feed's events come in through its
  * options (step 5e wires them). Nothing is kept on disk (no perps ledger before step 7): the entries and their stops are in memory.
@@ -8,11 +8,12 @@
  * - **An entry** (`place`) goes one intent at a time, through the create's answer, so a second intent's fresh reads see the first's
  *   order. Its checks before any read: a stop of the gateway (`stopped`), the environment (`simulated`: a simulated run or any environment
  *   but production), a key held for cancels only (`cancels-only`), a press of the kill switch under way (`stopping`), the shared error
- *   alarm (`error-alarm`), the trading lock (`locked`: entries are refused, decision 41), the app's margin group (`no-order-group`,
+ *   alarm (`error-alarm`), the trading lock (`locked`: entries are refused, decision 41), the app's perps subaccount (`no-subaccount`,
+ *   decision 50), the app's margin group (`no-order-group`,
  *   decisions 40 and 44), and for a resting entry the margin feed (`feed-not-live`, decision 44). Each look fails closed: a throw, or
  *   anything but the plain "go" answer, refuses.
- * - **The reads,** fresh, each within `READ_DEADLINE_MS` (`reads-failed` otherwise): the market and its book, every perps position and
- *   resting order, the market's taker fee rate, the day's loss and the settled margin funds. With a position open in the intent's market
+ * - **The reads,** fresh, each within `READ_DEADLINE_MS` (`reads-failed` otherwise): the market and its book, the app's subaccount's perps
+ *   positions and resting orders, the market's taker fee rate, the day's loss and the settled margin funds. With a position open in the intent's market
  *   (an add) the market's exit triggers too: an add goes only while one is `active` and the read skipped none (`no-active-stop`).
  *   Then `judgeEntry` (perps/limits.ts; decisions 30, 35, 36 and 42), whose refusal word is the gateway's.
  * - **The create** is looked at again right before it is sent (the same checks), then sent once with the order client's own last look
@@ -27,13 +28,14 @@
  *   stop judged for a smaller position. The entry keeps its own copy of the intent, taken before its checks.
  * - **The stop at the first fill** (decision 33): an entry's first fill, from the create's answer, the margin feed (a fill or an order
  *   update naming its order ID or client order ID) or the watch's read, sets the market's stop at once (an add sets it again, for the
- *   whole position), whatever the press, the lock or the alarm say: it only protects. It counts only `active` and as set: the set's own
- *   answer, or else a read of the market's triggers showing one `active` whose kind and legs or trail are the ones sent, with none
- *   skipped, up to `CONFIRM_TRIES` reads `CONFIRM_GAP_MS` apart. Then the position must be on isolated margin (decision 38): a positions
- *   read showing the market's position in an `isolated` subaccount, read the same way. A stop Kalshi refuses, one never confirmed, or a
- *   position not confirmed isolated asks for a close at once (`closeAtOnce`, the closes' part, 5d-2) with its reason; a position found
- *   not isolated raises the page's alert (`alert`, decision 38), and so does one read after a refused or unconfirmed stop that finds the
- *   position on another kind of subaccount.
+ *   whole position), whatever the press, the lock or the alarm say: it only protects. It is Kalshi's cross exit trigger on the whole
+ *   position, a bracket, in the app's subaccount (decisions 49 and 50's 119a). It counts only `active` and as set: the set's own answer,
+ *   or else a read of the market's triggers showing one `active` whose kind and legs are the ones sent, with none skipped, up to
+ *   `CONFIRM_TRIES` reads `CONFIRM_GAP_MS` apart. Then the position must be in the app's subaccount (decision 50's 120a, replacing
+ *   decision 38's isolated margin): the feed's fill naming it, or else a positions read of the subaccount showing it, read the same way.
+ *   A stop Kalshi refuses or one never confirmed asks for a close at once (`closeAtOnce`, the closes' part, 5d-2) with its reason; a
+ *   position the feed found in another subaccount, or one no read confirmed in the app's, asks for one (`outside-subaccount`) and raises
+ *   the page's alert (`alert`). A fill the feed found outside sets no stop: the close and the alert come at once.
  * - **A later fill** (85a) re-checks: one read of the market's triggers, and the stop is set again (and confirmed, as above) unless the
  *   market's stop is active as sent: a stop that fired and closed the position doesn't cover a fill that opens it again. Fills that come
  *   while a set or a re-check runs are looked at once more after it. **A position that closes** (a fill from the feed leaving it at 0)
@@ -52,13 +54,21 @@
  * - **A position that reopens** (a fill after the feed reported the market's position closed, or after the feed dropped, when the
  *   gateway can't know what closed) gets its stop set, not re-checked: a lagging trigger read could still show the stop that fired. A
  *   system fill that leaves the app's position open (a stop's partial exit) sets the stop again; and an app entry's later fill that
- *   names another kind of subaccount than isolated sets it again, so the isolated-margin check sees it (decision 38).
+ *   the feed found outside the app's subaccount sets it again, so the subaccount check sees it (decision 50's 120a).
  * - **An order Kalshi answers "not found"** (unverified whether an ended margin order reads so) is looked for by its client order ID in
  *   the market's orders; one neither read finds for `LOOKUP_TRIES` watches is no longer counted. An entry of unknown outcome found (by a lookup, the feed or a read) is
  *   cancelled if its position closed meanwhile, and one found after its lookups gave up is watched, counted and protected again.
  * - **An add** goes only while the position has a real stop: an active trailing stop, or an active bracket with a stop-loss leg.
- * - **Isolated margin** may be confirmed by the feed: an app entry's fill names its subaccount's kind, and that counts as the read, once:
- *   the next set uses it up, so a later position is read again.
+ * - **The subaccount** may be confirmed by the feed: an app entry's fill names the subaccount it landed in, and that counts as the read,
+ *   once: the next set uses it up, so a later position is read again.
+ * - **What the app put outside its subaccount** (the owner's 130a): per market and subaccount, the signed sum of the app's own entry fills
+ *   the feed named outside the app's subaccount, less its own close orders' fills there, so a close there takes at most what the app put
+ *   there and never a position it didn't open (decisions 5 and 45); a fill there leaving the position at 0 clears it (`outsideNetOf`).
+ * - **The app's subaccount** (decisions 49 and 50): while there is none (anything but an integer 1 to 63, or a throw) entries are refused
+ *   (`no-subaccount`, after the lock); an entry holds the one it was judged in through its create's last look, and its create names it.
+ *   The market's stop is set and read there, the app's position is the one there, and an entry's cancels name it. The lookups read every
+ *   subaccount's orders, so an order is found wherever it landed. **A trailing stop** is refused (`trailing-stop`) until step 8: the
+ *   cross stop the app sets is a bracket (119a).
  * - **A resting entry's watch** (decision 44): while it rests it is read every `WATCH_MS` (`getOrder`); a fill or its end comes from the
  *   feed or the read, whichever is first. When the margin feed drops, the gateway cancels its resting entries, and an entry placed (or
  *   found) resting while the feed is down is cancelled as it is placed. A cancel's answer ends nothing by itself: the order is read
@@ -85,7 +95,7 @@ import { judgeEntry, type PerpEntryIntent, type PerpEntryRefusal, type PerpMarke
 export const READ_DEADLINE_MS = 5_000;
 /** How often a resting entry is read, as the feed's backstop (decision 44). */
 export const WATCH_MS = 5_000;
-/** How many reads may confirm a stop as active, or a position as isolated, and how far apart. */
+/** How many reads may confirm a stop as active, or a position in the app's subaccount, and how far apart. */
 export const CONFIRM_TRIES = 3;
 export const CONFIRM_GAP_MS = 1_000;
 /** How many lookups an entry of unknown outcome gets (one at once, then one at each watch). */
@@ -100,8 +110,12 @@ export type PerpsGatewayRefusal =
   | 'stopping'
   | 'error-alarm'
   | 'locked'
+  /** No perps subaccount of the app's (decision 50), or it changed while the entry was judged. */
+  | 'no-subaccount'
   | 'no-order-group'
   | 'feed-not-live'
+  /** A trailing stop: the cross stop is a bracket until step 8 (decision 50's 119a). */
+  | 'trailing-stop'
   | 'reads-failed'
   | 'no-active-stop'
   /** A stop is being set or re-checked, or an entry of unknown outcome is being looked up: the reads may not show it yet. */
@@ -123,14 +137,15 @@ export type PerpsPlaceResult =
   /** It may or may not be placed; the gateway looks it up by its client order ID. */
   | { kind: 'unknown'; orderKey: string };
 
-export type CloseWhy = 'stop-refused' | 'stop-unconfirmed' | 'not-isolated';
+/** `outside-subaccount`: a position of the app's the feed found in another subaccount, or no read confirmed in its own (decision 50's 120a). */
+export type CloseWhy = 'stop-refused' | 'stop-unconfirmed' | 'outside-subaccount';
 
 /** The reads an entry needs, each fresh (the core's, step 5e). */
 export interface PerpsReads {
   market(ticker: string): Promise<PerpMarketView>;
-  /** Every perps position, every subaccount's (margin-account.ts `positions`). */
+  /** The app's subaccount's perps positions (perps/reads.ts `positions`, decision 50's 121a). */
   positions(): Promise<PerpPosition[]>;
-  /** Every resting perps order, every app's and hand-placed. */
+  /** The app's subaccount's resting perps orders. */
   resting(): Promise<PerpRestingView[]>;
   /** The market's taker fee rate as exact decimal text, or undefined when Kalshi gave none. */
   takerRate(ticker: string): Promise<string | undefined>;
@@ -142,7 +157,7 @@ export interface PerpsReads {
 export interface PerpsGatewayOptions {
   environment: unknown;
   synthetic: unknown;
-  orders: Pick<MarginOrderClient, 'create' | 'getOrder' | 'getOrders' | 'cancel' | 'setExitTrigger' | 'getExitTriggers'>;
+  orders: Pick<MarginOrderClient, 'create' | 'getOrder' | 'getOrders' | 'cancel' | 'setCrossExitTrigger' | 'getCrossExitTriggers'>;
   reads: PerpsReads;
   /** A press of the kill switch under way (decision 43); anything but a plain false is one. */
   stopping: Pick<StoppingView, 'isStopping'>;
@@ -154,12 +169,14 @@ export interface PerpsGatewayOptions {
   alarm: { on(): boolean; note(): void };
   /** The app's margin order group (decisions 40 and 44); undefined while there is none. */
   groupId: () => string | undefined;
+  /** The app's perps subaccount at each look (decision 50); anything but an integer 1 to 63, or a throw, is none. */
+  subaccount: () => number | undefined;
   /** Whether the margin feed is live (decision 44). */
   feedLive: () => boolean;
-  /** Asks the closes' part (5d-2) for a close at once of the market's position (decisions 33 and 38). */
+  /** Asks the closes' part (5d-2) for a close at once of the market's position (decision 33; decision 50's 120a). */
   closeAtOnce: (ticker: string, why: CloseWhy) => void;
-  /** The page's alert (decision 38: a position not on isolated margin). */
-  alert: (what: 'not-isolated') => void;
+  /** The page's alert (decision 50's 120a: a position of the app's outside its subaccount). */
+  alert: (what: 'outside-subaccount') => void;
   /** Whether a close runs in the market (the closes' part, decision 45): entries there are refused. Left out, none does. */
   closing?: (ticker: string) => boolean;
   /** Whether the start-up is done (perps/start-up.ts, decision 39); anything but a plain true refuses entries (`starting`). Left out, it is. */
@@ -186,6 +203,8 @@ export interface PerpsGateway {
   subaccountOf(ticker: string): number | undefined;
   /** For a close (its 87a): the market's position as the gateway knows it now, signed; undefined when it knows none. */
   knownPosition(ticker: string): number | undefined;
+  /** For a close outside the app's subaccount (130a): what the app's own fills put in that subaccount in the market, signed, less its closes' fills there; 0 when none. */
+  outsideNetOf(ticker: string, subaccount: number): number;
   /** For a close (93a): a close order about to be sent; its fills move the known position toward 0 once, from the feed or the answer. */
   noteCloseOrder(ticker: string, clientOrderId: string): void;
   /** For a close (93a): what a close order's answer says it filled (the part the feed hasn't reported moves the known position). */
@@ -222,6 +241,8 @@ interface Entry {
   judgedPosition: number;
   /** Watches in a row whose read answered "not found" and whose lookup by client order ID found nothing either. */
   notFound: number;
+  /** The subaccount its create named (decision 50): it is cancelled there. */
+  account: number;
 }
 
 /** One market's stop (86a): the latest entry's, and whether a set or a re-check runs, with what to do once more after it. */
@@ -231,14 +252,18 @@ interface MarketStop {
   again: 'set' | 'recheck' | undefined;
   /** The feed reported the market's position closed: the next fill's stop is set, not re-checked. */
   reopened: boolean;
-  /** An app entry's fill named its subaccount's kind: 'yes' isolated, 'no' another kind (decision 38). */
-  isolatedHint: 'yes' | 'no' | undefined;
+  /** An app entry's fill named the subaccount it landed in: the app's ('in') or another ('outside'), decision 50's 120a. */
+  placeHint: 'in' | 'outside' | undefined;
   /** After a fill of the app's own (87a): the position a read must show, at least, and until when entries wait for it. */
   need: { size: number; untilMs: number } | undefined;
   /** The market's position as the app knows it, signed (87a); undefined before any read or fill set it. */
   known: number | undefined;
   /** The subaccount the app's own fills in the market came in, from the feed; undefined before one named it. */
   subaccount: number | undefined;
+  /** The app's subaccount the market's entries named, the latest sent (decision 50): the stop is set and read there. */
+  account: number;
+  /** Per subaccount outside the app's: the app's own entry fills there, signed, less its close orders' fills there (130a). */
+  outsideNet: Map<number, number>;
 }
 
 const TIMED_OUT: unique symbol = Symbol('timed out');
@@ -316,10 +341,25 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     if (m.need !== undefined) m.need = m.known !== 0 ? { size: Math.abs(m.known), untilMs: m.need.untilMs } : undefined;
   };
 
-  /** The app's own positions in a market (the reviews of 5d-2): the named subaccount's, else the isolated ones. */
-  const ownIn = (ps: readonly PerpPosition[], ticker: string): PerpPosition[] => {
-    const sub = markets.get(ticker)?.subaccount;
-    return ps.filter((p) => p.ticker === ticker && (sub !== undefined ? p.subaccount === sub : p.subaccountType === 'isolated'));
+  /** The app's own positions in a market (decision 50): those in the subaccount its entry names. */
+  const ownIn = (ps: readonly PerpPosition[], ticker: string, account: number): PerpPosition[] =>
+    ps.filter((p) => p.ticker === ticker && p.subaccount === account);
+
+  /**
+   * The app's own subaccount in a market: the one its entries there name (decision 50). A fill elsewhere moves nothing of the app's known
+   * position, an outside fill's subaccount included (the review: a hand fill there must not end the wait, and the app's stop in its own
+   * subaccount must still be set again after a partial exit).
+   */
+  const ownAccountOf = (m: MarketStop): number => m.account;
+
+  /** The app's perps subaccount now (decision 50): an integer 1 to 63, else none; a throw is none. */
+  const subNow = (): number | undefined => {
+    try {
+      const n: unknown = o.subaccount();
+      return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 63 ? n : undefined;
+    } catch {
+      return undefined;
+    }
   };
 
   /** Resolves to the value, or TIMED_OUT after `ms`; a rejection or a throw rejects. */
@@ -399,6 +439,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     } catch {
       return 'locked';
     }
+    if (subNow() === undefined) return 'no-subaccount';
     if (groupNow() === undefined) return 'no-order-group';
     if (o.startedUp !== undefined) {
       try {
@@ -453,7 +494,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     unwatch(e);
   };
 
-  // ---- the market's stop (decisions 33 and 38; the owner's 85a and 86a)
+  // ---- the market's stop (decision 33; the owner's 85a and 86a; decision 50's 119a and 120a)
   const stopRequest = (ticker: string, stop: PerpStop): ExitTriggerRequest =>
     stop.kind === 'bracket'
       ? { ticker, kind: 'bracket', stopLossPrice: stop.stopLossPrice, takeProfitPrice: stop.takeProfitPrice }
@@ -475,7 +516,9 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       if (i > 0) await sleep(CONFIRM_GAP_MS);
       if (stopped) return false;
       try {
-        const read = await within(() => o.orders.getExitTriggers(ticker, stop.kind), READ_DEADLINE_MS);
+        const account = markets.get(ticker)?.account;
+        if (account === undefined) continue;
+        const read = await within(() => o.orders.getCrossExitTriggers(ticker, { subaccount: account }, stop.kind), READ_DEADLINE_MS);
         if (read !== TIMED_OUT && read.kind === 'ok' && read.skipped === 0 && read.triggers.some((t) => t.status === 'active' && matches(t, ticker, stop))) return true;
       } catch {
         // a read that fails proves nothing: the next try
@@ -484,22 +527,28 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     return false;
   };
 
-  /** Whether the market's position is on isolated margin: 'yes', 'no' (found on another kind of subaccount), or 'unknown'; up to `tries` reads. */
-  const confirmIsolated = async (ticker: string, tries: number): Promise<'yes' | 'no' | 'unknown'> => {
+  /**
+   * Whether the market's position is in the app's subaccount (decision 50's 120a): 'yes' when a read of the subaccount shows it there,
+   * 'unknown' after `tries` reads that don't. The feed's word that comes meanwhile (a take's fill reaches the create's answer first, and
+   * the reads lag) counts before each read, once: 'yes' for the app's subaccount, 'outside' for another.
+   */
+  const confirmInSubaccount = async (ticker: string, tries: number): Promise<'yes' | 'outside' | 'unknown'> => {
     for (let i = 0; i < tries; i++) {
       if (stopped) return 'unknown';
       if (i > 0) await sleep(CONFIRM_GAP_MS);
       if (stopped) return 'unknown';
+      const hinted = markets.get(ticker);
+      const hint = hinted?.placeHint;
+      if (hinted !== undefined && hint !== undefined) {
+        hinted.placeHint = undefined;
+        return hint === 'in' ? 'yes' : 'outside';
+      }
       try {
+        const account = markets.get(ticker)?.account;
         const read = await within(() => o.reads.positions(), READ_DEADLINE_MS);
-        if (read === TIMED_OUT || !Array.isArray(read)) continue;
-        const sub = markets.get(ticker)?.subaccount;
-        const open = read.filter((p) => p.ticker === ticker && p.position !== 0 && (sub === undefined || p.subaccount === sub));
-        if (open.length === 0) continue; // the reads may lag the fill
-        // The named subaccount: its position decides. None named yet: the app's position is on isolated margin if any there is; a hand
-        // position on cross beside it never decides it (decision 39), so 'no' only when none there is isolated.
-        if (sub !== undefined) return open.every((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';
-        return open.some((p) => p.subaccountType === 'isolated') ? 'yes' : 'no';
+        if (read === TIMED_OUT || !Array.isArray(read) || account === undefined) continue;
+        // None shown yet: the reads may lag the fill, so the next try.
+        if (read.some((p) => p.ticker === ticker && p.position !== 0 && p.subaccount === account)) return 'yes';
       } catch {
         // a read that fails proves nothing: the next try
       }
@@ -512,30 +561,35 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     quietly(() => o.closeAtOnce(ticker, why), 'perps gateway: the close at once could not be asked for');
   };
 
-  const raiseNotIsolated = (): void => {
-    log('perps gateway: the position is not on isolated margin');
-    quietly(() => o.alert('not-isolated'), 'perps gateway: the alert could not be raised');
+  /** A position of the app's outside its subaccount (decision 50's 120a): the page's alert, and a close at once. */
+  const outside = (ticker: string): void => {
+    log("perps gateway: the position is not in the app's subaccount");
+    quietly(() => o.alert('outside-subaccount'), 'perps gateway: the alert could not be raised');
+    closeNow(ticker, 'outside-subaccount');
   };
 
-  /** After a stop that failed: one positions read, and the alert when it finds the position on another kind of subaccount (decision 38). */
-  const alertIfNotIsolated = (ticker: string): void => {
-    void confirmIsolated(ticker, 1).then(
-      (r) => {
-        if (r === 'no' && !stopped) {
-          raiseNotIsolated();
-          // Decision 38: a position not on isolated margin is closed at once; this joins the close the failed stop asked for, and widens it.
-          closeNow(ticker, 'not-isolated');
-        }
-      },
-      () => undefined,
-    );
-  };
-
-  /** Sets the market's stop, confirms it, and confirms isolated margin; anything that fails asks for a close at once. */
+  /**
+   * Sets the market's stop in the app's subaccount and confirms it, then confirms the position is there (decision 50's 120a); anything
+   * that fails asks for a close at once. A fill the feed found outside the subaccount sets no stop: the alert and the close come at once.
+   */
   const setStop = async (ticker: string, stop: PerpStop): Promise<void> => {
-    let out: Awaited<ReturnType<typeof o.orders.setExitTrigger>>;
+    const m = markets.get(ticker);
+    if (m === undefined) return; // requestStop sees to it
+    /** The alert and the close at once cover the market: a run queued meanwhile (the fill that brought the word) would only set the stop again. */
+    const goOutside = (): void => {
+      m.again = undefined;
+      outside(ticker);
+    };
+    // The feed's word counts once: this set uses it up, so a later position is read again.
+    const hint = m.placeHint;
+    m.placeHint = undefined;
+    if (hint === 'outside') {
+      goOutside();
+      return;
+    }
+    let out: Awaited<ReturnType<typeof o.orders.setCrossExitTrigger>>;
     try {
-      out = await o.orders.setExitTrigger(stopRequest(ticker, stop));
+      out = await o.orders.setCrossExitTrigger(stopRequest(ticker, stop), { subaccount: m.account });
     } catch {
       out = { kind: 'unknown' };
     }
@@ -544,7 +598,6 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       if (out.status !== 0) noteAlarm();
       log('perps gateway: Kalshi refused the stop');
       closeNow(ticker, 'stop-refused');
-      alertIfNotIsolated(ticker);
       return;
     }
     if (out.kind === 'unknown') noteAlarm();
@@ -553,23 +606,17 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     if (!active) {
       log('perps gateway: the stop could not be confirmed active');
       closeNow(ticker, 'stop-unconfirmed');
-      alertIfNotIsolated(ticker);
       return;
     }
     log('perps gateway: the stop is active');
-    // The feed's hint counts once: this set uses it up, so a later position is read again.
-    const hintOf = markets.get(ticker);
-    const hint = hintOf?.isolatedHint;
-    if (hintOf !== undefined) hintOf.isolatedHint = undefined;
-    const isolated = hint ?? (await confirmIsolated(ticker, CONFIRM_TRIES));
+    const there = hint === 'in' ? 'yes' : await confirmInSubaccount(ticker, CONFIRM_TRIES);
     if (stopped) return;
-    if (isolated === 'yes') {
-      log('perps gateway: the position is on isolated margin');
+    if (there === 'yes') {
+      log("perps gateway: the position is in the app's subaccount");
       return;
     }
-    if (isolated === 'no') raiseNotIsolated();
-    else log('perps gateway: the position could not be confirmed on isolated margin');
-    closeNow(ticker, 'not-isolated');
+    if (there === 'unknown') log("perps gateway: the position could not be confirmed in the app's subaccount");
+    goOutside();
   };
 
   /**
@@ -686,6 +733,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
   /**
    * A read answered "not found" (an ended margin order may read so, unverified): the market's orders are read for its client order ID or
    * order ID; found, it is learned from; not found by either for LOOKUP_TRIES watches in a row, it is no longer counted. Never throws.
+   * The read names no subaccount, so it reads every subaccount's orders: the order is found wherever it landed.
    */
   const settleNotFound = async (e: Entry): Promise<void> => {
     try {
@@ -774,6 +822,11 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     if (first !== undefined) return refuse(first);
     if (typeof given !== 'object' || given === null || typeof given.ticker !== 'string') return refuse('bad-intent');
     if (closingIn(given.ticker)) return refuse('closing');
+    // The cross stop the app sets is a bracket until step 8 (119a): a trailing stop would be refused after the fill.
+    if (typeof given.stop === 'object' && given.stop !== null && given.stop.kind === 'trailing') return refuse('trailing-stop');
+    // The app's subaccount, held for this entry: its reads, its create and its stop name it (decision 50).
+    const account = subNow();
+    if (account === undefined) return refuse('no-subaccount');
     // The entry's own copy, taken before anything is judged: a caller that changes its intent later changes nothing here.
     const intent: PerpEntryIntent = { ...given, stop: (typeof given.stop === 'object' && given.stop !== null ? { ...given.stop } : given.stop) as PerpStop };
     const ticker = intent.ticker;
@@ -804,7 +857,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     // An add goes only while the position's stop is active (decision 34; a read that skipped one proves nothing).
     if (positions.some((p) => p.ticker === ticker && p.position !== 0)) {
       try {
-        const read = await within(() => o.orders.getExitTriggers(ticker), READ_DEADLINE_MS);
+        const read = await within(() => o.orders.getCrossExitTriggers(ticker, { subaccount: account }), READ_DEADLINE_MS);
         if (read === TIMED_OUT || read.kind !== 'ok' || read.skipped !== 0 || !read.triggers.some((t) => t.ticker === ticker && t.status === 'active' && (t.kind === 'trailing' || t.stopLossPrice !== undefined))) return refuse('no-active-stop');
       } catch {
         return refuse('no-active-stop');
@@ -821,7 +874,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     }
     // The read this entry is judged on is the market's known position from now on (87a): later fills of the app's own add to it.
     const judgedMarket = markets.get(ticker);
-    if (judgedMarket !== undefined) judgedMarket.known = ownIn(positions, ticker).reduce((sum, p) => sum + p.position, 0);
+    if (judgedMarket !== undefined) judgedMarket.known = ownIn(positions, ticker, account).reduce((sum, p) => sum + p.position, 0);
     // A fill of the app's own after this point withdraws the entry at the create's last look (the order client's wait may be long).
     const epoch = fillEpoch;
     // The app's own resting entries count even before Kalshi's read shows them (its reads lag its writes), matched by order ID: one the
@@ -845,7 +898,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     if (!verdict.ok) return refuse(verdict.refused);
 
     // The looks again, right before the send: the reads took time.
-    const again = checkWord(resting) ?? (closingIn(ticker) ? 'closing' : undefined);
+    const again = checkWord(resting) ?? (closingIn(ticker) ? 'closing' : subNow() !== account ? 'no-subaccount' : undefined);
     if (again !== undefined) return refuse(again);
     const group = groupNow();
     if (group === undefined) return refuse('no-order-group');
@@ -862,16 +915,52 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
       cancelOrderOnPause: !intent.take,
       clientOrderId: orderKey,
       orderGroupId: group,
+      subaccount: account,
     };
-    const e: Entry = { key: orderKey, intent, filled: 0, resting: 0, protecting: false, ended: false, lookingUp: false, lookups: 0, watch: undefined, hasWatch: false, sentAtMs: now(), closedInFlight: false, restingKnown: false, givenUp: false, judgedPosition: ownIn(positions, ticker).reduce((sum, p) => sum + p.position, 0), notFound: 0 };
+    const e: Entry = {
+      key: orderKey,
+      intent,
+      filled: 0,
+      resting: 0,
+      protecting: false,
+      ended: false,
+      lookingUp: false,
+      lookups: 0,
+      watch: undefined,
+      hasWatch: false,
+      sentAtMs: now(),
+      closedInFlight: false,
+      restingKnown: false,
+      givenUp: false,
+      judgedPosition: ownIn(positions, ticker, account).reduce((sum, p) => sum + p.position, 0),
+      notFound: 0,
+      account,
+    };
     track(e, undefined);
     // The latest entry sent is the market's stop (86a), adopted before the send: a fill can reach the feed before the create's answer.
     const m = markets.get(ticker);
-    if (m === undefined) markets.set(ticker, { stop: intent.stop, running: false, again: undefined, reopened: false, isolatedHint: undefined, need: undefined, known: undefined, subaccount: undefined });
-    else m.stop = intent.stop;
+    if (m === undefined)
+      markets.set(ticker, {
+        stop: intent.stop,
+        running: false,
+        again: undefined,
+        reopened: false,
+        placeHint: undefined,
+        need: undefined,
+        known: undefined,
+        subaccount: undefined,
+        account,
+        outsideNet: new Map(),
+      });
+    else {
+      m.stop = intent.stop;
+      m.account = account;
+    }
     let outcome: MarginCreateOutcome;
     try {
-      outcome = await o.orders.create(request, { mayStillSend: () => checkWord(resting) === undefined && !closingIn(ticker) && groupNow() === group && fillEpoch === epoch });
+      outcome = await o.orders.create(request, {
+        mayStillSend: () => checkWord(resting) === undefined && !closingIn(ticker) && groupNow() === group && subNow() === account && fillEpoch === epoch,
+      });
     } catch {
       outcome = { kind: 'unknown' };
     }
@@ -942,7 +1031,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     const orderId = e.orderId;
     const readAfter = async (): Promise<void> => {
       try {
-        const out = await o.orders.cancel(orderId, { priority: 'cancel' });
+        const out = await o.orders.cancel(orderId, { priority: 'cancel', subaccount: e.account });
         if (stopped) return;
         log(
           out.kind === 'canceled' || out.kind === 'not-found'
@@ -993,9 +1082,14 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
         if (e !== undefined && Number.isSafeInteger(fill.count) && fill.count > 0) {
           const m = markets.get(e.intent.ticker);
           const wasProtecting = e.protecting;
-          // The fill names its subaccount and its kind: it confirms isolated margin, or not, as a read would (decision 38).
-          if (m !== undefined && Number.isSafeInteger(fill.subaccount)) m.subaccount = fill.subaccount;
-          if (m !== undefined && typeof fill.subaccountType === 'string' && fill.subaccountType.length > 0) m.isolatedHint = fill.subaccountType === 'isolated' ? 'yes' : 'no';
+          // The fill names its subaccount: it confirms the position in the app's subaccount, or not, as a read would (decision 50's 120a).
+          if (m !== undefined && Number.isSafeInteger(fill.subaccount)) {
+            m.subaccount = fill.subaccount;
+            m.placeHint = fill.subaccount === m.account ? 'in' : 'outside';
+            // What the app put outside its subaccount (130a): a close there takes at most this.
+            const at = fill.subaccount as number;
+            if (at !== e.account) m.outsideNet.set(at, (m.outsideNet.get(at) ?? 0) + (e.intent.side === 'bid' ? fill.count : -fill.count));
+          }
           // Where the fill landed, in fixed words (the owner's 115b): decision 32's open fact, how an API order opens an isolated position.
           log(`perps gateway: a fill of the app's is on ${marginKindOf(fill.subaccountType)}, in ${subaccountClassOf(fill.subaccount)}`);
           // The feed's position after the fill is the app's known position (87a): it already counts this fill.
@@ -1014,8 +1108,8 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
           } else {
             laterFill(e);
           }
-          // A later fill on another kind of subaccount: set the stop again, so the isolated-margin check sees it (decision 38).
-          if (wasProtecting && m?.isolatedHint === 'no') requestStop(e.intent.ticker, 'set');
+          // A later fill outside the app's subaccount: the stop's run again, so the subaccount check sees it (decision 50's 120a).
+          if (wasProtecting && m?.placeHint === 'outside') requestStop(e.intent.ticker, 'set');
         }
         // A fill that leaves the market's position at 0 (its stop fired, say): the app's resting entries there could open it again (85a).
         // Any other fill in a market the app waits on (a stop's partial exit, say): the feed's position is the latest, so the wait follows
@@ -1025,14 +1119,19 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
         if (co !== undefined && Number.isSafeInteger(fill.count) && fill.count > 0) {
           co.fed += fill.count;
           const cm = markets.get(co.ticker);
-          // In the named subaccount the feed's own position (below) sets the known one; elsewhere the fill moves it, once.
-          const named = cm !== undefined && cm.subaccount !== undefined && fill.subaccount === cm.subaccount && Number.isSafeInteger(fill.postPosition);
+          // Where the app's position is, the feed's own position (below) sets the known one; elsewhere the fill moves it, once.
+          const named = cm !== undefined && fill.subaccount === ownAccountOf(cm) && Number.isSafeInteger(fill.postPosition);
           applyClose(co, !named);
+          // A close's fill outside the app's subaccount takes back what the app put there (130a), toward 0.
+          const at = fill.subaccount;
+          const net = cm !== undefined && typeof at === 'number' ? cm.outsideNet.get(at) : undefined;
+          if (cm !== undefined && typeof at === 'number' && net !== undefined)
+            cm.outsideNet.set(at, net > 0 ? Math.max(0, net - fill.count) : Math.min(0, net + fill.count));
         }
         // Only a fill in the app's own subaccount moves the known position: a hand position on cross in the market is another one.
         if (e === undefined && typeof fill.ticker === 'string' && Number.isSafeInteger(fill.postPosition) && fill.postPosition !== 0) {
           const w = markets.get(fill.ticker);
-          const ownAccount = w !== undefined && w.subaccount !== undefined && fill.subaccount === w.subaccount;
+          const ownAccount = w !== undefined && fill.subaccount === ownAccountOf(w);
           if (w !== undefined && ownAccount) {
             w.known = fill.postPosition;
             if (w.need !== undefined) {
@@ -1041,7 +1140,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
             }
           }
           // A system fill that leaves the position open (a stop's partial exit, say): the stop that fired may be ended, so it is set again.
-          if (w !== undefined && fill.orderSource === 'system' && (ownAccount || w.subaccount === undefined)) {
+          if (w !== undefined && fill.orderSource === 'system' && ownAccount) {
             log("perps gateway: a system fill left the position open; setting the market's stop again");
             requestStop(fill.ticker, 'set');
           }
@@ -1049,9 +1148,11 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
         if (fill.postPosition === 0 && typeof fill.ticker === 'string') {
           // The position closed: nothing to wait for (87a), the next fill's stop is set (not re-checked), and its margin is known anew.
           const closed = markets.get(fill.ticker);
+          // A subaccount outside the app's left flat holds nothing of the app's (130a).
+          if (closed !== undefined && typeof fill.subaccount === 'number') closed.outsideNet.delete(fill.subaccount);
           if (closed !== undefined) {
             // Only the app's own position closing ends the wait: a hand position on cross closing in the market is another one.
-            const own = e !== undefined || co !== undefined || (closed.subaccount !== undefined && fill.subaccount === closed.subaccount);
+            const own = e !== undefined || co !== undefined || fill.subaccount === ownAccountOf(closed);
             if (own) {
               closed.need = undefined;
               closed.known = 0;
@@ -1059,7 +1160,7 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
               closed.subaccount = undefined;
             }
             closed.reopened = true;
-            closed.isolatedHint = undefined;
+            closed.placeHint = undefined;
           }
           for (const x of [...byKey.values()]) {
             // An entry whose lookups gave up is marked too: found later, it is cancelled.
@@ -1115,6 +1216,9 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
         return undefined;
       }
     },
+    outsideNetOf(ticker, subaccount) {
+      return markets.get(ticker)?.outsideNet.get(subaccount) ?? 0;
+    },
     noteCloseOrder(ticker, clientOrderId) {
       try {
         if (typeof ticker === 'string' && typeof clientOrderId === 'string' && clientOrderId.length > 0 && !closeOrders.has(clientOrderId)) {
@@ -1137,10 +1241,10 @@ export function createPerpsGateway(o: PerpsGatewayOptions): PerpsGateway {
     onFeedState(live) {
       try {
         if (stopped || live === true) return;
-        // Blind until it is back: whatever closed meanwhile isn't known, so each market's next fill sets its stop, and margin is read anew.
+        // Blind until it is back: whatever closed meanwhile isn't known, so each market's next fill sets its stop, and its subaccount is read anew.
         for (const m of markets.values()) {
           m.reopened = true;
-          m.isolatedHint = undefined;
+          m.placeHint = undefined;
         }
         cancelResting();
       } catch {

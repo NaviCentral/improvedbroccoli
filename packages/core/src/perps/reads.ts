@@ -16,9 +16,8 @@
  *   the book's first levels whatever their size (a real price is enough for a close's limit). It still rejects a market other than the
  *   one asked for, a tick size that isn't a whole number of at least 1, and a book it can't read.
  * - **`closerReadsOf(reads)`:** the closes' reads (`PerpsCloserReads`) from these: `closeMarket` as their `market`, and `positions`, which
- *   are now the app's subaccount's alone (decision 50's 121a). For step 5f-2, which puts the closer on that subaccount: until then the
- *   closer's rule for a market with no subaccount named by the feed (perps/closer.ts, written for isolated margin) sees only the app's
- *   subaccount's positions.
+ *   are the app's subaccount's alone (decision 50's 121a), where the closer closes. Its close outside that subaccount reads
+ *   `marketPositions` (step 5f-2).
  * - **The app's subaccount** (decision 50's 121a): `positions`, `resting`, `dayLoss` and `settledFunds` read only the app's numbered
  *   perps subaccount, asked at each read (`subaccount`), never held. With none (anything but an integer 1 to 63) each of them rejects,
  *   so no entry goes. `market`, `closeMarket` and `takerRate` name no subaccount.
@@ -50,7 +49,7 @@
  * - **Nothing throws synchronously:** a read that can't start returns a rejected promise.
  */
 import type { ReadAuth } from '../kalshi/client';
-import type { MarginAccount } from '../kalshi/margin-account';
+import type { MarginAccount, PerpPosition } from '../kalshi/margin-account';
 import type { MarginClient } from '../kalshi/margin-client';
 import type { MarginOrderClient } from '../kalshi/orders-margin';
 import { Priority } from '../kalshi/rate-limiter';
@@ -117,7 +116,11 @@ function bestOf(side: unknown, sized: boolean): number | null {
 }
 
 /** The entry part's reads, and the closes' lenient market read. */
-export type PerpsAllReads = PerpsReads & { closeMarket(ticker: string): Promise<PerpCloseMarketView> };
+export type PerpsAllReads = PerpsReads & {
+  closeMarket(ticker: string): Promise<PerpCloseMarketView>;
+  /** Every subaccount's perps positions in one market (decision 50's 121a): the ticket's list, and the closer's outside close. */
+  marketPositions(ticker: string): Promise<PerpPosition[]>;
+};
 
 /** The closes' reads (step 5e-2 wires them): `closeMarket` as their market read, and the positions. */
 export function closerReadsOf(r: Pick<PerpsAllReads, 'closeMarket' | 'positions'>): PerpsCloserReads {
@@ -199,6 +202,15 @@ export function createPerpsReads(o: PerpsReadsOptions): PerpsAllReads {
       const got = await o.account.positions(auth, { subaccount }, opts());
       if (!Array.isArray(got) || !got.every(isObject)) fail('the positions could not be read');
       if (!got.every((p) => p.subaccount === subaccount)) fail("the positions read gave another subaccount's");
+      return got;
+    },
+
+    async marketPositions(asked) {
+      const auth = key();
+      const t = ticker(asked);
+      const got = await o.account.positions(auth, { ticker: t }, opts());
+      if (!Array.isArray(got) || !got.every(isObject)) fail('the positions could not be read');
+      if (!got.every((p) => p.ticker === t)) fail("the positions read gave another market's");
       return got;
     },
 
