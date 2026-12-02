@@ -833,6 +833,9 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
   carry no `seq`. Their `order_source` is `user` or `system`; why a `system` order was placed is the REST order's `order_reason`. A
   `user_order`'s `last_update_reason` includes `MarginCancel`, `HaltCancel`, `CloseCancel`, `ReduceOnlyCancel` and
   `SettlementBoundsCancel`. [docs: `perps_asyncapi.yaml`, margin.md]
+- **A perps subaccount is made on the Basic API tier** (`POST /portfolio/margin/subaccounts` with a full-access key; no Advanced tier
+  needed), and cash moves between the perps primary and it, both ways, at once (`POST /portfolio/margin/subaccounts/transfer`, the
+  money key's `write::transfer`). [seen in production, check 5f-1, 2026-12-01]
 - **An API order that names no subaccount opens a cross position in the primary account** (seen in production, decision 32's check,
   2026-12-01: the feed's fill named `subaccount_type` `cross`, subaccount 0); Kalshi's isolated exit trigger is then refused (`400`, a code
   that isn't a plain word). The perps API has no call that sets a margin mode or opens an isolated subaccount; it has a **cross** exit

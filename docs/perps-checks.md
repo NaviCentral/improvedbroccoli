@@ -155,7 +155,7 @@ found no setting on its site. Decision 38 rests on isolated margin, so the check
 "A fact that breaks a safety rule goes back to the owner before anything more is built on it"). Each try's cost was one
 minimum-quantity round trip (two fees and the spread).
 
-## Check 5f-1: the app's perps subaccount, made and funded: proposed
+## Check 5f-1: the app's perps subaccount, made and funded: passed on 2026-12-01
 
 **What it shows** (step 5f-1; decisions 49 and 50): in production, improvedbroccoli makes its perps subaccount with a one-off
 full-access key, records its number, deletes the one-off key, and moves cash between the perps primary and that subaccount at the
@@ -185,3 +185,11 @@ setup; improvedbroccoli deletes it at the end). The perps primary holds the cash
    $4.00 less). **Log:** `perps transfer: a move was made`.
 5. **Move out $1.00, then in $1.00:** each says it moved, and the balances follow ($3.00 / $4.00 in the subaccount).
 6. Afterwards the Keys part still shows the number after a restart of the app.
+
+**The run of 2026-12-01: passed.** Approved (128a) and run by the owner on tara, 21:24 to 21:26 US Mountain, after 5f-1's commit
+(`59d95ef`). The owner: "looks good, all steps confirmed": the subaccount made with its number shown, the balances, the move in of
+$4.00, the move out and back in of $1.00, and the number still shown after a restart. The log file (its fixed lines only, read by
+Claude): `perps subaccount: made and recorded` at 21:24:50; `perps transfer: a move was made` at 21:25:38, 21:25:54 and 21:25:56. No
+line said the full-access key may still be on Kalshi. **Settled:** Kalshi makes a perps subaccount for an account on the Basic API tier
+(no Advanced tier needed); the cash moves between the perps primary and a numbered subaccount both ways at once. **Not settled:**
+whether a new, empty subaccount is listed in the balance read (the section showed $0.00 either way).
