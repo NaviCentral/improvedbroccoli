@@ -813,3 +813,61 @@ resting entry goes (docs/perps-gateway.md, "5e-2"); and decision 51's 140a.
     - **An entry found filled after it gave its stop back takes its own again** (158a), unless a later entry set another meanwhile.
       Why: its fill makes the position the size its stop was judged for (86a); an add whose lookups gave up (about 60 s) and whose fill
       came later would otherwise give the larger position the stop judged for the smaller, a loss beyond what the add was approved for.
+
+## The reconsideration: a chart with detection; orders on Kalshi's own site (2026-12-02)
+
+The owner, 2026-12-02, in this repo's chat, after 6-2a was built: "we are spending a very large amount of time on order entry and not a
+lot on the actual goal of presenting a tradingview-like interface that also presents technical indicators as an overlay. present an
+alternative wherein we can use Kalshi's existing order tools while also implementing our customized interface / overlays. Present 3
+options." Of the three (A: freeze the order path at the checked take-with-stop and start the chart; B: a read-only workstation, no
+orders; C: Kalshi's web trading page embedded beside the chart), the owner chose B: "assume that we are going to emulate TradingView
+interface, but a use case where the user would be using their own brokerage to place the trades. Retain the ability to detect technical
+indicators (not just moving averages but more complex patterns) as either automatic (presented to the user 'as they happen') and as
+selectible 'manual' detections. If need be, let me know if we need to fork the project into a new repo. Excise all the existing order
+handling code." On the cut's points (159 to 164): "all as recommended. Be aggressive with code cutting and refactoring so we leave a
+minimum of cruft behind."
+
+What the perps money path had cost: the three days since the cut-over (2026-11-30 to 12-02); the gateway alone 1,351 lines with 4,251
+lines of tests and 136 mutation entries; and step 6 still had 6-2b, 6-3 and a production check ahead, then the ledger, the chart's
+order actions and the gate, each slice with a fresh review, mutations and a production check. The chart-first window had not started.
+
+53. **improvedbroccoli places no orders. It is a TradingView-like chart of Kalshi's markets with technical detection on top, and the
+    owner trades on Kalshi's own site** (option B; 159a to 164a).
+    - **The goal.** The chart-first window and the parity slices ([plan.md](plan.md)), with a detection engine the old plan lacked: not
+      only moving averages but patterns (candlestick patterns, swing structure, support and resistance, trendline and channel breaks,
+      divergences, volatility squeezes), in two modes the owner named: **automatic**, each new bar running the enabled detectors and a
+      hit shown as it happens, marked on the chart with an alert; and **manual**, the owner picking a detector and seeing every hit in
+      the visible range. The owner places every trade on their brokerage, Kalshi's own site today; the chart may show the account's
+      positions and fills from a read-only key (160a). Why: the owner's goal is the chart, and the order path was eating the time it
+      needed; Kalshi's own order tools are enough for a hand trader.
+    - **Replaced:** decision 5 (two apps sharing the account: improvedbroccoli has nothing to cancel, so fluffyfiesta's kill switch is
+      alone), decisions 12 to 15 and 30 to 52 as far as they govern orders, margin, limits, stops, the kill switch and production checks
+      (history now, binding nothing), decision 16's trading half (the server will serve data and detection only; its client questions
+      stay open), and decision 41's whole-app switch. Standing: decisions 1 to 4 and 6 to 11 (the fork, the name, the public repo, the
+      records' start, stand-alone, fluffyfiesta's citations), 17 to 23, 24 to 26 (the workstation) and 48 (validate once).
+    - **The cut** (160a, 161a; the owner: excise all the order handling code, aggressively): everything that sends, changes, cancels,
+      groups or kills an order, moves money, or holds a key that can: the perps path (`core/perps`, the margin order client, the perps
+      ticket), the event-contract order path carried from fluffyfiesta (`core/gateway`, `order-group`, `kill-switch`, the core and UI
+      tickets, the chart's order handles and one-click orders, the ladder's orders, the account panel's Cancel), main's kill switch,
+      order groups, hotkey, trading key and funding manager (161a: money movement, which the owner does by hand on Kalshi's site), the
+      protocol's order messages, the fake core's order simulation, their Playwright, their mutation scripts, and their guarded paths.
+      Roughly 25,000 source lines and twice that in tests. What the cut leaves awkward is refactored, not stubbed: `core-control.ts`,
+      `main.ts`, the data channel, the key service and the key panel keep only what the read side needs.
+    - **Kept** (160a): the read-only key, its signing and its reads (positions, fills, resting orders and exit triggers, the margin
+      feed's private side) for the chart's account overlays; the ledger and the track record as read-only records, to be judged in the
+      new plan; the chart, the candle and perp bar services, the catalog, the live feed, the order book, the recorder and the stores.
+      Why: a key that cannot place an order is the whole safety story, and the position overlay is TradingView parity.
+    - **This repo, not a fork** (159a). Nothing in the repo's identity blocks the goal, only its plan and rules, rewritten here; the
+      tooling (hooks, checks, the worktree setup on tara, Playwright against the fake core, the docs) carries over; a fork would have the
+      same history anyway. Why: a new clone, data folder and CLAUDE.md on tara for no gain.
+    - **6-2a committed before the cut** (162a, 78c80f7): built and reviewed, never checked in production; its check is dropped. Why:
+      deleting reviewed, green work uncommitted was the one irreversible choice.
+    - **The rules** (163a): CLAUDE.md's production-check and money-path rules go; production API only for data, the data boundary, the
+      owner starting each phase, numbered options and the repo as memory stay; the guarded paths shrink to the keys, the stores, the
+      recorder, the ledger, the packaged protections and the checks; the mutation harness stays for those alone. A new standing rule:
+      the app never places, changes or cancels an order, moves money or holds a key that can, and a dependency, message or code path
+      that could is refused.
+    - **The commits** (164a): one slice per package, each green (typecheck, the suite, Playwright): perps; the event order path in the
+      core; main; the UI; the protocol and the fake core; the mutation scripts, `guarded-paths.txt` and the docs marked as history. The
+      owner's "all as recommended" for 159 to 164 is the `Owner-approved` line of every slice (cited as "decision 53, 164a"), and each
+      slice's deletions are reported as it lands. Why: a 50,000-line cut in one commit can't be reviewed; per package it can.
