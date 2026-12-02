@@ -6,17 +6,17 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { MAX_TRACK_SNAPSHOTS, type CoreToMain, type CoreToUi, type TrackSnapshot } from '@improvedbroccoli/protocol';
+import { MAX_TRACK_SNAPSHOTS, type TrackSnapshot } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startCore, type ControlPort, type CoreDeps, type DataPort } from './core-control';
+import { startCore, type CoreDeps } from './core-control';
 import { EVENT, SERIES, fakeClient, fakeHub } from './events/fixtures';
 import { Priority } from './kalshi/rate-limiter';
 import type { CountedList, Market } from './kalshi/types';
 import type { LiveWiring } from './live-wiring';
 import { keyText, snapshotKey, toRow, type SnapshotKey, type SnapshotRow } from './track/snapshot-format';
 import { startSnapshotTracking, type SnapshotTrackingOptions } from './track/snapshot-wiring';
+import { attachPort, coreDeps, FakeControl, initMessage, settle, standInLive as inertLive, standInStorage, until, type FakePort } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
-import { settle, until } from './test-support/wait';
 
 // The event service is wrapped so a test can see where its stop comes in the shutdown (a note into `probe.order`); without that it is the real one.
 const probe = vi.hoisted(() => ({ order: [] as string[] }));
@@ -56,45 +56,6 @@ function snapshot(eventTicker: string, closeTs: number, horizonSec = 3600): Trac
       { lo: 70, hi: null, p: 0.59 },
     ],
   };
-}
-
-class FakeControl implements ControlPort {
-  posted: CoreToMain[] = [];
-  private handler: ((e: { data: unknown; ports: DataPort[] }) => void) | undefined;
-  postMessage(message: CoreToMain): void {
-    this.posted.push(message);
-  }
-  on(_event: 'message', listener: (e: { data: unknown; ports: DataPort[] }) => void): void {
-    this.handler = listener;
-  }
-  deliver(data: unknown, ports: DataPort[] = []): void {
-    this.handler!({ data, ports });
-  }
-  count(type: CoreToMain['type']): number {
-    return this.posted.filter((m) => m.type === type).length;
-  }
-}
-
-class FakePort implements DataPort {
-  posted: CoreToUi[] = [];
-  private message: ((e: { data: unknown }) => void) | undefined;
-  postMessage(message: CoreToUi): void {
-    this.posted.push(message);
-  }
-  on(event: 'message', listener: (e: { data: unknown }) => void): void;
-  on(event: 'close', listener: () => void): void;
-  on(event: 'message' | 'close', listener: ((e: { data: unknown }) => void) | (() => void)): void {
-    if (event === 'message') this.message = listener as (e: { data: unknown }) => void;
-  }
-  start(): void {}
-  close(): void {}
-  send(data: unknown): void {
-    this.message!({ data });
-  }
-  async reply(id: number): Promise<CoreToUi> {
-    await until(() => this.posted.some((m) => 'id' in m && m.id === id), `a reply for ${id}`);
-    return this.posted.find((m) => 'id' in m && m.id === id)!;
-  }
 }
 
 type StorageStart = Parameters<NonNullable<CoreDeps['startStorage']>>[0];
@@ -174,32 +135,13 @@ function restClient(): unknown {
 }
 
 /** The live module as a stand-in: the event tests' hub, and a note into `probe.order` when the hub stops. */
-function standInLive(): LiveWiring {
-  return {
-    hub: hub.hub as never,
-    setReadKey: () => undefined,
-    resume: () => undefined,
-    stopSync: () => void probe.order.push('hub stop'),
-    stop: async () => undefined,
-    storageReady: () => undefined,
-    onSettings: () => undefined,
-    onRecorded: () => undefined,
-    stopRecorder: async () => undefined,
-    simulatedRest: async () => undefined,
-    privateLive: () => false,
-    privateSilentMs: () => undefined,
-    recordRest: () => undefined,
-    watchBook: () => () => undefined,
-    bookForOrders: () => undefined,
-    onPrivate: () => () => undefined,
-  } as unknown as LiveWiring;
-}
+const standInLive = (): LiveWiring => ({ ...inertLive(), hub: hub.hub as never, stopSync: () => void probe.order.push('hub stop') }) as LiveWiring;
 
 /** The file the tracking must write: `snapshots.jsonl` in the environment's market-data folder. */
 const fileOf = (environment: 'production'): string => path.join(tmp.dir, environment, 'snapshots.jsonl');
 
 /** A storage that starts, and notes its stop with whether the line the stand-in tracking queued (`PAST`) is on disk by then. */
-const standInStorage: NonNullable<CoreDeps['startStorage']> = (o) => {
+const recordingStorage: NonNullable<CoreDeps['startStorage']> = (o) => {
   storageStarts.push(o);
   return {
     service: { api } as never,
@@ -256,49 +198,29 @@ function collectTimers(): { timers: { fn: () => void; ms: number }[]; setTimer: 
 }
 
 function start(over: Partial<CoreDeps> = {}): void {
-  startCore({
-    control,
-    parentPid: 4242,
-    exit,
-    heartbeat: false,
-    log: (line) => logs.push(line),
-    pid: 777,
-    parentProbe: () => undefined, // the parent is there
-    parentWatchMs: 60_000,
-    startLive: standInLive,
-    storageWorkerPath: 'storage-worker.cjs',
-    startStorage: standInStorage,
-    createKalshiRest: () => ({ client: restClient() as never, limiter: {} as never }),
-    createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
-    createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
-    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
-    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
-    createMarginOrderClient: () => ({}) as never,
-    createPerpsReads: () => ({}) as never,
-    createPerpsSide: () => ({
-      place: async () => ({ kind: 'refused', reason: 'failed' }),
-      close: async () => ({ kind: 'stopped' }),
-      onFill: () => undefined,
-      onOrderUpdate: () => undefined,
-      onGroupUpdate: () => undefined,
-      onFeedState: () => undefined,
-      onSaved: () => undefined,
-      onHeldKnown: () => undefined,
-      onKeysChanged: () => undefined,
-      stop: () => undefined,
-    }),
-    startCatalog: () => ({ services: () => undefined, marketReads: () => undefined, status: { subscribe: () => () => undefined }, storageReady: () => undefined, stopSync: () => undefined, stop: async () => undefined }) as never,
-    createOrderClient: () => {
-      throw new Error('no order client in these tests');
-    },
-    startupRetryDelayMs: () => 60_000,
-    ...over,
-  });
+  // The harness's inert stand-ins, with this file's recording fakes over them.
+  startCore(
+    coreDeps(
+      { control, exit, logs },
+      {
+        startLive: standInLive,
+        // The harness's storage worker path, with this file's recording storage.
+        ...standInStorage(),
+        startStorage: recordingStorage,
+        createKalshiRest: () => ({ client: restClient() as never, limiter: {} as never }),
+        createOrderClient: () => {
+          throw new Error('no order client in these tests');
+        },
+        startupRetryDelayMs: () => 60_000,
+        ...over,
+      },
+    ),
+  );
 }
 
 /** A good `init`, then a turn for the simulated run's REST client to be built. */
 const init = async (over: Record<string, unknown> = {}): Promise<void> => {
-  control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: true, ...over });
+  control.deliver(initMessage(tmp.dir, { synthetic: true, ...over }));
   await settle();
 };
 // The storage's writer says ready, and the reader follows it: the order the wiring reports them in.
@@ -308,11 +230,7 @@ const allUp = (): void => {
   storageStarts[0]!.onAllUp!();
 };
 
-function attach(): FakePort {
-  const port = new FakePort();
-  control.deliver({ type: 'attach-data-port' }, [port]);
-  return port;
-}
+const attach = (): FakePort => attachPort(control);
 
 const shutdown = async (): Promise<void> => {
   control.deliver({ type: 'shutdown' });
@@ -389,7 +307,7 @@ describe('the snapshot tracking in the core', () => {
     start({
       startSnapshotTracking: standInTracking,
       startStorage: (o) => {
-        const handle = standInStorage(o);
+        const handle = recordingStorage(o);
         o.onWriterReady!(); // the writer reports ready while the storage is still being started, before the event service exists
         o.onAllUp!(); // and the reader after it
         return handle;
@@ -404,7 +322,7 @@ describe('the snapshot tracking in the core', () => {
     start({
       startSnapshotTracking: standInTracking,
       startStorage: (o) => {
-        const handle = standInStorage(o);
+        const handle = recordingStorage(o);
         o.onWriterReady!(); // the writer reports ready while the storage is still being started, before the event service exists; the reader not yet
         return handle;
       },
@@ -534,7 +452,7 @@ describe('the snapshot tracking in the core: reads before the Kalshi client exis
     start({
       startSnapshotTracking: trackingWith(),
       startStorage: (o) => {
-        const handle = standInStorage(o);
+        const handle = recordingStorage(o);
         o.onWriterReady!(); // the writer is ready before the event service exists: the tracking starts right after the event service, inside `init`
         o.onAllUp!(); // and the reader after it
         return handle;

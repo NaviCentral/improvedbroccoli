@@ -2,9 +2,11 @@
  * The ledger store's daily backup (step 6c; KaDesk's decision 21 point 4): `backUpDaily(nowMs)`, its due rule, the names it keeps and prunes,
  * its `.partial` file, and what it does when something is in the way. Real files in a temp folder; synthetic data only.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { useTempDir } from '../test-support/temp-dir';
 import { HELD_CHECKS, LedgerStore } from './ledger-store';
 import type { LedgerFillInput, LedgerRecordInput, OrderCommitInput } from './types';
@@ -73,11 +75,21 @@ function order(over: Partial<OrderCommitInput> = {}): OrderCommitInput {
   };
 }
 
-/** A store holding fills, a conflict, an extra, and records of several kinds and versions. */
+/** A store holding fills, a conflict, an extra, and records of several kinds and versions: what `addFull` adds (a copy of `TEMPLATE.full`). */
 function fullStore(): LedgerStore {
-  const store = open();
-  addFull(store);
-  return store;
+  return openCopyOf(TEMPLATE.full);
+}
+
+/** A store with no rows, on a copy of a ledger file `LedgerStore` made (`TEMPLATE.empty`). */
+function emptyStore(): LedgerStore {
+  return openCopyOf(TEMPLATE.empty);
+}
+
+/** Puts a copy of `template` where the live ledger file goes, and opens it. */
+function openCopyOf(template: string): LedgerStore {
+  mkdirSync(tmp.file('sub'), { recursive: true });
+  copyFileSync(template, tmp.file('sub', 'ledger.db'));
+  return open();
 }
 
 /** What `fullStore()` holds: 2 fills, 2 kept copies (a conflict and an extra) and 4 records, added to the store given. */
@@ -90,6 +102,52 @@ function addFull(store: LedgerStore): void {
   expect(store.addRecord(rec({ raw: '{"id":"dep-1","status":"complete"}', receivedAtMs: 1_800_000_002_000 }))).toBe('changed');
   expect(store.addRecord(rec({ kind: 'withdrawal', key: 'wd-1', raw: '{"id":"wd-1"}' }))).toBe('added');
   expect(store.addRecord(rec({ kind: 'settlement', key: 'st-1', raw: '{"id":"st-1"}' }))).toBe('added');
+}
+
+/**
+ * Ledger files made once for the whole file, then copied wherever a test needs one (the owner's decision 48, 108a: the suite's run
+ * time). Every write of a store is flushed to disk (`synchronous = FULL`), and making the same files again in each test was most of
+ * this file's time. Each is made by `LedgerStore` itself, from the same inputs a test used to make it from, so a copy holds exactly
+ * what that test's own file held; `addFull`'s checks of what the store answers run once, here. None is ever opened by a test: only
+ * copies are.
+ *  - `empty`: a ledger with no rows, closed;
+ *  - `full`: a ledger holding what `addFull` adds, closed;
+ *  - `emptyBackup` and `heldBackup`: copies of those two in the rollback-journal mode, as {@link putBackup} leaves a backup.
+ */
+const TEMPLATE = { dir: '', empty: '', full: '', emptyBackup: '', heldBackup: '' };
+
+beforeAll(() => {
+  TEMPLATE.dir = mkdtempSync(path.join(tmpdir(), 'improvedbroccoli-ledger-daily-templates-'));
+  TEMPLATE.empty = path.join(TEMPLATE.dir, 'empty.db');
+  TEMPLATE.full = path.join(TEMPLATE.dir, 'full.db');
+  TEMPLATE.emptyBackup = path.join(TEMPLATE.dir, 'empty-backup.db');
+  TEMPLATE.heldBackup = path.join(TEMPLATE.dir, 'held-backup.db');
+  LedgerStore.open(TEMPLATE.empty, 'production').close();
+  const full = LedgerStore.open(TEMPLATE.full, 'production');
+  try {
+    addFull(full);
+  } finally {
+    full.close();
+  }
+  copyFileSync(TEMPLATE.empty, TEMPLATE.emptyBackup);
+  toRollbackJournal(TEMPLATE.emptyBackup);
+  copyFileSync(TEMPLATE.full, TEMPLATE.heldBackup);
+  toRollbackJournal(TEMPLATE.heldBackup);
+});
+
+afterAll(() => {
+  if (TEMPLATE.dir !== '') rmSync(TEMPLATE.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+});
+
+/** Puts a ledger file in the rollback-journal mode (so reading it leaves no `-wal` or `-shm` file beside it), with one table more when `extraTable` is named. */
+function toRollbackJournal(file: string, extraTable?: string): void {
+  const db = new DatabaseSync(file);
+  try {
+    db.exec('PRAGMA journal_mode = DELETE');
+    if (extraTable !== undefined) db.exec(`CREATE TABLE ${extraTable} (id INTEGER)`);
+  } finally {
+    db.close();
+  }
 }
 
 const BACKUPS = (): string => tmp.file('sub', 'ledger-backups');
@@ -309,9 +367,14 @@ type Build = (store: LedgerStore) => void;
 
 let builtCount = 0;
 
-/** Makes a ledger file with the real layout (opened by `LedgerStore`, outside `ledger-backups`) holding what `build` adds, and returns its path. */
-function builtFile(build: Build): string {
+/**
+ * Makes a ledger file with the real layout (opened by `LedgerStore`, outside `ledger-backups`) holding what `base` holds (a copy of a
+ * template: `TEMPLATE.empty`, no rows, or `TEMPLATE.full`, what `addFull` adds) and then what `build` adds, and returns its path.
+ */
+function builtFile(build: Build, base: string = TEMPLATE.empty): string {
   const file = tmp.file('built', `ledger-${builtCount++}.db`);
+  mkdirSync(path.dirname(file), { recursive: true });
+  copyFileSync(base, file);
   const store = LedgerStore.open(file, 'production');
   try {
     build(store);
@@ -324,24 +387,28 @@ function builtFile(build: Build): string {
 /**
  * Puts a daily backup in `ledger-backups`: a copy of a ledger file with the real layout (all fact columns, the triggers, `meta`, the
  * sequence table) holding what `build` adds, in the rollback-journal mode (so reading it leaves no `-wal` or `-shm` file in the listing),
- * and with one table more when `extraTable` is named.
+ * and with one table more when `extraTable` is named. With no `build`, a copy of `TEMPLATE.emptyBackup` (no rows).
  */
-function putBackup(name: string, build: Build = () => undefined, extraTable?: string): void {
-  mkdirSync(BACKUPS(), { recursive: true });
-  const target = `${BACKUPS()}/${name}`;
-  copyFileSync(builtFile(build), target);
-  const db = new DatabaseSync(target);
-  try {
-    db.exec('PRAGMA journal_mode = DELETE');
-    if (extraTable !== undefined) db.exec(`CREATE TABLE ${extraTable} (id INTEGER)`);
-  } finally {
-    db.close();
-  }
+function putBackup(name: string, build?: Build, extraTable?: string): void {
+  putBackupOn(TEMPLATE.empty, TEMPLATE.emptyBackup, name, build, extraTable);
 }
 
-/** A daily backup holding exactly what the live ledger of `fullStore()` holds (built the same way, from the same inputs). */
+/** The same as {@link putBackup}, the backup's ledger holding what `addFull` adds first and then what `build` adds (`addFull` then `build`, as one build). */
+function putFullBackup(name: string, build?: Build, extraTable?: string): void {
+  putBackupOn(TEMPLATE.full, TEMPLATE.heldBackup, name, build, extraTable);
+}
+
+/** Puts the backup: a copy of `ready` when there is nothing to add, else one built on `base` and put in the rollback-journal mode. */
+function putBackupOn(base: string, ready: string, name: string, build: Build | undefined, extraTable: string | undefined): void {
+  mkdirSync(BACKUPS(), { recursive: true });
+  const target = `${BACKUPS()}/${name}`;
+  copyFileSync(build === undefined ? ready : builtFile(build, base), target);
+  if (build !== undefined || extraTable !== undefined) toRollbackJournal(target, extraTable);
+}
+
+/** A daily backup holding exactly what the live ledger of `fullStore()` holds (built the same way, from the same inputs: a copy of `TEMPLATE.heldBackup`). */
 function putHeld(name: string): void {
-  putBackup(name, addFull);
+  putFullBackup(name);
 }
 
 /** The fact columns the prune reads from a backup's fills. */
@@ -366,7 +433,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
 
   /** The same, with a live ledger holding only what `live` adds (and an empty backup for each of the newer ones). */
   function setUpLive(live: Build): { store: LedgerStore } {
-    const store = open();
+    const store = emptyStore();
     live(store);
     for (const n of NEWER) putBackup(n);
     return { store };
@@ -398,8 +465,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
   it('with the fill catch-up\'s mark in its meta (another value than the live file\'s, step 10a): deleted, as meta holds nothing of the owner\'s', () => {
     const { store } = setUp();
     store.setFillMarkMs(1_800_000_000_123);
-    putBackup(TARGET, (s) => {
-      addFull(s);
+    putFullBackup(TARGET, (s) => {
       s.setFillMarkMs(1_700_000_000_000);
     });
     expectOutcome(store, 'made', false);
@@ -457,8 +523,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
 
   it('with a fill the live file lacks (by trade ID): kept, and the result is made-kept', () => {
     const { store } = setUp();
-    putBackup(TARGET, (s) => {
-      addFull(s);
+    putFullBackup(TARGET, (s) => {
       s.addFill(fill('t-gone'));
     });
     expectOutcome(store, 'made-kept', true);
@@ -472,8 +537,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
 
   it('with a kept copy the live file lacks (the same trade ID, other facts): kept', () => {
     const { store } = setUp();
-    putBackup(TARGET, (s) => {
-      addFull(s);
+    putFullBackup(TARGET, (s) => {
       expect(s.addFill(fill('t-1', { yesPrice: 5200 }))).toBe('conflict');
     });
     expectOutcome(store, 'made-kept', true);
@@ -481,8 +545,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
 
   it('with a trade and its kept copy under another trade ID (the same facts as ones the live file holds, but for the trade ID): kept', () => {
     const { store } = setUp();
-    putBackup(TARGET, (s) => {
-      addFull(s);
+    putFullBackup(TARGET, (s) => {
       s.addFill(fill('t-other'));
       expect(s.addFill(fill('t-other', { yesPrice: 5100 }))).toBe('conflict');
     });
@@ -491,8 +554,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
 
   it('with a record version the live file lacks (the same kind and key, other raw): kept', () => {
     const { store } = setUp();
-    putBackup(TARGET, (s) => {
-      addFull(s);
+    putFullBackup(TARGET, (s) => {
       expect(s.addRecord(rec({ raw: '{"id":"dep-1","status":"cancelled"}', receivedAtMs: 1_800_000_003_000 }))).toBe('changed');
     });
     expectOutcome(store, 'made-kept', true);
@@ -661,7 +723,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
 
   it.each(['notes', 'journal'])('a backup with a table more (%s), though every row of the others is held: kept, and the result is made-kept', (extra) => {
     const { store } = setUp();
-    putBackup(TARGET, addFull, extra);
+    putFullBackup(TARGET, undefined, extra);
     expectOutcome(store, 'made-kept', true);
   });
 
@@ -672,10 +734,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     function check(live: Build, backup: Build, targetKept: boolean): void {
       const { store } = setUp();
       live(store);
-      putBackup(TARGET, (s) => {
-        addFull(s);
-        backup(s);
-      });
+      putFullBackup(TARGET, backup);
       expectOutcome(store, targetKept ? 'made-kept' : 'made', targetKept);
     }
 
@@ -710,7 +769,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     it('an audit row the live file holds but for the source (written straight into the backup): kept, and the result is made-kept', () => {
       const { store } = setUp();
       expect(store.addAudit(AUDIT)).toBe('added');
-      putBackup(TARGET, addFull);
+      putFullBackup(TARGET);
       const db = new DatabaseSync(`${BACKUPS()}/${TARGET}`);
       try {
         db.prepare('INSERT INTO audit_log (at_ms, source, kind, order_key, ticker, outcome, code, received_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
@@ -774,10 +833,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     function check(live: Build, backup: Build, targetKept: boolean): void {
       const { store } = setUp();
       live(store);
-      putBackup(TARGET, (s) => {
-        addFull(s);
-        backup(s);
-      });
+      putFullBackup(TARGET, backup);
       expectOutcome(store, targetKept ? 'made-kept' : 'made', targetKept);
     }
 
@@ -986,7 +1042,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     const store = fullStore();
     const extra = dailyName(NOW - 3 * DAY);
     const mid = dailyName(NOW - 2 * DAY);
-    putBackup(extra, addFull, 'notes');
+    putFullBackup(extra, undefined, 'notes');
     putBackup(mid, (s) => void s.addRecord(rec({ raw: '{"gone":true}' })));
     putHeld(TARGET);
     expect(store.backUpDaily(NOW)).toBe('made-kept');
@@ -1000,8 +1056,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     putBackup(migration, (s) => void s.addFill(fill('t-gone')));
     const lookalikes = ['ledger-daily-20261101T000000Z.db.bak', 'ledger-daily-20261340T090000Z.db', `ledger-daily-${stampOf(NOW - 8 * DAY)}.DB`];
     for (const n of lookalikes) {
-      putBackup(n, (s) => {
-        addFull(s);
+      putFullBackup(n, (s) => {
         s.addFill(fill('t-gone'));
       });
     }

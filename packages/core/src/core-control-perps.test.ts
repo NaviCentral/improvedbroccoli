@@ -6,46 +6,19 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
-import type { CoreToMain } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startCore, type ControlPort, type CoreDeps, type DataPort, type LedgerServiceLike } from './core-control';
-import type { Gateway } from './gateway/gateway';
+import { startCore, type CoreDeps } from './core-control';
 import type { ClockOffset } from './kalshi/clock-offset';
 import type { MarginOrderClientOptions } from './kalshi/orders-margin';
 import type { PriorityWriter } from './kalshi/priority-writer';
 import type { LiveWiring } from './live-wiring';
 import type { PerpsSide, PerpsSideOptions } from './perps/side';
 import { PERPS_WRITE_TOKENS_PER_SECOND } from './rest-wiring';
+import { attachPort, coreDeps, FakeControl, initMessage, ledgerStub, standInLive, standInParts, standInStorage, until } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
-import { until } from './test-support/wait';
 
 // The live module is a stand-in (see `start`): the real one must never run here.
 vi.mock('./live-wiring', () => ({ startLive: () => { throw new Error('the real startLive must not run in these tests'); } }));
-
-class FakeControl implements ControlPort {
-  posted: CoreToMain[] = [];
-  private handler: ((e: { data: unknown; ports: DataPort[] }) => void) | undefined;
-  postMessage(message: CoreToMain): void {
-    this.posted.push(message);
-  }
-  on(_event: 'message', listener: (e: { data: unknown; ports: DataPort[] }) => void): void {
-    this.handler = listener;
-  }
-  deliver(data: unknown, ports: DataPort[] = []): void {
-    this.handler!({ data, ports });
-  }
-  count(type: CoreToMain['type']): number {
-    return this.posted.filter((m) => m.type === type).length;
-  }
-}
-
-/** A page's port, attached before `init` so the channel is built again at `init` (where a hub that throws fails the `init`). */
-class FakePort implements DataPort {
-  postMessage(): void {}
-  on(): void {}
-  start(): void {}
-  close(): void {}
-}
 
 /** What the perps side's stand-in was given and asked, in order. */
 interface FakeSide {
@@ -177,37 +150,10 @@ afterEach(async () => {
   await until(() => control.count('shutdown-complete') > before, 'the shutdown');
 });
 
-const ledgerStub = (): LedgerServiceLike => ({
-  begin: () => undefined,
-  record: () => undefined,
-  isReady: () => true,
-  pending: () => 0,
-  addRecord: () => undefined as never,
-  latestRecordTimeMs: () => undefined as never,
-  fillSubaccounts: () => undefined as never,
-  getRecordVersions: () => undefined as never,
-  fillsSince: () => undefined as never,
-  marketFills: () => undefined as never,
-  backUpDaily: () => undefined as never,
-  addAudit: async () => 'added' as const,
-  addOrderStep: () => undefined as never,
-  orderKeyFor: () => undefined as never,
-  getOrder: (() => Promise.resolve(undefined)) as never,
-  commitOrder: () => undefined as never,
-  openOrders: () => undefined as never,
-  dayCost: () => undefined as never,
-  latestLocalDate: () => undefined as never,
-  endedOrdersSince: () => undefined as never,
-  earliestHeldMs: async () => undefined,
-  fillMarkMs: async () => undefined,
-  setFillMarkMs: async () => undefined,
-  getFill: async () => undefined,
-  stats: () => ({ added: 0, repeats: 0, conflicts: 0, extras: 0, rejected: 0, restarts: 0 }),
-  stop: async () => undefined,
-});
-
+/** The harness's inert live module, except that it records its resumes and can throw when the core listens for the feed's state. */
 const liveStandIn = (): LiveWiring =>
   ({
+    ...standInLive(),
     hub: {
       subscribe: () => () => undefined,
       onFeedState: () => {
@@ -215,126 +161,56 @@ const liveStandIn = (): LiveWiring =>
         return () => undefined;
       },
     },
-    setReadKey: () => undefined,
     resume: () => {
       order.push('live resume');
       liveResumes += 1;
     },
-    stopSync: () => undefined,
-    stop: async () => undefined,
-    storageReady: () => undefined,
-    onSettings: () => undefined,
-    onRecorded: () => undefined,
-    stopRecorder: async () => undefined,
-    simulatedRest: async () => undefined,
-    privateLive: () => false,
-    privateSilentMs: () => undefined,
-    recordRest: () => undefined,
-    recordPage: () => undefined,
-    watchBook: () => () => undefined,
-    bookForOrders: () => undefined,
-    onPrivate: () => () => undefined,
   }) as unknown as LiveWiring;
 
 function start(over: Partial<CoreDeps> = {}): void {
-  startCore({
-    control,
-    parentPid: 4242,
-    exit,
-    heartbeat: false,
-    log: (line) => logs.push(line),
-    pid: 777,
-    parentProbe: () => undefined, // the parent is there
-    parentWatchMs: 60_000,
-    startLive: liveStandIn,
-    // The storage, the ledger, the tracker, the reconciler and the keepers are stand-ins, so the event gateway's stand-in is built (it shares the alarm).
-    storageWorkerPath: 'storage-worker.cjs',
-    startStorage: () => ({ service: { api: {} } as never, stop: async () => undefined }),
-    startLedger: () => ledgerStub(),
-    createKalshiRest: () => ({ client: { sentinel: 'the REST client' } as never, limiter: {} as never }),
-    startCatalog: () => ({
-      services: () => ({ store: { catalogCategories: async () => [] }, candles: {} }) as never,
-      marketReads: () => ({}) as never,
-      status: { subscribe: () => () => undefined },
-      storageReady: () => undefined,
-      stopSync: () => undefined,
-      stop: async () => undefined,
-    }),
-    createPerpsRest: (o) => {
-      perpsRests.push(o as never);
-      return { client: PERPS_REST_CLIENT as never, limiter: {} as never };
-    },
-    createMarginFeed: fakeFeed.create,
-    createMarginOrderClient: (o) => {
-      orderClients.push(o);
-      return MARGIN_ORDERS as never;
-    },
-    createPerpsReads: (o) => {
-      readsBuilt.push(o as never);
-      return PERPS_READS as never;
-    },
-    createPerpsSide: fakeSide.create,
-    createOrderClient: () => ({ getOrders: async () => ({ kind: 'ok', orders: [], cursor: '', skipped: 0 }) }) as never,
-    createPriorityWriter: () => ({ stop: () => undefined }) as never,
-    createGroupKeepers: () => ({
-      orderGroupId: () => undefined,
-      orderGroupIds: () => [],
-      isTripped: () => false,
-      onSaved: () => undefined,
-      onUpdate: () => undefined,
-      onOrderRefused: () => undefined,
-      keysChanged: () => undefined,
-      capsChanged: () => undefined,
-      stop: () => undefined,
-    }),
-    createGateway: (o) => {
-      gatewayBuilds.push(o as never);
-      const g: Gateway = {
-        place: async () => ({ kind: 'refused', reason: 'stopped' }) as never,
-        cancel: async () => ({ kind: 'refused', reason: 'stopped' }) as never,
-        amend: async () => ({ kind: 'refused', reason: 'stopped' }),
-        lookUpOpen: async () => undefined,
-        lookUp: () => undefined,
-        stop: () => undefined,
-      };
-      return g;
-    },
-    createFlipGuard: () => ({ afterFill: () => undefined, recheckAll: () => undefined, stop: () => undefined }),
-    createOneActionClose: () => ({ close: async () => ({ kind: 'flat', fractionLeft: false }), putBack: async () => ({ kind: 'none' }), offered: () => 0, stop: () => undefined }),
-    createTicketService: () => ({
-      preview: async () => ({ kind: 'unavailable', reason: 'stand-in' }),
-      place: async () => ({ kind: 'unknown' }),
-      take: async () => ({ kind: 'unknown' }),
-      cancel: async () => ({ kind: 'not-confirmed' }),
-      amend: async () => ({ kind: 'unknown' }),
-      close: async () => ({ kind: 'blocked' }),
-      putBack: async () => ({ kind: 'none' }),
-      subscribe: () => () => undefined,
-      stop: () => undefined,
-    }),
-    createAccountView: () => ({ subscribe: () => () => undefined, stop: () => undefined }),
-    createFunding: () => ({
-      assess: async () => ({ kind: 'skip' as const }),
-      moveFor: async () => ({ kind: 'moved' as const }),
-      start: () => undefined,
-      onFill: () => undefined,
-      onStopsChanged: () => undefined,
-      status: () => ({ state: 'off' }) as never,
-      onChange: () => () => undefined,
-      stop: () => undefined,
-    }),
-    createSweep: () => ({ start: () => undefined, nudge: () => undefined, halt: () => undefined, sweeping: () => false, current: () => undefined, stop: () => undefined }),
-    startAccountRecords: () => ({ start: () => undefined, stop: () => undefined }),
-    startYearEnd: () => ({ start: () => undefined, stop: () => undefined }),
-    startLedgerBackups: () => ({ start: () => undefined, stop: () => undefined }),
-    startOrderTracker: () => ({ onPrivate: () => undefined, record: () => undefined, pending: () => 0, holds: () => false, stop: () => undefined }),
-    startOrderReconciler: () => ({ start: () => undefined, stop: () => undefined, onLacked: () => undefined, onUpdate: () => undefined, recheck: () => undefined, ready: () => false }),
-    startFillCatchUp: () => ({ start: () => undefined, recheck: () => undefined, stop: () => undefined, stats: () => ({ rounds: 0, failed: 0, read: 0, lastOkMs: undefined }) }),
-    ...over,
-  });
+  // The harness's inert stand-ins, with this file's recording fakes over them.
+  startCore(
+    coreDeps(
+      { control, exit, logs },
+      {
+        startLive: liveStandIn,
+        // The storage, the ledger, the tracker, the reconciler and the keepers are stand-ins, so the event gateway's stand-in is built (it shares the alarm).
+        ...standInStorage(),
+        startLedger: ledgerStub,
+        startCatalog: () => ({
+          services: () => ({ store: { catalogCategories: async () => [] }, candles: {} }) as never,
+          marketReads: () => ({}) as never,
+          status: { subscribe: () => () => undefined },
+          storageReady: () => undefined,
+          stopSync: () => undefined,
+          stop: async () => undefined,
+        }),
+        createPerpsRest: (o) => {
+          perpsRests.push(o as never);
+          return { client: PERPS_REST_CLIENT as never, limiter: {} as never };
+        },
+        createMarginFeed: fakeFeed.create,
+        createMarginOrderClient: (o) => {
+          orderClients.push(o);
+          return MARGIN_ORDERS as never;
+        },
+        createPerpsReads: (o) => {
+          readsBuilt.push(o as never);
+          return PERPS_READS as never;
+        },
+        createPerpsSide: fakeSide.create,
+        // The harness's inert gateway, which records what it was built with (its alarm and the core's Kalshi clock).
+        createGateway: (o) => {
+          gatewayBuilds.push(o as never);
+          return standInParts().createGateway!(o);
+        },
+        ...over,
+      },
+    ),
+  );
 }
 
-const init = (over: Record<string, unknown> = {}) => control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: false, ...over });
+const init = (over: Record<string, unknown> = {}) => control.deliver(initMessage(tmp.dir, over));
 const diagnostics = (): string[] => control.posted.flatMap((m) => (m.type === 'diagnostic' ? [m.detail] : []));
 const side = (): PerpsSideOptions => fakeSide.builds[0]!;
 const calls = (name: string): unknown[] => fakeSide.calls.filter((c) => c.call === name).map((c) => c.arg);
@@ -769,7 +645,7 @@ describe('stopping the side', () => {
 
   it('stops it at once, and once, when init fails after the side was built, with the perps writer', async () => {
     start();
-    control.deliver({ type: 'attach-data-port' }, [new FakePort()]); // its channel is built again at init, with the hub, and that throws
+    attachPort(control); // its channel is built again at init, with the hub, and that throws
     throwOnFeedListen = true;
     init();
     expect(exit).toHaveBeenCalledWith(1);

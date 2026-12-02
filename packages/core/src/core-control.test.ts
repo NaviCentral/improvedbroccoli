@@ -2,10 +2,10 @@ import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
-import { CAPS_LIFT_MS, DEFAULT_SETTINGS, type CoreToMain, type CoreToUi } from '@improvedbroccoli/protocol';
+import { CAPS_LIFT_MS, DEFAULT_SETTINGS, type CoreToMain } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogWiring } from './catalog-wiring';
-import { FEED_GAP_FLOOR_MS, FILL_TIME_TRUST_MS, startCore, type ControlPort, type CoreDeps, type DataPort, type LedgerServiceLike } from './core-control';
+import { FEED_GAP_FLOOR_MS, FILL_TIME_TRUST_MS, startCore, type CoreDeps, type LedgerServiceLike } from './core-control';
 import { ClockOffset } from './kalshi/clock-offset';
 import { parseExactDecimal } from './kalshi/decimal';
 import { syntheticEvent, syntheticMarket, syntheticSeries } from './kalshi/fixtures';
@@ -20,8 +20,8 @@ import type { TicketService } from './ticket/ticket-service';
 import { QUIT_WAIT_MS } from './kill-switch/sweep';
 import type { OrderStepInput } from './ledger/types';
 import type { BookForOrders, LiveWiring, PrivateEvent } from './live-wiring';
+import { attachPort, CATCH_UP_STATS, coreDeps, FakeControl, FakePort, initMessage, until } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
-import { until } from './test-support/wait';
 
 // The owner's probabilities store is wrapped so a test can make its setup or its start fail, or its stop throw (a real failure is hard to
 // cause: the stores make their folders only when they first save). Without a switch it is the real one.
@@ -160,60 +160,6 @@ vi.mock('./ledger/audit-writer', async (importOriginal) => {
     },
   };
 });
-
-class FakeControl implements ControlPort {
-  posted: CoreToMain[] = [];
-  private handler: ((e: { data: unknown; ports: DataPort[] }) => void) | undefined;
-  postMessage(message: CoreToMain): void {
-    this.posted.push(message);
-  }
-  on(_event: 'message', listener: (e: { data: unknown; ports: DataPort[] }) => void): void {
-    this.handler = listener;
-  }
-  deliver(data: unknown, ports: DataPort[] = []): void {
-    this.handler!({ data, ports });
-  }
-  count(type: CoreToMain['type']): number {
-    return this.posted.filter((m) => m.type === type).length;
-  }
-}
-
-class FakePort implements DataPort {
-  posted: CoreToUi[] = [];
-  started = false;
-  private message: ((e: { data: unknown }) => void) | undefined;
-  private closeHandler: (() => void) | undefined;
-  /** How often the core closed this port. */
-  closeCalls = 0;
-  throwOnClose = false;
-  postMessage(message: CoreToUi): void {
-    this.posted.push(message);
-  }
-  close(): void {
-    this.closeCalls += 1;
-    if (this.throwOnClose) throw new Error('already closed');
-  }
-  on(event: 'message', listener: (e: { data: unknown }) => void): void;
-  on(event: 'close', listener: () => void): void;
-  on(event: 'message' | 'close', listener: ((e: { data: unknown }) => void) | (() => void)): void {
-    if (event === 'message') this.message = listener as (e: { data: unknown }) => void;
-    else this.closeHandler = listener as () => void;
-  }
-  start(): void {
-    this.started = true;
-  }
-  /** What the page sends. */
-  send(data: unknown): void {
-    this.message!({ data });
-  }
-  closed(): void {
-    this.closeHandler!();
-  }
-  async reply(id: number): Promise<CoreToUi> {
-    await until(() => this.posted.some((m) => 'id' in m && m.id === id), `a reply for ${id}`);
-    return this.posted.find((m) => 'id' in m && m.id === id)!;
-  }
-}
 
 /** What the stand-in live module was asked, in order, across all its calls. */
 interface FakeLive {
@@ -415,10 +361,7 @@ const REST_CLIENT = { sentinel: 'the REST client' };
 const MARKET_READS = { sentinel: 'the market reads' };
 const REST_LIMITER = { sentinel: 'the read limiter' };
 const ORDER_CLIENT = { sentinel: 'the order client' };
-/** What the fill catch-up stand-ins answer to `stats()` (step 10a-ii). */
-const CATCH_UP_STATS = { rounds: 0, failed: 0, read: 0, lastOkMs: undefined };
 
-/** What the stand-ins for the order client's builder, and its write queue were given, in order. */
 interface FakeWriter {
   stopped: number;
   throwOnStop: boolean;
@@ -936,93 +879,43 @@ afterEach(async () => {
 });
 
 function start(over: Partial<CoreDeps> = {}): void {
-  startCore({
-    control,
-    parentPid: 4242,
-    exit,
-    heartbeat: false,
-    log: (line) => logs.push(line),
-    pid: 777,
-    parentProbe: () => undefined, // the parent is there
-    parentWatchMs: 60_000,
-    startLive: fakeLive.start,
-    // Neither the real REST client nor the real catalog runs here (the real catalog would sync over the network): `catalog-wiring.ts` and
-    // `rest-wiring.ts` have their own tests, and this file checks only how the core wires them.
-    createKalshiRest: fakeCatalog.createRest,
-    createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
-    createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
-    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
-    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
-    createMarginOrderClient: () => ({}) as never,
-    createPerpsReads: () => ({}) as never,
-    createPerpsSide: () => ({
-      place: async () => ({ kind: 'refused', reason: 'failed' }),
-      close: async () => ({ kind: 'stopped' }),
-      onFill: () => undefined,
-      onOrderUpdate: () => undefined,
-      onGroupUpdate: () => undefined,
-      onFeedState: () => undefined,
-      onSaved: () => undefined,
-      onHeldKnown: () => undefined,
-      onKeysChanged: () => undefined,
-      stop: () => undefined,
-    }),
-    startCatalog: fakeCatalog.start,
-    // Neither the real order client nor its write queue runs here: their own tests cover them.
-    createOrderClient: fakeOrders.createClient,
-    createPriorityWriter: fakeOrders.createWriter,
-    // Nor the real order group's keeper (it would try to make a group on the stand-in client, and keep timers): the block "the order group's keeper" checks the wiring.
-    createGroupKeepers: fakeKeeper.create,
-    // Nor the real order gateway: its own tests cover it; the block "the order gateway (step 9a)" checks the wiring.
-    createGateway: fakeGateway.create,
-    // Nor the real never-flip guard (it would read Kalshi's portfolio on a stand-in client): the block "the never-flip guard (step 9d-iii)" checks the wiring.
-    createFlipGuard: fakeFlip.create,
-    // Nor the real one-action Close: the block "the one-action Close (step 9e-iii)" checks the wiring.
-    createOneActionClose: fakeOneClose.create,
-    // Nor the real ticket service: the block "the ticket service (ticket-i)" checks the wiring.
-    createTicketService: fakeTicket.create,
-    // Nor the real account view (step 14): the block "the account view (step 14)" checks the wiring.
-    createAccountView: fakeAccountView.create,
-    // Nor the real shard funding (it would read cash and the exchange's status on a stand-in client): the block "the shard funding (Kenning's decision 42)" checks the wiring.
-    createFunding: () => ({
-      assess: async () => ({ kind: 'skip' as const }),
-      moveFor: async () => ({ kind: 'moved' as const }),
-      start: () => undefined,
-      onFill: () => undefined,
-      onStopsChanged: () => undefined,
-      status: () => ({ state: 'off' }) as never,
-      onChange: () => () => undefined,
-      stop: () => undefined,
-    }),
-    // Nor the real sweep (it would cancel on a stand-in client): its own tests cover it; the block "the kill switch's sweep (step 9d-ii)" checks the wiring.
-    createSweep: fakeSweep.create,
-    // The real account-records reader would start an hourly timer on a stand-in client: it has its own tests; the block "the account records in the core" checks the wiring.
-    startAccountRecords: () => ({ start: () => undefined, stop: () => undefined }),
-    // Likewise the year-end recorder; the block "the year-end recorder in the core" checks the wiring.
-    startYearEnd: () => ({ start: () => undefined, stop: () => undefined }),
-    // Likewise the ledger's daily backup schedule (the real one would start a timer on a stand-in ledger); the block "the ledger backups in the core" checks the wiring.
-    startLedgerBackups: () => ({ start: () => undefined, stop: () => undefined }),
-    // Likewise the order tracker (the real one would write steps into a stand-in ledger); the block "the order tracker in the core" checks the wiring.
-    startOrderTracker: () => ({ onPrivate: () => undefined, record: () => undefined, pending: () => 0, holds: () => false, stop: () => undefined }),
-    // Likewise the order reconciler (the real one would run timers against a stand-in ledger); the block "the order reconciler in the core" checks the wiring.
-    startOrderReconciler: () => ({ start: () => undefined, stop: () => undefined, onLacked: () => undefined, onUpdate: () => undefined, recheck: () => undefined, ready: () => false }),
-    // Likewise the fill catch-up (the real one would start a timer on a stand-in ledger and order client); the block "the fill catch-up in the core" checks the wiring.
-    startFillCatchUp: () => ({ start: () => undefined, recheck: () => undefined, stop: () => undefined, stats: () => CATCH_UP_STATS }),
-    ...over,
-  });
+  // The harness's inert stand-ins, with this file's recording fakes over them: the block that checks a part's wiring reads its fake.
+  startCore(
+    coreDeps(
+      { control, exit, logs },
+      {
+        startLive: fakeLive.start,
+        createKalshiRest: fakeCatalog.createRest,
+        startCatalog: fakeCatalog.start,
+        // Neither the real order client nor its write queue runs here: their own tests cover them.
+        createOrderClient: fakeOrders.createClient,
+        createPriorityWriter: fakeOrders.createWriter,
+        // The block "the order group's keeper" checks the wiring.
+        createGroupKeepers: fakeKeeper.create,
+        // The block "the order gateway (step 9a)" checks the wiring.
+        createGateway: fakeGateway.create,
+        // The block "the never-flip guard (step 9d-iii)" checks the wiring.
+        createFlipGuard: fakeFlip.create,
+        // The block "the one-action Close (step 9e-iii)" checks the wiring.
+        createOneActionClose: fakeOneClose.create,
+        // The block "the ticket service (ticket-i)" checks the wiring.
+        createTicketService: fakeTicket.create,
+        // The block "the account view (step 14)" checks the wiring.
+        createAccountView: fakeAccountView.create,
+        // The block "the kill switch's sweep (step 9d-ii)" checks the wiring.
+        createSweep: fakeSweep.create,
+        ...over,
+      },
+    ),
+  );
 }
 
-const init = (over: Record<string, unknown> = {}) =>
-  control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: false, ...over });
+const init = (over: Record<string, unknown> = {}) => control.deliver(initMessage(tmp.dir, over));
 /** Main's press of the kill switch (decision 43), and its end: the press's id, 1 unless a test names another. */
 const kill = (id: unknown = 1): void => control.deliver({ type: 'kill', id });
 const killOver = (id: unknown = 1): void => control.deliver({ type: 'kill-over', id });
 
-function attach(): FakePort {
-  const port = new FakePort();
-  control.deliver({ type: 'attach-data-port' }, [port]);
-  return port;
-}
+const attach = (): FakePort => attachPort(control);
 
 describe('the core starting', () => {
   it('says ready with its pid, once', () => {

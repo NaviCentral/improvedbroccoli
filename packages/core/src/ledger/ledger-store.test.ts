@@ -859,6 +859,9 @@ describe('a write that fails', () => {
 
   it('waits for another connection that holds the write lock, then throws and writes nothing', () => {
     const store = open();
+    // The wait is SQLite's own busy timeout, a real sleep: shortened here so the test doesn't sit out the full 5 s. The store's own
+    // value is pinned by 'sets a busy timeout of 5 seconds on the connection'.
+    connectionOf(store).exec('PRAGMA busy_timeout = 100');
     const other = rawDb();
     try {
       other.exec('BEGIN IMMEDIATE');
@@ -900,7 +903,20 @@ describe('opening, set up on the connection', () => {
     try {
       db.exec('DROP TRIGGER fills_no_update');
       db.exec('BEGIN IMMEDIATE');
+      // The store waits out SQLite's busy timeout (a real sleep) before the lock fails it: the open's own 5 s is shortened here, and
+      // the store's value is pinned by 'sets a busy timeout of 5 seconds on the connection'.
+      const real = DatabaseSync.prototype.exec;
+      let shortened = false;
+      vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql: string): void {
+        real.call(this, sql);
+        if (sql === 'PRAGMA busy_timeout = 5000') {
+          real.call(this, 'PRAGMA busy_timeout = 100');
+          shortened = true;
+        }
+      });
       expect(() => LedgerStore.open(tmp.file('sub', 'ledger.db'), 'production')).toThrow('the ledger file could not be read');
+      expect(shortened).toBe(true);
+      vi.restoreAllMocks();
       db.exec('ROLLBACK');
     } finally {
       db.close();

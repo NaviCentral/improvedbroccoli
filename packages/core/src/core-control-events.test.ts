@@ -5,14 +5,14 @@
  * channel are the real ones. Synthetic data only.
  */
 import { generateKeyPairSync } from 'node:crypto';
-import { DEFAULT_SETTINGS, type CoreToMain, type CoreToUi, type EventLiveView } from '@improvedbroccoli/protocol';
+import { DEFAULT_SETTINGS, type CoreToUi, type EventLiveView } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startCore, type ControlPort, type CoreDeps, type DataPort } from './core-control';
+import { startCore, type CoreDeps } from './core-control';
 import { EVENT, fakeClient, fakeHub } from './events/fixtures';
 import { Priority } from './kalshi/rate-limiter';
 import type { LiveWiring } from './live-wiring';
+import { attachPort, coreDeps, FakeControl, initMessage, settle, standInLive as inertLive, standInStorage, until, type FakePort } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
-import { settle, until } from './test-support/wait';
 
 // The event service, the account reads and the settings store are wrapped so a test can see the order of the stops (a note into one list), make
 // the event service's build fail, make the account reads' `keyChanged` throw, and make the start-up read of the settings fail. Without a switch each is the real one.
@@ -73,45 +73,6 @@ const READ2 = { keyId: 'a1b2c3d4-0000-4000-8000-readkeyid-0002', pem: generateKe
 /** The portfolio values the stand-in balance read answers with, by key: the old key's answer must never stand under the new key. */
 const OLD_KEY_VALUE = 99_000_000;
 const NEW_KEY_VALUE = 12_000_000;
-
-class FakeControl implements ControlPort {
-  posted: CoreToMain[] = [];
-  private handler: ((e: { data: unknown; ports: DataPort[] }) => void) | undefined;
-  postMessage(message: CoreToMain): void {
-    this.posted.push(message);
-  }
-  on(_event: 'message', listener: (e: { data: unknown; ports: DataPort[] }) => void): void {
-    this.handler = listener;
-  }
-  deliver(data: unknown, ports: DataPort[] = []): void {
-    this.handler!({ data, ports });
-  }
-  count(type: CoreToMain['type']): number {
-    return this.posted.filter((m) => m.type === type).length;
-  }
-}
-
-class FakePort implements DataPort {
-  posted: CoreToUi[] = [];
-  private message: ((e: { data: unknown }) => void) | undefined;
-  postMessage(message: CoreToUi): void {
-    this.posted.push(message);
-  }
-  on(event: 'message', listener: (e: { data: unknown }) => void): void;
-  on(event: 'close', listener: () => void): void;
-  on(event: 'message' | 'close', listener: ((e: { data: unknown }) => void) | (() => void)): void {
-    if (event === 'message') this.message = listener as (e: { data: unknown }) => void;
-  }
-  start(): void {}
-  close(): void {}
-  send(data: unknown): void {
-    this.message!({ data });
-  }
-  async reply(id: number): Promise<CoreToUi> {
-    await until(() => this.posted.some((m) => 'id' in m && m.id === id), `a reply for ${id}`);
-    return this.posted.find((m) => 'id' in m && m.id === id)!;
-  }
-}
 
 /** One signed read the stand-in REST client was asked for. */
 interface SignedRead {
@@ -183,81 +144,42 @@ function restClient(): unknown {
 /** The live module as a stand-in: the event tests' hub, and a note into `probe.order` when the hub stops (with what it still held then). */
 function standInLive(): LiveWiring {
   return {
+    ...inertLive(),
     hub: hub.hub as never,
-    setReadKey: () => undefined,
-    resume: () => undefined,
     stopSync: () => {
       probe.order.push(`hub stop (${hub.active().subs} subscriptions)`);
     },
-    stop: async () => undefined,
-    storageReady: () => undefined,
-    onSettings: () => undefined,
-    onRecorded: () => undefined,
-    stopRecorder: async () => undefined,
-    simulatedRest: async () => undefined,
-    privateLive: () => false,
-    privateSilentMs: () => undefined,
-    recordRest: () => undefined,
-    watchBook: () => () => undefined,
-    bookForOrders: () => undefined,
-    onPrivate: () => () => undefined,
-  } as unknown as LiveWiring;
+  } as LiveWiring;
 }
 
 function start(over: Partial<CoreDeps> = {}): void {
-  startCore({
-    control,
-    parentPid: 4242,
-    exit,
-    heartbeat: false,
-    log: (line) => logs.push(line),
-    pid: 777,
-    parentProbe: () => undefined, // the parent is there
-    parentWatchMs: 60_000,
-    startLive: standInLive,
-    // A storage that starts (so the REST client is built, as the core builds it in a real run), the stand-in client, and no real catalog or order client.
-    storageWorkerPath: 'storage-worker.cjs',
-    startStorage: () => ({ service: { api: {} } as never, stop: async () => undefined }),
-    createKalshiRest: () => ({ client: restClient() as never, limiter: {} as never }),
-    createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
-    createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
-    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
-    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
-    createMarginOrderClient: () => ({}) as never,
-    createPerpsReads: () => ({}) as never,
-    createPerpsSide: () => ({
-      place: async () => ({ kind: 'refused', reason: 'failed' }),
-      close: async () => ({ kind: 'stopped' }),
-      onFill: () => undefined,
-      onOrderUpdate: () => undefined,
-      onGroupUpdate: () => undefined,
-      onFeedState: () => undefined,
-      onSaved: () => undefined,
-      onHeldKnown: () => undefined,
-      onKeysChanged: () => undefined,
-      stop: () => undefined,
-    }),
-    startCatalog: () => ({ services: () => undefined, marketReads: () => undefined, status: { subscribe: () => () => undefined }, storageReady: () => undefined, stopSync: () => undefined, stop: async () => undefined }) as never,
-    createOrderClient: () => {
-      throw new Error('no order client in these tests');
-    },
-    // The start-up read of the settings that failed is tried again only after a long pause.
-    startupRetryDelayMs: () => 60_000,
-    ...over,
-  });
+  // The harness's inert stand-ins, with this file's recording fakes over them.
+  startCore(
+    coreDeps(
+      { control, exit, logs },
+      {
+        startLive: standInLive,
+        // A storage that starts (so the REST client is built, as the core builds it in a real run), the stand-in client, and no real order client.
+        ...standInStorage(),
+        createKalshiRest: () => ({ client: restClient() as never, limiter: {} as never }),
+        createOrderClient: () => {
+          throw new Error('no order client in these tests');
+        },
+        // The start-up read of the settings that failed is tried again only after a long pause.
+        startupRetryDelayMs: () => 60_000,
+        ...over,
+      },
+    ),
+  );
 }
 
 /** A good `init`, then a turn for the simulated run's REST client to be built (a simulated run builds it when the live module's fake arrives). */
 const init = async (over: Record<string, unknown> = {}): Promise<void> => {
-  control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: true, ...over });
+  control.deliver(initMessage(tmp.dir, { synthetic: true, ...over }));
   await settle();
 };
 
-function attach(): FakePort {
-  const port = new FakePort();
-  control.deliver({ type: 'attach-data-port' }, [port]);
-  return port;
-}
+const attach = (): FakePort => attachPort(control);
 
 const views = (port: FakePort, id: number): EventLiveView[] => port.posted.flatMap((m) => (m.type === 'event-live' && m.id === id ? [m.view] : []));
 const lastView = (port: FakePort, id: number): EventLiveView => {

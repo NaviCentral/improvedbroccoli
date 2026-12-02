@@ -8,9 +8,9 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_SETTINGS, type CoreToMain, type CoreToUi, type Environment } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startCore, type ControlPort, type DataPort } from './core-control';
+import { startCore } from './core-control';
+import { attachPort, coreDeps, FakeControl, type FakePort, initMessage, until } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
-import { until } from './test-support/wait';
 
 // The settings store's flush can be made to never finish (a held-up file); without the switch it is the real one.
 const hold = vi.hoisted(() => ({ settingsFlush: false }));
@@ -30,56 +30,24 @@ const tmp = useTempDir('improvedbroccoli-core-files-');
 const SHARED = ['settings.json'];
 const OWN = ['watchlists.json', 'followed-series.json', 'probabilities.json', 'probabilities-history.jsonl'];
 
-class FakeControl implements ControlPort {
-  posted: CoreToMain[] = [];
+/** Main's side of the control channel, which also notes which of the watched files are on disk when the shutdown says it is done. */
+class WatchingControl extends FakeControl {
   /** Which of the watched files existed at the moment `shutdown-complete` arrived (`path -> existed`). */
   atComplete: Record<string, boolean> | undefined;
   watch: string[] = [];
-  private handler: ((e: { data: unknown; ports: DataPort[] }) => void) | undefined;
-  postMessage(message: CoreToMain): void {
-    this.posted.push(message);
+  override postMessage(message: CoreToMain): void {
+    super.postMessage(message);
     if (message.type === 'shutdown-complete' && this.atComplete === undefined) {
       this.atComplete = Object.fromEntries(this.watch.map((file) => [file, existsSync(file)]));
     }
   }
-  on(_event: 'message', listener: (e: { data: unknown; ports: DataPort[] }) => void): void {
-    this.handler = listener;
-  }
-  deliver(data: unknown, ports: DataPort[] = []): void {
-    this.handler!({ data, ports });
-  }
-  count(type: CoreToMain['type']): number {
-    return this.posted.filter((m) => m.type === type).length;
-  }
 }
 
-class FakePort implements DataPort {
-  posted: CoreToUi[] = [];
-  private message: ((e: { data: unknown }) => void) | undefined;
-  postMessage(message: CoreToUi): void {
-    this.posted.push(message);
-  }
-  on(event: 'message', listener: (e: { data: unknown }) => void): void;
-  on(event: 'close', listener: () => void): void;
-  on(event: 'message' | 'close', listener: ((e: { data: unknown }) => void) | (() => void)): void {
-    if (event === 'message') this.message = listener as (e: { data: unknown }) => void;
-  }
-  start(): void {}
-  close(): void {}
-  send(data: unknown): void {
-    this.message!({ data });
-  }
-  async reply(id: number): Promise<CoreToUi> {
-    await until(() => this.posted.some((m) => 'id' in m && m.id === id), `a reply for ${id}`);
-    return this.posted.find((m) => 'id' in m && m.id === id)!;
-  }
-}
-
-let control: FakeControl;
+let control: WatchingControl;
 let nextId: number;
 
 beforeEach(() => {
-  control = new FakeControl();
+  control = new WatchingControl();
   nextId = 1;
   hold.settingsFlush = false;
 });
@@ -92,40 +60,11 @@ afterEach(async () => {
 });
 
 function startAndInit(environment: Environment): FakePort {
-  startCore({
-    control,
-    parentPid: 4242,
-    exit: () => undefined,
-    heartbeat: false,
-    log: () => undefined,
-    pid: 777,
-    parentProbe: () => undefined, // the parent is there
-    parentWatchMs: 60_000,
-    createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
-    createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
-    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
-    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
-    createMarginOrderClient: () => ({}) as never,
-    createPerpsReads: () => ({}) as never,
-    createPerpsSide: () => ({
-      place: async () => ({ kind: 'refused', reason: 'failed' }),
-      close: async () => ({ kind: 'stopped' }),
-      onFill: () => undefined,
-      onOrderUpdate: () => undefined,
-      onGroupUpdate: () => undefined,
-      onFeedState: () => undefined,
-      onSaved: () => undefined,
-      onHeldKnown: () => undefined,
-      onKeysChanged: () => undefined,
-      stop: () => undefined,
-    }),
-    // These tests are about the owner's files: no live module (no feed, recorder or simulated Kalshi) starts here.
-    startLive: () => ({ hub: { subscribe: () => () => undefined, onFeedState: () => () => undefined } as never, setReadKey: () => undefined, resume: () => undefined, stopSync: () => undefined, stop: async () => undefined, storageReady: () => undefined, onSettings: () => undefined, onRecorded: () => undefined, stopRecorder: async () => undefined, simulatedRest: async () => undefined, privateLive: () => false, privateSilentMs: () => undefined, recordRest: () => undefined, recordPage: () => undefined, watchBook: () => () => undefined, bookForOrders: () => undefined, onPrivate: () => () => undefined }),
-  });
-  control.deliver({ type: 'init', environment, dataDir: tmp.dir, synthetic: false });
-  const port = new FakePort();
-  control.deliver({ type: 'attach-data-port' }, [port]);
-  return port;
+  // These tests are about the owner's files: every other part is the harness's inert stand-in (no feed, recorder, simulated Kalshi or network).
+  // None of the four stores waits for the REST client, the catalog or the order parts.
+  startCore(coreDeps({ control }));
+  control.deliver(initMessage(tmp.dir, { environment }));
+  return attachPort(control);
 }
 
 async function call(port: FakePort, message: Record<string, unknown>): Promise<CoreToUi> {

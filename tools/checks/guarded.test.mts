@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { approved, check, globToRegExp, guardedFiles, parsePatterns } from './guarded.mts';
 import { tempRepo, type TempRepo } from './repo-test-support.mts';
 
@@ -50,75 +54,104 @@ describe('approved', () => {
   });
 });
 
-// Each test runs a dozen or so real git commands. Under the whole suite's parallel load that took 6 to 6.5 s on tara (2026-11-30), past
+/** A commit for `history`: its message, the files it writes, its branch (main unless named) and, for a branch's first commit, its
+ * parent. */
+interface Step {
+  message: string;
+  files: Record<string, string>;
+  branch?: string;
+  from?: number; // the parent's index in the steps; left out, the commit follows the branch's last one
+}
+
+// A git process costs about 90 ms on Windows (2026-12-01), and the check's own git calls can't be cut, so the setup makes few: git
+// init and its config are made once and their .git copied into each test's own temp folder, and each test's commits are written in
+// one `git fast-import` (real commits, made in one process instead of three a commit). The merge test still merges with `git merge`.
+// Under the whole suite's parallel load the tests took 6 to 6.5 s on tara (2026-11-30), when each made all its commits by hand, past
 // vitest's default 5 s, so the block has its own limit (the owner's answer 1a, 2026-11-30).
 describe('check, against a throwaway repo', { timeout: 30_000 }, () => {
-  let repo: TempRepo | undefined;
-  afterEach(() => repo?.remove());
+  let template: TempRepo | undefined; // git init and its config, never committed to
+  let root: string | undefined;
+  beforeAll(() => {
+    template = tempRepo();
+  }, 30_000);
+  afterAll(() => template?.remove());
+  afterEach(() => {
+    if (root !== undefined) rmSync(root, { recursive: true, force: true });
+    root = undefined;
+  });
 
-  function start(list: string): TempRepo {
-    repo = tempRepo();
-    repo.write('guarded-paths.txt', list);
-    repo.write('README', 'synthetic\n');
-    repo.commit('start\n\nOwner-approved: the list');
-    return repo;
+  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const start = (list: string): Step => ({
+    message: 'start\n\nOwner-approved: the list',
+    files: { 'guarded-paths.txt': list, README: 'synthetic\n' },
+  });
+
+  /** A fresh repo holding `steps`, oldest first, on HEAD's branch main unless a step names another: returns each commit's hash. */
+  function history(...steps: Step[]): string[] {
+    root = mkdtempSync(path.join(os.tmpdir(), 'improvedbroccoli-check-'));
+    cpSync(path.join(template!.root, '.git'), path.join(root, '.git'), { recursive: true });
+    const data = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}\n`;
+    const stream = steps.map((s, i) => [
+      `commit refs/heads/${s.branch ?? 'main'}\nmark :${i + 1}\ncommitter test <test@example.invalid> ${1_700_000_000 + i} +0000\n`,
+      data(`${s.message}\n`), // as git commit -m stores it, with a closing newline
+      s.from === undefined ? '' : `from :${s.from + 1}\n`,
+      ...Object.entries(s.files).map(([file, text]) => `M 100644 inline ${file}\n${data(text)}`),
+      '\n',
+    ].join('')).join('');
+    const marks = path.join(root, '.git', 'test-marks');
+    execFileSync('git', ['fast-import', '--quiet', `--export-marks=${marks}`], { cwd: root, input: stream });
+    const hashes = new Map(readFileSync(marks, 'utf8').trim().split('\n').map((l) => l.split(' ') as [string, string]));
+    return steps.map((_, i) => hashes.get(`:${i + 1}`)!);
   }
 
   it('catches a guarded file with an unusual name, which git would otherwise quote', () => {
-    const r = start('packages/core/src/gateway/**\n');
-    const base = r.git('rev-parse', 'HEAD');
-    r.write('packages/core/src/gateway/é x.ts', 'export {};\n');
-    r.commit('an odd name');
-    const { problems } = check(r.root, `${base}..HEAD`);
+    const [base] = history(
+      start('packages/core/src/gateway/**\n'),
+      { message: 'an odd name', files: { 'packages/core/src/gateway/é x.ts': 'export {};\n' } },
+    );
+    const { problems } = check(root!, `${base}..HEAD`);
     expect(problems).toHaveLength(1);
     expect(problems[0]!.files).toEqual(['packages/core/src/gateway/é x.ts']);
   });
 
   it('catches a guarded file changed in a merge', () => {
-    const r = start('gateway/**\n');
-    r.write('gateway/a.ts', 'export const a = 1;\n');
-    const base = r.commit('a\n\nOwner-approved: yes');
-    r.git('switch', '-q', '-c', 'side');
-    r.write('side.txt', 'side\n');
-    r.commit('side');
-    r.git('switch', '-q', 'main');
-    r.write('main.txt', 'main\n');
-    r.commit('main');
-    r.git('merge', '-q', '--no-ff', '--no-commit', 'side');
-    r.write('gateway/a.ts', 'export const a = 2;\n');
-    r.git('add', '-A');
-    r.git('commit', '-q', '-m', 'merge, with a change to a guarded file');
-    const { problems } = check(r.root, `${base}..HEAD`);
+    const [, base] = history(
+      start('gateway/**\n'),
+      { message: 'a\n\nOwner-approved: yes', files: { 'gateway/a.ts': 'export const a = 1;\n' } },
+      { message: 'side', files: { 'side.txt': 'side\n' }, branch: 'side', from: 1 },
+      { message: 'main', files: { 'main.txt': 'main\n' } },
+    );
+    git('reset', '-q', '--hard'); // main's files into the work tree, for the merge
+    git('merge', '-q', '--no-ff', '--no-commit', 'side');
+    writeFileSync(path.join(root!, 'gateway', 'a.ts'), 'export const a = 2;\n');
+    git('commit', '-q', '-a', '-m', 'merge, with a change to a guarded file');
+    const { problems } = check(root!, `${base}..HEAD`);
     expect(problems.map((p) => p.files)).toEqual([['gateway/a.ts']]);
   });
 
   it('keeps an earlier commit guarded when a later, approved one removes its pattern', () => {
-    const r = start('secret/**\n');
-    const base = r.git('rev-parse', 'HEAD');
-    r.write('secret/x.ts', 'export {};\n');
-    const sneaky = r.commit('no approval');
-    r.write('guarded-paths.txt', '# nothing guarded\n');
-    r.commit('drop the pattern\n\nOwner-approved: yes');
-    const { problems } = check(r.root, `${base}..HEAD`);
+    const [base, sneaky] = history(
+      start('secret/**\n'),
+      { message: 'no approval', files: { 'secret/x.ts': 'export {};\n' } },
+      { message: 'drop the pattern\n\nOwner-approved: yes', files: { 'guarded-paths.txt': '# nothing guarded\n' } },
+    );
+    const { problems } = check(root!, `${base}..HEAD`);
     expect(problems.map((p) => p.commit)).toEqual([sneaky]);
   });
 
   it('falls back to every commit when the base is gone (a force push) and there is no origin/main', () => {
-    const r = start('secret/**\n');
-    r.write('secret/x.ts', 'export {};\n');
-    r.commit('no approval');
-    const { commits, problems } = check(r.root, `${'1'.repeat(40)}..HEAD`);
+    history(start('secret/**\n'), { message: 'no approval', files: { 'secret/x.ts': 'export {};\n' } });
+    const { commits, problems } = check(root!, `${'1'.repeat(40)}..HEAD`);
     expect(commits).toBe(2);
     expect(problems).toHaveLength(1);
   });
 
   it('passes an approved change and an unguarded one', () => {
-    const r = start('secret/**\n');
-    const base = r.git('rev-parse', 'HEAD');
-    r.write('secret/x.ts', 'export {};\n');
-    r.commit('approved\n\nOwner-approved: in chat');
-    r.write('open/y.ts', 'export {};\n');
-    r.commit('not guarded');
-    expect(check(r.root, `${base}..HEAD`).problems).toEqual([]);
+    const [base] = history(
+      start('secret/**\n'),
+      { message: 'approved\n\nOwner-approved: in chat', files: { 'secret/x.ts': 'export {};\n' } },
+      { message: 'not guarded', files: { 'open/y.ts': 'export {};\n' } },
+    );
+    expect(check(root!, `${base}..HEAD`).problems).toEqual([]);
   });
 });

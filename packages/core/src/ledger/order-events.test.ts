@@ -3,9 +3,11 @@
  * input checks, steps, an order's state, the open orders, the day's cost, the latest local date, an order's rows, and the append-only
  * `order_events` table. Synthetic data only.
  */
+import { constants, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it } from 'vitest';
-import { useTempDir } from '../test-support/temp-dir';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LedgerStore } from './ledger-store';
 import type { OrderCommitInput, OrderStepInput, OrderStepKind } from './types';
 
@@ -20,11 +22,54 @@ function atOn(date: string): number {
 }
 const T0 = atOn('2026-11-18');
 
-const tmp = useTempDir('improvedbroccoli-order-events-');
+/**
+ * The ledger file each test starts from (decision 48). Making a new ledger's schema costs about 25 ms here (its transaction is synced to
+ * disk, FULL), and nearly every one of the 681 tests opens a new ledger. So the store's own open makes one new ledger once, in
+ * `beforeAll`, and closes it; the first {@link open} of each test copies that file, unchanged by any test, into the test's own new folder
+ * and opens the copy. Each test still starts from an empty ledger file of its own, as the store makes it, and a later open in the same
+ * test (a reopen) opens the same file again. The folders are made and removed once for the file, not once per test.
+ */
+let root: string | undefined;
+let template: string | undefined;
+let current: string | undefined;
+let copied = false;
+let made = 0;
+beforeAll(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'improvedbroccoli-order-events-'));
+  template = path.join(root, 'template', 'ledger.db');
+  LedgerStore.open(template, 'production').close();
+});
+afterAll(() => {
+  if (root !== undefined) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  root = undefined;
+  template = undefined;
+});
+beforeEach(() => {
+  if (root === undefined) throw new Error('the temp folder is not made');
+  made += 1;
+  current = path.join(root, `t${made}`);
+  copied = false;
+});
+afterEach(() => {
+  current = undefined;
+});
+const tmp = {
+  file(...parts: string[]): string {
+    if (current === undefined) throw new Error('the temp folder is only there while a test runs');
+    return path.join(current, ...parts);
+  },
+};
 const opened: LedgerStore[] = [];
 
 function open(): LedgerStore {
-  const store = LedgerStore.open(tmp.file('sub', 'ledger.db'), 'production');
+  const file = tmp.file('sub', 'ledger.db');
+  if (!copied) {
+    if (template === undefined) throw new Error('the template ledger is not made');
+    mkdirSync(path.dirname(file), { recursive: true });
+    copyFileSync(template, file, constants.COPYFILE_EXCL);
+    copied = true;
+  }
+  const store = LedgerStore.open(file, 'production');
   opened.push(store);
   return store;
 }

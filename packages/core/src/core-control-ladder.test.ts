@@ -3,9 +3,9 @@
  * (`ladderReads` in core-control.ts, built on `createLadderReads`). The live module, the REST client and the catalog are stand-ins; the
  * data channel and the ladder's reads are the real ones. Synthetic data only.
  */
-import type { CoreToMain, CoreToUi } from '@improvedbroccoli/protocol';
+import type { CoreToUi } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startCore, type ControlPort, type CoreDeps, type DataPort } from './core-control';
+import { startCore, type CoreDeps } from './core-control';
 import { fakeHub } from './events/fixtures';
 import type { LadderCandleBar } from './events/ladder-reads';
 import { syntheticEvent, syntheticMarket } from './kalshi/fixtures';
@@ -13,55 +13,16 @@ import { parseEventWithMarkets } from './kalshi/parse';
 import { Priority } from './kalshi/rate-limiter';
 import type { EventWithMarkets } from './kalshi/types';
 import type { LiveWiring } from './live-wiring';
+import { attachPort, coreDeps, FakeControl, initMessage, settle, standInLive as inertLive, standInStorage, until, type FakePort } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
-import { settle, until } from './test-support/wait';
 
 const tmp = useTempDir('improvedbroccoli-core-ladder-');
 
 const SERIES = 'KXSYNHIGH';
 const T0 = 1_800_000_000; // a Unix second on the hour
 
-class FakeControl implements ControlPort {
-  posted: CoreToMain[] = [];
-  private handler: ((e: { data: unknown; ports: DataPort[] }) => void) | undefined;
-  postMessage(message: CoreToMain): void {
-    this.posted.push(message);
-  }
-  on(_event: 'message', listener: (e: { data: unknown; ports: DataPort[] }) => void): void {
-    this.handler = listener;
-  }
-  deliver(data: unknown, ports: DataPort[] = []): void {
-    this.handler!({ data, ports });
-  }
-  count(type: CoreToMain['type']): number {
-    return this.posted.filter((m) => m.type === type).length;
-  }
-}
-
-class FakePort implements DataPort {
-  posted: CoreToUi[] = [];
-  private message: ((e: { data: unknown }) => void) | undefined;
-  postMessage(message: CoreToUi): void {
-    this.posted.push(message);
-  }
-  on(event: 'message', listener: (e: { data: unknown }) => void): void;
-  on(event: 'close', listener: () => void): void;
-  on(event: 'message' | 'close', listener: ((e: { data: unknown }) => void) | (() => void)): void {
-    if (event === 'message') this.message = listener as (e: { data: unknown }) => void;
-  }
-  start(): void {}
-  close(): void {}
-  send(data: unknown): void {
-    this.message!({ data });
-  }
-  async reply(id: number): Promise<CoreToUi> {
-    await until(() => this.posted.some((m) => 'id' in m && m.id === id), `a reply for ${id}`);
-    return this.posted.find((m) => 'id' in m && m.id === id)!;
-  }
-  repliesFor(id: number): CoreToUi[] {
-    return this.posted.filter((m) => 'id' in m && m.id === id);
-  }
-}
+/** What the core posted to a port in answer to one request. */
+const repliesFor = (port: FakePort, id: number): CoreToUi[] => port.posted.filter((m) => 'id' in m && m.id === id);
 
 const iso = (ts: number): string => new Date(ts * 1000).toISOString().replace('.000Z', 'Z');
 
@@ -158,80 +119,35 @@ function restClient(): unknown {
 }
 
 /** The live module as a stand-in: the event tests' hub, and nothing else the ladder needs. */
-function standInLive(): LiveWiring {
-  return {
-    hub: fakeHub().hub as never,
-    setReadKey: () => undefined,
-    resume: () => undefined,
-    stopSync: () => undefined,
-    stop: async () => undefined,
-    storageReady: () => undefined,
-    onSettings: () => undefined,
-    onRecorded: () => undefined,
-    stopRecorder: async () => undefined,
-    simulatedRest: async () => undefined,
-    privateLive: () => false,
-    privateSilentMs: () => undefined,
-    recordRest: () => undefined,
-    watchBook: () => () => undefined,
-    bookForOrders: () => undefined,
-    onPrivate: () => () => undefined,
-  } as unknown as LiveWiring;
-}
+const standInLive = (): LiveWiring => ({ ...inertLive(), hub: fakeHub().hub as never }) as LiveWiring;
 
 function start(over: Partial<CoreDeps> = {}): void {
-  startCore({
-    control,
-    parentPid: 4242,
-    exit,
-    heartbeat: false,
-    log: (line) => logs.push(line),
-    pid: 777,
-    parentProbe: () => undefined, // the parent is there
-    parentWatchMs: 60_000,
-    startLive: standInLive,
-    // A storage that starts (so the REST client is built, as the core builds it in a real run), the stand-in client, and no real catalog or order client.
-    storageWorkerPath: 'storage-worker.cjs',
-    startStorage: () => ({ service: { api: {} } as never, stop: async () => undefined }),
-    createKalshiRest: () => ({ client: restClient() as never, limiter: {} as never }),
-    createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
-    createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
-    // Nor the perps side's real parts (step 5e-2): the real margin order client would send to Kalshi's production address with the global `fetch`. These
-    // stand-ins do no I/O; core-control-perps.test.ts checks the wiring.
-    createMarginOrderClient: () => ({}) as never,
-    createPerpsReads: () => ({}) as never,
-    createPerpsSide: () => ({
-      place: async () => ({ kind: 'refused', reason: 'failed' }),
-      close: async () => ({ kind: 'stopped' }),
-      onFill: () => undefined,
-      onOrderUpdate: () => undefined,
-      onGroupUpdate: () => undefined,
-      onFeedState: () => undefined,
-      onSaved: () => undefined,
-      onHeldKnown: () => undefined,
-      onKeysChanged: () => undefined,
-      stop: () => undefined,
-    }),
-    startCatalog: () => ({ services: () => undefined, marketReads: () => undefined, status: { subscribe: () => () => undefined }, storageReady: () => undefined, stopSync: () => undefined, stop: async () => undefined }) as never,
-    createOrderClient: () => {
-      throw new Error('no order client in these tests');
-    },
-    startupRetryDelayMs: () => 60_000,
-    ...over,
-  });
+  // The harness's inert stand-ins, with this file's recording fakes over them.
+  startCore(
+    coreDeps(
+      { control, exit, logs },
+      {
+        startLive: standInLive,
+        // A storage that starts (so the REST client is built, as the core builds it in a real run), the stand-in client, and no real order client.
+        ...standInStorage(),
+        createKalshiRest: () => ({ client: restClient() as never, limiter: {} as never }),
+        createOrderClient: () => {
+          throw new Error('no order client in these tests');
+        },
+        startupRetryDelayMs: () => 60_000,
+        ...over,
+      },
+    ),
+  );
 }
 
 /** A good `init`, then a turn for the simulated run's REST client to be built. */
 const init = async (): Promise<void> => {
-  control.deliver({ type: 'init', environment: 'production', dataDir: tmp.dir, synthetic: true });
+  control.deliver(initMessage(tmp.dir, { synthetic: true }));
   await settle();
 };
 
-function attach(): FakePort {
-  const port = new FakePort();
-  control.deliver({ type: 'attach-data-port' }, [port]);
-  return port;
-}
+const attach = (): FakePort => attachPort(control);
 
 const historyRequest = (id: number = nextId++): Record<string, unknown> => ({
   type: 'event-history',
@@ -305,12 +221,12 @@ describe('the event ladder in the core', () => {
     await settle();
     // The first answer was cut short, so an uncancelled read asks again for its newest slots: the cancelled one stops at the first.
     expect(candleCalls).toHaveLength(1);
-    expect(port.repliesFor(1)).toEqual([]);
+    expect(repliesFor(port, 1)).toEqual([]);
     // Left alone, the same read does ask again (so the check above shows the signal's effect), and answers.
     port.send(historyRequest(2));
     expect(await port.reply(2)).toMatchObject({ type: 'event-history-result', id: 2 });
     expect(candleCalls).toHaveLength(3);
-    expect(port.repliesFor(1)).toEqual([]);
+    expect(repliesFor(port, 1)).toEqual([]);
   });
 
   it('a shutdown that begins while a read is in flight aborts it: its signal fires, it does not go on to ask again, no reply reaches the page, and the shutdown completes', async () => {
@@ -330,6 +246,6 @@ describe('the event ladder in the core', () => {
     await settle();
     // The first answer was cut short, so a read left running would ask again for its newest slots.
     expect(candleCalls).toHaveLength(1);
-    expect(port.repliesFor(1)).toEqual([]);
+    expect(repliesFor(port, 1)).toEqual([]);
   });
 });
