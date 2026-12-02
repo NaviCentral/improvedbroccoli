@@ -2,7 +2,7 @@ import { FakeCore } from '@improvedbroccoli/fake-core/core';
 import type { CoreToUi, OwnerFill, Workspace } from '@improvedbroccoli/protocol';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DataChannel, MAX_TICKET_SUBSCRIPTIONS, type DataChannelOptions } from '../data-channel';
+import { DataChannel, type DataChannelOptions } from '../data-channel';
 import { dir, dropped, failures, idle, NOW, reply, sent, services, T0, useChannelFixture } from '../data-channel-test-support';
 import { LedgerStore } from '../ledger/ledger-store';
 import { readOwnerFills } from '../ledger/owner-fills';
@@ -10,7 +10,7 @@ import type { LedgerFillInput } from '../ledger/types';
 import { WorkspaceStore } from '../workspace-store';
 import { shapeDifference } from './shape';
 
-// The cross-check of the page phase's requests (wave A): the workspace, the owner's fills, the candles and the ticket subscription limit.
+// The cross-check of the page phase's requests (wave A): the workspace, the owner's fills and the candles.
 // The real `DataChannel` with the real workspace store in a temporary folder and the real ledger store's market read, beside the fake core
 // (packages/fake-core, `FakePageData`). Both are sent the same window messages; each pair of replies must have the same shape (shape.ts)
 // and, where the words or values must agree, the case compares them whole. Synthetic data only.
@@ -143,21 +143,6 @@ describe('the candles request, real core against the fake core', () => {
     const tooMany = await r.both({ type: 'candles', id: 2, ticker: 'KXSYNBUSY-TODAY-T55', periodMinutes: 1, fromTs: 1000, toTs: 1000 + 50_001 * 60 });
     expect(tooMany.real).toEqual({ type: 'error', id: 2, message: 'that range holds too many bars' });
     expect(tooMany.fake).toEqual(tooMany.real);
-    await idle(r.channel);
-  });
-});
-
-describe('the ticket subscription limit, real core against the fake core', () => {
-  it('12 are allowed and the 13th is refused with the same words', async () => {
-    expect(MAX_TICKET_SUBSCRIPTIONS).toBe(12);
-    const r = rig({ ticket: { subscribe: () => () => undefined } as unknown as DataChannelOptions['ticket'] });
-    for (let id = 1; id <= MAX_TICKET_SUBSCRIPTIONS; id++) {
-      r.channel.handle({ type: 'ticket-subscribe', id, ticker: 'KXE-1-A' });
-      r.core.receive({ type: 'ticket-subscribe', id, ticker: 'KXE-1-A' });
-    }
-    const refused = await r.both({ type: 'ticket-subscribe', id: 13, ticker: 'KXE-1-A' });
-    expect(refused.real).toEqual({ type: 'error', id: 13, message: 'too many ticket subscriptions' });
-    expect(refused.fake).toEqual(refused.real);
     await idle(r.channel);
   });
 });

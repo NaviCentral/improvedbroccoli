@@ -24,8 +24,6 @@ const view = (over: Partial<AccountView> = {}): AccountView => ({
   ended: [],
   readAtMs: at(9, 5),
   balance: null,
-  funding: null,
-  day: null,
   ...over,
 });
 
@@ -151,7 +149,7 @@ describe('improvedbroccoli’s orders', () => {
 describe('orders placed elsewhere', () => {
   const other = (over: Record<string, unknown> = {}) => ({ ticker: T1, side: 'yes', action: 'buy', price: 3000, count: 500, state: 'resting', ...over }) as never;
 
-  it('lists them read-only: no key, no Cancel', () => {
+  it('lists them without a key', () => {
     const m = accountModel(view({ elsewhere: [other(), other({ ticker: T2, side: 'no', action: 'sell' })], elsewhereCount: 2 }));
     expect(m.elsewhere.note).toBeNull();
     expect(m.elsewhere.more).toBeNull();
@@ -296,81 +294,6 @@ describe('ended today', () => {
     const m = accountModel(view({ ended: [ended({ how: 'refused' }), ended({ how: 'toString' }), ended({ price: 0 })] }));
     expect(m.ended.rows).toEqual([]);
     expect(m.ended.note).toBe('None ended today.');
-  });
-});
-
-describe('the funding line', () => {
-  const status = (over: Record<string, unknown> = {}) =>
-    ({
-      state: 'kept',
-      stopReason: null,
-      inFlight: 0,
-      stuck: false,
-      orderWaiting: false,
-      shards: [
-        { exchangeIndex: 0, availableMicro: 120_500_000, floorMicro: 10_000_000 },
-        { exchangeIndex: 2, availableMicro: 15_250_000, floorMicro: 10_000_000 },
-        { exchangeIndex: 3, availableMicro: null, floorMicro: 10_000_000 },
-      ],
-      movedTodayMicro: 25_000_000,
-      dayMaxMicro: 100_000_000,
-      notice: null,
-      ...over,
-    }) as never;
-  const line = (f: unknown): string | null => accountModel(view({ funding: f as never })).funding;
-
-  it('is null before a view and for no status (or one that is not a status)', () => {
-    expect(accountModel(undefined).funding).toBeNull();
-    expect(line(null)).toBeNull();
-    expect(line('kept')).toBeNull();
-    expect(line(status({ state: 'sideways' }))).toBeNull();
-  });
-
-  it('says funding is off, or waiting', () => {
-    expect(line(status({ state: 'off' }))).toBe('Funding off: improvedbroccoli’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)');
-    expect(line(status({ state: 'waiting' }))).toBe('Funding: waiting to start');
-  });
-
-  it('says why moves are stopped, in plain words', () => {
-    const why = (stopReason: string | null) => line(status({ state: 'stopped', stopReason }));
-    expect(why('stopping')).toBe('Funding stopped (a press of the kill switch)');
-    // The latch is gone (decisions 41 and 43): its old word has no words of its own.
-    expect(why('latched')).toBe('Funding stopped');
-    expect(why('locked')).toBe('Funding stopped (trading locked)');
-    expect(why('group-tripped')).toBe('Funding stopped (an order group tripped)');
-    expect(why('shutdown')).toBe('Funding stopped (shutting down)');
-    expect(why('no-money-key')).toBe('Funding stopped (the key can’t move cash)');
-    expect(why('journal-blocked')).toBe('Funding stopped (the funding journal was damaged today)');
-    expect(why('toString')).toBe('Funding stopped');
-    expect(why(null)).toBe('Funding stopped');
-  });
-
-  it('says funding is waiting for the start-up check, not that a group tripped (fluffyfiesta\'s decision 28 point 6)', () => {
-    expect(line(status({ state: 'stopped', stopReason: 'start-up-check' }))).toBe('Funding waiting for the start-up check');
-    expect(line(status({ state: 'stopped', stopReason: 'start-up-check', inFlight: 1 }))).toBe('Funding waiting for the start-up check · 1 move in flight');
-  });
-
-  it('shows each shard’s cash (floors for the shards other than 0), "—" for an unknown amount, and what was moved today', () => {
-    expect(line(status())).toBe('Funding on: shard 0 $120.50 · shard 2 $15.25 (floor $10.00) · shard 3 — (floor $10.00) · moved today $25.00 of $100.00');
-    expect(line(status({ movedTodayMicro: null }))).toContain('moved today — of $100.00');
-  });
-
-  it('adds what is happening: topping up, an order waiting, moves in flight, a stuck move and a damaged journal', () => {
-    const f = line(status({ state: 'under', orderWaiting: true, inFlight: 1, stuck: true, notice: 'started-empty' }))!;
-    expect(f.endsWith('moved today $25.00 of $100.00 · topping up · moving cash for an order · 1 move in flight · a move has been pending over 30 minutes (look on Kalshi’s site) · the funding journal was damaged: no moves today')).toBe(true);
-    expect(line(status({ inFlight: 2 }))).toContain(' · 2 moves in flight');
-    expect(line(status({ inFlight: 0 }))).not.toContain('in flight');
-  });
-
-  it('keeps the in-flight, stuck and order-waiting additions when moves are stopped', () => {
-    expect(line(status({ state: 'stopped', stopReason: 'stopping', orderWaiting: true, inFlight: 2, stuck: true }))).toBe(
-      'Funding stopped (a press of the kill switch) · moving cash for an order · 2 moves in flight · a move has been pending over 30 minutes (look on Kalshi’s site)',
-    );
-  });
-
-  it('rounds what was moved today up, never understating the day’s use', () => {
-    expect(line(status({ movedTodayMicro: 25_000_001 }))).toContain('moved today $25.01 of $100.00');
-    expect(line(status({ movedTodayMicro: 24_999_999 }))).toContain('moved today $25.00 of $100.00');
   });
 });
 

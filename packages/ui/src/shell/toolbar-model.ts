@@ -1,19 +1,7 @@
 /** The toolbar's words: what its summary says (docs/screen.md, rule 6). Pure, so a test can read them. */
 import { pnlText } from '../event-tab/tab-pnl';
-import { dollarsDown, dollarsUp } from '../ticket/ticket-model';
-
-export interface DayCost {
-  costMicro: number;
-  capMicro: number;
-}
 
 const NONE = '—';
-
-/** Micro-dollars as dollars and cents, rounded up (a cost never reads less) or down (a limit never reads more); with `whole`, whole dollars drop the cents ($10, not $10.00). */
-export function dollars(micro: number, whole = false, round: 'up' | 'down' = 'up'): string {
-  const text = round === 'up' ? dollarsUp(micro) : dollarsDown(micro);
-  return whole && text.endsWith('.00') ? text.slice(0, -3) : text;
-}
 
 /** The open orders the toolbar counts: improvedbroccoli's own plus those placed elsewhere (the core's count, which may be more than it listed); null when the orders aren't read. */
 export function openOrders(orders: readonly unknown[] | null | undefined, elsewhereCount: unknown): number | null {
@@ -21,12 +9,9 @@ export function openOrders(orders: readonly unknown[] | null | undefined, elsewh
   return orders.length + (typeof elsewhereCount === 'number' && Number.isSafeInteger(elsewhereCount) && elsewhereCount > 0 ? elsewhereCount : 0);
 }
 
-/** "orders 3 · day $4.10 of $10": '—' for what the account view doesn't hold (not read yet, or `day` null). */
-export function summaryWords(orders: number | null, day: DayCost | null): { orders: string; day: string } {
-  return {
-    orders: `orders ${orders === null ? NONE : orders}`,
-    day: day === null ? `day ${NONE}` : `day ${dollars(day.costMicro)} of ${dollars(day.capMicro, true, 'down')}`,
-  };
+/** "orders 3": '—' while the account view doesn't hold the orders (not read yet). */
+export function summaryWords(orders: number | null): string {
+  return `orders ${orders === null ? NONE : orders}`;
 }
 
 /**

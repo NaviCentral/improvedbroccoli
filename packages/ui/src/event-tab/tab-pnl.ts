@@ -10,7 +10,7 @@
  */
 import type { AccountPosition } from '@improvedbroccoli/protocol';
 import type { TabSummary } from '../shell/tab-registry';
-import { dollarsDown, dollarsUp } from '../ticket/ticket-model';
+import { dollarsDown, dollarsUp } from '../money-text';
 import { MINUS } from '../theme/numbers';
 
 /** A price in $0.0001 units that is a real price (a whole number from 1 to 9999), else null: $0 and $1 are Kalshi's empty-side placeholders. */

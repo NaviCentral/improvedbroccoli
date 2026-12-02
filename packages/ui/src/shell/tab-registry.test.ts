@@ -2,32 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { forgetTab, reportStake, reportSummary, reportTabName, stakeOf, subscribeTabs, summaryOf, tabNameOf } from './tab-registry';
 
 describe('the tab registry', () => {
-  it('says the first stake in the order unknown, orders, position, ticket', () => {
-    reportStake('a', 'ticket', 'a typed ticket');
-    expect(stakeOf('a')).toBe('a typed ticket');
+  it('says the first stake in the order unknown order, orders, position', () => {
     reportStake('a', 'position', 'a position');
     expect(stakeOf('a')).toBe('a position');
     reportStake('a', 'orders', 'a resting order');
     expect(stakeOf('a')).toBe('a resting order');
-    reportStake('a', 'unknown', 'an order whose outcome is unknown');
+    reportStake('a', 'unknown-order', 'an order whose outcome is unknown');
     expect(stakeOf('a')).toBe('an order whose outcome is unknown');
-    reportStake('a', 'unknown', null);
+    reportStake('a', 'unknown-order', null);
     reportStake('a', 'orders', null);
     expect(stakeOf('a')).toBe('a position');
-    for (const p of ['position', 'ticket'] as const) reportStake('a', p, null);
+    reportStake('a', 'position', null);
     expect(stakeOf('a')).toBeNull();
-  });
-
-  it('keeps the ticket and the account apart on an unknown order: one clearing its report leaves the other', () => {
-    reportStake('e', 'unknown', 'an order whose outcome is unknown');
-    reportStake('e', 'unknown-order', null);
-    expect(stakeOf('e')).toBe('an order whose outcome is unknown');
-    reportStake('e', 'unknown', null);
-    reportStake('e', 'unknown-order', 'an order whose outcome is unknown');
-    reportStake('e', 'unknown', null);
-    expect(stakeOf('e')).toBe('an order whose outcome is unknown');
-    reportStake('e', 'unknown-order', null);
-    expect(stakeOf('e')).toBeNull();
   });
 
   it('keeps each tab apart, and forgets a closed tab', () => {

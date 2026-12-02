@@ -1,6 +1,6 @@
-// What the trading scripts (ticket, book, ladder-trade, chart-orders, account-panel) share: a made-up market with an event of its own (the page's
-// tab reads the event, so a market with no event view has no outcome to select), opened in the page's toolbar field as the owner would.
-import type { Locator, Page } from '@playwright/test';
+// What the scripts of one event's tab (book, zoom, chart, account-panel) share: a made-up market with an event of its own (the page's tab
+// reads the event, so a market with no event view has no outcome to select), opened in the page's toolbar field as the owner would.
+import type { Page } from '@playwright/test';
 import type { FakeDesk, FakeMarketSpec } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
 import { expect, openEvent, tabPart } from './fixtures';
@@ -10,7 +10,7 @@ export const eventOf = (ticker: string): string => ticker.slice(0, ticker.lastIn
 
 /**
  * Adds the market (a catalog entry, with its quote and book) and an event view of that one market, and returns the event's ticker. The
- * view carries the same bid and ask as the catalog entry unless `spec` says otherwise, so the page's one-row Outcomes and the ticket agree.
+ * view carries the same bid and ask as the catalog entry unless `spec` says otherwise, so the page's one-row Outcomes and its quote agree.
  */
 export function addSingleMarketEvent(desk: FakeDesk, ticker: string, spec: Omit<FakeMarketSpec, 'ticker' | 'eventTicker'> = {}): string {
   const eventTicker = eventOf(ticker);
@@ -20,23 +20,11 @@ export function addSingleMarketEvent(desk: FakeDesk, ticker: string, spec: Omit<
   return eventTicker;
 }
 
-/** One event tab's ticket (the region the ticket's own words sit in). */
-export const ticketOf = (page: Page, eventTicker: string): Locator => tabPart(page, eventTicker, 'ticket').getByRole('region', { name: 'Order ticket' });
-
-/** Adds the market and its event, loads the page, opens the event from the toolbar field and waits for the tab's ticket. Returns the event's ticker. */
+/** Adds the market and its event, loads the page, opens the event from the toolbar field and waits for the tab's one outcome to be selected. Returns the event's ticker. */
 export async function openSingleMarket(page: Page, desk: FakeDesk, ticker: string, spec: Omit<FakeMarketSpec, 'ticker' | 'eventTicker'> = {}): Promise<string> {
   const eventTicker = addSingleMarketEvent(desk, ticker, spec);
   await page.goto('/');
   await openEvent(page, ticker);
-  await expect(ticketOf(page, eventTicker)).toBeVisible();
+  await expect(tabPart(page, eventTicker, 'outcomes').getByTestId(`outcome-row-${ticker}`)).toHaveAttribute('data-selected', 'true');
   return eventTicker;
-}
-
-/** Types a price into a ticket's price box in one step (the value set and one input event, as a keystroke is): `fill()` is two, and a price following the book may land between them. */
-export async function typePrice(ticket: Locator, value: string): Promise<void> {
-  await ticket.getByLabel('Price in cents').evaluate((el, v) => {
-    const input = el as HTMLInputElement;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, value);
 }

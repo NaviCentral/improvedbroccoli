@@ -2,7 +2,7 @@
  * The page's one shared account subscription. The core allows 4 `account-subscribe`s, and every tab's This event, the Account tab, the
  * toolbar's summary and the alerts want the account's view, so they share ONE core subscription (the account client's `state`): it starts
  * with the first listener, each state is fanned out to all, a listener added later is told the latest at once, and it ends with the last
- * one's stop. `cancel` is the original's.
+ * one's stop.
  */
 import type { AccountClient, AccountStateEvent } from '../account/account-client';
 import { accountClient } from '../channel';
@@ -25,7 +25,6 @@ export function createSharedAccountClient(base: AccountClient): AccountClient {
   };
 
   return {
-    cancel: (orderKey) => base.cancel(orderKey),
     state(listener) {
       listeners.add(listener);
       if (stopBase === null) stopBase = base.state(fan);

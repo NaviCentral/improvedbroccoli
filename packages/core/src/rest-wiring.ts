@@ -19,11 +19,10 @@
  *
  * Logs are fixed phrases: never an address, a ticker or a key.
  */
-import { KALSHI_BASE_URLS, type KalshiEnvironment } from '@improvedbroccoli/kalshi-sign';
+import type { KalshiEnvironment } from '@improvedbroccoli/kalshi-sign';
 import { measuring, type ClockOffset } from './kalshi/clock-offset';
 import { KalshiPublicClient } from './kalshi/client';
 import { PERPS_BASIC_TOKENS_PER_SECOND } from './kalshi/margin-client';
-import type { OrderFetch } from './kalshi/orders';
 import type { Warn } from './kalshi/parse';
 import { TokenBucket } from './kalshi/rate-limiter';
 import { isRecordedRead, recordingFetch, type RestLine } from './kalshi/rest-recorder';
@@ -75,8 +74,8 @@ export function createKalshiRest(o: {
    * Told each exchange of a real run that its REST client makes on an order-path route (positions, balance, Kalshi's portfolio timestamp,
    * the exchange status and the netting setting: `isOrderPathRead`), once per attempt, for the private raw recording (step 10b, KaDesk's decision 8
    * point 8). Those are recorded by route, whoever reads them, and never a request header. A read of the shared market, series or event
-   * routes is told only when it was made at the order path's tier (`Priority.Orders`: the gateway's market and fee reads, and the Close's
-   * market read; KaDesk's decision 65 point 2: `isRecordedRead`); the catalog's, the event views', the ticket's and the ladder's reads of the same
+   * routes is told only when it was made at the order path's tier (`Priority.Orders`: the reads once made at that tier
+   * market read; KaDesk's decision 65 point 2: `isRecordedRead`); the catalog's, the event views' and the ladder's reads of the same
    * routes are not. Every other route is not told either: candles and the other signed portfolio reads (settlements, deposits and the
    * like). A simulated run records nothing.
    */
@@ -168,23 +167,4 @@ export function createPerpsRest(o: {
   if (fake.environment !== o.environment) throw new Error(WRONG_SIMULATED_REST);
   log('Kalshi perps REST: simulated Kalshi');
   return { client: new KalshiPublicClient({ environment: o.environment, baseUrl: SYNTHETIC_BASE_URL, fetch: fake.fetch, limiter }), limiter };
-}
-
-/**
- * Where the order client talks, for a run (the order client in `kalshi/orders.ts` takes its address and its `fetch` as arguments): a real run gets
- * Kalshi's documented address for the environment (`KALSHI_BASE_URLS`) and the global `fetch`; a simulated run gets the simulated Kalshi's own address
- * and `fetch` (which the order client refuses to use for orders anyway), and never falls back to a real address or the global `fetch`. The checks are
- * those of `createKalshiRest`, with the same fixed messages.
- */
-export function orderTransport(o: { environment: KalshiEnvironment; synthetic: boolean; fake?: SyntheticKalshi }): { baseUrl: string; fetch: OrderFetch } {
-  if (o.environment !== 'production') throw new Error(BAD_REST_ENVIRONMENT);
-  if (typeof o.synthetic !== 'boolean') throw new Error(BAD_REST_SYNTHETIC);
-  if (!o.synthetic) {
-    if (o.fake !== undefined) throw new Error(WRONG_SIMULATED_REST);
-    return { baseUrl: KALSHI_BASE_URLS[o.environment], fetch: (url, init) => fetch(url, init) };
-  }
-  const fake = o.fake;
-  if (fake === undefined || fake === null || typeof fake.fetch !== 'function') throw new Error(NO_SIMULATED_REST);
-  if (fake.environment !== o.environment) throw new Error(WRONG_SIMULATED_REST);
-  return { baseUrl: SYNTHETIC_BASE_URL, fetch: (url, init) => fake.fetch(url, init as never) as ReturnType<OrderFetch> };
 }

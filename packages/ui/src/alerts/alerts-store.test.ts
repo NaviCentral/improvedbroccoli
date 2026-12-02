@@ -3,7 +3,7 @@ import type { AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
 import { createAlertStore } from './alerts-store';
 
 const view = (over: Partial<AccountView>): AccountView => ({
-  account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, funding: null, day: null, ...over,
+  account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, ...over,
 });
 /** A press an order group's trip began, while it runs (decision 43, 63a). */
 const tripping = (over: Partial<KillSwitchState> = {}): KillSwitchState => ({ stopping: true, waitingFor: 'triggers', cause: 'trip', ...over });
@@ -80,20 +80,19 @@ describe('the sound', () => {
     expect(on.store.getSnapshot().history).toHaveLength(2);
 
     const off = setup({ sounds: false });
-    off.store.reportRefusal('t1', 'Refused: over the cap');
+    off.store.ingestFeed({ state: 'reconnecting', detail: '' });
     off.store.ingestKillSwitch(tripping());
     expect(off.interrupt).not.toHaveBeenCalled();
     expect(off.store.getSnapshot().history).toHaveLength(2);
   });
 
-  it('is asked for by a refusal, a trip (once, not on every state) and a stale feed (once), and not by an event closing', () => {
+  it('is asked for by a trip (once, not on every state) and a stale feed (once), and not by an event closing', () => {
     const { store, interrupt, state } = setup();
-    store.reportRefusal('t1', 'Refused: over the cap');
     store.ingestKillSwitch(tripping());
     store.ingestKillSwitch(tripping({ waitingFor: 'cancels' }));
     store.ingestFeed({ state: 'reconnecting', detail: '' });
     store.ingestFeed({ state: 'stopped', detail: '' });
-    expect(interrupt).toHaveBeenCalledTimes(3);
+    expect(interrupt).toHaveBeenCalledTimes(2);
     interrupt.mockClear();
     store.reportCloseTs('t1', state.now + 60_000);
     expect(interrupt).not.toHaveBeenCalled();
@@ -128,11 +127,13 @@ describe('the marks', () => {
     expect(store.marksOf('late')).toEqual({ activity: false, interrupt: false, stale: false });
   });
 
-  it('a refusal marks its own tab', () => {
+  it('a fill marks its own tab', () => {
     const { store } = setup();
     store.marksOf('t1');
     store.marksOf('t2');
-    store.reportRefusal('t2', 'Not placed');
+    store.reportTabMarkets('t2', ['KXB-1']);
+    store.ingestAccount(view({ ended: [] }));
+    store.ingestAccount(view({ ended: [fill('KXB-1', 5)] }));
     expect(store.marksOf('t2').interrupt).toBe(true);
     expect(store.marksOf('t1').interrupt).toBe(false);
   });
@@ -228,12 +229,12 @@ describe('an event closing', () => {
 describe('the unread count', () => {
   it('counts what was raised since the history was opened', () => {
     const { store } = setup();
-    store.reportRefusal('t1', 'a');
-    store.reportRefusal('t1', 'b');
+    store.reportFavorite('a');
+    store.reportFavorite('b');
     expect(store.getSnapshot().unread).toBe(2);
     store.markRead();
     expect(store.getSnapshot().unread).toBe(0);
-    store.reportRefusal('t1', 'c');
+    store.reportFavorite('c');
     expect(store.getSnapshot().unread).toBe(1);
   });
 });

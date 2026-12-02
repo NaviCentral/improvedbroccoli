@@ -937,51 +937,7 @@ export type UiToCore =
    * last snapshot in it), for slots in [fromTs, toTs). Answered with `band-result`.
    */
   | { type: 'band'; id: number; ticker: string; periodMinutes: Period; fromTs: number; toTs: number }
-  /**
-   * The minimal ticket (KaDesk's decision 47). The preview is the order's costs and the day's cap as the gateway would count them; answered with
-   * `ticket-preview-result`. The place is answered with `ticket-place-result`. The intent is exactly a resting order: the window can't
-   * set a close, a press or any flag on it.
-   *
-   * `postOnly` is the ticket's toggle (fluffyfiesta's decision 15, cut 4; fluffyfiesta's decision 28 point 4): only an explicit `false` sends the resting order without
-   * post-only, so that one which crosses the book fills at once, at up to its own limit. Absent means post-only, and the validator refuses
-   * anything but a boolean (`ticket-place: bad postOnly`). A take never carries it.
-   */
-  | { type: 'ticket-preview'; id: number; intent: TicketIntent; take?: true }
-  | { type: 'ticket-place'; id: number; intent: TicketIntent; postOnly?: boolean }
-  /**
-   * The take order (Kenning's decision 46): an immediate-or-cancel order sent by the owner's one press of Take (fluffyfiesta's decision 15, cut 1: no second press; the
-   * validator refuses a message that still carries `press`). The intent's price is the price the window showed; the core sends the take at its slippage limit
-   * (fluffyfiesta's decisions 26 point 3 and 28). The intent is the same five fields as a place's (`ticket-place` can never be made a take). `ticket-preview` with
-   * `take: true` previews it (with its slippage limit, and its cost and fee counted at it). A take is never post-only: the validator refuses one that
-   * carries `postOnly`, whatever its value.
-   * Answered with `ticket-take-result`.
-   */
-  | { type: 'ticket-take'; id: number; intent: TicketIntent }
-  /** Cancels one of improvedbroccoli's own orders by its key (a lower-case UUID). Answered with `ticket-cancel-result`. */
-  | { type: 'ticket-cancel'; id: number; orderKey: string }
-  /**
-   * Moves one of improvedbroccoli's own resting orders, by its key (a lower-case UUID), to a new price and/or a smaller count, by Kalshi's amend call
-   * (fluffyfiesta's decisions 26 point 2 and 29 point 1). Answered with `ticket-amend-result`.
-   *
-   * `price` is the order's new YES price, $0.0001 units, 1 to 9999, as `TicketOrder` shows every order (in YES terms), and a move carries no side
-   * (fluffyfiesta's decision 30: one way to write a move's price, and none to write it wrong). `count` is what should rest after the move, in 0.01-contract units,
-   * whole contracts only. The market and the book side always come from the stored order, never from the message.
-   *
-   * A move never carries `postOnly`: one that would trade at once is refused, whatever the post-only toggle (fluffyfiesta's decision 29 point 1). The validator
-   * refuses any field but these five (`ticket-amend: unknown field`), `postOnly` and `side` among them.
-   */
-  | { type: 'ticket-amend'; id: number; orderKey: string; price: number; count: number }
-  /**
-   * The one-action Close of a market's position, sent by the owner's one press of Close (fluffyfiesta's decision 15, cut 1: no second press; the validator refuses
-   * a message that still carries `press`). Answered with `ticket-close-result`.
-   */
-  | { type: 'ticket-close'; id: number; ticker: string }
-  /** Puts back the closing orders the one-action Close cancelled for this market. Answered with `ticket-put-back-result`. */
-  | { type: 'ticket-put-back'; id: number; ticker: string }
-  /** The market's position and improvedbroccoli's open orders in it: the core pushes `ticket-state` messages with this id, now and at every change, until `ticket-unsubscribe`. */
-  | { type: 'ticket-subscribe'; id: number; ticker: string }
-  | { type: 'ticket-unsubscribe'; id: number }
-  /** The account-wide orders and positions panel (step 14): the core pushes `account-state` messages with this id, now and at every change, until `account-unsubscribe`. */
+  /** The read-only account panel (decision 53): the core pushes `account-state` messages with this id, now and at every change, until `account-unsubscribe`. */
   | { type: 'account-subscribe'; id: number }
   | { type: 'account-unsubscribe'; id: number };
 
@@ -1686,88 +1642,17 @@ export interface EventHistoryMarket {
 }
 
 /**
- * What the ticket asks for (KaDesk's decision 47): five fields, no close, no press, no flags. `ticket-place` makes it a resting order, post-only unless
- * the message's own `postOnly` is exactly `false` (fluffyfiesta's decision 15, cut 4); only `ticket-take` makes it a take.
- */
-export interface TicketIntent {
-  ticker: string;
-  side: 'yes' | 'no';
-  action: 'buy' | 'sell';
-  /** That side's price, $0.0001 units, 1 to 9999. */
-  price: number;
-  /** 0.01-contract units: whole contracts, 100 to 1,000,000. */
-  count: number;
-}
-/** The ticket's limits, which `parseUiMessage` holds an intent to. */
-export const TICKET_MAX_PRICE = 9999;
-export const TICKET_MIN_COUNT = 100;
-export const TICKET_MAX_COUNT = 1_000_000;
-/** $0.000001 units. Shown only for a market that passes the $1-payout test; otherwise withheld with a fixed reason. */
-export type TicketPayoff = { kind: 'value'; payout: number; profitIfRight: number; maxLoss: number } | { kind: 'withheld'; reason: string };
-export type TicketPreview =
-  | {
-      kind: 'ok';
-      /** The order's maximum cost and maximum fee, $0.000001 units, as the gateway counts them. */
-      maxCost: number;
-      maxFee: number;
-      /** The day's cost before and after this order, and the day's cap, $0.000001 units (the date the gateway would count it against). */
-      dayCostBefore: number;
-      dayCostAfter: number;
-      dayCap: number;
-      /** Whether the order would cross the book now, judged on the core's own live book (a crossing resting order is refused, KaDesk's decision 47 point 3). */
-      wouldCross: boolean;
-      /** True when `dayCostAfter` is over `dayCap`: the gateway would refuse the order `daily-cap`. */
-      overCap: boolean;
-      /** Present only while the caps are lifted (KaDesk's decision 59): Unix ms the lift ends at. Then `overCap` is false and the per-order cap is not applied. */
-      capsLiftedUntil?: number;
-      /**
-       * A take's slippage limit (fluffyfiesta's decisions 15 cut 3, 26 point 3 and 28), on the same live book as `wouldCross`: present only on a take's preview, never on a
-       * resting order's (a resting order has no band). With a limit, `maxCost` and `maxFee` (and the day's cost after and the payoff) are counted at it.
-       */
-      slippage?: TicketSlippage;
-      /** Counted as if the order opens a position (the cost figures are the gateway's counting); the window labels it so. */
-      payoff: TicketPayoff;
-    }
-  /**
-   * The reasons include `no-live-book` (no live book, or one not heard from within 30 s), `over-per-order-cap` (a count over the
-   * gateway's per-order cap) and `off-grid` (a price not on the market's grid).
-   */
-  | { kind: 'unavailable'; reason: string };
-/**
- * A take's slippage limit now (fluffyfiesta's decisions 15 cut 3, 26 point 3 and 28), worked out as the press works it out, on the core's live book and the market's grid:
- * - `limit`: the price the take would be sent at, in the order side's own terms ($0.0001 units; a NO order's is $1 less the YES limit): 3 steps of the
- *   market's grid through the better for the owner of the price shown and the best opposite price, fewer near 1 or 9999.
- * - `nothing-to-fill`: the opposite side of the book is empty. The press refuses `nothing-to-fill`.
- * - `unreadable`: a crossed or locked book, a side of the book that isn't a price, or a best opposite price off the market's grid. The press refuses
- *   (`book-not-live` or `off-grid`).
- */
-export type TicketSlippage = { kind: 'limit'; price: number } | { kind: 'nothing-to-fill' } | { kind: 'unreadable' };
-/**
- * One of improvedbroccoli's own open orders in the market. `count` is the count it was committed at: the store keeps no fills, so a partly filled order still shows its whole size.
- * It is always in YES terms: `side` is `'yes'` and `price` the YES price (a bid is a buy, an ask a sell), which a move's `ticket-amend` relies on (fluffyfiesta's decision 30).
- */
-export interface TicketOrder { orderKey: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
-/**
- * An open order in the market that improvedbroccoli didn't place (ticket-iii), in YES terms and at its committed count, as `TicketOrder`. It has no
- * key: the window shows it read-only, and it is cancelled on Kalshi's site.
- */
-export interface TicketOtherOrder { side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
-/** The most orders placed elsewhere a ticket state lists (the newest); `others` still counts them all. */
-export const TICKET_ELSEWHERE_MAX = 20;
-
-/**
- * The account-wide orders and positions panel (step 14, the owner's choices of 2026-11-21: one list of improvedbroccoli's orders and the orders placed
- * elsewhere, every position, and today's ended orders; no Close in the panel). Everything is in the trading account only, and in the same
- * units and YES terms as the ticket's state.
+ * The read-only account panel (step 14, the owner's choices of 2026-11-21; read-only since decision 53): one list of the orders the ledger holds
+ * as improvedbroccoli's and one of the orders placed elsewhere, every position, and today's ended orders. Everything is in the trading account only, in
+ * $0.0001 price units, 0.01-contract counts and YES terms (`side` is `'yes'` and `price` the YES price: a bid is a buy, an ask a sell).
  */
 /**
- * One of improvedbroccoli's own open orders, in any market: a `TicketOrder` with its market. Its `price` and `count` are where Kalshi lists the order
- * resting (its YES price and what rests, after a move or a part fill) when Kalshi's resting list shows it, and else the committed ones.
- * It is always in YES terms.
+ * An open order the ledger holds as improvedbroccoli's, in any market. Its `price` and `count` are where Kalshi lists the order resting (its YES price
+ * and what rests, after a part fill) when Kalshi's resting list shows it, and else the committed ones.
  */
-export interface AccountOrder extends TicketOrder { ticker: string }
-/** An order resting on Kalshi that improvedbroccoli didn't place (from Kalshi's own list of resting orders), with its market; read-only, no key. */
-export interface AccountOtherOrder extends TicketOtherOrder { ticker: string }
+export interface AccountOrder { orderKey: string; ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
+/** An order resting on Kalshi that the ledger doesn't hold as improvedbroccoli's (from Kalshi's own list of resting orders), with its market; no key. */
+export interface AccountOtherOrder { ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
 /** One market's position: signed 0.01-contract units (positive YES, negative NO); its cost basis without fees, $0.000001 units, null when absent. */
 export interface AccountPosition { ticker: string; position: number; marketExposure: number | null }
 /**
@@ -1799,106 +1684,11 @@ export interface AccountView {
    * read fails: never a stale figure standing in.
    */
   balance: { cashMicro: number; portfolioMicro: number; readAtMs: number } | null;
-  /** The shard funding's status (the funding line); null when the core has no funding object (e.g. a simulated run) or it can't be read. */
-  funding: FundingStatus | null;
-  /**
-   * The day's committed cost and the day's cap, for the trading account, in micro-dollars ($0.000001): the ledger's day cost for the date the
-   * gateway counts against (the PC's local date, or the latest date any order counted against when that is later) and the gateway's daily cap.
-   * While the caps are lifted the gateway skips the daily cap, but this still shows the cap's figure (as the ticket's preview does; the page may
-   * show the lift beside it). null when there is no account, the ledger isn't ready, or the cost can't be read.
-   */
-  day: { costMicro: number; capMicro: number } | null;
-}
-/** The shard funding's status, as the account section's funding line shows it. Money in micro-dollars. */
-export interface FundingStatus {
-  /** 'off': no money key, or not the primary account; 'waiting': not ready yet (key, account, Kalshi's status);
-   *  'stopped': moves are stopped (`stopReason`); 'kept': every funded shard at or above its floor; 'under': a shard is below its floor. */
-  state: 'off' | 'waiting' | 'stopped' | 'kept' | 'under';
-  /** The mover's StopReason word when `state` is 'stopped', else null. */
-  stopReason:
-    | 'shutdown'
-    | 'stopping'
-    | 'locked'
-    | 'group-tripped'
-    | 'no-money-key'
-    | 'journal-blocked'
-    /** The start-up check for a group tripped while closed hasn't settled yet (fluffyfiesta's decision 28 point 6). */
-    | 'start-up-check'
-    | null;
-  /** Moves followed and not ended. */
-  inFlight: number;
-  /** A move has been pending for more than 30 minutes. */
-  stuck: boolean;
-  /** An order is waiting on a move right now. */
-  orderWaiting: boolean;
-  /** Each funded shard (0, 2, 3): its available cash as last read (the owner's own screen) or null when unknown; its floor. */
-  shards: { exchangeIndex: number; availableMicro: number | null; floorMicro: number }[];
-  /** Moved today (the PC's date), null when the journal can't be read; and the day's limit. */
-  movedTodayMicro: number | null;
-  dayMaxMicro: number;
-  /** The journal was damaged at this start and a backup or nothing was used (moves are blocked for the day). */
-  notice: 'restored-from-backup' | 'started-empty' | null;
 }
 export const ACCOUNT_ORDERS_MAX = 200;
 export const ACCOUNT_ELSEWHERE_MAX = 50;
 export const ACCOUNT_POSITIONS_MAX = 500;
 export const ACCOUNT_ENDED_MAX = 100;
-export interface TicketState {
-  /** The market's signed position, 0.01-contract units (positive YES, negative NO); null when it can't be read. */
-  position: number | null;
-  orders: TicketOrder[];
-  /** How many of the store's open orders in this market improvedbroccoli didn't place: they count toward the caps and can block the Close. */
-  others: number;
-  /** The newest `TICKET_ELSEWHERE_MAX` of those, in the store's order, oldest first (ticket-iii). */
-  elsewhere: TicketOtherOrder[];
-  /** How many cancelled closing orders the one-action Close keeps to put back for this market. */
-  offered: number;
-}
-/** `unknown` may carry Kalshi's own code (a plain lowercase word) when the refusal doesn't prove nothing was placed (`insufficient_shard_balance`): the order may have gone all the same (Kenning's decision 40). */
-export type TicketPlaceResult = { kind: 'placed' } | { kind: 'refused'; reason: string } | { kind: 'not-placed'; code: string } | { kind: 'unknown'; code?: string };
-/**
- * The take's outcome (Kenning's decision 46). `filled` and `left` are 0.01-contract units: what Kalshi filled and what of the order it did not (the order has ended; nothing rests).
- * `unknown` may have gone and is never resent: the window holds Take for the market until the state shows what happened.
- * `limit` is the price the core handed the gateway (the take's slippage limit worked out at the press, in the order side's own terms, $0.0001 units): every
- * outcome that sent an order carries it, a refused one has none. An `unknown` lacks it only when the core never got as far as pricing the take, or when the
- * window's own wait ran out (it never heard the core's answer).
- */
-export type TicketTakeResult =
-  | { kind: 'refused'; reason: string }
-  | { kind: 'not-placed'; code: string; limit: number }
-  | { kind: 'unknown'; code?: string; limit?: number }
-  | { kind: 'filled'; filled: number; left: number; limit: number }
-  | { kind: 'partial'; filled: number; left: number; limit: number }
-  | { kind: 'none'; limit: number }
-  /** Placed, but how much filled could not be read: the position says. */
-  | { kind: 'unreadable'; placed: true; limit: number };
-export type TicketCancelResult = { kind: 'canceled' } | { kind: 'not-confirmed' } | { kind: 'not-sent'; reason: string };
-/** A move's outcome (fluffyfiesta's decisions 26 point 2 and 29 point 1). */
-export type TicketAmendResult =
-  /**
-   * Kalshi moved it. `filled` is what the move itself filled and `left` is what rests after it, in 0.01-contract units. Each is null when Kalshi
-   * didn't say: unknown, never 0.
-   */
-  | { kind: 'amended'; filled: number | null; left: number | null }
-  /** The core's checks refused it and nothing was sent. `reason` is the gateway's word. */
-  | { kind: 'refused'; reason: string }
-  /** Kalshi refused it, or it was withdrawn before sending, and the order is as it was. `code` is Kalshi's code. */
-  | { kind: 'not-amended'; code: string }
-  /** It may or may not have been moved. That order can't be moved again this run, but it can still be cancelled. */
-  | { kind: 'unknown'; code?: string };
-export type TicketCloseResult =
-  | { kind: 'refused'; reason: string }
-  | { kind: 'flat'; fractionLeft: boolean }
-  | { kind: 'blocked' }
-  | { kind: 'not-placed'; reason: string; putBack: number }
-  /** The close may or may not have gone (and filled): the window must not invite another Close or a put-back until the state shows the position. */
-  | { kind: 'unknown'; putBack: number; code?: string }
-  | { kind: 'placed'; filled: number | null; left: number | null; fractionLeft: boolean; putBack: number };
-/** `unknown` counts put-back orders whose outcome is unknown: they may rest. */
-export type TicketPutBackResult =
-  | { kind: 'none' }
-  | { kind: 'refused'; reason: string }
-  | { kind: 'done'; placed: number; refused: number; dropped: number; unknown: number };
 
 export type CoreToUi =
   /**
@@ -1984,16 +1774,7 @@ export type CoreToUi =
   /** `bars` ascending by `startMs`. */
   | { type: 'perp-candles-result'; id: number; bars: PerpBar[] | null; error: string | null }
   | { type: 'perp-book-result'; id: number; book: PerpBookView | null; error: string | null }
-  /** The minimal ticket's answers and pushes (KaDesk's decision 47), each carrying the id of the request or subscription it belongs to. */
-  | { type: 'ticket-preview-result'; id: number; preview: TicketPreview }
-  | { type: 'ticket-place-result'; id: number; result: TicketPlaceResult }
-  | { type: 'ticket-cancel-result'; id: number; result: TicketCancelResult }
-  | { type: 'ticket-amend-result'; id: number; result: TicketAmendResult }
-  | { type: 'ticket-close-result'; id: number; result: TicketCloseResult }
-  | { type: 'ticket-take-result'; id: number; result: TicketTakeResult }
-  | { type: 'ticket-put-back-result'; id: number; result: TicketPutBackResult }
-  | { type: 'ticket-state'; id: number; state: TicketState }
-  /** The account-wide panel's view (step 14), for an `account-subscribe` id. */
+  /** The account panel's view (step 14), for an `account-subscribe` id. */
   | { type: 'account-state'; id: number; state: AccountView }
   /** The request failed. `message` carries no response bodies or other raw Kalshi text. `code` is set when Kalshi answered 404 (whatever the request): the page matches on it, not on the message. An old page ignores it. */
   | { type: 'error'; id: number; message: string; code?: 'not-found' };

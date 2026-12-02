@@ -174,77 +174,37 @@ describe('FakeCore', () => {
     expect(sent.at(-1)).toEqual({ type: 'feed', state: 'reconnecting', detail: 'lost' });
   });
 
-  it('hands ticket and account messages to the trading side, and reset drops its subscriptions', () => {
+  it('hands the account messages to the account side, and reset drops its subscriptions', () => {
     const { core, sent } = made();
     core.addMarket({ ticker: 'KXAAA-1' });
-    core.receive({ type: 'ticket-subscribe', id: 11, ticker: 'KXAAA-1' });
     core.receive({ type: 'account-subscribe', id: 12 });
-    expect(ofType(sent, 'ticket-state').map((m) => m.id)).toEqual([11, 11]); // the first state, then the one with the position, as the real core's
     expect(ofType(sent, 'account-state').map((m) => m.id)).toEqual([12]);
     expect(sent.some((m) => m.type === 'error')).toBe(false);
     core.reset();
     sent.length = 0;
-    core.trading.setPosition('KXAAA-1', 100);
+    core.account.setPosition('KXAAA-1', 100);
     expect(sent).toEqual([]);
   });
 
-  it('lets the trading side read the added market quote', () => {
-    const { core, sent } = made();
-    core.addMarket({ ticker: 'KXAAA-1', yesBid: 4000, yesAsk: 4200 });
-    core.receive({
-      type: 'ticket-preview',
-      id: 20,
-      intent: { ticker: 'KXAAA-1', side: 'yes', action: 'buy', price: 4300, count: 100 },
-    });
-    const reply = ofType(sent, 'ticket-preview-result')[0];
-    expect(reply?.id).toBe(20);
-    // A buy at 4300 is above the market's ask (4200): it would cross the market's own book.
-    expect(reply?.preview).toMatchObject({ kind: 'ok', wouldCross: true });
-    core.receive({ type: 'ticket-preview', id: 21, intent: { ticker: 'KXAAA-1', side: 'yes', action: 'buy', price: 4100, count: 100 } });
-    expect(ofType(sent, 'ticket-preview-result')[1]?.preview).toMatchObject({ kind: 'ok', wouldCross: false });
-  });
-
-  it('builds the day cap, $10', () => {
-    const sent: CoreToUi[] = [];
-    const core = new FakeCore({ send: (m) => sent.push(m), now: () => NOW });
-    core.addMarket({ ticker: 'KXAAA-1', yesBid: 4000, yesAsk: 4200 });
-    core.receive({ type: 'ticket-preview', id: 1, intent: { ticker: 'KXAAA-1', side: 'yes', action: 'buy', price: 4100, count: 100 } });
-    core.stop();
-    const p = ofType(sent, 'ticket-preview-result')[0]?.preview;
-    expect(p?.kind === 'ok' ? p.dayCap : null).toBe(10_000_000);
-  });
-
-  it('gives the trading side the feed state setFeed last set', () => {
-    const { core, sent } = made();
-    core.addMarket({ ticker: 'KXAAA-1', yesBid: 4000, yesAsk: 4200 });
-    core.setFeed('reconnecting', 'lost');
-    core.receive({ type: 'ticket-preview', id: 1, intent: { ticker: 'KXAAA-1', side: 'yes', action: 'buy', price: 4100, count: 100 } });
-    expect(ofType(sent, 'ticket-preview-result')[0]?.preview).toEqual({ kind: 'unavailable', reason: 'no-live-book' });
-  });
-
-  it('drops a request whose id is a running subscription, as the real channel does, but lets the unsubscribes through', () => {
+  it('drops a request whose id is a running subscription, as the real channel does, but lets the unsubscribe through', () => {
     const { core, sent } = made();
     core.addMarket({ ticker: 'KXAAA-1' });
     core.receive({ type: 'live-subscribe', id: 5, ticker: 'KXAAA-1', periodMinutes: 1, book: false });
-    core.receive({ type: 'ticket-subscribe', id: 6, ticker: 'KXAAA-1' });
     core.receive({ type: 'account-subscribe', id: 7 });
     sent.length = 0;
-    const intent = { ticker: 'KXAAA-1', side: 'yes' as const, action: 'buy' as const, price: 4100, count: 100 };
-    for (const id of [5, 6, 7]) {
+    for (const id of [5, 7]) {
       core.receive({ type: 'settings-load', id });
       core.receive({ type: 'search', id, text: 'kx', limit: 10 });
       core.receive({ type: 'market', id, ticker: 'KXAAA-1', refresh: false });
-      core.receive({ type: 'ticket-preview', id, intent });
-      core.receive({ type: 'ticket-place', id, intent });
     }
     expect(sent).toEqual([]);
-    core.receive({ type: 'ticket-unsubscribe', id: 6 });
-    core.receive({ type: 'settings-load', id: 6 });
+    core.receive({ type: 'account-unsubscribe', id: 7 });
+    core.receive({ type: 'settings-load', id: 7 });
     expect(sent).toHaveLength(1); // the unsubscribe freed the id
-    expect(sent[0]).toMatchObject({ type: 'settings', id: 6 });
+    expect(sent[0]).toMatchObject({ type: 'settings', id: 7 });
   });
 
-  it('stops for good: nothing recorded or answered, nothing pushed, the trading side stopped', () => {
+  it('stops for good: nothing recorded or answered, nothing pushed, the account side stopped', () => {
     const { core, sent } = made();
     core.addMarket({ ticker: 'KXAAA-1' });
     core.receive({ type: 'live-subscribe', id: 1, ticker: 'KXAAA-1', periodMinutes: 1, book: false });
@@ -256,14 +216,14 @@ describe('FakeCore', () => {
     core.receive({ type: 'market', id: 4, ticker: 'bad ticker!', refresh: true });
     core.setQuote('KXAAA-1', { last: 5000 });
     core.setFeed('reconnecting', 'lost');
-    core.trading.setPosition('KXAAA-1', 100);
+    core.account.setPosition('KXAAA-1', 100);
     expect(core.received).toHaveLength(receivedBefore);
     expect(core.rejected).toEqual([]);
     expect(sent).toEqual([]);
   });
 
   describe('setStatus', () => {
-    it('changes the status the market read, the search and the ticket checks see, and pushes nothing', () => {
+    it('changes the status the market read and the search see, and pushes nothing', () => {
       const { core, sent } = made();
       core.addMarket({ ticker: 'KXAAA-1' });
       core.receive({ type: 'live-subscribe', id: 1, ticker: 'KXAAA-1', periodMinutes: 1, book: false });
@@ -272,20 +232,16 @@ describe('FakeCore', () => {
       expect(sent).toEqual([]);
       core.receive({ type: 'market', id: 2, ticker: 'KXAAA-1', refresh: false });
       expect(ofType(sent, 'market')[0]?.market.status).toBe('closed');
-      const intent = { ticker: 'KXAAA-1', side: 'yes' as const, action: 'buy' as const, price: 4100, count: 100 };
-      core.receive({ type: 'ticket-preview', id: 3, intent });
-      expect(ofType(sent, 'ticket-preview-result')[0]?.preview).toEqual({ kind: 'unavailable', reason: 'market-not-active' });
-      core.setStatus('KXAAA-1', 'active');
-      core.receive({ type: 'ticket-preview', id: 4, intent });
-      expect(ofType(sent, 'ticket-preview-result')[1]?.preview).toMatchObject({ kind: 'ok' });
+      core.receive({ type: 'search', id: 3, text: 'kxaaa', limit: 10 });
+      expect(ofType(sent, 'search-result')[0]?.hits.map((h) => h.status)).toEqual(['closed']);
     });
 
-    it('is not moved by the live lifecycle word, which the checks do not judge', () => {
+    it('is not moved by the live lifecycle word', () => {
       const { core, sent } = made();
       core.addMarket({ ticker: 'KXAAA-1' });
       core.setQuote('KXAAA-1', { liveStatus: { status: 'closed', result: null } });
-      core.receive({ type: 'ticket-preview', id: 1, intent: { ticker: 'KXAAA-1', side: 'yes', action: 'buy', price: 4100, count: 100 } });
-      expect(ofType(sent, 'ticket-preview-result')[0]?.preview).toMatchObject({ kind: 'ok' });
+      core.receive({ type: 'market', id: 1, ticker: 'KXAAA-1', refresh: false });
+      expect(ofType(sent, 'market')[0]?.market.status).toBe('active');
     });
 
     it('throws for a market the fake core does not have', () => {
@@ -413,32 +369,29 @@ describe('FakeCore', () => {
   });
 
   describe('one set of ids', () => {
-    it('drops a live-subscribe whose id a ticket or account subscription holds, and does not answer an invalid message with it', () => {
+    it('drops a live-subscribe whose id an account subscription holds, and does not answer an invalid message with it', () => {
       const { core, sent } = made();
       core.addMarket({ ticker: 'KXAAA-1' });
-      core.receive({ type: 'ticket-subscribe', id: 11, ticker: 'KXAAA-1' });
       core.receive({ type: 'account-subscribe', id: 12 });
       sent.length = 0;
-      core.receive({ type: 'live-subscribe', id: 11, ticker: 'KXAAA-1', periodMinutes: 1, book: false });
       core.receive({ type: 'live-subscribe', id: 12, ticker: 'KXAAA-1', periodMinutes: 1, book: false });
       expect(sent).toEqual([]);
       core.setQuote('KXAAA-1', { last: 5000 });
       expect(ofType(sent, 'live')).toEqual([]);
-      core.receive({ type: 'market', id: 11, ticker: 'bad ticker!', refresh: true });
+      core.receive({ type: 'market', id: 12, ticker: 'bad ticker!', refresh: true });
       expect(sent).toEqual([]);
       core.receive({ type: 'market', id: 13, ticker: 'bad ticker!', refresh: true });
       expect(sent).toEqual([{ type: 'error', id: 13, message: 'invalid request' }]);
     });
 
-    it('drops a ticket or account subscribe whose id a live subscription holds', () => {
+    it('drops an account subscribe whose id a live subscription holds', () => {
       const { core, sent } = made();
       core.addMarket({ ticker: 'KXAAA-1' });
       core.receive({ type: 'live-subscribe', id: 5, ticker: 'KXAAA-1', periodMinutes: 1, book: false });
       sent.length = 0;
-      core.receive({ type: 'ticket-subscribe', id: 5, ticker: 'KXAAA-1' });
       core.receive({ type: 'account-subscribe', id: 5 });
       expect(sent).toEqual([]);
-      expect(core.trading.has(5)).toBe(false);
+      expect(core.account.has(5)).toBe(false);
     });
   });
 
@@ -481,7 +434,7 @@ describe('FakeCore', () => {
     it('collects what receive caught, and receive still does not throw', () => {
       const { core } = made();
       expect(core.faults).toEqual([]);
-      core.trading.has = () => {
+      core.account.has = () => {
         throw new Error('boom');
       };
       expect(() => core.receive({ type: 'live-subscribe', id: 1, ticker: 'KXAAA-1', periodMinutes: 1, book: false })).not.toThrow();

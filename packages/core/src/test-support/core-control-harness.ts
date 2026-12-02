@@ -2,16 +2,14 @@
  * The shared harness for the tests of the core's wiring (`core-control.ts`; decision 48): the fake control port and data port, the stand-ins for
  * every part of `CoreDeps` the wiring tests stub, the `init` message and the attach.
  *
- * Every default here is inert: none does I/O, starts a timer or reaches the network (the real margin order client would send to Kalshi's
- * production address with the global `fetch`). A test file passes its own recording fakes as overrides; the block that checks a part's wiring
- * gives that part its own stand-in.
+ * Every default here is inert: none does I/O, starts a timer or reaches the network. A test file passes its own recording fakes as overrides;
+ * the block that checks a part's wiring gives that part its own stand-in.
  *
  * What stays in each test file: its temp folder and its `beforeEach`/`afterEach`, and its own `vi.mock` calls and probes, except the
- * four core-control files' shared ones, which `core-control-mocks.ts` registers when it is imported first.
+ * core-control files' shared ones, which `core-control-mocks.ts` registers when it is imported first.
  */
 import type { CoreToMain, CoreToUi } from '@improvedbroccoli/protocol';
 import type { ControlPort, CoreDeps, DataPort, LedgerServiceLike } from '../core-control';
-import type { Gateway } from '../gateway/gateway';
 import type { LiveWiring } from '../live-wiring';
 import { until } from './wait';
 
@@ -103,11 +101,8 @@ export const standInLive = (): LiveWiring =>
     stopRecorder: async () => undefined,
     simulatedRest: async () => undefined,
     privateLive: () => false,
-    privateSilentMs: () => undefined,
     recordRest: () => undefined,
     recordPage: () => undefined,
-    watchBook: () => () => undefined,
-    bookForOrders: () => undefined,
     onPrivate: () => () => undefined,
   }) as unknown as LiveWiring;
 
@@ -133,14 +128,7 @@ export const ledgerStub = (): LedgerServiceLike => ({
   fillsSince: () => undefined as never,
   marketFills: () => undefined as never,
   backUpDaily: () => undefined as never,
-  addAudit: async () => 'added' as const,
-  addOrderStep: () => undefined as never,
-  orderKeyFor: () => undefined as never,
-  getOrder: (() => Promise.resolve(undefined)) as never,
-  commitOrder: () => undefined as never,
   openOrders: () => undefined as never,
-  dayCost: () => undefined as never,
-  latestLocalDate: () => undefined as never,
   endedOrdersSince: () => undefined as never,
   earliestHeldMs: async () => undefined,
   fillMarkMs: async () => undefined,
@@ -172,75 +160,17 @@ export function standInParts(): Partial<CoreDeps> {
     }) as never,
     createPerpsRest: () => ({ client: { get: () => new Promise(() => undefined) } as never, limiter: {} as never }), // the perps' list read never answers: no test reads Kalshi
     createMarginFeed: () => ({ setKey: () => undefined, isLive: () => false, stop: () => undefined }) as never, // no test connects to Kalshi's margin feed
-    // Neither the real order client nor its write queue runs.
+    // Nor the real order reads.
     createOrderClient: () => ({ getOrders: async () => ({ kind: 'ok', orders: [], cursor: '', skipped: 0 }) }) as never,
-    createPriorityWriter: () => ({ stop: () => undefined }) as never,
-    // Nor the real order group's keeper (it would try to make a group on the stand-in client, and keep timers).
-    createGroupKeepers: () => ({
-      orderGroupId: () => undefined,
-      orderGroupIds: () => [],
-      isTripped: () => false,
-      onSaved: () => undefined,
-      onUpdate: () => undefined,
-      onOrderRefused: () => undefined,
-      keysChanged: () => undefined,
-      capsChanged: () => undefined,
-      stop: () => undefined,
-    }),
-    // Nor the real order gateway.
-    createGateway: () => {
-      const g: Gateway = {
-        place: async () => ({ kind: 'refused', reason: 'stopped' }) as never,
-        cancel: async () => ({ kind: 'refused', reason: 'stopped' }) as never,
-        amend: async () => ({ kind: 'refused', reason: 'stopped' }),
-        lookUpOpen: async () => undefined,
-        lookUp: () => undefined,
-        stop: () => undefined,
-      };
-      return g;
-    },
-    // Nor the real never-flip guard (it would read Kalshi's portfolio on a stand-in client).
-    createFlipGuard: () => ({ afterFill: () => undefined, recheckAll: () => undefined, stop: () => undefined }),
-    // Nor the real one-action Close.
-    createOneActionClose: () => ({ close: async () => ({ kind: 'flat', fractionLeft: false }), putBack: async () => ({ kind: 'none' }), offered: () => 0, stop: () => undefined }),
-    // Nor the real ticket service.
-    createTicketService: () => ({
-      preview: async () => ({ kind: 'unavailable', reason: 'stand-in' }),
-      place: async () => ({ kind: 'unknown' }),
-      take: async () => ({ kind: 'unknown' }),
-      cancel: async () => ({ kind: 'not-confirmed' }),
-      amend: async () => ({ kind: 'unknown' }),
-      close: async () => ({ kind: 'blocked' }),
-      putBack: async () => ({ kind: 'none' }),
-      subscribe: () => () => undefined,
-      stop: () => undefined,
-    }),
-    // Nor the real account view.
+    // Nor the real account view (it would start its read timers).
     createAccountView: () => ({ subscribe: () => () => undefined, stop: () => undefined }),
-    // Nor the real shard funding (it would read cash and the exchange's status on a stand-in client).
-    createFunding: () => ({
-      assess: async () => ({ kind: 'skip' as const }),
-      moveFor: async () => ({ kind: 'moved' as const }),
-      start: () => undefined,
-      onFill: () => undefined,
-      onStopsChanged: () => undefined,
-      status: () => ({ state: 'off' }) as never,
-      onChange: () => () => undefined,
-      stop: () => undefined,
-    }),
-    // Nor the real sweep (it would cancel on a stand-in client).
-    createSweep: () => ({ start: () => undefined, nudge: () => undefined, halt: () => undefined, sweeping: () => false, current: () => undefined, stop: () => undefined }),
     // The real account-records reader would start an hourly timer on a stand-in client.
     startAccountRecords: () => ({ start: () => undefined, stop: () => undefined }),
     // Likewise the year-end recorder.
     startYearEnd: () => ({ start: () => undefined, stop: () => undefined }),
     // Likewise the ledger's daily backup schedule (the real one would start a timer on a stand-in ledger).
     startLedgerBackups: () => ({ start: () => undefined, stop: () => undefined }),
-    // Likewise the order tracker (the real one would write steps into a stand-in ledger).
-    startOrderTracker: () => ({ onPrivate: () => undefined, record: () => undefined, pending: () => 0, holds: () => false, stop: () => undefined }),
-    // Likewise the order reconciler (the real one would run timers against a stand-in ledger).
-    startOrderReconciler: () => ({ start: () => undefined, stop: () => undefined, onLacked: () => undefined, onUpdate: () => undefined, recheck: () => undefined, ready: () => false }),
-    // Likewise the fill catch-up (the real one would start a timer on a stand-in ledger and order client).
+    // Likewise the fill catch-up (the real one would start a timer on a stand-in ledger and order reads).
     startFillCatchUp: () => ({ start: () => undefined, recheck: () => undefined, stop: () => undefined, stats: () => CATCH_UP_STATS }),
   };
 }

@@ -12,8 +12,7 @@
 import type { Page } from '@playwright/test';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import type { KillSwitchState } from '@improvedbroccoli/protocol';
-import { expect, tabPart, test } from './fixtures';
-import { openSingleMarket, ticketOf } from './trade-setup';
+import { expect, test } from './fixtures';
 
 const NOT_STOPPING: KillSwitchState = { stopping: false };
 
@@ -175,31 +174,17 @@ test.describe('a press main takes, left to run', () => {
   });
 });
 
-// What a press does (decision 43), as the owner sees it: the caps' lift ends, a Send is refused while STOPPING shows, and improvedbroccoli's
-// resting order is cancelled. One made-up market, a YES bid of 42¢ and an ask of 46¢: a 1-contract YES buy at the bid rests.
-test.describe('a press main takes, with the caps lifted and an order resting', () => {
-  const TICKER = 'KXFAKEK-26DEC01-T50';
-  const EVENT = 'KXFAKEK-26DEC01';
-  const STOPPING_REFUSAL = 'Not placed: the kill switch is stopping: no new order goes until its press ends (a few seconds).';
+// What a press does to the caps (decision 43), as the owner sees it: the caps' lift ends while STOPPING shows, and is not given back.
+test.describe('a press main takes, with the caps lifted', () => {
   test.use({
     deskOptions: { killSwitch: NOT_STOPPING, killSwitchPress: true, killSwitchHoldAt: 'cancels', capsLift: { liftedUntil: Date.now() + 2 * 60 * 60 * 1000 } },
   });
 
-  test('ends the caps\' lift and refuses a Send while STOPPING shows; when it ends, the resting order is cancelled', async ({ page, desk }) => {
+  test('ends the caps\' lift while STOPPING shows, and the caps stay on when it ends', async ({ page, desk }) => {
     const capsChip = (text: string) => page.getByRole('button', { name: new RegExp(`^Caps${text}`) });
-    await openSingleMarket(page, desk, TICKER, { yesBid: 4200, yesAsk: 4600, last: 4400 });
-    const ticket = ticketOf(page, EVENT);
-    await expect(ticket.getByRole('group', { name: 'Market position and orders' }).getByText('Position: flat')).toBeVisible();
+    await page.goto('/');
+    await desk.flush();
     await expect(capsChip(' lifted until ')).toHaveText(/^CAPS LIFTED until /);
-
-    // One order of improvedbroccoli's resting: a Send at the bid.
-    const send = ticket.getByRole('button', { name: 'Send', exact: true });
-    await expect(ticket.getByText('Cost: up to $0.42 for 1 contract')).toBeVisible();
-    await expect(send).toBeEnabled();
-    await send.click();
-    const orders = ticket.getByRole('list', { name: "improvedbroccoli's orders in this market" });
-    await expect(orders.getByRole('listitem')).toHaveCount(1);
-    await expect(orders.getByText('Buy YES 1 @ 42¢ · accepted')).toBeVisible();
 
     // The press, held while it cancels: STOPPING shows, and the caps hold again (CAPS, with no lift offered during the press).
     await killButton(page).click();
@@ -208,25 +193,10 @@ test.describe('a press main takes, with the caps lifted and an order resting', (
     await expect(capsChip(': holding')).toHaveText('CAPS');
     await expect(capsChip(': holding')).toBeDisabled();
 
-    // A Send now is refused with the stopping words, and no order is added.
-    await expect(send).toBeEnabled();
-    await send.click();
-    await expect(ticket.getByText(STOPPING_REFUSAL)).toBeVisible();
-    await expect(orders.getByRole('listitem')).toHaveCount(1);
-
-    // The press ends: the chip goes, the note says what it did, and the order no longer rests: ended today, cancelled by improvedbroccoli.
+    // The press ends: the chip goes, the note says what it did, and the caps stay on: the lift is not given back.
     await desk.releaseKillSwitch();
     await expect(anyKillChip(page)).toHaveCount(0);
     await expect(killBar(page).getByText(`Kill switch at ${doneAt(desk)}: ${DID}`)).toBeVisible();
-    await expect(ticket.getByText("None of improvedbroccoli's orders rest in this market.")).toBeVisible();
-    await expect(orders).toHaveCount(0);
-    const thisEvent = tabPart(page, EVENT, 'event');
-    await expect(thisEvent.getByRole('group', { name: 'improvedbroccoli’s orders', exact: true })).toContainText('No open orders from improvedbroccoli.');
-    const ended = thisEvent.getByRole('list', { name: 'Ended today', exact: true }).getByRole('listitem');
-    await expect(ended).toHaveCount(1);
-    await expect(ended).toContainText('Buy YES 42¢ × 1');
-    await expect(ended).toContainText('Cancelled by improvedbroccoli');
-    // The caps stay on after the press: the lift is not given back.
     await expect(capsChip(': holding')).toHaveText('CAPS');
   });
 });

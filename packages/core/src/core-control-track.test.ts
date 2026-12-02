@@ -561,67 +561,6 @@ describe('the snapshot tracking at the shutdown: what fails or hangs', () => {
   });
 });
 
-describe('a quit that waits for the kill switch\'s sweep (the shutdown has begun, its synchronous step has not run)', () => {
-  /** The owner's quit, held back by a sweep under way in a real run with a press of the kill switch under way, with every stand-in the order side and the sweep need. */
-  function startStoppingRun(setTimer: NonNullable<CoreDeps['setTimer']>): void {
-    const never = (): never => {
-      throw new Error('not built in this test');
-    };
-    const none = { start: () => undefined, stop: () => undefined };
-    start({
-      startSnapshotTracking: standInTracking,
-      setTimer,
-      createSweep: () =>
-        ({ start: () => undefined, nudge: () => undefined, halt: () => undefined, stop: () => undefined, sweeping: () => true, current: () => new Promise<void>(() => undefined) }) as never,
-      createOrderClient: () => ({}) as never,
-      createPriorityWriter: () => ({ stop: () => undefined, capacity: () => 10 }) as never,
-      startLedger: () => ({ begin: () => undefined, record: () => undefined, isReady: () => true, pending: () => 0, stop: async () => undefined }) as never,
-      startOrderTracker: () => ({ onPrivate: () => undefined, record: () => undefined, pending: () => 0, holds: () => false, stop: () => undefined }),
-      startOrderReconciler: () => ({ ...none, onLacked: () => undefined, onUpdate: () => undefined, recheck: () => undefined, ready: () => false }) as never,
-      startFillCatchUp: () => ({ ...none, recheck: () => undefined, stats: () => ({}) }) as never,
-      startAccountRecords: () => none,
-      startYearEnd: () => none,
-      startLedgerBackups: () => none,
-      createGroupKeepers: never,
-      createGateway: never,
-      createFlipGuard: never,
-      createOneActionClose: never,
-      createTicketService: never,
-      createAccountView: never,
-    });
-  }
-
-  it('builds no tracking and hands out no track-record reader meanwhile, and the quit goes on when the wait ends', async () => {
-    const { timers, setTimer } = collectTimers();
-    startStoppingRun(setTimer);
-    await init({ synthetic: false });
-    control.deliver({ type: 'kill', id: 1 }); // a press of the kill switch: the core stops, and its sweep is under way
-    const port = attach();
-    // Before the quit the reader answers (a real run's REST client exists).
-    port.send({ type: 'track-record', id: 1, seriesTicker: SERIES });
-    expect(await port.reply(1)).toMatchObject({ type: 'track-record-result', id: 1 });
-
-    control.deliver({ type: 'shutdown', reason: 'user' });
-    await settle();
-    // `shuttingDown` is set and the synchronous step (which sets `trackingStopped`, stops the event service and closes the channel) waits for the sweep: the quit's timer is set.
-    expect(timers.map((t) => t.ms)).toHaveLength(1);
-    expect(probe.order).toEqual([]);
-    expect(control.count('shutdown-complete')).toBe(0);
-
-    // In this window the guards that tell a shutdown has begun are the only ones in play: `trackingStopped` is not set yet. The tracking's own guard on `shuttingDown` cannot
-    // be told apart from `eventsOpen()`, which answers nothing from the shutdown on, so what is shown is that the two together build nothing.
-    allUp();
-    expect(tracked).toEqual([]);
-    // The channel is still open, and the reader is refused: `trackRecordOpen` itself looks at `shuttingDown`.
-    port.send({ type: 'track-record', id: 2, seriesTicker: SERIES });
-    expect(await port.reply(2)).toEqual({ type: 'error', id: 2, message: 'the track record is not available' });
-
-    timers[0]!.fn();
-    await until(() => control.count('shutdown-complete') > 0, 'the shutdown');
-    expect(tracked).toEqual([]);
-  });
-});
-
 describe('the track-record request in the core', () => {
   const request = (port: FakePort, id: number): void => port.send({ type: 'track-record', id, seriesTicker: SERIES });
 

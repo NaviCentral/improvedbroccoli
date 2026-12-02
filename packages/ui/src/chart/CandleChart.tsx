@@ -7,9 +7,10 @@
  * carries them on and an empty side is a gap (`quote-lines.ts`). The toolbar's Bid/Ask chip shows or hides them, one choice for every
  * chart (`chart-quotes.ts`). What is drawn from the bars is worked out in `bar-grid.ts`, and the chart's own
  * decisions (the fit's timing, the markers, where a time sits) in `candle-model.ts`. The owner's resting orders and position (`owner`,
- * the event tab's account view) are price lines on the candle series (`owner-lines.ts`): always shown (not the Bid/Ask chip's), labelled
- * beside the line and on the price axis, moved or relabelled in place as they change, faded while the account view is not available
- * (as the This event panel greys it), and with no part in the axis's fit; a visually hidden list repeats them in words.
+ * the event tab's account view) are price lines on the candle series (`owner-lines.ts`): read-only overlays (decision 53), always shown
+ * (not the Bid/Ask chip's), labelled beside the line and on the price axis, moved or relabelled in place as they change, faded while the
+ * account view is not available (as the This event panel greys it), and with no part in the axis's fit; a visually hidden list repeats
+ * them in words.
  *
  * The REST bars (`getCandles`) are read for the ticker and interval and merged with the live bars (`chart-live.ts`) under lesson 1. The
  * first view fits once the REST bars land, fits again a frame later if the applied range is off by more than a bar, and fits what it holds
@@ -20,21 +21,6 @@
  * what is held ends before the reload's lookback, when it starts again (`reloadWindow`). The
  * window's style policy refuses the <style> element Lightweight Charts' attribution logo needs, so that is off, as in the ladder's chart
  * (the credit is in docs/import.md).
- *
- * Orders from the chart (plan step 6, fluffyfiesta's decision 29 point 2; `orderActions`, absent on a display-only chart such as the perp's): the chart
- * only reports what was done, as a `ChartAction`, and `chart-intent.ts` decides what it means. A press and release on the plot that never
- * strays past `CLICK_SLOP_PX` from where it was pressed, with no pan or zoom between, is a click at the price under the pointer, its
- * `detail` the DOM click's count (so the system's double-click time). A handle (`order-handles.ts`) acts on its release, never its press:
- * a press on a box does nothing until it ends as a click by the same rules, and on the same box (the same kind; for a cancel or the Close
- * the same line, a cancel's still standing for the same orders; the same market and view), when it is that line's cancel, the position's
- * Close, or, where two boxes overlap, an `overlap` for `chart-intent` to refuse. Anything else ends it with no action: a stray past the
- * slop, a pan or zoom, a release on another box or none, Escape, a cancelled pointer, the window's blur, a disarm, a new market or view.
- * A press on a handle is never a plot click or a drag. While armed, a press within `HANDLE_TOL_PX` of any line is never a click: it drags the nearest line of own orders
- * within reach, with scroll and scale off and a dashed ghost at the price it would rest at, and its release on the plot is the move; with
- * only a line placed elsewhere or the position in reach, nothing moves and a release past the slop reports that line's drag, for
- * `chart-intent` to refuse with its note. A drag released off the plot, or let go by Escape, a cancelled pointer, a lost capture, the
- * window's blur, a disarm, a new market or view, does nothing. Every height is read in whole CSS pixels, as Chromium gives a click and the
- * library's crosshair, so a drag's release reads the price a click at that height would.
  */
 import type { Bar, ChartInterval, OwnerFill } from '@improvedbroccoli/protocol';
 import {
@@ -43,8 +29,6 @@ import {
   createChart,
   createSeriesMarkers,
   type AutoscaleInfo,
-  type HandleScaleOptions,
-  type HandleScrollOptions,
   HistogramSeries,
   LineSeries,
   type IChartApi,
@@ -78,30 +62,9 @@ import { quoteLine, quotePointAt, type QuotePoint, type QuoteSide } from './quot
 import { setScaleMode, useScaleMode, type ScaleMode } from './chart-scale';
 import { useQuotesShown } from './chart-quotes';
 import { ownerLines, type OwnerOrders } from './owner-lines';
-import { QuotesChip } from './QuotesChip';
 import { marketLines } from './market-lines';
-import { CENT_GRID, snapPrice, type ChartAction } from '../ticket/chart-intent';
-import type { OneClickBlock } from '../ticket/one-click';
-import { hitHandle, lineGrab, OrderHandles, type HandleTarget } from './order-handles';
-import { OneClickChip } from './OneClickChip';
+import { QuotesChip } from './QuotesChip';
 import s from './CandleChart.module.css';
-
-/** What the event chart needs to take orders (plan step 6); a chart without it is display-only. */
-export interface ChartOrderActions {
-  /** Each action on the chart, for `chartIntent` to decide. */
-  onAction(a: ChartAction): void;
-  /** One-click armed: the lines' drag and the position's Close are live. */
-  armed: boolean;
-  /** The last refusal's short sentence, shown in the chart's status area, or null for none. */
-  note: string | null;
-  /** What blocks arming, for the One-click chip. */
-  blocks: readonly OneClickBlock[];
-  /**
-   * The market a click is judged against: the live book's best YES bid and ask ($0.0001; null for a side not known), drawn across the chart as
-   * two dashed lines with their prices on the axis (`market-lines.ts`), since the bid and ask lines are their history. Absent: no such lines.
-   */
-  market?: { yesBid: number | null; yesAsk: number | null };
-}
 
 export interface CandleChartProps {
   ticker: string | null;
@@ -117,56 +80,14 @@ export interface CandleChartProps {
   owner?: OwnerOrders | null;
   /** The account view is not available now (its last lists are kept): the lines are faded. */
   ownerStale?: boolean;
-  /** Orders from the chart: clicks, the lines' handles and drags, the One-click chip and the note. Absent, the chart is display-only. */
-  orderActions?: ChartOrderActions;
+  /**
+   * The market now: the live book's best YES bid and ask ($0.0001; null for a side not known), drawn across the chart as two dashed lines
+   * with their prices on the axis (`market-lines.ts`), since the bid and ask lines are their history. Absent: no such lines.
+   */
+  market?: { yesBid: number | null; yesAsk: number | null };
   onInterval(i: ChartInterval): void;
   onView(v: 'yes' | 'no'): void;
 }
-
-/** A press and release within this many CSS px (and no pan or zoom between) is a click; a drag starts moving past it. */
-const CLICK_SLOP_PX = 3;
-
-/** A line being dragged: the pointer, the line and its own orders, where the press was, the ghost and the options to put back. */
-interface Drag {
-  pointerId: number;
-  lineKey: string;
-  /** The keys of the own orders on the line when it was grabbed: the drag is let go at release unless the line still stands for exactly these. */
-  orderKeys: readonly string[];
-  x: number;
-  y: number;
-  /** Past `CLICK_SLOP_PX`: a release is a move. */
-  moving: boolean;
-  /** A line of own orders: it has a ghost. False for a line placed elsewhere or the position, which nothing moves (its release is refused). */
-  movable: boolean;
-  view: 'yes' | 'no';
-  /** Away from the market for the order's side in YES terms, as `chart-intent` rounds it: a bid down, an ask up. */
-  toward: 'down' | 'up';
-  color: string;
-  ghost: IPriceLine | null;
-  saved: { handleScroll: HandleScrollOptions | boolean; handleScale: HandleScaleOptions | boolean };
-}
-
-/**
- * The press a release may end: a plot click's (its pointer and where it was pressed); a handle's, which also keeps the handle, the orders
- * its line stood for and the market and view it was pressed on; or 'other' for a line's press or one that strayed (no action).
- */
-type Press =
-  | { kind: 'click'; pointerId: number; x: number; y: number }
-  | { kind: 'handle'; pointerId: number; x: number; y: number; target: HandleTarget; orderKeys: readonly string[]; ticker: string | null; view: 'yes' | 'no' }
-  | { kind: 'other' };
-
-/** The same keys in the same order. */
-const sameKeys = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((k, i) => k === b[i]);
-
-/** Whether the handle under a release is the one pressed: the same kind and, for a cancel or the Close, the same line. */
-function sameHandle(pressed: HandleTarget, released: HandleTarget | null): boolean {
-  if (released === null) return false;
-  if (pressed.kind === 'overlap' || released.kind === 'overlap') return pressed.kind === released.kind;
-  return pressed.kind === released.kind && pressed.lineKey === released.lineKey;
-}
-
-/** A handle's action: a line's cancel, the position's Close, or an overlap (refused by `chart-intent`). */
-const handleAction = (t: HandleTarget): ChartAction => (t.kind === 'overlap' ? { kind: 'overlap' } : t.kind === 'cancel' ? { kind: 'cancel', lineKey: t.lineKey } : { kind: 'close' });
 
 /** How often the owner's fills are read again while the chart is live (there is no push for them). */
 const FILLS_REFRESH_MS = 20_000;
@@ -256,7 +177,7 @@ const PRICE_AXIS_MIN_PX = 64;
 /** The owner's lines faded while the account view is not available, as the This event panel greys its last view (0.45). */
 const STALE_ALPHA = 0.45;
 
-export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, orderActions, onInterval, onView }: CandleChartProps) {
+export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, onInterval, onView, market }: CandleChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -274,25 +195,15 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   const markers = useRef<ISeriesMarkersPluginApi<Time> | undefined>(undefined);
   /** The drawn fills' prices, which the fitted axis keeps in view (review, 2026-11-24). */
   const markerPrices = useRef<number[]>([]);
-  /** The market lines' prices (view percent), which the fitted axis takes in as it takes the fills' markers. */
+  /** The market lines' prices, taken into the fitted axis with the markers'. */
   const marketPrices = useRef<number[]>([]);
   const lines = useRef<VerticalLines | undefined>(undefined);
   /** The owner's lines drawn on the candle series, by `OwnerLine.key`. */
   const priceLines = useRef(new Map<string, IPriceLine>());
-  /** The market's two lines (the best bid and ask now), apart from the owner's, by their key. */
   const marketPriceLines = useRef(new Map<string, IPriceLine>());
   const shownOwner = useMemo(() => ownerLines(ticker, view, owner), [ticker, view, owner]);
-  /** The owner's own press, wheel and pan: history on scroll's arming, and a click's "no pan or zoom between" (`rangeMoved`). */
-  const gesture = useRef({ pressed: false, wheelMs: -Infinity, rangeMoved: false });
-  /** Orders from the chart, as the pointer handlers read them; the handles primitive; and letting a drag or a handle's press go from outside them. */
-  const actions = useRef(orderActions);
-  actions.current = orderActions;
-  const ownerNow = useRef(shownOwner);
-  ownerNow.current = shownOwner;
-  const hasActions = orderActions !== undefined;
-  const armed = orderActions?.armed === true;
-  const handles = useRef<OrderHandles | undefined>(undefined);
-  const cancelDrag = useRef<() => void>(() => {});
+  /** The owner's own press and wheel: history on scroll's arming. */
+  const gesture = useRef({ pressed: false, wheelMs: -Infinity });
 
   /** The chart's size, as last measured (0 while hidden), and a fit that was due while it had none. */
   const size = useRef({ w: 0, h: 0 });
@@ -541,7 +452,6 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     const g = gesture.current;
     const press = () => {
       g.pressed = true;
-      g.rangeMoved = false;
     };
     const release = () => {
       g.pressed = false;
@@ -550,7 +460,6 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       g.wheelMs = performance.now();
     };
     const rangeChanged = () => {
-      if (g.pressed) g.rangeMoved = true; // a pan or zoom during the press: its release is no click
       if (ownersMove(g.pressed, g.wheelMs, performance.now())) data.current.history = armHistory(data.current.history);
       checkHistory();
     };
@@ -568,7 +477,6 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(rangeChanged);
       resetHistory('');
       priceLines.current.clear(); // they go with the series
-      marketPriceLines.current.clear();
       chart.remove();
       chartRef.current = candles.current = volume.current = markers.current = lines.current = quoteLines.current = undefined as never;
       data.current = { ...data.current, key: '', points: [], rest: null, live: new Map(), fit: NOT_FITTED };
@@ -717,8 +625,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   useEffect(() => overlays(), [closeTs, overlays]);
 
   // The owner's orders and position: a line kept by its key is moved or relabelled, a new one is made, one that went is removed. An order
-  // is solid in its side's colour (dotted when placed elsewhere), the position dashed in the neutral grey. A line of own orders is 2 px thick, so
-  // it is easy to find and grab for a drag (the owner's note on the gate's run, 2026-11-29); the others stay 1 px.
+  // is solid in its side's colour (dotted when placed elsewhere), the position dashed in the neutral grey.
   useEffect(() => {
     const series = candles.current;
     if (!series) return;
@@ -729,8 +636,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       const base = l.tone === 'bid' ? c.bid : l.tone === 'ask' ? c.ask : c.textSecondary;
       const color = ownerStale ? withAlpha(base, STALE_ALPHA) : base;
       const lineStyle = l.tone === 'position' ? LineStyle.Dashed : l.elsewhere ? LineStyle.Dotted : LineStyle.Solid;
-      const lineWidth: 1 | 2 = l.tone !== 'position' && !l.elsewhere && l.orderKeys.length > 0 ? 2 : 1;
-      const options = { price: l.price, color, lineWidth, lineStyle, axisLabelVisible: true, title: l.title };
+      const options = { price: l.price, color, lineWidth: 1 as const, lineStyle, axisLabelVisible: true, title: l.title };
       keep.add(l.key);
       const line = held.get(l.key);
       if (line) line.applyOptions(options);
@@ -743,11 +649,11 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     }
   }, [shownOwner, ownerStale, themeVersion]);
 
-  // The market a click is judged against, across the chart: the live book's best bid and ask now, dashed and thin in their sides' colours, so
-  // "below the market", "above it" and "inside the spread" are where the owner sees them (the bid and ask lines are their history). Their prices
-  // show on the axis; they carry no label inside the plot, which the library draws at its right edge, over the newest bars' fill markers.
-  const marketBid = orderActions?.market?.yesBid ?? null;
-  const marketAsk = orderActions?.market?.yesAsk ?? null;
+  // The market now, across the chart: the live book's best bid and ask, dashed and thin in their sides' colours (the bid and ask lines are
+  // their history). Their prices show on the axis; they carry no label inside the plot, which the library draws at its right edge, over the
+  // newest bars' fill markers.
+  const marketBid = market?.yesBid ?? null;
+  const marketAsk = market?.yesAsk ?? null;
   useEffect(() => {
     const series = candles.current;
     if (!series) return;
@@ -771,248 +677,6 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     }
   }, [marketBid, marketAsk, view, themeVersion]);
 
-  // Orders from the chart: the lines' handles, a primitive of the candle series, while the chart takes orders.
-  useEffect(() => {
-    const series = candles.current;
-    if (!hasActions || !series) return;
-    const h = new OrderHandles();
-    series.attachPrimitive(h);
-    handles.current = h;
-    h.update(ownerNow.current, actions.current?.armed === true, ownerStale !== false);
-    return () => {
-      handles.current = undefined;
-      if (candles.current === series) series.detachPrimitive(h); // a removed chart took it with its series
-    };
-  }, [hasActions]);
-  useEffect(() => {
-    handles.current?.update(shownOwner, armed, ownerStale !== false);
-  }, [shownOwner, armed, ownerStale, hasActions]);
-
-  // Orders from the chart: the pointer on the plot as `ChartAction`s (what they mean is `chart-intent`'s).
-  useEffect(() => {
-    const el = host.current;
-    const chart = chartRef.current;
-    const series = candles.current;
-    if (!hasActions || !el || !chart || !series) return;
-    const win = el.ownerDocument.defaultView ?? window;
-    const alive = () => chartRef.current === chart && candles.current === series;
-    /** A line's y on the pane, or null off it (as the handles draw it): a line not drawn is not hit. */
-    const toY = (price: number): number | null => {
-      const y = series.priceToCoordinate(price);
-      return y !== null && y >= 0 && y <= chart.paneSize(0).height ? y : null;
-    };
-    /**
-     * The pointer's place on the plot (CSS px from the pane's top left) and the plot's width, or null on an axis or off the chart. The
-     * pointer is read in whole CSS pixels: Chromium gives a click's (and the library's crosshair's mouse events') coordinates whole, but a
-     * pointer event's fractional, so a drag's release read as it comes sat up to a pixel below a click at the same height, a cent lower
-     * where that pixel crossed a cent. Floored, every event at one height reads one price.
-     */
-    const plotPoint = (e: MouseEvent): { x: number; y: number; width: number } | null => {
-      const r = chart.chartElement().getBoundingClientRect();
-      const x = Math.floor(e.clientX) - r.left - chart.priceScale('left').width();
-      const y = Math.floor(e.clientY) - r.top;
-      const pane = chart.paneSize(0);
-      return x >= 0 && x < pane.width && y >= 0 && y < pane.height ? { x, y, width: pane.width } : null;
-    };
-    /** The view percent under the pointer on the plot, or null off it (on an axis, outside the chart or the window): a drag released there does nothing. */
-    const priceAt = (e: MouseEvent): number | null => {
-      const p = plotPoint(e);
-      return p === null ? null : series.coordinateToPrice(p.y);
-    };
-
-    /** The press a release may end as a click (`Press`), or null for none. */
-    let press: Press | null = null;
-    let drag: Drag | null = null;
-
-    /** Ends a drag with no action: scroll and scale put back, the ghost removed, the pointer let go. Every way out of a drag comes here. */
-    const endDrag = (): void => {
-      const d = drag;
-      if (!d) return;
-      drag = null;
-      try {
-        if (alive()) {
-          try {
-            chart.applyOptions(d.saved);
-          } finally {
-            if (d.ghost) series.removePriceLine(d.ghost);
-          }
-        }
-      } finally {
-        if (el.hasPointerCapture(d.pointerId)) el.releasePointerCapture(d.pointerId);
-      }
-    };
-
-    /**
-     * The ghost at the price the order would rest at: snapped in YES terms as `chart-intent` snaps a drag, then mirrored back to the view.
-     * None for a line nothing moves; hidden off the plot, where a release does nothing.
-     */
-    const ghostAt = (d: Drag, viewPrice: number | null): void => {
-      if (!d.movable) return;
-      const yes = viewPrice === null ? null : d.view === 'yes' ? viewPrice : 100 - viewPrice;
-      const snapped = yes === null ? null : snapPrice(yes, d.toward, CENT_GRID);
-      if (snapped === null) {
-        d.ghost?.applyOptions({ lineVisible: false, axisLabelVisible: false }); // no price an order could rest at
-        return;
-      }
-      const price = d.view === 'yes' ? snapped / 100 : (10_000 - snapped) / 100;
-      const options = { price, color: d.color, lineWidth: 2 as const, lineStyle: LineStyle.Dashed, lineVisible: true, axisLabelVisible: true, title: '' };
-      if (d.ghost) d.ghost.applyOptions(options);
-      else d.ghost = series.createPriceLine(options);
-    };
-
-    const down = (e: PointerEvent): void => {
-      press = null;
-      if (drag || e.button !== 0 || !e.isPrimary) return;
-      const act = actions.current;
-      const p = plotPoint(e);
-      if (!act || !p) return;
-      const lines = ownerNow.current;
-      const handle = hitHandle(p.x, p.y, p.width, lines, toY, act.armed);
-      if (handle) {
-        // Nothing is done at the press: a handle acts only when its press ends as a click on the same handle (`click`), so a pan that
-        // starts on a box, or a grab near a line's left end that moves on, does nothing. A press on a handle is never a plot click or a drag.
-        const line = handle.kind === 'overlap' ? undefined : lines.find((l) => l.key === handle.lineKey);
-        const { ticker: t, view: v } = now.current;
-        press = { kind: 'handle', pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: handle, orderKeys: [...(line?.orderKeys ?? [])], ticker: t, view: v };
-        return;
-      }
-      // Armed, a press within reach of any line is never a click, so it never places a new order beside a line (`lineGrab`: the nearest line of
-      // own orders in reach is dragged; with none, the nearest line is held, its release refused, moving nothing). Unarmed, every press off a
-      // handle is a click.
-      const grab = lineGrab(p.y, lines, toY, act.armed);
-      if (grab) {
-        const line = grab.line;
-        press = { kind: 'other' };
-        const o = chart.options();
-        const v = now.current.view;
-        drag = {
-          pointerId: e.pointerId,
-          lineKey: line.key,
-          orderKeys: [...line.orderKeys],
-          x: e.clientX,
-          y: e.clientY,
-          moving: false,
-          movable: grab.movable,
-          view: v,
-          toward: (line.tone === 'bid') === (v === 'yes') ? 'down' : 'up',
-          color: priceLines.current.get(line.key)?.options().color ?? canvasColors().textSecondary,
-          ghost: null,
-          saved: { handleScroll: structuredClone(o.handleScroll), handleScale: structuredClone(o.handleScale) },
-        };
-        el.setPointerCapture(e.pointerId);
-        chart.applyOptions({ handleScroll: false, handleScale: false });
-        return;
-      }
-      press = { kind: 'click', pointerId: e.pointerId, x: e.clientX, y: e.clientY };
-    };
-
-    const move = (e: PointerEvent): void => {
-      // A click's or a handle's press that strays past the slop is no click, even if it is released back within it (with the price axis
-      // scaled by hand, the library's pan can move the price scale and not the time range, so `rangeMoved` alone would miss it).
-      const c = press;
-      if (c !== null && c.kind !== 'other' && e.pointerId === c.pointerId && !(Math.hypot(e.clientX - c.x, e.clientY - c.y) <= CLICK_SLOP_PX)) press = { kind: 'other' };
-      const d = drag;
-      if (!d || e.pointerId !== d.pointerId) return;
-      if (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= CLICK_SLOP_PX) return;
-      d.moving = true;
-      ghostAt(d, priceAt(e));
-    };
-
-    const up = (e: PointerEvent): void => {
-      const d = drag;
-      if (!d || e.pointerId !== d.pointerId) return;
-      // A release that never moved past the slop moves nothing, nor one off the plot (an axis, outside the chart or the window).
-      const to = d.moving ? priceAt(e) : null;
-      endDrag();
-      if (to === null) return;
-      // The orders grabbed are the orders judged: a line that now stands for other orders is let go (a line that is gone is judged, and refused).
-      const held = ownerNow.current.find((l) => l.key === d.lineKey);
-      if (held && !sameKeys(held.orderKeys, d.orderKeys)) return;
-      actions.current?.onAction({ kind: 'drag', lineKey: d.lineKey, to });
-    };
-
-    /** Lets go of a press on a handle (its release does nothing) and of a drag. */
-    const letGo = (): void => {
-      if (press?.kind === 'handle') press = { kind: 'other' };
-      endDrag();
-    };
-    const abort = (e: Event): void => {
-      // A cancelled pointer lets its handle's press go: no click should follow it, and none that did would act.
-      const c = press;
-      if (e.type === 'pointercancel' && c?.kind === 'handle' && (e as PointerEvent).pointerId === c.pointerId) press = { kind: 'other' };
-      if (drag && (!('pointerId' in e) || (e as PointerEvent).pointerId === drag.pointerId)) endDrag();
-    };
-    const key = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') letGo();
-    };
-    const blur = (): void => letGo();
-
-    /**
-     * The end of a press as a click, for the plot and a handle alike, read from the DOM click (whole pixels, through `plotPoint`): released
-     * within the slop of the press, with no pan or zoom between (`rangeMoved`) and no stray on the way (`move`), on the plot. The plot's
-     * click is at the price under the pointer, its `detail` the DOM's own count (the system's double-click time and distance). A handle's
-     * acts only if the handle under the release is the one pressed (`sameHandle`), on the same market and view, a cancel's line still
-     * standing for the orders it stood for at the press; anything else does nothing.
-     */
-    const click = (e: MouseEvent): void => {
-      const p = press;
-      press = null;
-      if (!p || p.kind === 'other' || e.button !== 0) return;
-      if (gesture.current.rangeMoved || !(Math.hypot(e.clientX - p.x, e.clientY - p.y) <= CLICK_SLOP_PX)) return;
-      const at = plotPoint(e);
-      const act = actions.current;
-      if (at === null || !act) return;
-      if (p.kind === 'handle') {
-        // The second click of a double click on a handle is no second cancel or Close, as on the plot (`detail` is the DOM's own count).
-        if (e.detail > 1) return;
-        const { ticker: t, view: v } = now.current;
-        if (t !== p.ticker || v !== p.view) return; // a new market or view under the press
-        const lines = ownerNow.current;
-        const target = p.target;
-        if (!sameHandle(target, hitHandle(at.x, at.y, at.width, lines, toY, act.armed))) return;
-        if (target.kind === 'cancel') {
-          const lineKey = target.lineKey;
-          const line = lines.find((l) => l.key === lineKey);
-          if (!line || !sameKeys(line.orderKeys, p.orderKeys)) return; // the line now stands for other orders
-        }
-        act.onAction(handleAction(target));
-        return;
-      }
-      const price = series.coordinateToPrice(at.y);
-      if (price === null) return;
-      act.onAction({ kind: 'click', price, detail: e.detail });
-    };
-
-    el.addEventListener('pointerdown', down, true);
-    el.addEventListener('click', click, true);
-    el.addEventListener('lostpointercapture', abort, true);
-    win.addEventListener('pointermove', move, true);
-    win.addEventListener('pointerup', up, true);
-    win.addEventListener('pointercancel', abort, true);
-    win.addEventListener('keydown', key, true);
-    win.addEventListener('blur', blur);
-    cancelDrag.current = letGo;
-    return () => {
-      cancelDrag.current = () => {};
-      press = null;
-      endDrag();
-      el.removeEventListener('pointerdown', down, true);
-      el.removeEventListener('click', click, true);
-      el.removeEventListener('lostpointercapture', abort, true);
-      win.removeEventListener('pointermove', move, true);
-      win.removeEventListener('pointerup', up, true);
-      win.removeEventListener('pointercancel', abort, true);
-      win.removeEventListener('keydown', key, true);
-      win.removeEventListener('blur', blur);
-    };
-  }, [hasActions]);
-  // A drag or a handle's press is let go, with no action, when One-click disarms or the market or the view changes under it.
-  useEffect(() => {
-    if (!armed) cancelDrag.current();
-  }, [armed]);
-  useEffect(() => {
-    cancelDrag.current();
-  }, [ticker, view]);
 
   // Live bars, while the chart is live; a hidden tab holds none, so the bars are read again when it goes live (and after a lost port).
   const wasLive = useRef(live);
@@ -1036,7 +700,6 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   });
 
   const statusText = status === 'idle' ? 'no market selected' : status === 'loading' ? 'loading' : status === 'failed' ? "couldn't read the bars" : null;
-  const note = orderActions?.note ?? null;
 
   return (
     <div className={s.root} data-testid="candle-chart">
@@ -1050,12 +713,6 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
         </div>
         <div className={toolbar.divider} />
         <QuotesChip testId="chart-quotes" />
-        {orderActions && (
-          <>
-            <div className={toolbar.divider} />
-            <OneClickChip blocks={orderActions.blocks} />
-          </>
-        )}
         <div className={toolbar.divider} />
         <div className={toolbar.group} role="group" aria-label="View">
           <Button variant="chip" small pressed={view === 'yes'} data-testid="chart-view-yes" onClick={() => onView('yes')}>
@@ -1076,23 +733,12 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       </div>
       <div className={s.plot}>
         <div ref={host} className={s.host} />
-        {/* One status area: the bars' line, then the chart's order note beneath it (the screen-reader list repeats the note). */}
-        {(statusText !== null || note !== null) && (
-          <div className={s.status}>
-            {statusText !== null && <div>{statusText}</div>}
-            {note !== null && (
-              <div className={s.orderNote} data-testid="chart-order-note" aria-hidden="true">
-                {note}
-              </div>
-            )}
-          </div>
-        )}
-        {(shownOwner.length > 0 || note !== null) && (
+        {statusText !== null && <div className={s.status}>{statusText}</div>}
+        {shownOwner.length > 0 && (
           <ul className={s.srOnly} aria-label="Your orders and position on the chart" data-testid="chart-owner-lines">
             {shownOwner.map((l) => (
               <li key={l.key}>{l.text}</li>
             ))}
-            {note !== null && <li key="note">{note}</li>}
           </ul>
         )}
       </div>

@@ -1,7 +1,7 @@
 /**
  * The account view (step 14): each list's rules and caps (improvedbroccoli's orders, the orders placed elsewhere with improvedbroccoli's own excluded by order ID and
  * by client order ID, the non-zero positions, today's ended orders and their labels), the PC's local midnight, a part failing alone, no account,
- * the day's cost and cap (read as the gateway reads them), a push at every completed read, the read order (Kalshi's resting list before the store's orders), the 1000 asked of the store, the coalesced
+ * a push at every completed read, the read order (Kalshi's resting list before the store's orders), the 1000 asked of the store, the coalesced
  * refresh, one read at a time with a minimum gap, a pending part not asked again, a malformed element nulling one list, many subscribers sharing
  * one loop, `stop()`, a throwing push and the fixed log lines (once per failure streak, each with its reason: timed out, refused or not a list;
  * a pending part quiet and leaving its streak as it is). Every dependency is a fake and the timers are scripted.
@@ -9,8 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import { DAILY_CAP } from '../gateway/gateway';
-import type { AccountView, FundingStatus } from '@improvedbroccoli/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
 import type { CommittedOrder, EndedOrder } from '../ledger/types';
@@ -127,15 +126,12 @@ interface Setup {
     endedRows: EndedOrder[] | Error;
     positions: MarketPosition[] | Error;
     resting: KalshiOrder[] | Error;
-    /** The ledger's day cost (every date and account the same) and its latest date. */
-    dayCost: number | Error;
-    latest: string | undefined | Error;
     now: number;
     /** The steady clock: it moves by `tickStep` at each reading. */
     tickAt: number;
     tickStep: number;
   };
-  calls: { dayCost: { date: string; account: number }[]; open: number; ended: { sinceMs: number; limit: number }[]; positions: number[]; resting: number[]; account: number; order: string[] };
+  calls: { open: number; ended: { sinceMs: number; limit: number }[]; positions: number[]; resting: number[]; account: number; order: string[] };
   listeners: Set<() => void>;
   changed: () => void;
 }
@@ -143,8 +139,8 @@ interface Setup {
 function setup(): Setup {
   const timers = fakeTimers();
   const logs: string[] = [];
-  const state: Setup['state'] = { account: 0, open: [], endedRows: [], positions: [], resting: [], dayCost: 0, latest: undefined, now: NOW, tickAt: 0, tickStep: 10_000 };
-  const calls: Setup['calls'] = { dayCost: [], open: 0, ended: [], positions: [], resting: [], account: 0, order: [] };
+  const state: Setup['state'] = { account: 0, open: [], endedRows: [], positions: [], resting: [], now: NOW, tickAt: 0, tickStep: 10_000 };
+  const calls: Setup['calls'] = { open: 0, ended: [], positions: [], resting: [], account: 0, order: [] };
   const listeners = new Set<() => void>();
   const answer = <T>(v: T | Error): Promise<T> => (v instanceof Error ? Promise.reject(v) : Promise.resolve(v));
   const o: AccountViewOptions = {
@@ -159,11 +155,6 @@ function setup(): Setup {
         calls.order.push('ended');
         return answer(state.endedRows);
       },
-      dayCost: (date, account) => {
-        calls.dayCost.push({ date, account });
-        return answer(state.dayCost);
-      },
-      latestLocalDate: () => answer(state.latest),
     },
     account: () => {
       calls.account += 1;
@@ -202,71 +193,6 @@ async function first(s: Setup): Promise<{ views: AccountView[]; stop: () => void
   await flush();
   return { views, stop, svc };
 }
-
-describe('the day', () => {
-  it("shows the account's day cost for the PC's local date with the gateway's daily cap, in micro-dollars", async () => {
-    const s = setup();
-    s.state.account = 5;
-    s.state.dayCost = 3_250_000;
-    const { views } = await first(s);
-    expect(views[0]!.day).toEqual({ costMicro: 3_250_000, capMicro: DAILY_CAP });
-    expect(DAILY_CAP).toBe(10_000_000);
-    expect(s.calls.dayCost).toEqual([{ date: '2026-11-21', account: 5 }]);
-  });
-
-  it("counts against the latest date any order counted against when that is later than the PC's, as the gateway does, and not when it is earlier", async () => {
-    const s = setup();
-    s.state.latest = '2026-11-22';
-    await first(s);
-    expect(s.calls.dayCost.map((c) => c.date)).toEqual(['2026-11-22']);
-    const t = setup();
-    t.state.latest = '2026-11-20';
-    await first(t);
-    expect(t.calls.dayCost.map((c) => c.date)).toEqual(['2026-11-21']);
-  });
-
-  it("is null, with one fixed line per streak, when the cost or the date can't be read or isn't a count; the other parts are shown", async () => {
-    for (const make of [
-      (s: Setup) => (s.state.dayCost = new Error('SQL secret')),
-      (s: Setup) => (s.state.latest = new Error('SQL secret')),
-      (s: Setup) => (s.state.dayCost = -1),
-      (s: Setup) => (s.state.dayCost = 1.5),
-      (s: Setup) => (s.state.dayCost = Number.NaN),
-      (s: Setup) => (s.state.dayCost = '5' as unknown as number),
-    ]) {
-      const s = setup();
-      make(s);
-      s.state.open = [committed()];
-      const { views } = await first(s);
-      expect(views[0]!.day).toBeNull();
-      expect(views[0]!.orders).toHaveLength(1);
-      expect(s.logs).toEqual(['account: the day cost could not be read (refused)']);
-    }
-  });
-
-  it("is null without a line when the ledger isn't ready or gives no day reads", async () => {
-    const s = setup();
-    s.o.ready = () => ({ ledger: false, readKey: true });
-    const { views } = await first(s);
-    expect(views[0]!.day).toBeNull();
-    expect(s.calls.dayCost).toEqual([]);
-    const t = setup();
-    delete t.o.ledger.dayCost;
-    const again = await first(t);
-    expect(again.views[0]!.day).toBeNull();
-    expect(t.logs).toEqual([]);
-  });
-
-  it('is null when the day cost hangs past its deadline, said once as timed out', async () => {
-    const s = setup();
-    s.o.ledger.dayCost = () => new Promise<number>(() => undefined);
-    const { views } = await first(s);
-    s.timers.fire(ACCOUNT_READ_DEADLINE_MS);
-    await flush();
-    expect(views[0]!.day).toBeNull();
-    expect(s.logs.filter((l) => l.includes('day cost'))).toEqual(['account: the day cost could not be read (timed out)']);
-  });
-});
 
 describe('the balance', () => {
   it("carries the core's balance read (cash, portfolio value, time) at each read, and is null when none is given, it is null or it throws", async () => {
@@ -746,8 +672,7 @@ describe('a part failing alone, and no account', () => {
       const s = setup();
       s.state.account = bad as number | undefined;
       const { views } = await first(s);
-      expect(views[0]).toEqual({ account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs: NOW, funding: null, day: null, balance: null });
-      expect(s.calls.dayCost).toEqual([]);
+      expect(views[0]).toEqual({ account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs: NOW, balance: null });
       expect(s.calls.open + s.calls.ended.length + s.calls.positions.length + s.calls.resting.length).toBe(0);
     }
   });
@@ -1747,7 +1672,7 @@ describe('what is ready (the ledger and the read key)', () => {
       return { ledger: true, readKey: true };
     };
     await first(g.s);
-    expect(asked).toBe(5); // positions, resting orders, orders, ended orders, the day's cost
+    expect(asked).toBe(4); // positions, resting orders, orders, ended orders
   });
 
   it('stop() releases the onReady listener (and so does the last unsubscribe)', async () => {
@@ -1908,98 +1833,5 @@ describe('what is ready (the ledger and the read key)', () => {
     expect(views[0]!.orders).toBeNull();
     expect(views[0]!.positions).toEqual([]);
     expect(s.logs).toEqual(['account: the orders could not be read (refused)', 'account: the elsewhere could not be read (refused)']);
-  });
-});
-
-describe('the funding status', () => {
-  const kept: FundingStatus = {
-    state: 'kept',
-    stopReason: null,
-    inFlight: 0,
-    stuck: false,
-    orderWaiting: false,
-    shards: [{ exchangeIndex: 0, availableMicro: 50_000_000, floorMicro: 10_000_000 }],
-    movedTodayMicro: 0,
-    dayMaxMicro: 100_000_000,
-    notice: null,
-  };
-
-  it('is null when funding is not given, also with no account', async () => {
-    const s = setup();
-    const { views } = await first(s);
-    expect(views[0]!.funding).toBeNull();
-    s.state.account = undefined;
-    s.timers.fire(ACCOUNT_POLL_MS);
-    await flush();
-    expect(views.at(-1)!.funding).toBeNull();
-  });
-
-  it('carries the status the core gives, read at each read', async () => {
-    const s = setup();
-    let status: FundingStatus = kept;
-    s.o.funding = () => status;
-    const { views } = await first(s);
-    expect(views[0]!.funding).toEqual(kept);
-    status = { ...kept, state: 'under' };
-    s.timers.fire(ACCOUNT_POLL_MS);
-    await flush();
-    expect(views.at(-1)!.funding!.state).toBe('under');
-  });
-
-  it('is null when the status throws, and the rest of the view is still shown', async () => {
-    const s = setup();
-    s.state.open = [committed({ orderKey: 'a' })];
-    s.o.funding = () => {
-      throw new Error('no');
-    };
-    const { views } = await first(s);
-    expect(views[0]!.funding).toBeNull();
-    expect(views[0]!.orders).toHaveLength(1);
-  });
-
-  it('a change of the status pushes a fresh view', async () => {
-    const s = setup();
-    let status: FundingStatus = kept;
-    const listeners = new Set<() => void>();
-    s.o.funding = () => status;
-    s.o.onFundingChanged = (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    };
-    const { views } = await first(s);
-    expect(views).toHaveLength(1);
-    status = { ...kept, state: 'stopped', stopReason: 'stopping' };
-    [...listeners].forEach((l) => l());
-    s.timers.fire(ACCOUNT_REFRESH_MS);
-    await flush();
-    expect(views).toHaveLength(2);
-    expect(views[1]!.funding!.state).toBe('stopped');
-  });
-
-  it('stop() and the last unsubscribe release the funding listener; one that throws changes nothing', async () => {
-    const listeners = new Set<() => void>();
-    const make = (): Setup => {
-      const s = setup();
-      s.o.onFundingChanged = (l) => {
-        listeners.add(l);
-        return () => listeners.delete(l);
-      };
-      return s;
-    };
-    const a = await first(make());
-    expect(listeners.size).toBe(1);
-    a.svc.stop();
-    expect(listeners.size).toBe(0);
-    const b = await first(make());
-    expect(listeners.size).toBe(1);
-    b.stop();
-    expect(listeners.size).toBe(0);
-    const s = setup();
-    s.o.onFundingChanged = () => {
-      throw new Error('no');
-    };
-    const c = await first(s);
-    expect(c.views).toHaveLength(1);
-    expect(() => c.svc.stop()).not.toThrow();
   });
 });

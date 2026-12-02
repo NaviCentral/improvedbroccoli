@@ -1,153 +1,100 @@
 /**
- * The core's control channel (docs/desktop.md, "Core supervision" and "Shutting down"): what the core does with the messages
- * main sends it, and how it ends. The outside world (the control port, the parent's pid, `exit`, the timers) comes in as arguments,
- * so this is tested without Electron; `core-main.ts` is the thin entry that hands it the real ones.
+ * The core's control channel (docs/desktop.md, "Core supervision" and "Shutting down"): what the core does with the messages main sends it, and how it
+ * ends. The outside world (the control port, the parent's pid, `exit`, the timers) comes in as arguments, so this is tested without Electron;
+ * `core-main.ts` is the thin entry that hands it the real ones.
  *
- * Wired so far: `init` (the owner's files, the market-data storage when a worker path is given, and the live module), `ping`, `keys` and
- * `resume` (both go to the live module, and only after a good `init`), `kill` and `kill-over` (the core's stopping state, decision 43; below), the data channel, the shutdown, the parent watch and the opt-in
- * heartbeat. The derived recorder (docs/raw-feed.md) is wired from here: the live module is given the storage's api and is told when the
- * storage's writer is up; it is given the settings and the markets flagged Record, once at start (each read is retried with a growing pause
- * until it works, or until a quit begins) and again whenever the page changes them; and its stop runs ahead of the storage's.
- * The catalog side (docs/market-data.md; KaDesk's decisions 16 and 18) is wired here too: the REST client (`rest-wiring.ts`) is built right after the live module
- * starts, and the catalog sync with the candle service (`catalog-wiring.ts`) starts once the storage was started. They give the data channel its services and
- * its status stream and the live hub its market reads, are told when the storage's writer is up, and stop in the shutdown between the recorder and the storage.
+ * The app places no orders (decision 53): nothing here sends, amends, cancels or groups an order, or moves cash, and the only key the core holds is
+ * the read key. Kalshi is read, never written.
+ *
+ * Wired: `init` (the owner's files, the market-data storage when a worker path is given, the ledger and the live module), `ping`, `keys` and `resume`
+ * (both after a good `init`), the data channel, the shutdown, the parent watch and the opt-in heartbeat. A message of any other type is ignored.
+ * The derived recorder (docs/raw-feed.md) is wired from here: the live module is given the storage's api and is told when the storage's writer is
+ * up; it is given the settings and the markets flagged Record, once at start (each read is retried with a growing pause until it works, or until a
+ * quit begins) and again whenever the page changes them; and its stop runs ahead of the storage's.
+ * The catalog side (docs/market-data.md; KaDesk's decisions 16 and 18): the REST client (`rest-wiring.ts`) is built right after the live module
+ * starts, and the catalog sync with the candle service (`catalog-wiring.ts`) starts once the storage was started. They give the data channel its
+ * services and its status stream and the live hub its market reads, are told when the storage's writer is up, and stop in the shutdown between the
+ * recorder and the storage. A real run's REST client measures the core's offset from Kalshi's clock (`kalshi/clock-offset.ts`) from its answers'
+ * `Date` headers; both feeds and the perps client sign their requests with it.
  * The status stream's list of recorded markets stays empty until the live module supplies one (a known gap: the module has no accessor for it yet).
- * The keys for orders (docs/order-entry.md; `trading-keys.ts`) and the order client are wired here too (step 4 of KaDesk's decision 21): the `keys` message gives both
- * keys to the account keys, which hold them in memory only, and the order client is built once, after
- * a good `init`, apart from the catalog and the storage, with its own read limiter and its own write queue. Orders are placed only through the gateway (below).
- * The order groups' keepers (`order-group/group-keepers.ts`, one slot per exchange index, Kenning's decision 39; step 8b-i, KaDesk's decisions 30 to 32) are built once, right after the order client, when the client was built: they are
- * given the client, the stopping state's read-only view and `init`'s `groups` and `groupIndexes`, and tell main of a new group (`order-group`) and of a trip (`order-group-tripped`). They hear the
- * private feed's group updates through a listener of its own (not the ledger's), main's `order-group-saved`, and each `keys` message; they stop in the shutdown's
- * synchronous step, ahead of the order writer. Their lines go to main as diagnostics. The gateway asks them for the group a new order carries, by the market's exchange index, and gets none while any slot is tripped.
- * The order gateway (`gateway/gateway.ts`; step 9a, KaDesk's decision 34) is built once in a real run, right after the order reconciler, when the group keeper and the
- * stopping state exist too: it checks, commits and sends every new order. It stops first in the shutdown's synchronous step, so nothing new is sent while the rest stops.
- * In production its orders are live: there is no production-orders switch (decision 41).
- * Its order keys (the client order IDs) are the gateway's own random UUIDs; the test seam `newOrderKey` (step 10c-i, the replay tests) replaces them, and left out it
- * leaves the gateway's own in place. The other test seams are `CoreDeps`' optional builders and starters, each marked "Tests give" there.
- * The never-flip guard (`gateway/flip-guard.ts`; step 9d-iii, KaDesk's decision 45 point 7) is built right after the gateway, in a real run: it is given the gateway's portfolio reads, the
- * order client, the ledger, the gateway's cancel, the same fill floor, the stopping state and the order reconciler's readiness. The private feed's events feed it through the gateway's fill-time listener
- * (looked up at each event, so the listener's registration does not depend on it): a fill, or an order update that shows a fill, calls `afterFill` for its market; a stream start or a missed message on the fill or order channel calls `recheckAll`.
- * Each call is guarded. It stops in the shutdown's synchronous step, just ahead of the gateway.
- * The one-action Close (`gateway/one-action-close.ts`; step 9e-iii, KaDesk's decision 46 point 6) is built right after the never-flip guard, in a real run, from the same pieces the guard
- * and the gateway use: the gateway, the market read, the portfolio's positions and `userDataTimestamp`, the fill floor, Kalshi's resting orders for one market (every page, the trading
- * account), an order read back by client order ID, the store, the live book and its watch, and the core's log. A failed build is one fixed line and leaves everything else standing.
- * It stops in the shutdown's synchronous step, ahead of the guard and the gateway. The ticket service reaches it.
- * The ticket service (`ticket/ticket-service.ts`; ticket-i, KaDesk's decision 47) is built right after the Close, in a real run, from the gateway, the Close, the market read and `feeOf` at the owner's
- * priority, the store, the portfolio's positions, the live book and its watch, the environment, the core's log, and `onOrdersChanged`, which the private feed's fills and order updates feed (with the
- * market's ticker). A failed build is one fixed line and leaves everything else standing. It is handed to the data channel (until the shutdown), and stopped at the start of the shutdown's synchronous step, ahead of the Close.
- * Once it is built and the ledger is ready too (whichever comes last, once a run, never after the shutdown began), the core asks it to look up the orders a past run
- * may have left open or unknown (`lookUpOpen`; step 9d-i, KaDesk's decision 45); the ledger's `ledger: ready` line is what the core waits for. A failure to start that is one fixed line.
- * **A press of the kill switch** (decision 43; docs/stopping.md, "The kill switch"). Main's `kill` (with the press's id) sets the core's stopping state, after a good
- * `init` and even after a shutdown began (the safe direction): the gateway, the never-flip guard, funding and the group keepers read it, and while it is set the
- * gateway refuses every new order, closes included (a `triggered` group is then main's own trigger, no trip). Main's `kill-over` with the newest `kill`'s id clears
- * it, only after a good `init` and before a shutdown; one with another id changes nothing. The state starts clear at every core start: main sends `kill` right
- * after `init` to a core that starts while a press is under way.
- * The kill switch's sweep (`kill-switch/sweep.ts`; step 9d-ii, KaDesk's decision 45 points 5 and 6) is built once in a real run, when the order client, its writer, the ledger,
- * the order tracker and the REST client all exist. Each `kill` asks it for a sweep that begins after that `kill`: one begins now unless one is under way, and a
- * sweep that ends done answers main `kill-swept` with the newest id only when it began after the newest `kill` (`sweepFor`); otherwise a fresh one begins.
- * No order is committed while stopping, so a sweep begun after the press finds every order placed before it. A `kill` that comes before the sweep is built is
- * swept at its build. A simulated run places nothing, so it answers `kill-swept` at once. The state clearing halts the sweep (`halt()`). It is stopped in the
- * shutdown's synchronous step. The owner's quit waits for it: a `shutdown` with `reason: 'user'` that begins while stopping with a sweep under way nudges the sweep
- * (an armed retry runs now) and waits for its round, at most `QUIT_WAIT_MS`, before that synchronous step stops the gateway and the order writer, and says so if
- * the sweep is still going. A session end, a message with no reason and the parent-gone path don't wait (their graces are too short), and a second `shutdown` with
- * `reason: 'session-end'` ends the wait at once. Its `groupIds` are the order groups main holds (`init`'s, those the keepers reported, and every slot's saved group).
- * The hourly account-records reader (settlements, deposits, withdrawals and credits into the trade ledger; step 6b) is built once, when the ledger and the REST client
- * both exist (whether or not the market-data storage started), signing with the read key the account keys hold; it stops in the shutdown's synchronous step, ahead of the ledger's stop.
- * The ledger's daily backup schedule (step 6c) is built with the ledger, needing nothing else, and stops beside the reader, ahead of the ledger's stop.
- * So is the order tracker (step 7b), which writes the private feed's order updates into the committed orders. The order reconciler (step 7b-ii)
- * is built in a real run once the ledger, the tracker, the order client and the REST client all exist: it checks the day's orders against Kalshi
- * (again at each start of the private feed's order stream and each message it missed) and adds the orders the store lacks; it stops beside the
- * tracker. A simulated run has none (the simulated Kalshi has no orders to read).
- * The fill catch-up (`ledger/fill-catchup.ts`; step 10a-i, KaDesk's decision 48) is built and started right before the order reconciler (the same build points, in a real run only), once
- * the ledger and the order client exist: it reads Kalshi's fills over REST into the ledger, from the last good round less an overlap (the first round 30 s after the start, then hourly). The private
- * feed's listener asks it to check again (`recheck`) at each start of the fill channel's stream and each missed message on that channel or on none; the reconciler keeps its own
- * `user_orders` cases. It is built once (a build that throws is one fixed line and the core goes on), a simulated run has none, and it stops in the shutdown's synchronous step beside
- * the reconciler, and when the listener cannot be registered.
- * The order path's REST answers are recorded (step 10b, KaDesk's decision 48 point 6 and KaDesk's decision 8 point 8; `kalshi/rest-recorder.ts`): the order client's fetch is wrapped outermost in a real run, with
- * `recordingFetch` (outside the clock's `measuring`, so the offset is measured as before), and the REST client is given `recordRest` (it records its own order-path reads: positions, balance, the
- * portfolio's timestamp). A simulated run records nothing, from either client (the simulated Kalshi's exchanges are not Kalshi's). Each line (method, path, request body, status, response text; never a header) goes to `live.recordRest`, which writes it to the private raw file, local only (KaDesk's decision 17).
- * The live module is looked up at each line, as it may be built after the clients; before it exists, or when it could not start, a line is dropped without a throw.
- * The window's subscription messages (KaDesk's decision 66) are told to `live.recordPage` by every data channel's `onPageSubscription`, as the JSON text of the message the channel took in; the private recorder writes it as a `page` line (nothing in a simulated run).
- * The event service (the grid's live events, `events/event-live.ts`) is built right after the live module, from its hub, the owner's probabilities, the account's reads
- * (`value/account-reads.ts`: the portfolio value and an open event's positions, read with the read key at the background priority, asked at every read), the value settings
- * (`ValueSettingsHolder`, given every settings set `init`'s read and the data channel's loads and saves bring) and the pricing's reads through the REST client (looked up at each call).
- * The data channel reads it, and the account reads for a `value-refresh`, at each request. The `keys` message tells the account reads the key changed. A failure to build it is one fixed
+ * The pause marker (`pause-watch.ts`): Kalshi's exchange status is read every 60 s at the background priority, and main is told the pause it means
+ * when it changes (`pause-status`). Display only.
+ * The account keys (`account-keys.ts`) hold the read key in memory only; the `keys` message gives it to them, to the live feed and to the margin feed,
+ * and names the account the owner trades in (`subaccount`), which the fills shown on a chart, the event views' positions and the account view read.
+ * The order reads (`kalshi/orders.ts`: Kalshi's orders and fills, read only) are built once, after a good `init`, apart from the catalog and the
+ * storage, with a read limiter of their own: the fill catch-up, the records backfill and the account view read through them.
+ * The trade ledger (docs/ledger.md) is built by a good `init` before the live module starts, so it hears the private feed's fills from the first
+ * one; it stops in the shutdown's timed step, after the live module's synchronous stop. With it: the hourly account-records reader (settlements,
+ * deposits, withdrawals and credits; step 6b) and the year-end recorder, built once the REST client exists too, signing with the read key; the daily
+ * backup schedule (step 6c), built with the ledger; the fill catch-up (`ledger/fill-catchup.ts`; KaDesk's decision 48), built in a real run once the
+ * ledger and the order reads exist, which reads Kalshi's fills over REST into the ledger (the first round 30 s after the start, then hourly) and is
+ * asked to check again at each start of the fill channel's stream and each missed message on it or on no channel; and the records backfill, built
+ * beside it, which reads only when the owner starts it. The Records section's requests are answered from the ledger and the backfill
+ * (`ledger/records-requests.ts`); the page's fills in a market from the ledger's market read of the trading account. All of them stop in the
+ * shutdown's synchronous step, ahead of the ledger's stop.
+ * The account view (`account/account-view.ts`; step 14) is built once in a real run, when the ledger, the order reads and the REST client exist: it reads
+ * the trading account's positions and Kalshi's resting orders with the read key, hears the private feed's fills and order updates, and is told when the
+ * ledger is ready and when the keys change. It is handed to the data channel and stops in the shutdown's synchronous step.
+ * The window's subscription messages (KaDesk's decision 66) are told to `live.recordPage` by every data channel's `onPageSubscription`, as the JSON text
+ * of the message the channel took in; the private recorder writes it as a `page` line (nothing in a simulated run).
+ * The event service (the grid's live events, `events/event-live.ts`) is built right after the live module, from its hub, the owner's probabilities, the
+ * account's reads (`value/account-reads.ts`: the portfolio value and an open event's positions, read with the read key at the background priority),
+ * the value settings (`ValueSettingsHolder`, given every settings set `init`'s read and the data channel's loads and saves bring) and the pricing's reads
+ * through the REST client (looked up at each call). The data channel reads it, and the account reads for a `value-refresh`, at each request. The `keys`
+ * message tells the account reads the key changed, and a fill the private feed delivers tells them to read again. A failure to build it is one fixed
  * line and the channel then answers "live data is not available". It stops in the shutdown's synchronous step ahead of the hub, with the account reads' timers.
- * The event ladder's reads (`events/ladder-reads.ts`: an event's probability history, and a series' open and upcoming events for the series panel) are built once, with the core (they hold no timers), and given to the data channel:
- * each goes to Kalshi through the REST client, looked up at each call, at the interactive priority (the owner is looking at the panel; the order path's own reads go ahead of it). Before the client
- * exists a read rejects with a fixed line and the channel answers its own words ("the request failed"). A cancel or the channel's close stops a read: its signal goes to the client, which cuts the request in flight and does not retry.
- * The track record (docs/track-record.md, "Wiring it into the core"): the snapshot tracking (`track/snapshot-wiring.ts`) is started once a run, after a good `init`
- * and before a shutdown, when the storage's writer has first reported ready and the event service exists (whichever comes last). It is given the pricing's reads and
- * the series listing through the REST client (looked up at each call, always at the background priority), the event service's resolutions and its open events, the
- * store's snapshot methods through the storage's api, a `SnapshotFile` in the environment's market-data folder (`marketDataDir`, the store's own, never the shared
- * folder), the followed series store and the core's log (fixed phrases and
- * counts). A build that throws is one fixed line and is not tried again. It stops in the shutdown's synchronous step, ahead of the event service it listens to; the
- * storage's chain then flushes it and waits for its file's queue before the storage stops. The data channel's `track-record` is answered by the reader
- * (`track/track-record-reader.ts`), given to every channel while the storage exists: the store's `snapshotsForSeries` through the storage's api, and the outcomes
- * through the REST client, looked up at each call (before it exists the outcomes read fails, and the snapshots still go out). Its line about unreadable rows names
- * no series here.
+ * The event ladder's reads (`events/ladder-reads.ts`) are built once, with the core (they hold no timers), and given to the data channel: each goes to
+ * Kalshi through the REST client, looked up at each call, at the interactive priority. Before the client exists a read rejects with a fixed line and the
+ * channel answers its own words. A cancel or the channel's close stops a read.
+ * The perp reads (`perp-service.ts`; read only) have a REST client and a bucket of their own, built once after a good `init`; the margin private feed
+ * (`live/private-margin-feed.ts`) is built beside them in a real run, given the read key held, and logs fixed phrases only.
+ * The track record (docs/track-record.md, "Wiring it into the core"): the snapshot tracking (`track/snapshot-wiring.ts`) is started once a run, after
+ * a good `init` and before a shutdown, when the storage's writer has first reported ready and the event service exists (whichever comes last). It is
+ * given the pricing's reads and the series listing through the REST client (looked up at each call, always at the background priority), the event
+ * service's resolutions and its open events, the store's snapshot methods through the storage's api, a `SnapshotFile` in the environment's market-data
+ * folder, the followed series store and the core's log. A build that throws is one fixed line and is not tried again. It stops in the shutdown's
+ * synchronous step, ahead of the event service it listens to; the storage's chain then flushes it and waits for its file's queue before the storage
+ * stops. The data channel's `track-record` is answered by the reader (`track/track-record-reader.ts`), given to every channel while the storage exists.
+ * The test seams are `CoreDeps`' optional builders and starters, each marked "Tests give" there.
  */
-import { CAPS_LIFT_MS } from '@improvedbroccoli/protocol';
+import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
 import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore } from '@improvedbroccoli/protocol';
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { createAccountKeys, type AccountKeys } from './account-keys';
+import { createAccountView, type AccountViewService } from './account/account-view';
 import { startCatalog, type CatalogWiring } from './catalog-wiring';
 import { DataChannel } from './data-channel';
 import { EventLive } from './events/event-live';
 import { createLadderReads } from './events/ladder-reads';
-import { createSharedErrorAlarm, type SharedErrorAlarm } from './gateway/error-alarm';
-import { createFlipGuard, type FlipGuard } from './gateway/flip-guard';
-import { createFunding, type Funding } from './funding/funding';
-import { FundingStore } from './funding/funding-store';
-import { readFundingLimits } from './funding/limits';
-import { createShardCash } from './funding/shard-cash';
-import { createTransferClient } from './funding/transfer-client';
-import { createGateway, ORDER_PAGE_LIMIT, type Gateway } from './gateway/gateway';
-import { createOneActionClose, type OneActionClose } from './gateway/one-action-close';
-import { createAccountView, type AccountViewService } from './account/account-view';
-import { createTicketService, type TicketService } from './ticket/ticket-service';
-import { createStoppingState, stoppingView, type StoppingState, type StoppingView } from './gateway/stopping-state';
-import { createSweep, QUIT_WAIT_MS, type Sweep } from './kill-switch/sweep';
-import { createGroupKeepers, ORDER_GROUP_EXCHANGE_INDEXES, type GroupKeepers } from './order-group/group-keepers';
-import { createStartUpCheck } from './order-group/closed-trips';
 import { startHeartbeat } from './heartbeat';
-import { AccountRecords } from './ledger/account-records';
-import { LedgerBackups } from './ledger/ledger-backup';
-import { OrderTracker } from './ledger/order-tracker';
-import { feeOfMarket, type MarketFee } from './ledger/order-fee';
-import { OrderReconciler } from './ledger/order-reconciler';
-import { FillCatchUp, type FillCatchUpOptions, type FillCatchUpStats } from './ledger/fill-catchup';
-import type { OrderStepInput } from './ledger/types';
-import { LedgerService } from './ledger/ledger-service';
-import { YearEnd } from './ledger/year-end';
-import { ledgerFile, type LedgerWorkerLike } from './ledger/types';
+import { ClockOffset, measuring } from './kalshi/clock-offset';
 import type { KalshiPublicClient, ReadAuth } from './kalshi/client';
+import { createMarginClient } from './kalshi/margin-client';
+import { createOrderClient, type KalshiOrder, type OrderClient, type OrderFetch } from './kalshi/orders';
+import { Priority, TokenBucket } from './kalshi/rate-limiter';
+import { recordingFetch, type RestLine } from './kalshi/rest-recorder';
+import { safeText } from './kalshi/sanitize';
+import { SYNTHETIC_BASE_URL, type SyntheticKalshi } from './kalshi/synthetic';
+import { AccountRecords } from './ledger/account-records';
 import { createRecordsBackfill, type RecordsBackfill } from './ledger/backfill';
 import { createBackfillDeps } from './ledger/backfill-deps';
-import { CANCEL_COST, createOrderClient, type FillReader, type KalshiOrder, type OrderAmender, type OrderClient, type OrderFetch, type OrderGroupAdmin } from './kalshi/orders';
-import { BASIC_WRITE_TOKENS_PER_SECOND, createPriorityWriter, type PriorityWriter } from './kalshi/priority-writer';
-import { Priority, TokenBucket } from './kalshi/rate-limiter';
-import type { SyntheticKalshi } from './kalshi/synthetic';
-import { safeText } from './kalshi/sanitize';
-import { startLive, type LiveWiring, type PrivateEvent } from './live-wiring';
-import { createPauseWatch, type PauseWatch } from './pause-watch';
-import { createAuditWriter, type AuditWriter } from './ledger/audit-writer';
-import type { AuditInput } from './ledger/types';
-import type { PrivateOrderUpdate } from './live/private-messages';
-import { watchParent } from './parent-watch';
-import { createKalshiRest, createPerpsRest, orderTransport, ORDER_READ_TOKENS_PER_SECOND } from './rest-wiring';
-import { createMarginClient } from './kalshi/margin-client';
-import { createMarginPrivateFeed, type MarginPrivateFeed } from './live/private-margin-feed';
-import { createPerpService, type PerpService } from './perp-service';
-import { ClockOffset, measuring } from './kalshi/clock-offset';
-import { recordingFetch, type RestLine } from './kalshi/rest-recorder';
-import { bundledResolutions, type Resolutions } from './pricing/resolutions';
-import { retryDelayMs, ValueSettingsHolder } from './settings-apply';
-import { SettingsStore } from './settings-store';
-import { WorkspaceStore } from './workspace-store';
+import { FillCatchUp, type FillCatchUpOptions, type FillCatchUpStats } from './ledger/fill-catchup';
+import { LedgerBackups } from './ledger/ledger-backup';
+import { LedgerService } from './ledger/ledger-service';
 import { readOwnerFills } from './ledger/owner-fills';
 import { createRecordsReads } from './ledger/records-requests';
+import { ledgerFile, type LedgerWorkerLike } from './ledger/types';
+import { YearEnd } from './ledger/year-end';
+import { createMarginPrivateFeed, type MarginPrivateFeed } from './live/private-margin-feed';
+import { startLive, type LiveWiring, type PrivateEvent } from './live-wiring';
+import { watchParent } from './parent-watch';
+import { createPauseWatch, type PauseWatch } from './pause-watch';
+import { createPerpService, type PerpService } from './perp-service';
+import { bundledResolutions, type Resolutions } from './pricing/resolutions';
+import { createKalshiRest, createPerpsRest, ORDER_READ_TOKENS_PER_SECOND } from './rest-wiring';
+import { retryDelayMs, ValueSettingsHolder } from './settings-apply';
+import { SettingsStore } from './settings-store';
 import { createShutdown } from './shutdown';
 import { startStorage, type StorageHandle } from './storage-wiring';
 import { marketDataDir } from './storage/store';
@@ -155,18 +102,13 @@ import { FollowedSeriesStore } from './track/followed-series-store';
 import { SnapshotFile } from './track/snapshot-file';
 import { startSnapshotTracking, type SnapshotClient } from './track/snapshot-wiring';
 import { createTrackRecordReader } from './track/track-record-reader';
-import { createAccountKeys, type AccountKeys } from './trading-keys';
 import { balanceFigures, createAccountReads, type AccountReads } from './value/account-reads';
 import { createOwnerProbabilities, type OwnerProbabilities } from './value/owner-probabilities';
 import { WatchlistStore } from './watchlist-store';
+import { WorkspaceStore } from './workspace-store';
 
-/** Kalshi's time of a fill or an order update is trusted within this of the PC's clock; further off, the PC's now stands (step 9b-ii). */
-export const FILL_TIME_TRUST_MS = 60_000;
-/** After a stream start, a missed message or a change of the private feed's state, Kalshi's portfolio must be this far past the PC's now (step 9b-ii). */
-export const FEED_GAP_FLOOR_MS = 5_000;
-/** The private feed's delivered fills are kept for this many of the newest order IDs (`feedFillsFor`). */
-const FEED_FILLS_KEPT = 500;
-
+/** Kalshi's largest page of orders. */
+const ORDER_PAGE_LIMIT = 1000;
 /** The account view reads the trading account's resting orders over at most this many pages (step 14). More pages than that: not whole. */
 const ACCOUNT_RESTING_PAGES = 10;
 
@@ -205,70 +147,10 @@ export async function readAccountResting(client: Pick<OrderClient, 'getOrders'>,
   throw new Error('more resting-order pages than allowed');
 }
 
-/** The one-action Close reads one market's resting orders over at most this many pages, and reads an order back over at most the second (step 9e-iii). More pages than that: not whole. */
-const RESTING_ORDER_PAGES = 5;
-const READ_BACK_ORDER_PAGES = 3;
-
-/**
- * One account's orders in one market (`subaccount`, the trading account the caller read once), page by page (step 9e-iii): the resting ones (`resting`), or all of them, newest first as Kalshi lists them. An order a page repeats counts
- * once. With `clientOrderId` it stops at the first order with that client order ID and gives just it, even from a page with orders that didn't parse (or none, when the pages end without it).
- * Undefined when the list can't be read whole (a read that failed or threw, an order that didn't parse, a cursor that repeats, more pages than allowed): never a guess. For a read-back, a page
- * with orders that didn't parse counts only when it holds the order sought; otherwise the read is undefined, never "not found". Never throws.
- */
-async function readMarketOrders(
-  client: Pick<OrderClient, 'getOrders'>,
-  ticker: string,
-  resting: boolean,
-  maxPages: number,
-  subaccount: number,
-  clientOrderId?: string,
-): Promise<KalshiOrder[] | undefined> {
-  try {
-    const out: KalshiOrder[] = [];
-    const ids = new Set<string>();
-    const cursors = new Set<string>();
-    let cursor = '';
-    for (let page = 0; page < maxPages; page++) {
-      const read = await client.getOrders({
-        ticker,
-        ...(resting ? { status: 'resting' as const } : {}),
-        subaccount,
-        limit: ORDER_PAGE_LIMIT,
-        ...(cursor === '' ? {} : { cursor }),
-      });
-      if (typeof read !== 'object' || read === null || read.kind !== 'ok' || !Array.isArray(read.orders)) return undefined;
-      // The resting list must be whole, so any order that didn't parse ends it. A read-back can use a page with unparsed orders only if the order sought is on it.
-      if (read.skipped > 0 && clientOrderId === undefined) return undefined;
-      for (const order of read.orders) {
-        if (typeof order !== 'object' || order === null) return undefined;
-        if (clientOrderId !== undefined) {
-          if (order.clientOrderId === clientOrderId) return [order];
-          continue;
-        }
-        if (typeof order.orderId === 'string') {
-          if (ids.has(order.orderId)) continue;
-          ids.add(order.orderId);
-        }
-        out.push(order);
-      }
-      if (read.skipped > 0) return undefined; // a read-back's page with unparsed orders that doesn't hold the order sought: unreadable, not "not found"
-      if (typeof read.cursor !== 'string') return undefined;
-      if (read.cursor === '') return clientOrderId === undefined ? out : [];
-      if (cursors.has(read.cursor)) return undefined; // it would page for ever
-      cursors.add(read.cursor);
-      cursor = read.cursor;
-    }
-    return undefined; // more pages than allowed
-  } catch {
-    return undefined;
-  }
-}
-
 /** The part of the trade ledger's service the core uses (a test gives a stand-in through `startLedger`). */
 export type LedgerServiceLike = Pick<
   LedgerService,
   | 'begin'
-  | 'addAudit'
   | 'record'
   | 'isReady'
   | 'pending'
@@ -283,14 +165,8 @@ export type LedgerServiceLike = Pick<
   | 'fillMarkMs'
   | 'setFillMarkMs'
   | 'backUpDaily'
-  | 'addOrderStep'
-  | 'orderKeyFor'
-  | 'getOrder'
-  | 'commitOrder'
   | 'openOrders'
   | 'endedOrdersSince'
-  | 'dayCost'
-  | 'latestLocalDate'
   | 'getFill'
   | 'stats'
 > &
@@ -333,48 +209,6 @@ export interface LedgerBackupsLike {
   stop(): void;
 }
 
-/** What the order tracker is given (docs/order-entry.md; step 7b), and the part of it the core uses (a test gives a stand-in through `startOrderTracker`). */
-export interface OrderTrackerOptions {
-  ledger: LedgerServiceLike;
-  log: (line: string) => void;
-  /** Told of a step for an order the store doesn't hold (the reconciler adds it). */
-  onNotCommitted?: (step: OrderStepInput) => void;
-  /** Told when a step is dropped (the reconciler checks the day again). */
-  onDropped?: () => void;
-}
-export interface OrderTrackerLike {
-  onPrivate(e: PrivateEvent): void;
-  record(steps: readonly OrderStepInput[]): void;
-  /** The steps not yet written. */
-  pending(): number;
-  /** Whether a step for this order key is still waiting to be written (the gateway waits before acting on the order's state). */
-  holds(orderKey: string): boolean;
-  stop(): void;
-}
-
-/** What the order reconciler is given (docs/order-entry.md; step 7b-ii), and the part of it the core uses (a test gives a stand-in through `startOrderReconciler`). */
-export interface OrderReconcilerOptions {
-  ledger: LedgerServiceLike;
-  orders: OrderClient;
-  steps: OrderTrackerLike;
-  feeOf: (ticker: string) => Promise<MarketFee | undefined>;
-  /** Whether the private feed is live now. */
-  feedLive: () => boolean;
-  log: (line: string) => void;
-}
-export interface OrderReconcilerLike {
-  start(): void;
-  stop(): void;
-  /** A step for an order the store doesn't hold (from the tracker). */
-  onLacked(step: OrderStepInput): void;
-  /** The private feed's order update, after the tracker has it: a held order that grew is re-priced (KaDesk's decision 28). */
-  onUpdate(update: PrivateOrderUpdate): void;
-  /** The order stream started again or missed a message: the day's orders are checked again. */
-  recheck(): void;
-  /** The day's orders are known (order-reconciler.ts): the gateway (step 9) may count the day's cost. */
-  ready(): boolean;
-}
-
 /** Main's end of the control channel, as the core sees it (Electron's `process.parentPort` has this shape). */
 export interface ControlPort {
   postMessage(message: CoreToMain): void;
@@ -410,9 +244,6 @@ export interface CoreDeps {
   pid?: number;
   /** Unix seconds; the owner's probabilities history stamps its lines with it. Default the clock. */
   nowSec?: () => number;
-  /** The wall clock in ms and the monotonic clock in ms, which shard funding's timings read (tests inject them). Default `Date.now` and `performance.now`. */
-  nowMs?: () => number;
-  monotonicMs?: () => number;
   /** How long a shutdown caused by a vanished parent may take before the core ends anyway. Default 2000 ms. */
   parentGraceMs?: number;
   /** The timer for that wait. Default `setTimeout`. */
@@ -444,18 +275,8 @@ export interface CoreDeps {
    */
   startLedgerBackups?: (o: LedgerBackupsOptions) => LedgerBackupsLike;
   /**
-   * Tests give a stand-in for the order tracker (default: the real one, `ledger/order-tracker.ts`). Built once, right after the ledger, whenever the ledger
-   * exists; it hears the private feed's order updates through the same listener as the fills.
-   */
-  startOrderTracker?: (o: OrderTrackerOptions) => OrderTrackerLike;
-  /**
-   * Tests give a stand-in for the order reconciler (default: the real one, `ledger/order-reconciler.ts`). Built once the ledger, the order tracker, the order
-   * client and the REST client all exist.
-   */
-  startOrderReconciler?: (o: OrderReconcilerOptions) => OrderReconcilerLike;
-  /**
-   * Tests give a stand-in for the fill catch-up (default: the real one, `ledger/fill-catchup.ts`; step 10a-i, KaDesk's decision 48). Built once, in a real run only, once the
-   * ledger and the order client exist (right before the order reconciler's build), and started.
+   * Tests give a stand-in for the fill catch-up (default: the real one, `ledger/fill-catchup.ts`; KaDesk's decision 48). Built once, in a real run only, once the
+   * ledger and the order reads exist, and started.
    */
   startFillCatchUp?: (o: FillCatchUpOptions) => { start(): void; recheck(): void; stop(): void; stats(): FillCatchUpStats };
   /**
@@ -473,37 +294,10 @@ export interface CoreDeps {
   createMarginFeed?: typeof createMarginPrivateFeed;
   /** Tests give a stand-in for the catalog's start (default: the real one, `catalog-wiring.ts`). */
   startCatalog?: typeof startCatalog;
-  /** Tests give stand-ins for the order client's builder and its writer (defaults: the real ones, in `kalshi/`). */
+  /** Tests give a stand-in for the order reads' builder (default: the real one, `kalshi/orders.ts`). */
   createOrderClient?: typeof createOrderClient;
-  createPriorityWriter?: typeof createPriorityWriter;
-  /** Tests give a stand-in for the order groups' keepers, one per exchange index (default: the real one, `order-group/group-keepers.ts`). Built once, right after the order client. */
-  createGroupKeepers?: typeof createGroupKeepers;
-  /** The exchange indexes the keepers hold a group for (Kenning's decision 39); absent, the default list. The replay harness gives its own. */
-  orderGroupIndexes?: readonly number[];
-  /** Tests give a stand-in for the ticket service (default: the real one, `ticket/ticket-service.ts`; ticket-i, KaDesk's decision 47). Built once, right after the one-action Close, in a real run. */
-  createTicketService?: typeof createTicketService;
-  /** Tests give a stand-in for the account view (default: the real one, `account/account-view.ts`; step 14). Built once, right after the ticket service, in a real run. */
+  /** Tests give a stand-in for the account view (default: the real one, `account/account-view.ts`; step 14). Built once, in a real run, when the ledger, the order reads and the REST client exist. */
   createAccountView?: typeof createAccountView;
-  /** Tests give a stand-in for the never-flip guard (default: the real one, `gateway/flip-guard.ts`; step 9d-iii, KaDesk's decision 45 point 7). Built once, right after the gateway, in a real run. */
-  createFlipGuard?: typeof createFlipGuard;
-  /** Tests give a stand-in for the one-action Close (default: the real one, `gateway/one-action-close.ts`; step 9e-iii, KaDesk's decision 46 point 6). Built once, right after the never-flip guard, in a real run. */
-  createOneActionClose?: typeof createOneActionClose;
-  /** Tests give a stand-in for the kill switch's sweep (default: the real one, `kill-switch/sweep.ts`; step 9d-ii, KaDesk's decision 45 point 5). Built once, in a real run. */
-  createSweep?: typeof createSweep;
-  /** Tests give a stand-in for the order gateway (default: the real one, `gateway/gateway.ts`). Built once, right after the order reconciler. */
-  createGateway?: typeof createGateway;
-  /** Tests give a stand-in for the shard funding (default: the real one, `funding/funding.ts`; Kenning's decision 42). Built once, in a real run with a data folder, just before the gateway. */
-  createFunding?: typeof createFunding;
-  /**
-   * Test seam (step 10c-i, the replay tests): draws the gateway's order keys (the client order IDs), so a replay knows them in advance. Given, it goes to the
-   * gateway as its `newOrderKey`; not given, the gateway gets none and draws its own (a random UUID).
-   */
-  newOrderKey?: () => string;
-  /**
-   * Given a read-only view of the core's stopping state once, after a good `init` (decision 43): tests take it to see what `kill` and `kill-over` did. The view
-   * has no `set`: only this module changes the state.
-   */
-  onStoppingState?: (state: StoppingView) => void;
   /** The pause before the next try of the start-up reads that failed, given the number of failed tries so far (tests shorten it). Default 1 s, 2 s, 4 s ... up to 30 s. */
   startupRetryDelayMs?: (failures: number) => number;
   /**
@@ -527,8 +321,6 @@ const DROP_LOG_LIMIT = 10;
 
 /** How long the shutdown waits for the snapshots' flush, from its start, before the storage stops without it (inside the shutdown's own 4 s bound). */
 const SNAPSHOT_FLUSH_WAIT_MS = 2000;
-/** The most groups the core remembers reporting to main for the sweep's list (main holds one or two; the re-arm check takes at most 100 in all). */
-const REPORTED_GROUPS_MAX = 50;
 
 function isEnvironment(v: unknown): v is Environment {
   return v === 'production';
@@ -555,11 +347,9 @@ export function startCore(deps: CoreDeps): void {
   // `init` is decided once, good or bad. `files` is set only by a good one, and it is the init result every later handler checks:
   // `ready` goes out at start, before any message is handled, so it says nothing about `init`, and main hands the keys and the
   // feed's messages after `ready` even when `init` was refused. Each handler that needs the owner's files or the environment
-  // (the data channel's stores now, the keys, the feed and the orders later) must check `files` itself.
+  // (the data channel's stores now, the keys and the feed later) must check `files` itself.
   let initDecided = false;
   let shuttingDown = false;
-  // The gateway's order lookup (step 9d-i) has been asked for: it starts once a run.
-  let lookUpStarted = false;
   let files: OwnerFiles | undefined;
   // The market-data storage for the run's environment: started by a good `init` only, stopped by the shutdown.
   let storage: StorageHandle | undefined;
@@ -619,8 +409,7 @@ export function startCore(deps: CoreDeps): void {
   let liveStopPromise: Promise<void> | undefined;
   // The trade ledger (docs/ledger.md): built by a good `init` before the live module starts, so it hears the private feed's fills from the first one,
   // and stopped by the shutdown after the live module's synchronous stop (no fill arrives after it), inside the timed step. `ledgerStop` runs its work once.
-  // The ledger's lines (fixed phrases starting `ledger: `) go to main. A ledger that could not be built leaves `ledger` undefined and the core goes on; the
-  // order gateway (step 9) must refuse every order while the ledger is not there or not ready (`ledger?.isReady()`), as the ledger is the owner's record.
+  // The ledger's lines (fixed phrases starting `ledger: `) go to main. A ledger that could not be built leaves `ledger` undefined and the core goes on.
   let ledger: LedgerServiceLike | undefined;
   let ledgerStopPromise: Promise<void> | undefined;
   // The hourly account-records reader (settlements, deposits, withdrawals, credits into the ledger; step 6b): built once, when the ledger and the REST
@@ -633,24 +422,17 @@ export function startCore(deps: CoreDeps): void {
   // The ledger's daily backup schedule (step 6c): built right after the ledger, and stopped with the reader, ahead of the ledger's stop.
   let ledgerBackups: LedgerBackupsLike | undefined;
   let ledgerBackupsStopped = false;
-  // The order tracker (step 7b): built right after the ledger, and stopped with the reader, ahead of the ledger's stop.
-  let orderTracker: OrderTrackerLike | undefined;
-  let orderTrackerStopped = false;
-  // The order reconciler (step 7b-ii): built once its four parts exist, stopped with the tracker. The REST client it prices orders with is kept here.
-  let orderReconciler: OrderReconcilerLike | undefined;
-  let orderReconcilerStopped = false;
-  // The fill catch-up (step 10a-i, KaDesk's decision 48): built once (`fillCatchUpBuilt` is set before the build, so a build that throws is not tried again), stopped beside the reconciler.
+  // The fill catch-up (KaDesk's decision 48): built once (`fillCatchUpBuilt` is set before the build, so a build that throws is not tried again), stopped ahead of the ledger.
   let fillCatchUp: { start(): void; recheck(): void; stop(): void; stats(): FillCatchUpStats } | undefined;
   let fillCatchUpBuilt = false;
   let fillCatchUpStopped = false;
-  // The start-up check (Kenning's decision 62), built with the fill catch-up; the shard funding reads whether it has settled (none built: never).
-  let startUpCheck: { settled(): boolean } | undefined;
   // The records backfill (the records phase's step 2): built once beside the fill catch-up, in a real run only; it reads only when the owner starts it, and stops with the catch-up.
   let recordsBackfill: RecordsBackfill | undefined;
   let recordsBackfillBuilt = false;
   // The Records section's requests' reads (Kenning's decisions 65 to 67): the ledger and the backfill are looked up at each ask.
   const recordsReads = createRecordsReads({ ledger: () => ledger, backfill: () => recordsBackfill });
-  let restForOrders: KalshiPublicClient | undefined;
+  // The REST client (the catalog's), which the ledger's readers, the event service, the ladder, the track record and the account view read through, each looking it up at the call.
+  let restClient: KalshiPublicClient | undefined;
   // The perp reads (the chart phase; read-only): their own REST client and bucket, built once after a good `init`, gone from the shutdown on.
   let perpService: PerpService | undefined;
   const perpsOpen = (): PerpService | undefined => (shuttingDown ? undefined : perpService);
@@ -665,8 +447,6 @@ export function startCore(deps: CoreDeps): void {
       log('perps feed: the read key could not be given to it');
     }
   };
-  // The error alarm (decision 44's 82a, decision 46): made in a good `init`, given to the event gateway.
-  let errorAlarm: SharedErrorAlarm | undefined;
   // The margin parser's warnings are fixed phrases (a record and a field, never a value): the first few are logged, the rest only counted.
   let perpWarnings = 0;
   const perpWarning = (line: string): void => {
@@ -674,16 +454,16 @@ export function startCore(deps: CoreDeps): void {
     if (perpWarnings <= DROP_LOG_LIMIT) log(`perps: ${safeText(line, 120)}`);
   };
   // The event ladder's reads, given to every data channel: the REST client is looked up at each call (as the event service's reads do), and until it exists a read rejects with a fixed line (the
-  // channel answers "the request failed"; nothing Kalshi said is in it). Interactive priority: the owner is looking at the panel, behind the order path's tier. No timers, so no stop: the channel's
+  // channel answers "the request failed"; nothing Kalshi said is in it). Interactive priority: the owner is looking at the panel. No timers, so no stop: the channel's
   // close (`stopChannel`) aborts what is in flight.
   const ladderReads = createLadderReads(
     {
       eventsWithMarkets: (q, priority, signal) => {
-        const rest = restForOrders;
+        const rest = restClient;
         return rest ? rest.eventsWithMarkets(q, priority, signal) : Promise.reject(new Error('the Kalshi client is not chosen yet'));
       },
       eventCandles: (seriesTicker, eventTicker, q, priority, signal) => {
-        const rest = restForOrders;
+        const rest = restClient;
         return rest ? rest.eventCandles(seriesTicker, eventTicker, q, priority, signal) : Promise.reject(new Error('the Kalshi client is not chosen yet'));
       },
     },
@@ -697,23 +477,23 @@ export function startCore(deps: CoreDeps): void {
   // open, and the owner's own reads go first. The reader's outcomes keep the priority the reader asks (the interactive one: the owner is looking at the panel).
   const trackClient: SnapshotClient = {
     eventWithMarkets: (eventTicker) => {
-      const rest = restForOrders;
+      const rest = restClient;
       return rest ? rest.eventWithMarkets(eventTicker, Priority.Background) : noKalshiYet();
     },
     series: (seriesTicker) => {
-      const rest = restForOrders;
+      const rest = restClient;
       return rest ? rest.series(seriesTicker, Priority.Background) : noKalshiYet();
     },
     seriesFeeChanges: (q) => {
-      const rest = restForOrders;
+      const rest = restClient;
       return rest ? rest.seriesFeeChanges(q, Priority.Background) : noKalshiYet();
     },
     eventFeeChanges: (q) => {
-      const rest = restForOrders;
+      const rest = restClient;
       return rest ? rest.eventFeeChanges(q, Priority.Background) : noKalshiPages();
     },
     eventsWithMarkets: (q) => {
-      const rest = restForOrders;
+      const rest = restClient;
       return rest ? rest.eventsWithMarkets(q, Priority.Background) : noKalshiYet();
     },
   };
@@ -730,11 +510,11 @@ export function startCore(deps: CoreDeps): void {
     },
     client: {
       markets: (q, priority) => {
-        const rest = restForOrders;
+        const rest = restClient;
         return rest ? rest.markets(q, priority) : noKalshiPages();
       },
       historicalMarkets: (q, priority) => {
-        const rest = restForOrders;
+        const rest = restClient;
         return rest ? rest.historicalMarkets(q, priority) : noKalshiPages();
       },
     },
@@ -755,142 +535,31 @@ export function startCore(deps: CoreDeps): void {
   let dataPort: DataPort | undefined;
   let dropCount = 0;
   let failureCount = 0;
-  // A press of the kill switch under way, as main last said it (decision 43): built clear by a good `init`, set by `kill` and cleared by `kill-over`. The order
-  // gateway refuses every new order while it is set. The STOPPING chip reads main's own press, which holds when the core is hung or dead; the core only
-  // reports, as lines in main's terminal, what it has applied.
-  let stoppingState: StoppingState | undefined;
-  // The newest `kill`'s id, and its count in this run (`killSeq`); `sweepFor` is the count a sweep under way, or the last one, began for (see the header).
-  let killId: number | undefined;
-  let killSeq = 0;
-  let sweepFor = 0;
-  /**
-   * The audit log's writer (step 9c-iii, KaDesk's decision 43 point 6): built with the ledger, stopped with the order tracker. Rows that come before it
-   * exists (main's, sent at the core's `ready`) wait here, up to `AUDIT_EARLY_MAX`, and go to it once it is built.
-   */
-  let auditWriter: AuditWriter | undefined;
-  let auditWriterStopped = false;
-  const auditEarly: AuditInput[] = [];
-  let auditEarlyDropSaid = false;
-  let auditLateSaid = false;
-  const AUDIT_EARLY_MAX = 100;
-  /** One row for the audit log. Never throws. A row that comes after the writer stopped is not written; the first is said to main, once. */
-  const audit = (row: AuditInput): void => {
-    try {
-      if (auditWriterStopped) {
-        if (!auditLateSaid) {
-          auditLateSaid = true;
-          tellMain('ledger: audit rows came after the shutdown began and were not written');
-        }
-        return;
-      }
-      if (auditWriter !== undefined) {
-        auditWriter.add(row);
-        return;
-      }
-      if (auditEarly.length < AUDIT_EARLY_MAX) {
-        auditEarly.push(row);
-      } else if (!auditEarlyDropSaid) {
-        auditEarlyDropSaid = true;
-        log('audit rows came before the ledger was up and were dropped');
-      }
-    } catch {
-      log('an audit row could not be queued');
-    }
-  };
-  /** The pause marker's watch (step 9c-iii, KaDesk's decision 43 point 5): built with the REST client, stopped at the shutdown. */
+  /** The pause marker's watch (KaDesk's decision 43 point 5): built with the REST client, stopped at the shutdown. */
   let pauseWatch: PauseWatch | undefined;
-  /** A status read starting on the gateway's path: its sequence for the pause marker (undefined without a watch). Never throws. */
-  const pauseReadBegins = (): number | undefined => {
-    try {
-      return pauseWatch?.begin();
-    } catch {
-      return undefined;
-    }
-  };
-  /** That read's answer (undefined: it failed) handed to the pause marker. Never throws: the marker is display only. */
-  const pauseReadAnswered = (status: Parameters<PauseWatch['observe']>[0], seq: number | undefined): void => {
-    if (seq === undefined) return;
-    try {
-      pauseWatch?.observe(status, seq);
-    } catch {
-      // the marker is display only: an order's read is never touched by it
-    }
-  };
-  /** The trading lock as main last told it (step 9c-iii); undefined until told, which counts as locked. */
-  let tradingLocked: boolean | undefined;
-  /** The caps' lift (KaDesk's decision 59 points 5 to 7) as main last told it: when it ends, in Unix ms; null while the caps hold. Never saved: a run starts with the caps on. */
-  let capsLiftedUntilMs: number | null = null;
-  /** When the caps' lift ends, or null while the caps hold (and once the time has come: the lift ends by itself, whatever main has said). Read fresh by each consumer. */
-  const capsLiftedUntil = (): number | null => {
-    const until = capsLiftedUntilMs;
-    return until !== null && Date.now() < until ? until : null;
-  };
-  /** The timer that ends the lift at its time (KaDesk's decision 59 point 6), so Kalshi's group limit is lowered even if main's own `until: null` is late or lost. At most one. */
-  let capsTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Stops the lift's timer, if one is armed. Never throws. */
-  const clearCapsTimer = (): void => {
-    if (capsTimer === undefined) return;
-    clearTimeout(capsTimer);
-    capsTimer = undefined;
-  };
-  /** Arms the lift's timer for `until`, replacing any earlier one; at its time the caps are restored and the keeper is told. The wait never keeps the core's process alive. */
-  const armCapsTimer = (until: number): void => {
-    clearCapsTimer();
-    const timer = setTimeout(
-      () => {
-        if (capsTimer !== timer) return;
-        capsTimer = undefined;
-        capsLiftedUntilMs = null;
-        tellMain('caps: restored (expired)');
-        capsChanged();
-      },
-      Math.max(0, until - Date.now()),
-    );
-    (timer as { unref?: () => void }).unref?.();
-    capsTimer = timer;
-  };
-  // The keys for orders (the read key and the trading key, memory only), made by a good `init` for the run's environment. The order client reads
-  // them through functions, at each call, so a key that changes or is removed is the one the next call uses.
+  // The account keys (the read key, memory only), made by a good `init` for the run's environment. Every reader asks them at each call, so a key that
+  // changes or is removed is the one the next call uses.
   let accountKeys: AccountKeys | undefined;
-  // The order client and its write queue: built once, after a good `init`, on their own (not through the catalog or the storage). The writer is stopped by the shutdown.
-  // Held with the group admin calls (trigger, reset, delete), which nothing in the core uses yet: everything else gets it as `OrderClient`.
-  // It also carries the fill reads (`FillReader`, step 10a), which only the fill catch-up is given, and the amend (`OrderAmender`, fluffyfiesta's decision 29 point 1),
-  // which only the gateway is given, for a move.
-  let orders: (OrderClient & OrderGroupAdmin & FillReader & OrderAmender) | undefined;
-  let orderWriter: PriorityWriter | undefined;
-  let orderWriterStopped = false;
-  // The order groups' keepers (step 8b-i), one slot per exchange index (Kenning's decision 39): built once, right after the order client, and only when the client was built.
-  // The gateway asks them for the group a new order carries, by the market's index. `runGroups` is `init`'s `groups`, as received (the keepers check it).
-  let groupKeeper: GroupKeepers | undefined;
-  let groupKeeperStopped = false;
-  // The order gateway (step 9a): built once in a real run, right after the order reconciler; stopped first in the shutdown's synchronous step.
-  let gateway: Gateway | undefined;
-  let gatewayStopped = false;
-  // The shard funding (Kenning's decision 42): built once in a real run with a data folder, just before the gateway; it gets the gateway's own stops and reads (`buildFunding`),
-  // starts once the ledger is ready and the read key is held, hears the fills, and stops in the shutdown's synchronous step right after the gateway. Its journal is
-  // flushed in the shutdown's timed step. `orderSend` is what the order client sends through (a real run's), which the transfer client shares.
-  let funding: Funding | undefined;
-  let fundingStore: FundingStore | undefined;
-  let fundingStarted = false;
-  let fundingStopped = false;
-  let orderSend: { baseUrl: string; fetch: OrderFetch; readLimiter: TokenBucket } | undefined;
-  // The never-flip guard (step 9d-iii, KaDesk's decision 45 point 7): built once, right after the gateway, in a real run; fed by the private feed's fills and order
-  // updates (looked up at each event: the listener is registered before it exists); stopped in the shutdown's synchronous step, with the gateway.
-  let flipGuard: FlipGuard | undefined;
-  let flipGuardStopped = false;
-  // The one-action Close (step 9e-iii, KaDesk's decision 46 point 6): built once, right after the never-flip guard, in a real run; stopped in the shutdown's synchronous
-  // step, ahead of the guard and the gateway. The ticket service is given it.
-  let oneClose: OneActionClose | undefined;
-  let oneCloseStopped = false;
-  // The minimal ticket's service (ticket-i, KaDesk's decision 47): built once, right after the one-action Close, in a real run; handed to the data channel (until it is stopped);
-  // stopped in the shutdown's synchronous step, ahead of the Close. It hears the private feed's fills and order updates through `ordersChangedListeners`.
-  let ticket: TicketService | undefined;
-  let ticketStopped = false;
-  const ordersChangedListeners = new Set<(ticker: string | undefined) => void>();
-  // The account-wide panel's view (step 14): built once, right after the ticket service, from the same pieces; handed to the data channel (until it is stopped);
-  // stopped with the ticket. It hears the same `ordersChangedListeners`.
+  // The account the owner trades in, as main's `keys` message last named it (`subaccount`): undefined until a message came, or when the value is not an
+  // integer 0 to 63 (one fixed line, no reads name an account then); the primary account (0) when a message names none. The page's fills, the event
+  // views' positions and the account view read that account.
+  let tradingAccount: number | undefined;
+  const setTradingAccount = (v: unknown): void => {
+    if (v === undefined || v === null) tradingAccount = 0;
+    else if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 63) tradingAccount = v;
+    else {
+      tradingAccount = undefined;
+      tellMain('keys: the subaccount from main is not a number from 0 to 63; the account reads name no account');
+    }
+  };
+  // The order reads (Kalshi's orders and fills, read only): built once, after a good `init`, on their own (not through the catalog or the storage).
+  let orders: ReturnType<typeof createOrderClient> | undefined;
+  // The account-wide panel's view (step 14): built once in a real run, when the ledger, the order reads and the REST client exist; handed to the data channel
+  // (until it is stopped); stopped in the shutdown's synchronous step. It hears the private feed's fills and order updates through `ordersChangedListeners`.
   let accountView: AccountViewService | undefined;
+  let accountViewBuilt = false;
   let accountViewStopped = false;
+  const ordersChangedListeners = new Set<() => void>();
   // The view's `onReady` listeners: told when the ledger says it is ready (again) and after each `keys` message, so its first read waits for both.
   const accountReadyListeners = new Set<() => void>();
   /** Tells each account-view readiness listener, each in its own try so one throw stops none of the others. Never throws. */
@@ -903,39 +572,13 @@ export function startCore(deps: CoreDeps): void {
       }
     }
   };
-  // The kill switch's sweep (step 9d-ii): built once in a real run, once its parts exist; begun for each `kill` (and at its build while stopping);
-  // stopped in the shutdown's synchronous step, after the quit's wait. `sweepUnlisten` removes its stopping-state listener.
-  let sweep: Sweep | undefined;
-  let sweepStopped = false;
-  let sweepUnlisten: (() => void) | undefined;
   let shutdownPromise: Promise<void> | undefined;
-  // The wall clock and the monotonic clock in ms (tests inject them through `nowMs` and `monotonicMs`).
-  const wallMs = (): number => (deps.nowMs ?? Date.now)();
-  const monoMs = (): number => (deps.monotonicMs ?? (() => performance.now()))();
-  let runGroups: unknown;
-  // `init`'s `groupIndexes` (each held ID's exchange index), as received: the keepers judge it (Kenning's decision 39).
-  let runGroupIndexes: unknown;
-  // The groups the keepers have reported to main in this run, oldest first (the newest `REPORTED_GROUPS_MAX`): with `runGroups` and every slot's saved
-  // group, the order groups main holds, which the sweep counts as improvedbroccoli's (step 9d-ii fixes, C4).
-  let reportedGroups: string[] = [];
   // What `init` decided.
   let runEnvironment: Environment | undefined;
   let runSynthetic = true;
-  // The latest fill the private feed delivered this run (Kalshi's time), for the gateway's check that the portfolio has caught up (step 9b-ii,
-  // KaDesk's decision 36 point 3); and whether the listener that keeps it is registered (without it the gateway can't know, and refuses).
-  let lastFillMs: number | undefined;
-  // What the private feed has delivered per Kalshi order ID this run, in 0.01-contract units (the newest `FEED_FILLS_KEPT` orders): the sum of its fills (each
-  // trade ID once) and the largest fill count its order updates showed. The take's end waits for it (`feedFillsFor`). Filled by `listenForFillTimes`, after the floor is raised.
-  const feedFilled = new Map<string, { fills: number; trades: Set<string>; ordered: number }>();
-  // improvedbroccoli's offset from Kalshi's clock, measured from the `Date` header of both REST clients' answers in a real run (step 9c-i).
+  // The core's offset from Kalshi's clock, measured from the `Date` header of the REST client's answers in a real run; the feeds and the perps client sign with it.
   const kalshiClock = new ClockOffset();
-  // Main signs its own requests (the kill switch's triggers and resets, the key setup) with Kalshi's time too: it is told the offset when it is
-  // first measured and whenever it moves by a quarter of a second (step 9c-i, KaDesk's decision 40 point 2).
-  kalshiClock.onMove((offsetMs) => toMain({ type: 'clock-offset', offsetMs: Math.round(offsetMs) }));
-  // The netting setting the gateway last read, to say it when it is first read and whenever it changes (docs/order-entry.md, check 6).
-  let nettingSaid: boolean | undefined;
-  let fillTimesHeard = false;
-  // The live module's simulated Kalshi, asked for once and shared by the catalog side and the order client (a simulated run only).
+  // The live module's simulated Kalshi, asked for once and shared by the catalog side, the perp reads and the order reads (a simulated run only).
   let simulatedFake: Promise<SyntheticKalshi | undefined> | undefined;
 
   /**
@@ -961,15 +604,10 @@ export function startCore(deps: CoreDeps): void {
       deps.exit(1);
       return;
     }
-    const stopping = createStoppingState(false);
     runEnvironment = msg.environment;
     runSynthetic = msg.synthetic;
-    runGroups = msg.groups;
-    runGroupIndexes = msg.groupIndexes;
     runDataDir = msg.dataDir;
-    // The error alarm (decision 46): its on and off lines go to main's terminal, as the gateway's own did.
-    errorAlarm = createSharedErrorAlarm({ now: () => performance.now(), log: (line) => tellMain(line) });
-    // The key holder's lines (fixed phrases) go to main's terminal, as the kill switch's do.
+    // The key holder's lines (fixed phrases) go to main's terminal.
     accountKeys = createAccountKeys({ environment: msg.environment, log: (line) => tellMain(`keys: ${line}`) });
     // Settings sit in the data folder; the files that name markets sit in the environment's folder.
     const shared = msg.dataDir;
@@ -1042,7 +680,7 @@ export function startCore(deps: CoreDeps): void {
       try {
         live = (deps.startLive ?? startLive)({
           environment: msg.environment,
-          // Both feeds sign their connection with Kalshi's time (step 9c-i): the PC's until the offset is measured, and always in a simulated run.
+          // Both feeds sign their connection with Kalshi's time: the PC's until the offset is measured, and always in a simulated run.
           signNow: () => kalshiClock.signNow(),
           dataDir: shared,
           synthetic: msg.synthetic,
@@ -1055,10 +693,8 @@ export function startCore(deps: CoreDeps): void {
         });
         // The ledger hears the private feed's fills from here on: listeners get no replay, and the read key comes in a later message.
         listenForFills(live);
-        // The order group's keeper hears the feed's group updates through a listener of its own: it does not depend on the ledger.
-        listenForGroups(live);
-        // The gateway's latest fill, through a listener of its own too.
-        listenForFillTimes(live);
+        // The account reads and the account view hear the fills and the order updates through a listener of their own: it does not depend on the ledger.
+        listenForAccountEvents(live);
         // A writer that was up before the module existed: tell it now (the module's own call is idempotent).
         if (writerUp) {
           try {
@@ -1102,26 +738,15 @@ export function startCore(deps: CoreDeps): void {
         dataChannel?.close();
         dataChannel = buildChannel(dataPort);
       }
-      stoppingState = stopping;
-      try {
-        deps.onStoppingState?.(stoppingView(stopping)); // read-only: only this module may set the state
-      } catch {
-        log('the stopping state could not be handed on');
-      }
       log(`init: ${msg.environment}`);
-      // The order client, last: after everything that can fail the `init` (so a failed `init` builds none), and with no dependence on the storage
+      // The order reads, last: after everything that can fail the `init` (so a failed `init` builds none), and with no dependence on the storage
       // or the catalog (never throws).
       startOrdersSide(live, msg.environment, msg.synthetic);
     } catch {
       files = undefined;
       // A backstop: the live module starts after the last step that can throw, but if it had started, it stops too: the synchronous step,
       // then the timed one (each runs once; the shutdown shares them).
-      stopSweep();
-      stopTicket();
-      stopOneClose();
-      stopFlipGuard();
-      stopGateway();
-      stopGroupKeeper();
+      stopAccountView();
       stopTracking();
       stopEventService();
       liveStopSync();
@@ -1132,9 +757,6 @@ export function startCore(deps: CoreDeps): void {
       stopBackupSchedule();
       stopFillCatchUp();
       stopRecordsBackfill();
-      stopReconciler();
-      stopTracker();
-      stopAuditWriter();
       void ledgerStop();
       // A step after the storage started failed: the core ends, so stop the storage now (after the catalog's stop, which is bounded and starts
       // nothing new, because the catalog writes through the storage). A failed `init` exits at once (below), so the storage's stop may not
@@ -1159,12 +781,8 @@ export function startCore(deps: CoreDeps): void {
   const ledgerLog = (line: string): void => {
     const said = line.startsWith('ledger: ') ? line : `ledger: ${line}`;
     tellMain(said);
-    // The ledger says it is ready (or ready again) once its worker is up: the order lookup waits for that (step 9d-i), and starts at most once a run.
-    if (said === 'ledger: ready' || said === 'ledger: ready again') {
-      startLookUp();
-      startFunding();
-      notifyAccountReady();
-    }
+    // The ledger says it is ready (or ready again) once its worker is up: the account view's first read waits for that.
+    if (said === 'ledger: ready' || said === 'ledger: ready again') notifyAccountReady();
   };
 
   /**
@@ -1221,26 +839,9 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
-  /** Builds the order tracker once, with the ledger. A failure is one fixed line to main and the core goes on. Never throws. */
-  function startTracker(target: LedgerServiceLike): void {
-    if (orderTracker !== undefined || shuttingDown) return;
-    try {
-      orderTracker = (deps.startOrderTracker ?? ((o: OrderTrackerOptions) => new OrderTracker(o)))({
-        ledger: target,
-        log: ledgerLog,
-        onNotCommitted: (step) => {
-          if (step.orderId !== undefined) orderReconciler?.onLacked(step);
-        },
-        onDropped: () => orderReconciler?.recheck(),
-      });
-    } catch {
-      tellMain('ledger: the order tracker could not be started');
-    }
-  }
-
   /**
-   * Builds and begins the fill catch-up once, in a real run only, when the ledger and the order client exist (called right before the reconciler's build, at
-   * both places it is built). A build or start that throws is one fixed line to main and the core goes on; it is not tried again. Never throws.
+   * Builds and begins the fill catch-up once, in a real run only, when the ledger and the order reads exist (called at both places one of them may come last).
+   * A build or start that throws is one fixed line to main and the core goes on; it is not tried again. Never throws.
    */
   function startFillCatchUp(): void {
     if (fillCatchUpBuilt || shuttingDown || runSynthetic) return;
@@ -1248,41 +849,12 @@ export function startCore(deps: CoreDeps): void {
     const client = orders;
     if (target === undefined || client === undefined) return;
     fillCatchUpBuilt = true;
-    // The start-up check (Kenning's decision 62): the fills the ledger held before this run's first round, read now, and the run's start, so the
-    // first round's fills that arrived while improvedbroccoli was closed are told apart from those it already had or heard live.
-    let runStartMs = Date.now();
-    try {
-      runStartMs = kalshiClock.kalshiNow() ?? runStartMs;
-    } catch {
-      // the PC's clock stands
-    }
-    const startUp = createStartUpCheck({
-      ledger: target,
-      runStartMs,
-      indexes: deps.orderGroupIndexes ?? ORDER_GROUP_EXCHANGE_INDEXES,
-      tripWhileClosed: (exchangeIndex) => {
-        // A slot that took the trip tells main itself. When none did (no slot for that index, or its slot threw), the core tells main, so main runs a press and the funding stops.
-        if (groupKeeper?.tripWhileClosed) {
-          if (groupKeeper.tripWhileClosed(exchangeIndex) !== true) toMain({ type: 'order-group-tripped', why: 'while-closed' });
-        } else toMain({ type: 'order-group-tripped', why: 'while-closed' });
-      },
-      clean: () => {
-        // A trip seen live in the run's first seconds, or a press under way, keeps the groups as they are: the press's own resets cover them.
-        if (groupKeeper?.isTripped() !== false || stoppingState?.isStopping() !== false) return;
-        toMain({ type: 'order-groups-clean' });
-      },
-      log: (line) => tellMain(line),
-    });
-    startUpCheck = startUp;
     try {
       const built = (deps.startFillCatchUp ?? ((o: FillCatchUpOptions) => new FillCatchUp(o)))({
         ledger: target,
         fills: client,
         log: ledgerLog,
-        // The start-up check (Kenning's decision 62): its snapshot once the ledger is ready, before the first round records; then the check.
-        beforeFirstRound: () => startUp.beforeFirstRound(),
-        onFirstRound: (fills) => startUp.onFirstRound(fills),
-        // Kalshi's time by the core's clock offset (step 9c-i); undefined before the offset is measured, when the catch-up uses the PC's clock and does not store its mark.
+        // Kalshi's time by the core's clock offset; undefined before the offset is measured, when the catch-up uses the PC's clock and does not store its mark.
         kalshiNow: () => kalshiClock.kalshiNow(),
       });
       fillCatchUp = built;
@@ -1294,14 +866,14 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * Builds the records backfill once, in a real run only, when the ledger, the order client (its fill reads) and the REST client exist (called beside the fill catch-up's
+   * Builds the records backfill once, in a real run only, when the ledger, the order reads (its fill reads) and the REST client exist (called beside the fill catch-up's
    * build). It is not started: it reads only when the owner asks (`records-backfill` `start`). A build that throws is one fixed line to main and the core goes on. Never throws.
    */
   function startRecordsBackfill(): void {
     if (recordsBackfillBuilt || shuttingDown || runSynthetic) return;
     const target = ledger;
-    const fills: FillReader | undefined = orders;
-    const rest = restForOrders;
+    const fills = orders;
+    const rest = restClient;
     if (target === undefined || fills === undefined || rest === undefined) return;
     recordsBackfillBuilt = true;
     try {
@@ -1324,16 +896,6 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
-  /** Each order group's state for the status line (Kenning's decision 62), sent at every change; main keeps the latest. Never throws. */
-  function sendGroupStatus(): void {
-    try {
-      const shards = groupKeeper?.statuses?.();
-      if (shards !== undefined) toMain({ type: 'order-group-status', status: { shards } });
-    } catch {
-      // the status line keeps its last word; the next change sends again
-    }
-  }
-
   /** Stops the fill catch-up, synchronously and once. Never throws. */
   function stopFillCatchUp(): void {
     if (fillCatchUpStopped) return;
@@ -1347,487 +909,73 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
-  /** Builds and begins the order reconciler once its four parts exist, in a real run only. A failure is one fixed line to main and the core goes on. Never throws. */
-  function startReconciler(): void {
-    if (orderReconciler !== undefined || shuttingDown || runSynthetic) return;
-    const target = ledger;
-    const tracker = orderTracker;
-    // The reconciler gets the narrow type: it never holds the group admin calls.
-    const client: OrderClient | undefined = orders;
-    const rest = restForOrders;
-    if (target === undefined || tracker === undefined || client === undefined || rest === undefined) return;
-    try {
-      const built = (deps.startOrderReconciler ?? ((o: OrderReconcilerOptions) => new OrderReconciler(o)))({
-        ledger: target,
-        orders: client,
-        steps: tracker,
-        feeOf: (ticker) => feeOfMarket(rest, ticker),
-        feedLive: () => live?.privateLive() === true,
-        log: ledgerLog,
-      });
-      orderReconciler = built;
-      built.start();
-    } catch {
-      tellMain('ledger: the order check could not be started');
-      stopReconciler();
-      return;
-    }
-    startGateway();
-  }
-
   /**
-   * Builds the order gateway once (step 9a; gateway/gateway.ts), in a real run only, right after the order reconciler (so the ledger, the tracker,
-   * the order client and the REST client exist), when the group keeper and the stopping state exist too. A failure is one fixed line to main and the
-   * core goes on with no gateway: no order can then be placed. Never throws.
+   * Builds the account view once (step 14; account/account-view.ts), in a real run only, when the ledger, the order reads and the REST client exist (called at each place one of
+   * them may come last). It only reads: the trading account's positions and Kalshi's resting orders with the read key, the ledger's orders, and the event views' balance read.
+   * A build that throws is one fixed line to main and the core goes on without it (the channel answers its own words); it is not tried again. Never throws.
    */
-  function startGateway(): void {
-    if (gateway !== undefined || shuttingDown || runSynthetic) return;
+  function startAccountView(): void {
+    if (accountViewBuilt || accountViewStopped || shuttingDown || runSynthetic) return;
     const target = ledger;
-    const tracker = orderTracker;
-    const client: OrderClient | undefined = orders;
-    // The same client's amend and order read, for a move (fluffyfiesta's decision 29 point 1).
-    const amender: (OrderAmender & Pick<OrderClient, 'getOrder'>) | undefined = orders;
-    const rest = restForOrders;
-    const keeper = groupKeeper;
-    const stopState = stoppingState;
-    const reconciler = orderReconciler;
-    const environment = runEnvironment;
-    if (target === undefined || tracker === undefined || client === undefined || rest === undefined) return;
-    if (keeper === undefined || stopState === undefined || reconciler === undefined || environment === undefined) return;
-    // The portfolio of the account each caller names (the trading account it read once), signed with the read key at each read (a read with none
-    // rejects, and the gateway refuses); the never-flip guard and the Close read it too (the ticket has its own, at a lower priority).
-    const portfolio = {
-      positions: async (eventTicker: string, subaccount: number) => {
-        const auth = accountKeys?.read();
-        if (auth === undefined) throw new Error('no read key');
-        return rest.positions(auth, { eventTicker, subaccount }, Priority.Orders);
-      },
-      userDataTimestamp: async () => {
-        const auth = accountKeys?.read();
-        if (auth === undefined) throw new Error('no read key');
-        return rest.userDataTimestamp(auth, Priority.Orders);
-      },
-    };
-    // The fill floor: the gateway's, and the never-flip guard's. Throws while the fills aren't heard.
-    const fillFloor = (): number | undefined => {
-      if (!fillTimesHeard) throw new Error('the fills are not heard');
-      return lastFillMs;
-    };
-    // The shard funding (Kenning's decision 42), in a real run with a data folder: built before the gateway, which asks it about cash. Its own failure leaves the gateway as it was before funding.
-    const fund = buildFunding({ rest, client, ledger: target, keeper, stopState, fillFloor });
-    funding = fund;
+    const client = orders;
+    const rest = restClient;
+    if (target === undefined || client === undefined || rest === undefined) return;
+    accountViewBuilt = true;
     try {
-      const built = (deps.createGateway ?? createGateway)({
-        environment,
-        synthetic: runSynthetic,
-        orders: client,
-        ...(amender === undefined ? {} : { amender }),
-        stopping: stoppingView(stopState),
-        // The audit log (step 9c-iii): each intent and each cancel, with its outcome.
-        audit,
-        // The trading lock (step 9c-iii): set until main has told the core otherwise (fail closed).
-        tradingLocked: () => tradingLocked !== false,
-        // The keepers, with the one question the gateway asks before it reads the market: is there any group at all (Kenning's decision 39). While any index's group is
-        // tripped (or the keepers can't say), no index's group is handed out: a trip on one index stops new orders on every index at once, as the one keeper's did.
-        groups: {
-          orderGroupId: (exchangeIndex: number) => {
-            try {
-              return keeper.isTripped() ? undefined : keeper.orderGroupId(exchangeIndex);
-            } catch {
-              return undefined;
-            }
-          },
-          hasGroup: () => keeper.orderGroupIds().length > 0,
-          onOrderRefused: (orderGroupId: string, code: string) => keeper.onOrderRefused(orderGroupId, code),
-          isTripped: () => keeper.isTripped(),
-        },
-        // A trading key held for cancels only places no order (the cancels-only contract, 2026-11-23): the gateway asks the keys' own answer.
-        ordersAllowed: () => accountKeys?.ordersAllowed() === true,
-        // The caps' 24-hour lift (KaDesk's decision 59 points 5 to 7): the caps hold until main has told the core otherwise, and again once the lift's time has come.
-        capsLifted: () => capsLiftedUntil() !== null,
+      accountView = (deps.createAccountView ?? createAccountView)({
         ledger: target,
-        steps: tracker,
-        ordersChecked: () => reconciler.ready(),
-        // The trading account (KaDesk's decision 57), asked by the gateway once per order: undefined (no subaccount from main in production) refuses the order.
-        account: () => accountKeys?.account(),
-        privateLive: () => live?.privateLive() === true,
-        // The live-feed guard's freshness and the market's book (step 9c-ii, KaDesk's decision 41), read from the live side at each check.
-        privateSilentMs: () => live?.privateSilentMs(),
-        book: (ticker) => live?.bookForOrders(ticker),
-        market: (ticker) => rest.market(ticker, Priority.Orders),
-        feeOf: (ticker) => feeOfMarket(rest, ticker, Date.now, Priority.Orders),
-        portfolio,
-        // Checks 5 to 7 (step 9c-i): the exchange status, the netting setting and the clock, read fresh at each order.
-        exchangeStatus: async () => {
-          // Each read the gateway makes also tells the pause marker, so a pause shows at once after an order meets it. The marker's part runs
-          // in a guard of its own, outside the read's: the read answers or rejects exactly as before, whatever the marker does.
-          const seq = pauseReadBegins();
-          let status: Awaited<ReturnType<typeof rest.exchangeStatus>>;
-          try {
-            status = await rest.exchangeStatus(Priority.Orders);
-          } catch (err) {
-            pauseReadAnswered(undefined, seq);
-            throw err;
-          }
-          pauseReadAnswered(status, seq);
-          return status;
-        },
-        netting: async (subaccount: number) => {
+        // The trading account, read at each read: undefined shows no lists.
+        account: () => tradingAccount,
+        // The panel's positions read runs every 10 s whatever the user does: background priority, so the owner's own reads go first.
+        positions: async (account) => {
           const auth = accountKeys?.read();
           if (auth === undefined) throw new Error('no read key');
-          const own = (await rest.nettingConfigs(auth, Priority.Orders)).filter((c) => c.subaccount === subaccount);
-          // Said when first read and whenever it changes: off only when the trading account has entries and none is on (the gateway judges each
-          // market's shard; no entry counts as on).
-          const off = own.length > 0 && own.every((c) => !c.enabled);
-          if (nettingSaid !== !off) {
-            nettingSaid = !off;
-            tellMain(off ? 'gateway: netting is off for the trading account' : 'gateway: netting is on for the trading account on a shard, or not listed: no order goes in an event it holds no position in there');
-          }
-          return own.map((c) => ({ exchangeIndex: c.exchangeIndex, enabled: c.enabled }));
+          return rest.positionsAll(auth, account, Priority.Background);
         },
-        clock: kalshiClock,
-        lastFillMs: fillFloor,
-        // The error alarm (decision 46): 5 failed order requests within 60 s stop new orders.
-        ...(errorAlarm === undefined ? {} : { alarm: errorAlarm }),
+        restingOrders: (account) => readAccountResting(client, account),
+        // What is ready now, asked at each use: the ledger, and the read key present.
+        ready: () => {
+          let ledgerReady = false;
+          try {
+            ledgerReady = target.isReady() === true;
+          } catch {
+            ledgerReady = false;
+          }
+          return { ledger: ledgerReady, readKey: accountKeys?.read() !== undefined };
+        },
+        // Told when the ledger is ready (again) and after the keys change; the release takes the listener out.
+        onReady: (listener) => {
+          accountReadyListeners.add(listener);
+          return () => {
+            accountReadyListeners.delete(listener);
+          };
+        },
+        onOrdersChanged: (listener) => {
+          ordersChangedListeners.add(listener);
+          return () => {
+            ordersChangedListeners.delete(listener);
+          };
+        },
+        // The figures' cash and portfolio value: the event views' balance read (`eventAccount`, asked at each use), good reads no older than the read interval and a
+        // minute (the owner's choice, 2026-11-24). While the view is subscribed it holds the balance reads itself, so the figures stay current with no event tab open;
+        // one built later is held as soon as it exists (`holdAccountBalance`).
+        balance: () => balanceFigures(eventAccountOpen()?.balance?.(), Math.floor(Date.now() / 1000)),
+        watchBalance: () => {
+          accountBalanceWanted = true;
+          holdAccountBalance();
+          return () => {
+            accountBalanceWanted = false;
+            const release = accountBalanceRelease;
+            accountBalanceRelease = undefined;
+            release?.();
+          };
+        },
         log: (line) => tellMain(line),
-        // The test seam for the order keys (step 10c-i); left out when not given, so the gateway draws its own.
-        ...(deps.newOrderKey === undefined ? {} : { newOrderKey: deps.newOrderKey }),
-        ...(fund === undefined ? {} : { funding: fund }),
       });
-      gateway = built;
-      // Step 9d-iii (KaDesk's decision 45 point 7): the never-flip guard, right after the gateway. Its own failure leaves the gateway as it is.
-      try {
-        flipGuard = (deps.createFlipGuard ?? createFlipGuard)({
-          portfolio,
-          // The trading account, asked at each check (KaDesk's decision 57): undefined checks nothing.
-          account: () => accountKeys?.account(),
-          orders: client,
-          ledger: target,
-          cancel: (orderKey) => built.cancel(orderKey),
-          // Undefined before any fill is heard: nothing to wait for (the guard asks only after a fill, a start or a reconnect).
-          lastFillMs: () => fillFloor() ?? 0,
-          // Fails closed: with no stopping state the guard counts a press as under way.
-          stopping: () => stoppingState?.isStopping() !== false,
-          ordersChecked: () => reconciler.ready(),
-          log: (line) => tellMain(line),
-        });
-      } catch {
-        flipGuard = undefined;
-        tellMain('gateway: the never-flip guard could not be started');
-      }
-      // Step 9e-iii (KaDesk's decision 46 point 6): the one-action Close, right after the guard, from the same pieces. Its own failure leaves everything else standing.
-      try {
-        oneClose = (deps.createOneActionClose ?? createOneActionClose)({
-          gateway: built,
-          market: (ticker) => rest.market(ticker, Priority.Orders),
-          positions: portfolio.positions,
-          userDataTimestamp: portfolio.userDataTimestamp,
-          // The gateway's own fill floor: it throws while the fills aren't heard (the Close fails closed on that), and is undefined before any fill.
-          lastFillMs: fillFloor,
-          // The trading account, read by the Close once per action (KaDesk's decision 57) and passed to each read; undefined refuses the action.
-          account: () => accountKeys?.account(),
-          restingOrders: (ticker, subaccount) => readMarketOrders(client, ticker, true, RESTING_ORDER_PAGES, subaccount),
-          readOrder: async (ticker, clientOrderId, subaccount) => (await readMarketOrders(client, ticker, false, READ_BACK_ORDER_PAGES, subaccount, clientOrderId))?.[0],
-          ledger: target,
-          book: (ticker) => live?.bookForOrders(ticker),
-          watchBook: (ticker) => live?.watchBook(ticker) ?? ((): void => {}),
-          log: (line) => tellMain(line),
-        });
-      } catch {
-        oneClose = undefined;
-        tellMain('gateway: the one-action Close could not be started');
-      }
-      // Ticket-i (KaDesk's decision 47): the ticket service, right after the Close, from the same pieces. Without a Close there is no ticket. Its own failure leaves everything else standing.
-      try {
-        const close = oneClose;
-        if (close === undefined) throw new Error('no Close');
-        ticket = (deps.createTicketService ?? createTicketService)({
-          gateway: built,
-          oneClose: close,
-          // The take's read-back (Kenning's decision 46), the Close's own: one order by its client order ID.
-          readOrder: async (ticker, clientOrderId, subaccount) => (await readMarketOrders(client, ticker, false, READ_BACK_ORDER_PAGES, subaccount, clientOrderId))?.[0],
-          // The tracker the gateway and the feed write through: the take's read-back ends its order in the store at once (Kenning's decision 46).
-          steps: tracker,
-          // A filled or partly filled take's end is recorded only once the private feed has delivered its fills (the floor already covers them).
-          feedFills: feedFillsFor,
-          // The owner's interactive priority, behind the order path's own reads: the ticket's previews (every 2 s while it is open) and its state
-          // (positions every 5 s) are display reads that gate no order (its place goes through the gateway, whose own reads stay at the order path's
-          // tier), so the 12 open tickets the page may hold (10 event tabs and the Account tab, with one to spare) must not take the whole read
-          // budget from the panels.
-          market: (ticker) => rest.market(ticker, Priority.Interactive),
-          feeOf: (ticker) => feeOfMarket(rest, ticker, Date.now, Priority.Interactive),
-          ledger: target,
-          // The same account and read key as the portfolio's, asked at each read (rejecting without a key), but at the interactive priority.
-          positions: async (eventTicker: string, subaccount: number) => {
-            const auth = accountKeys?.read();
-            if (auth === undefined) throw new Error('no read key');
-            return rest.positions(auth, { eventTicker, subaccount }, Priority.Interactive);
-          },
-          // The trading account, asked at each use (KaDesk's decision 57): the position read and the store's open orders shown are its own.
-          account: () => accountKeys?.account(),
-          book: (ticker) => live?.bookForOrders(ticker),
-          watchBook: (ticker) => live?.watchBook(ticker) ?? ((): void => {}),
-          // The caps' lift, read fresh at each preview (KaDesk's decision 59): when it ends, or null while the caps hold.
-          capsLiftedUntil,
-          // The private feed's fills and order updates (`feedTicket`), registered here and removed by the service's release.
-          onOrdersChanged: (listener) => {
-            ordersChangedListeners.add(listener);
-            return () => {
-              ordersChangedListeners.delete(listener);
-            };
-          },
-          log: (line) => tellMain(line),
-        });
-      } catch {
-        ticket = undefined;
-        tellMain('gateway: the ticket could not be started');
-      }
-      // Step 14: the account view, right after the ticket, from the same pieces (it reads, never places). Its own failure leaves everything else standing.
-      try {
-        accountView = (deps.createAccountView ?? createAccountView)({
-          ledger: target,
-          // The trading account, read at each read (KaDesk's decision 57): undefined shows no lists.
-          account: () => accountKeys?.account(),
-          // The panel's positions read runs every 10 s whatever the user does: background priority, so the ticket's own reads go first.
-          positions: async (account) => {
-            const auth = accountKeys?.read();
-            if (auth === undefined) throw new Error('no read key');
-            return rest.positionsAll(auth, account, Priority.Background);
-          },
-          restingOrders: (account) => readAccountResting(client, account),
-          // What is ready now, asked at each use: the ledger as the gateway judges it, and the read key present.
-          ready: () => {
-            let ledgerReady = false;
-            try {
-              ledgerReady = target.isReady() === true;
-            } catch {
-              ledgerReady = false;
-            }
-            return { ledger: ledgerReady, readKey: accountKeys?.read() !== undefined };
-          },
-          // Told when the ledger is ready (again) and after the keys change; the release takes the listener out.
-          onReady: (listener) => {
-            accountReadyListeners.add(listener);
-            return () => {
-              accountReadyListeners.delete(listener);
-            };
-          },
-          onOrdersChanged: (listener) => {
-            const wrapped = (): void => listener();
-            ordersChangedListeners.add(wrapped);
-            return () => {
-              ordersChangedListeners.delete(wrapped);
-            };
-          },
-          // The figures' cash and portfolio value: the event views' balance read (`eventAccount`, built after this, so asked at each use), good reads
-          // no older than the read interval and a minute (the owner's choice, 2026-11-24). While the view is subscribed it holds the balance reads
-          // itself, so the figures stay current with no event tab open; one built later is held as soon as it exists (`holdAccountBalance`).
-          balance: () => balanceFigures(eventAccountOpen()?.balance?.(), Math.floor(Date.now() / 1000)),
-          watchBalance: () => {
-            accountBalanceWanted = true;
-            holdAccountBalance();
-            return () => {
-              accountBalanceWanted = false;
-              const release = accountBalanceRelease;
-              accountBalanceRelease = undefined;
-              release?.();
-            };
-          },
-          log: (line) => tellMain(line),
-          // The funding line (Kenning's decision 42): its status at each read, and a fresh read whenever it may have changed. None in a simulated run.
-          ...(fund === undefined ? {} : { funding: () => fund.status(), onFundingChanged: (listener: () => void) => fund.onChange(listener) }),
-        });
-      } catch {
-        accountView = undefined;
-        tellMain('gateway: the account view could not be started');
-      }
-      // Step 9d-i: the gateway looks up the orders this run may have left open or unknown (KaDesk's decision 45), once the ledger is ready too: now if it
-      // already is, otherwise when the ledger says it is (`ledgerLog`). It never throws.
-      startLookUp();
-      startFunding();
     } catch {
-      gateway = undefined;
-      // No gateway asks the funding anything, so it moves no cash: stopped, and never started later.
-      stopFunding();
-      funding = undefined;
-      tellMain('gateway: the order gateway could not be started');
+      accountView = undefined;
+      tellMain('account: the account view could not be started');
     }
-  }
-
-  /** The shard cash's two read tiers as the REST client's priorities. */
-  function fundingPriority(priority: 'orders' | 'background'): Priority {
-    return priority === 'background' ? Priority.Background : Priority.Orders;
-  }
-
-  /**
-   * Builds the shard funding (Kenning's decision 42; funding/funding.ts) from the gateway's own sources: its stops (a press, the trading lock, tripped groups) and its
-   * reads (the fees, the fill floor, the resting orders and the ledger's open orders). A real run with a data folder only; a simulated run gets none. The money key is
-   * asked at each use (`accountKeys.moneyKey()`): keys that come later, or go, change what funding does, not whether it exists. A failure is one fixed line to main and the
-   * gateway goes on without funding. Never throws.
-   */
-  function buildFunding(o: {
-    rest: KalshiPublicClient;
-    client: OrderClient;
-    ledger: LedgerServiceLike;
-    keeper: GroupKeepers;
-    stopState: StoppingState;
-    fillFloor: () => number | undefined;
-  }): Funding | undefined {
-    const keys = accountKeys;
-    const send = orderSend;
-    const environment = runEnvironment;
-    const dataDir = runDataDir;
-    if (runSynthetic || keys === undefined || send === undefined || environment === undefined || dataDir === undefined) return undefined;
-    try {
-      const { rest, client, ledger: target, keeper, stopState, fillFloor } = o;
-      const store = new FundingStore({ dir: path.join(dataDir, 'funding'), log: tellMain });
-      const built = (deps.createFunding ?? createFunding)({
-        client: createTransferClient({
-          environment,
-          synthetic: false,
-          baseUrl: send.baseUrl,
-          fetch: send.fetch,
-          moneyKey: () => keys.moneyKey(),
-          readKey: () => keys.read(),
-          readLimiter: send.readLimiter,
-          now: () => kalshiClock.signNow(),
-          log: tellMain,
-        }),
-        store,
-        cash: createShardCash({
-          // The order path's reads go at its own priority; the floor's and the funding line's at the background one (the cash module says which each read is).
-          balance: async (shard, priority) => {
-            const auth = keys.read();
-            if (auth === undefined) throw new Error('no read key');
-            return (await rest.shardBalance(auth, shard, fundingPriority(priority))).balance;
-          },
-          // Every resting order of the primary account, all pages; undefined when the list isn't whole (the gateway's rule). The order client's reads
-          // have no priority of their own, so the one asked for changes nothing here.
-          restingOrders: async () => {
-            try {
-              return await readAccountResting(client, 0);
-            } catch {
-              return undefined;
-            }
-          },
-          openOrders: () => target.openOrders(),
-          // The move journal's cash on its way out of a shard (a move sent, or complete moments ago), read at each call.
-          pendingOutMicro: (shard) => store.pendingOutMicro(shard, Date.now()),
-          feeOf: (ticker, priority) => feeOfMarket(rest, ticker, Date.now, fundingPriority(priority)),
-          lastFillMs: fillFloor,
-          now: () => Date.now(),
-          // Once the core is shutting down a read cut off by it must not say the cash can't be read.
-          log: (line) => {
-            if (!shuttingDown) tellMain(line);
-          },
-        }),
-        limits: readFundingLimits(process.env, tellMain),
-        // The floors are none while the caps are lifted (Kenning's decision 61): the lift read fresh at each use, as the gateway's.
-        capsLifted: () => capsLiftedUntil() !== null,
-        canMove: () => keys.canMove(),
-        account: () => keys.account(),
-        stopping: () => stopState.isStopping(),
-        locked: () => tradingLocked !== false,
-        // The start-up check (Kenning's decision 62) not yet settled: a group may have tripped while improvedbroccoli was closed (fluffyfiesta's decision 27 point 1).
-        // Undone, the check never settles and no cash moves this run; funding names the wait 'start-up-check' (fluffyfiesta's decision 28 point 6).
-        startUpSettled: () => startUpCheck?.settled() === true,
-        // The keeper's own trip, as the gateway's look at the groups; funding reads anything but a plain false as tripped.
-        groupTripped: () => keeper.isTripped(),
-        shuttingDown: () => shuttingDown,
-        exchangeStatus: () => rest.exchangeStatus(Priority.Orders),
-        now: wallMs,
-        monoNow: monoMs,
-        setTimer: (fn, ms) => setTimeout(fn, ms),
-        clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
-        sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-        newId: () => randomUUID(),
-        log: tellMain,
-      });
-      fundingStore = store;
-      return built;
-    } catch {
-      tellMain('funding: could not be set up');
-      return undefined;
-    }
-  }
-
-  /** Tells the shard funding one of the core's own stops changed (a press, the trading lock, a tripped group): its floor checks now. Never throws. */
-  function fundingStopsChanged(): void {
-    try {
-      funding?.onStopsChanged();
-    } catch {
-      // the funding never throws; its floor checks at its next turn anyway
-    }
-  }
-
-  /** Starts the shard funding once: the ledger is ready and the read key is held (whichever comes last), never after a shutdown began. A failure is one fixed line. Never throws. */
-  function startFunding(): void {
-    const target = funding;
-    if (target === undefined || fundingStarted || shuttingDown) return;
-    let ready = false;
-    try {
-      ready = ledger?.isReady() === true && accountKeys?.read() !== undefined;
-    } catch {
-      ready = false;
-    }
-    if (!ready) return;
-    fundingStarted = true;
-    try {
-      target.start();
-    } catch {
-      tellMain('funding: could not be started');
-    }
-  }
-
-  /** Stops the shard funding, synchronously and once. Never throws. */
-  function stopFunding(): void {
-    if (fundingStopped) return;
-    fundingStopped = true;
-    try {
-      funding?.stop();
-    } catch {
-      log('the funding could not be stopped cleanly');
-    }
-  }
-
-  /**
-   * Step 9d-i: asks the gateway to look up the orders a past run may have left open or unknown, once a run, at the later of two moments: the gateway
-   * is built and the ledger is ready (the lookup's first read is of the ledger's open orders). Called at each of the two; does nothing until both
-   * hold, never again after the first start, never once a shutdown has begun. The gateway's lookup never throws or rejects; the guard here is belt and
-   * braces, and a failure is one fixed line. Never throws.
-   */
-  function startLookUp(): void {
-    if (lookUpStarted || shuttingDown) return;
-    const target = gateway;
-    const store = ledger;
-    if (target === undefined || store === undefined) return;
-    let ready = false;
-    try {
-      ready = store.isReady() === true;
-    } catch {
-      ready = false;
-    }
-    if (!ready) return;
-    lookUpStarted = true;
-    try {
-      void Promise.resolve(target.lookUpOpen()).catch(() => tellMain('gateway: the order lookup could not be started'));
-    } catch {
-      tellMain('gateway: the order lookup could not be started');
-    }
-  }
-
-  /** Stops the ticket service (and the account view with it), synchronously and once, ahead of the Close it places through: no request starts after it. Never throws. */
-  function stopTicket(): void {
-    if (ticketStopped) return;
-    ticketStopped = true;
-    try {
-      ticket?.stop();
-    } catch {
-      log('the ticket could not be stopped cleanly');
-    }
-    ordersChangedListeners.clear();
-    // The account view (step 14) only reads and stops with the ticket, so no read starts after this; its own guard and its own failure line.
-    stopAccountView();
   }
 
   /** Stops the account view, synchronously and once. Never throws. */
@@ -1835,6 +983,7 @@ export function startCore(deps: CoreDeps): void {
     if (accountViewStopped) return;
     accountViewStopped = true;
     accountReadyListeners.clear();
+    ordersChangedListeners.clear();
     try {
       accountView?.stop();
     } catch {
@@ -1845,328 +994,6 @@ export function startCore(deps: CoreDeps): void {
   /** The account view while it may be used: undefined before it is built, once it failed to build and from the shutdown's stop on. */
   function accountViewOpen(): AccountViewService | undefined {
     return accountViewStopped || shuttingDown ? undefined : accountView;
-  }
-
-  /** The ticket service while it may be used: undefined before it is built, once it failed to build and from the shutdown's stop on. */
-  function ticketOpen(): TicketService | undefined {
-    return ticketStopped || shuttingDown ? undefined : ticket;
-  }
-
-  /**
-   * Feeds the ticket (ticket-i, KaDesk's decision 47) one event of the private feed (called from the fill-time listener): a fill, or an order update, tells the service's
-   * listeners, with the market's ticker when the event has one. Each call is guarded: a throw never escapes. Nothing after the service is stopped.
-   */
-  function feedTicket(e: PrivateEvent): void {
-    try {
-      if (ticketStopped) return;
-      let ticker: string | undefined;
-      if (e.kind === 'fill') ticker = e.fill.ticker;
-      else if (e.kind === 'order') ticker = e.order.ticker;
-      else return;
-      const told = typeof ticker === 'string' && ticker.length > 0 ? ticker : undefined;
-      for (const listener of [...ordersChangedListeners]) {
-        try {
-          listener(told);
-        } catch {
-          // the service never throws; a listener that does harms no one else
-        }
-      }
-    } catch {
-      // the next event, or the service's own poll, reads again
-    }
-  }
-
-  /** Stops the one-action Close, synchronously and once: no close starts after it (it places through the gateway, so it stops ahead of it). Never throws. */
-  function stopOneClose(): void {
-    if (oneCloseStopped) return;
-    oneCloseStopped = true;
-    try {
-      oneClose?.stop();
-    } catch {
-      log('the one-action Close could not be stopped cleanly');
-    }
-  }
-
-  /** Stops the never-flip guard, synchronously and once: no check or cancel starts after it. Never throws. */
-  function stopFlipGuard(): void {
-    if (flipGuardStopped) return;
-    flipGuardStopped = true;
-    try {
-      flipGuard?.stop();
-    } catch {
-      log('the never-flip guard could not be stopped cleanly');
-    }
-  }
-
-  /**
-   * Feeds the never-flip guard (step 9d-iii, KaDesk's decision 45 point 7) one event of the private feed (called from the fill-time listener, which also hears
-   * every fill): a fill, or an order update that shows a fill, in a market calls `afterFill`; a stream start or a missed message on the fill or order
-   * channel calls `recheckAll`. The guard is looked up at each event (it is built later, with the gateway) and the call is guarded: a throw never escapes.
-   */
-  function feedFlipGuard(e: PrivateEvent): void {
-    try {
-      const guard = flipGuard;
-      if (guard === undefined || flipGuardStopped) return;
-      if (e.kind === 'fill') guard.afterFill(e.fill.ticker);
-      else if (e.kind === 'order') {
-        if (e.order.fillCount > 0) guard.afterFill(e.order.ticker);
-      } else if (e.kind === 'stream-start') {
-        if (e.channel === 'fill' || e.channel === 'user_orders') guard.recheckAll();
-      } else if (e.kind === 'missed') {
-        // A message missed on no known channel might have been a fill (as for the order reconciler), so it counts too.
-        if (e.channel === 'fill' || e.channel === 'user_orders' || e.channel === undefined) guard.recheckAll();
-      }
-    } catch {
-      // the guard never throws; the next fill or reconnect checks again
-    }
-  }
-
-  /** Stops the order gateway, synchronously and once: no new order from now on. Never throws. */
-  function stopGateway(): void {
-    if (gatewayStopped) return;
-    const target = gateway;
-    if (target === undefined) return;
-    gatewayStopped = true;
-    try {
-      target.stop();
-    } catch {
-      log('the order gateway could not be stopped cleanly');
-    }
-  }
-
-  /**
-   * Builds the kill switch's sweep once (step 9d-ii, KaDesk's decision 45 point 5; kill-switch/sweep.ts), in a real run only, once the order client, its writer, the
-   * ledger, the order tracker, the REST client and the stopping state all exist (called wherever one of them may come last). It is begun for each `kill`
-   * (`sweepForKill`), and now if a press is under way already. A failure is one fixed line to main and the core goes on without one. Never throws.
-   */
-  function startSweep(): void {
-    if (sweep !== undefined || sweepStopped || shuttingDown || runSynthetic) return;
-    const client: OrderClient | undefined = orders;
-    const writer = orderWriter;
-    const target = ledger;
-    const tracker = orderTracker;
-    const rest = restForOrders;
-    const stopState = stoppingState;
-    if (client === undefined || writer === undefined || target === undefined || tracker === undefined || rest === undefined || stopState === undefined) return;
-    try {
-      const built = (deps.createSweep ?? createSweep)({
-        orders: client,
-        ledger: target,
-        // The trading account, asked at each round (KaDesk's decision 57): the resting list names it when it is an account, else every subaccount.
-        account: () => accountKeys?.account(),
-        record: (steps) => tracker.record(steps),
-        // Kalshi's portfolio clock, signed with the read key at each read (a read with none rejects: the round is not caught up).
-        userDataTimestamp: async () => {
-          const auth = accountKeys?.read();
-          if (auth === undefined) throw new Error('no read key');
-          return rest.userDataTimestamp(auth, Priority.Orders);
-        },
-        offsetMs: () => kalshiClock.offsetMs(),
-        // Half the write bucket: each entry costs CANCEL_COST, and a batch must fit the bucket.
-        batchSize: () => Math.max(1, Math.floor(writer.capacity() / CANCEL_COST)),
-        // Fails closed: anything but a plain false is a press under way.
-        stopping: () => stopState.isStopping() !== false,
-        // The order groups main holds: `init`'s `groups` and `groupIndexes`, those the keepers reported, and every slot's saved group.
-        groupIds: heldGroupIds,
-        // A sweep that ended done: it answers the newest `kill` only if it began after it (see the header).
-        onDone: () => sweepDone(),
-        log: (line) => tellMain(line),
-      });
-      sweep = built;
-      sweepUnlisten = stopState.onChange((on) => {
-        if (sweepStopped || on) return;
-        // The press ended: the sweep halts (its timer is cleared and a round under way is the last), and the next `kill` begins a fresh one.
-        try {
-          built.halt();
-        } catch {
-          log('the sweep could not be halted cleanly');
-        }
-      });
-      if (stopState.isStopping() !== false) sweepForKill();
-    } catch {
-      sweep = undefined;
-      tellMain('kill switch: the sweep could not be set up');
-    }
-  }
-
-  /**
-   * Asks for a sweep that begins after the newest `kill` (decision 43): one begins now unless one is under way (then its end begins another, `sweepDone`), and
-   * the count it began for is kept in `sweepFor`. A `kill` with an unusable id sweeps too, but nothing answers it. A simulated run answers at once: it places
-   * nothing. With no sweep built yet, its build begins one. Never throws.
-   */
-  function sweepForKill(): void {
-    if (killSeq === 0 || stoppingState?.isStopping() === false) return;
-    if (runSynthetic) {
-      answerKill();
-      return;
-    }
-    const s = sweep;
-    if (s === undefined || sweepStopped) {
-      // Its build begins it; until then main's press waits at the cancels, and says so in its terminal.
-      if (s === undefined && !sweepStopped) tellMain('kill switch: no sweep yet; the cancels wait for it');
-      return;
-    }
-    let fresh = false;
-    try {
-      fresh = s.sweeping() !== true;
-      s.start();
-    } catch {
-      tellMain('kill switch: the sweep could not be started');
-      return;
-    }
-    if (fresh) sweepFor = killSeq;
-  }
-
-  /** A sweep ended done: `kill-swept` for the newest `kill` when it began after it, else a fresh sweep. Never throws. */
-  function sweepDone(): void {
-    try {
-      if (sweepStopped || killSeq === 0 || stoppingState?.isStopping() === false) return;
-      // Answered only for a usable id (`answerKill` says nothing without one).
-      if (sweepFor === killSeq) answerKill();
-      else sweepForKill();
-    } catch {
-      log('the end of a sweep could not be handled');
-    }
-  }
-
-  /** Tells main the newest `kill`'s sweep is done. Never throws. */
-  function answerKill(): void {
-    const id = killId;
-    if (id === undefined) return;
-    try {
-      toMain({ type: 'kill-swept', id });
-      tellMain("kill switch: nothing of improvedbroccoli's rests; main resets the order groups");
-    } catch {
-      log('the kill switch could not be answered');
-    }
-  }
-
-  /** The order groups main holds, for the sweep (C4): `init`'s groups, those the keepers reported in this run, and every slot's saved group (Kenning's decision 39); IDs only, no repeats, at most 100. Never throws. */
-  function heldGroupIds(): readonly string[] {
-    const out: string[] = [];
-    const add = (g: unknown): void => {
-      if (typeof g === 'string' && g.length > 0 && !out.includes(g)) out.push(g);
-    };
-    try {
-      if (Array.isArray(runGroups)) for (const g of runGroups as unknown[]) add(g);
-      for (const g of reportedGroups) add(g);
-      for (const g of groupKeeper?.orderGroupIds() ?? []) add(g);
-    } catch {
-      // what was read so far stands
-    }
-    return out.slice(-100);
-  }
-
-  /** Stops the sweep, synchronously and once: no round, timer or step after this. Never throws. */
-  function stopSweep(): void {
-    if (sweepStopped) return;
-    sweepStopped = true;
-    try {
-      sweepUnlisten?.();
-    } catch {
-      // the listener is dropped anyway
-    }
-    try {
-      sweep?.stop();
-    } catch {
-      log('the sweep could not be stopped cleanly');
-    }
-  }
-
-  /**
-   * The quit's wait for the sweep (KaDesk's decision 45 point 6): when a press is under way and a sweep with it, the shutdown waits for its round, at most
-   * `QUIT_WAIT_MS`, before its synchronous step stops the gateway and the order writer; a sweep still going then is said. Resolves in every case, never
-   * rejects. Without a press or with no sweep it is not called (`quitWaitsForSweep`), so nothing waits.
-   */
-  let endSweepWait: (() => void) | undefined;
-  function quitWaitsForSweep(): boolean {
-    try {
-      return !sweepStopped && sweep !== undefined && stoppingState?.isStopping() !== false && sweep.sweeping() === true;
-    } catch {
-      return false;
-    }
-  }
-  async function waitForSweepAtQuit(): Promise<void> {
-    try {
-      // A sweep armed between rounds gets its retry now (C2), before the wait.
-      try {
-        sweep?.nudge();
-      } catch {
-        // the wait goes on without it
-      }
-      const current = sweep?.current();
-      if (current !== undefined) {
-        let timer: unknown;
-        const cut = new Promise<void>((resolve) => {
-          timer = (deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(resolve, QUIT_WAIT_MS);
-          // A session end that arrives during the wait ends it at once (C3).
-          endSweepWait = resolve;
-        });
-        try {
-          await Promise.race([current.catch(() => undefined), cut]);
-        } finally {
-          endSweepWait = undefined;
-          // Only the real timer is cleared: a test's `setTimer` stand-in has nothing to clear.
-          if (deps.setTimer === undefined) clearTimeout(timer as ReturnType<typeof setTimeout>);
-        }
-      }
-      if (sweep?.sweeping() === true) tellMain('kill switch: the sweep was cut short by the quit; check Kalshi for resting orders');
-    } catch {
-      // the shutdown goes on whatever the sweep does
-    }
-  }
-
-  /** Stops the order reconciler, synchronously and once. Never throws. */
-  function stopReconciler(): void {
-    if (orderReconcilerStopped) return;
-    const target = orderReconciler;
-    if (target === undefined) return;
-    orderReconcilerStopped = true;
-    try {
-      target.stop();
-    } catch {
-      log('the order check could not be stopped cleanly');
-    }
-  }
-
-  /** Builds the audit log's writer once, with the ledger, and hands it the rows that came first. A failure is one fixed line to main. Never throws. */
-  function startAuditWriter(target: LedgerServiceLike): void {
-    if (auditWriter !== undefined || auditWriterStopped || shuttingDown) return;
-    try {
-      const built = createAuditWriter({ ledger: target, log: ledgerLog });
-      auditWriter = built;
-      for (const row of auditEarly.splice(0)) built.add(row);
-    } catch {
-      tellMain('ledger: the audit log could not be started');
-    }
-  }
-
-  /** Stops the audit log's writer, synchronously and once; its unwritten rows are said. Never throws. */
-  function stopAuditWriter(): void {
-    if (auditWriterStopped) return;
-    auditWriterStopped = true;
-    const target = auditWriter;
-    if (target === undefined) return;
-    try {
-      const left = target.pending();
-      target.stop();
-      if (left > 0) tellMain(`ledger: ${left} audit rows not yet written at shutdown`);
-    } catch {
-      log('the audit log could not be stopped cleanly');
-    }
-  }
-
-  /** Stops the order tracker, synchronously and once. Never throws. */
-  function stopTracker(): void {
-    if (orderTrackerStopped) return;
-    const target = orderTracker;
-    if (target === undefined) return;
-    orderTrackerStopped = true;
-    try {
-      target.stop();
-    } catch {
-      log('the order tracker could not be stopped cleanly');
-    }
   }
 
   /** Stops the ledger's daily backup schedule, synchronously and once. Never throws. */
@@ -2231,8 +1058,6 @@ export function startCore(deps: CoreDeps): void {
       built.begin();
       ledger = built;
       startBackupSchedule(built);
-      startTracker(built);
-      startAuditWriter(built);
     } catch {
       ledger = undefined;
       tellMain('ledger: could not be started');
@@ -2248,8 +1073,8 @@ export function startCore(deps: CoreDeps): void {
     if (target === undefined) return;
     try {
       module.onPrivate((e) => {
-        // The fill catch-up's cases (step 10a-i) come first, in their own statement and guarded alone: the fill channel's stream start, and a message missed on it or on no known
-        // channel (a fill may have been missed). A channel-less missed message is also the reconciler's case below, so a throw from one must not keep the other from being asked.
+        // The fill catch-up's cases (KaDesk's decision 48) first, in their own statement and guarded alone: the fill channel's stream start, and a message missed on it or on no known
+        // channel (a fill may have been missed).
         if ((e.kind === 'stream-start' && e.channel === 'fill') || (e.kind === 'missed' && (e.channel === 'fill' || e.channel === undefined))) {
           try {
             fillCatchUp?.recheck();
@@ -2258,21 +1083,6 @@ export function startCore(deps: CoreDeps): void {
           }
         }
         if (e.kind === 'fill') target.record({ source: 'feed', receivedAtMs: Date.now(), fill: e.fill, raw: e.raw });
-        else if (e.kind === 'order') {
-          // The tracker first, so its steps are queued ahead of an amended row; each on its own, so a fault in one doesn't keep the update from the other.
-          try {
-            orderTracker?.onPrivate(e);
-          } catch {
-            // the tracker never throws; the next check reads the order
-          }
-          try {
-            orderReconciler?.onUpdate(e.order);
-          } catch {
-            // the reconciler never throws; the next check reads the order
-          }
-        }
-        else if (e.kind === 'stream-start' && e.channel === 'user_orders') orderReconciler?.recheck();
-        else if (e.kind === 'missed' && (e.channel === 'user_orders' || e.channel === undefined)) orderReconciler?.recheck();
       });
     } catch {
       tellMain('ledger: could not listen to the private feed');
@@ -2281,121 +1091,38 @@ export function startCore(deps: CoreDeps): void {
       stopBackupSchedule(); // and the backup schedule asks it for backups
       stopFillCatchUp(); // and the fill catch-up adds fills to it
       stopRecordsBackfill();
-      stopReconciler(); // and the reconciler adds orders to it
-      stopTracker(); // and the order tracker writes order steps into it
-      stopAuditWriter(); // and the audit log's rows
       void ledgerStop(); // takes the ledger it is to stop before the line below drops it
       ledger = undefined;
     }
   }
 
   /**
-   * Gives the order group's keeper every group update the private feed hears. Its own listener, so it works with no ledger. The keeper is looked up at each
-   * event: it is built later (after the order client, which a simulated run waits for). A fault in it harms nothing. Never throws.
+   * Tells the event views' account reads of each fill the private feed delivers (their positions, `holdsAny` and the balance are read again soon: a fill leaves them
+   * old otherwise), and the account view's listeners of each fill and each order update (the view is read again). Its own listener, so it works with no ledger;
+   * each call is guarded, and a listener's throw harms no other. A feed that will not take the listener is one fixed line. Never throws.
    */
-  function listenForGroups(module: LiveWiring): void {
+  function listenForAccountEvents(module: LiveWiring): void {
     try {
-      module.onPrivate((e) => {
-        if (e.kind !== 'group') return;
-        try {
-          groupKeeper?.onUpdate(e.update);
-        } catch {
-          // the keeper never throws; a missed update changes nothing (KaDesk's decision 31)
-        }
-      });
-    } catch {
-      tellMain('order group: could not listen to the private feed');
-    }
-  }
-
-  /**
-   * Notes what the private feed delivered for an order (`feedFilled`): a fill's count (each trade ID once) and an order update's fill count. Only an event that
-   * carries a fill (a fill message, or an order update with a fill count above 0) makes or refreshes an entry, so a burst of resting or cancelled updates can't push
-   * a take's entry out. Bounded to the newest `FEED_FILLS_KEPT` order IDs. Never throws.
-   */
-  function noteFeedFills(e: PrivateEvent): void {
-    try {
-      let orderId: string | undefined;
-      if (e.kind === 'fill') orderId = e.fill.orderId;
-      else if (e.kind === 'order' && e.order.fillCount > 0) orderId = e.order.orderId;
-      if (orderId === undefined) return;
-      let entry = feedFilled.get(orderId);
-      if (entry === undefined) {
-        entry = { fills: 0, trades: new Set<string>(), ordered: 0 };
-        feedFilled.set(orderId, entry);
-        while (feedFilled.size > FEED_FILLS_KEPT) {
-          const oldest = feedFilled.keys().next().value;
-          if (oldest === undefined) break;
-          feedFilled.delete(oldest);
-        }
-      }
-      if (e.kind === 'fill') {
-        if (!entry.trades.has(e.fill.tradeId) && Number.isSafeInteger(e.fill.count) && e.fill.count > 0) {
-          entry.trades.add(e.fill.tradeId);
-          entry.fills += e.fill.count;
-        }
-      } else if (e.kind === 'order' && Number.isSafeInteger(e.order.fillCount) && e.order.fillCount > entry.ordered) entry.ordered = e.order.fillCount;
-    } catch {
-      // a missed note leaves the take counted open (the safe side)
-    }
-  }
-
-  /** The units the private feed has delivered for an order this run (the larger of its fills' sum and its updates' fill count); 0 when none. Never throws. */
-  function feedFillsFor(orderId: string): number {
-    const entry = feedFilled.get(orderId);
-    return entry === undefined ? 0 : Math.max(entry.fills, entry.ordered);
-  }
-
-  /**
-   * Also feeds the never-flip guard (`feedFlipGuard`). Keeps, for the gateway (step 9b-ii, KaDesk's decision 36 point 3), how far Kalshi's portfolio must have been brought up to date before an order counts
-   * on it. It only moves forward:
-   * - a fill the private feed delivers moves it to the fill's time (`ts_ms`), and so does an order update that shows a fill (its last update's
-   *   time), since the order channel can be heard before the fill's;
-   * - Kalshi's time is taken only within `FILL_TIME_TRUST_MS` of the PC's clock; a time further off (a bad value) counts as the PC's now;
-   * - a stream start, a missed message or a change of the feed's state may hide a fill Kalshi never replays, so each raises it to the PC's now
-   *   plus the 5 s that improvedbroccoli's clock may be off Kalshi's (`FEED_GAP_FLOOR_MS`, the clock check's tolerance, docs/order-entry.md).
-   * If the listener can't be registered, the gateway is told it can't know (its `lastFillMs` throws), and refuses orders. Never throws.
-   */
-  function listenForFillTimes(module: LiveWiring): void {
-    const raise = (t: number): void => {
-      if (lastFillMs === undefined || t > lastFillMs) lastFillMs = t;
-    };
-    const kalshiTime = (t: number | undefined): number => {
-      const nowMs = Date.now();
-      return typeof t === 'number' && Number.isFinite(t) && Math.abs(t - nowMs) <= FILL_TIME_TRUST_MS ? t : nowMs;
-    };
-    try {
-      module.onPrivate((e) => {
-        // The never-flip guard hears the same events (step 9d-iii), after the floor is raised (its check waits for the floor), even if raising throws.
-        try {
-          if (e.kind === 'fill') raise(kalshiTime(e.fill.tsMs));
-          else if (e.kind === 'order') {
-            if (e.order.fillCount > 0) raise(kalshiTime(e.order.lastUpdatedTsMs));
-          } else if (e.kind === 'stream-start' || e.kind === 'missed' || e.kind === 'state') raise(Date.now() + FEED_GAP_FLOOR_MS);
-          // What the feed delivered for an order is noted after the floor covers it, so a take's end never waits on less than the floor.
-          noteFeedFills(e);
-        } finally {
-          // The shard funding drops its cash views at each fill (after the floor was raised), in its own guard.
-          if (e.kind === 'fill') {
-            try {
-              funding?.onFill();
-            } catch {
-              // the funding never throws; its views age out anyway
-            }
-            // The event views' account reads (positions, `holdsAny`, the balance) are read again soon, in their own guard: a fill leaves them old otherwise.
-            try {
-              eventAccountOpen()?.onFill();
-            } catch {
-              log('events: the account reads could not be told of a fill');
-            }
+      module.onPrivate((e: PrivateEvent) => {
+        if (e.kind !== 'fill' && e.kind !== 'order') return;
+        if (e.kind === 'fill') {
+          try {
+            eventAccountOpen()?.onFill();
+          } catch {
+            log('events: the account reads could not be told of a fill');
           }
-          feedFlipGuard(e);
-          feedTicket(e);
+        }
+        if (accountViewStopped) return;
+        for (const listener of [...ordersChangedListeners]) {
+          try {
+            listener();
+          } catch {
+            // the view never throws; a listener that does harms no one else
+          }
         }
       });
-      fillTimesHeard = true;
     } catch {
-      tellMain('gateway: could not listen to the private feed for fills; orders are refused');
+      tellMain('account: could not listen to the private feed for fills');
     }
   }
 
@@ -2432,7 +1159,7 @@ export function startCore(deps: CoreDeps): void {
           return;
         }
         let rest: ReturnType<typeof createKalshiRest>;
-        // The REST client's order-path reads go to the private raw recorder (step 10b); the live module is looked up at each line.
+        // The REST client's account reads go to the private raw recorder (step 10b); the live module is looked up at each line.
         const recordRest = (l: RestLine): void => live?.recordRest(l);
         try {
           rest = (deps.createKalshiRest ?? createKalshiRest)(
@@ -2447,14 +1174,12 @@ export function startCore(deps: CoreDeps): void {
         // The account-records reader and the year-end recorder share the REST client and need the ledger; they depend on neither the storage nor the catalog.
         startAccountRecordsReader(rest.client);
         startYearEndRecorder(rest.client);
-        restForOrders = rest.client;
-        // The order side's call (where the order client is built) is the one that builds the catch-up in a real run; this one is for when the order client is already there. Built once either way.
+        restClient = rest.client;
+        // The order reads' side builds these too when it comes last; this one is for when the order reads are already there. Built once either way.
         startFillCatchUp();
         startRecordsBackfill();
-        startReconciler();
-        startSweep();
-        // The pause marker (step 9c-iii, KaDesk's decision 43 point 5): Kalshi's status read every 60 s at the background priority, and every read the
-        // gateway makes; main is told the pause it means when it changes. Display only: the gateway reads the status itself at each order.
+        startAccountView();
+        // The pause marker (KaDesk's decision 43 point 5): Kalshi's status read every 60 s at the background priority; main is told the pause it means when it changes.
         try {
           const client = rest.client;
           pauseWatch = createPauseWatch({
@@ -2492,7 +1217,7 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * Builds the perp reads once (the chart phase; read-only, nothing on the order path): the perps REST client with its own bucket (`createPerpsRest`), the
+   * Builds the perp reads once (the chart phase; read-only): the perps REST client with its own bucket (`createPerpsRest`), the
    * margin client on it with the warnings logged as above, and the service the data channel asks, whose list of perps for the search is read at once. A real run
    * builds them at once; a simulated one on the simulated Kalshi, once the live module's fake arrives (none came: the builder refuses, and nothing falls back to a
    * real address). A quit or a failed `init` that began meanwhile ends it. Never throws; a failure is one fixed line, and the channel answers that perps are not available.
@@ -2540,7 +1265,7 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * The live module's simulated Kalshi (a simulated run only): asked for once, shared by the catalog side and the order client. Resolves to
+   * The live module's simulated Kalshi (a simulated run only): asked for once, shared by the catalog side, the perp reads and the order reads. Resolves to
    * undefined when there is no live module or it has none. Never rejects.
    */
   function simulatedKalshi(module: LiveWiring | undefined): Promise<SyntheticKalshi | undefined> {
@@ -2557,8 +1282,8 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * Starts the order client after a good `init`, on its own: a real run builds it at once; a simulated one waits for the live module's fake, as the
-   * catalog side does (a fake that never came makes the transport refuse, and the client is not built). A quit or a failed `init` that began
+   * Starts the order reads after a good `init`, on their own: a real run builds them at once; a simulated one waits for the live module's fake, as the
+   * catalog side does (a fake that never came makes the builder refuse, and the client is not built). A quit or a failed `init` that began
    * meanwhile ends it. Never throws.
    */
   function startOrdersSide(module: LiveWiring | undefined, environment: Environment, synthetic: boolean): void {
@@ -2574,139 +1299,49 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * Builds the order client once, with the account keys, its own write queue and its own read limiter. A real run gets Kalshi's address and the
-   * global `fetch`; a simulated one gets the simulated Kalshi's (the client refuses every call in a simulated run anyway). A failure is logged as one
-   * fixed phrase and the core goes on without an order client. Never throws.
+   * Builds the order reads once, with the account keys' read key and a read limiter of their own (not the catalog's: Kalshi's Basic tier allows 200 read tokens
+   * a second, the catalog's client takes 100 of them and these reads 50, so the two together stay within it, whether or not the catalog's client exists).
+   * A real run reads Kalshi's address with the global `fetch`, signs with Kalshi's time, measures the core's offset from Kalshi's clock from its answers and
+   * sends each exchange to the private raw recorder (step 10b; never a header; the live module is looked up at each line, and before it exists a line is dropped).
+   * A simulated run reads the simulated Kalshi's address with its `fetch` (a fake that is not this run's refuses) and records nothing. A failure is logged as one
+   * fixed phrase and the core goes on without them. Never throws.
    */
   function startOrders(environment: Environment, synthetic: boolean, fake: SyntheticKalshi | undefined): void {
     if (orders !== undefined) return;
     const keys = accountKeys;
-    let writer: PriorityWriter | undefined;
     try {
       if (keys === undefined) throw new Error('no keys');
-      const transport = orderTransport(synthetic ? { environment, synthetic, fake } : { environment, synthetic });
-      writer = (deps.createPriorityWriter ?? createPriorityWriter)({ tokensPerSecond: BASIC_WRITE_TOKENS_PER_SECOND });
-      // Its own read bucket, not the catalog's: Kalshi's Basic tier allows 200 read tokens a second, the catalog's client takes 100 of them and the
-      // order reads 50, so the two together stay within it, and the order client doesn't depend on whether the catalog's REST client exists.
+      let baseUrl: string;
+      let fetchKalshi: OrderFetch;
+      if (synthetic) {
+        if (fake === undefined || fake === null || typeof fake.fetch !== 'function') throw new Error('a simulated run needs the simulated Kalshi');
+        if (fake.environment !== environment) throw new Error('the simulated Kalshi does not belong to this run');
+        baseUrl = SYNTHETIC_BASE_URL;
+        fetchKalshi = (url, init) => fake.fetch(url, init as never) as ReturnType<OrderFetch>;
+      } else {
+        baseUrl = KALSHI_BASE_URLS[environment];
+        fetchKalshi = recordingFetch(
+          measuring((url, init) => fetch(url, init), kalshiClock),
+          { record: (l) => live?.recordRest(l), include: () => true },
+        );
+      }
       const readLimiter = new TokenBucket({ tokensPerSecond: ORDER_READ_TOKENS_PER_SECOND });
-      // The order path's send: a real run's answers measure improvedbroccoli's offset from Kalshi's clock too, and go to the private raw recorder (step 10b). The shard funding's
-      // transfer client sends through the same one (and reads at the same bucket), in a real run only.
-      const orderFetch: OrderFetch = synthetic
-        ? transport.fetch
-        : recordingFetch(measuring(transport.fetch, kalshiClock), {
-            record: (l) => live?.recordRest(l),
-            include: () => true,
-          });
-      orderSend = synthetic ? undefined : { baseUrl: transport.baseUrl, fetch: orderFetch, readLimiter };
       orders = (deps.createOrderClient ?? createOrderClient)({
         environment,
         synthetic,
-        baseUrl: transport.baseUrl,
-        // A real run's answers measure improvedbroccoli's offset from Kalshi's clock too, and its requests are signed with Kalshi's time (step 9c-i).
-        // Outermost in a real run: each exchange (the order client sends only order-path calls) goes to the private raw recorder (step 10b,
-        // KaDesk's decision 48 point 6; never a header). A simulated run records nothing (as the REST client's). The live module is looked up at each line,
-        // as it may be built after this client; before it exists a line is dropped.
-        fetch: orderFetch,
+        baseUrl,
+        fetch: fetchKalshi,
         ...(synthetic ? {} : { now: () => kalshiClock.signNow() }),
-        tradingKey: () => keys.trading(),
         readKey: () => keys.read(),
-        // The order client's second guard for a create: a key held for cancels only places nothing (cancels and groups still go).
-        ordersAllowed: () => keys.ordersAllowed(),
-        // The trading account (KaDesk's decision 57): the order group is made in it; undefined refuses the group.
-        account: () => keys.account(),
-        writer,
         readLimiter,
         log: (line) => tellMain(`orders: ${line}`),
       });
-      orderWriter = writer;
-      startGroupKeeper();
       startFillCatchUp();
       startRecordsBackfill();
-      startReconciler();
-      startSweep();
+      startAccountView();
     } catch {
       orders = undefined;
-      try {
-        writer?.stop();
-      } catch {
-        // the writer is dropped anyway
-      }
-      log('the order client could not be set up');
-    }
-  }
-
-  /**
-   * Builds the order groups' keepers (one slot per exchange index, Kenning's decision 39) once, right after the order client was built (`orders` is set). They are given the
-   * client, the stopping state's read-only view, and `init`'s `groups` and `groupIndexes` as received; a report to main names the group's exchange index. A failure is one fixed line to main and the core goes on without a keeper (the gateway, step 9, will then have no group to
-   * carry and place only an immediate close). Never throws.
-   */
-  function startGroupKeeper(): void {
-    const client = orders;
-    const stopState = stoppingState;
-    if (groupKeeper !== undefined || client === undefined || stopState === undefined || shuttingDown) return;
-    try {
-      groupKeeper = (deps.createGroupKeepers ?? createGroupKeepers)({
-        orders: client,
-        stopping: stoppingView(stopState),
-        held: runGroups,
-        heldIndexes: runGroupIndexes,
-        indexes: deps.orderGroupIndexes,
-        // The caps' lift (KaDesk's decision 59 point 6): the group's limit follows it; read fresh, and `capsChanged()` tells the keeper at each change.
-        capsLifted: () => capsLiftedUntil() !== null,
-        report: (id: string, exchangeIndex: number, replaces?: string[]) => {
-          // The groups reported to main join the sweep's list of groups main holds (`heldGroupIds`).
-          reportedGroups = [...reportedGroups.filter((g) => g !== id), id].slice(-REPORTED_GROUPS_MAX);
-          toMain(replaces !== undefined && replaces.length > 0 ? { type: 'order-group', id, exchangeIndex, replaces } : { type: 'order-group', id, exchangeIndex });
-        },
-        // A trip found by the start-up check carries its reason to main (Kenning's decision 62); one seen live carries none, as before.
-        tripped: (why) => {
-          toMain(why === 'while-closed' ? { type: 'order-group-tripped', why } : { type: 'order-group-tripped' });
-          fundingStopsChanged();
-        },
-        onStatus: () => sendGroupStatus(),
-        log: (line) => tellMain(line),
-      });
-      // The keepers' first state (Kenning's decision 62): told once here, then at every change.
-      sendGroupStatus();
-    } catch {
-      groupKeeper = undefined;
-      tellMain('order group: the keeper could not be started');
-    }
-  }
-
-  /** Tells the order group's keeper the caps' lift changed (KaDesk's decision 59 point 6), after the state is set: it raises or lowers the group's limit. Never throws. */
-  function capsChanged(): void {
-    try {
-      groupKeeper?.capsChanged();
-    } catch {
-      // the keeper never throws; it acts at the next change
-    }
-    // The floors follow the lift (Kenning's decision 61): the funding looks again at once, so the top-ups resume as a lift ends.
-    fundingStopsChanged();
-  }
-
-  /** Stops the order group's keeper, synchronously and once. Never throws. */
-  function stopGroupKeeper(): void {
-    clearCapsTimer(); // the lift's timer tells the keeper, so it ends with it
-    if (groupKeeperStopped) return;
-    const target = groupKeeper;
-    if (target === undefined) return;
-    groupKeeperStopped = true;
-    try {
-      target.stop();
-    } catch {
-      log('the order group keeper could not be stopped cleanly');
-    }
-  }
-
-  /** Stops the order client's write queue, once. Never throws. */
-  function stopOrderWriter(): void {
-    if (orderWriterStopped) return;
-    orderWriterStopped = true;
-    try {
-      orderWriter?.stop();
-    } catch {
-      log('the order writer could not be stopped cleanly');
+      log('the order reads could not be set up');
     }
   }
 
@@ -2770,7 +1405,7 @@ export function startCore(deps: CoreDeps): void {
 
   /**
    * Builds the event service once, right after the live module started (a good `init`; it needs the module's hub). Its reads go through the REST client, which a real run has
-   * built by now or soon and a simulated run builds when the fake arrives, so each call looks `restForOrders` up and the service waits (or the read fails, and is tried
+   * built by now or soon and a simulated run builds when the fake arrives, so each call looks `restClient` up and the service waits (or the read fails, and is tried
    * again) until it exists. The account reads take the read key at every read, at the background priority (`createAccountReads`). Every line is prefixed `events: ` and bounded
    * by `safeText`; the service's own lines carry no ticker or Kalshi text. A failure is one fixed line, the account reads built so far are stopped, and the data channel answers
    * "live data is not available". Never throws.
@@ -2785,15 +1420,15 @@ export function startCore(deps: CoreDeps): void {
       account = createAccountReads({
         client: {
           balance: (auth, priority) => {
-            const rest = restForOrders;
+            const rest = restClient;
             return rest ? rest.balance(auth, priority) : noClient();
           },
           // The positions are the trading account's (asked at this read, as the keys may change), not Kalshi's default, the primary account; with no trading account
-          // none is named, as before. The balance read has no account to name: Kalshi gives the primary account's portfolio value.
+          // none is named. The balance read has no account to name: Kalshi gives the primary account's portfolio value.
           positions: (auth, q, priority) => {
-            const rest = restForOrders;
+            const rest = restClient;
             if (!rest) return noClient();
-            const subaccount = accountKeys?.account();
+            const subaccount = tradingAccount;
             return rest.positions(auth, subaccount === undefined ? q : { ...q, subaccount }, priority);
           },
         },
@@ -2812,7 +1447,7 @@ export function startCore(deps: CoreDeps): void {
           onChange: (listener) => valueSettingsHolder.onChange(() => listener()),
         },
         reads: () => {
-          const client = restForOrders;
+          const client = restClient;
           return client ? { client, now: () => Math.floor(Date.now() / 1000), nowMs: () => Date.now() } : undefined;
         },
         resolutions: () => resolutions,
@@ -3087,24 +1722,19 @@ export function startCore(deps: CoreDeps): void {
       get status() {
         return catalogOpen()?.status;
       },
-      // The ticket service, read at each request: built with the gateway (after the channel), and gone from the shutdown's stop on.
-      get ticket() {
-        return ticketOpen();
-      },
-      // The account view (step 14), read at each request as the ticket is.
+      // The account view (step 14), read at each request: built after the channel, and gone from the shutdown's stop on.
       get accountView() {
         return accountViewOpen();
       },
       settings: () => files?.settings,
       workspace: () => files?.workspace,
       // The Records section's reads (Kenning's decisions 65 to 67), read at each request: each takes the ledger at the ask (none while it is not ready); the backfill is built once with the ledger,
-      // the order client and the REST client, and none from the shutdown's stop on.
+      // the order reads and the REST client, and none from the shutdown's stop on.
       records: () => recordsReads,
-      // The owner's fills in a market, read from the ledger (a read only); undefined while the ledger is not ready.
-      // The trading account's fills only (as the ticket reads only it): with no valid account, none.
+      // The owner's fills in a market, read from the ledger (a read only); undefined while the ledger is not ready. The trading account's fills only: with no valid account, none.
       fills: (ticker, fromTs) => {
         const l = ledger;
-        const account = accountKeys?.account();
+        const account = tradingAccount;
         return l?.isReady() && account !== undefined ? readOwnerFills((t, from, limit) => l.marketFills(t, from, limit, account), ticker, fromTs) : undefined;
       },
       watchlists: () => files?.watchlists,
@@ -3134,18 +1764,8 @@ export function startCore(deps: CoreDeps): void {
   let stopHeartbeat: (() => void) | undefined;
   const shutdownCore = createShutdown({
     stopChannel: () => {
-      // The sweep ends first (the quit's wait for it, `waitForSweepAtQuit`, is over by now): no round or cancel starts after this.
-      stopSweep();
-      // The ticket (ticket-i) places and closes through the Close and the gateway: it stops ahead of them, so no request starts after this.
-      stopTicket();
-      // The one-action Close (step 9e-iii) places through the gateway: it stops ahead of the guard and the gateway, so no close starts after this.
-      stopOneClose();
-      // The never-flip guard cancels through the gateway, so it stops with it, first: no check or cancel starts after this.
-      stopFlipGuard();
-      // No new order from here on: the gateway stops before anything it relies on.
-      stopGateway();
-      // The shard funding moves no more cash: it stops right after the gateway, ahead of everything it reads through.
-      stopFunding();
+      // The account view reads Kalshi and the ledger: it stops first, so no read starts after this.
+      stopAccountView();
       // The snapshot tracking listens to the event service and the followed series: it stops ahead of both, so no listing or read starts after this. Its file is
       // flushed in the storage's chain below.
       stopTracking();
@@ -3160,12 +1780,7 @@ export function startCore(deps: CoreDeps): void {
       stopBackupSchedule();
       stopFillCatchUp();
       stopRecordsBackfill();
-      stopReconciler();
-      stopTracker();
-      stopAuditWriter();
       catalogStopSync();
-      stopGroupKeeper(); // no more makes or reports once the writer is going
-      stopOrderWriter();
       dataChannel?.close();
       if (dropCount > 0) log(`dropped ${dropCount} data messages in all`);
     },
@@ -3184,8 +1799,6 @@ export function startCore(deps: CoreDeps): void {
       // The ledger's writes are the owner's record: its stop runs in this same timed step (the live module's synchronous stop, in `stopChannel`, came
       // first, so no fill arrives after it), in parallel with the stores' flushes and inside the same bound.
       const ledgerChain = ledgerStop();
-      // The funding journal's last write finishes beside the ledger's (the funding stopped in the synchronous step, so no new move starts).
-      const fundingChain = Promise.resolve(fundingStore?.flush()).catch(() => undefined);
       // The snapshots' file is flushed beside the recorder's and the catalog's stops (it writes its own file, not through the storage), and waited for before the
       // storage stops (at most SNAPSHOT_FLUSH_WAIT_MS from the flush's start): a snapshot in flight saves its store row beside its file line, and Kalshi can't give a snapshot back.
       const storageChain = (async () => {
@@ -3201,7 +1814,7 @@ export function startCore(deps: CoreDeps): void {
       })();
       const f = files;
       if (!f) {
-        await Promise.allSettled([storageChain, liveChain, ledgerChain, fundingChain]);
+        await Promise.allSettled([storageChain, liveChain, ledgerChain]);
         return;
       }
       try {
@@ -3221,13 +1834,11 @@ export function startCore(deps: CoreDeps): void {
         storageChain,
         liveChain,
         ledgerChain,
-        fundingChain,
       ]);
     },
   });
-  // `reason` is the owner's quit (`'user'`) or anything else; only the owner's quit waits for the sweep (C3): a session end, a message with no reason and the
-  // parent-gone path have graces (1.5 s, 2 s) too short for the wait and the storage step.
-  const shutdown = (reason?: 'user'): Promise<void> => {
+  /** The shutdown, begun at once; every call gets the same answer. */
+  const shutdown = (): Promise<void> => {
     shuttingDown = true;
     try {
       pauseWatch?.stop();
@@ -3239,9 +1850,7 @@ export function startCore(deps: CoreDeps): void {
     } catch {
       log('perps feed: it could not be stopped');
     }
-    // The quit's wait (KaDesk's decision 45 point 6): with a press and a sweep under way, the sweep gets up to QUIT_WAIT_MS before the synchronous step
-    // stops the gateway and the order writer. Without either, or for any quit but the owner's, the shutdown begins at once (not a tick later). Every call gets the same answer.
-    return (shutdownPromise ??= reason === 'user' && quitWaitsForSweep() ? waitForSweepAtQuit().then(() => shutdownCore()) : shutdownCore());
+    return (shutdownPromise ??= shutdownCore());
   };
 
   control.on('message', (e) => {
@@ -3259,43 +1868,26 @@ export function startCore(deps: CoreDeps): void {
           attachDataPort(e.ports[0]);
           break;
         case 'keys':
-          // Ignored unless `init` succeeded and no shutdown has begun (see the note at `files`). The read key goes on to the live feed, and both
-          // keys and the subaccount (the trading account; KaDesk's decision 56) to the account keys (the order client's); neither the message nor a key is
-          // kept or logged here. The account keys never throw, and are given the keys even when the feed's call throws.
+          // Ignored unless `init` succeeded and no shutdown has begun (see the note at `files`). The read key goes on to the live feed and to the account
+          // keys, and the subaccount names the trading account; neither the message nor the key is kept or logged here. The account keys never throw, and
+          // are given the key even when the feed's call throws.
           if (files !== undefined && !shuttingDown) {
             try {
               live?.setReadKey(msg.read);
             } finally {
-              accountKeys?.set({
-                read: msg.read,
-                trading: msg.trading,
-                subaccount: msg.subaccount,
-                canMove: msg.canMove,
-                cancelsOnly: msg.cancelsOnly,
-              });
+              accountKeys?.set({ read: msg.read });
+              setTradingAccount(msg.subaccount);
               // The event views' account reads must not let an old key's answer stand under the new one, or none: told once the keys are in place.
               try {
                 eventAccountOpen()?.keyChanged();
               } catch {
                 log('events: the account reads could not be told the keys changed');
               }
-              // The order group's keeper may be waiting for a trading key: tell it the keys changed, after the order client has them.
-              try {
-                groupKeeper?.keysChanged();
-              } catch {
-                // the keeper never throws; it tries again at the next change of the keys
-              }
               // The account view's first read may be waiting for the read key: tell it the keys changed (given a key or taken away), once they are in place.
               notifyAccountReady();
               marginFeedKeys();
-              // The shard funding starts once the ledger is ready and the read key is held: the keys may be the last of the two to come.
-              startFunding();
             }
           }
-          break;
-        case 'order-group-saved':
-          // Main has saved the group the core reported. The same guards as `keys`: a good `init` and no shutdown begun.
-          if (files !== undefined && !shuttingDown) groupKeeper?.onSaved(msg.id);
           break;
         case 'resume':
           // Main sends it when the machine wakes: the feeds reconnect, the margin feed too. The same guards as `keys`; a throw from one leaves the other.
@@ -3311,107 +1903,11 @@ export function startCore(deps: CoreDeps): void {
             }
           }
           break;
-        case 'kill':
-          // A press of the kill switch (decision 43). The state exists only after a good `init`. Stopping is the safe direction, so `kill` applies even after a
-          // shutdown began (an order could still be in flight while the core stops). An id that isn't a safe integer still stops, but can't be answered.
-          if (stoppingState !== undefined) {
-            stoppingState.set(true);
-            killSeq++;
-            if (typeof msg.id !== 'number' || !Number.isSafeInteger(msg.id)) {
-              // It still cancels; with no id to name, no sweep answers it, and no `kill-over` can clear it.
-              killId = undefined;
-              tellMain('kill switch: a press with an unusable id; the core stops taking orders and cancels all the same');
-            } else {
-              killId = msg.id;
-              tellMain('kill switch: stopping; cancelling the resting orders');
-            }
-            sweepForKill();
-            fundingStopsChanged();
-          }
-          break;
-        case 'kill-over':
-          // The press ended (main reset every group): only after a good `init`, before a shutdown, and only for the newest `kill`'s id.
-          if (stoppingState !== undefined && files !== undefined && !shuttingDown && typeof msg.id === 'number' && killId !== undefined && msg.id === killId) {
-            stoppingState.set(false);
-            tellMain('kill switch: the press is over; orders go again');
-            fundingStopsChanged();
-          }
-          break;
-        case 'audit':
-          // One of main's rows for the audit log (step 9c-iii, KaDesk's decision 43 point 6). The ledger checks it; one it refuses is dropped with a line.
-          if (typeof msg.atMs === 'number' && typeof msg.kind === 'string' && typeof msg.outcome === 'string') {
-            audit({
-              atMs: msg.atMs,
-              source: 'main',
-              kind: msg.kind,
-              outcome: msg.outcome,
-              ...(typeof msg.code === 'string' ? { code: msg.code } : {}),
-            });
-          } else {
-            log('an audit row from main could not be read');
-          }
-          break;
-        case 'trading-lock':
-          // The trading lock (step 9c-iii, KaDesk's decision 43 point 4). Locking is the safe direction, so a `locked: true`, or a value that is not a
-          // boolean, always applies; `locked: false` only after a good `init` and while no shutdown has begun, as for `kill-over`.
-          if (typeof msg.locked !== 'boolean') {
-            tradingLocked = true;
-            tellMain('trading lock refused: the value is not a boolean, so trading is locked');
-          } else if (msg.locked) {
-            tradingLocked = true;
-            tellMain('trading lock: locked');
-          } else if (files !== undefined && !shuttingDown) {
-            tradingLocked = false;
-            tellMain('trading lock: unlocked');
-          }
-          fundingStopsChanged();
-          break;
-        case 'caps-lift': {
-          // The caps' 24-hour lift (KaDesk's decision 59 points 5 to 7). The caps holding is the safe direction, so `until: null`, or anything that is not a
-          // safe integer after now and within a lift's length (plus a minute) of it (a time past, a fraction, NaN, text, a far-off time), always
-          // applies, even after a shutdown began; a good time lifts only after a good `init` and while no shutdown has begun, as the trading lock's
-          // unlock. Only a change of the stored value says so and tells the group keeper (main sends a null at every core ready); a lift also
-          // arms the timer that ends it (replacing the earlier one), and a restore or a refusal stops it.
-          const until: unknown = msg.until;
-          const was = capsLiftedUntilMs;
-          const nowMs = Date.now();
-          if (until === null) {
-            clearCapsTimer();
-            capsLiftedUntilMs = null;
-            if (was !== null) {
-              tellMain('caps: restored');
-              capsChanged();
-            }
-          } else if (typeof until !== 'number' || !Number.isSafeInteger(until) || until <= nowMs || until > nowMs + CAPS_LIFT_MS + 60_000) {
-            clearCapsTimer();
-            capsLiftedUntilMs = null;
-            tellMain('caps lift refused: the time is not one to come, so the caps hold');
-            if (was !== null) capsChanged();
-          } else if (files !== undefined && !shuttingDown) {
-            capsLiftedUntilMs = until;
-            armCapsTimer(until);
-            if (was !== until) {
-              tellMain('caps: lifted');
-              capsChanged();
-            }
-          }
-          break;
-        }
-        case 'shutdown': {
-          // Read defensively: only the exact strings count. A session end that comes during the sweep's wait ends the wait at once.
-          const reason = (msg as { reason?: unknown }).reason;
-          if (reason === 'session-end') {
-            try {
-              endSweepWait?.();
-            } catch {
-              // the wait ends by its own bound
-            }
-          }
-          void shutdown(reason === 'user' ? 'user' : undefined)
+        case 'shutdown':
+          void shutdown()
             .then(() => toMain({ type: 'shutdown-complete' }))
             .catch(() => undefined);
           break;
-        }
       }
     } catch {
       log(`a control message failed: ${typeof msg.type === 'string' ? safeText(msg.type, 20) : 'unknown'}`);

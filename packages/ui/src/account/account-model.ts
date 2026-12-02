@@ -1,7 +1,7 @@
 /**
- * The account-wide orders and positions panel's pure model (step 14; a guarded path: it feeds the Cancel on the money path).
+ * The account-wide orders and positions panel's pure model (step 14), read-only: the window places and cancels nothing (decision 53).
  *
- * The window computes no money. It turns the core's `AccountView` into the panel's rows and plain words, using the ticket's formatting.
+ * The window computes no money. It turns the core's `AccountView` into the panel's rows and plain words, with the page's money formatting.
  * Units: a side's price in $0.0001 (1 to 9999), counts and positions in 0.01 contracts, exposure in $0.000001. Every phrase here is
  * fixed text except a market's ticker, which is shown only when it has the form of a ticker (letters, digits, dots, hyphens, underscores),
  * so nothing else the core might send can ride along. An entry that is not a whole order or position is skipped, never thrown on.
@@ -10,9 +10,8 @@
  * elsewhere, the positions and today's ended orders. `accountStakes` says what that slice holds at stake (a resting order, an order whose
  * outcome is unknown), for the tab's rule against replacing a tab with something at stake.
  */
-import { TICKET_MAX_PRICE } from '@improvedbroccoli/protocol';
 import type { AccountView } from '@improvedbroccoli/protocol';
-import { centsText, clockText, contractsText, dollarsDown, dollarsUp } from '../ticket/ticket-model';
+import { centsText, clockText, contractsText, dollarsDown, dollarsUp } from '../money-text';
 
 export const NOT_READABLE = 'can’t be read right now';
 
@@ -28,9 +27,11 @@ const ENDED_NONE = 'None ended today.';
 
 const TICKER_FORM = /^[A-Z0-9][A-Z0-9._-]{0,99}$/;
 const ORDER_STATE = /^[a-z][a-z _-]{0,29}$/;
+/** The highest price a side can have, in $0.0001 (99.99¢). */
+const MAX_PRICE = 9999;
 
 export interface OrderRow {
-  /** The order key Cancel is sent with. */
+  /** The order's key, the row's identity. */
   key: string;
   /** The market's ticker, or "unknown market". */
   market: string;
@@ -90,8 +91,6 @@ export interface AccountModel {
   };
   positions: Section<PositionRow>;
   ended: Section<EndedRow>;
-  /** The funding line ("Funding on: shard 0 $120.50 · …"), or null when the core sent no funding status. */
-  funding: string | null;
   /** Kalshi's cash and portfolio value as dollars ("—" when the core has no good read), and when the read was made (Unix ms, null when none). */
   balance: { cash: string; portfolio: string; readAtMs: number | null };
 }
@@ -119,7 +118,7 @@ const marketText = (t: unknown): string => tickerOf(t) ?? 'unknown market';
 function orderText(side: unknown, action: unknown, price: unknown, count: unknown): string | null {
   if (side !== 'yes' && side !== 'no') return null;
   if (action !== 'buy' && action !== 'sell') return null;
-  if (!isInt(price) || price < 1 || price > TICKET_MAX_PRICE) return null;
+  if (!isInt(price) || price < 1 || price > MAX_PRICE) return null;
   if (!isInt(count) || count < 0) return null;
   return `${action === 'buy' ? 'Buy' : 'Sell'} ${side === 'yes' ? 'YES' : 'NO'} ${centsText(price)} × ${contractsText(count)}`;
 }
@@ -144,7 +143,7 @@ function ordersSection(list: unknown, keep: Keep): Section<OrderRow> {
     const e = rec(entry);
     if (e === null || !keep(e.ticker)) continue;
     const order = orderText(e.side, e.action, e.price, e.count);
-    // An entry with no key can't be cancelled, so it is skipped (as the ticket's list does).
+    // An entry with no key is not a whole order, so it is skipped.
     if (order === null || typeof e.orderKey !== 'string' || e.orderKey === '') continue;
     rows.push({ key: e.orderKey, market: marketText(e.ticker), order, state: stateText(e.state) });
   }
@@ -214,55 +213,6 @@ function endedSection(list: unknown, keep: Keep): Section<EndedRow> {
   return { title: ENDED_TITLE, rows, note: rows.length === 0 ? ENDED_NONE : null };
 }
 
-const STOP_WORDS: Readonly<Record<string, string>> = {
-  shutdown: 'shutting down',
-  stopping: 'a press of the kill switch',
-  locked: 'trading locked',
-  'group-tripped': 'an order group tripped',
-  'no-money-key': 'the key can’t move cash',
-  'journal-blocked': 'the funding journal was damaged today',
-};
-
-/** Cash as the account section shows money, to the cent rounded down (never more than there is); "—" when unknown. */
-const cashText = (micros: unknown): string => (isInt(micros) ? dollarsDown(micros) : '—');
-
-/** What is going on with the moves (shown whether funding is kept, under or stopped): an order waiting, moves in flight, a stuck move. */
-function happening(x: Record<string, unknown>): string[] {
-  const out: string[] = [];
-  if (x.orderWaiting === true) out.push('moving cash for an order');
-  if (isInt(x.inFlight) && x.inFlight > 0) out.push(`${x.inFlight} ${x.inFlight === 1 ? 'move' : 'moves'} in flight`);
-  if (x.stuck === true) out.push('a move has been pending over 30 minutes (look on Kalshi’s site)');
-  return out;
-}
-
-/** The funding line from the core's funding status, or null when there is none (or a state this window doesn't know). */
-function fundingLine(f: unknown): string | null {
-  const x = rec(f);
-  if (x === null) return null;
-  if (x.state === 'off') return 'Funding off: improvedbroccoli’s key can’t move cash between shards, or the account isn’t the primary one (set up the keys again to turn it on)';
-  if (x.state === 'waiting') return 'Funding: waiting to start';
-  if (x.state === 'stopped') {
-    // The start-up check's wait is its own line, not a trip: the group chip shows none meanwhile (fluffyfiesta's decision 28 point 6).
-    if (x.stopReason === 'start-up-check') return ['Funding waiting for the start-up check', ...happening(x)].join(' · ');
-    const why = typeof x.stopReason === 'string' && Object.hasOwn(STOP_WORDS, x.stopReason) ? ` (${STOP_WORDS[x.stopReason] as string})` : '';
-    return [`Funding stopped${why}`, ...happening(x)].join(' · ');
-  }
-  if (x.state !== 'kept' && x.state !== 'under') return null;
-  const parts: string[] = [];
-  for (const entry of Array.isArray(x.shards) ? x.shards : []) {
-    const sh = rec(entry);
-    if (sh === null || !isInt(sh.exchangeIndex)) continue;
-    const floor = sh.exchangeIndex !== 0 && isInt(sh.floorMicro) ? ` (floor ${dollarsDown(sh.floorMicro)})` : '';
-    parts.push(`shard ${sh.exchangeIndex} ${cashText(sh.availableMicro)}${floor}`);
-  }
-  // Rounded up: the day's use is never understated.
-  parts.push(`moved today ${isInt(x.movedTodayMicro) ? dollarsUp(x.movedTodayMicro) : '—'} of ${cashText(x.dayMaxMicro)}`);
-  if (x.state === 'under') parts.push('topping up');
-  parts.push(...happening(x));
-  if (x.notice === 'restored-from-backup' || x.notice === 'started-empty') parts.push('the funding journal was damaged: no moves today');
-  return `Funding on: ${parts.join(' · ')}`;
-}
-
 /**
  * The whole panel's rows and texts from the core's view; with `eventMarkets`, only those markets' entries. No view yet (`undefined`) is
  * "not known yet": every list reads as not read, none as empty.
@@ -277,7 +227,6 @@ export function accountModel(view: AccountView | undefined, eventMarkets?: reado
       elsewhere: { title: ELSEWHERE_TITLE, rows: [], note: null, more: null },
       positions: { title: POSITIONS_TITLE, rows: [], note: null },
       ended: { title: ENDED_TITLE, rows: [], note: null },
-      funding: null,
       balance: { cash: '—', portfolio: '—', readAtMs: null },
     };
   }
@@ -291,7 +240,6 @@ export function accountModel(view: AccountView | undefined, eventMarkets?: reado
     elsewhere: elsewhereSection(v.elsewhere, v.elsewhereCount, keep, sliced),
     positions: positionsSection(v.positions, keep),
     ended: endedSection(v.ended, keep),
-    funding: fundingLine(v.funding),
     balance: balanceOf(v.balance),
   };
 }

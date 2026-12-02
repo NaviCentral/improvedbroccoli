@@ -206,7 +206,7 @@ test('the favorites sort as added, by name, by close and by contracts held, and 
     desk.core.addMarket({ ticker: `${ev}-A`, title: `${titles[ev]} market`, eventTicker: ev, eventTitle: titles[ev], closeTs: closes[ev]! });
     desk.core.events.set(ev, eventView(ev, [{ ticker: `${ev}-A`, label: 'A' }], { title: titles[ev] })); // the title the tab's star keeps
   }
-  desk.core.trading.setPosition(`${A}-A`, 300);
+  desk.core.account.setPosition(`${A}-A`, 300);
   await page.goto('/');
   await expect(toolbarField(page)).toBeEnabled();
   for (const [i, ev] of [A, B, C].entries()) {
@@ -259,7 +259,7 @@ test("the series panel sorts as Kalshi lists, by name, by close and by contracts
   const Q3 = `${S}-26DEC03`;
   desk.core.series.set(S, { title: 'Fake sort series' });
   desk.core.addMarket({ ticker: `${Q3}-A`, title: 'Series sort held', eventTicker: Q3 });
-  desk.core.trading.setPosition(`${Q3}-A`, 200);
+  desk.core.account.setPosition(`${Q3}-A`, 200);
   desk.core.seriesEvents.set(S, [
     { ...row(Q1, 'Mango event', 'open', 1, null), closeTs: daysFromNow(5) },
     { ...row(Q2, 'Apple event', 'open', 1, null), closeTs: daysFromNow(3) },

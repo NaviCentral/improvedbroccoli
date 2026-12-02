@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { enterLabel, initialWorkspace, pick } from '../workspace/workspace-model';
-import { contractsWords, dollars, eventRowWords, eventWords, openOrders, pnlWords, summaryWords } from './toolbar-model';
+import { contractsWords, eventRowWords, eventWords, openOrders, pnlWords, summaryWords } from './toolbar-model';
 
 describe('the toolbar summary', () => {
-  it('says the open orders, and the day’s cost of its cap', () => {
-    expect(summaryWords(3, { costMicro: 4_100_000, capMicro: 10_000_000 })).toEqual({ orders: 'orders 3', day: 'day $4.10 of $10' });
-    expect(summaryWords(0, { costMicro: 0, capMicro: 25_500_000 })).toEqual({ orders: 'orders 0', day: 'day $0.00 of $25.50' });
+  it('says the open orders', () => {
+    expect(summaryWords(3)).toBe('orders 3');
+    expect(summaryWords(0)).toBe('orders 0');
   });
 
   it('counts improvedbroccoli’s open orders and those placed elsewhere, and nothing when the orders aren’t read', () => {
@@ -18,13 +18,7 @@ describe('the toolbar summary', () => {
   });
 
   it('shows — for what isn’t known, never a zero', () => {
-    expect(summaryWords(null, null)).toEqual({ orders: 'orders —', day: 'day —' });
-  });
-
-  it('rounds the day’s cost up to the cent and its cap down, so neither flatters', () => {
-    expect(dollars(1_234_567)).toBe('$1.24');
-    expect(dollars(999_999)).toBe('$1.00');
-    expect(summaryWords(0, { costMicro: 4_100_001, capMicro: 10_999_999 }).day).toBe('day $4.11 of $10.99');
+    expect(summaryWords(null)).toBe('orders —');
   });
 });
 

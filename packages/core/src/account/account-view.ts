@@ -1,27 +1,23 @@
 /**
- * The account view (GUARDED: step 14, the account-wide orders and positions panel; docs/order-entry.md). One read loop shared by every
- * subscriber, over the trading account only (`account()`, read once at each read):
- * - **orders:** the store's open orders that are improvedbroccoli's own in the account (`source === 'improvedbroccoli'`, not ended), in any market, in the order the
- *   store gives them (oldest commit first), at most `ACCOUNT_ORDERS_MAX`; the ticket's units and YES terms, each with its ticker. The price and count
- *   are where Kalshi's resting list of the same read shows the order resting (its YES price and `remainingCount`: a move by amend, a part fill),
+ * The account view (step 14, the read-only account panel; read-only since decision 53: nothing here cancels or places). One read loop shared by
+ * every subscriber, over the trading account only (`account()`, read once at each read):
+ * - **orders:** the ledger's open orders that are improvedbroccoli's in the account (`source === 'improvedbroccoli'`, not ended), in any market, in the order the
+ *   ledger gives them (oldest commit first), at most `ACCOUNT_ORDERS_MAX`; $0.0001 prices, 0.01-contract counts and YES terms, each with its ticker. The price and count
+ *   are where Kalshi's resting list of the same read shows the order resting (its YES price and `remainingCount`: a part fill),
  *   found by order ID or else a client order ID equal to the order key, resting and in its market; when it isn't listed, the list can't be read, or
- *   the entry's price isn't a whole 1 to 9999 or its count a positive safe integer, the committed price and count. Side, action, key and state are the store's.
- * - **elsewhere:** Kalshi's own resting orders of the account (the store holds only today's, so Kalshi's list is the source; one whose
- *   `subaccount` is given and isn't the account is dropped) minus every order the store knows as improvedbroccoli's, open or ended (by order ID, or by a
- *   client order ID equal to an order key); newest created first, the first `ACCOUNT_ELSEWHERE_MAX`; `elsewhereCount` counts them all; read-only
- *   (no key); `count` is what remains to fill. Kalshi's list is read first and the store's orders after it, so an order committed in between is
- *   in the store's read. When the store's open orders can't be read nothing can be excluded, so the list is null rather than showing improvedbroccoli's
- *   own orders as foreign; the same when the store's ended orders can't be read (a just-cancelled order Kalshi's list still shows would read as
+ *   the entry's price isn't a whole 1 to 9999 or its count a positive safe integer, the committed price and count. Side, action, key and state are the ledger's.
+ * - **elsewhere:** Kalshi's own resting orders of the account (the ledger holds only today's, so Kalshi's list is the source; one whose
+ *   `subaccount` is given and isn't the account is dropped) minus every order the ledger knows as improvedbroccoli's, open or ended (by order ID, or by a
+ *   client order ID equal to an order key); newest created first, the first `ACCOUNT_ELSEWHERE_MAX`; `elsewhereCount` counts them all; no key;
+ *   `count` is what remains to fill. Kalshi's list is read first and the ledger's orders after it, so an order committed in between is
+ *   in the ledger's read. When the ledger's open orders can't be read nothing can be excluded, so the list is null rather than showing improvedbroccoli's
+ *   orders as foreign; the same when the ledger's ended orders can't be read (a just-cancelled order Kalshi's list still shows would read as
  *   placed elsewhere).
  * - **positions:** every non-zero position, by ticker, at most `ACCOUNT_POSITIONS_MAX`.
- * - **ended:** improvedbroccoli's orders of the account that ended since the PC's local midnight (the store's `endedOrdersSince`, asked for its maximum,
+ * - **ended:** improvedbroccoli's orders of the account that ended since the PC's local midnight (the ledger's `endedOrdersSince`, asked for its maximum,
  *   `ACCOUNT_ENDED_READ`, and filtered here), newest end first, at most `ACCOUNT_ENDED_MAX`: executed is `filled`; canceled after a
  *   `cancel-asked` step is `canceled-by-improvedbroccoli`; canceled without one is `canceled` (Kalshi, the kill switch's sweep or Kalshi's site). A refused
  *   order is never listed.
- *
- * - **day:** the day's committed cost of the account (the ledger's `dayCost`) and the gateway's daily cap (`DAILY_CAP`), in micro-dollars, read as the
- *   gateway reads them: for the PC's local date, or the latest date any order counted against when that is later. The cap is shown as it is while the
- *   caps are lifted (the gateway skips it then; the ticket's preview shows it too). A part of its own (it needs the ledger): null when it can't be read.
  *
  * - **balance:** Kalshi's cash and portfolio value from the core's one balance read (`balance()`, given by the wiring; asked at each read), with when it was read: null for no
  *   good read, no key or a failed read. It is not a part of the read above: nothing is asked of Kalshi here, and it has no deadline or log line.
@@ -46,20 +42,16 @@
  * (resting orders, then orders, then ended orders), else its own shaping's. A change of reason within a streak isn't said again.
  */
 import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import type { AccountEndedOrder, AccountOrder, AccountOtherOrder, AccountPosition, AccountView, FundingStatus } from '@improvedbroccoli/protocol';
+import type { AccountEndedOrder, AccountOrder, AccountOtherOrder, AccountPosition, AccountView } from '@improvedbroccoli/protocol';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
-import { DAILY_CAP } from '../gateway/gateway';
-import { pcLocalDate, pcLocalMidnight } from '../ledger/order-reconciler';
+import { pcLocalMidnight } from '../ledger/order-reconciler';
 import type { CommittedOrder, EndedOrder } from '../ledger/types';
 
 export interface AccountViewOptions {
   ledger: {
     openOrders(): Promise<CommittedOrder[]>;
     endedOrdersSince(sinceMs: number, limit: number): Promise<EndedOrder[]>;
-    /** The day's cost and the latest date any order counted against, as the gateway reads them; without both the day is null. */
-    dayCost?(localDate: string, subaccount: number): Promise<number>;
-    latestLocalDate?(): Promise<string | undefined>;
   };
   /** The trading account, asked at each read. Undefined (or a throw, or anything but an integer 0 to 63): no account, every list null. */
   account: () => number | undefined;
@@ -73,10 +65,6 @@ export interface AccountViewOptions {
   ready?: () => { ledger: boolean; readKey: boolean };
   /** Called when the ledger becomes ready (again) and whenever the keys change: the view is read again (as a refresh). Returns its release. */
   onReady?: (listener: () => void) => () => void;
-  /** The shard funding's status, asked at each read (a throw, or no function, is null: the funding line isn't shown). */
-  funding?: () => FundingStatus | null;
-  /** Called whenever the funding's status may have changed: the view is read again, as for an order change. Returns its release. */
-  onFundingChanged?: (listener: () => void) => () => void;
   /**
    * Kalshi's balance for the account's figures, asked at each read: the cash and the portfolio value ($0.000001 units) of the core's one balance read, and when it was made.
    * Null for no good read, no key or a failed read; a throw, or no function, is null. It covers what that read covers (the primary account, across its shards), not one shard.
@@ -113,7 +101,7 @@ export const ACCOUNT_LATE_REFRESH_MS = 2_000;
 export const ACCOUNT_READ_DEADLINE_MS = 12_000;
 /** The least time between the starts of two reads. */
 export const ACCOUNT_MIN_GAP_MS = 1_500;
-/** What the view asks the store for: the store's maximum, so other accounts' and other sources' orders can't crowd the account's out. */
+/** What the view asks the ledger for: the ledger's maximum, so other accounts' and other sources' orders can't crowd the account's out. */
 export const ACCOUNT_ENDED_READ = 1_000;
 
 const TIMED_OUT = Symbol('timed out');
@@ -297,8 +285,8 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     Number.isInteger(k.yesPrice) && k.yesPrice >= 1 && k.yesPrice <= 9_999 && Number.isSafeInteger(k.remainingCount) && k.remainingCount > 0;
 
   /**
-   * One of improvedbroccoli's own open orders. Its price and count are where Kalshi lists it resting (the YES price and what rests, after a move by amend
-   * or a part fill) when its entry is found and usable; else the committed ones. The side, action, key and state are the store's.
+   * One of improvedbroccoli's open orders. Its price and count are where Kalshi lists it resting (the YES price and what rests, after a part fill) when
+   * its entry is found and usable; else the committed ones. The side, action, key and state are the ledger's.
    */
   const toAccountOrder = (c: CommittedOrder, listed: KalshiOrder | undefined): AccountOrder => {
     const rests = listed !== undefined && usableListing(listed) ? listed : undefined;
@@ -313,7 +301,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     };
   };
 
-  /** A resting order placed elsewhere, in YES terms, read-only: no key. `count` is what remains to fill. */
+  /** A resting order placed elsewhere, in YES terms, with no key. `count` is what remains to fill. */
   const toOtherOrder = (k: KalshiOrder): AccountOtherOrder => ({
     ticker: k.ticker,
     side: 'yes',
@@ -360,30 +348,6 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     }
   };
 
-  /** The funding's status now: null when it isn't given or throws. */
-  const fundingNow = (): FundingStatus | null => {
-    try {
-      return o.funding?.() ?? null;
-    } catch {
-      return null;
-    }
-  };
-
-  /**
-   * The account's day cost as the gateway reads it (its check 10): the date is the PC's, or the latest date any order counted against when later; the
-   * cost must be a non-negative safe integer. Rejects when it can't be read (the part then fails as 'refused').
-   */
-  const readDayCost = async (account: number, atMs: number): Promise<number> => {
-    const { dayCost, latestLocalDate } = o.ledger;
-    if (dayCost === undefined || latestLocalDate === undefined) throw new Error('no day cost');
-    const today = pcLocalDate(atMs);
-    const latest = await latestLocalDate.call(o.ledger);
-    const date = latest !== undefined && latest > today ? latest : today;
-    const cost = await dayCost.call(o.ledger, date, account);
-    if (typeof cost !== 'number' || !Number.isSafeInteger(cost) || cost < 0) throw new Error('bad day cost');
-    return cost;
-  };
-
   /** The balance now: null when it isn't given, throws or isn't a pair of safe integers (a figure that can't be read is never shown as a stale or zero one). */
   const balanceNow = (): AccountView['balance'] => {
     try {
@@ -401,7 +365,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     const readAtMs = now();
     const account = accountNow();
     if (account === undefined) {
-      return { account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs, funding: fundingNow(), day: null, balance: balanceNow() };
+      return { account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs, balance: balanceNow() };
     }
     const sinceMs = ((): number | undefined => {
       try {
@@ -410,18 +374,14 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
         return undefined;
       }
     })();
-    // Kalshi's resting list first, then the store's orders: an order committed in between is in the store's read. Positions run alongside.
+    // Kalshi's resting list first, then the ledger's orders: an order committed in between is in the ledger's read. Positions run alongside.
     const positionsRead = part('positions', 'readKey', () => o.positions(account));
     const restingResult = await part('resting orders', 'readKey', () => o.restingOrders(account));
-    const [storedResult, endedResult, dayResult] = await Promise.all([
+    const [storedResult, endedResult] = await Promise.all([
       part('orders', 'ledger', () => o.ledger.openOrders()),
       sinceMs === undefined
         ? Promise.resolve<PartResult<EndedOrder>>({ kind: 'failed', why: 'refused' })
         : part('ended orders', 'ledger', () => o.ledger.endedOrdersSince(sinceMs, ACCOUNT_ENDED_READ)),
-      // A ledger that gives no day reads (a fixture's) leaves the day null without a line, as a part that isn't ready.
-      typeof o.ledger.dayCost === 'function' && typeof o.ledger.latestLocalDate === 'function'
-        ? part('day cost', 'ledger', async () => [await readDayCost(account, readAtMs)])
-        : Promise.resolve<PartResult<number>>({ kind: 'skipped' }),
     ]);
     const positionsResult = await positionsRead;
     const resting = restingResult.kind === 'ok' ? restingResult.list : undefined;
@@ -443,7 +403,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
 
     let elsewhere: AccountOtherOrder[] | null = null;
     let elsewhereCount: number | null = null;
-    // Without the store's open orders or its ended ones nothing can be excluded: a just-cancelled improvedbroccoli order that Kalshi's list still shows
+    // Without the ledger's open orders or its ended ones nothing can be excluded: a just-cancelled improvedbroccoli order that Kalshi's list still shows
     // would read as placed elsewhere.
     if (stored !== undefined && ended !== undefined && resting !== undefined) {
       const found = shape(() => {
@@ -480,9 +440,6 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
               .sort(tickerOrder)
               .slice(0, ACCOUNT_POSITIONS_MAX),
           );
-
-    const dayCost = dayResult.kind === 'ok' ? dayResult.list[0] : undefined;
-    const day = dayCost === undefined ? null : { costMicro: dayCost, capMicro: DAILY_CAP };
 
     const endedList =
       ended === undefined
@@ -521,8 +478,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     }
     noteOne('positions', positionsResult, positionList !== null);
     noteOne('ended orders', endedResult, endedList !== null);
-    noteOne('day cost', dayResult, day !== null);
-    return { account, orders, elsewhere, elsewhereCount, positions: positionList, ended: endedList, readAtMs, funding: fundingNow(), day, balance: balanceNow() };
+    return { account, orders, elsewhere, elsewhereCount, positions: positionList, ended: endedList, readAtMs, balance: balanceNow() };
   };
 
   let lastView: AccountView | undefined;
@@ -537,7 +493,6 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
   let pollTimer: unknown;
   let off: (() => void) | undefined;
   let offReady: (() => void) | undefined;
-  let offFunding: (() => void) | undefined;
   let offBalance: (() => void) | undefined;
 
   const live = (): boolean => !stopped && subscribers.size > 0;
@@ -666,12 +621,6 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     }
     offReady = undefined;
     try {
-      offFunding?.();
-    } catch {
-      // The listener is gone anyway.
-    }
-    offFunding = undefined;
-    try {
       offBalance?.();
     } catch {
       // The hold is gone anyway.
@@ -695,11 +644,6 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
         offReady = o.onReady?.(onChange);
       } catch {
         offReady = undefined;
-      }
-      try {
-        offFunding = o.onFundingChanged?.(onChange);
-      } catch {
-        offFunding = undefined;
       }
       try {
         offBalance = o.watchBalance?.();

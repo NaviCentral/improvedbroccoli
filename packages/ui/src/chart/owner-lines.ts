@@ -1,6 +1,6 @@
 /**
- * The owner's resting orders and position on the event chart (docs/plan.md, "Orders from the chart (events), in detail", step 6; display
- * only). Pure, so it is tested in Node; `CandleChart.tsx` draws each line it returns as a price line on the candle series.
+ * The owner's resting orders and position on the event chart, read-only overlays (decision 53: the chart shows the account, it places
+ * nothing). Pure, so it is tested in Node; `CandleChart.tsx` draws each line it returns as a price line on the candle series.
  *
  * The input is the account view the event tab already holds (`AccountView`: improvedbroccoli's open orders, the orders placed elsewhere and
  * the positions, each list null when it can't be read). Units are the account panel's: a price is $0.0001 (1 to 9999), a count and a
@@ -20,7 +20,7 @@
  * The lines come top to bottom (highest price first), the position before an order at the same price.
  */
 import type { AccountOrder, AccountOtherOrder, AccountPosition } from '@improvedbroccoli/protocol';
-import { centsText, contractsText } from '../ticket/ticket-model';
+import { centsText, contractsText } from '../money-text';
 import { formatScalePercent } from './candle-model';
 
 /** What the event tab passes: the account view's lists, each null when it can't be read. */
@@ -43,11 +43,6 @@ export interface OwnerLine {
   title: string;
   /** The label with its price, for the chart's accessible list: "Bid 1 at 25%". */
   text: string;
-  /**
-   * The keys of improvedbroccoli's own orders the line stands for (step 6: a drag moves the one order of a line, its cross cancels them all); none for a line
-   * of orders placed elsewhere (improvedbroccoli holds no key for them) and none for the position.
-   */
-  orderKeys: string[];
 }
 
 const UNITS = 10_000;
@@ -65,9 +60,9 @@ function orderPlace(o: { side?: unknown; action?: unknown; price?: unknown }, vi
   return { tone: yesBid ? 'ask' : 'bid', units: UNITS - yesUnits };
 }
 
-const line = (key: string, units: number, tone: OwnerLine['tone'], elsewhere: boolean, title: string, orderKeys: string[] = []): OwnerLine => {
+const line = (key: string, units: number, tone: OwnerLine['tone'], elsewhere: boolean, title: string): OwnerLine => {
   const price = units / 100;
-  return { key, price, tone, elsewhere, title, text: `${title} at ${formatScalePercent(price)}`, orderKeys };
+  return { key, price, tone, elsewhere, title, text: `${title} at ${formatScalePercent(price)}` };
 };
 
 /** The lines for `ticker`'s market on the `view` chart; none without a market or an account view. */
@@ -88,27 +83,23 @@ export function ownerLines(ticker: string | null, view: 'yes' | 'no', owner: Own
   }
 
   // Each order adds its count to the line of its side, kind and price.
-  const sums = new Map<string, { tone: 'bid' | 'ask'; units: number; elsewhere: boolean; count: number; orderKeys: string[] }>();
+  const sums = new Map<string, { tone: 'bid' | 'ask'; units: number; elsewhere: boolean; count: number }>();
   const add = (list: readonly (AccountOrder | AccountOtherOrder)[] | null, elsewhere: boolean): void => {
     for (const o of list ?? []) {
       if (o?.ticker !== ticker || !Number.isSafeInteger(o.count) || o.count <= 0) continue;
       const place = orderPlace(o, view);
       if (place === null) continue;
       const key = `${place.tone}|${elsewhere ? 'elsewhere' : 'own'}|${place.units}`;
-      // Only an own order has a key improvedbroccoli can act on; one placed elsewhere carries none.
-      const own = !elsewhere && typeof (o as { orderKey?: unknown }).orderKey === 'string' ? [(o as AccountOrder).orderKey] : [];
       const held = sums.get(key);
-      if (held) {
-        held.count += o.count;
-        held.orderKeys.push(...own);
-      } else sums.set(key, { ...place, elsewhere, count: o.count, orderKeys: own });
+      if (held) held.count += o.count;
+      else sums.set(key, { ...place, elsewhere, count: o.count });
     }
   };
   add(owner.orders, false);
   add(owner.elsewhere, true);
   for (const [key, o] of sums) {
     const title = `${o.tone === 'bid' ? 'Bid' : 'Ask'} ${contractsText(o.count)}${o.elsewhere ? ' · elsewhere' : ''}`;
-    out.push(line(key, o.units, o.tone, o.elsewhere, title, o.orderKeys));
+    out.push(line(key, o.units, o.tone, o.elsewhere, title));
   }
   // Stable sort: the position (pushed first) stays before an order at its price.
   return out.sort((a, b) => b.price - a.price);

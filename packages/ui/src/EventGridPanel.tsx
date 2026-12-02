@@ -94,8 +94,6 @@ import {
   withActivity,
 } from './owner-probabilities-model';
 import { ownerCellsKey, ownerPositionCells, type OutcomesTab, type OwnerPositionCells } from './owner-position';
-import { requestTicketFill, ticketFillFor, ticketFillTitle, type TicketFill, type TicketFillCell } from './ticket/ticket-fill';
-import { useOneClick } from './ticket/one-click';
 import { useEventLive } from './use-event-live';
 import { useOwnerPositions } from './use-owner-positions';
 import {
@@ -115,13 +113,6 @@ import s from './EventGridPanel.module.css';
 const NO_MARKETS: EventGridMarket[] = [];
 const NO_FLAGS: ReadonlySet<string> = new Set();
 const NO_CONFIRMED: ConfirmedValues = new Map();
-
-/** The tab id of the calls made outside a page tab (the panel on its own): the window's one ticket fill. */
-const WINDOW_TAB = 'window';
-
-/** A price cell's tooltip, one line each: what a click does (the ticket's words), then the cell's own note (the book isn't live, say), when it has one. */
-const priceCellTitle = (fillTitle: string, note: string | null | undefined): string =>
-  [fillTitle, note || null].filter((line): line is string => line !== null).join('\n');
 
 /** The two columns a tab adds after the grid's own: the owner's position, and "P&L if it wins" (`owner-position.ts`). */
 const OWNER_HEADS = [
@@ -428,18 +419,9 @@ interface RowProps {
   mineFlag: boolean;
   selected: boolean;
   columns: readonly GridColumnId[];
-  /** A plain click on a Bid or an Ask that has a fill, with the click's count (the DOM event's `detail`): the panel's `cellClick`. */
-  onPriceClick: (fill: TicketFill, detail: number) => void;
-  /** The view a price click's fill is read in (YES: the grid's cells are YES prices). */
-  fillView: 'yes' | 'no';
-  /** One-click armed and a plain click goes to the tab's order rule: the Bid and Ask titles say a click places at once. */
-  armed: boolean;
   /** The owner's two cells, in a tab only; `ownerKey` is `ownerCellsKey(owner)`. */
   owner: OwnerPositionCells | null;
   ownerKey: string;
-  /** The market's YES bid and YES ask ($0.0001), null when missing: a cell fills the ticket only when the YES price it needs is there, as in the ladder. */
-  yesBid: number | null;
-  yesAsk: number | null;
   onSelect: (ticker: string) => void;
   onSaveMine: (ticker: string, value: number | null) => Promise<boolean>;
   onMineProblem: (ticker: string, text: string) => void;
@@ -501,27 +483,6 @@ const GridRow = memo(
             );
           }
           if (id === 'bid' || id === 'ask') {
-            const cell: TicketFillCell = id === 'bid' ? 'yesBid' : 'yesAsk';
-            const fill = ticketFillFor(cell, { ticker: props.ticker, yesBid: props.yesBid, yesAsk: props.yesAsk }, props.fillView);
-            // A cell without the YES price it needs does nothing, so it is a plain cell.
-            if (fill !== null) {
-              return (
-                <span
-                  key={id}
-                  data-column={id}
-                  data-fills={fill.side}
-                  className={`${cellClass(col, cells)} ${s.clickableCell}`}
-                  title={priceCellTitle(ticketFillTitle(fill, props.armed), cellTitle(id, col, cells))}
-                  onClick={(e) => {
-                    // A Shift+click fills and places nothing (the owner's 1a, 2026-11-30): it used to add a payoff leg, never an order, so the cut
-                    // of decision 19 doesn't turn it into one. The click still reaches the row, which selects it.
-                    if (!e.shiftKey) props.onPriceClick(fill, e.detail);
-                  }}
-                >
-                  {cells.text[id]}
-                </span>
-              );
-            }
             return (
               <span key={id} data-column={id} className={cellClass(col, cells)} title={cellTitle(id, col, cells)}>
                 {cells.text[id]}
@@ -556,7 +517,7 @@ const GridRow = memo(
       </div>
     );
   },
-  (a, b) => a.ownerKey === b.ownerKey && a.onPriceClick === b.onPriceClick && a.fillView === b.fillView && a.armed === b.armed && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.status === b.status && a.book === b.book && a.payout === b.payout && a.mine === b.mine && a.mineLock === b.mineLock && a.mineFlag === b.mineFlag && a.columns === b.columns && a.yesBid === b.yesBid && a.yesAsk === b.yesAsk && a.onSelect === b.onSelect && a.onSaveMine === b.onSaveMine && a.onMineProblem === b.onMineProblem && a.onMineActivity === b.onMineActivity,
+  (a, b) => a.ownerKey === b.ownerKey && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.status === b.status && a.book === b.book && a.payout === b.payout && a.mine === b.mine && a.mineLock === b.mineLock && a.mineFlag === b.mineFlag && a.columns === b.columns && a.onSelect === b.onSelect && a.onSaveMine === b.onSaveMine && a.onMineProblem === b.onMineProblem && a.onMineActivity === b.onMineActivity,
 );
 
 /** Loading says so quietly (no warning: it is the normal first moment); a file that couldn't be read is a warning. */
@@ -701,18 +662,10 @@ function GridHeader(props: HeaderProps) {
 
 /**
  * With `tab` the grid is one tab's Outcomes section: no picker and no subscription of its own (the tab's view is drawn), the tab's
- * selected market highlighted, a row click told to the tab, a price click filling the tab's ticket on the tab's view, and two more
- * columns, the owner's position and "P&L if it wins". Without it the grid is
- * its own window panel, as before. With `onCellClick` a plain price click goes to it instead of the ticket fill.
+ * selected market highlighted, a row click told to the tab, and two more columns, the owner's position and "P&L if it wins". Without it
+ * the grid is its own window panel, as before. Its price cells are display only: the window places no orders (decision 53).
  */
-export function EventGridPanel({
-  tab,
-  onCellClick,
-}: {
-  tab?: OutcomesTab;
-  /** A price cell clicked: the fill `ticketFillFor` gave and the click's count (the DOM event's `detail`). Given, it replaces the ticket fill; absent, a click fills the ticket as today. */
-  onCellClick?: (fill: TicketFill, detail: number) => void;
-} = {}) {
+export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
   const [own, setOwn] = useState<GridSource>({ event: undefined, selected: undefined });
   const [sorting, setSorting] = useState<SortingState>([]);
   // Which probabilities the value columns are worked against, and which columns show: the global settings (docs/screen.md, "Settings").
@@ -727,31 +680,10 @@ export function EventGridPanel({
   const view = tab ? tab.view : live.view;
   const error = tab ? '' : live.error;
   const eventTicker = tab ? view?.eventTicker : own.event;
-  const tabId = tab?.tabId ?? WINDOW_TAB;
-  // The cells this table shows are always in YES terms (its prices don't flip with the tab's YES/NO view), so a click is read in YES
-  // terms: passing the tab's NO view here would turn a shown YES bid of 52¢ into "buy NO at 47¢" (ticket-fill.ts reads cell names
-  // relative to the side the table quotes). When the table shows NO prices in the NO view, pass the view.
-  const fillView: 'yes' | 'no' = 'yes';
-  // A plain click places at once only while One-click is armed and the click goes to `onCellClick` (the tab's order rule, fluffyfiesta's decision 29
-  // point 2); without it a click fills the ticket whatever the arm, so the titles say so. A change of either redraws the rows' titles.
-  const oneClick = useOneClick();
-  const armed = oneClick && onCellClick !== undefined;
   const positions = useOwnerPositions(tab !== undefined);
-  // The tab's callbacks are read at the click, so the rows aren't drawn again when the tab hands over a new function.
+  // The tab's callback is read at the click, so the rows aren't drawn again when the tab hands over a new function.
   const tabNow = useRef(tab);
   tabNow.current = tab;
-  const cellClickNow = useRef(onCellClick);
-  cellClickNow.current = onCellClick;
-
-  // A plain click on a Bid or an Ask: `onCellClick` when given (read at the click), else the ticket fill for this tab, as before.
-  const cellClick = useCallback(
-    (fill: TicketFill, detail: number) => {
-      const given = cellClickNow.current;
-      if (given) given(fill, detail);
-      else requestTicketFill(fill, tabId);
-    },
-    [tabId],
-  );
 
   // A click on a row selects that market in this event (in a tab, the tab's choice).
   const select = useCallback(
@@ -1179,13 +1111,8 @@ export function EventGridPanel({
                   mineFlag={breaks.has(row.original.ticker)}
                   selected={row.id === highlighted}
                   columns={shownIds}
-                  onPriceClick={cellClick}
-                  fillView={fillView}
-                  armed={armed}
                   owner={ownerCells}
                   ownerKey={ownerCellsKey(ownerCells)}
-                  yesBid={row.original.yesBid}
-                  yesAsk={row.original.yesAsk}
                   onSelect={select}
                   onSaveMine={saveMine}
                   onMineProblem={raise}

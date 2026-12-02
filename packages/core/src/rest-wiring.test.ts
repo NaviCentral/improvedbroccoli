@@ -12,7 +12,6 @@ import {
   createPerpsRest,
   NO_SIMULATED_REST,
   ORDER_READ_TOKENS_PER_SECOND,
-  orderTransport,
   PERPS_READ_TOKENS_PER_SECOND,
   READ_TOKENS_PER_SECOND,
   WRONG_SIMULATED_REST,
@@ -694,53 +693,6 @@ describe("the order client's read budget", () => {
   it('is 50 tokens a second, and with the catalog\'s 100 stays within Kalshi\'s Basic 200', () => {
     expect(ORDER_READ_TOKENS_PER_SECOND).toBe(50);
     expect(ORDER_READ_TOKENS_PER_SECOND + READ_TOKENS_PER_SECOND).toBeLessThanOrEqual(200);
-  });
-});
-
-// Where the order client talks: Kalshi's own address and the global fetch in a real run, the simulated Kalshi's in a simulated one, never a mix.
-describe("the order client's transport", () => {
-  const init = { method: 'GET' as const, headers: {}, redirect: 'error' as const };
-
-  it("a real production run gets Kalshi's address and the global fetch", async () => {
-    const environment: Environment = 'production';
-    const global = stubGlobalFetch();
-    const t = orderTransport({ environment, synthetic: false });
-    expect(t.baseUrl).toBe(KALSHI_BASE_URLS[environment]);
-    const url = `${t.baseUrl}/portfolio/orders`;
-    await t.fetch(url, init);
-    expect(global).toHaveBeenCalledTimes(1);
-    expect(global).toHaveBeenCalledWith(url, init);
-    expect(global.mock.calls[0]![0]).toBe(url); // the exact address
-    expect(global.mock.calls[0]![1]).toBe(init); // the very same init: the signed headers, the method and the body of every order
-  });
-
-  it("a simulated run gets the simulated address and the fake's fetch, and never the global one", async () => {
-    const global = stubGlobalFetch();
-    const fake = new SyntheticKalshi({ environment: 'production' });
-    const spy = vi.spyOn(fake, 'fetch').mockImplementation(async () => new Response('{}', { status: 200 }));
-    const t = orderTransport({ environment: 'production', synthetic: true, fake });
-    expect(t.baseUrl).toBe(SYNTHETIC_BASE_URL);
-    const url = `${t.baseUrl}/x`;
-    await t.fetch(url, init);
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(url, init);
-    expect(spy.mock.calls[0]![0]).toBe(url);
-    expect(spy.mock.calls[0]![1]).toBe(init);
-    expect(global).not.toHaveBeenCalled();
-  });
-
-  it('refuses what createKalshiRest refuses, with the same messages', () => {
-    const fake = new SyntheticKalshi({ environment: 'production' });
-    expect(() => orderTransport({ environment: 'staging' as never, synthetic: false })).toThrow(BAD_REST_ENVIRONMENT);
-    expect(() => orderTransport({ environment: 'production', synthetic: 'yes' as never })).toThrow(BAD_REST_SYNTHETIC);
-    expect(() => orderTransport({ environment: 'production', synthetic: true })).toThrow(NO_SIMULATED_REST);
-    // A null fake and a fake with no fetch of its own, each with the run's own environment so only the fake check can refuse it.
-    for (const bad of [null, {}, { environment: 'production' }, { environment: 'production', fetch: 'not a function' }, { environment: 'production', fetch: null }]) {
-      expect(() => orderTransport({ environment: 'production', synthetic: true, fake: bad as never })).toThrow(NO_SIMULATED_REST);
-    }
-    const other = new SyntheticKalshi({ environment: 'demo' as unknown as Environment });
-    expect(() => orderTransport({ environment: 'production', synthetic: true, fake: other })).toThrow(WRONG_SIMULATED_REST);
-    expect(() => orderTransport({ environment: 'production', synthetic: false, fake })).toThrow(WRONG_SIMULATED_REST);
   });
 });
 

@@ -21,7 +21,6 @@ import type { AsyncApi, StoreApi } from './storage/rpc';
 import { SettingsError, type SettingsStore } from './settings-store';
 import { WorkspaceError, type WorkspaceStore } from './workspace-store';
 import type { AccountViewService } from './account/account-view';
-import type { TicketService } from './ticket/ticket-service';
 import type { AccountReads } from './value/account-reads';
 import { ProbabilitiesError, notReadyMessage, type OwnerProbabilities } from './value/owner-probabilities';
 import { FollowedSeriesError, MAX_FOLLOWED_SERIES, type FollowedSeriesStore } from './track/followed-series-store';
@@ -29,10 +28,6 @@ import { MAX_RECORDED, WatchlistError, type WatchlistStore } from './watchlist-s
 
 /** The most requests one page may have in flight. Beyond this, a request is answered with "busy". */
 export const MAX_ACTIVE_REQUESTS = 32;
-/** The most ticket previews one page may have in flight (KaDesk's decision 47): a pool of their own, so previews never crowd out the orders. Beyond it, an error answer. */
-export const MAX_TICKET_PREVIEWS = 4;
-/** The most ticket order requests (place, take, cancel, move, close, put back) one page may have in flight: a pool of their own, which no other request can fill. */
-export const MAX_TICKET_ORDERS = 8;
 /** The most bars one candles request may ask for on this channel; the chart needs a few thousand. */
 export const MAX_BARS_PER_REQUEST_FROM_UI = 50_000;
 
@@ -50,10 +45,6 @@ export interface StatusService {
 /** The most status subscriptions one page may hold (the status bar has one). */
 export const MAX_STATUS_SUBSCRIPTIONS = 4;
 
-/** The most ticket-state subscriptions one page may hold (10 event tabs and the Account tab, with one to spare; the page phase raised it from 4). */
-export const MAX_TICKET_SUBSCRIPTIONS = 12;
-/** What the page is told when the ticket service doesn't exist (not built yet, failed to build, or a simulated run). */
-const TICKET_UNAVAILABLE = 'the ticket is not available';
 /** The most account-view subscriptions one page may hold (step 14: the panel has one; a few more allow for a second window). */
 export const MAX_ACCOUNT_SUBSCRIPTIONS = 4;
 /** What the page is told when the account view doesn't exist (not built yet, failed to build, or a simulated run). */
@@ -135,17 +126,12 @@ export interface DataChannelOptions {
   /** The status stream; undefined if there is none. */
   status?: StatusService;
   /**
-   * The minimal ticket (KaDesk's decision 47): the core's ticket service. Undefined until the core has built it (and never in a simulated run); every ticket
-   * request is then answered with an error and nothing reaches an order. Read at each request.
-   */
-  ticket?: TicketService;
-  /**
-   * The account-wide orders and positions panel's view (step 14): the core's account view service. Undefined until the core has built it (and never in a
+   * The read-only account panel's view (step 14): the core's account view service. Undefined until the core has built it (and never in a
    * simulated run); an `account-subscribe` is then answered with an error. Read at each request.
    */
   accountView?: AccountViewService;
   /**
-   * Told each subscription message of the page (the eight types in `PAGE_SUBSCRIPTION_TYPES`, never a request, a ticket place, cancel or Close, or the status stream) the moment the channel
+   * Told each subscription message of the page (the six types in `PAGE_SUBSCRIPTION_TYPES`, never a request or the status stream) the moment the channel
    * has parsed and taken it in, before it is handled: the core records it for the replay (KaDesk's decision 66). A throw from it is caught and changes nothing.
    */
   onPageSubscription?: (message: UiToCore) => void;
@@ -269,9 +255,6 @@ export function describeError(err: unknown, requestType?: string): string {
   return 'the request failed';
 }
 
-/** The event ticket's requests (KaDesk's decision 47). */
-type EventTicketRequest = Extract<UiToCore, { type: `ticket-${string}` }>;
-
 /** The page's subscription messages the core records (KaDesk's decision 66 point 1): the watches the window opens and ends. Nothing else (not a request). */
 export const PAGE_SUBSCRIPTION_TYPES: ReadonlySet<string> = new Set([
   'live-subscribe',
@@ -280,8 +263,6 @@ export const PAGE_SUBSCRIPTION_TYPES: ReadonlySet<string> = new Set([
   'event-unsubscribe',
   'account-subscribe',
   'account-unsubscribe',
-  'ticket-subscribe',
-  'ticket-unsubscribe',
 ]);
 
 export class DataChannel {
@@ -292,12 +273,8 @@ export class DataChannel {
   private readonly statuses = new Map<number, () => void>();
   /** Event subscriptions, by the page's id, with the way to end each. They share the live subscriptions' limit. */
   private readonly events = new Map<number, () => void>();
-  /** Ticket-state subscriptions, by the page's id, with the way to end each. They have a limit of their own. */
-  private readonly tickets = new Map<number, () => void>();
   /** Account-view subscriptions, by the page's id, with the way to end each. They have a limit of their own. */
   private readonly accounts = new Map<number, () => void>();
-  /** The ticket requests in flight (they are also in `active`), by id, with the pool each counts toward. */
-  private readonly ticketPools = new Map<number, 'preview' | 'order'>();
   private readonly stopFeedState: (() => void) | undefined;
   private closed = false;
   /** Messages dropped so far. */
@@ -336,33 +313,6 @@ export class DataChannel {
     }
     if (msg.type === 'status-unsubscribe') {
       this.endSubscription(this.statuses, msg.id, 'status-unsubscribe');
-      return;
-    }
-    if (msg.type === 'ticket-unsubscribe') {
-      this.endSubscription(this.tickets, msg.id, 'ticket-unsubscribe');
-      return;
-    }
-    if (msg.type === 'ticket-subscribe') {
-      if (this.inUse(msg.id)) {
-        this.dropped += 1;
-        this.opts.onDrop?.(`ticket-subscribe: id ${msg.id} is already in use`);
-        return;
-      }
-      const ticket = this.opts.ticket;
-      if (!ticket || this.tickets.size >= MAX_TICKET_SUBSCRIPTIONS) {
-        this.reply({ type: 'error', id: msg.id, message: ticket ? 'too many ticket subscriptions' : TICKET_UNAVAILABLE });
-        return;
-      }
-      let end: () => void;
-      try {
-        end = ticket.subscribe(msg.ticker, (state) => this.reply({ type: 'ticket-state', id: msg.id, state }));
-      } catch (err) {
-        // `handle` must not throw (it runs in the port's message handler): the page is told, as for any request that failed.
-        this.opts.onFailure?.(`ticket-subscribe: ${failureName(err)}`);
-        this.reply({ type: 'error', id: msg.id, message: 'the request failed' });
-        return;
-      }
-      this.tickets.set(msg.id, end);
       return;
     }
     if (msg.type === 'account-unsubscribe') {
@@ -465,19 +415,7 @@ export class DataChannel {
       this.opts.onDrop?.(`${msg.type}: id ${msg.id} is already in use`);
       return;
     }
-    // The ticket's requests (KaDesk's decision 47) have pools of their own and never count toward the 32; the other requests can't fill those pools.
-    const pool = msg.type === 'ticket-preview' ? 'preview' : msg.type.startsWith('ticket-') ? 'order' : undefined;
-    if (pool === 'preview') {
-      if (this.ticketInFlight('preview') >= MAX_TICKET_PREVIEWS) {
-        this.reply({ type: 'error', id: msg.id, message: 'too many previews at once' });
-        return;
-      }
-    } else if (pool === 'order') {
-      if (this.ticketInFlight('order') >= MAX_TICKET_ORDERS) {
-        this.reply({ type: 'error', id: msg.id, message: 'too many ticket requests at once; try again shortly' });
-        return;
-      }
-    } else if (this.active.size - this.ticketPools.size >= MAX_ACTIVE_REQUESTS) {
+    if (this.active.size >= MAX_ACTIVE_REQUESTS) {
       this.reply({ type: 'error', id: msg.id, message: 'too many requests at once; try again shortly' });
       return;
     }
@@ -487,7 +425,6 @@ export class DataChannel {
     }
     const controller = new AbortController();
     this.active.set(msg.id, controller);
-    if (pool) this.ticketPools.set(msg.id, pool);
     void this.run(msg, controller.signal)
       .catch((err: unknown) => {
         if (controller.signal.aborted) return; // cancelled: no reply
@@ -495,16 +432,13 @@ export class DataChannel {
         this.reply({ type: 'error', id: msg.id, message: describeError(err, msg.type), ...(err instanceof KalshiHttpError && err.status === 404 ? { code: 'not-found' as const } : {}) });
       })
       .finally(() => {
-        if (this.active.get(msg.id) === controller) {
-          this.active.delete(msg.id);
-          this.ticketPools.delete(msg.id);
-        }
+        if (this.active.get(msg.id) === controller) this.active.delete(msg.id);
       })
       // Last resort: a failure while reporting a failure must not become an unhandled rejection.
       .catch(() => undefined);
   }
 
-  /** Requests being worked on right now (the ticket's included). */
+  /** Requests being worked on right now. */
   get inFlight(): number {
     return this.active.size;
   }
@@ -522,13 +456,6 @@ export class DataChannel {
     }
   }
 
-  /** The ticket requests of one pool in flight right now. */
-  private ticketInFlight(pool: 'preview' | 'order'): number {
-    let n = 0;
-    for (const p of this.ticketPools.values()) if (p === pool) n += 1;
-    return n;
-  }
-
   /** The page's live and event subscriptions together: they share one limit. */
   private get liveCount(): number {
     return this.lives.size + this.events.size;
@@ -536,7 +463,7 @@ export class DataChannel {
 
   /** An id the page is already using, for a request in flight or a subscription of any kind. */
   private inUse(id: number): boolean {
-    return this.active.has(id) || this.lives.has(id) || this.statuses.has(id) || this.events.has(id) || this.tickets.has(id) || this.accounts.has(id);
+    return this.active.has(id) || this.lives.has(id) || this.statuses.has(id) || this.events.has(id) || this.accounts.has(id);
   }
 
   /**
@@ -559,13 +486,11 @@ export class DataChannel {
     this.closed = true;
     for (const c of this.active.values()) c.abort();
     this.active.clear();
-    this.ticketPools.clear();
     // Every one is ended even if one of them throws: a subscription left running would go on for a page that is gone.
-    const ends = [...this.lives.values(), ...this.statuses.values(), ...this.events.values(), ...this.tickets.values(), ...this.accounts.values()];
+    const ends = [...this.lives.values(), ...this.statuses.values(), ...this.events.values(), ...this.accounts.values()];
     this.lives.clear();
     this.statuses.clear();
     this.events.clear();
-    this.tickets.clear();
     this.accounts.clear();
     for (const end of ends) {
       try {
@@ -586,14 +511,9 @@ export class DataChannel {
   }
 
   private async run(
-    m: Exclude<UiToCore, { type: 'cancel' | 'live-subscribe' | 'live-unsubscribe' | 'event-subscribe' | 'event-unsubscribe' | 'status-subscribe' | 'status-unsubscribe' | 'ticket-subscribe' | 'ticket-unsubscribe' | 'account-subscribe' | 'account-unsubscribe' }>,
+    m: Exclude<UiToCore, { type: 'cancel' | 'live-subscribe' | 'live-unsubscribe' | 'event-subscribe' | 'event-unsubscribe' | 'status-subscribe' | 'status-unsubscribe' | 'account-subscribe' | 'account-unsubscribe' }>,
     signal: AbortSignal,
   ): Promise<void> {
-    // The ticket's requests need neither the storage nor the catalog: they go to the ticket service, which reads Kalshi itself.
-    if (m.type.startsWith('ticket-')) {
-      await this.runTicket(m as EventTicketRequest);
-      return;
-    }
     if (m.type.startsWith('watchlist-')) {
       await this.runWatchlist(m as Extract<UiToCore, { type: `watchlist-${string}` }>);
       return;
@@ -712,83 +632,6 @@ export class DataChannel {
         if (signal.aborted) return;
         this.reply({ type: 'candles', id: m.id, ticker: m.ticker, periodMinutes: m.periodMinutes, bars: candles.map(barOf) });
         return;
-      }
-    }
-  }
-
-  /**
-   * The ticket's seven requests (KaDesk's decision 47; the move, fluffyfiesta's decision 29 point 1), each answered with its own `*-result`. The service never rejects; if it does anyway, the page is told the request's own
-   * "unknown" result (a place, a take, a move or a close `unknown`, a cancel `not-confirmed`, a put-back `refused`, a preview `unavailable`) and the failure is logged without its text. A `cancel` from the page does not drop the answer: a place, a cancel, a move or a close that went to Kalshi is
-   * told to the page whatever it asked meanwhile (the order is not undone by it). A take and a Close are each the owner's one press (fluffyfiesta's decision 15,
-   * cut 1): the parser refuses either message while it still carries `press`.
-   */
-  private async runTicket(m: EventTicketRequest): Promise<void> {
-    const ticket = this.opts.ticket;
-    if (!ticket) {
-      this.reply({ type: 'error', id: m.id, message: TICKET_UNAVAILABLE });
-      return;
-    }
-    try {
-      switch (m.type) {
-        case 'ticket-preview':
-          this.reply({ type: 'ticket-preview-result', id: m.id, preview: await ticket.preview(m.intent, m.take === true) });
-          return;
-        case 'ticket-place':
-          // The post-only toggle as the validator let it through (fluffyfiesta's decision 15, cut 4): absent is undefined, which the service sends post-only.
-          this.reply({ type: 'ticket-place-result', id: m.id, result: await ticket.place(m.intent, m.postOnly) });
-          return;
-        case 'ticket-take':
-          this.reply({ type: 'ticket-take-result', id: m.id, result: await ticket.take(m.intent) });
-          return;
-        case 'ticket-cancel':
-          this.reply({ type: 'ticket-cancel-result', id: m.id, result: await ticket.cancel(m.orderKey) });
-          return;
-        case 'ticket-amend':
-          // The move's three fields as the validator let them through (fluffyfiesta's decisions 29 point 1 and 30): the market and the book side are the stored order's.
-          this.reply({ type: 'ticket-amend-result', id: m.id, result: await ticket.amend(m.orderKey, m.price, m.count) });
-          return;
-        case 'ticket-close':
-          this.reply({ type: 'ticket-close-result', id: m.id, result: await ticket.close(m.ticker) });
-          return;
-        case 'ticket-put-back':
-          this.reply({ type: 'ticket-put-back-result', id: m.id, result: await ticket.putBack(m.ticker) });
-          return;
-        default:
-          // Not reachable (the parser knows no other ticket request): fail closed all the same.
-          this.reply({ type: 'error', id: (m as { id: number }).id, message: 'invalid request' });
-      }
-    } catch (err) {
-      try {
-        this.opts.onFailure?.(`${m.type}: ${failureName(err)}`);
-      } catch {
-        // A logger that throws must not turn the answer below into the run's bare error, which the page would read as "not sent".
-      }
-      // Answered with the request's own result, never a bare error: a place or a close that threw may have gone out, so the page must be told "unknown".
-      switch (m.type) {
-        case 'ticket-place':
-          this.reply({ type: 'ticket-place-result', id: m.id, result: { kind: 'unknown' } });
-          return;
-        case 'ticket-close':
-          this.reply({ type: 'ticket-close-result', id: m.id, result: { kind: 'unknown', putBack: 0 } });
-          return;
-        case 'ticket-take':
-          this.reply({ type: 'ticket-take-result', id: m.id, result: { kind: 'unknown' } });
-          return;
-        case 'ticket-cancel':
-          this.reply({ type: 'ticket-cancel-result', id: m.id, result: { kind: 'not-confirmed' } });
-          return;
-        case 'ticket-amend':
-          // A move that threw may have gone out: unknown, never refused.
-          this.reply({ type: 'ticket-amend-result', id: m.id, result: { kind: 'unknown' } });
-          return;
-        case 'ticket-put-back':
-          this.reply({ type: 'ticket-put-back-result', id: m.id, result: { kind: 'refused', reason: 'unknown' } });
-          return;
-        case 'ticket-preview':
-          this.reply({ type: 'ticket-preview-result', id: m.id, preview: { kind: 'unavailable', reason: 'failed' } });
-          return;
-        default:
-          this.reply({ type: 'error', id: (m as { id: number }).id, message: 'the request failed' });
       }
     }
   }

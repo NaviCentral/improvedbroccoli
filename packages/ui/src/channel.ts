@@ -2,7 +2,6 @@ import { createAccountClient, type AccountClient } from './account/account-clien
 import { watchDataPort, type ChannelStatus } from './data-port';
 import type { FeedInfo } from './feed-marker';
 import { RequestClient } from './request-client';
-import { createTicketClient, type TicketClient } from './ticket/ticket-client';
 
 /**
  * The page's one data channel, started when this module loads (as the page's script runs), so a port the preload hands over
@@ -23,14 +22,8 @@ export const liveClient = new RequestClient({
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 });
 
-/** The page's one ticket client (the ticket panel's previews, orders and state), made once from the page's request client and the global timers. */
-export const ticketClient: TicketClient = createTicketClient(liveClient, {
-  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
-  clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
-});
-
-/** The page's one account client (the account-wide orders and positions panel's view, and its cancel through the ticket client). */
-export const accountClient: AccountClient = createAccountClient(liveClient, ticketClient, {
+/** The page's one account client (the account-wide orders and positions panel's view), made once from the page's request client and the global timers. */
+export const accountClient: AccountClient = createAccountClient(liveClient, {
   setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 });

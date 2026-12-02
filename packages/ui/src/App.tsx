@@ -1,17 +1,10 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import type { CoreState, OrderGroupStatus, TradingLockState } from '@improvedbroccoli/protocol';
+import type { CoreState } from '@improvedbroccoli/protocol';
 import { readBridge, readZoom } from './bridge';
 import { channelSnapshot, feedSnapshot, subscribeChannel } from './channel';
 import { feedMarker, type FeedInfo, type FeedTone } from './feed-marker';
 import { capabilityLabel, simulatedBand, type CapabilityTone } from './capability-label';
 import { KillSwitch } from './KillSwitch';
-import { usableKillSwitch } from './kill-switch-model';
-import { OneClickMarker } from './OneClickMarker';
-import { followOrderGroups, usableOrderGroups } from './order-groups-model';
-import { followTradingLock, usableTradingLock } from './trading-lock-model';
-import { oneClickStops, oneClickStopsFromStatus, setOneClickBlocks } from './ticket/one-click';
-import { useKillSwitch } from './use-kill-switch';
-import { onWindowFocus } from './window-focus';
 import { OrderGroupsMarker } from './OrderGroupsMarker';
 import { PauseMarker } from './PauseMarker';
 import { TradingLockMarker } from './TradingLockMarker';
@@ -118,34 +111,6 @@ function useZoom(): void {
 
 type Bridge = NonNullable<ReturnType<typeof readBridge>>;
 
-/**
- * One-click's stops (fluffyfiesta's decision 29 point 2): follows from main the same states the status line's markers show (a press of the kill switch, the order groups
- * and the trading lock; each marker keeps its own follower) with the core's state, and hands the stops to one-click on every change, which
- * disarms on any stop and never arms. A state not known yet, or a bridge without it, is that stop. When the window goes, every stop is set
- * again.
- */
-function useOneClickStopsWatch(bridge: Bridge, coreState: CoreState | null): void {
-  const { state: killSwitch } = useKillSwitch(usableKillSwitch(bridge.killSwitch));
-  const [orderGroups, setOrderGroups] = useState<OrderGroupStatus | null>(null);
-  const [tradingLock, setTradingLock] = useState<TradingLockState | null>(null);
-  const groupsApi = usableOrderGroups(bridge.orderGroups);
-  const lockApi = usableTradingLock(bridge.tradingLock);
-  useEffect(() => {
-    if (!groupsApi) return undefined;
-    const f = followOrderGroups(groupsApi, setOrderGroups, onWindowFocus);
-    return () => f.stop();
-  }, [groupsApi]);
-  useEffect(() => {
-    if (!lockApi) return undefined;
-    const f = followTradingLock(lockApi, setTradingLock, onWindowFocus);
-    return () => f.stop();
-  }, [lockApi]);
-  useEffect(() => {
-    setOneClickBlocks(oneClickStopsFromStatus({ killSwitch, orderGroups, tradingLock, coreState }));
-  }, [killSwitch, orderGroups, tradingLock, coreState]);
-  useEffect(() => () => setOneClickBlocks(oneClickStops({ stopping: null, tripped: null, locked: null, coreReady: null })), []);
-}
-
 /** How long the page waits for the workspace's last save before it lets the quit go on. */
 const QUIT_FLUSH_MS = 1000;
 
@@ -219,8 +184,6 @@ function Window({ bridge }: { bridge: Bridge }) {
     [quit],
   );
 
-  useOneClickStopsWatch(bridge, coreState);
-
   const capability = capabilityLabel(keyStatus, core.environment);
   const simulated = simulatedBand(core.synthetic, keyStatus);
 
@@ -240,8 +203,6 @@ function Window({ bridge }: { bridge: Bridge }) {
         <div role="status" aria-label={`Keys: ${capability.text}`} style={bandStyle(CAPABILITY_STYLE[capability.tone])}>
           {capability.text.startsWith('KEY') ? capability.text : `KEYS: ${capability.text}`}
         </div>
-        {/* ONE-CLICK beside the keys chip's TRADING while one-click is armed (docs/stopping.md); a click disarms. */}
-        <OneClickMarker />
         {simulated ? (
           <div role="status" aria-label={simulated} style={bandStyle(SIMULATED_STYLE)}>
             {simulated}

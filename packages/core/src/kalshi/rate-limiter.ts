@@ -14,8 +14,8 @@
 
 export enum Priority {
   /**
-   * The order path's own reads (the gateway's checks, the never-flip guard, the Close, the ticket, the kill switch's sweep): served
-   * before everything else, so an order's checks never wait behind what the panels read, however many are open.
+   * The account's own reads (the orders and fills the ledger and the account panel read): served
+   * before everything else, so they never wait behind what the panels read, however many are open.
    */
   Orders = -1,
   /** Whatever the owner is looking at right now. */

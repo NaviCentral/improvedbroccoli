@@ -327,7 +327,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
   );
 
   // The panel's layer starts where the tab strip does, so it covers the strip and the host and leaves the toolbar (and the field) free.
-  // While it is open the strip and the host are inert, so focus can't reach the ticket's buttons underneath; the strip is TabStrip's own
+  // While it is open the strip and the host are inert, so focus can't reach the tab's buttons underneath; the strip is TabStrip's own
   // element, so its attribute is set here. The top is set again when the window resizes.
   const panelOpen = series !== null;
   useLayoutEffect(() => {

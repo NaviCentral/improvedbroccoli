@@ -286,7 +286,7 @@ function isMarkedRoute(path: string): boolean {
  * What the REST client's recording wrapper records (KaDesk's decision 8 point 8, KaDesk's decisions 49 and 65): the order path's routes whoever reads them
  * (`isOrderPathRead`), and a read of the shared market, series or event routes only when its caller marked it (`marked`: the REST client
  * marks each call it makes at the order path's tier, `Priority.Orders`: the gateway's market and fee reads, and the Close's market read).
- * An unmarked read of those routes, the catalog's, the event views', the ticket's and the ladder's, is never recorded.
+ * An unmarked read of those routes, the catalog's, the event views', the ladder's, is never recorded.
  */
 export function isRecordedRead(path: string, marked: boolean): boolean {
   if (typeof path !== 'string') return false;

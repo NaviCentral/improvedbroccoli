@@ -1,5 +1,5 @@
 /**
- * The page's alerts (docs/screen.md, rules 7 and 8; packages/ui/src/alerts/*, shell/TabStrip.tsx, shell/Toolbar.tsx): a fill, a refusal and a
+ * The page's alerts (docs/screen.md, rules 7 and 8; packages/ui/src/alerts/*, shell/TabStrip.tsx, shell/Toolbar.tsx): a fill and a
  * feed gone stale raise an alert; each tab shows its marks in the strip (● activity, ! needs attention, ⚠ stale feed); looking at a tab clears
  * its ● and !; the toolbar's "alerts N" opens the history, newest first. Against the fake core: a fill is a change in the account view's
  * positions (the alerts watch the shared account view), the feed is `core.setFeed`. Synthetic tickers only; no sleeps.
@@ -54,8 +54,8 @@ test("the gate's check: two event tabs, a fill on the second while the first is 
 
   // A fill on the second tab's market, as the account view reports it: an order resting there (placed on Kalshi's site, say) fills in
   // part, so the position moves while it rests. A position that moves with no order resting and none filled is a settlement, a quiet mark.
-  desk.core.trading.addElsewhere({ ticker: M_B, side: 'yes', action: 'buy', price: 4000, count: 200, state: 'resting' });
-  desk.core.trading.setPosition(M_B, 100);
+  desk.core.account.addElsewhere({ ticker: M_B, side: 'yes', action: 'buy', price: 4000, count: 200, state: 'resting' });
+  desk.core.account.setPosition(M_B, 100);
 
   const second = new RegExp(EVENT_B);
   await expect(mark(page, second, 'activity')).toBeVisible();
@@ -68,7 +68,7 @@ test("the gate's check: two event tabs, a fill on the second while the first is 
 test('looking at the tab clears its marks; the history keeps the alert', async ({ page, desk }) => {
   setUpEvents(desk);
   await openTwoViewingFirst(page, desk);
-  desk.core.trading.setPosition(M_B, 100);
+  desk.core.account.setPosition(M_B, 100);
   await expect(mark(page, new RegExp(EVENT_B), 'activity')).toBeVisible();
 
   await stripTab(page, new RegExp(EVENT_B)).click();
@@ -83,7 +83,7 @@ test('looking at the tab clears its marks; the history keeps the alert', async (
 test('a fill on the tab in view leaves no mark on it, and is in the history', async ({ page, desk }) => {
   setUpEvents(desk);
   await openTwoViewingFirst(page, desk);
-  desk.core.trading.setPosition(M_A, 100);
+  desk.core.account.setPosition(M_A, 100);
 
   await expect(alertsButton(page)).toHaveText('alerts 1');
   await expect(anyMark(page, new RegExp(EVENT_A))).toHaveCount(0);
@@ -98,9 +98,9 @@ test('the history lists the alerts newest first, and opening it reads them', asy
   await expect(alertsButton(page)).toHaveText('alerts 0');
 
   // One at a time: the fake core sends changes made close together as one account view.
-  desk.core.trading.setPosition(M_B, 100);
+  desk.core.account.setPosition(M_B, 100);
   await expect(alertsButton(page)).toHaveText('alerts 1');
-  desk.core.trading.setPosition(M_A, 100);
+  desk.core.account.setPosition(M_A, 100);
   await expect(alertsButton(page)).toHaveText('alerts 2');
 
   await alertsButton(page).click();
@@ -137,7 +137,7 @@ test('a stale feed shows ⚠ on every tab, and goes with the feed coming back', 
 test('an event closing within 15 minutes with a position at stake: a quiet ● on its tab, never !', async ({ page, desk }) => {
   setUpEvents(desk);
   // Held from the start, so it is the baseline and raises no fill.
-  desk.core.trading.setPosition(M_B, 100);
+  desk.core.account.setPosition(M_B, 100);
   await openTwoViewingFirst(page, desk);
   await expect(anyMark(page, new RegExp(EVENT_B))).toHaveCount(0);
 
@@ -149,44 +149,4 @@ test('an event closing within 15 minutes with a position at stake: a quiet ● o
   await expect(mark(page, new RegExp(EVENT_B), 'needs attention')).toHaveCount(0);
   await alertsButton(page).click();
   await expect(historyList(page).first()).toContainText(/closes in \d+ min with .*position/);
-});
-
-test('a refused order shows in the history, and leaves no mark on the tab in view', async ({ page, desk }) => {
-  setUpEvents(desk);
-  await openFirst(page, desk);
-  const ticket = tabPart(page, EVENT_A, 'ticket').getByRole('region', { name: 'Order ticket' });
-  await expect(ticket.getByText('Cost: up to $0.42 for 1 contract')).toBeVisible();
-
-  desk.core.trading.nextPlace = { kind: 'refused', reason: 'daily-cap' };
-  await ticket.getByRole('button', { name: 'Send', exact: true }).click();
-
-  await expect(alertsButton(page)).toHaveText('alerts 1');
-  await expect(anyMark(page, new RegExp(EVENT_A))).toHaveCount(0);
-  await alertsButton(page).click();
-  await expect(historyList(page).first()).toContainText(/cost cap/);
-});
-
-// A refusal marks the tab it came from with ! only when that tab is out of view: the fake core holds the place's answer (`trading.holdNextPlace`) until
-// the test releases it (`trading.releasePlace()`), so the tab can be left first.
-test('a refusal on a tab not in view marks it with !', async ({ page, desk }) => {
-  setUpEvents(desk);
-  await openFirst(page, desk);
-  const ticket = tabPart(page, EVENT_A, 'ticket').getByRole('region', { name: 'Order ticket' });
-  await expect(ticket.getByText('Cost: up to $0.42 for 1 contract')).toBeVisible();
-
-  desk.core.trading.holdNextPlace = true;
-  desk.core.trading.nextPlace = { kind: 'refused', reason: 'daily-cap' };
-  await ticket.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect.poll(() => desk.core.received.some((m) => m.type === 'ticket-place')).toBe(true);
-
-  // The second tab is opened and in view, so the first is out of view when the refusal comes.
-  await openEvent(page, EVENT_B, undefined, { override: true });
-  await expect(tabPart(page, EVENT_B, 'header')).toContainText(`Fake event ${EVENT_B}`);
-  await expect(stripTab(page, new RegExp(EVENT_B))).toHaveAttribute('aria-selected', 'true');
-  await expect(anyMark(page, new RegExp(EVENT_A))).toHaveCount(0);
-
-  expect(desk.core.trading.releasePlace()).toBe(true);
-  await expect(mark(page, new RegExp(EVENT_A), 'needs attention')).toBeVisible();
-  await expect(anyMark(page, new RegExp(EVENT_B))).toHaveCount(0);
-  await expect(alertsButton(page)).toHaveText('alerts 1');
 });

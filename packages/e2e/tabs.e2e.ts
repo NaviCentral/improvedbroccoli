@@ -70,7 +70,7 @@ test('Replace is the default: a pick replaces the tab in view, and Ctrl+Enter op
 
 test('a tab with something at stake is never replaced: the field says so, and the pick opens a new tab', async ({ page, desk }) => {
   setUpEvents(desk, 2);
-  desk.core.trading.setPosition(market(1), 100);
+  desk.core.account.setPosition(market(1), 100);
   await page.goto('/');
   await openEvent(page, market(1));
   await expect(tabOf(page, 1)).toContainText('+1'); // the position is read: the tab holds it
@@ -104,7 +104,7 @@ test('at 10 event tabs a new-tab pick offers to close the one looked at longest 
 
 test('at 10 event tabs that all have something at stake, a pick says so and opens nothing', async ({ page, desk }) => {
   setUpEvents(desk, 11);
-  for (let n = 1; n <= 10; n++) desk.core.trading.setPosition(market(n), 100);
+  for (let n = 1; n <= 10; n++) desk.core.account.setPosition(market(n), 100);
   await page.goto('/');
   await openAll(page, 10);
   await expect(tabOf(page, 10)).toContainText('+1');
@@ -130,9 +130,9 @@ test('closing a tab with nothing at stake just closes it, and Ctrl+Shift+T bring
   await expect(tabOf(page, 2)).toHaveAttribute('aria-selected', 'true');
 });
 
-test('closing a tab with something at stake asks once, naming it, and cancels nothing', async ({ page, desk }) => {
+test('closing a tab with something at stake asks once, naming it', async ({ page, desk }) => {
   setUpEvents(desk, 1);
-  desk.core.trading.setPosition(market(1), 100);
+  desk.core.account.setPosition(market(1), 100);
   await page.goto('/');
   await openEvent(page, market(1));
   await expect(tabOf(page, 1)).toContainText('+1');
@@ -147,8 +147,6 @@ test('closing a tab with something at stake asks once, naming it, and cancels no
   await page.getByRole('alertdialog').getByRole('button', { name: 'Close tab' }).click();
   await expect(tabOf(page, 1)).toHaveCount(0);
   await expect(stripTab(page, 'Account')).toHaveAttribute('aria-selected', 'true');
-  // No order was cancelled (the page may cancel its own pending reads as the tab closes: a plain `cancel`, which stops a read, not an order).
-  expect(desk.core.received.filter((m) => m.type.startsWith('ticket-cancel'))).toEqual([]);
 });
 
 test('Ctrl+1 goes to the Account tab, Ctrl+2 and up to the event tabs in order, Ctrl+9 to the last, and Ctrl+Tab steps through them', async ({ page, desk }) => {

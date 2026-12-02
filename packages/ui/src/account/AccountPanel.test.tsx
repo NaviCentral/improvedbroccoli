@@ -4,17 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { AccountView } from '@improvedbroccoli/protocol';
 import type { AccountClient } from './account-client';
 import type { AccountStateEvent } from '../request-client';
-import { NO_CANCELS, type CancelNote, type CancelsSnapshot } from './account-cancels';
-import {
-  AccountPanel,
-  AccountPanelView,
-  cancelOffered,
-  heldAfter,
-  startAccountPanel,
-  type AccountActions,
-  type AccountPanelViewProps,
-  type HeldAccount,
-} from './AccountPanel';
+import { AccountPanel, AccountPanelView, heldAfter, startAccountPanel, type AccountActions, type AccountPanelViewProps, type HeldAccount } from './AccountPanel';
 import { accountModel } from './account-model';
 
 const T1 = 'KXTEST-26NOV21-B1';
@@ -36,21 +26,16 @@ const FULL: AccountView = {
   ended: [{ ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 100, how: 'canceled-by-improvedbroccoli', endedAtMs: at(9, 30) }],
   readAtMs: at(10, 15),
   balance: { cashMicro: 120_500_000, portfolioMicro: 15_250_000, readAtMs: at(10, 15) },
-  funding: null,
-  day: null,
 };
 
-const noActions: AccountActions = { onCancel: () => {}, onDismiss: () => {}, onOpen: () => {} };
-const snap = (over: Partial<CancelsSnapshot> = {}): CancelsSnapshot => ({ ...NO_CANCELS, ...over });
-const NOT_CONFIRMED = 'Kalshi did not confirm the cancel: the order may still rest. Look at the orders list.';
+const noActions: AccountActions = { onOpen: () => {} };
 
 function props(over: Partial<AccountPanelViewProps> = {}): AccountPanelViewProps {
-  return { model: accountModel(FULL), available: true, cancels: NO_CANCELS, actions: noActions, ...over };
+  return { model: accountModel(FULL), available: true, actions: noActions, ...over };
 }
 const html = (over: Partial<AccountPanelViewProps> = {}): string => renderToStaticMarkup(<AccountPanelView {...props(over)} />);
 
-const never = <T,>(): Promise<T> => new Promise<T>(() => {});
-const idleClient: AccountClient = { state: () => () => {}, cancel: () => never() };
+const idleClient: AccountClient = { state: () => () => {} };
 
 /**
  * Expands the view's own function components (they hold no hooks) into plain elements, so a button's `onClick` can be found and called
@@ -96,18 +81,18 @@ describe('the account panel renders each section', () => {
     expect(out).toContain('>Ended today<');
   });
 
-  it('shows improvedbroccoli’s orders with the market, the order, the state and Cancel', () => {
+  it('shows improvedbroccoli’s orders with the market, the order and the state, read-only (decision 53)', () => {
     expect(out).toContain(`>${T1}<`);
     expect(plain(out)).toContain('>Buy YES 45¢ × 2<');
     expect(plain(out)).toContain('>Sell NO 60¢ × 1<');
     expect(out).toContain('>resting<');
-    expect(out).toContain('aria-label="Cancel: KXTEST-26NOV21-B1 Buy YES 45¢ × 2"');
+    expect(out).not.toContain('aria-label="Cancel');
+    expect(buttonsOf().map((b) => b.text)).toEqual(['Open', 'Open']); // the only buttons: no Cancel
   });
 
-  it('shows the elsewhere orders read-only, with "N more"', () => {
+  it('shows the elsewhere orders with "N more"', () => {
     expect(plain(out)).toContain('>Buy YES 10¢ × 5<');
     expect(out).toContain('>3 more<');
-    expect(out.match(/>Cancel</g)).toHaveLength(2); // only improvedbroccoli's two
   });
 
   it('shows positions with the cost basis and an Open for each', () => {
@@ -153,45 +138,10 @@ describe('the account panel renders each section', () => {
     expect(o).toContain('None placed elsewhere.');
   });
 
-  it('shows each Cancel result note on its own order’s row, naming the market', () => {
-    const notes: CancelNote[] = [
-      { orderKey: 'k2', market: T2, text: `${T2}: ${NOT_CONFIRMED}`, failed: true },
-      { orderKey: 'k1', market: T1, text: `${T1}: Cancelled.`, failed: false },
-    ];
-    const out = html({ cancels: snap({ notes }) });
-    expect(out).toContain(`>${T2}: ${NOT_CONFIRMED}<`);
-    expect(out).toContain(`>${T1}: Cancelled.<`);
-    // Each note sits in its own row's list item: k1's row holds k1's note, k2's row holds k2's.
-    const rows = out.split('<li ').filter((r) => r.includes('Cancel:'));
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain(`${T1}: Cancelled.`);
-    expect(rows[0]).not.toContain('did not confirm');
-    expect(rows[1]).toContain('did not confirm');
-    expect(rows[1]).not.toContain('Cancelled.<');
-    expect(out).not.toContain('Cancel notes');
-    expect(html()).not.toContain('role="status" aria-live="polite"');
-  });
-
-  it('offers Dismiss on a failure’s note only', () => {
-    const notes: CancelNote[] = [
-      { orderKey: 'k1', market: T1, text: `${T1}: Cancelled.`, failed: false },
-      { orderKey: 'k2', market: T2, text: `${T2}: ${NOT_CONFIRMED}`, failed: true },
-    ];
-    const dismisses = buttonsOf({ cancels: snap({ notes }) }).filter((b) => b.text === 'Dismiss');
-    expect(dismisses.map((b) => b.label)).toEqual([`Dismiss: ${T2}: ${NOT_CONFIRMED}`]);
-  });
-
-  it('keeps a failure’s note under improvedbroccoli’s orders after its row is gone, with Dismiss', () => {
-    const onDismiss = vi.fn();
-    const gone = { orderKey: 'k9', market: 'KXGONE-26NOV21-B1', text: 'KXGONE-26NOV21-B1: the cancel was not sent: Cancel is off.', failed: true };
-    const model = accountModel({ ...FULL, orders: [] });
-    const out = html({ model, cancels: snap({ notes: [gone] }) });
-    expect(out).toContain('aria-label="Cancel notes"');
-    expect(out).toContain('>KXGONE-26NOV21-B1: the cancel was not sent: Cancel is off.<');
-    const dismiss = buttonsOf({ model, cancels: snap({ notes: [gone] }), actions: { ...noActions, onDismiss } }).filter((b) => b.text === 'Dismiss');
-    expect(dismiss).toHaveLength(1);
-    dismiss[0]?.click();
-    expect(onDismiss).toHaveBeenCalledWith('k9');
+  it('greys the view when the account’s state is not available', () => {
+    const o = html({ available: false });
+    expect(o).toContain('the account’s state is not available');
+    expect(o).toContain('opacity:0.45');
   });
 });
 
@@ -205,10 +155,9 @@ describe('the figures and the positions table (the Account tab)', () => {
     expect(html({ model: accountModel({ ...FULL, balance: null }) })).toContain('>—<');
   });
 
-  it('names a market in words with its ticker in the title, and keeps the ticker in Cancel’s label', () => {
+  it('names a market in words with its ticker in the title', () => {
     const out = html({ names: new Map([[T1, 'High temp New York City, Nov 25 · 49° to 50°']]) });
     expect(out).toContain(`title="${T1}">High temp New York City, Nov 25 · 49° to 50°<`);
-    expect(out).toContain(`aria-label="Cancel: ${T1} Buy YES 45¢ × 2"`);
     expect(out).toContain(`>${T2}<`); // no name known: the ticker
   });
 
@@ -237,88 +186,10 @@ describe('the figures and the positions table (the Account tab)', () => {
   });
 });
 
-describe('the funding line', () => {
-  const KEPT: NonNullable<AccountView['funding']> = {
-    state: 'kept',
-    stopReason: null,
-    inFlight: 0,
-    stuck: false,
-    orderWaiting: false,
-    shards: [{ exchangeIndex: 0, availableMicro: 120_500_000, floorMicro: 10_000_000 }],
-    movedTodayMicro: 25_000_000,
-    dayMaxMicro: 100_000_000,
-    notice: null,
-  };
-  const withFunding = (funding: AccountView['funding']) => html({ model: accountModel({ ...FULL, funding }) });
-
-  it('shows nothing when the core sent no funding status', () => {
-    expect(html()).not.toContain('data-testid="funding"');
-  });
-
-  it('shows the line above the sections, greyed with the rest when the state is not available', () => {
-    const out = withFunding(KEPT);
-    expect(out).toContain('data-testid="funding"');
-    expect(out).toContain('Funding on: shard 0 $120.50 · moved today $25.00 of $100.00');
-    expect(out.indexOf('Funding on')).toBeLessThan(out.indexOf('improvedbroccoli’s orders'));
-    expect(html({ available: false, model: accountModel({ ...FULL, funding: KEPT }) })).toContain('opacity:0.45');
-  });
-});
-
-describe('Cancel', () => {
-  it('is enabled for every order when nothing is in flight', () => {
-    const cancels = buttonsOf().filter((b) => b.label.startsWith('Cancel:'));
-    expect(cancels).toHaveLength(2);
-    expect(cancels.every((b) => !b.disabled && b.text === 'Cancel')).toBe(true);
-  });
-
-  it('is disabled for the order whose cancel is in flight only, and says so', () => {
-    const cancels = buttonsOf({ cancels: snap({ cancelling: new Set(['k1']) }) }).filter((b) => b.label.startsWith('Cancel:'));
-    expect(cancels.map((b) => [b.disabled, b.text])).toEqual([
-      [true, 'Cancelling…'],
-      [false, 'Cancel'],
-    ]);
-  });
-
-  it('is disabled for every order while the account’s state is not available', () => {
-    const o = html({ available: false });
-    expect(o).toContain('the account’s state is not available');
-    expect(buttonsOf({ available: false }).filter((b) => b.label.startsWith('Cancel:')).every((b) => b.disabled)).toBe(true);
-  });
-
-  it('calls onCancel with that order’s key', () => {
-    const onCancel = vi.fn();
-    const cancels = buttonsOf({ actions: { ...noActions, onCancel } }).filter((b) => b.label.startsWith('Cancel:'));
-    cancels[1]?.click();
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(onCancel).toHaveBeenCalledWith('k2');
-  });
-
-  it('stays disabled for an order held after a result, and for one the core already asked Kalshi to cancel', () => {
-    const cancels = buttonsOf({ cancels: snap({ held: new Set(['k2']) }) }).filter((b) => b.label.startsWith('Cancel:'));
-    expect(cancels.map((b) => [b.disabled, b.text])).toEqual([
-      [false, 'Cancel'],
-      [true, 'Cancel'],
-    ]);
-    const asked = accountModel({ ...FULL, orders: [{ orderKey: 'k1', ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 200, state: 'cancel-asked' }] });
-    const b = buttonsOf({ model: asked }).filter((x) => x.label.startsWith('Cancel:'));
-    expect(b.map((x) => x.disabled)).toEqual([true]);
-  });
-
-  it('is offered only while available, not in flight, not held and not cancel-asked', () => {
-    const k = { key: 'k', state: 'resting' };
-    expect(cancelOffered(true, NO_CANCELS, k)).toBe(true);
-    expect(cancelOffered(false, NO_CANCELS, k)).toBe(false);
-    expect(cancelOffered(true, snap({ cancelling: new Set(['k']) }), k)).toBe(false);
-    expect(cancelOffered(true, snap({ held: new Set(['k']) }), k)).toBe(false);
-    expect(cancelOffered(true, snap({ cancelling: new Set(['other']), held: new Set(['other']) }), k)).toBe(true);
-    expect(cancelOffered(true, NO_CANCELS, { key: 'k', state: 'cancel-asked' })).toBe(false);
-  });
-});
-
 describe('Open', () => {
   it('calls onOpen with that position’s ticker', () => {
     const onOpen = vi.fn();
-    const opens = buttonsOf({ actions: { ...noActions, onOpen } }).filter((b) => b.text === 'Open');
+    const opens = buttonsOf({ actions: { onOpen } }).filter((b) => b.text === 'Open');
     expect(opens.map((b) => b.label)).toEqual([`Open ${T1}`, `Open ${T2}`]);
     opens[1]?.click();
     expect(onOpen).toHaveBeenCalledTimes(1);
@@ -358,11 +229,9 @@ describe('the panel, first render', () => {
   });
 });
 
-/** A client whose state listener and cancels the test drives; `stops` counts the state subscription's ends. */
+/** A client whose state listener the test drives; `stops` counts the state subscription's ends. */
 function fakeClient() {
   let listener: ((e: AccountStateEvent) => void) | null = null;
-  const sent: string[] = [];
-  const results: ((r: { kind: 'canceled' } | { kind: 'not-confirmed' }) => void)[] = [];
   const stops = { n: 0 };
   const client: AccountClient = {
     state: (l) => {
@@ -372,74 +241,32 @@ function fakeClient() {
         listener = null;
       };
     },
-    cancel: (k) => {
-      sent.push(k);
-      return new Promise((res) => results.push(res));
-    },
   };
-  return { client, sent, results, stops, emit: (e: AccountStateEvent) => listener?.(e), listening: () => listener !== null };
+  return { client, stops, emit: (e: AccountStateEvent) => listener?.(e), listening: () => listener !== null };
 }
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 describe('the panel’s subscription (what its effect runs)', () => {
-  it('follows the state, feeds the orders to the Cancels, and sends a Cancel once', async () => {
+  it('follows the state, greying it on unavailable and taking the next view', () => {
     const f = fakeClient();
     const helds: HeldAccount[] = [];
-    const snaps: CancelsSnapshot[] = [];
-    const rt = startAccountPanel(f.client, (h) => helds.push(h), (s) => snaps.push(s));
-    expect(rt.cancel('k1')).toBe(false); // no view yet: nothing is listed
+    startAccountPanel(f.client, (h) => helds.push(h));
     f.emit({ kind: 'state', state: FULL });
     expect(helds.at(-1)).toEqual({ view: FULL, available: true });
-    expect(rt.cancel('k1')).toBe(true);
-    expect(rt.cancel('k1')).toBe(false); // a double click
-    expect(f.sent).toEqual(['k1']);
-    f.results[0]?.({ kind: 'canceled' });
-    await flush();
-    expect(snaps.at(-1)?.notes).toEqual([{ orderKey: 'k1', market: T1, text: `${T1}: Cancelled.`, failed: false }]);
-    expect(snaps.at(-1)?.held.has('k1')).toBe(true);
-  });
-
-  it('sends nothing while the state is greyed', () => {
-    const f = fakeClient();
-    const rt = startAccountPanel(f.client, () => {}, () => {});
-    f.emit({ kind: 'state', state: FULL });
     f.emit({ kind: 'unavailable', message: 'x' });
-    expect(rt.cancel('k1')).toBe(false);
-    expect(f.sent).toEqual([]);
-    f.emit({ kind: 'state', state: FULL });
-    expect(rt.cancel('k1')).toBe(true);
+    expect(helds.at(-1)).toEqual({ view: FULL, available: false });
+    f.emit({ kind: 'state', state: { ...FULL, orders: [] } });
+    expect(helds.at(-1)).toEqual({ view: { ...FULL, orders: [] }, available: true });
   });
 
-  it('ends the subscription on stop, once, and ignores later views and Cancel results', async () => {
+  it('ends the subscription on stop, once, and ignores later views', () => {
     const f = fakeClient();
     const helds: HeldAccount[] = [];
-    const snaps: CancelsSnapshot[] = [];
-    const rt = startAccountPanel(f.client, (h) => helds.push(h), (s) => snaps.push(s));
+    const stop = startAccountPanel(f.client, (h) => helds.push(h));
     f.emit({ kind: 'state', state: FULL });
-    expect(rt.cancel('k1')).toBe(true);
-    rt.stop();
-    rt.stop();
+    stop();
+    stop();
     expect(f.stops.n).toBe(1);
     expect(f.listening()).toBe(false);
-    const before = [helds.length, snaps.length];
-    f.results[0]?.({ kind: 'not-confirmed' });
-    await flush();
-    expect([helds.length, snaps.length]).toEqual(before);
-    expect(rt.cancel('k2')).toBe(false);
-    expect(f.sent).toEqual(['k1']);
-  });
-
-  it('keeps a failure’s note across a view without its order, until dismissed', async () => {
-    const f = fakeClient();
-    const snaps: CancelsSnapshot[] = [];
-    const rt = startAccountPanel(f.client, () => {}, (s) => snaps.push(s));
-    f.emit({ kind: 'state', state: FULL });
-    rt.cancel('k1');
-    f.results[0]?.({ kind: 'not-confirmed' });
-    await flush();
-    f.emit({ kind: 'state', state: { ...FULL, orders: [] } });
-    expect(snaps.at(-1)?.notes.map((n) => n.text)).toEqual([`${T1}: ${NOT_CONFIRMED}`]);
-    rt.dismiss('k1');
-    expect(snaps.at(-1)?.notes).toEqual([]);
+    expect(helds).toHaveLength(1);
   });
 });

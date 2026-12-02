@@ -109,39 +109,3 @@ vi.mock('../shutdown', async (importOriginal) => {
           }),
   };
 });
-
-// The audit log's writer is wrapped so a test can see when the core builds it and stops it (with a note into a shared list), count the rows it is
-// given and make its build or its `add` throw (a real one never does). Without a switch it is the real one, counted.
-export const auditProbe = {
-  throwOnBuild: false,
-  throwOnAdd: false,
-  builds: 0,
-  adds: 0,
-  stops: 0,
-  note: undefined as ((what: string) => void) | undefined,
-};
-vi.mock('../ledger/audit-writer', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../ledger/audit-writer')>();
-  return {
-    ...real,
-    createAuditWriter: (o: Parameters<typeof real.createAuditWriter>[0]) => {
-      auditProbe.builds += 1;
-      auditProbe.note?.('audit built');
-      if (auditProbe.throwOnBuild) throw new Error('build failed');
-      const writer = real.createAuditWriter(o);
-      return {
-        add: (row: Parameters<typeof writer.add>[0]) => {
-          auditProbe.adds += 1;
-          if (auditProbe.throwOnAdd) throw new Error('add failed');
-          writer.add(row);
-        },
-        pending: () => writer.pending(),
-        stop: () => {
-          auditProbe.stops += 1;
-          auditProbe.note?.('audit stop');
-          writer.stop();
-        },
-      };
-    },
-  };
-});

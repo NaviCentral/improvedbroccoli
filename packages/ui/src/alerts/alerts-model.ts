@@ -4,11 +4,11 @@
  */
 import type { AccountEndedOrder, AccountView, KillSwitchState } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
-import { centsText, contractsText } from '../ticket/ticket-model';
+import { centsText, contractsText } from '../money-text';
 
-export type AlertKind = 'fill' | 'position' | 'refusal' | 'trip' | 'stale' | 'closing' | 'favorite';
+export type AlertKind = 'fill' | 'position' | 'trip' | 'stale' | 'closing' | 'favorite';
 
-/** Rule 8: fills, refusals, trips and stale feeds interrupt (a sound and a taskbar flash); an event closing, a position that moved with no
+/** Rule 8: fills, trips and stale feeds interrupt (a sound and a taskbar flash); an event closing, a position that moved with no
  *  fill (a settlement) and a favorite's new status (Kenning's decision 58) are quiet marks. */
 export function interrupts(kind: AlertKind): boolean {
   return kind !== 'closing' && kind !== 'position' && kind !== 'favorite';

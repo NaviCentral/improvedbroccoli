@@ -2,9 +2,10 @@
  * The page's one alert store (docs/screen.md, rules 7 and 8). It raises an alert from what it is told or watches, keeps the last 100
  * (newest first), holds each tab's marks, and asks for an interrupting sound only when the settings allow sounds.
  *
- * The sources are four: the shared account view (a new filled ended order, or a position change, mapped to its tab by the markets the
- * tab reported), `reportRefusal`, the kill switch's tripped state and the feed going stale, and `reportCloseTs` with the registry's
- * `stakeOf` (an event closing within 15 minutes while something is at stake). `startAlerts` connects the watched ones; the rest are calls.
+ * The sources: the shared account view (a new filled ended order, or a position change, mapped to its tab by the markets the
+ * tab reported), the kill switch's tripped state and the feed going stale, `reportCloseTs` with the registry's `stakeOf` (an event
+ * closing within 15 minutes while something is at stake), and a favorite's status change. `startAlerts` connects the watched ones; the
+ * rest are calls.
  * It holds no account data beyond what it needs to see a change (tickers, counts and prices in a history line, in memory only).
  */
 import { useSyncExternalStore } from 'react';
@@ -63,7 +64,6 @@ interface TabState {
 }
 
 export interface AlertStore {
-  reportRefusal(tabId: string, text: string): void;
   /** A favorite's status changed (Kenning's decision 58): a quiet entry in the history, on no tab. */
   reportFavorite(text: string): void;
   reportCloseTs(tabId: string, closeTs: number | null): void;
@@ -158,9 +158,6 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
   };
 
   const self: AlertStore = {
-    reportRefusal(tabId, text) {
-      raise([{ kind: 'refusal', text, tabId }]);
-    },
 
     reportCloseTs(tabId, closeTs) {
       const t = tabOf(tabId);
@@ -270,8 +267,6 @@ const store = createAlertStore({
   hasFocus: () => windowHasFocus(),
 });
 
-/** An event tab calls this on a refused, not-placed or unknown result. */
-export const reportRefusal = (tabId: string, text: string): void => store.reportRefusal(tabId, text);
 /** The event tab reports its event's close time (null when unknown). */
 export const reportCloseTs = (tabId: string, closeTs: number | null): void => store.reportCloseTs(tabId, closeTs);
 /** The event tab reports its event's market tickers (and its label, for the closing alert), so a fill maps to its tab. */

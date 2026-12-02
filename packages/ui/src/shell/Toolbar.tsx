@@ -1,6 +1,6 @@
 /**
  * The toolbar at the top of the window (docs/screen.md, rules 3 and 6): the search history's button and the field, which says before Enter
- * what Enter will do, then the account-wide summary (open orders, the day's cost of its cap), the favorites, the alerts and the settings
+ * what Enter will do, then the account-wide summary (the open orders), the favorites, the alerts and the settings
  * button (Kenning's decision 58 added the history and the favorites). The page decides what a pick does (PageShell); this only shows it.
  */
 import { IconSettings } from '@tabler/icons-react';
@@ -15,7 +15,7 @@ import { EMPTY_STATE, MarketSearch, isStale, statusLine, type PickerRow, type Se
 import { StatusWord } from '../theme/semantic';
 import { HistoryButton, type HistoryButtonProps } from './HistoryButton';
 import { sharedAccountClient } from './shared-account';
-import { eventRowWords, openOrders, summaryWords, type DayCost } from './toolbar-model';
+import { eventRowWords, openOrders, summaryWords } from './toolbar-model';
 import s from './Toolbar.module.css';
 
 /** The newest account view from the shared subscription (null until one arrives, and again while the account is unavailable). */
@@ -261,8 +261,7 @@ export interface ToolbarProps {
 
 export function Toolbar({ hint, onPick, onSeries, onPerp, ready, fieldRef, note, onOpenSettings, feedLive, history, favorites }: ToolbarProps) {
   const view = useAccountView();
-  const day: DayCost | null = view?.day ?? null;
-  const words = summaryWords(openOrders(view?.orders, view?.elsewhereCount), day);
+  const words = summaryWords(openOrders(view?.orders, view?.elsewhereCount));
   return (
     <div className={s.toolbar} role="toolbar" aria-label="Page toolbar" data-testid="page-toolbar">
       <HistoryButton {...history} disabled={!ready} />
@@ -274,7 +273,7 @@ export function Toolbar({ hint, onPick, onSeries, onPerp, ready, fieldRef, note,
       ) : null}
       <span className={s.spacer} />
       <span className={s.summary} data-testid="toolbar-summary">
-        {words.orders} · {words.day}
+        {words}
       </span>
       <FavoritesButton {...favorites} />
       <AlertsButton />

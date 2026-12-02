@@ -43,8 +43,8 @@
  * The private feed (step 5 of the money path; docs/raw-feed.md) is built beside the public one: the account's `fill`, `user_orders` and
  * `order_group_updates` channels over a second, authenticated connection to the same address, for the same environment. It is given the
  * read key whenever the public feed is, and `null` whenever the public feed gets `null`: the trading key never reaches it. Its own raw
- * recorder (`stream: 'private'`) is built and stopped like the public one. What it hears goes to `onPrivate` listeners (the ledger,
- * the committed orders and the gateway, later steps) and, as a fixed phrase and nothing more, to main: never an ID, a ticker, a price
+ * recorder (`stream: 'private'`) is built and stopped like the public one. What it hears goes to `onPrivate` listeners (the ledger)
+ * and, as a fixed phrase and nothing more, to main: never an ID, a ticker, a price
  * or a count, which are the account's data. A private feed that cannot be built is told to main and leaves the public feed alone.
  *
  * Test seams of `startLive`: `feedSide`, `privateFeed` (builds the private feed), `now`, `signNow` and `socketFactory` (step 10c-i: the replay tests
@@ -71,10 +71,9 @@ import type { WsFactory } from './live/ws-factory';
 import { loadReadKey, READ_KEY_PROBLEM_TEXT, type ReadKey } from './read-signer';
 import { recorderSettings } from './settings-apply';
 import type { StorageService } from './storage/service';
-import type { GatewayBook } from './gateway/gateway';
 
 /**
- * What the private feed tells, for the later steps (the ledger, the committed orders, the gateway). Orders, fills and order groups
+ * What the private feed tells (the ledger listens). Orders, fills and order groups
  * must be read again over REST after every `stream-start` (the first included: fills made while the core was down are only there)
  * and every `missed`: Kalshi replays nothing. Listeners get no replay of earlier events: register before the read key is given, or
  * reconcile on registration when `privateLive()` is true. Every unreadable message fires `missed`, so a consumer coalesces its REST reads.
@@ -96,12 +95,6 @@ export type PrivateListener = (e: PrivateEvent) => void | Promise<void>;
 export type PrivateFeedOptions = EventPrivateFeedOptions;
 export type PrivateFeedHandle = Pick<PrivateFeed, 'setKey' | 'isLive' | 'silentMs' | 'resume' | 'stop'>;
 
-/** A market's book as the order gateway judges it (step 9c-ii, KaDesk's decision 41), read from the live feed at the moment of asking. */
-export type BookForOrders = GatewayBook;
-
-/** What `bookForOrders` gives when the book can't be read: a book that isn't live, so the gateway names it `book-not-live`. */
-const UNREADABLE_BOOK: BookForOrders = Object.freeze({ feedLive: false, silentMs: undefined, reliable: false, bestBid: null, bestAsk: null });
-
 export interface LiveWiring {
   /** The live hub, for the data channel's `live` option. Exists from the start. */
   readonly hub: LiveHub;
@@ -121,16 +114,6 @@ export interface LiveWiring {
    * feed was dropped): nothing is written. Never throws; refused by the recorder once it has stopped.
    */
   recordPage(message: string): void;
-  /**
-   * Holds the market's book watched (subscribed and kept, not recorded) until the returned function is called, for the order gateway's
-   * checks (step 9c-ii): the ticket, and the gateway's checks. The release is idempotent; after the stop, watching does nothing.
-   */
-  watchBook(ticker: string): () => void;
-  /**
-   * The market's book for the order gateway: undefined when its book isn't watched (or still lingering for the feed's grace after the last
-   * watcher let it go), and after the stop; a book that isn't live when it can't be read. Never throws.
-   */
-  bookForOrders(ticker: string): BookForOrders | undefined;
   /**
    * Listens to what the private feed hears: fills, order updates, order group updates, stream starts, possible misses and state
    * changes. Returns the way to stop listening. A listener that throws or rejects harms nothing: the others still hear, and so does
@@ -494,43 +477,6 @@ export function startLive(o: {
     }
   }
 
-  function watchBook(ticker: string): () => void {
-    if (stopped) return () => {};
-    let release: (() => void) | undefined;
-    try {
-      release = feed.watch(ticker, { book: true, record: false });
-    } catch {
-      log('live feed: a book could not be watched');
-      return () => {};
-    }
-    return () => {
-      const r = release;
-      release = undefined;
-      try {
-        r?.();
-      } catch {
-        // a feed that has gone holds nothing to let go
-      }
-    };
-  }
-
-  function bookForOrders(ticker: string): BookForOrders | undefined {
-    if (stopped) return undefined;
-    try {
-      const b = feed.bookOf(ticker, 1);
-      if (b === undefined) return undefined;
-      return {
-        feedLive: feed.currentState === 'live',
-        silentMs: feed.silentMs(),
-        reliable: b.reliable,
-        bestBid: b.bestBid === null ? null : b.bestBid.price,
-        bestAsk: b.bestAsk === null ? null : b.bestAsk.price,
-      };
-    } catch {
-      return UNREADABLE_BOOK;
-    }
-  }
-
   function onPrivate(listener: PrivateListener): () => void {
     privateListeners.add(listener);
     return () => {
@@ -780,8 +726,6 @@ export function startLive(o: {
     privateSilentMs,
     recordRest,
     recordPage,
-    watchBook,
-    bookForOrders,
     onPrivate,
     resume,
     stopSync,

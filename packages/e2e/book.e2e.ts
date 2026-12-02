@@ -3,7 +3,7 @@ import type { LiveBook } from '@improvedbroccoli/protocol';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
-import { openSingleMarket, ticketOf } from './trade-setup';
+import { openSingleMarket } from './trade-setup';
 
 // The Book section of an event's tab (OrderBook.tsx, order-book-model.ts, book-format.ts, ladder.ts), against the fake core (KaDesk's decision 62). Prices
 // are dollars as the quote's are ($0.42), sizes are contracts (a qty of 1000 is 10), the totals run from the best price outwards, asks sit above
@@ -22,7 +22,7 @@ function book(bids: Array<{ price: number; qty: number }>, asks: Array<{ price: 
 const YES_BIDS = [level(4200, 1000), level(4100, 2500), level(4000, 500)];
 const YES_ASKS = [level(4600, 800), level(4700, 1500), level(5000, 300)];
 
-/** Every market here is the only one of this event: the tab selects it, and its Book and Ticket sections follow it. */
+/** Every market here is the only one of this event: the tab selects it, and its Book section follows it. */
 const EVENT = 'KXFAKE-26NOV22';
 
 /** Adds the market (a book of its own) and its event, opens the event's tab and waits for its Book section's order book. */
@@ -202,14 +202,10 @@ test('a book that is created but not filled is "waiting" too, then the first sna
   await expect(bookStatus(page)).toHaveCount(0);
 });
 
-test('a feed that is not live greys the book with its not-live words, and the ticket cannot send', async ({ page, desk }) => {
+test('a feed that is not live greys the book with its not-live words, and the feed back trusts it again', async ({ page, desk }) => {
   const ticker = 'KXFAKE-26NOV22-B21';
   await watchMarket(page, desk, ticker);
-  const ticket = ticketOf(page, EVENT);
-  const send = ticket.getByRole('button', { name: 'Send', exact: true });
-  // While the feed is live the ticket can send (a preview came back ok).
-  await expect(ticket.getByText('Cost: up to $0.42 for 1 contract')).toBeVisible();
-  await expect(send).toBeEnabled();
+  await expect.poll(() => rows(page, 'bid')).toHaveLength(3);
   await expect(bookStatus(page)).toHaveCount(0);
 
   desk.core.setFeed('reconnecting', 'the feed dropped');
@@ -218,12 +214,6 @@ test('a feed that is not live greys the book with its not-live words, and the ti
   await expect(ladder(page)).toHaveAttribute('data-stale', 'true');
   // The old levels stay on screen (greyed): they are not dropped.
   await expect.poll(() => rows(page, 'bid')).toHaveLength(3);
-  // The ticket cannot send while the feed is not live: Send goes off, and pressing it anyway places nothing.
-  await expect(send).toBeDisabled();
-  await send.click({ force: true });
-  await desk.flush();
-  expect(desk.core.received.filter((m) => m.type === 'ticket-place')).toHaveLength(0);
-  expect(desk.core.trading.openOrders).toHaveLength(0);
 
   // The feed is back: the words go and the book is trusted again.
   desk.core.setFeed('live', 'connected');
@@ -236,7 +226,6 @@ test('a feed that was never live when the market is watched shows the same words
   await watchMarket(page, desk, 'KXFAKE-26NOV22-B22');
   await expect(bookStatus(page)).toHaveText('The live feed is not live: this book may be old.');
   await expect(ladder(page)).toHaveAttribute('data-stale', 'true');
-  await expect(ticketOf(page, EVENT).getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
 });
 
 // A market the core never answers for: the Book section says it is waiting, then, after the live subscription's silence (8 s), that the ticker may not be a

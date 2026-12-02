@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, TICKET_MAX_COUNT, TICKET_MAX_PRICE, TICKET_MIN_COUNT, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type TicketIntent, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -12,7 +12,6 @@ export type ParseResult =
 
 const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'fills', 'band', 'value-refresh',
-  'ticket-preview', 'ticket-place', 'ticket-take', 'ticket-cancel', 'ticket-amend', 'ticket-close', 'ticket-put-back', 'ticket-subscribe', 'ticket-unsubscribe',
   'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book'];
 /** The longest ticker the validator accepts; the UI keeps its inputs within the same limits. */
 export const MAX_TICKER_LENGTH = 100;
@@ -234,31 +233,6 @@ const VALUE_SETTING_KEYS = ['bankroll', 'kellyFraction', 'spreadThreshold', 'ref
 
 const isInt = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
-
-/** An order's key, the gateway's form: a lower-case UUID (8-4-4-4-12 hex digits). */
-const ORDER_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const TICKET_INTENT_KEYS = ['ticker', 'side', 'action', 'price', 'count'];
-/** The only fields a move may carry (fluffyfiesta's decision 29 point 1): no `postOnly`, and nothing that names the market or the order's book side, which come from the stored order. */
-const TICKET_AMEND_KEYS = ['type', 'id', 'orderKey', 'price', 'count'];
-
-/**
- * The ticket's intent (KaDesk's decision 47): exactly the five fields (a sixth, such as a close or a press, refuses the whole intent), a ticker,
- * a side and an action, a price of 1 to 9999 and a count in whole contracts (a multiple of 100, 100 to 1,000,000), all safe integers.
- * Returns a reason on the first bad field.
- */
-function parseTicketIntent(v: unknown, who: string): TicketIntent | string {
-  if (!isObject(v)) return `${who}: bad intent`;
-  const keys = Object.keys(v);
-  if (keys.length !== TICKET_INTENT_KEYS.length || !keys.every((k) => TICKET_INTENT_KEYS.includes(k))) return `${who}: bad intent`;
-  const { ticker, side, action, price, count } = v;
-  if (!isTicker(ticker)) return `${who}: bad intent ticker`;
-  if (side !== 'yes' && side !== 'no') return `${who}: bad intent side`;
-  if (action !== 'buy' && action !== 'sell') return `${who}: bad intent action`;
-  // `isInt` bounds a whole number to the range, so these are safe integers.
-  if (!isInt(price, 1, TICKET_MAX_PRICE)) return `${who}: bad intent price`;
-  if (!isInt(count, TICKET_MIN_COUNT, TICKET_MAX_COUNT) || count % 100 !== 0) return `${who}: bad intent count`;
-  return { ticker, side, action, price, count };
-}
 
 export function parseUiMessage(data: unknown): ParseResult {
   if (!isObject(data)) return { ok: false, reason: 'not an object' };
@@ -507,64 +481,6 @@ export function parseUiMessage(data: unknown): ParseResult {
       if (typeof record !== 'boolean') return bad('watchlist-record: bad record');
       return { ok: true, message: { type, id, list, ticker, record } };
     }
-    case 'ticket-preview':
-    case 'ticket-place': {
-      const intent = parseTicketIntent(data.intent, type);
-      if (typeof intent === 'string') return bad(intent);
-      // A preview of a take (Kenning's decision 46): `take` is absent or literally `true`; a place never takes one.
-      if (type === 'ticket-preview' && 'take' in data) {
-        if (data.take !== true) return bad('ticket-preview: bad take');
-        return { ok: true, message: { type, id, intent, take: true } };
-      }
-      // The post-only toggle (fluffyfiesta's decision 15, cut 4): absent or a boolean; anything else refuses the place rather than guess. Only an explicit
-      // `false` reaches the core as `false`; absent stays absent, which means post-only. A preview never carries it (an extra, cut).
-      if (type === 'ticket-place' && 'postOnly' in data) {
-        if (typeof data.postOnly !== 'boolean') return bad('ticket-place: bad postOnly');
-        return { ok: true, message: { type, id, intent, postOnly: data.postOnly } };
-      }
-      return { ok: true, message: { type, id, intent } };
-    }
-    case 'ticket-take': {
-      // One press of Take sends it (fluffyfiesta's decision 15, cut 1). A message that still carries `press` (any value) is refused, not ignored: the second
-      // press is gone, and a sender that still sends one is out of step with the window.
-      if ('press' in data) return bad('ticket-take: unknown field press');
-      // A take is immediate-or-cancel and never post-only (fluffyfiesta's decision 15, cut 4): one that carries `postOnly` (any value) is out of step, refused.
-      if ('postOnly' in data) return bad('ticket-take: unknown field postOnly');
-      const intent = parseTicketIntent(data.intent, type);
-      if (typeof intent === 'string') return bad(intent);
-      return { ok: true, message: { type, id, intent } };
-    }
-    case 'ticket-cancel': {
-      const { orderKey } = data;
-      if (typeof orderKey !== 'string' || !ORDER_KEY.test(orderKey)) return bad('ticket-cancel: bad orderKey');
-      return { ok: true, message: { type, id, orderKey } };
-    }
-    case 'ticket-amend': {
-      // A move is checked whole: any field but its five (a `postOnly`, a `side`, a ticker, an action, even one present with no value) is refused,
-      // never cut, because a sender that adds one expects it to count: a move never trades at once whatever the toggle (fluffyfiesta's decision 29 point 1), and
-      // its price is the YES price, with no side to frame it otherwise (fluffyfiesta's decision 30).
-      if (!Object.keys(data).every((k) => TICKET_AMEND_KEYS.includes(k))) return bad('ticket-amend: unknown field');
-      const { orderKey, price, count } = data;
-      if (typeof orderKey !== 'string' || !ORDER_KEY.test(orderKey)) return bad('ticket-amend: bad orderKey');
-      // The new YES price, as `TicketOrder` shows the order, and the count that should rest after the move, held to the intent's limits.
-      if (!isInt(price, 1, TICKET_MAX_PRICE)) return bad('ticket-amend: bad price');
-      if (!isInt(count, TICKET_MIN_COUNT, TICKET_MAX_COUNT) || count % 100 !== 0) return bad('ticket-amend: bad count');
-      return { ok: true, message: { type, id, orderKey, price, count } };
-    }
-    case 'ticket-close': {
-      // One press of Close sends it (fluffyfiesta's decision 15, cut 1). A message that still carries `press` (any value) is refused, as the take's.
-      if ('press' in data) return bad('ticket-close: unknown field press');
-      const { ticker } = data;
-      if (!isTicker(ticker)) return bad('ticket-close: bad ticker');
-      return { ok: true, message: { type, id, ticker } };
-    }
-    case 'ticket-put-back':
-    case 'ticket-subscribe': {
-      const { ticker } = data;
-      if (!isTicker(ticker)) return bad(`${type}: bad ticker`);
-      return { ok: true, message: { type, id, ticker } };
-    }
-    case 'ticket-unsubscribe':
     case 'account-subscribe':
     case 'account-unsubscribe':
       return { ok: true, message: { type, id } };

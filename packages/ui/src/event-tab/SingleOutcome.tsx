@@ -7,7 +7,7 @@ import type { AccountPosition, EventGridMarket } from '@improvedbroccoli/protoco
 import table from '../controls/table.module.css';
 import { priceText } from '../book-format';
 import { statusText } from '../live-market-state';
-import { contractsText } from '../ticket/ticket-model';
+import { contractsText } from '../money-text';
 import { SideWords, StatusWord } from '../theme/semantic';
 import s from './EventTab.module.css';
 import { pnlText, tabPnl, valuedMarkets } from './tab-pnl';

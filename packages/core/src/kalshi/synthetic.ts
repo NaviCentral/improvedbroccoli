@@ -38,7 +38,6 @@ import { easternMidnightAtOrBefore, nextEasternMidnight } from '../live/period';
 import { KalshiHttpError, type EventQuery, type KalshiEnvironment, type MarketQuery } from './client';
 import { parseEvent, parseMarket, parseSeries } from './parse';
 import { SyntheticEventSet } from './synthetic-events';
-import { SyntheticTransfers, type SyntheticTransferOptions } from './synthetic-transfers';
 import type { Candle, HistoricalCutoff, KalshiEvent, Market, Ohlc, Raw, Series } from './types';
 
 const MINUTE = 60;
@@ -65,7 +64,7 @@ interface RegisteredKey {
 
 /** What `fetch` accepts: the subset of the platform's `fetch` that `KalshiPublicClient` uses. */
 export interface SyntheticFetchInit {
-  /** Default GET. Only a POST to the transfer route is answered differently (and only with `transfers` on); any other method is read as a GET, as before. */
+  /** Default GET; every method is read as a GET. */
   method?: string;
   body?: string;
   headers?: Record<string, string>;
@@ -113,12 +112,6 @@ export interface SyntheticOptions {
    * reply of its own, and so is a paged call that matches nothing (one wait).
    */
   restDelayMs?: number;
-  /**
-   * Serves the intra-account transfers, per-shard cash and the transfer flags (`synthetic-transfers.ts`; shard funding's tests), reachable as
-   * `transfers` for setting cash, delays and faults. Off by default: the transfer list is an empty page, the balance is the second set's, and
-   * `GET /exchange/status` and the transfer POST are unknown paths.
-   */
-  transfers?: SyntheticTransferOptions;
 }
 
 /** What `GET /events` filters by (the OpenAPI, checked 2026-11-11): the client's own query and the three it doesn't send. */
@@ -557,8 +550,6 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
   private readonly restDelayMs: number;
   /** The second set, when `events` is on. */
   private readonly world: SyntheticEventSet | undefined;
-  /** The simulated transfers and per-shard cash, when `transfers` is on: set cash, delays, flags and faults through it. */
-  readonly transfers: SyntheticTransfers | undefined;
   /** The registered keys, for checking the signed reads' signatures and scopes, registered like the WebSocket fake's. */
   private readonly keys = new Map<string, RegisteredKey>();
 
@@ -569,7 +560,6 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
     this.pageSize = opts.pageSize ?? 5;
     this.staleMarchStamp = opts.staleMarchStamp ?? true;
     this.restDelayMs = Math.max(0, opts.restDelayMs ?? 0);
-    if (opts.transfers) this.transfers = new SyntheticTransfers(opts.transfers);
     if (opts.events) this.world = new SyntheticEventSet({ seed: opts.seed, startTs: opts.startTs ?? Math.floor(this.now()) });
     const t0 = Math.floor(this.now() / DAY) * DAY;
     this.anchor = t0;
@@ -1384,14 +1374,6 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
     await this.wait();
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(init.headers ?? {})) headers[k.toLowerCase()] = v;
-    if (this.transfers && (init.method ?? 'GET').toUpperCase() === 'POST' && new URL(url).pathname === `${API_PATH}/portfolio/intra_exchange_instance_transfer`) {
-      const reply = await this.late(() => {
-        const key = this.signedBy(new URL(url), headers, 'POST');
-        return this.transfers!.post(key, init.body);
-      }, init.signal);
-      if (reply.drop) throw new TypeError('fetch failed'); // no answer reaches the caller (a transfer may still have landed)
-      return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'Content-Type': 'application/json' } });
-    }
     const { status, body } = await this.late(() => this.route(new URL(url), headers), init.signal);
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   };
@@ -1432,12 +1414,6 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
           api_key_region_expiration_ts: Math.floor(now + ATTESTATION_DAYS * DAY),
         },
       };
-    }
-
-    // The transfers, the per-shard cash and the transfer flags, when they are on (they answer before the paths below).
-    if (this.transfers) {
-      const own = this.transfers.get(path, qs, () => this.signedBy(u, headers));
-      if (own) return own;
     }
 
     // The subaccounts' balances: the simulated account has the primary one only (balance zero, never read by the app).
@@ -1733,7 +1709,7 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
    * `addKey`, and a signature over `timestamp + "GET" + path` (Ed25519, or RSA-PSS with SHA-256). The timestamp is held to
    * five minutes of the wall clock, which the client signs with, not of `now`.
    */
-  private signedBy(u: URL, h: Record<string, string>, method = 'GET'): RegisteredKey | null {
+  private signedBy(u: URL, h: Record<string, string>): RegisteredKey | null {
     const keyId = h['kalshi-access-key'];
     const timestamp = h['kalshi-access-timestamp'];
     const signature = h['kalshi-access-signature'];
@@ -1741,7 +1717,7 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
     const registered = this.keys.get(keyId);
     if (!registered || Math.abs(Date.now() - Number(timestamp)) > 5 * 60_000) return null;
     const key = registered.publicKey;
-    const signed = Buffer.from(`${timestamp}${method}${u.pathname}`);
+    const signed = Buffer.from(`${timestamp}GET${u.pathname}`);
     const sig = Buffer.from(signature, 'base64');
     try {
       const ok =

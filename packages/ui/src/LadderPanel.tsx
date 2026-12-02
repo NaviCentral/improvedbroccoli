@@ -31,17 +31,11 @@ import {
   type LadderRowCells,
 } from './ladder-model';
 import { ownerCellsKey, ownerPositionCells, type OutcomesTab, type OwnerPositionCells } from './owner-position';
-import { ticketFillFor, ticketFillTitle, type TicketFill, type TicketFillCell } from './ticket/ticket-fill';
-import { useOneClick } from './ticket/one-click';
 import { useOwnerPositions } from './use-owner-positions';
 import { SideWords } from './theme/semantic';
 import s from './LadderPanel.module.css';
 
 const NO_MARKETS: EventGridMarket[] = [];
-
-/** A price cell's tooltip, one line each: what a click does (the ticket's words), then the cell's own note (the book isn't live, say), when it has one. */
-const priceCellTitle = (fillTitle: string, note: string | null | undefined): string =>
-  [fillTitle, note || null].filter((line): line is string => line !== null).join('\n');
 
 /** The two columns after the ladder's own: the owner's position, and "P&L if it wins" (`owner-position.ts`). */
 const OWNER_HEADS = [
@@ -140,27 +134,10 @@ interface RowProps {
   book: EventGridMarket['book'];
   selected: boolean;
   onSelect: (ticker: string) => void;
-  /** The market's YES bid and YES ask ($0.0001), from the numbers, not the text; null when missing. The NO ask is the YES bid's other side, and the NO bid the YES ask's. */
-  yesBid: number | null;
-  yesAsk: number | null;
-  /** A plain click on a price cell that has a fill, with the click's count (the DOM event's `detail`): the panel's `cellClick`. */
-  onPriceClick: (fill: TicketFill, detail: number) => void;
-  /** The view a price click's fill is read in (YES: the ladder's cells are YES prices). */
-  fillView: 'yes' | 'no';
-  /** One-click armed: a plain click goes to the tab's order rule, and the price cells' titles say a click places at once. */
-  armed: boolean;
   /** The owner's two cells; `ownerKey` is `ownerCellsKey(owner)`. */
   owner: OwnerPositionCells;
   ownerKey: string;
 }
-
-/** The ladder's four price cells, by column; which YES price each needs is `ticketFillFor`'s (ticket/ticket-fill.ts). */
-const PRICE_CELLS: Partial<Record<LadderColumnId, TicketFillCell>> = {
-  yesBid: 'yesBid',
-  yesAsk: 'yesAsk',
-  noBid: 'noBid',
-  noAsk: 'noAsk',
-};
 
 const LadderRow = memo(
   function LadderRow(props: RowProps) {
@@ -183,28 +160,7 @@ const LadderRow = memo(
               </span>
             );
           }
-          const priceCell = PRICE_CELLS[id];
           const note = col.fromBook && !cells.bookLive ? cells.bookNote : id === 'volume' ? cells.exact.volume : id === 'openInterest' ? cells.exact.openInterest : null;
-          const fill = priceCell === undefined ? null : ticketFillFor(priceCell, { ticker: props.ticker, yesBid: props.yesBid, yesAsk: props.yesAsk }, props.fillView);
-          if (fill !== null) {
-            // A click goes to the panel's `cellClick` (the tab's `onCellClick`), and still reaches the row, which selects it.
-            return (
-              <span
-                key={id}
-                className={`${cellClass(col, cells)} ${s.clickable}`}
-                data-column={id}
-                data-fills={fill.side}
-                title={priceCellTitle(ticketFillTitle(fill, props.armed), note)}
-                onClick={(e) => {
-                  // A Shift+click fills and places nothing (the owner's 1a, 2026-11-30): it used to add a payoff leg, never an order, so the cut
-                  // of decision 19 doesn't turn it into one. The click still reaches the row, which selects it.
-                  if (!e.shiftKey) props.onPriceClick(fill, e.detail);
-                }}
-              >
-                {cells.text[id]}
-              </span>
-            );
-          }
           return (
             <span key={id} className={cellClass(col, cells)} data-column={id} title={note ?? undefined}>
               {cells.text[id]}
@@ -220,40 +176,22 @@ const LadderRow = memo(
       </div>
     );
   },
-  (a, b) => a.ownerKey === b.ownerKey && a.onPriceClick === b.onPriceClick && a.fillView === b.fillView && a.armed === b.armed && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.book === b.book && a.onSelect === b.onSelect && a.yesBid === b.yesBid && a.yesAsk === b.yesAsk,
+  (a, b) => a.ownerKey === b.ownerKey && a.cellsKey === b.cellsKey && a.selected === b.selected && a.ticker === b.ticker && a.book === b.book && a.onSelect === b.onSelect,
 );
 
 /**
  * One tab's Outcomes section: no picker and no subscription of its own (the tab's view is drawn), the tab's selected market
- * highlighted, a row click told to the tab, a plain price click given to `onCellClick`, and the owner's position and "P&L if it wins".
- * It shows no probability chart (the page's candle chart replaces it) and no next events (the tab is one event).
+ * highlighted, a row click told to the tab, and the owner's position and "P&L if it wins". Its cells are display only: the window
+ * places no orders (decision 53). It shows no probability chart (the page's candle chart replaces it) and no next events (the tab is
+ * one event).
  */
-export function LadderPanel({
-  tab,
-  onCellClick,
-}: {
-  tab: OutcomesTab;
-  /** A price cell clicked: the fill `ticketFillFor` gave and the click's count (the DOM event's `detail`). */
-  onCellClick: (fill: TicketFill, detail: number) => void;
-}) {
+export function LadderPanel({ tab }: { tab: OutcomesTab }) {
   const view = tab.view;
   const eventTicker = view?.eventTicker;
-  // The cells this table shows are always in YES terms (its prices don't flip with the tab's YES/NO view), so a click is read in YES
-  // terms: passing the tab's NO view here would turn a shown YES bid of 52¢ into "buy NO at 47¢" (ticket-fill.ts reads cell names
-  // relative to the side the table quotes). When the table shows NO prices in the NO view, pass the view.
-  const fillView: 'yes' | 'no' = 'yes';
-  // A plain click places at once only while One-click is armed (the tab's order rule, fluffyfiesta's decision 29 point 2), so the
-  // titles say so. A change of the arm redraws the rows' titles.
-  const armed = useOneClick();
   const positions = useOwnerPositions(true);
-  // The tab's callbacks are read at the click, so the rows aren't drawn again when the tab hands over a new function.
+  // The tab's callback is read at the click, so the rows aren't drawn again when the tab hands over a new function.
   const tabNow = useRef(tab);
   tabNow.current = tab;
-  const cellClickNow = useRef(onCellClick);
-  cellClickNow.current = onCellClick;
-
-  // A plain click on a price cell goes to `onCellClick`, read at the click.
-  const cellClick = useCallback((fill: TicketFill, detail: number) => cellClickNow.current(fill, detail), []);
 
   // A click on a row selects that market in the tab.
   const select = useCallback((ticker: string) => tabNow.current.onSelect(ticker), []);
@@ -323,7 +261,7 @@ export function LadderPanel({
                   {rows.map((m) => {
                     const cells = ladderRowCells(m);
                     const ownerCells = ownerPositionCells(positions, m.ticker);
-                    return <LadderRow key={gridRowId(m)} ticker={m.ticker} cells={cells} cellsKey={ladderCellsKey(cells)} book={m.book} selected={m.ticker === highlighted} onSelect={select} yesBid={m.yesBid} yesAsk={m.yesAsk} onPriceClick={cellClick} fillView={fillView} armed={armed} owner={ownerCells} ownerKey={ownerCellsKey(ownerCells)} />;
+                    return <LadderRow key={gridRowId(m)} ticker={m.ticker} cells={cells} cellsKey={ladderCellsKey(cells)} book={m.book} selected={m.ticker === highlighted} onSelect={select} owner={ownerCells} ownerKey={ownerCellsKey(ownerCells)} />;
                   })}
                 </div>
               )}

@@ -23,9 +23,8 @@
 }
 
 /*
- * A line over the chart: no market, the bars are loading, or they could not be read; and the order note beneath it. Above the chart's own canvases,
- * which the library stacks at z-index 1 and 2: without its own z-index this box painted under them, hidden behind the bars. It starts clear of the
- * handles' column at the plot's left edge (order-handles.ts: x 2 to 16), and wraps before the price axis on the right.
+ * A line over the chart: no market, the bars are loading, or they could not be read. Above the chart's own canvases, which the library stacks
+ * at z-index 1 and 2: without its own z-index this box painted under them, hidden behind the bars. It wraps before the price axis on the right.
  */
 .status {
   position: absolute;
@@ -35,15 +34,6 @@
   z-index: 4;
   color: var(--improvedbroccoli-text-secondary);
   pointer-events: none;
-}
-
-/* A refused chart action's note (plan step 6): on the panel's black, so it reads over the bars and the lines. */
-.orderNote {
-  margin-top: 2px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: var(--improvedbroccoli-bg);
-  color: var(--improvedbroccoli-text);
 }
 
 /* The owner's lines in words, for the accessible name only (the canvas draws them); not seen. */

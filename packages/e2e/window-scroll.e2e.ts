@@ -9,13 +9,12 @@ import type { Locator, Page } from '@playwright/test';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
 import { accountTab, expect, openEvent, stripTab, tabPart, test, type TabPart } from './fixtures';
-import { addSingleMarketEvent, eventOf, ticketOf } from './trade-setup';
 
 const SERIES = 'KXFAKEFIT';
 const EVENT = `${SERIES}-26NOV22`;
 /** A long ladder: forty strikes, more rows than any section's height holds. */
 const STRIKES = 40;
-const PARTS: TabPart[] = ['header', 'outcomes', 'candles', 'book', 'ticket', 'event'];
+const PARTS: TabPart[] = ['header', 'outcomes', 'candles', 'book', 'event'];
 
 const ticker = (i: number) => `${EVENT}-M${String(i).padStart(2, '0')}`;
 
@@ -77,7 +76,7 @@ for (const size of [
   test.describe(`at ${size.width} x ${size.height}`, () => {
     test.use({ viewport: size });
 
-    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its six parts lie inside the window above it', async ({ page, desk }) => {
+    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its five parts lie inside the window above it', async ({ page, desk }) => {
       setUpLongEvent(desk);
       await page.goto('/');
       await openEvent(page, EVENT);
@@ -103,35 +102,3 @@ for (const size of [
     });
   });
 }
-
-/** How far an element of `part`'s body scrolls: its content's height and width past the box (0 and 0 when it all shows). */
-const overflowOf = (part: Locator) =>
-  part.evaluate((el) => {
-    const body = Array.from(el.querySelectorAll<HTMLElement>('*')).find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY));
-    return body ? { down: body.scrollHeight - body.clientHeight, across: body.scrollWidth - body.clientWidth } : null;
-  });
-
-// The owner's note (2026-11-29): the ticket needed a scroll to show its summary, Take, orders and Close. It runs down both lower rows since,
-// beside a narrower This event.
-test.describe('at 1920 x 1000', () => {
-  test.use({ viewport: { width: 1920, height: 1000 } });
-
-  test('the ticket shows all of itself with no scroll, its own and elsewhere orders and the Close included, and This event fits beside it', async ({ page, desk }) => {
-    const market = 'KXFAKEFIT-26NOV29-T50';
-    const event = eventOf(market);
-    addSingleMarketEvent(desk, market, { yesBid: 4000, yesAsk: 6000 });
-    desk.core.trading.setPosition(market, 100, 300_000);
-    desk.core.trading.addElsewhere({ ticker: market, side: 'yes', action: 'buy', price: 2500, count: 100, state: 'resting' });
-    await page.goto('/');
-    await openEvent(page, market);
-    const ticket = ticketOf(page, event);
-    await ticket.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect.poll(() => desk.core.trading.openOrders.length).toBe(1);
-    await expect(ticket.getByRole('button', { name: 'Close the whole position' })).toBeVisible();
-    await expect(ticket.getByText(/^Take: /).first()).toBeVisible();
-    await desk.flush();
-
-    await expect.poll(() => overflowOf(tabPart(page, event, 'ticket')), { message: 'the ticket needs no scroll' }).toEqual({ down: 0, across: 0 });
-    await expect.poll(() => overflowOf(tabPart(page, event, 'event')), { message: 'This event needs no scroll' }).toEqual({ down: 0, across: 0 });
-  });
-});

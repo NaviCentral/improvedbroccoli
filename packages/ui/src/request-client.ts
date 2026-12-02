@@ -4,7 +4,7 @@
  * Every request gets a fresh id from one counter (the data port's own `settings-load` takes its id from the same counter, so no two
  * messages of a page share an id), and the core's reply carries the same id. A request that gets no reply in time, or whose port is
  * replaced, ends with an error: it is never left waiting. A request given an abort signal can be cancelled: the core is then told to
- * stop its work (`cancel`), except for the ticket's requests, which the page never asks the core to stop.
+ * stop its work (`cancel`).
  *
  * A live subscription outlives a port. When the port is lost the listener is told `reset` (what it held is old); when the next port
  * arrives (a restarted core, a reloaded page) every subscription still wanted is sent again on it. A push counts only if it comes
@@ -13,7 +13,7 @@
  *
  * No logging: tickers and prices never leave the page's state. Everything takes its timers as an argument, so it runs in Node tests.
  */
-import type { AccountView, CoreToUi, EventLiveView, Period, TicketState, UiToCore } from '@improvedbroccoli/protocol';
+import type { AccountView, CoreToUi, EventLiveView, Period, UiToCore } from '@improvedbroccoli/protocol';
 import type { Timers } from './data-port';
 
 /** The part of a port this client sends on. */
@@ -73,14 +73,6 @@ export interface LiveClient {
 }
 
 /**
- * What a ticket state subscription's listener hears: the market's state, the core's refusal (its own words; the core then holds
- * no subscription for that id), or the loss of the port (what was held is old).
- */
-export type TicketStateEvent = { kind: 'state'; state: TicketState } | { kind: 'unavailable'; message: string } | { kind: 'reset' };
-
-export type TicketStateListener = (event: TicketStateEvent) => void;
-
-/**
  * What the account-wide panel's subscription hears: the account's view, the core's refusal (its own words; the core then holds no
  * subscription for that id), or the loss of the port (what was held is old).
  */
@@ -124,9 +116,6 @@ interface Waiting {
   unlisten: () => void;
 }
 
-/** The ticket's requests: one may have reached the gateway, so the page never asks the core to stop one. */
-const isTicketRequest = (draft: { type: string }): boolean => draft.type.startsWith('ticket-');
-
 interface Sub {
   spec: LiveSpec;
   listener: LiveListener;
@@ -137,7 +126,6 @@ export class RequestClient implements PortClient, LiveClient {
   private port: SendPort | null = null;
   private readonly waiting = new Map<number, Waiting>();
   private readonly lives = new Map<number, Sub>();
-  private readonly tickets = new Map<number, { ticker: string; listener: TicketStateListener }>();
   private readonly accounts = new Map<number, { listener: AccountStateListener }>();
   private readonly events = new Map<number, EventSub>();
 
@@ -154,7 +142,6 @@ export class RequestClient implements PortClient, LiveClient {
     if (this.port !== null) this.detach();
     this.port = port;
     for (const [id, sub] of this.lives) this.send({ type: 'live-subscribe', id, ...sub.spec });
-    for (const [id, sub] of this.tickets) this.send({ type: 'ticket-subscribe', id, ticker: sub.ticker });
     for (const id of this.accounts.keys()) this.send({ type: 'account-subscribe', id });
     for (const [id, sub] of this.events) this.send(eventSubscribe(id, sub.spec));
   }
@@ -169,7 +156,6 @@ export class RequestClient implements PortClient, LiveClient {
       w.reject(new RequestFailed('reset', 'The connection to the core was reset.'));
     }
     for (const sub of [...this.lives.values()]) this.tell(sub, { kind: 'reset' });
-    for (const sub of [...this.tickets.values()]) this.tellTicket(sub, { kind: 'reset' });
     for (const sub of [...this.accounts.values()]) this.tellAccount(sub, { kind: 'reset' });
     for (const sub of [...this.events.values()]) this.tellEvent(sub, { kind: 'reset' });
   }
@@ -183,23 +169,6 @@ export class RequestClient implements PortClient, LiveClient {
     return () => {
       if (!this.lives.delete(id)) return;
       this.send({ type: 'live-unsubscribe', id });
-    };
-  }
-
-  /**
-   * Starts a market's ticket state (its position and improvedbroccoli's open orders in it). The listener hears the state now and at every change, the
-   * core's refusal in its words (after which the core holds no subscription for it: the caller asks again), or a reset when the port goes
-   * (the subscription is sent again on the next port). A push counts only from the current port and for an id still wanted. Returns the
-   * way to stop (sends one `ticket-unsubscribe`; safe to call twice).
-   */
-  ticketState(ticker: string, listener: TicketStateListener): () => void {
-    const id = this.nextId();
-    this.tickets.set(id, { ticker, listener });
-    // Without a port nothing is sent yet: `attach` sends every subscription that is still wanted.
-    this.send({ type: 'ticket-subscribe', id, ticker });
-    return () => {
-      if (!this.tickets.delete(id)) return;
-      this.send({ type: 'ticket-unsubscribe', id });
     };
   }
 
@@ -245,12 +214,10 @@ export class RequestClient implements PortClient, LiveClient {
    *
    * `signal`, when given, cancels the request: it fails at once as `cancelled`, and if it was sent and is still waited for, the core is
    * sent a `cancel` for its id, so it stops the work. One already aborted sends nothing. An abort after the request ended (answered,
-   * timed out, reset) sends nothing. A ticket request ignores the signal: it may have reached the gateway, so the page never asks the core
-   * to stop it, and it waits for its answer as before.
+   * timed out, reset) sends nothing.
    */
   request<K extends CoreToUi['type']>(draft: Draft, expect: K, timeoutMs: number = this.timeoutMs, signal?: AbortSignal): Promise<ReplyOf<K>> {
-    const cancelSignal = isTicketRequest(draft) ? undefined : signal;
-    if (cancelSignal?.aborted) return Promise.reject(new RequestFailed('cancelled', 'The request was cancelled.'));
+    if (signal?.aborted) return Promise.reject(new RequestFailed('cancelled', 'The request was cancelled.'));
     if (this.port === null) return Promise.reject(new RequestFailed('no-port', 'The core is not connected.'));
     const id = this.nextId();
     return new Promise<ReplyOf<K>>((resolve, reject) => {
@@ -268,7 +235,7 @@ export class RequestClient implements PortClient, LiveClient {
         reject(new RequestFailed('no-port', 'The page could not send to the core.'));
         return;
       }
-      if (cancelSignal) {
+      if (signal) {
         const onAbort = (): void => {
           // Still waited for, so it went on the current port: a new port would have ended it as `reset` already.
           if (this.waiting.get(id) !== waiting) return;
@@ -278,8 +245,8 @@ export class RequestClient implements PortClient, LiveClient {
           this.send({ type: 'cancel', id });
           reject(new RequestFailed('cancelled', 'The request was cancelled.'));
         };
-        cancelSignal.addEventListener('abort', onAbort, { once: true });
-        unlisten = () => cancelSignal.removeEventListener('abort', onAbort);
+        signal.addEventListener('abort', onAbort, { once: true });
+        unlisten = () => signal.removeEventListener('abort', onAbort);
       }
     });
   }
@@ -309,15 +276,6 @@ export class RequestClient implements PortClient, LiveClient {
         if (typeof m.state === 'object' && m.state !== null) this.tellAccount(account, { kind: 'state', state: m.state as AccountView });
       } else if (m.type === 'error') {
         this.tellAccount(account, { kind: 'unavailable', message: typeof m.message === 'string' ? m.message : '' });
-      }
-      return; // a subscription's id is never the answer to a request
-    }
-    const ticket = this.tickets.get(m.id);
-    if (ticket) {
-      if (m.type === 'ticket-state') {
-        if (typeof m.state === 'object' && m.state !== null) this.tellTicket(ticket, { kind: 'state', state: m.state as TicketState });
-      } else if (m.type === 'error') {
-        this.tellTicket(ticket, { kind: 'unavailable', message: typeof m.message === 'string' ? m.message : '' });
       }
       return; // a subscription's id is never the answer to a request
     }
@@ -363,14 +321,6 @@ export class RequestClient implements PortClient, LiveClient {
   }
 
   private tellAccount(sub: { listener: AccountStateListener }, event: AccountStateEvent): void {
-    try {
-      sub.listener(event);
-    } catch {
-      // The listener's own failure: nothing to do here.
-    }
-  }
-
-  private tellTicket(sub: { listener: TicketStateListener }, event: TicketStateEvent): void {
     try {
       sub.listener(event);
     } catch {

@@ -1,14 +1,12 @@
 /**
- * The market a chart click is judged against, drawn across the chart (plan step 6; `ticket/chart-intent.ts`). A click below the best bid buys
- * at it, above the best ask buys the other side, and one inside the spread is refused, all against the live book's best YES bid and ask as
- * they are now. The chart's bid and ask lines are their history, so a click between them in the past is not inside the spread now (the
- * owner's checkpoint, 2026-11-28): these two lines show the market now, dashed, the full width of the chart, their prices on the axis (no label
- * inside the plot, where the library would draw it over the newest bars' fill markers).
+ * The market now, drawn across the chart: the live book's best YES bid and ask as they stand (`market-best.ts`), two dashed lines the
+ * full width of the chart with their prices on the axis (no label inside the plot, where the library would draw it over the newest bars'
+ * fill markers). The chart's bid and ask lines are their history; these two show where the market is now (the owner's checkpoint,
+ * 2026-11-28).
  *
- * Pure, so it is tested in Node. Units are the ticket's: a YES price in $0.0001 (1 to 9999); a line's price is percent of the view, as the
- * owner's lines' (`owner-lines.ts`). In the NO view a YES ask at p is the NO bid at 100% less p, and the YES bid the NO ask. They are drawn only
- * on a book `chart-intent.ts` would judge a click against (its `soundBook`): both sides whole prices from 1 to 9999 and the bid below the ask.
- * On any other book every click is refused (`no-book`), and lines would only suggest otherwise.
+ * Pure, so it is tested in Node. A YES price is in $0.0001 (1 to 9999); a line's price is percent of the view, as the owner's lines'
+ * (`owner-lines.ts`). In the NO view a YES ask at p is the NO bid at 100% less p, and the YES bid the NO ask. They are drawn only on a
+ * sound book: both sides whole prices from 1 to 9999 and the bid below the ask; on any other book they would only mislead.
  */
 export interface MarketLine {
   key: 'market-bid' | 'market-ask';

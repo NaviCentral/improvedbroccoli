@@ -5,11 +5,10 @@
  *
  * It stands in for main's kill switch too (decisions 41 and 43; docs/latch-removal.md, "5c-2 as designed"), as the page sees it, when `killSwitch`
  * is configured. A press (the page's button, `pressKillSwitch()` as the tray or the hotkey, `tripOrderGroup()` as the core's `order-group-tripped`)
- * ends the caps' lift, sets the core stopping (every new order, take and move refused `stopping`; the account view's funding stopped), and walks
- * the state main would broadcast: `{ stopping: true, waitingFor: 'triggers', cause }`, then `cancels`, then `resets` (the core's sweep cancels
- * every one of improvedbroccoli's resting orders as the step from `cancels` ends), each step `killSwitchStepMs` long, then
- * `{ stopping: false, cause, done: { atMs, groupsReset } }`, and the core takes orders again. A press during a press starts over with a new one.
- * `holdKillSwitchAt` holds a press at a step (the STOPPING chip stays), and `releaseKillSwitch` lets it finish. Nothing waits on the owner.
+ * ends the caps' lift and walks the state main would broadcast: `{ stopping: true, waitingFor: 'triggers', cause }`, then `cancels`, then
+ * `resets`, each step `killSwitchStepMs` long, then `{ stopping: false, cause, done: { atMs, groupsReset } }`. A press during a press starts over
+ * with a new one. `holdKillSwitchAt` holds a press at a step (the STOPPING chip stays), and `releaseKillSwitch` lets it finish. Nothing waits on
+ * the owner, and nothing in the fake core changes: the app places no orders (decision 53), so a press has none to cancel.
  */
 import type { Page } from '@playwright/test';
 import type {
@@ -25,7 +24,6 @@ import type {
   TradingLockState,
 } from '@improvedbroccoli/protocol';
 import { FakeCore } from './fake-core';
-import { FAKE_REFRESH_MS } from './fake-trading';
 import { installFakePreload, SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, type LedgerExportCall, type ShimConfig, type ShimControl } from './page-shim';
 
 /** A step of a press of the kill switch: what it waits for (`KillSwitchState.waitingFor`). */
@@ -68,12 +66,6 @@ export interface FakeDeskOptions {
   now?: () => number;
   /** How long `connect()` waits for the page to report its new port; default 2000 ms. */
   connectTimeoutMs?: number;
-  /**
-   * How long after a change the ticket's and the account's states are pushed again, as the real core reads again after a place, a cancel or
-   * a feed change (TICKET_REFRESH_MS, ACCOUNT_REFRESH_MS); default FAKE_REFRESH_MS (300 ms), so the window's short-lived notes show as they
-   * do against the real core. 0 pushes at once.
-   */
-  refreshMs?: number;
 }
 
 export interface FakeDesk {
@@ -216,7 +208,6 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
       queue.push({ id: currentId, message });
       drain();
     },
-    refreshMs: options.refreshMs ?? FAKE_REFRESH_MS,
     ...(options.now ? { now: options.now } : {}),
   });
 
@@ -291,19 +282,14 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     if (press !== p || closed) return;
     p.timer = undefined;
     if (p.step === 'resets') {
-      // Every group reset: main records `done` and sends `kill-over`; the core takes orders again.
+      // Every group reset: main records `done` and sends `kill-over`.
       press = undefined;
-      core.trading.setStopping(false);
       killState = { ...killBase(), cause: p.cause, done: { atMs: now(), groupsReset } };
       void showKillState();
       wakePressWaiters();
       return;
     }
-    if (p.step === 'cancels') {
-      // The core's sweep: every one of improvedbroccoli's resting orders cancelled, then its `kill-swept`.
-      core.trading.sweep();
-      p.step = 'resets';
-    } else p.step = 'cancels';
+    p.step = p.step === 'cancels' ? 'resets' : 'cancels';
     killState = { ...killBase(), stopping: true, waitingFor: p.step, cause: p.cause };
     void showKillState();
     schedule();
@@ -314,9 +300,8 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     // A press during a press starts over: the earlier one's step is dropped.
     if (press?.timer !== undefined) clearTimeout(press.timer);
     press = { cause, step: 'triggers', timer: undefined };
-    // As main: the caps' lift ends first, then the core is told (`kill`: new orders refused from now), then the state is broadcast.
+    // As main: the caps' lift ends first, then the state is broadcast.
     void onChain(() => page.evaluate(() => (window as unknown as Shimmed).__improvedbroccoliFake.endCapsLift()));
-    core.trading.setStopping(true);
     killState = { ...killBase(), stopping: true, waitingFor: 'triggers', cause };
     const shown = showKillState();
     schedule();

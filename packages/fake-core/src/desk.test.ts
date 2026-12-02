@@ -388,35 +388,32 @@ describe('startFakeDesk', () => {
 describe('the kill switch, as main runs a press (decisions 41 and 43)', () => {
   const IDLE: KillSwitchState = { stopping: false, hotkey: 'registered' };
   const pressed = (waitingFor: string, cause = 'owner'): unknown => ['setKillSwitch', { ...IDLE, stopping: true, waitingFor, cause }];
-  async function withOrder(options: FakeDeskOptions = {}): Promise<FakeDesk> {
+  async function withKillSwitch(options: FakeDeskOptions = {}): Promise<FakeDesk> {
     const d = await start({ killSwitch: IDLE, killSwitchStepMs: 5, now: () => 1_234_000, ...options });
     await d.connect();
-    d.core.addMarket({ ticker: 'KXFAKE-KILL' });
-    d.core.receive({ type: 'ticket-place', id: 1, intent: { ticker: 'KXFAKE-KILL', side: 'yes', action: 'buy', price: 4000, count: 100 } });
     return d;
   }
 
-  it("the page's press ends the caps' lift, answers once stopping is set, walks its steps, sweeps and ends with done", async () => {
-    const d = await withOrder();
+  it("the page's press ends the caps' lift, answers once stopping is set, walks its steps and ends with done", async () => {
+    const d = await withKillSwitch();
     await page.bindings.get(SHIM_KILL_SWITCH)?.({});
     expect(page.setterCalls).toEqual([['endCapsLift', undefined], pressed('triggers')]);
     await d.releaseKillSwitch();
     const done = ['setKillSwitch', { ...IDLE, cause: 'owner', done: { atMs: 1_234_000, groupsReset: 3 } }];
     expect(page.setterCalls.slice(1)).toEqual([pressed('triggers'), pressed('cancels'), pressed('resets'), done]);
-    expect([d.core.trading.stopping, d.core.trading.openOrders]).toEqual([false, []]);
   });
 
-  it('a press held at a step stays there, the core stopping and its order resting, until released; release resolves once done is set', async () => {
-    const d = await withOrder({ killSwitchHoldAt: 'cancels', killSwitchGroups: 2 });
+  it('a press held at a step stays there until released; release resolves once done is set', async () => {
+    const d = await withKillSwitch({ killSwitchHoldAt: 'cancels', killSwitchGroups: 2 });
     await d.pressKillSwitch();
     await sleep(40);
-    expect([page.setterCalls.at(-1), d.core.trading.openOrders.length, d.core.trading.stopping]).toEqual([pressed('cancels'), 1, true]);
+    expect(page.setterCalls.at(-1)).toEqual(pressed('cancels'));
     await d.releaseKillSwitch();
     expect(page.setterCalls.at(-1)).toEqual(['setKillSwitch', { ...IDLE, cause: 'owner', done: { atMs: 1_234_000, groupsReset: 2 } }]);
   });
 
   it('an order group trip runs a press with cause trip, or while-closed; a press during a press starts over at the triggers', async () => {
-    const d = await withOrder();
+    const d = await withKillSwitch();
     d.holdKillSwitchAt('resets');
     await d.tripOrderGroup();
     await sleep(80);

@@ -7,9 +7,9 @@
  */
 import type { AccountPosition, EventLiveView } from '@improvedbroccoli/protocol';
 import { moneyText, NONE } from './event-grid-model';
-import { contractsText } from './ticket/ticket-model';
+import { contractsText } from './money-text';
 
-/** What the ladder and the grid take to run as a tab of the page (instead of holding their own event, picker and ticket). */
+/** What the ladder and the grid take to run as a tab of the page (instead of holding their own event and picker). */
 export interface OutcomesTab {
   tabId: string;
   /** The tab's own live view of its event; undefined while it is being read. */
@@ -17,8 +17,6 @@ export interface OutcomesTab {
   /** The tab's selected market, highlighted. */
   selected: string | null;
   onSelect(ticker: string): void;
-  /** The tab's YES or NO view: a price clicked fills the ticket on this view. */
-  quoteSide: 'yes' | 'no';
 }
 
 /** $0.000001 paid out for one 0.01-contract unit. */

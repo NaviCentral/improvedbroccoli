@@ -8,7 +8,6 @@ import {
   type EventLiveEvent,
   type LiveEvent,
   type SendPort,
-  type TicketStateEvent,
 } from './request-client';
 
 class FakePort implements SendPort {
@@ -188,51 +187,6 @@ describe('cancelling a request', () => {
     expect(next.sent).toStrictEqual([]);
   });
 
-  it("a ticket request ignores its signal: no cancel is sent, and it still waits for its answer", async () => {
-    const { client, port } = setup();
-    client.attach(port);
-    const abort = new AbortController();
-    const intent = { ticker: 'KXA-1' } as never;
-    const p = client.request({ type: 'ticket-place', intent }, 'ticket-place-result', 1000, abort.signal);
-    abort.abort();
-    expect(port.sent.map((m) => m.type)).toEqual(['ticket-place']);
-    expect(client.inFlight).toBe(1);
-    client.receive({ type: 'ticket-place-result', id: 1, result: { kind: 'unknown' } });
-    await expect(p).resolves.toMatchObject({ id: 1 });
-    const early = new AbortController();
-    early.abort();
-    const q = client.request({ type: 'ticket-cancel', orderKey: 'k' }, 'ticket-cancel-result', 1000, early.signal);
-    expect(port.sent.map((m) => m.type)).toEqual(['ticket-place', 'ticket-cancel']);
-    client.receive({ type: 'ticket-cancel-result', id: 2, result: { kind: 'not-confirmed' } });
-    await expect(q).resolves.toMatchObject({ id: 2 });
-  });
-
-  const TICKET_DRAFTS = [
-    [{ type: 'ticket-preview', intent: { ticker: 'KXA-1' } }, 'ticket-preview-result'],
-    [{ type: 'ticket-place', intent: { ticker: 'KXA-1' } }, 'ticket-place-result'],
-    [{ type: 'ticket-cancel', orderKey: 'k' }, 'ticket-cancel-result'],
-    [{ type: 'ticket-close', ticker: 'KXA-1' }, 'ticket-close-result'],
-    [{ type: 'ticket-put-back', ticker: 'KXA-1' }, 'ticket-put-back-result'],
-  ] as const;
-
-  for (const [draft, expect_] of TICKET_DRAFTS) {
-    for (const when of ['before', 'after'] as const) {
-      it(`a ${draft.type} ignores a signal aborted ${when} it is sent: it goes out, no cancel follows, and its answer still comes`, async () => {
-        const { client, port } = setup();
-        client.attach(port);
-        const abort = new AbortController();
-        if (when === 'before') abort.abort();
-        const p = client.request(draft as never, expect_, 1000, abort.signal);
-        if (when === 'after') abort.abort();
-        expect(port.sent.map((m) => m.type)).toEqual([draft.type]);
-        expect(client.inFlight).toBe(1);
-        client.receive({ type: expect_, id: 1 });
-        await expect(p).resolves.toMatchObject({ id: 1 });
-        expect(port.sent).toHaveLength(1);
-      });
-    }
-  }
-
   /** A signal that counts its listeners, so a test can see one is removed however the request ends. */
   function countingSignal() {
     const abort = new AbortController();
@@ -304,115 +258,8 @@ describe('cancelling a request', () => {
   });
 });
 
-describe('ticket state subscriptions', () => {
-  const STATE = { position: 100, orders: [], others: 0, elsewhere: [], offered: 0 };
-  const statePush = (id: number) => ({ type: 'ticket-state', id, state: STATE });
-  const ticketSetup = () => {
-    const s = setup();
-    const events: TicketStateEvent[] = [];
-    return { ...s, tevents: events, tlisten: (e: TicketStateEvent) => events.push(e) };
-  };
-
-  it('subscribes with a fresh id and the ticker, and ends with one ticket-unsubscribe', () => {
-    const { client, port, tlisten } = ticketSetup();
-    client.attach(port);
-    const stop = client.ticketState('KXA-1', tlisten);
-    expect(port.sent).toStrictEqual([{ type: 'ticket-subscribe', id: 1, ticker: 'KXA-1' }]);
-    stop();
-    stop();
-    expect(port.sent).toStrictEqual([
-      { type: 'ticket-subscribe', id: 1, ticker: 'KXA-1' },
-      { type: 'ticket-unsubscribe', id: 1 },
-    ]);
-  });
-
-  it('takes its id from the same counter as requests and live subscriptions', () => {
-    const { client, port, tlisten, listen } = ticketSetup();
-    client.attach(port);
-    client.live(SPEC, listen);
-    client.ticketState('KXA-1', tlisten);
-    client.request({ type: 'settings-load' }, 'settings').catch(() => {});
-    expect(port.sent.map((m) => m.id)).toEqual([1, 2, 3]);
-  });
-
-  it('hears the state pushed under its own id, and nothing under another id', () => {
-    const { client, port, tevents, tlisten } = ticketSetup();
-    client.attach(port);
-    client.ticketState('KXA-1', tlisten);
-    client.receive(statePush(1));
-    client.receive(statePush(2));
-    client.receive({ type: 'ticket-state', id: 1 }); // no state
-    expect(tevents).toEqual([{ kind: 'state', state: STATE }]);
-  });
-
-  it('ignores pushes after the subscription ended, and a new subscription gets a new id', () => {
-    const { client, port, tevents, tlisten } = ticketSetup();
-    client.attach(port);
-    const stop = client.ticketState('KXA-1', tlisten);
-    stop();
-    client.receive(statePush(1));
-    expect(tevents).toEqual([]);
-    client.ticketState('KXA-1', tlisten);
-    expect(port.sent[2]).toStrictEqual({ type: 'ticket-subscribe', id: 2, ticker: 'KXA-1' });
-    client.receive(statePush(1)); // the old subscription's late push
-    expect(tevents).toEqual([]);
-  });
-
-  it("tells the core's refusal as unavailable, in its words, and ignores an error under an id nobody waits for", () => {
-    const { client, port, tevents, tlisten } = ticketSetup();
-    client.attach(port);
-    client.ticketState('KXA-1', tlisten);
-    client.receive({ type: 'error', id: 1, message: 'the ticket is not available' });
-    expect(tevents).toEqual([{ kind: 'unavailable', message: 'the ticket is not available' }]);
-    client.receive({ type: 'error', id: 2, message: 'someone else' });
-    expect(tevents).toHaveLength(1);
-  });
-
-  it('waits for a port, then subscribes what is wanted; a subscription ended before the port is not sent', () => {
-    const { client, port, tlisten } = ticketSetup();
-    client.ticketState('KXA-1', tlisten);
-    const stop = client.ticketState('KXB-2', tlisten);
-    stop();
-    client.attach(port);
-    expect(port.sent).toStrictEqual([{ type: 'ticket-subscribe', id: 1, ticker: 'KXA-1' }]);
-  });
-
-  it('tells reset when the port goes, subscribes again on the next port, and sends again on a replaced port', () => {
-    const { client, port, tevents, tlisten } = ticketSetup();
-    client.attach(port);
-    client.ticketState('KXA-1', tlisten);
-    client.detach();
-    expect(tevents).toEqual([{ kind: 'reset' }]);
-    const next = new FakePort();
-    client.attach(next);
-    expect(next.sent).toStrictEqual([{ type: 'ticket-subscribe', id: 1, ticker: 'KXA-1' }]);
-    client.receive(statePush(1));
-    expect(tevents).toHaveLength(2);
-    const third = new FakePort();
-    client.attach(third); // replaces without a detach
-    expect(tevents).toHaveLength(3);
-    expect(tevents[2]).toEqual({ kind: 'reset' });
-    expect(third.sent).toStrictEqual([{ type: 'ticket-subscribe', id: 1, ticker: 'KXA-1' }]);
-  });
-
-  it('does not send to a detached port, and survives a listener that throws', () => {
-    const { client, port } = setup();
-    client.attach(port);
-    const heard: TicketStateEvent[] = [];
-    client.ticketState('KXA-1', () => {
-      throw new Error('boom');
-    });
-    client.ticketState('KXB-2', (e) => heard.push(e));
-    client.detach();
-    expect(heard).toEqual([{ kind: 'reset' }]);
-    const before = port.sent.length;
-    client.ticketState('KXA-1', () => {})();
-    expect(port.sent).toHaveLength(before);
-  });
-});
-
 describe('account state subscriptions', () => {
-  const VIEW = { account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, funding: null };
+  const VIEW = { account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null };
   const viewPush = (id: number) => ({ type: 'account-state', id, state: VIEW });
   const accountSetup = () => {
     const s = setup();
@@ -433,14 +280,13 @@ describe('account state subscriptions', () => {
     ]);
   });
 
-  it('takes its id from the same counter as requests, live and ticket subscriptions', () => {
+  it('takes its id from the same counter as requests and live subscriptions', () => {
     const { client, port, alisten, listen } = accountSetup();
     client.attach(port);
     client.live(SPEC, listen);
-    client.ticketState('KXA-1', () => {});
     client.accountState(alisten);
     client.request({ type: 'settings-load' }, 'settings').catch(() => {});
-    expect(port.sent.map((m) => m.id)).toEqual([1, 2, 3, 4]);
+    expect(port.sent.map((m) => m.id)).toEqual([1, 2, 3]);
   });
 
   it('hears the view pushed under its own id, and nothing under another id or with no state', () => {
@@ -450,7 +296,7 @@ describe('account state subscriptions', () => {
     client.receive(viewPush(1));
     client.receive(viewPush(2));
     client.receive({ type: 'account-state', id: 1 });
-    client.receive({ type: 'ticket-state', id: 1, state: VIEW }); // not an account push
+    client.receive({ type: 'other-state', id: 1, state: VIEW }); // not an account push
     expect(aevents).toEqual([{ kind: 'state', state: VIEW }]);
   });
 
@@ -558,7 +404,7 @@ describe('event subscriptions', () => {
     const { client, port, elisten, listen } = eventSetup();
     client.attach(port);
     client.live(SPEC, listen);
-    client.ticketState('KXA-1', () => {});
+    client.accountState(() => {});
     client.eventLive(EVENT, elisten);
     client.request({ type: 'settings-load' }, 'settings').catch(() => {});
     expect(port.sent.map((m) => m.id)).toEqual([1, 2, 3, 4]);

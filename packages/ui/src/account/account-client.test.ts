@@ -1,4 +1,4 @@
-import type { AccountView, TicketCancelResult } from '@improvedbroccoli/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { Timers } from '../data-port';
 import { RequestClient, type SendPort } from '../request-client';
@@ -48,7 +48,7 @@ class FakeTimers implements Timers {
   }
 }
 
-const VIEW: AccountView = { account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, funding: null, day: null };
+const VIEW: AccountView = { account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null };
 const statePush = (id: number) => ({ type: 'account-state', id, state: VIEW });
 
 function setup(attached = true) {
@@ -56,19 +56,8 @@ function setup(attached = true) {
   const rc = new RequestClient(timers);
   const port = new FakePort();
   if (attached) rc.attach(port);
-  const cancelled: string[] = [];
-  const cancelResult: TicketCancelResult = { kind: 'not-confirmed' };
-  const ac = createAccountClient(
-    rc,
-    {
-      cancel: (orderKey) => {
-        cancelled.push(orderKey);
-        return Promise.resolve(cancelResult);
-      },
-    },
-    timers,
-  );
-  return { timers, rc, port, ac, cancelled, cancelResult };
+  const ac = createAccountClient(rc, timers);
+  return { timers, rc, port, ac };
 }
 
 const listen = () => {
@@ -81,14 +70,6 @@ describe('constants', () => {
     expect(ACCOUNT_STATE_RETRY_MS).toBe(5000);
     expect(ACCOUNT_STATE_SILENCE_MS).toBeGreaterThanOrEqual(30_000);
     expect(ACCOUNT_STATE_SILENCE_MS).toBeGreaterThan(ACCOUNT_STATE_RETRY_MS);
-  });
-});
-
-describe('cancel', () => {
-  it("hands the order key to the ticket client's cancel and returns its result", async () => {
-    const { ac, cancelled, cancelResult } = setup();
-    await expect(ac.cancel('k-1')).resolves.toBe(cancelResult);
-    expect(cancelled).toEqual(['k-1']);
   });
 });
 

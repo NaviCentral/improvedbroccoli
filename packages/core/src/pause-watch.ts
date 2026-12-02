@@ -1,7 +1,7 @@
 /**
- * The pause marker's source (KaDesk's D43 point 5; GUARDED: the gateway's status reads pass through it): which pause Kalshi is in,
- * told to main whenever it changes. The whole exchange's two flags only; the gateway judges the shards per order, so a pause of one shard alone
- * shows nothing here. Statuses come from this watch's own read every 60 seconds and from every read the gateway makes at an order.
+ * The pause marker's source (KaDesk's D43 point 5): which pause Kalshi is in, told to main whenever it changes. The whole exchange's two
+ * flags only, so a pause of one shard alone shows nothing here. Statuses come from this watch's own read every 60 seconds (the order
+ * gateway's reads fed it too, until decision 53).
  *
  * - **Every read takes a sequence first** (`begin`), and its answer is handed in with it (`observe`): an answer older than one already applied
  *   is ignored, so a slow read can't overwrite a newer one.

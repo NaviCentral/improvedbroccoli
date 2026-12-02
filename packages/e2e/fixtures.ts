@@ -34,7 +34,7 @@ export async function openEvent(page: Page, query: string, pick?: string, opts?:
 /** An event's tab: the page of one event. */
 export const eventTab = (page: Page, eventTicker: string): Locator => page.locator(`[data-testid="event-tab-${eventTicker}"]`);
 
-export type TabPart = 'header' | 'outcomes' | 'candles' | 'book' | 'ticket' | 'event';
+export type TabPart = 'header' | 'outcomes' | 'candles' | 'book' | 'event';
 
 /** One part of an event's tab (its `tab-<part>` test id). */
 export const tabPart = (page: Page, eventTicker: string, part: TabPart): Locator => eventTab(page, eventTicker).getByTestId(`tab-${part}`);

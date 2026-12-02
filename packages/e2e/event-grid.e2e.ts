@@ -144,8 +144,8 @@ test('a probability typed in the Mine cell is saved by the core in tenths of a p
 test('the grid\'s two owner columns show what is held in each market and what it pays if that market wins, less its cost', async ({ page, desk }) => {
   setUpEvent(desk);
   // 3 contracts of YES that cost $1.20 pay $3.00 if A wins: +$1.80. 1 contract of NO that cost $0.49 pays nothing if B wins: −$0.49.
-  desk.core.trading.setPosition(M_A, 300, 1_200_000);
-  desk.core.trading.setPosition(M_B, -100, 490_000);
+  desk.core.account.setPosition(M_A, 300, 1_200_000);
+  desk.core.account.setPosition(M_B, -100, 490_000);
   await open(page, desk);
 
   await expect(outcomes(page).locator('[data-testid="event-head"][data-column="ownerPosition"]')).toHaveText('Position');
@@ -156,7 +156,7 @@ test('the grid\'s two owner columns show what is held in each market and what it
   await expect(cell(page, M_B, 'ownerIfWins')).toHaveText(`${MINUS}$0.49`);
 
   // A market the owner holds nothing in shows the dash, once the position is gone.
-  desk.core.trading.setPosition(M_B, 0);
+  desk.core.account.setPosition(M_B, 0);
   await expect(cell(page, M_B, 'ownerPosition')).toHaveText(NONE);
   await expect(cell(page, M_B, 'ownerIfWins')).toHaveText(NONE);
 });
@@ -165,8 +165,8 @@ test('"This event" shows the event\'s positions as the Account tab does, with bi
   setUpEvent(desk);
   // 3 YES of A that cost $1.20, at A's YES bid of 47¢: $1.41, +$0.21. 1 NO of B that cost $0.49, at B's NO bid (1 less its 25¢ ask): $0.75,
   // +$0.26. The total: $1.69, $2.16, +$0.47.
-  desk.core.trading.setPosition(M_A, 300, 1_200_000);
-  desk.core.trading.setPosition(M_B, -100, 490_000);
+  desk.core.account.setPosition(M_A, 300, 1_200_000);
+  desk.core.account.setPosition(M_B, -100, 490_000);
   await open(page, desk);
   const thisEvent = tabPart(page, EVENT, 'event');
   const rows = thisEvent.getByRole('table', { name: 'Positions', exact: true }).locator('tbody tr');
@@ -198,7 +198,7 @@ test('an event of one market shows a one-row table with the owner\'s position an
   await expect(tabPart(page, single, 'outcomes').getByTestId('single-pnl')).toHaveText('—');
 
   // 2 contracts of YES that cost $0.84, marked at the YES bid of 47¢: $0.94 less $0.84.
-  desk.core.trading.setPosition(market, 200, 840_000);
+  desk.core.account.setPosition(market, 200, 840_000);
   await expect(tabPart(page, single, 'outcomes').getByTestId('single-position')).toHaveText('YES 2');
   await expect(tabPart(page, single, 'outcomes').getByTestId('single-pnl')).toHaveText('+$0.10');
 });

@@ -12,7 +12,6 @@ function fakeBase() {
         sub.stopped = true;
       };
     },
-    cancel: vi.fn(async () => ({ kind: 'not-confirmed' }) as never),
   };
   return { base, subs };
 }
@@ -60,7 +59,7 @@ describe('the shared account client', () => {
     expect(subs).toHaveLength(2);
   });
 
-  it('keeps hearing when one listener throws, and cancels as the original does', async () => {
+  it('keeps hearing when one listener throws', () => {
     const { base, subs } = fakeBase();
     const shared = createSharedAccountClient(base);
     const b = vi.fn();
@@ -70,7 +69,5 @@ describe('the shared account client', () => {
     shared.state(b);
     subs[0]!.fn(unavailable);
     expect(b).toHaveBeenCalled();
-    await shared.cancel('k');
-    expect(base.cancel).toHaveBeenCalledWith('k');
   });
 });

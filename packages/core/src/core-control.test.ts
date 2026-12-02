@@ -1,63 +1,31 @@
-// The core's control channel: its start, init, the data port, storage, the live module, the recorders, shutdown, the catalog and a press's stopping state (decision 48 split the rest out).
+// The core's control channel: its start, init, the data port, storage, the live module, the recorders, shutdown and the catalog (decision 48 split the rest out).
 // The module mocks and their probes: first, so they register before the core's modules load (see the module).
-import { accountProbe, auditProbe, probabilitiesProbe, shutdownProbe, storeProbe } from './test-support/core-control-mocks';
+import { accountProbe, probabilitiesProbe, shutdownProbe, storeProbe } from './test-support/core-control-mocks';
 import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
-import { CAPS_LIFT_MS, DEFAULT_SETTINGS, type CoreToMain } from '@improvedbroccoli/protocol';
+import { DEFAULT_SETTINGS } from '@improvedbroccoli/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FEED_GAP_FLOOR_MS, FILL_TIME_TRUST_MS, startCore, type CoreDeps, type LedgerServiceLike } from './core-control';
-import { ClockOffset } from './kalshi/clock-offset';
-import { parseExactDecimal } from './kalshi/decimal';
-import { syntheticEvent, syntheticMarket, syntheticSeries } from './kalshi/fixtures';
-import { parseEventWithMarkets, parseSeries } from './kalshi/parse';
-import type { RestLine } from './kalshi/rest-recorder';
-import { SYNTHETIC_BASE_URL, type SyntheticKalshi } from './kalshi/synthetic';
-import { Priority, TokenBucket } from './kalshi/rate-limiter';
-import { QUIT_WAIT_MS } from './kill-switch/sweep';
-import type { OrderStepInput } from './ledger/types';
-import type { BookForOrders, PrivateEvent } from './live-wiring';
-import { attachPort, CATCH_UP_STATS, coreDeps, FakeControl, FakePort, initMessage, until } from './test-support/core-control-harness';
+import { startCore, type CoreDeps } from './core-control';
+import type { SyntheticKalshi } from './kalshi/synthetic';
+import type { PrivateEvent } from './live-wiring';
+import { attachPort, coreDeps, FakeControl, FakePort, initMessage, until } from './test-support/core-control-harness';
 import { useTempDir } from './test-support/temp-dir';
 import {
   makeFakeAccountView,
   makeFakeCatalog,
-  makeFakeFlip,
-  makeFakeGateway,
-  makeFakeKeeper,
   makeFakeLive,
-  makeFakeOneClose,
-  makeFakeOrders,
-  makeFakeSweep,
-  makeFakeTicket,
   MARKET_READS,
-  ORDER_CLIENT,
   REST_CLIENT,
-  REST_LIMITER,
   type FakeAccountView,
   type FakeCatalog,
-  type FakeFlip,
-  type FakeGateway,
-  type FakeKeeper,
   type FakeLive,
-  type FakeOneClose,
-  type FakeOrders,
-  type FakeSweep,
-  type FakeTicket,
 } from './test-support/core-control-fakes';
 
 const tmp = useTempDir('improvedbroccoli-core-');
 let fakeLive: FakeLive;
 let fakeCatalog: FakeCatalog;
-let fakeOrders: FakeOrders;
-let fakeKeeper: FakeKeeper;
-let fakeGateway: FakeGateway;
-let fakeFlip: FakeFlip;
-let fakeOneClose: FakeOneClose;
-let fakeTicket: FakeTicket;
 let fakeAccountView: FakeAccountView;
-let fakeSweep: FakeSweep;
 let control: FakeControl;
 let logs: string[];
 let exit: ReturnType<typeof vi.fn<(code: number) => void>>;
@@ -66,14 +34,7 @@ beforeEach(() => {
   control = new FakeControl();
   fakeLive = makeFakeLive();
   fakeCatalog = makeFakeCatalog();
-  fakeOrders = makeFakeOrders();
-  fakeKeeper = makeFakeKeeper();
-  fakeGateway = makeFakeGateway();
-  fakeFlip = makeFakeFlip();
-  fakeOneClose = makeFakeOneClose();
-  fakeTicket = makeFakeTicket();
   fakeAccountView = makeFakeAccountView();
-  fakeSweep = makeFakeSweep();
   logs = [];
   exit = vi.fn<(code: number) => void>();
   shutdownProbe.stops = 0;
@@ -105,23 +66,8 @@ function start(over: Partial<CoreDeps> = {}): void {
         startLive: fakeLive.start,
         createKalshiRest: fakeCatalog.createRest,
         startCatalog: fakeCatalog.start,
-        // Neither the real order client nor its write queue runs here: their own tests cover them.
-        createOrderClient: fakeOrders.createClient,
-        createPriorityWriter: fakeOrders.createWriter,
-        // The block "the order group's keeper" checks the wiring.
-        createGroupKeepers: fakeKeeper.create,
-        // The block "the order gateway (step 9a)" checks the wiring.
-        createGateway: fakeGateway.create,
-        // The block "the never-flip guard (step 9d-iii)" checks the wiring.
-        createFlipGuard: fakeFlip.create,
-        // The block "the one-action Close (step 9e-iii)" checks the wiring.
-        createOneActionClose: fakeOneClose.create,
-        // The block "the ticket service (ticket-i)" checks the wiring.
-        createTicketService: fakeTicket.create,
-        // The block "the account view (step 14)" checks the wiring.
+        // The real account view's read timers never run here.
         createAccountView: fakeAccountView.create,
-        // The block "the kill switch's sweep (step 9d-ii)" checks the wiring.
-        createSweep: fakeSweep.create,
         ...over,
       },
     ),
@@ -129,9 +75,6 @@ function start(over: Partial<CoreDeps> = {}): void {
 }
 
 const init = (over: Record<string, unknown> = {}) => control.deliver(initMessage(tmp.dir, over));
-/** Main's press of the kill switch (decision 43), and its end: the press's id, 1 unless a test names another. */
-const kill = (id: unknown = 1): void => control.deliver({ type: 'kill', id });
-const killOver = (id: unknown = 1): void => control.deliver({ type: 'kill-over', id });
 
 const attach = (): FakePort => attachPort(control);
 
@@ -2240,222 +2183,6 @@ describe('the catalog', () => {
     await until(() => control.count('shutdown-complete') === 1, 'the answer');
     expect(logs.join(' | ')).not.toContain('KXSECRET');
     expect(JSON.stringify(control.posted)).not.toContain('KXSECRET'); // what main was told, too
-  });
-});
-
-// A press of the kill switch (decision 43; docs/latch-removal.md, "5c-2 as designed"): main's `kill` sets the core's stopping state and a `kill-over`
-// with the newest `kill`'s id clears it. The state starts clear at every start (`init` has no field for it); the test seam `onStoppingState` hands its
-// read-only view over. The sweep's part (begun for each `kill`, answered with `kill-swept`) is in "the kill switch's sweep" below.
-describe('a press of the kill switch: the stopping state', () => {
-  let state: import('./gateway/stopping-state').StoppingView | undefined;
-  const startStopping = (over: Partial<CoreDeps> = {}): void => {
-    state = undefined;
-    start({ onStoppingState: (s) => (state = s), ...over });
-  };
-  /** The kill switch's lines main was sent (the core's own log isn't shown in main's terminal). */
-  const killLines = (): string[] => control.posted.flatMap((m) => (m.type === 'diagnostic' && m.detail.startsWith('kill switch') ? [m.detail] : []));
-  const swept = (): CoreToMain[] => control.posted.filter((m) => m.type === 'kill-swept');
-  const STOPPING = 'kill switch: stopping; cancelling the resting orders';
-  const OVER = 'kill switch: the press is over; orders go again';
-  const BAD_ID = 'kill switch: a press with an unusable id; the core stops taking orders and cancels all the same';
-  const ANSWER = "kill switch: nothing of improvedbroccoli's rests; main resets the order groups";
-  /** A real run here builds no sweep (no order client): a kill says its cancels wait for one. */
-  const NO_SWEEP = 'kill switch: no sweep yet; the cancels wait for it';
-
-  it('starts clear after a good init, and hands nothing on before it', () => {
-    startStopping();
-    expect(state).toBeUndefined();
-    init();
-    expect(state?.isStopping()).toBe(false);
-    expect(killLines()).toEqual([]);
-  });
-
-  it('is set by a kill and cleared by a kill-over with its id, and says each in a fixed line', () => {
-    startStopping();
-    init();
-    kill(1);
-    expect(state?.isStopping()).toBe(true);
-    killOver(1);
-    expect(state?.isStopping()).toBe(false);
-    expect(killLines()).toEqual([STOPPING, NO_SWEEP, OVER]);
-  });
-
-  it('tells a listener on the state only when it changes: a second kill while stopping changes nothing', () => {
-    startStopping();
-    init();
-    const seen: boolean[] = [];
-    state!.onChange((v) => seen.push(v));
-    kill(1);
-    kill(2);
-    expect(seen).toEqual([true]);
-    killOver(2);
-    expect(seen).toEqual([true, false]);
-  });
-
-  it("is cleared only by the newest kill's id: a kill-over for an earlier press changes nothing", () => {
-    startStopping();
-    init();
-    kill(1);
-    kill(2);
-    killOver(1);
-    expect(state?.isStopping()).toBe(true);
-    expect(killLines()).not.toContain(OVER);
-    killOver(2);
-    expect(state?.isStopping()).toBe(false);
-  });
-
-  it.each([
-    ['another id', 3],
-    ['an id that is text', '1'],
-    ['no id', undefined],
-    ['an id that is null', null],
-  ])('changes nothing for a kill-over with %s', (_name, id) => {
-    startStopping();
-    init();
-    kill(1);
-    control.deliver({ type: 'kill-over', id }); // as sent, so `undefined` stays no id
-    expect(state?.isStopping()).toBe(true);
-    expect(killLines()).toEqual([STOPPING, NO_SWEEP]);
-  });
-
-  it('changes nothing for a kill-over before any kill', () => {
-    startStopping();
-    init();
-    killOver(1);
-    expect(state?.isStopping()).toBe(false);
-    expect(killLines()).toEqual([]);
-  });
-
-  it('ignores a kill and a kill-over before init, and starts clear all the same', () => {
-    startStopping();
-    kill(1);
-    killOver(1);
-    expect(state).toBeUndefined();
-    expect(killLines()).toEqual([]);
-    expect(logs.some((l) => l.startsWith('a control message failed'))).toBe(false);
-    init();
-    expect(state?.isStopping()).toBe(false);
-    expect(swept()).toEqual([]);
-  });
-
-  it('ignores a kill after a refused init', () => {
-    startStopping();
-    init({ synthetic: 'yes' });
-    kill(1);
-    expect(state).toBeUndefined();
-    expect(killLines()).toEqual([]);
-    expect(swept()).toEqual([]);
-    expect(logs.some((l) => l.startsWith('a control message failed'))).toBe(false);
-  });
-
-  // Stopping is the safe direction: an order could still be in flight while the core stops, so a kill applies after a shutdown began. Only the
-  // way out of "stopping", a kill-over, keeps the guards.
-  it('still stops for a kill after a shutdown began, and says so', async () => {
-    startStopping();
-    init();
-    control.deliver({ type: 'shutdown' });
-    kill(1);
-    expect(state?.isStopping()).toBe(true);
-    expect(killLines()).toContain(STOPPING);
-    await until(() => control.count('shutdown-complete') === 1, 'the answer');
-  });
-
-  it('ignores a kill-over after a shutdown began, and stays stopping', async () => {
-    startStopping();
-    init();
-    kill(1);
-    control.deliver({ type: 'shutdown' });
-    killOver(1);
-    expect(state?.isStopping()).toBe(true);
-    expect(killLines()).not.toContain(OVER);
-    await until(() => control.count('shutdown-complete') === 1, 'the answer');
-  });
-
-  it.each([
-    ['a fraction', 1.5],
-    ['text', '1'],
-    ['NaN', Number.NaN],
-    ['an unsafe integer', 2 ** 53],
-    ['infinity', Number.POSITIVE_INFINITY],
-    ['no id', undefined],
-  ])('stops for a kill with %s for its id, says the fixed line, and never answers it', (_name, id) => {
-    startStopping();
-    init({ synthetic: true }); // a simulated run answers a good kill at once: here none comes
-    control.deliver({ type: 'kill', id }); // as sent, so `undefined` stays no id
-    expect(state?.isStopping()).toBe(true);
-    expect(killLines()).toEqual([BAD_ID]);
-    expect(swept()).toEqual([]);
-    control.deliver({ type: 'kill-over', id }); // no press has an id it can name
-    expect(state?.isStopping()).toBe(true);
-  });
-
-  it("a kill with an unusable id after a good one leaves nothing the earlier press's id can clear or answer", () => {
-    startStopping();
-    init({ synthetic: true });
-    kill(1);
-    expect(swept()).toEqual([{ type: 'kill-swept', id: 1 }]);
-    control.deliver({ type: 'kill', id: 'x' });
-    expect(swept()).toEqual([{ type: 'kill-swept', id: 1 }]); // the unusable press is not answered with the earlier id
-    killOver(1);
-    expect(state?.isStopping()).toBe(true);
-  });
-
-  it("answers `kill-swept` at once in a simulated run (it places nothing), with each press's id", () => {
-    startStopping();
-    init({ synthetic: true });
-    kill(4);
-    expect(swept()).toEqual([{ type: 'kill-swept', id: 4 }]);
-    expect(killLines()).toEqual([STOPPING, ANSWER]);
-    kill(5);
-    expect(swept()).toEqual([{ type: 'kill-swept', id: 4 }, { type: 'kill-swept', id: 5 }]);
-    killOver(5);
-    expect(state?.isStopping()).toBe(false);
-  });
-
-  it('hands over a view without a setter, which still follows the state', () => {
-    startStopping();
-    init();
-    expect(state).toBeDefined();
-    expect('set' in state!).toBe(false);
-    expect(Object.keys(state!).sort()).toEqual(['isStopping', 'onChange']);
-    kill(1);
-    expect(state?.isStopping()).toBe(true); // the view still follows the state
-  });
-
-  it('is not changed by a second init', () => {
-    startStopping();
-    init();
-    const first = state;
-    kill(1);
-    init();
-    expect(state).toBe(first);
-    expect(state?.isStopping()).toBe(true);
-  });
-
-  it('logs only fixed phrases for a press, never the id it was given', () => {
-    startStopping();
-    init();
-    for (const id of ['SECRET-TEXT', { k: 'SECRET-TEXT' }, 7]) {
-      kill(id);
-      killOver(id);
-    }
-    const lines = killLines();
-    expect(lines.length).toBeGreaterThan(0);
-    for (const l of lines) expect([STOPPING, OVER, BAD_ID, ANSWER, NO_SWEEP]).toContain(l);
-    expect(logs.join(' | ')).not.toContain('SECRET-TEXT');
-    expect(JSON.stringify(control.posted)).not.toContain('SECRET-TEXT');
-  });
-
-  it('keeps the core going when the hand-over throws', () => {
-    start({
-      onStoppingState: () => {
-        throw new Error('boom');
-      },
-    });
-    init();
-    expect(exit).not.toHaveBeenCalled();
-    expect(logs).toContain('init: production');
-    expect(logs).toContain('the stopping state could not be handed on');
   });
 });
 

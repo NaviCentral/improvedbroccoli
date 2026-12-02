@@ -371,7 +371,7 @@ export function pick(ws: WorkspaceState, p: PickTarget, mode: PickMode, override
   // Rules 3 and 4: replace the active event or perp tab, unless it has something at stake.
   const active = activeTab(ws);
   if (effectiveMode(mode, override) === 'replace' && active && active.kind !== 'account' && atStake(active.id) === null) {
-    // A new id: what a tab owns (its ticket) is keyed by it and must not carry the old event's state.
+    // A new id: what a tab owns is keyed by it and must not carry the old event's state.
     const seq = ws.seq + 1;
     const fresh = tabFor(seq, p, active.interval);
     const tabs = ws.tabs.map((t) => (t.id === active.id ? fresh : t));

@@ -2,7 +2,7 @@
  * What a lost or silent channel does to the page (docs/positions.md, "The account-wide orders and positions panel"; KaDesk's decision 62):
  * a core that goes silent, a new port (the core restarted), the core's state, and a core that refuses the account subscription.
  * The page's own words and roles; the page's timers run on Playwright's clock where a test needs 30 s of silence.
- * page.clock moves only the page's timers: the fake core's 5 s ticket poll, 10 s account poll and 300 ms refresh run on Node's real clock,
+ * page.clock moves only the page's timers: the fake core's 10 s account poll and 300 ms refresh run on Node's real clock,
  * so `fastForward` never triggers a core poll.
  */
 import type { Page } from '@playwright/test';
@@ -15,6 +15,8 @@ const TICKER = 'KXCHANNEL-26NOV21-T1';
 const NOT_AVAILABLE = 'the account’s state is not available';
 const ACCOUNT_SILENCE_MS = 30_000;
 const ACCOUNT_RETRY_MS = 5_000;
+/** The panel's lists and figures, greyed while the account's state is not available (AccountPanel.tsx). */
+const GREYED = '0.45';
 
 type AccountSubscribe = Extract<UiToCore, { type: 'account-subscribe' }>;
 
@@ -24,17 +26,18 @@ type AccountSubscribe = Extract<UiToCore, { type: 'account-subscribe' }>;
 /** The account subscriptions the page sent so far, in order. */
 const subscribes = (desk: FakeDesk): AccountSubscribe[] => desk.core.received.filter((m): m is AccountSubscribe => m.type === 'account-subscribe');
 
-/** A market, and a 1-contract YES buy at 42¢ placed through the fake core before the page loads: an open improvedbroccoli order for the panel. */
+/** A market, and a 1-contract YES buy at 42¢ resting in it, placed on Kalshi's site before the page loads: an order for the panel to list. */
 function seedOrder(desk: FakeDesk): void {
   desk.core.addMarket({ ticker: TICKER });
-  desk.core.receive({ type: 'ticket-place', id: 900_001, intent: { ticker: TICKER, side: 'yes', action: 'buy', price: 4200, count: 100 } });
-  expect(desk.core.trading.openOrders).toHaveLength(1);
+  desk.core.account.addElsewhere({ ticker: TICKER, side: 'yes', action: 'buy', price: 4200, count: 100, state: 'resting' });
 }
 
 const account = (page: Page) => page.getByRole('region', { name: 'Account: orders and positions' });
-const cancelButton = (page: Page) => account(page).getByRole('button', { name: `Cancel: ${TICKER} Buy YES 42¢ × 1` });
+/** The seeded order's row under "Orders placed elsewhere". */
+const elsewhereRow = (page: Page) => account(page).getByRole('list', { name: /^Orders placed elsewhere/ }).getByRole('listitem').filter({ hasText: 'Buy YES 42¢ × 1' });
+const figures = (page: Page) => account(page).getByTestId('balance');
 
-test('a core that goes silent: after 30 s the account panel greys, its Cancel is off, and the page asks again on a new id', async ({ page, desk }) => {
+test('a core that goes silent: after 30 s the account panel greys, its last view stays, and the page asks again on a new id', async ({ page, desk }) => {
   // The clock is installed before the page loads, so the page's own timers (the watchdog) run on it.
   await page.clock.install();
   seedOrder(desk);
@@ -42,7 +45,8 @@ test('a core that goes silent: after 30 s the account panel greys, its Cancel is
   await desk.flush();
 
   await expect(account(page).getByText(/^As of /)).toBeVisible();
-  await expect(cancelButton(page)).toBeEnabled();
+  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(figures(page)).toHaveCSS('opacity', '1');
   await expect(account(page).getByText(NOT_AVAILABLE)).toHaveCount(0);
   const loaded = subscribes(desk);
   const live = loaded.at(-1);
@@ -53,8 +57,9 @@ test('a core that goes silent: after 30 s the account panel greys, its Cancel is
   await desk.flush();
 
   await expect(account(page).getByText(NOT_AVAILABLE)).toBeVisible();
-  // The last view stays on screen, greyed, and its Cancel is off.
-  await expect(cancelButton(page)).toBeDisabled();
+  // The last view stays on screen, greyed.
+  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(figures(page)).toHaveCSS('opacity', GREYED);
   await expect(account(page).getByText(/^As of /)).toBeVisible();
 
   // The watchdog stopped the silent subscription and asked again on a new id.
@@ -64,18 +69,20 @@ test('a core that goes silent: after 30 s the account panel greys, its Cancel is
   expect(desk.core.received.filter((m) => m.type === 'account-unsubscribe' && m.id === live?.id)).toHaveLength(1);
 });
 
-test('a silent core that answers again: the panel is back, with its Cancel', async ({ page, desk }) => {
+test('a silent core that answers again: the panel is back, no longer greyed', async ({ page, desk }) => {
   await page.clock.install();
   seedOrder(desk);
   await page.goto('/');
   await desk.flush();
-  await expect(cancelButton(page)).toBeEnabled();
+  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(figures(page)).toHaveCSS('opacity', '1');
   const loaded = subscribes(desk).length;
 
   desk.core.silent = true;
   await page.clock.fastForward(ACCOUNT_SILENCE_MS + 1_000);
   await desk.flush();
   await expect(account(page).getByText(NOT_AVAILABLE)).toBeVisible();
+  await expect(figures(page)).toHaveCSS('opacity', GREYED);
 
   // The core is back: the next 30 s of the page's watching ask again, and the new subscription's first view comes at once.
   desk.core.silent = false;
@@ -83,14 +90,13 @@ test('a silent core that answers again: the panel is back, with its Cancel', asy
   await desk.flush();
 
   await expect(account(page).getByText(NOT_AVAILABLE)).toHaveCount(0);
-  await expect(cancelButton(page)).toBeEnabled();
+  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(figures(page)).toHaveCSS('opacity', '1');
   expect(subscribes(desk)).toHaveLength(loaded + 2);
 });
 
-// refreshMs 0: a change the core makes is pushed at once (not 300 ms later on a real timer), so what it pushes while silent is dropped, deterministically.
+// A change the core makes is pushed at once, so what it pushes while silent is dropped, deterministically.
 test.describe('a new port', () => {
-  test.use({ deskOptions: { refreshMs: 0 } });
-
   test('a new port (the core restarted): the page subscribes to the account again and the panel recovers with what the core now holds', async ({ page, desk }) => {
     await page.goto('/');
     await desk.flush();
@@ -104,7 +110,7 @@ test.describe('a new port', () => {
     // An order is placed on Kalshi's site while the channel is dark: the core pushes the new view at once, and it is dropped.
     desk.core.silent = true;
     desk.core.addMarket({ ticker: TICKER });
-    desk.core.trading.addElsewhere({ ticker: TICKER, side: 'yes', action: 'buy', price: 3300, count: 200, state: 'resting' });
+    desk.core.account.addElsewhere({ ticker: TICKER, side: 'yes', action: 'buy', price: 3300, count: 200, state: 'resting' });
     desk.core.silent = false;
     await desk.flush();
     // The drop really happened: the panel does not list the order.
@@ -149,7 +155,7 @@ test("the core's state 'restarting': the data channel row says it is waiting for
 });
 
 test('a core that refuses the account subscription: the panel says the account’s state is not available, and shows no view', async ({ page, desk }) => {
-  desk.core.trading.refuse = { account: 'the account view is not available' };
+  desk.core.account.refuse = 'the account view is not available';
   await page.goto('/');
   await desk.flush();
 
@@ -157,7 +163,7 @@ test('a core that refuses the account subscription: the panel says the account�
   // No view was ever heard: no "As of", no lists, and not the reading words either.
   await expect(account(page).getByText(/^As of /)).toHaveCount(0);
   await expect(account(page).getByText('Reading the account…')).toHaveCount(0);
-  await expect(account(page).getByText('No open orders from improvedbroccoli.')).toHaveCount(0);
+  await expect(account(page).getByText('None placed elsewhere.')).toHaveCount(0);
   expect(subscribes(desk).length).toBeGreaterThanOrEqual(1);
   // The rest of the page is not affected.
   await expect(page.getByText('Connected: the core answered')).toBeVisible();
@@ -165,13 +171,13 @@ test('a core that refuses the account subscription: the panel says the account�
 
 test('a refused account subscription is asked again after 5 s, on a new id, and the panel shows the view once the core serves it', async ({ page, desk }) => {
   await page.clock.install();
-  desk.core.trading.refuse = { account: 'the account view is not available' };
+  desk.core.account.refuse = 'the account view is not available';
   await page.goto('/');
   await desk.flush();
   await expect(account(page).getByText(NOT_AVAILABLE)).toBeVisible();
   const loaded = subscribes(desk);
 
-  delete desk.core.trading.refuse.account;
+  desk.core.account.refuse = null;
   await page.clock.fastForward(ACCOUNT_RETRY_MS + 500);
   await desk.flush();
 

@@ -18,16 +18,6 @@ const BOOK: OwnerOrders = {
 };
 
 describe('the owner\'s orders and position as price lines', () => {
-  it("each own line carries its orders' keys (a merged line all of them); a line placed elsewhere and the position carry none", () => {
-    const keyed: OwnerOrders = { ...BOOK, orders: [{ ...own('yes', 'buy', 2500, 100), orderKey: 'a' }, { ...own('yes', 'buy', 2500, 50), orderKey: 'b' }, { ...own('yes', 'sell', 6000, 200), orderKey: 'c' }] };
-    expect(ownerLines(T, 'yes', keyed).map((l) => [l.title, l.orderKeys])).toEqual([
-      ['Ask 2', ['c']],
-      ['Position 2 YES @ 40¢', []],
-      ['Bid 1.5', ['a', 'b']],
-      ['Bid 3 · elsewhere', []],
-    ]);
-  });
-
   it('YES view: each order at its YES price as a bid or an ask with its count, the position at its average', () => {
     expect(drawn('yes', BOOK)).toEqual([
       ['Ask 1', 70, 'ask', false],

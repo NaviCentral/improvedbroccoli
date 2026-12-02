@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { CapsLiftApi, CapsLiftState, KillSwitchState } from '@improvedbroccoli/protocol';
 import { followMain, type FocusSubscription, type MainFollower } from './follow-main';
-import { clockUntilText } from './ticket/ticket-model';
+import { clockUntilText } from './money-text';
 import { ConfirmDialog } from './controls/Dialog';
 import { usableKillSwitch } from './kill-switch-model';
 import { CHIP_NOTE, chipButtonStyle, chipLabel, settled, useChipNote } from './status-chip';

@@ -1,27 +1,25 @@
 /**
- * The account-wide orders and positions panel (step 14; a guarded path: its Cancel is on the money path).
+ * The account-wide orders and positions panel (step 14), read-only: the window places and cancels nothing (decision 53).
  *
- * It shows, in the trading account: improvedbroccoli's open orders in every market (each with Cancel), the orders placed elsewhere (read-only),
- * every position (each with Open, which makes the ticker box watch that market), and the orders improvedbroccoli had that ended today. The window
- * shows only what the core sent: every text comes from `account-model`, and Cancel's result words from the ticket's `cancelText` (through
- * `account-cancels`, which holds the Cancel logic). The panel keeps no money arithmetic of its own. Nothing here logs.
+ * It shows, in the trading account: improvedbroccoli's open orders in every market, the orders placed elsewhere, every position (each with
+ * Open, which makes the ticker box watch that market), and the orders improvedbroccoli had that ended today. The window shows only what
+ * the core sent: every text comes from `account-model`. The panel keeps no money arithmetic of its own. Nothing here logs.
  *
- * On the page it is also "This event": `eventMarkets` cuts it to one event's markets, `compact` drops the account-wide lines (the funding
+ * On the page it is also "This event": `eventMarkets` cuts it to one event's markets, `compact` drops the account-wide lines (the figures
  * and the read time), and `tabId` makes it tell the tab registry whether the event holds a resting order or an order whose outcome is
  * unknown (stakes that stop the tab being replaced). The account state then comes from the one shared subscription.
  *
  * On the Account tab (not compact) it leads with the figures (Kalshi's cash and portfolio value, with the read's age), names each market in
  * words (the ticker stays in the element's title), and shows the positions as a table with the bid, value and P&L (`position-marks`: the
- * event tab's marking, "—" unless the feed is live). Cancel is as it was: the same order key, the same button, the same conditions.
+ * event tab's marking, "—" unless the feed is live).
  *
  * "This event" shows the same positions table, cut to the event, with a total row for the event (the owner's ask, 2026-11-25): the
  * lines' own figures summed (`positionTotals`), valued from the event tab's own quotes and named by its markets' labels (`marks`).
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AccountView } from '@improvedbroccoli/protocol';
 import type { AccountStateEvent } from '../request-client';
 import type { AccountClient } from './account-client';
-import { cancelAllowed, createAccountCancels, listedOrders, NO_CANCELS, type CancelNote, type CancelsSnapshot } from './account-cancels';
 import { reportStake } from '../shell/tab-registry';
 import { accountModel, accountStakes, ageText, type AccountModel, type Section } from './account-model';
 import { MAX_LIVE_POSITIONS, useAccountExtras, type ExtrasSource } from './account-extras';
@@ -46,31 +44,6 @@ export function heldAfter(held: HeldAccount, e: AccountStateEvent): HeldAccount 
   return e.kind === 'state' ? { view: e.state, available: true } : { ...held, available: false };
 }
 
-/**
- * Cancel is offered while the state is available and, for that order, none is in flight, none is held after a result (until a newer view
- * no longer lists the order or shows it in another state), and the core has not already asked Kalshi to cancel it (`cancel-asked`).
- */
-export function cancelOffered(
-  available: boolean,
-  cancels: Pick<CancelsSnapshot, 'cancelling' | 'held'>,
-  order: { key: string; state: string },
-): boolean {
-  return available && cancelAllowed(cancels, order);
-}
-
-function Note({ note, onDismiss }: { note: CancelNote; onDismiss: (orderKey: string) => void }): ReactNode {
-  return (
-    <div role="status" aria-live="polite" style={{ fontSize: 14, color: 'var(--improvedbroccoli-warning)', display: 'flex', gap: 8, alignItems: 'center', flexBasis: '100%' }}>
-      <span>{note.text}</span>
-      {note.failed ? (
-        <button type="button" aria-label={`Dismiss: ${note.text}`} onClick={() => onDismiss(note.orderKey)} style={buttonStyle}>
-          Dismiss
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 function Group<T>({ section, children }: { section: Section<T>; children?: ReactNode }) {
   return (
     <div role="group" aria-label={section.title} style={{ display: 'grid', gap: 4 }}>
@@ -82,20 +55,16 @@ function Group<T>({ section, children }: { section: Section<T>; children?: React
 }
 
 export interface AccountActions {
-  onCancel(orderKey: string): void;
-  onDismiss(orderKey: string): void;
   /** Opens a position's market; without it a position has no Open button. */
   onOpen?(ticker: string): void;
 }
 
 export interface AccountPanelViewProps {
   model: AccountModel;
-  /** The core's account state is available now (false greys the last view and its buttons). */
+  /** The core's account state is available now (false greys the last view). */
   available: boolean;
-  /** The Cancels' own state: in flight, held after a result, and one note per order. */
-  cancels: CancelsSnapshot;
   actions: AccountActions;
-  /** The page's "This event": a heading of its own, and no funding or read-time line (they are the account's, not the event's). */
+  /** The page's "This event": a heading of its own, and no figures or read-time line (they are the account's, not the event's). */
   compact?: boolean;
   /** Markets' names in words by ticker (the Account tab's); a market without one shows its ticker. */
   names?: ReadonlyMap<string, string>;
@@ -120,7 +89,7 @@ function Figure({ label, text }: { label: string; text: string }) {
 }
 
 /** What the panel shows, from what it holds: no state, no timers, so it renders on its own. */
-export function AccountPanelView({ model, available, cancels, actions, compact = false, names, quotes, live = false, now }: AccountPanelViewProps) {
+export function AccountPanelView({ model, available, actions, compact = false, names, quotes, live = false, now }: AccountPanelViewProps) {
   const greyed = !available;
   /** The market in words when its name is known, else as the core gave it (the ticker); the ticker is the element's title. */
   const nameOf = (market: string): string => names?.get(market) ?? market;
@@ -128,10 +97,6 @@ export function AccountPanelView({ model, available, cancels, actions, compact =
   /** The live quote a position is valued at, or undefined ("—") while not live. */
   const quoteOf = (ticker: string | null): BidQuote | undefined => (live && ticker !== null ? quotes?.get(ticker) : undefined);
   const age = now === undefined ? null : ageText(model.balance.readAtMs, now);
-  const noteOf = new Map(cancels.notes.map((n) => [n.orderKey, n]));
-  const listed = new Set(model.orders.rows.map((o) => o.key));
-  // A note whose order's row is not on screen (gone, or not readable now) is listed under improvedbroccoli's orders.
-  const loose = cancels.notes.filter((n) => !listed.has(n.orderKey));
   return (
     <section aria-label={compact ? 'This event' : 'Account: orders and positions'} data-testid="account" style={{ display: 'grid', gap: 8 }}>
       <div style={heading}>{compact ? 'This event' : 'Account: orders and positions'}</div>
@@ -140,11 +105,6 @@ export function AccountPanelView({ model, available, cancels, actions, compact =
           <Figure label="Cash" text={model.balance.cash} />
           <Figure label="Portfolio value" text={model.balance.portfolio} />
           {age !== null ? <span style={small}>{age}</span> : null}
-        </div>
-      ) : null}
-      {model.funding !== null && !compact ? (
-        <div data-testid="funding" style={{ fontSize: 14, opacity: greyed ? 0.45 : 1 }}>
-          {model.funding}
         </div>
       ) : null}
       {greyed ? (
@@ -161,33 +121,11 @@ export function AccountPanelView({ model, available, cancels, actions, compact =
           <Group section={model.orders}>
             {model.orders.rows.length > 0 ? (
               <ul aria-label={model.orders.title} style={listStyle}>
-                {model.orders.rows.map((o) => {
-                  const note = noteOf.get(o.key);
-                  return (
-                    <li key={o.key} style={rowStyle}>
-                      <span title={titleOf(o.market)} style={valueColor}>{nameOf(o.market)}</span>
-                      <span style={valueColor}><SideWords text={o.order} /></span>
-                      <span style={small}><StatusWord word={o.state} /></span>
-                      <button
-                        type="button"
-                        aria-label={`Cancel: ${o.market} ${o.order}`}
-                        disabled={!cancelOffered(available, cancels, o)}
-                        onClick={() => actions.onCancel(o.key)}
-                        style={buttonStyle}
-                      >
-                        {cancels.cancelling.has(o.key) ? 'Cancelling…' : 'Cancel'}
-                      </button>
-                      {note !== undefined ? <Note note={note} onDismiss={actions.onDismiss} /> : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-            {loose.length > 0 ? (
-              <ul aria-label="Cancel notes" style={listStyle}>
-                {loose.map((n) => (
-                  <li key={n.orderKey} style={rowStyle}>
-                    <Note note={n} onDismiss={actions.onDismiss} />
+                {model.orders.rows.map((o) => (
+                  <li key={o.key} style={rowStyle}>
+                    <span title={titleOf(o.market)} style={valueColor}>{nameOf(o.market)}</span>
+                    <span style={valueColor}><SideWords text={o.order} /></span>
+                    <span style={small}><StatusWord word={o.state} /></span>
                   </li>
                 ))}
               </ul>
@@ -330,7 +268,7 @@ export interface AccountPanelProps {
   onOpen?: (ticker: string) => void;
   /** Only this event's markets: its orders, positions and today's ended orders. */
   eventMarkets?: string[];
-  /** The page's "This event" cut: no funding or read-time line. */
+  /** The page's "This event" cut: no figures or read-time line. */
   compact?: boolean;
   /** The tab this is the "This event" of: it reports the event's resting orders and unknown outcomes as the tab's stakes. */
   tabId?: string;
@@ -344,60 +282,27 @@ export interface AccountPanelProps {
   marks?: { quotes: ReadonlyMap<string, BidQuote>; names: ReadonlyMap<string, string>; live: boolean };
 }
 
-export interface AccountPanelRuntime {
-  /** Sends the Cancel for a listed order while the state is available; false when nothing was sent. */
-  cancel(orderKey: string): boolean;
-  dismiss(orderKey: string): void;
-  /** The panel is gone: the subscription ends, and later results and views are ignored. */
-  stop(): void;
-}
-
-/**
- * The panel's moving parts without React: follows the client's account state (telling `onHeld`), feeds each view's orders to the Cancels'
- * controller (telling `onCancels` with each change) and sends the Cancels. `stop` ends all of it.
- */
-export function startAccountPanel(
-  client: AccountClient,
-  onHeld: (h: HeldAccount) => void,
-  onCancels: (s: CancelsSnapshot) => void,
-): AccountPanelRuntime {
+/** The panel's moving part without React: follows the client's account state (telling `onHeld`) until the returned stop is called. */
+export function startAccountPanel(client: AccountClient, onHeld: (h: HeldAccount) => void): () => void {
   let stopped = false;
   let held: HeldAccount = { view: undefined, available: true };
-  const cancels = createAccountCancels((orderKey) => client.cancel(orderKey));
-  const offCancels = cancels.subscribe(onCancels);
   const stopState = client.state((e) => {
     if (stopped) return;
     held = heldAfter(held, e);
-    if (e.kind === 'state') cancels.observe(listedOrders(accountModel(e.state)));
     onHeld(held);
   });
-  return {
-    cancel: (orderKey) => !stopped && held.available && cancels.cancel(orderKey),
-    dismiss: (orderKey) => cancels.dismiss(orderKey),
-    stop() {
-      if (stopped) return;
-      stopped = true;
-      stopState();
-      offCancels();
-      cancels.dispose();
-    },
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    stopState();
   };
 }
 
-/** The panel: subscribes to the core's account view while it is on screen, and sends the Cancels. */
+/** The panel: subscribes to the core's account view while it is on screen. */
 export function AccountPanel({ client, onOpen, eventMarkets, compact, tabId, watch, marks }: AccountPanelProps) {
   const [held, setHeld] = useState<HeldAccount>({ view: undefined, available: true });
-  const [cancels, setCancels] = useState<CancelsSnapshot>(NO_CANCELS);
-  const runtime = useRef<AccountPanelRuntime | null>(null);
 
-  useEffect(() => {
-    const r = startAccountPanel(client, setHeld, setCancels);
-    runtime.current = r;
-    return () => {
-      r.stop();
-      runtime.current = null;
-    };
-  }, [client]);
+  useEffect(() => startAccountPanel(client, setHeld), [client]);
 
   // What the event holds at stake goes to the tab's registry; a part that can't be told now (no view, an unreadable list) keeps its last word.
   const marketsKey = eventMarkets === undefined ? null : eventMarkets.join('\u0000');
@@ -419,20 +324,11 @@ export function AccountPanel({ client, onOpen, eventMarkets, compact, tabId, wat
   // Marked only while the account's state, the feed and the tab are all live (Kenning's decision 46): else "—", never a bid from before.
   const live = held.available && (marks ? marks.live : watch?.feedLive === true && watch.inView);
 
-  const actions: AccountActions = {
-    onCancel: (orderKey) => {
-      runtime.current?.cancel(orderKey);
-    },
-    onDismiss: (orderKey) => runtime.current?.dismiss(orderKey),
-    onOpen,
-  };
-
   return (
     <AccountPanelView
       model={accountModel(held.view, eventMarkets)}
       available={held.available}
-      cancels={cancels}
-      actions={actions}
+      actions={{ onOpen }}
       compact={compact}
       names={marks?.names ?? extras.names}
       quotes={marks?.quotes ?? extras.quotes}

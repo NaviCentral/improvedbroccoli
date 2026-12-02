@@ -15,10 +15,8 @@ export { FAKE_COIN_PERP, FAKE_FX_PERP, FAKE_SHARE_PERP, FakePerps, NO_SUCH_PERP,
 export type { FakePerpsOptions, PerpRead, PerpReadKind } from './fake-perps';
 export { FakeTrackRecord, TRACK_RECORD_UNAVAILABLE, TRACK_SETTLE_MARGIN_SEC, TRACK_STORAGE_DOWN, trackOutcome, trackSnapshot, trackSnapshotMarket } from './fake-track-record';
 export type { FakeTrackRecordOptions, TrackOutcomeSpec, TrackRecordFailure, TrackRecordSpec, TrackSnapshotMarketSpec, TrackSnapshotSpec } from './fake-track-record';
-export { FakeTrading, FAKE_ACCOUNT_POLL_MS, FAKE_DAY, FAKE_FUNDING_KEPT, FAKE_FUNDING_OFF, FAKE_REFRESH_MS, FAKE_TICKET_POLL_MS } from './fake-trading';
-export type { FakeTradingOptions } from './fake-trading';
-export { PER_ORDER_CAP, costOf, dayCapFor, placeRefusal, previewOf, slippageOf } from './fake-checks';
-export type { CheckContext, FakeMarketState } from './fake-checks';
+export { FakeAccount, FAKE_ACCOUNT_POLL_MS } from './fake-account';
+export type { FakeAccountOptions } from './fake-account';
 export { SHIM_CONNECTED, SHIM_KILL_SWITCH, SHIM_RECEIVE, installFakePreload } from './page-shim';
 export type { ShimConfig, ShimControl } from './page-shim';
 export { FAKE_KILL_GROUPS, FAKE_KILL_STEP_MS, startFakeDesk } from './desk';

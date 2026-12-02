@@ -128,18 +128,6 @@
   cursor: pointer;
 }
 
-/* A priced Bid or Ask: a click fills the ticket. */
-.clickableCell {
-  cursor: pointer;
-  user-select: none; /* a double click would select the text */
-}
-
-.clickableCell:hover {
-  /* Stronger than the row's own hover (--improvedbroccoli-bg-hover), and the price underlined, so the cell shows it takes a click. */
-  background: var(--improvedbroccoli-bg-pressed);
-  text-decoration: underline;
-}
-
 /* The outcome, then the mark of a market that doesn't pay $1. */
 .outcome {
   display: flex;

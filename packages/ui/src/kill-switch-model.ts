@@ -1,5 +1,5 @@
 import type { KillSwitchApi, KillSwitchState } from '@improvedbroccoli/protocol';
-import { clockText } from './ticket/ticket-model';
+import { clockText } from './money-text';
 
 /** The kill switch chip's look: red while a press is under way, amber while the page can't tell (display only: main runs the press). */
 export type KillSwitchTone = 'stopping' | 'unknown';

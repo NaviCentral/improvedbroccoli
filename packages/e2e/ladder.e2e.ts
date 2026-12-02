@@ -97,8 +97,8 @@ test('the market opened is the selected row, and a click on another row moves th
 test('the ladder\'s two owner columns show what is held in each market and what it pays if that market wins, less its cost', async ({ page, desk }) => {
   setUpEvent(desk);
   // 2 contracts of YES that cost $0.84 pay $2.00 if Low wins: +$1.16. 1 contract of NO that cost $0.81 pays nothing if High wins: −$0.81.
-  desk.core.trading.setPosition(M_LOW, 200, 840_000);
-  desk.core.trading.setPosition(M_HIGH, -100, 810_000);
+  desk.core.account.setPosition(M_LOW, 200, 840_000);
+  desk.core.account.setPosition(M_HIGH, -100, 810_000);
   await open(page, desk);
 
   await expect(cell(page, M_LOW, 'ownerPosition')).toHaveText('YES 2');

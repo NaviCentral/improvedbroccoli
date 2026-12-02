@@ -1,8 +1,8 @@
 /**
  * One event's tab (docs/screen.md, "The page"): the event's header line, then a fixed grid of sections for a 1920×1000 inner area:
- * Outcomes (the ladder, the grid or a one-row table, by the event's class) down the left, then Candles, Book and Ticket (of the selected
+ * Outcomes (the ladder, the grid or a one-row table, by the event's class) down the left, then Candles and Book (of the selected
  * market) and This event. Each section scrolls inside itself. A hidden tab (`active: false`) stays mounted but its
- * chart holds no live bars, its ticket no subscription and its book none, so a hidden tab costs the core nothing it can avoid; the event
+ * chart holds no live bars and its book none, so a hidden tab costs the core nothing it can avoid; the event
  * view and the account view stay, because the tab's contracts and P&L (the tab strip's) come from them.
  *
  * The tab reports to the page (shell/tab-registry.ts): its summary (`tabPnl`, marked stale while its prices or the account can't be
@@ -10,20 +10,17 @@
  * workspace (`onTabState`); the tab derives everything else. The Candles section's choice between the selected market's candles and all
  * the outcomes together (`outcomes-chart-model.ts`) is the tab's view only, not saved with it.
  *
- * Orders from the chart (plan step 6; fluffyfiesta's decision 29 point 2): the tab owns the ticket's controller (one per tab, shared by the ticket, the chart, the
- * ladder and the grid). A chart action or a price cell's click is judged by `chart-intent.ts` against what the tab holds AT THE ACTION (read from a ref,
- * never a render's: the book's best prices, the view, the owner's lines and orders, the position, the ticket's count and toggle, and One-click's arm,
- * read from its store at that moment), and its intent handed to the controller: an unarmed click fills the ticket; an armed one is previewed and placed
- * only when the preview is clean; a drag moves, a cross cancels, the Close closes. A refusal is a short note on the chart.
+ * The tab places no orders (decision 53): the chart shows the owner's position, fills and resting orders from the read-only account view,
+ * and the owner trades on Kalshi's own site.
  */
 import { IconStar, IconStarFilled } from '@tabler/icons-react';
 import type { AccountPosition, AccountView, ChartInterval, EventGridMarket, EventLiveView } from '@improvedbroccoli/protocol';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
-import { liveClient, feedSnapshot, subscribeChannel, ticketClient } from '../channel';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
 import { CandleChart } from '../chart/CandleChart';
-import { ownerLines } from '../chart/owner-lines';
+import { marketBest } from '../chart/market-best';
 import { EventGridPanel } from '../EventGridPanel';
 import { LadderPanel } from '../LadderPanel';
 import { liveView } from '../live-market-state';
@@ -34,11 +31,6 @@ import { reportCloseTs, reportTabMarkets } from '../alerts/alerts-store';
 import { reportStake, reportSummary, reportTabName } from '../shell/tab-registry';
 import { sharedAccountClient } from '../shell/shared-account';
 import { AccountPanel } from '../account/AccountPanel';
-import { cellIntent, CENT_GRID, chartIntent, dispatchChartIntent, type ChartAction, type ChartOrderDeps } from '../ticket/chart-intent';
-import { oneClickArmed, useOneClick, useOneClickBlocks } from '../ticket/one-click';
-import { requestTicketFill, type TicketFill } from '../ticket/ticket-fill';
-import { centsText } from '../ticket/ticket-model';
-import { TicketPanel, ticketBest, useTicketController } from '../ticket/TicketPanel';
 import { useSectionZoom, zoomClass, ZoomBackdrop, ZoomButton } from '../section-zoom';
 import { StatusWord } from '../theme/semantic';
 import { useLiveMarket } from '../use-live-market';
@@ -98,8 +90,6 @@ function useClock(everyMs: number, on: boolean): number {
 }
 
 const NO_MARKETS: EventGridMarket[] = [];
-/** How long a refusal's note stays on the chart. */
-const NOTE_MS = 6000;
 
 export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, active, onTabState, starred, onToggleStar }: EventTabProps) {
   const { view, state } = useTabEvent(eventTicker);
@@ -136,10 +126,10 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const selectedRow = markets.find((m) => m.ticker === selected);
   const select = (ticker: string): void => onTabState({ selectedMarket: ticker });
 
-  // The Book and the Ticket follow the selected market. While hidden the tab holds no market subscription at all.
+  // The Book follows the selected market. While hidden the tab holds no market subscription at all.
   const market = useLiveMarket(liveClient, active && selected ? selected : undefined);
-  const best = ticketBest(market, feedLive, now);
   const book = liveView(market, feedLive, now);
+  const best = marketBest(market, feedLive, now);
 
   // The account: positions in this event's markets give the tab's contracts and P&L (Kenning's decision 46) and its position stake.
   const account = useAccountView();
@@ -184,76 +174,6 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
     () => (accountView ? { orders: accountView.orders, elsewhere: accountView.elsewhere, positions: accountView.positions } : null),
     [accountView],
   );
-  // Orders from the chart, the ladder and the grid (plan step 6): one controller for the tab, and what an action is judged against, read at the action.
-  const controller = useTicketController(ticketClient, tabId);
-  const armed = useOneClick();
-  const blocks = useOneClickBlocks();
-  // The note with a count, so the same words again restart its time (React skips setting a string to its own value).
-  const [orderNote, setNote] = useState<{ text: string; seq: number } | null>(null);
-  const setOrderNote = useCallback((text: string): void => setNote((n) => ({ text, seq: (n?.seq ?? 0) + 1 })), []);
-  useEffect(() => {
-    if (orderNote === null) return;
-    const id = setTimeout(() => setNote(null), NOTE_MS);
-    return () => clearTimeout(id);
-  }, [orderNote]);
-  const latest = useRef({ selected, side, best, owner, ownerStale: !account.available, positions });
-  useLayoutEffect(() => {
-    latest.current = { selected, side, best, owner, ownerStale: !account.available, positions };
-  });
-  const orderDeps = useMemo<ChartOrderDeps>(
-    () => ({
-      // An unarmed click fills the ticket and sends nothing; the chart says so, as it says why a click was refused.
-      fill: (f) => {
-        requestTicketFill(f, tabId);
-        setOrderNote(`Ticket set: buy ${f.side === 'yes' ? 'YES' : 'NO'} at ${centsText(f.price)}; nothing sent.`);
-      },
-      place: (i, postOnly) => void controller.oneClickPlace(i.ticker, i, postOnly),
-      amend: (ticker, key, price, count) => {
-        if (!controller.amend(ticker, key, price, count)) setOrderNote('That order is already being moved or cancelled.');
-      },
-      cancel: (ticker, key) => void controller.cancel(ticker, key),
-      close: (ticker) => {
-        if (!controller.closeFromChart(ticker)) setOrderNote('The Close is not offered now: see the ticket.');
-      },
-      note: (text) => setOrderNote(text),
-    }),
-    [controller, tabId, setOrderNote],
-  );
-  const onChartAction = useCallback(
-    (a: ChartAction): void => {
-      const l = latest.current;
-      const position = l.positions === null || l.selected === null ? null : (l.positions.find((p) => p.ticker === l.selected)?.position ?? 0);
-      const intent = chartIntent(a, {
-        ticker: l.selected,
-        view: l.side,
-        yesBid: l.best.yesBid,
-        yesAsk: l.best.yesAsk,
-        grid: CENT_GRID,
-        armed: oneClickArmed(),
-        count: l.selected === null ? null : controller.countFor(l.selected),
-        postOnly: controller.postOnly(),
-        lines: ownerLines(l.selected, l.side, l.owner),
-        orders: l.owner?.orders ?? null,
-        ownerStale: l.ownerStale,
-        position,
-      });
-      dispatchChartIntent(intent, orderDeps);
-    },
-    [controller, orderDeps],
-  );
-  // A ladder or grid price cell: the same rule, at that row's market and the count its own ticket reported (none for a market not shown: refused).
-  const onCellClick = useCallback(
-    (fill: TicketFill, detail: number): void => {
-      dispatchChartIntent(cellIntent(fill, detail, { armed: oneClickArmed(), count: controller.countFor(fill.ticker), postOnly: controller.postOnly() }), orderDeps);
-    },
-    [controller, orderDeps],
-  );
-  const marketBid = best.yesBid;
-  const marketAsk = best.yesAsk;
-  const orderActions = useMemo(
-    () => ({ onAction: onChartAction, armed, note: orderNote?.text ?? null, blocks, market: { yesBid: marketBid, yesAsk: marketAsk } }),
-    [onChartAction, armed, orderNote, blocks, marketBid, marketAsk],
-  );
 
   const holds = positions !== null && positions.some((p) => p.position !== 0 && tickers.includes(p.ticker));
   useEffect(() => {
@@ -290,8 +210,8 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
 
   const tabMode = { tabId, view, selected, onSelect: select, quoteSide: side };
   const outcomes = (): ReactElement => {
-    if (kind === 'ladder') return <LadderPanel tab={tabMode} onCellClick={onCellClick} />;
-    if (kind === 'grid') return <EventGridPanel tab={tabMode} onCellClick={onCellClick} />;
+    if (kind === 'ladder') return <LadderPanel tab={tabMode} />;
+    if (kind === 'grid') return <EventGridPanel tab={tabMode} />;
     if (kind === 'single' && single)
       return (
         <SingleOutcome
@@ -366,7 +286,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
               live={active && candles === 'market'}
               owner={owner}
               ownerStale={!account.available}
-              orderActions={orderActions}
+              market={best}
               onInterval={(i) => onTabState({ interval: i })}
               onView={(v) => onTabState({ view: v })}
             />
@@ -387,27 +307,6 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
             <div className={s.note} data-testid="book-note">
               {book.message || 'reading…'}
             </div>
-          )}
-        </div>
-      </section>
-
-      <section className={zoomClass(`${s.section} ${s.ticket}`, zoom.zoomed, 'Ticket')} data-testid="tab-ticket" aria-label="Ticket">
-        <h2 className={s.heading} onDoubleClick={() => zoom.toggle('Ticket')}>Ticket</h2>
-        <ZoomButton name="Ticket" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
-        <div className={s.body}>
-          {selected ? (
-            <TicketPanel
-              client={ticketClient}
-              controller={controller}
-              accountOrders={accountView?.orders ?? null}
-              tabId={tabId}
-              ticker={selected}
-              yesBid={best.yesBid}
-              yesAsk={best.yesAsk}
-              active={active}
-            />
-          ) : (
-            <div className={s.note}>Select an outcome to trade.</div>
           )}
         </div>
       </section>

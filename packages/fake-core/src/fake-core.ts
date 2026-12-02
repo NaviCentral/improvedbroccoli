@@ -5,13 +5,12 @@
  * first (a refused message is answered `invalid request` when it has an id), and the replies carry the same fields as the real ones.
  */
 import { DEFAULT_SETTINGS, parseSettings, parseUiMessage, type AppSettings, type CoreToUi, type FeedState, type Form8949File, type LiveBook, type LiveMarketStatus, type LedgerExportRow, type LiveQuote, type RecordsBackfillState, type RecordsCheckOutcome, type RecordsYear, type MarketInfo, type SearchHit, type SeriesEventRow, type UiToCore, type WorkspaceEventRef } from '@improvedbroccoli/protocol';
-import type { FakeMarketState } from './fake-checks';
+import { FakeAccount } from './fake-account';
 import { FakeEvents, MAX_LIVE_SUBSCRIPTIONS, TOO_MANY_LIVE } from './fake-events';
 import { FakeLadder } from './fake-ladder';
 import { FakePageData } from './fake-page-data';
 import { FakePerps } from './fake-perps';
 import { FakeTrackRecord } from './fake-track-record';
-import { FakeTrading } from './fake-trading';
 
 export interface FakeMarketSpec {
   ticker: string;
@@ -61,8 +60,6 @@ export interface FakeCoreOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
   /** Default clearTimeout. */
   clearTimer?: (handle: unknown) => void;
-  /** Passed to the ticket and account side (FakeTradingOptions.refreshMs). Default 0. */
-  refreshMs?: number;
 }
 
 interface FakeMarket {
@@ -116,8 +113,8 @@ function copySettings(s: AppSettings): AppSettings {
 }
 
 export class FakeCore {
-  /** The ticket and the account view's side of the fake core: built with this core's (silent-checked) send, clock and timers, and the quote of an added market. */
-  readonly trading: FakeTrading;
+  /** The account view's side of the fake core: built with this core's (silent-checked) send, clock and timers (fake-account.ts). */
+  readonly account: FakeAccount;
   /** The event grid's side: the views a test sets (`events.set`, `events.clear`), the event subscriptions, the value refresh, the owner's probabilities, and the followed series (fake-events.ts). */
   readonly events: FakeEvents;
   /** The event ladder's side: an event's probability history, set by a test (`ladder.setHistory`) and answered as the real core answers it (fake-ladder.ts). */
@@ -194,19 +191,16 @@ export class FakeCore {
   constructor(o: FakeCoreOptions) {
     this.o = o;
     this.now = o.now ?? (() => Date.now());
-    this.trading = new FakeTrading({
+    this.account = new FakeAccount({
       push: (m) => this.push(m),
       now: this.now,
-      market: (ticker) => this.stateOf(ticker),
-      feed: () => this.feed.state,
       idInUse: (id) => this.lives.has(id) || this.events.has(id),
       setTimer: o.setTimer ?? ((fn, ms) => setTimeout(fn, ms)),
       clearTimer: o.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)),
-      refreshMs: o.refreshMs ?? 0,
     });
     this.events = new FakeEvents({
       push: (m) => this.push(m),
-      idInUse: (id) => this.lives.has(id) || this.trading.has(id),
+      idInUse: (id) => this.lives.has(id) || this.account.has(id),
       otherLiveCount: () => this.lives.size,
       refusal: () => this.refuseEvents,
       nowSec: () => this.nowSec(),
@@ -228,11 +222,11 @@ export class FakeCore {
     }
   }
 
-  /** A new port, as when the core restarts or the page reloads: every subscription forgotten (the ticket's and the account view's too), then the feed's state sent, as the real channel does on attach. */
+  /** A new port, as when the core restarts or the page reloads: every subscription forgotten (the account view's too), then the feed's state sent, as the real channel does on attach. */
   reset(): void {
     this.lives.clear();
     this.events.dropSubscriptions();
-    this.trading.dropSubscriptions();
+    this.account.dropSubscriptions();
     this.push({ type: 'feed', state: this.feed.state, detail: this.feed.detail });
   }
 
@@ -243,7 +237,7 @@ export class FakeCore {
     this.events.stop();
     this.ladder.stop();
     this.trackRecord.stop();
-    this.trading.stop();
+    this.account.stop();
   }
 
   addMarket(spec: FakeMarketSpec): void {
@@ -293,8 +287,8 @@ export class FakeCore {
   }
 
   /**
-   * Changes the market's catalog status, the one the ticket's preview and place judge (a fresh REST read in the real core, ticket-service.ts and
-   * gateway.ts). It pushes nothing itself, as a read is pulled, not pushed: the live lifecycle word is `setQuote`'s `liveStatus`, and is not judged.
+   * Changes the market's catalog status, the one the market read and the search report (a fresh REST read in the real core). It pushes nothing
+   * itself, as a read is pulled, not pushed: the live lifecycle word is `setQuote`'s `liveStatus`.
    */
   setStatus(ticker: string, status: string): void {
     const m = this.markets.get(ticker);
@@ -333,7 +327,7 @@ export class FakeCore {
         this.events.subscribe(m.id, m.eventTicker); // drops an id in use, refuses, and pushes the view (the empty `reading` one if none is set)
         return;
       case 'live-subscribe':
-        if (this.inUse(m.id)) return; // the real channel drops an id in use (a live subscription's or the ticket's or the account view's)
+        if (this.inUse(m.id)) return; // the real channel drops an id in use (a live subscription's, an event's or the account view's)
         if (this.refuseLive !== null) {
           this.push({ type: 'error', id: m.id, message: this.refuseLive });
           return;
@@ -499,9 +493,9 @@ export class FakeCore {
         return;
       }
       default:
-        // The unsubscribes name a running subscription's id, so they pass; every other request with an id in use is dropped (data-channel.ts).
-        if (m.type !== 'ticket-unsubscribe' && m.type !== 'account-unsubscribe' && this.inUse(m.id)) return;
-        if (this.trading.handle(m) || this.events.handle(m) || this.ladder.handle(m) || this.trackRecord.handle(m) || this.pageData.handle(m) || this.perps.handle(m)) return;
+        // The unsubscribe names a running subscription's id, so it passes; every other request with an id in use is dropped (data-channel.ts).
+        if (m.type !== 'account-unsubscribe' && this.inUse(m.id)) return;
+        if (this.account.handle(m) || this.events.handle(m) || this.ladder.handle(m) || this.trackRecord.handle(m) || this.pageData.handle(m) || this.perps.handle(m)) return;
         this.push({ type: 'error', id: m.id, message: 'not in the fake core' });
     }
   }
@@ -549,9 +543,9 @@ export class FakeCore {
 
   // ---- what a market looks like ----------------------------------------------------------------------------------
 
-  /** An id a live, event, ticket or account subscription uses: data-channel.ts's `inUse`. */
+  /** An id a live, event or account subscription uses: data-channel.ts's `inUse`. */
   private inUse(id: number): boolean {
-    return this.lives.has(id) || this.trading.has(id) || this.events.has(id);
+    return this.lives.has(id) || this.account.has(id) || this.events.has(id);
   }
 
   private nowSec(): number {
@@ -561,12 +555,6 @@ export class FakeCore {
   private liveQuote(m: FakeMarket): LiveQuote {
     if (!m.heard) return { ...EMPTY_QUOTE }; // the real hub's EMPTY_QUOTE (live/hub.ts)
     return { last: m.last, yesBid: m.yesBid, yesAsk: m.yesAsk, volume: m.volume, openInterest: m.openInterest, ts: m.ts };
-  }
-
-  /** One market as the checks see it (fake-checks.ts), with the book at the real hub's default depth. */
-  private stateOf(ticker: string): FakeMarketState | null {
-    const m = this.markets.get(ticker);
-    return m ? { info: this.infoOf(m), quote: this.liveQuote(m), book: this.bookOf(m, DEFAULT_BOOK_LEVELS), liveStatus: m.liveStatus } : null;
   }
 
   /** The book a live push carries: the top `levels` levels of each side, as the real feed's `bookOf(ticker, levels)`. */

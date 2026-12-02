@@ -121,7 +121,7 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
           <span className={s.note}>What a pick in the toolbar field does: it replaces the tab in view, or opens a new tab. Ctrl+Enter does the other for one pick, and a tab with something at stake is never replaced.</span>
         </Field>
         <Field name="Alert sounds">
-          <Checkbox testId="settings-alert-sounds" label="Sound and flash the taskbar for fills, refusals, trips and stale feeds" checked={settings.alertSounds} disabled={waiting} onChange={(alertSounds) => void save({ alertSounds })} />
+          <Checkbox testId="settings-alert-sounds" label="Sound and flash the taskbar for fills, trips and stale feeds" checked={settings.alertSounds} disabled={waiting} onChange={(alertSounds) => void save({ alertSounds })} />
         </Field>
         <Field name="Grid columns">
           <div className={s.columns} data-testid="settings-grid-columns">

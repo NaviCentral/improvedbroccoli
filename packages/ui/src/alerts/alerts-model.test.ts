@@ -3,16 +3,16 @@ import type { AccountEndedOrder, AccountView, KillSwitchState } from '@improvedb
 import { CLOSING_WITHIN_MS, HISTORY_MAX, NO_BASELINE, closingSoon, diffAccount, feedStale, interrupts, marksFrom, pushHistory, tripText, tripped, type Alert, type AlertKind } from './alerts-model';
 
 const view = (over: Partial<AccountView>): AccountView => ({
-  account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, funding: null, day: null, ...over,
+  account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, ...over,
 });
 const ended = (over: Partial<AccountEndedOrder> = {}): AccountEndedOrder => ({
   ticker: 'KXA-1', side: 'yes', action: 'buy', price: 4200, count: 500, how: 'filled', endedAtMs: 1000, ...over,
 });
 
 describe('what interrupts (rule 8)', () => {
-  it('interrupts for fills, refusals, trips and stale feeds; an event closing is a quiet mark', () => {
-    const kinds: AlertKind[] = ['fill', 'refusal', 'trip', 'stale', 'closing', 'position'];
-    expect(kinds.map(interrupts)).toEqual([true, true, true, true, false, false]);
+  it('interrupts for fills, trips and stale feeds; an event closing is a quiet mark', () => {
+    const kinds: AlertKind[] = ['fill', 'trip', 'stale', 'closing', 'position'];
+    expect(kinds.map(interrupts)).toEqual([true, true, true, false, false]);
   });
 });
 

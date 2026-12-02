@@ -19,7 +19,7 @@ describe('shapeDifference', () => {
 
   it('compares the variant fields by value', () => {
     expect(shapeDifference({ result: { kind: 'placed' } }, { result: { kind: 'refused' } })).toBe("$.result.kind: 'placed' vs 'refused'");
-    expect(shapeDifference({ type: 'ticket-state' }, { type: 'ticket-state' })).toBeUndefined();
+    expect(shapeDifference({ type: 'account-state' }, { type: 'account-state' })).toBeUndefined();
     expect(shapeDifference({ side: 'yes', action: 'buy', how: 'filled' }, { side: 'no', action: 'buy', how: 'filled' })).toBe("$.side: 'yes' vs 'no'");
   });
 

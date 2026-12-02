@@ -2,7 +2,6 @@ import { useState, type CSSProperties } from 'react';
 import type { KillSwitchState } from '@improvedbroccoli/protocol';
 import { doneNote, hotkeyNote, killSwitchChip, pressText, usableKillSwitch, type KillSwitchTone } from './kill-switch-model';
 import { FAR_RIGHT, chipStyle } from './status-chip';
-import { disarmOneClick } from './ticket/one-click';
 import { useKillSwitch } from './use-kill-switch';
 
 const CHIP_STYLE: Record<KillSwitchTone, { background: string; color: string; border: string }> = {
@@ -49,8 +48,6 @@ export function KillSwitch({ api: candidate }: { api: unknown }) {
   const done = doneNote(state);
 
   const onPress = () => {
-    // One-click goes off at the press, before anything else and before main confirms it (fluffyfiesta's decision 29 point 2).
-    disarmOneClick();
     setPressNote('');
     if (!api) {
       setPressNote(pressText(false));

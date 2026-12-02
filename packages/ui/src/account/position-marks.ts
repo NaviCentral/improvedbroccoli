@@ -11,7 +11,7 @@ import { tabPnl, pnlText } from '../event-tab/tab-pnl';
 import { moneyText } from '../event-grid-model';
 import { pnlIfWins } from '../owner-position';
 import { priceText } from '../live-market-state';
-import { dollarsDown, dollarsUp } from '../ticket/ticket-model';
+import { dollarsDown, dollarsUp } from '../money-text';
 import type { PositionRow } from './account-model';
 
 export const NO_MARK = '—';

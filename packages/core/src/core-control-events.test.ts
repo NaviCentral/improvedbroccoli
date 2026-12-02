@@ -333,36 +333,16 @@ describe('the event service in the core', () => {
       expect(views(port, id).some((v) => v.account.portfolio.value === OLD_KEY_VALUE)).toBe(false);
     });
 
-    it('a throwing keyChanged is logged once and harms nothing: the order group\'s keeper is still told the keys changed', async () => {
+    it('a throwing keyChanged is logged once and harms nothing: the next message is handled, and the core answers', async () => {
       probe.throwKeyChanged = true;
-      const keeperCalls: string[] = [];
-      start({
-        // The keeper is built only when an order client exists, so the stand-ins give it one (a simulated run's transport needs the live module's simulated Kalshi).
-        startLive: () => ({ ...standInLive(), simulatedRest: async () => ({ environment: 'production', fetch: async () => new Response('{}') }) }) as never,
-        createOrderClient: () => ({}) as never,
-        createPriorityWriter: () => ({ stop: () => undefined }) as never,
-        createGroupKeepers: () =>
-          ({
-            orderGroupId: () => undefined,
-            orderGroupIds: () => [],
-            isTripped: () => false,
-            onSaved: () => undefined,
-            onUpdate: () => undefined,
-            onOrderRefused: () => undefined,
-            keysChanged: () => void keeperCalls.push('keysChanged'),
-            capsChanged: () => undefined,
-            stop: () => undefined,
-          }) as never,
-      });
+      start();
       await init();
-      expect(keeperCalls).toEqual([]);
       control.deliver({ type: 'keys', read: READ });
-      expect(keeperCalls).toEqual(['keysChanged']);
       expect(logs.filter((l) => l === 'events: the account reads could not be told the keys changed')).toHaveLength(1);
       expect(logs.join('\n')).not.toContain('KXSECRET');
       // A next message is handled too, and the core answers.
       control.deliver({ type: 'keys', read: READ2 });
-      expect(keeperCalls).toEqual(['keysChanged', 'keysChanged']);
+      expect(logs.filter((l) => l === 'events: the account reads could not be told the keys changed')).toHaveLength(2);
       control.deliver({ type: 'ping', id: 9 });
       expect(control.posted.at(-1)).toEqual({ type: 'pong', id: 9 });
     });

@@ -10,7 +10,6 @@ import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
 import type { Locator, Page } from '@playwright/test';
 import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
-import { ticketOf, typePrice } from './trade-setup';
 
 const EVENT = 'KXFAKECHART-26NOV22';
 const M_A = `${EVENT}-A`;
@@ -522,35 +521,31 @@ test('the market now, the live best bid and ask, is drawn across the chart, and 
 });
 
 // The owner's orders and position as price lines (packages/ui/src/chart/owner-lines.ts), from the account view the tab holds: a YES bid at
-// 25¢ sent from the ticket, a YES sell at 60¢ placed elsewhere and 2 YES that cost 40¢ each. A's candles sit at 30 to 32% and its bars
-// carry no bid or ask, so the bid's blue and the ask's amber at those heights are the order lines'; the position's grey isn't told by hue,
-// so the chart's list in words says it. A change in the account moves, relabels or removes them, and the NO view mirrors them.
+// 25¢ and a YES sell at 60¢ placed on Kalshi's site, and 2 YES that cost 40¢ each. A's candles sit at 30 to 32% and its bars carry no bid
+// or ask, so the bid's blue and the ask's amber at those heights are the order lines'; the position's grey isn't told by hue, so the
+// chart's list in words says it. A change in the account moves, relabels or removes them, and the NO view mirrors them.
 test('the owner\'s resting orders and position are drawn as labelled lines that follow the account and the NO view', async ({ page, desk }) => {
   setUpEvent(desk);
   setUpBars(desk);
   await open(page, desk);
   await drawn(chart(page));
-  const ticket = ticketOf(page, EVENT);
-  await typePrice(ticket, '25');
-  await expect(ticket.getByRole('textbox', { name: 'Price in cents' })).toHaveValue('25');
-  await ticket.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect.poll(() => desk.core.trading.openOrders.length, { message: 'the order rests' }).toBe(1);
-  desk.core.trading.addElsewhere({ ticker: M_A, side: 'yes', action: 'sell', price: 6000, count: 200, state: 'resting' });
-  desk.core.trading.setPosition(M_A, 200, 800_000);
+  desk.core.account.addElsewhere({ ticker: M_A, side: 'yes', action: 'buy', price: 2500, count: 100, state: 'resting' });
+  desk.core.account.addElsewhere({ ticker: M_A, side: 'yes', action: 'sell', price: 6000, count: 200, state: 'resting' });
+  desk.core.account.setPosition(M_A, 200, 800_000);
 
   const words = chart(page).getByTestId('chart-owner-lines').getByRole('listitem');
-  await expect(words).toHaveText(['Ask 2 · elsewhere at 60%', 'Position 2 YES @ 40¢ at 40%', 'Bid 1 at 25%']);
-  // Left of the labels: the bid's line crosses the plot, the dotted ask's in part.
-  await expect.poll(async () => (await band(chart(page), atPercent(25), 0.05, 0.6)).bidColumns, { message: 'the bid line is drawn' }).toBeGreaterThan(200);
+  await expect(words).toHaveText(['Ask 2 · elsewhere at 60%', 'Position 2 YES @ 40¢ at 40%', 'Bid 1 · elsewhere at 25%']);
+  // Left of the labels: the dotted bid's and ask's lines cross the plot in part.
+  await expect.poll(async () => (await band(chart(page), atPercent(25), 0.05, 0.6)).bid, { message: 'the bid line is drawn' }).toBeGreaterThan(20);
   expect((await band(chart(page), atPercent(60), 0.05, 0.6)).ask).toBeGreaterThan(20);
 
-  desk.core.trading.removeElsewhere(M_A, 6000);
-  desk.core.trading.setPosition(M_A, -100, 300_000);
-  await expect(words).toHaveText(['Position 1 NO @ 30¢ at 70%', 'Bid 1 at 25%']);
+  desk.core.account.removeElsewhere(M_A, 6000);
+  desk.core.account.setPosition(M_A, -100, 300_000);
+  await expect(words).toHaveText(['Position 1 NO @ 30¢ at 70%', 'Bid 1 · elsewhere at 25%']);
   await expect.poll(async () => (await band(chart(page), atPercent(60), 0.05, 0.6)).ask, { message: 'the ask line is removed' }).toBe(0);
 
   await pressed(chart(page), 'chart-view-no').click();
-  await expect(words).toHaveText(['Ask 1 at 75%', 'Position 1 NO @ 30¢ at 30%']);
-  await expect.poll(async () => (await band(chart(page), atPercent(75), 0.05, 0.6)).askColumns, { message: 'the order is a NO ask' }).toBeGreaterThan(200);
+  await expect(words).toHaveText(['Ask 1 · elsewhere at 75%', 'Position 1 NO @ 30¢ at 30%']);
+  await expect.poll(async () => (await band(chart(page), atPercent(75), 0.05, 0.6)).ask, { message: 'the order is a NO ask' }).toBeGreaterThan(20);
   expect((await band(chart(page), atPercent(25), 0.05, 0.6)).bid).toBe(0);
 });
