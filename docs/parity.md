@@ -24,7 +24,8 @@ Anything not checked against a source is marked *unverified*.
 - **The account on the chart, read-only:** the owner's resting orders and position are drawn as lines, and the live best bid and ask
   across the chart. The orders from the chart (a click, a drag, ✕, Close and the One-click chip) went with decision 53.
 - **The perp tab:** a header with the last price, the settlement and liquidation marks, the index, funding, leverage and open interest;
-  a book; prices in the underlying's terms. It reads over REST, with candles every 30 s, and doesn't use the margin feed.
+  a book; prices in the underlying's terms. It reads over REST, with the latest candles, the one in progress among them, every 5 s,
+  and doesn't use the margin feed.
 - **Not built:** a chart-type menu, indicators, drawing tools, chart settings, templates, layouts, compare, price alerts and replay. The
   alerts that exist are the app's own (fills, positions, stale feeds, closing events, favorites).
 
@@ -66,10 +67,10 @@ charting library isn't licensed for private use (KVoo's research).
 
 - **Bars start at 1 minute.** Seconds, ticks, range bars and custom intervals would need bars built from every trade, recorded by
   improvedbroccoli. The load of keeping a watched instrument's last hour of trades is small (the next section).
-- **A perp's candle for the period in progress isn't served,** and at most 5,000 candles come back per call, with no historical tier.
-  A live forming bar, live marks and live funding need the margin feed's `trade` and `ticker` channels, whose signed handshake is
-  unverified ([kalshi-facts.md](kalshi-facts.md), "Perpetuals"). The perps money path needs that feed for its fills anyway, so parity on
-  perps follows it.
+- **A perp's candle for the period in progress is served, with its trades so far, only to a read whose end reaches past its period's
+  end** (found 2026-12-03), and at most 5,000 candles come back per call, with no historical tier. The chart reads it every 5 s. A bar
+  that moves with each trade, live marks and live funding need the margin feed's `trade` and `ticker` channels, whose signed handshake
+  is unverified ([kalshi-facts.md](kalshi-facts.md), "Perpetuals").
 - **Data TradingView's pages don't show for these instruments:**
   - a perp's candles carry the bid and ask OHLC, the trades' OHLC, volume and open interest;
   - funding history and the premium index are reads of their own;

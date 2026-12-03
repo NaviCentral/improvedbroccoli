@@ -5,6 +5,34 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: a perp chart's forming candle
+
+**What changed:**
+- **A perp chart's last candle is the one in progress.** It shows the trades so far, and it's read again every 5 s while the tab is in
+  view (it was every 30 s). Kalshi serves that candle only to a read that reaches past its period's end, and the app's reads already
+  did. So production showed it before, but it moved only every 30 s. The other intervals' candles in progress (5m, 15m, 4h, 1d) move the
+  same way.
+- **A hidden tab with a detector on still reads every 30 s.**
+- **Detection is unchanged: it judges closed bars only.** A bar counts as closed when the read that brought it was asked, not when the
+  answer came. So a slow answer can't make a bar still in progress count as closed.
+- **The simulated Kalshi serves the candle in progress too,** as Kalshi does. The pattern perp's minute forms on a path: from its open
+  to one extreme by 20 s, to the other by 40 s, and to its close at the minute's end.
+
+**To try:**
+1. Rebuild and start the packaged app: `pnpm --filter @improvedbroccoli/desktop package`, then double-click
+   `C:\Users\stebe\dev\improvedbroccoli\apps\desktop\out\improvedbroccoli-win32-x64\improvedbroccoli.exe`. Or run `pnpm start` from the
+   repo.
+2. On the KXBTCPERP tab, pick **1m** and watch the rightmost candle for half a minute. It changes every 5 s or so as trades come in.
+3. Wait for the minute to turn. Within about 5 s a new candle starts on the right, and the one before keeps its last close.
+4. Pick **15m**. The rightmost candle is the quarter hour in progress, and it moves the same way.
+5. Simulated: `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Open **KXSYNPATTERNPERP** at **1m** and turn **Show** on for every
+   detector. Over each minute, the rightmost candle grows from its open to one extreme, then the other, then its close. A mark lands
+   on a pattern's bar only after that bar's minute has ended (within about 5 s), never while the bar is still forming. For example,
+   the doji at 2:45 into a cycle is marked just after 2:45.
+
+**Not done:** the candle moves at each 5 s read, not trade by trade. That would need the margin feed, whose signed handshake is
+unverified. Swing structure (step 4) is next.
+
 ### 2026-12-03: favorite perps
 
 **What changed:**

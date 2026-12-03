@@ -17,9 +17,11 @@
  * - **History on scroll** is `chart/chart-history.ts` (its window, its one-at-a-time and its retries). A perp's open is not known, and
  *   Kalshi serves no candles for a closed stretch (a night, a weekend), so an empty reply is a quiet stretch held as blank slots, and
  *   history ends only once empty replies in a row cover `QUIET_HISTORY_END_SEC` (`answeredPerpHistory`). `mergePerpBars` is its merge
- *   for perp bars, and the merge of the latest candles read every 30 s.
+ *   for perp bars, and the merge of the latest candles.
  * - **The latest candles** (`latestWindow`) reach back to what is held, at most the first read's 400 bars; a longer hide reads afresh
- *   (`chart-history.ts`'s `reloadWindow`).
+ *   (`chart-history.ts`'s `reloadWindow`). They reach now, as the first read does, so the candle in progress comes with them: Kalshi
+ *   serves it, its trades so far, to a read whose end reaches past its period's end (docs/kalshi-facts.md), and the core's read does
+ *   (`perp-bars.ts`'s `perpCandleRange`). It is read every 5 s while the tab is shown, every 30 s while a hidden tab's detector is on.
  * - **What is put in the series again** (`redrawFrom`): the tail, the slots of the latest candles' window, or everything when the
  *   market's numbers changed.
  *
@@ -31,9 +33,11 @@ import { lookback, tailFrom } from '../chart/candle-model';
 import { answeredHistory, reloadWindow, type CandleWindow, type HistoryState } from '../chart/chart-history';
 import { underlyingPrice, type PerpPriceSpec } from './perp-price';
 
-/** The latest candles are read again this often while the tab is shown. */
-export const CANDLES_POLL_MS = 30_000;
-/** The latest candles' read covers this many bars back from now (the bar just closed, and room for a late one). */
+/** The latest candles, the candle in progress among them, are read again this often while the tab is shown. */
+export const CANDLES_POLL_MS = 5_000;
+/** And this often while the tab is hidden and one of its detectors is on (169a): its hits wait for their bar's close anyway. */
+export const CANDLES_HIDDEN_POLL_MS = 30_000;
+/** The latest candles' read covers this many bars back from now (the bar in progress, the one just closed, and room for a late one). */
 export const LATEST_BARS = 3;
 
 type Candle = NonNullable<ChartPoint['candle']>;

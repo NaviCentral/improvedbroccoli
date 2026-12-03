@@ -301,16 +301,35 @@ export const SYNTHETIC_PERPS: readonly PerpSpec[] = [
   },
 ];
 
+/** A replayed bar: prices in $0.0001 of the contract price, the volume in 0.01 contracts. */
+interface ReplayedBar {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
 /**
- * A replayed recording's bar at `ts` (Unix seconds): the bar of the cycle then, in $0.0001 of the contract price (the underlying's price
- * times the contract size, 0.01: the recording's quarters are whole ticks). The cycle starts on UTC midnight's grid of whole cycles.
+ * A replayed recording's bar for the minute starting at `start` (Unix seconds, on the minute), `elapsed` seconds in (0 to 60): the bar of
+ * the cycle then, in $0.0001 of the contract price (the underlying's price times the contract size, 0.01: the recording's quarters are
+ * whole ticks). The cycle starts on UTC midnight's grid of whole cycles. A minute forms along a path fixed by its bar: the open, the
+ * extreme away from the close, the other extreme, the close, at 0, 20, 40 and 60 seconds, straight between them. The bar so far is its
+ * open, the extremes passed and the price `elapsed` in, its volume the share of the minute gone; at 60 it is the recorded bar.
  */
-function recordingBar(rec: Recording, ts: number): { open: number; high: number; low: number; close: number; volume: number } {
+function recordingBar(rec: Recording, start: number, elapsed: number): ReplayedBar {
   const n = rec.bars.length;
-  const minute = Math.floor(ts / MINUTE);
+  const minute = Math.floor(start / MINUTE);
   const b = rec.bars[((minute % n) + n) % n]!;
   const units = (p: number) => Math.round(p * 100);
-  return { open: units(b.open), high: units(b.high), low: units(b.low), close: units(b.close), volume: b.volume };
+  const bar = { open: units(b.open), high: units(b.high), low: units(b.low), close: units(b.close), volume: Math.round(b.volume * 100) };
+  if (elapsed >= MINUTE) return bar;
+  const turns = bar.close >= bar.open ? [bar.open, bar.low, bar.high, bar.close] : [bar.open, bar.high, bar.low, bar.close];
+  const legs = (elapsed / MINUTE) * 3;
+  const leg = Math.floor(legs);
+  const price = Math.round(turns[leg]! + (turns[leg + 1]! - turns[leg]!) * (legs - leg));
+  const passed = [...turns.slice(0, leg + 1), price];
+  return { open: bar.open, high: Math.max(...passed), low: Math.min(...passed), close: price, volume: Math.ceil((bar.volume * elapsed) / MINUTE) };
 }
 
 /** Kalshi's cap on candles a margin call (seen 2026-11-27: a longer range is a 400). */
@@ -329,7 +348,7 @@ function fixed(units: number, scale: number): string {
 const weekday = (ts: number): number => (Math.floor(ts / DAY) + 4) % 7; // 1970-01-01 was a Thursday; 0 is Sunday
 
 function perpPrice(s: PerpSpec, ts: number): number {
-  if (s.recording) return recordingBar(s.recording, ts).close;
+  if (s.recording) return recordingBar(s.recording, Math.floor(ts / MINUTE) * MINUTE, ts % MINUTE).close;
   const seed = hashString(s.ticker);
   const wander = 0.7 * smooth(seed, ts / MINUTE, 240) + 0.3 * smooth(seed ^ 0x5bd1, ts / MINUTE, 15);
   return Math.round(s.base * (1 + s.swing * (2 * wander - 1)));
@@ -395,21 +414,30 @@ function perpMarketRaw(s: PerpSpec, now: number): Raw {
   };
 }
 
-/** The candle ending at `end`, or null when the market was closed then (an equity perp's nights and weekends have none; a day's is its middle's weekday). */
-function perpCandle(s: PerpSpec, end: number, period: number): Raw | null {
-  if (s.recording) return recordingCandle(s.recording, end, period);
+/**
+ * The candle ending at `end`, or null when the market was closed then (an equity perp's nights and weekends have none; a day's is its
+ * middle's weekday). Through `now` when that is earlier: the candle in progress, its prices so far and the share of its volume traded.
+ */
+function perpCandle(s: PerpSpec, end: number, period: number, now: number): Raw | null {
+  const through = Math.min(end, now);
+  if (s.recording) return recordingCandle(s.recording, end, period, through);
   if (s.hours && (period < DAY ? !perpOpen(s, end - 1) : weekday(end - 12 * HOUR) === 0 || weekday(end - 12 * HOUR) === 6)) return null;
   const seed = hashString(s.ticker) ^ 0xca2d;
   const n = Math.min(period / MINUTE, 6);
-  const path = Array.from({ length: n + 1 }, (_, i) => perpPrice(s, end - period + Math.round((i * period) / n)));
+  // The path's points on the period's grid, those passed; a candle in progress ends on the price now.
+  const times = Array.from({ length: n + 1 }, (_, i) => end - period + Math.round((i * period) / n)).filter((t) => t <= through);
+  if (times[times.length - 1] !== through) times.push(through);
+  const path = times.map((t) => perpPrice(s, t));
+  const close = path[path.length - 1]!;
   const traded = period > HOUR || unit(seed, end) < s.activity;
   const spread = 1 + Math.floor(unit(seed ^ 1, end) * 4);
   const block = (shift: number): Raw => ({
-    open: fixed(path[0]! + shift, 4), high: fixed(Math.max(...path) + shift, 4), low: fixed(Math.min(...path) + shift, 4), close: fixed(path[n]! + shift, 4),
+    open: fixed(path[0]! + shift, 4), high: fixed(Math.max(...path) + shift, 4), low: fixed(Math.min(...path) + shift, 4), close: fixed(close + shift, 4),
   });
   const none = { open: null, high: null, low: null, close: null };
   const mean = Math.round(path.reduce((a, b) => a + b, 0) / path.length);
-  const volume = traded ? (1 + Math.floor(unit(seed ^ 3, end) * 50)) * Math.ceil(period / (10 * MINUTE)) * 100 : 0;
+  const lots = (1 + Math.floor(unit(seed ^ 3, end) * 50)) * Math.ceil(period / (10 * MINUTE));
+  const volume = traded ? Math.max(1, Math.round((lots * (through - end + period)) / period)) * 100 : 0;
   const oi = (3000 + Math.floor(smooth(seed ^ 4, end / HOUR, 24) * 3000)) * 100;
   return {
     end_period_ts: end,
@@ -419,18 +447,22 @@ function perpCandle(s: PerpSpec, end: number, period: number): Raw | null {
     volume: fixed(volume, 2),
     volume_notional_value_dollars: fixed(volume * mean, 6),
     open_interest: fixed(oi, 2),
-    open_interest_notional_value_dollars: fixed(oi * path[n]!, 6),
+    open_interest_notional_value_dollars: fixed(oi * close, 6),
   };
 }
 
-/** A replayed recording's candle ending at `end`: its bars in the period, the first's open, the extremes, the last's close, the volumes added; the quotes a tick either side. */
-function recordingCandle(rec: Recording, end: number, period: number): Raw {
-  const bars = Array.from({ length: period / MINUTE }, (_, i) => recordingBar(rec, end - period + i * MINUTE));
+/**
+ * A replayed recording's candle ending at `end`, through `through`: its minutes begun by then (the last as it stood then), the first's open,
+ * the extremes, the last's close, the volumes added; the quotes a tick either side.
+ */
+function recordingCandle(rec: Recording, end: number, period: number, through: number): Raw {
+  const start = end - period;
+  const bars = Array.from({ length: Math.ceil((through - start) / MINUTE) }, (_, i) => recordingBar(rec, start + i * MINUTE, through - start - i * MINUTE));
   const open = bars[0]!.open;
   const close = bars[bars.length - 1]!.close;
   const high = Math.max(...bars.map((b) => b.high));
   const low = Math.min(...bars.map((b) => b.low));
-  const volume = bars.reduce((a, b) => a + b.volume, 0) * 100;
+  const volume = bars.reduce((a, b) => a + b.volume, 0);
   const block = (shift: number): Raw => ({ open: fixed(open + shift, 4), high: fixed(high + shift, 4), low: fixed(low + shift, 4), close: fixed(close + shift, 4) });
   return {
     end_period_ts: end,
@@ -479,9 +511,10 @@ function fundingTimes(s: PerpSpec, lo: number, hi: number): number[] {
 
 /**
  * Kalshi's public margin reads over HTTP (docs/kalshi-facts.md, "Perpetuals") for `SYNTHETIC_PERPS`: the markets list (`status`), a
- * market, its book (`depth`; served best last), its candles (`period_interval` 1, 60 or 1440, refused past 5,000; the period in
- * progress not served), the trades (newest first, cursor paging, `limit` 1 to 1,000), the funding estimate and history, and the
- * risk parameters. An unknown ticker is a 404 on a market's own paths and an empty 200 on the list reads. Null for any other path.
+ * market, its book (`depth`; served best last), its candles (`period_interval` 1, 60 or 1440, refused past 5,000; the candle in progress
+ * served, with its trades so far, when `end_ts` reaches past its period's end, as production serves it), the trades (newest first,
+ * cursor paging, `limit` 1 to 1,000), the funding estimate and history, and the risk parameters. An unknown ticker is a 404 on a
+ * market's own paths and an empty 200 on the list reads. Null for any other path.
  */
 function marginRoute(path: string, parts: string[], qs: URLSearchParams, nowSeconds: number): { status: number; body: unknown } | null {
   const now = Math.floor(nowSeconds);
@@ -519,11 +552,13 @@ function marginRoute(path: string, parts: string[], qs: URLSearchParams, nowSeco
     if ((end - start) / period > MARGIN_CANDLE_CAP) return fail(400, 'requested time range is past the 5000 candlesticks allowed');
     const candles: Raw[] = [];
     // Ends on the period's grid; a day's at New York midnight, following daylight saving (production's, read 2026-11-27: 05:00 UTC in winter).
+    // The last is the end of the period under way at `now`, once begun (production's, read 2026-12-03).
     const daily = interval === 1440;
-    const first = daily ? (easternMidnightAtOrBefore(start) === start ? start : nextEasternMidnight(start)) : Math.ceil(start / period) * period;
-    const last = s.status === 'active' ? Math.min(end, daily ? easternMidnightAtOrBefore(now) : Math.floor(now / period) * period) : -1;
+    const atOrAfter = (t: number) => (daily ? (easternMidnightAtOrBefore(t) === t ? t : nextEasternMidnight(t)) : Math.ceil(t / period) * period);
+    const first = atOrAfter(start);
+    const last = s.status === 'active' ? Math.min(end, atOrAfter(now)) : -1;
     for (let e = first; e <= last; e = daily ? nextEasternMidnight(e) : e + period) {
-      const c = perpCandle(s, e, period);
+      const c = perpCandle(s, e, period, now);
       if (c) candles.push(c);
     }
     return { status: 200, body: { ticker: s.ticker, candlesticks: candles } };

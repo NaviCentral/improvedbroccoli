@@ -16,8 +16,13 @@ import { accountTab, eventTab, expect, openEvent, panelAccount, test } from './f
 /** A new perp tab's interval, and the bars its first read asks for (the event chart's `lookback`: 400 of them). */
 const DEFAULT_INTERVAL = 15;
 const LOOKBACK_BARS = 400;
-/** The tab's reads while shown (BOOK_POLL_MS in perp-book-model.ts; the market every 5 s and the latest candles every 30 s). */
+/**
+ * The tab's reads while shown (BOOK_POLL_MS in perp-book-model.ts, CANDLES_POLL_MS and CANDLES_HIDDEN_POLL_MS in perp-chart-model.ts;
+ * the market every 5 s): the latest candles every 5 s, and every 30 s while hidden with a detector on.
+ */
 const BOOK_POLL_MS = 2_000;
+const CANDLES_POLL_MS = 5_000;
+const CANDLES_HIDDEN_POLL_MS = 30_000;
 
 /** The perp tab in view (a hidden one stays mounted in its own pane). */
 const perpTab = (page: Page): Locator => page.locator('[data-tab-active] [data-testid="perp-tab"]');
@@ -355,7 +360,7 @@ test('the inactive perp shows its empty book, no quote and no candles, without b
 });
 
 // A hidden tab reads nothing and keeps what it holds; a closed one reads nothing either. The page's timers run on Playwright's clock,
-// installed before the page loads, so a minute passes in one step: past every poll (the book's 2 s, the market's 5 s, the candles' 30 s)
+// installed before the page loads, so a minute passes in one step: past every poll (the book's 2 s, the market's and the candles' 5 s)
 // and every retry's wait. While shown, the same step makes the book read again, so the clock does drive the reads.
 test('a hidden perp tab, then a closed one, makes no more perp reads', async ({ page, desk }) => {
   const EVENT = 'KXFAKEPERPHIDE-26NOV27';
@@ -388,6 +393,32 @@ test('a hidden perp tab, then a closed one, makes no more perp reads', async ({ 
   await page.clock.fastForward(60_000);
   await desk.flush();
   expect(reads()).toEqual(hidden);
+});
+
+// The latest candles reach now, so the candle in progress, which the fake core serves through now as Kalshi does, is read again with them.
+test('a shown perp tab reads its latest candles up to now every 5 s; hidden with a detector on, every 30 s', async ({ page, desk }) => {
+  await page.clock.install();
+  await openPerp(page, desk);
+  await drawn(chart(page));
+  await desk.flush();
+  const candleReads = () => desk.core.perps.reads.filter((r) => r.kind === 'candles');
+  const shown = candleReads().length;
+  await page.clock.fastForward(CANDLES_POLL_MS + 500);
+  await expect.poll(() => candleReads().length).toBeGreaterThan(shown);
+  const nowSec = (await page.evaluate(() => Date.now())) / 1000;
+  expect(nowSec - candleReads().at(-1)!.toTs!).toBeLessThan(2);
+
+  // Hidden with a detector on: the read the hide brings, then the next only after 30 s.
+  await page.getByTestId('panel-detections').getByTestId('detector-engulfing-on').click();
+  await page.getByTestId('tab-strip').getByRole('tab', { name: 'Account' }).click();
+  await expect(perpTab(page)).toHaveCount(0);
+  await desk.flush();
+  const hidden = candleReads().length;
+  await page.clock.fastForward(CANDLES_HIDDEN_POLL_MS - 5_000);
+  await desk.flush();
+  expect(candleReads().length).toBe(hidden);
+  await page.clock.fastForward(5_500);
+  await expect.poll(() => candleReads().length).toBeGreaterThan(hidden);
 });
 
 test("a perp's star lists it under Favorites, saved with the workspace; its row brings its tab, and the ✕ takes it away", async ({ page, desk }) => {

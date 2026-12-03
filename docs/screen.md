@@ -492,7 +492,10 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   "loading" before its first read and "no orders on the book" for an empty one. For a perp Kalshi doesn't have, the chart and the
   book say "no such perp" and the book stops reading.
 - **Reads:** REST, polled only while the tab is shown, one read at a time, the last value kept through a failed read: the market
-  every 5 s, the book every 2 s, the latest candles every 30 s (Kalshi never serves the period in progress). The core reads perps in
+  every 5 s, the book every 2 s, the latest candles every 5 s. The candles' reads reach now, so the last candle is the one in progress,
+  with its trades so far (Kalshi serves it to a read whose end reaches past its period's end: [kalshi-facts.md](kalshi-facts.md),
+  "Perpetuals"). A hidden tab with a detector on reads its candles every 30 s (169a); its detectors judge only the bars closed when
+  the read was asked, so a slow answer doesn't pass a bar in progress off as its close. The core reads perps in
   a bucket of its own at 200 tokens a second, half of Kalshi's Basic perps budget. The margin feed isn't used: its signed
   handshake is unverified ([kalshi-facts.md](kalshi-facts.md), "Perpetuals").
 

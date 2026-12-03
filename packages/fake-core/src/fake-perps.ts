@@ -11,9 +11,9 @@
  *   $1,000,000, the schedule and the funding estimate are worked out at the time of the read.
  * - **The candles:** one bar for every bucket of the interval that opened in [fromTs, toTs), on the event bars' grid (`barOpen` / `barEnd`:
  *   1, 5, 15 and 60 minutes on the clock, 4 hours from Eastern midnight, a day ending at Eastern midnight), ascending, and none from the
- *   future, as the real core serves them: at 1, 60 and 1440 minutes only buckets that have ended (Kalshi never serves the period in progress);
- *   at 5, 15 and 240 the bucket in progress too, built through the last closed minute (5, 15) or hour (240), its `endMs` still the bucket's.
- *   A closed bar is a function of the perp and its bucket alone, so two reads give the same bar for the same bucket. Every 7th bucket
+ *   future, as the real core serves them: the bucket in progress too, through now (Kalshi serves the candle in progress, its trades so far:
+ *   docs/kalshi-facts.md), its `endMs` still the bucket's and its close the price now. A closed bar is a function of the perp and its bucket
+ *   alone, so two reads give the same bar for the same bucket. Every 7th bucket
  *   (`slot % 7 === 3`, the slot being the bar's start / its length) is quiet: `price: null`, volume 0, the quote still there; every 11th
  *   (`slot % 11 === 5`) has no ask.
  * - **The book:** two-sided, 12 levels a side, best first, moving every 5 seconds.
@@ -312,16 +312,12 @@ export class FakePerps {
     const set = h.bars.get(periodMinutes);
     if (set) return structuredClone(set.filter((b) => b.startMs >= fromTs * 1000 && b.startMs < toTs * 1000).sort((a, b) => a.startMs - b.startMs));
     if (this.statusOf(h) !== 'active') return [];
-    // As perp-bars.ts reads Kalshi: 1, 60 and 1440 minutes are Kalshi's own candles, served once their period has ended; 5 and 15 are built
-    // from 1-minute ones and 4 hours from hourly ones, so a bucket in progress holds only its source periods that have closed.
-    const source = periodMinutes === 1 || periodMinutes === 60 || periodMinutes === 1440 ? periodMinutes : periodMinutes < 60 ? 1 : 60;
-    const closedTo = Math.floor(nowSec / (source * 60)) * source * 60;
     const out: PerpBar[] = [];
-    // Each bucket that opened in the range, up to the first with nothing closed; `barEnd` is past the time that found it, so the walk moves on.
+    // Each bucket that opened in the range, up to the first not yet open; `barEnd` is past the time that found it, so the walk moves on.
     for (let t = fromTs; ; ) {
       const open = barOpen(t, periodMinutes);
       const end = barEnd(open, periodMinutes);
-      const through = source === periodMinutes ? (end <= nowSec ? end : open) : Math.min(end, closedTo);
+      const through = Math.min(end, nowSec);
       if (open >= toTs || through <= open) break;
       if (open >= fromTs && this.tradesIn(h, open, through)) out.push(this.barAt(h, open, end, through, periodMinutes));
       t = end;
@@ -329,12 +325,17 @@ export class FakePerps {
     return out;
   }
 
-  /** The bar of the bucket [start, end), drawn from its prices through `through` (its end, or the last closed source period's). */
+  /**
+   * The bar of the bucket [start, end), drawn from its prices at seven points across it, those passed by `through` (its end, or now in the
+   * bucket in progress, whose close is the price now).
+   */
   private barAt(h: Held, start: number, end: number, through: number, periodMinutes: ChartInterval): PerpBar {
     const slot = Math.floor(start / (periodMinutes * 60));
-    const path = Array.from({ length: 7 }, (_, i) => this.priceAt(h, start + Math.round((i * (through - start)) / 6)));
+    const times = Array.from({ length: 7 }, (_, i) => start + Math.round((i * (end - start)) / 6)).filter((t) => t <= through);
+    if (times[times.length - 1] !== through) times.push(through);
+    const path = times.map((t) => this.priceAt(h, t));
     const wick = (salt: number) => Math.floor(noise(h.seed, slot, salt) * 3) * TICK;
-    const trades: PerpBarOhlc = { open: path[0]!, high: Math.max(...path) + wick(1), low: Math.min(...path) - wick(2), close: path[6]! };
+    const trades: PerpBarOhlc = { open: path[0]!, high: Math.max(...path) + wick(1), low: Math.min(...path) - wick(2), close: path[path.length - 1]! };
     const spread = (1 + Math.floor(noise(h.seed, slot, 3) * 3)) * TICK;
     const shifted = (d: number): PerpBarOhlc => ({ open: trades.open + d, high: trades.high + d, low: trades.low + d, close: trades.close + d });
     const quiet = mod(slot, 7) === 3;

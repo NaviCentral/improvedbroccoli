@@ -17,7 +17,7 @@ const INTERVAL = 15;
 
 /**
  * 400 flat bars at 62,500,000 (62,500.00 in the underlying's terms: the toy coin's contract is a thousandth of one), the last closing 90
- * higher; all closed, the last ending at the slot now in progress (which Kalshi, and the fake core, never serve).
+ * higher; all closed, the last ending where the slot now in progress starts (bars set by the test, so none is served in progress).
  */
 function bars(): PerpBar[] {
   const step = INTERVAL * 60;

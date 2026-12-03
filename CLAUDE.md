@@ -21,8 +21,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   "The detection phase, in detail"). Steps 0 to 3 are in (the leftovers, b37f497; the indicator frame with the SMA, c59c744; EMA,
   Bollinger bands, RSI, MACD and ATR, cd12171; the detector frame and the candlestick patterns, 3e47120, with the Detections section,
   Auto, Alert and Show, and the simulated recorded perp, step 3b). The owner put in a favorite star on perps, and it is in (2026-12-03;
-  the workspace store's copy is 76d95aa). Next: a perp chart's forming candle (the owner's choice, 2026-12-03), then step 4, swing
-  structure.
+  the workspace store's copy is 76d95aa). A perp chart's forming candle (the owner's choice, 2026-12-03) is in too: the latest
+  candles every 5 s while shown, the simulated Kalshis serving the candle in progress. Next: step 4, swing structure.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

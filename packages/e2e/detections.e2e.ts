@@ -83,7 +83,7 @@ test('Auto announces a pattern when its bar closes, with the tab hidden, as a qu
   await stripTab(page, 'Account').click();
   await expect(switchOf(page, 'engulfing', 'on')).toHaveCount(0);
 
-  // A minute and a half on, the poll every 30 s has read the engulfing's bar, closed.
+  // A minute and a half on, the hidden tab's poll every 30 s has read the engulfing's bar, closed.
   await page.clock.fastForward(90_000);
   const hit = detections(page).getByTestId('announced-1');
   await expect(hit).toContainText('Bearish Engulfing');

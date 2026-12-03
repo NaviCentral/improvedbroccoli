@@ -26,8 +26,11 @@ export interface ChartDetections {
   attach(chart: IChartApi, candles: ISeriesApi<SeriesType>): void;
   /** The chart goes. */
   detach(): void;
-  /** The chart's points changed. */
-  draw(points: readonly ChartPoint[]): void;
+  /**
+   * The chart's points changed. `askedSec`, when the read that brought the newest of them was asked (Unix seconds; now when not given),
+   * is the time a bar has closed by: a read asked before a bar's close brings the bar as it was then, however late it is answered.
+   */
+  draw(points: readonly ChartPoint[], askedSec?: number): void;
   /** The marks in words, for the chart to render (not seen). */
   marksList: ReactNode;
 }
@@ -116,8 +119,8 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
     markers.current = undefined;
   }, []);
   const draw = useCallback(
-    (points: readonly ChartPoint[]) => {
-      read.current = { points, readSec: Date.now() / 1000 };
+    (points: readonly ChartPoint[], askedSec = Date.now() / 1000) => {
+      read.current = { points, readSec: askedSec };
       run(true);
     },
     [run],

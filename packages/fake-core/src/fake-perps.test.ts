@@ -5,9 +5,9 @@ import { FAKE_COIN_PERP as COIN, FAKE_FX_PERP as FX, FAKE_SHARE_PERP as SHARE, N
 
 const T0 = 1_800_000_000; // Friday 2027-01-15, 08:00 UTC: the equity perp is closed
 type Msg<T extends CoreToUi['type']> = Extract<CoreToUi, { type: T }>;
-function made() {
+function made(nowSec = T0) {
   const sent: CoreToUi[] = [];
-  const core = new FakeCore({ send: (m) => sent.push(m), now: () => T0 * 1000, setTimer: () => 0, clearTimer: () => undefined });
+  const core = new FakeCore({ send: (m) => sent.push(m), now: () => nowSec * 1000, setTimer: () => 0, clearTimer: () => undefined });
   const ask = <T extends CoreToUi['type']>(m: UiToCore): Msg<T> => {
     sent.length = 0;
     core.receive(m);
@@ -67,10 +67,12 @@ describe("the fake core's perp candles", () => {
         if (p === 1440) expect(easternMidnightAtOrBefore(b.endMs / 1000)).toBe(b.endMs / 1000);
         if (b.price === null) expect(b.volume).toBe(0);
       });
-      // At T0 (08:00 UTC) no period in progress is served but the 4-hour bucket's (05:00 to 09:00 UTC), built through 08:00: its close is the last minute's.
-      expect(bars.at(-1)!.endMs).toBeLessThanOrEqual((p === 240 ? T0 + 3600 : T0) * 1000);
+      // At T0 (08:00 UTC) every bucket below 4 hours has ended; the 4-hour one (05:00 to 09:00 UTC) and the day (from 05:00 UTC) are in
+      // progress, served through 08:00: their close is the last minute's.
+      expect(bars.at(-1)!.startMs).toBeLessThan(T0 * 1000);
+      expect(bars.at(-1)!.endMs > T0 * 1000).toBe(p >= 240);
       if (p === 1) lastMinute = bars.at(-1);
-      if (p === 240) expect(bars.at(-1)!.price!.close).toBe(lastMinute!.price!.close);
+      if (p >= 240) expect(bars.at(-1)!.price!.close).toBe(lastMinute!.price!.close);
       expect(bars.some((b) => b.price === null && b.bid !== null)).toBe(true);
       expect(bars.some((b) => b.price !== null && b.ask === null)).toBe(true);
       const later = ask<'perp-candles-result'>(candles(COIN, p, T0 - 100 * step, T0 + 50 * step)).bars!;
@@ -84,8 +86,27 @@ describe("the fake core's perp candles", () => {
     expect(hourly).toHaveLength(5 * 7); // last Friday and Monday to Thursday, the hours from 14:00 (it opens at 14:30) to 20:00 UTC
     for (const b of hourly) expect(new Date(b.startMs).getUTCHours()).toBeGreaterThanOrEqual(14);
     const daily = ask<'perp-candles-result'>(candles(SHARE, 1440, T0 - 14 * 86_400, T0)).bars!;
-    expect(daily).toHaveLength(9); // two weeks' weekdays but today, whose day is still in progress
+    expect(daily).toHaveLength(9); // two weeks' weekdays but today, which hasn't traded yet: it opens at 14:30
     expect(ask<'perp-candles-result'>(candles(FX, 60, T0 - 86_400, T0)).bars).toEqual([]);
+  });
+});
+
+describe("the fake core's bar in progress", () => {
+  it("serves each interval's bucket in progress through now, its close the price now, until it ends as any read of it gives it", () => {
+    const at = (sec: number, p: ChartInterval) => ask(made(sec), candles(COIN, p, T0 - 2 * p * 60, sec)).bars!.at(-1)!;
+    const ask = (m: ReturnType<typeof made>, msg: UiToCore) => m.ask<'perp-candles-result'>(msg);
+    const mid = T0 + 30 * 60 + 30; // 08:30:30: half a minute into the minute, the 5-minute, 15-minute and hour in progress
+    const price = made(mid).ask<'perp-market-result'>(market(COIN)).market!.settlementMark!.price;
+    for (const p of CHART_INTERVALS) {
+      const bar = at(mid, p);
+      expect([bar.startMs, bar.endMs]).toEqual([barOpen(mid, p) * 1000, barEnd(barOpen(mid, p), p) * 1000]);
+      expect(bar.price!.close).toBe(price);
+    }
+    // The minute in progress, once it has ended, is the same bar from every read.
+    const minute = barOpen(mid, 1);
+    const ended = at(minute + 60, 1);
+    expect(ended.startMs).toBe(minute * 1000);
+    expect(ask(made(minute + 3600), candles(COIN, 1, minute, minute + 60)).bars).toEqual([ended]);
   });
 });
 

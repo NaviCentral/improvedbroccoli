@@ -117,11 +117,10 @@ pure, with its own tests (the testing table below).
    by the owner before the next piece (2026-12-03, "yes add the favorite to perps"): a favorite star on a perp tab's top bar, as the
    event tab has, with the starred perps first in the Favorites section and kept with the workspace. **In** (2026-12-03). Then, as
    the owner chose (2026-12-03, "1. as recommended"): a perp chart's forming candle, read with the read's end past the period in progress
-   (docs/kalshi-facts.md: Kalshi returns it then) and its latest candles every 5 s while the tab is in view. Not started. It touches the
-   page's perp reads (`perp/PerpChart.tsx`, `perp-chart-model.ts`), the core's perp candles (`perp-service.ts`, `perp-bars.ts`: 5m and
-   15m built from 1-minute candles, the minute in progress included), and the two simulated Kalshis, which serve no candle in progress
-   yet (`core/src/kalshi/synthetic.ts`'s margin route; `fake-core/src/fake-perps.ts`): they should, as Kalshi does. Detection is unchanged:
-   it reads closed bars only (`detection-model.ts`, `closedBars`, judged at the read's time).
+   (docs/kalshi-facts.md: Kalshi returns it then) and its latest candles every 5 s while the tab is in view. **In** (2026-12-03): the
+   core's reads already reached past it (`perp-bars.ts`, `perpCandleRange`), so production showed it at the 30 s poll; the poll is now
+   5 s shown and 30 s hidden with a detector on; both simulated Kalshis serve the candle in progress through now; detection still reads
+   closed bars only, closed as of the time the read was asked.
 4. **Swing structure:** swing highs and lows, higher highs and lows, double tops and bottoms, head and shoulders.
 5. **Support and resistance** from swing points, and their breaks.
 6. **Trendlines and channels,** and their breaks.

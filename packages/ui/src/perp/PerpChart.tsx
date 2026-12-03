@@ -11,20 +11,22 @@
  * visible bars (a perp's price has no 0 to 100% to clamp to; a position's entry has no say in it). What is drawn is worked out in
  * `perp-chart-model.ts`.
  *
- * The bars are read for the ticker and interval once the market's spec is known (`getCandles`), then the latest candles every 30 s while
- * the tab is shown, merged in (lesson 1) and drawn again from the read's first slot, so a bar Kalshi served late is drawn; after a hide
+ * The bars are read for the ticker and interval once the market's spec is known (`getCandles`), then the latest candles every 5 s while
+ * the tab is shown, merged in (lesson 1) and drawn again from the read's first slot, so a bar Kalshi served late is drawn. Both reads
+ * reach now, so the last candle is the one in progress, its trades so far (Kalshi serves it then: docs/kalshi-facts.md); after a hide
  * longer than the first read's 400 bars the chart reads afresh. The first view fits once the bars land, again a frame later when the
  * applied range is off, and fits what it holds after 10 s or a failed read (lessons 5 and 6). A hidden tab's chart has no size: a
  * zero-size resize is skipped and a fit that was due waits for the next real one. History on scroll (`chart/chart-history.ts`): once the
  * owner has scrolled or zoomed, a left edge near the oldest bar reads the 400 bars before it, merged in with the view kept where it is,
  * an empty reply a quiet stretch (`answeredPerpHistory`). A hidden tab reads nothing, a history retry included, unless one of its
- * detectors is on (`watching`, 169a): then its first read and its latest candles go on while it is hidden, so its hits are announced. A change in the market's
+ * detectors is on (`watching`, 169a): then its first read and its latest candles, every 30 s, go on while it is hidden, so its hits are announced. A change in the market's
  * numbers sets every point again. The attribution logo is off, as in the event chart (the window's style policy refuses its <style>; the
  * credit is in docs/import.md).
  *
  * The tab's indicators (decision 55, 170b) are drawn over the price or in panes below it, with their legend (`chart/ChartIndicators.tsx`),
  * over the same points as the candles; its detectors run over its closed bars and mark their hits on the candles
- * (`chart/ChartDetections.ts`).
+ * (`chart/ChartDetections.ts`). A bar is closed as of the time the read that brought it was asked, not answered: a read asked before a
+ * bar's close and answered after it brings the bar as it was then, not its close (171a).
  */
 import type { ChartInterval, PerpBar, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
@@ -42,7 +44,7 @@ import { useQuotesShown } from '../chart/chart-quotes';
 import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
-import { answeredPerpHistory, CANDLES_POLL_MS, latestWindow, mergePerpBars, redrawFrom, toPerpPoints, type Redraw } from './perp-chart-model';
+import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, latestWindow, mergePerpBars, redrawFrom, toPerpPoints, type Redraw } from './perp-chart-model';
 import type { PositionLine } from './perp-position-lines';
 import { crosshairText, formatNumber, type PerpPriceSpec } from './perp-price';
 import s from './PerpTab.module.css';
@@ -102,8 +104,11 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   const needsFit = useRef(false);
   const fitToken = useRef(0);
 
-  /** `quietSec`: how long the empty history replies in a row just before what is held covered (`answeredPerpHistory`). */
-  const data = useRef<{ key: string; bars: PerpBar[] | null; points: ChartPoint[]; fromTs: number; toTs: number; fit: FitState; history: HistoryState; quietSec: number }>({
+  /**
+   * `quietSec`: how long the empty history replies in a row just before what is held covered (`answeredPerpHistory`). `askedSec`: when the
+   * read that brought the newest bars held was asked (Unix seconds), the time the detectors judge which bars have closed by.
+   */
+  const data = useRef<{ key: string; bars: PerpBar[] | null; points: ChartPoint[]; fromTs: number; toTs: number; fit: FitState; history: HistoryState; quietSec: number; askedSec: number }>({
     key: '',
     bars: null,
     points: [],
@@ -112,6 +117,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     fit: NOT_FITTED,
     history: startHistory(''),
     quietSec: 0,
+    askedSec: 0,
   });
   const older = useRef<{ cancel?: () => void; retry?: ReturnType<typeof setTimeout> }>({});
   const now = useRef({ ticker, interval, spec, shown, getCandles, quotesShown, positions });
@@ -193,7 +199,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     dayLines.current?.set(breaks);
     const sides = ['bid', 'ask'] as const;
     drawIndicators(next);
-    drawDetections(next);
+    drawDetections(next, held.askedSec);
     if (from === null) {
       candles.current?.setData(next.map(candleOf) as never);
       volume.current?.setData(next.map(volumeOf) as never);
@@ -412,7 +418,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     const key = `${ticker}|${interval}`;
     if (held.key !== key) startOver(key);
     if (!reading || specKey === '' || held.bars !== null) return;
-    const { fromTs, toTs } = lookback(interval, Date.now() / 1000);
+    const asked = Date.now() / 1000;
+    const { fromTs, toTs } = lookback(interval, asked);
     held.fromTs = fromTs;
     held.toTs = toTs;
     let stale = false;
@@ -427,6 +434,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
         clearTimeout(timer);
         failures.current = 0;
         held.bars = bars;
+        held.askedSec = asked;
         show(build());
         setStatus('ready');
         step('rest');
@@ -451,8 +459,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     };
   }, [ticker, interval, reading, specKey, reload, show, build, step, startOver]);
 
-  // The latest candles at once on re-show and every 30 s while shown (or watching), merged into what is held (a slow read is not queued behind
-  // by the next tick) and drawn from the read's first slot. A hide longer than that read reaches back starts over with a first read.
+  // The latest candles at once on re-show or hide and every 5 s while shown (every 30 s while hidden and watching), merged into what is held
+  // (a slow read is not queued behind by the next tick) and drawn from the read's first slot. A hide longer than that read reaches back
+  // starts over with a first read.
+  const pollMs = shown ? CANDLES_POLL_MS : CANDLES_HIDDEN_POLL_MS;
   useEffect(() => {
     if (!reading || specKey === '') return;
     const key = `${ticker}|${interval}`;
@@ -460,7 +470,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     const tick = () => {
       const held = data.current;
       if (pending || held.key !== key || held.bars === null) return;
-      const w = latestWindow(interval, Date.now() / 1000, { fromTs: held.fromTs, toTs: held.toTs });
+      const asked = Date.now() / 1000;
+      const w = latestWindow(interval, asked, { fromTs: held.fromTs, toTs: held.toTs });
       if (w === null) {
         startOver(key);
         setReload((n) => n + 1);
@@ -475,6 +486,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
           if (h.key !== key || h.bars === null) return;
           h.bars = mergePerpBars(h.bars, bars, w);
           h.toTs = Math.max(h.toTs, w.toTs);
+          h.askedSec = asked;
           show(build(), { fromTs: w.fromTs });
         },
         () => {
@@ -482,13 +494,13 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
         },
       );
     };
-    tick(); // on re-show, what was missed while hidden
-    const timer = setInterval(tick, CANDLES_POLL_MS);
+    tick(); // at once: on re-show, what was missed while hidden
+    const timer = setInterval(tick, pollMs);
     return () => {
       clearInterval(timer);
       pending?.cancel();
     };
-  }, [ticker, interval, reading, specKey, show, build, startOver]);
+  }, [ticker, interval, reading, pollMs, specKey, show, build, startOver]);
 
   // The position's lines, drawn again when they change (a new list of the same lines draws nothing) or with the theme; a new chart draws
   // them as it is built.

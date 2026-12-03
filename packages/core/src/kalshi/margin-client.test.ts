@@ -117,9 +117,26 @@ describe("the simulated Kalshi's perps, read through the margin client", () => {
     expect(read.map((c) => c.price.high)).toEqual(CANDLESTICK_RECORDING.bars.map((b) => b.high * 10_000));
     expect(read.map((c) => c.price.low)).toEqual(CANDLESTICK_RECORDING.bars.map((b) => b.low * 10_000));
     expect(read[0]!.startMs).toBe((cycle - n * 60) * 1000);
-    // The market's price now is the close of the bar now.
-    const minuteNow = Math.floor(NOW / 60) - cycle / 60;
-    expect((await margin.market('KXSYNPATTERNPERP')).settlementMark!.price).toBe(CANDLESTICK_RECORDING.bars[minuteNow]!.close * 10_000);
+    // The minute in progress (NOW is half a minute in) is served to a read whose end reaches past it: the bar now, half formed, on its
+    // way from its open past one extreme to the other (a third and two thirds in), its close the market's price now.
+    const bar = CANDLESTICK_RECORDING.bars[Math.floor(NOW / 60) - cycle / 60]!;
+    const end = Math.ceil(NOW / 60) * 60;
+    const [forming] = await margin.candles('KXSYNPATTERNPERP', { periodMinutes: 1, startTs: end, endTs: end });
+    expect(forming!.price.open).toBe(bar.open * 10_000);
+    expect(forming!.price.close).toBe(Math.round((bar.high + bar.low) * 50) * 100);
+    expect([forming!.price.high! <= bar.high * 10_000, forming!.price.low! >= bar.low * 10_000, forming!.volume]).toEqual([true, true, 500]);
+    expect((await margin.market('KXSYNPATTERNPERP')).settlementMark!.price).toBe(forming!.price.close);
+  });
+
+  it('serves the candle in progress, its trades so far, only to a read whose end reaches past its end, as production does', async () => {
+    const { margin } = setup();
+    const hour = Math.floor(NOW / 3600) * 3600; // NOW is 30 s into the hour
+    const toNow = await margin.candles(COIN, { periodMinutes: 60, startTs: NOW - DAY, endTs: NOW });
+    expect(toNow.at(-1)!.endMs).toBe(hour * 1000);
+    const past = await margin.candles(COIN, { periodMinutes: 60, startTs: NOW - DAY, endTs: NOW + 3600 });
+    expect(past.slice(0, -1)).toEqual([...toNow]);
+    expect([past.at(-1)!.startMs, past.at(-1)!.endMs]).toEqual([hour * 1000, (hour + 3600) * 1000]);
+    expect(past.at(-1)!.price.close).toBe((await margin.market(COIN)).settlementMark!.price);
   });
 
   it('lists the perps by status and reads their markets', async () => {
