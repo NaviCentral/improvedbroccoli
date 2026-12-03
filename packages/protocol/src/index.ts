@@ -75,14 +75,20 @@ export interface WorkspaceFavoriteSeries {
 }
 /**
  * The side panel's saved state (decision 54; the chart-first window): each field absent for its default (open, SIDE_PANEL_DEFAULT_WIDTH, every
- * section unfolded). `closed` holds the ids of the sections folded shut. Read leniently: a bad field is its default, never a refused workspace.
+ * section unfolded, each section at its own share of the height). `closed` holds the ids of the sections folded shut; `sizes` what the owner
+ * set by dragging a separator (the chart-first window's step 6), by section id: each a multiplier of that section's own default share (1 is
+ * the default; Outcomes' is 3, an event's Book 2, a perp's Book 3, ...), SIDE_PANEL_MIN_WEIGHT to SIDE_PANEL_MAX_WEIGHT. Read leniently: a
+ * bad field is its default, never a refused workspace.
  */
 export interface WorkspacePanel {
   collapsed?: true;
   /** Pixels, SIDE_PANEL_MIN_WIDTH to SIDE_PANEL_MAX_WIDTH. */
   width?: number;
   closed?: string[];
+  sizes?: Record<string, number>;
 }
+export const SIDE_PANEL_MIN_WEIGHT = 0.05;
+export const SIDE_PANEL_MAX_WEIGHT = 100;
 export const SIDE_PANEL_MIN_WIDTH = 280;
 export const SIDE_PANEL_MAX_WIDTH = 520;
 export const SIDE_PANEL_DEFAULT_WIDTH = 340;

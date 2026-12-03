@@ -18,7 +18,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   window, in detail"). Steps 0 to 4 are in (the cut's debts; the side panel and the perp tab chart-first, 5d1468e; the event tab
   chart-first, e463f9f, with the batched review of steps 1 and 2 applied; the side panel across tabs and a fresh start on a perps chart,
   7c9b6df; the perps account read and shown, its positions as lines on their charts, step 3b, c2e2f62 and 31c4741; the side panel's
-  pop-out, step 4). **Next: step 5, the gate, the owner's to try** ([docs/checkpoints.md](docs/checkpoints.md), the newest entry).
+  pop-out, step 4, 06c5ee0). **The gate passed** (the owner, 2026-12-03), and step 6, the resizable sections, is in: **the phase is
+  complete. Next: the detection phase, which the owner starts.**
 - **The primary workstation is tara** (decisions 24 and 26); Kusanagi is a development PC.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 

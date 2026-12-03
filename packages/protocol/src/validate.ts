@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -233,7 +233,8 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
 /**
  * The side panel's state (decision 54), read leniently: the panel is the owner's layout, not money, so a bad field is dropped (its default)
  * and never refuses the workspace. `collapsed` is kept only as `true`; `width` only as an integer within the panel's bounds; `closed` keeps the
- * section ids that fit the id rule, each once, at most MAX_SIDE_PANEL_CLOSED. Undefined when nothing is left to keep.
+ * section ids that fit the id rule, each once, at most MAX_SIDE_PANEL_CLOSED; `sizes` keeps the entries whose id fits the rule and whose weight is a
+ * finite number within SIDE_PANEL_MIN_WEIGHT and SIDE_PANEL_MAX_WEIGHT, at most MAX_SIDE_PANEL_CLOSED of them. Undefined when nothing is left to keep.
  */
 function panelOf(v: unknown): WorkspacePanel | undefined {
   if (!isObject(v)) return undefined;
@@ -243,6 +244,12 @@ function panelOf(v: unknown): WorkspacePanel | undefined {
   if (Array.isArray(v.closed)) {
     const closed = [...new Set(v.closed.filter((id): id is string => typeof id === 'string' && SIDE_PANEL_SECTION_ID.test(id)))].slice(0, MAX_SIDE_PANEL_CLOSED);
     if (closed.length > 0) out.closed = closed;
+  }
+  if (isObject(v.sizes)) {
+    const sizes = Object.entries(v.sizes)
+      .filter((e): e is [string, number] => SIDE_PANEL_SECTION_ID.test(e[0]) && typeof e[1] === 'number' && Number.isFinite(e[1]) && e[1] >= SIDE_PANEL_MIN_WEIGHT && e[1] <= SIDE_PANEL_MAX_WEIGHT)
+      .slice(0, MAX_SIDE_PANEL_CLOSED);
+    if (sizes.length > 0) out.sizes = Object.fromEntries(sizes);
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

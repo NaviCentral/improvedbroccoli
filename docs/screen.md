@@ -62,7 +62,11 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 - **The side panel** (decision 54) is a column at the right of the tab host holding what left the tabs, as sections: first the ones the
   active tab provides, in its order (an event tab's are Outcomes and Book; a perp tab's is Book), then the page's own on every tab
   (the chart-first window's step 3), in this order: Account, Favorites and Detections. So the panel is drawn on every tab, the Account
-  tab included, where it shows Favorites and Detections only (that tab is the account). Each section folds shut by its heading;
+  tab included, where it shows Favorites and Detections only (that tab is the account). Each section folds shut by its heading; the
+  separator under an open section drags up and down (or moves by the arrow keys when focused) to move height between it and the next
+  open section, a folded one between them moving along, and a double-click puts both back at their own shares (the chart-first window's
+  step 6, the owner's ask of 2026-12-03; kept by section id, as the folds are, each as a multiplier of the section's own default share, so a
+  drag means the same on every tab);
   the panel collapses to a thin strip of the sections' titles and its width is dragged at its left edge (or stepped with the arrow keys on
   the separator); the choice is the window's, kept with the workspace. The tab keeps owning the data its sections show: a hidden tab's
   sections leave the panel and read nothing. The page's sections stay as they are across a change of tab.

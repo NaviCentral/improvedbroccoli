@@ -5,6 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: the side panel's sections resize (the chart-first window, step 6)
+
+**What changed:**
+- **The separators between the side panel's sections drag up and down.** Dragging the one under a section moves height between it and the
+  next open section; a folded section between them moves along. The new sizes are saved and kept across a restart, and they hold when the
+  window is resized (they are shares of the height, not pixels).
+- **A double-click on a separator** puts both sections back at their usual sizes.
+- **The arrow keys** move a separator 16 px when it has the focus (Tab to it).
+- The grid's value line ("Value against", "Refresh") shows only with a value column ticked in Settings.
+
+**To try:**
+1. `pnpm start` (production, or simulated). Open a perp: the panel shows Book, Account, Favorites, Detections.
+2. Hover the line under Book: it lights up and the pointer becomes an up-down arrow. Drag it down: Book grows, Account shrinks.
+3. Pop the panel out: the pop-out has the same sizes, and its separators drag too.
+4. Quit and start again: the sizes are as you left them. Double-click the separator: both go back.
+
+**Not done:** the phase is complete; the detection phase is yours to start.
+
 ### 2026-12-03: the side panel pops out into its own window (the chart-first window, step 4)
 
 **What changed:**

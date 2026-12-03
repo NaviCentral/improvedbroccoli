@@ -21,13 +21,30 @@
  * while the panel is popped out: a thin strip with the button that docks it back; the host is told the panel is `elsewhere`, so every
  * section draws nothing there, though the sections still register and the tabs keep their data) and `window` (the pop-out: the panel
  * fills the window, with no collapse or width handle, and a Dock button).
+ *
+ * Resizing the sections (the chart-first window's step 6): between each open section that shares the height (open, with a size over 0) and
+ * the next such section below, a separator at the upper one's bottom edge drags up and down (or moves by the arrow keys when focused) to move
+ * height between the two (`moveSeparator`); a double-click puts both back at their own shares (`resetSizes`). A folded section between them
+ * moves along. The weights are the panel's state, so they are saved with the workspace.
  */
 import { IconArrowBarToLeft, IconChevronDown, IconChevronLeft, IconChevronRight, IconExternalLink } from '@tabler/icons-react';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
-import { isSectionOpen, MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, setWidth, toggleCollapsed, toggleSection, type SidePanelState } from './side-panel-model';
+import {
+  isSectionOpen,
+  MAX_PANEL_WIDTH,
+  MIN_PANEL_WIDTH,
+  moveSeparator,
+  resetSizes,
+  sectionWeight,
+  setWidth,
+  toggleCollapsed,
+  toggleSection,
+  type SeparatorSide,
+  type SidePanelState,
+} from './side-panel-model';
 import { PanelRegistry, SHARED_SCOPE, type PanelSectionEntry } from './side-panel-registry';
 import s from './SidePanel.module.css';
 
@@ -150,6 +167,15 @@ export function SidePanel({ registry, activeTabId, state, onChange, place = 'doc
   const latest = useRef(state);
   latest.current = state;
   const drag = useRef<{ x: number; width: number } | null>(null);
+  // A separator's drag: where it began and the two sections either side as they were then (each move is worked from these, on the state as
+  // it is now).
+  const rowDrag = useRef<{ y: number; upper: SeparatorSide; lower: SeparatorSide } | null>(null);
+  // The sections' elements, by section key, for their heights on screen when a separator moves.
+  const sectionEls = useRef(new Map<string, HTMLElement>());
+  const setSectionEl = useCallback((key: string, el: HTMLElement | null) => {
+    if (el) sectionEls.current.set(key, el);
+    else sectionEls.current.delete(key);
+  }, []);
   // Every hook comes before the early return below: a tab with no sections renders nothing, and the hook count must not change with it.
   const sectionsId = useId();
   const sections = registry.sectionsOf(activeTabId);
@@ -193,6 +219,58 @@ export function SidePanel({ registry, activeTabId, state, onChange, place = 'doc
 
   // In the pop-out the panel is the window: never collapsed, as wide as the window.
   const inWindow = place === 'window';
+
+  /** One side of a separator as it is now: the section's id, weight and height on screen; null when it isn't drawn. */
+  const sideOf = (e: PanelSectionEntry): SeparatorSide | null => {
+    const el = sectionEls.current.get(sectionKey(e));
+    return el ? { id: e.id, size: e.size, weight: sectionWeight(latest.current, e.id, e.size), px: el.getBoundingClientRect().height } : null;
+  };
+  /** The separator between `upper` and `lower`: its drag, its keys and its double-click. */
+  const separatorFor = (upper: PanelSectionEntry, lower: PanelSectionEntry): SeparatorHandlers => ({
+    label: `Resize ${upper.title} and ${lower.title}`,
+    // The upper section's share of the two, in percent, for a screen reader.
+    share: Math.round((100 * sectionWeight(state, upper.id, upper.size)) / (sectionWeight(state, upper.id, upper.size) + sectionWeight(state, lower.id, lower.size))),
+    onPointerDown: (e) => {
+      if (e.button !== 0) return;
+      const u = sideOf(upper);
+      const l = sideOf(lower);
+      if (!u || !l) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      rowDrag.current = { y: e.clientY, upper: u, lower: l };
+    },
+    onPointerMove: (e) => {
+      const d = rowDrag.current;
+      if (!d) return;
+      // A drag ends with its button or its capture (a separator that went away mid-drag, a tab switched by key, takes its capture with it):
+      // a hover after that resizes nothing.
+      if ((e.buttons & 1) === 0 || !e.currentTarget.hasPointerCapture(e.pointerId)) {
+        rowDrag.current = null;
+        return;
+      }
+      onChange(moveSeparator(latest.current, d.upper, d.lower, e.clientY - d.y));
+    },
+    onPointerEnd: (e) => {
+      if (!rowDrag.current) return;
+      rowDrag.current = null;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    },
+    onKeyDown: (e) => {
+      const dy = e.key === 'ArrowUp' ? -KEY_STEP_PX : e.key === 'ArrowDown' ? KEY_STEP_PX : null;
+      const u = sideOf(upper);
+      const l = sideOf(lower);
+      if (dy === null || !u || !l) return;
+      e.preventDefault();
+      onChange(moveSeparator(latest.current, u, l, dy));
+    },
+    onDoubleClick: () => onChange(resetSizes(latest.current, [upper.id, lower.id])),
+  });
+  // The sections that share the height, in order: a separator sits between each and the next.
+  const sharing = sections.filter((e) => isSectionOpen(state, e.id) && e.size > 0);
+  const below = (e: PanelSectionEntry): PanelSectionEntry | undefined => {
+    const i = sharing.indexOf(e);
+    return i >= 0 ? sharing[i + 1] : undefined;
+  };
   const collapsed = state.collapsed && !inWindow;
   return (
     <aside
@@ -256,23 +334,66 @@ export function SidePanel({ registry, activeTabId, state, onChange, place = 'doc
         </div>
       ) : (
         <div id={sectionsId} className={s.sections}>
-          {sections.map((e) => (
-            <Section key={sectionKey(e)} tabId={e.tabId} id={e.id} title={e.title} size={e.size} open={isSectionOpen(state, e.id)} registry={registry} onToggle={() => onChange(toggleSection(latest.current, e.id))} />
-          ))}
+          {sections.map((e) => {
+            const next = below(e);
+            return (
+              <Section
+                key={sectionKey(e)}
+                sectionKeyOf={sectionKey(e)}
+                tabId={e.tabId}
+                id={e.id}
+                title={e.title}
+                size={e.size > 0 ? sectionWeight(state, e.id, e.size) : 0}
+                open={isSectionOpen(state, e.id)}
+                registry={registry}
+                onToggle={() => onChange(toggleSection(latest.current, e.id))}
+                setEl={setSectionEl}
+                separator={next ? separatorFor(e, next) : undefined}
+              />
+            );
+          })}
         </div>
       )}
     </aside>
   );
 }
 
-function Section({ tabId, id, title, size, open, registry, onToggle }: { tabId: string; id: string; title: string; size: number; open: boolean; registry: PanelRegistry<HTMLElement>; onToggle(): void }) {
+/** A separator's handlers, made by the panel for the section above it. */
+interface SeparatorHandlers {
+  label: string;
+  share: number;
+  onPointerDown(e: PointerEvent<HTMLDivElement>): void;
+  onPointerMove(e: PointerEvent<HTMLDivElement>): void;
+  onPointerEnd(e: PointerEvent<HTMLDivElement>): void;
+  onKeyDown(e: KeyboardEvent<HTMLDivElement>): void;
+  onDoubleClick(): void;
+}
+
+interface SectionProps {
+  sectionKeyOf: string;
+  tabId: string;
+  id: string;
+  title: string;
+  /** Its weight while open (its own default, or the owner's); 0 takes its content's height. */
+  size: number;
+  open: boolean;
+  registry: PanelRegistry<HTMLElement>;
+  onToggle(): void;
+  setEl(key: string, el: HTMLElement | null): void;
+  /** The separator at its bottom edge, to the next section that shares the height; none for the last. */
+  separator?: SeparatorHandlers;
+}
+
+function Section({ sectionKeyOf, tabId, id, title, size, open, registry, onToggle, setEl, separator }: SectionProps) {
   const headId = useId();
   const bodyId = useId();
   // One ref callback per section: a new one each render would make React detach and re-attach the slot every render, each a bump of the
   // registry and so another render, without end.
   const slotRef = useCallback((el: HTMLDivElement | null) => registry.setSlot(tabId, id, el), [registry, tabId, id]);
+  const sectionRef = useCallback((el: HTMLElement | null) => setEl(sectionKeyOf, el), [setEl, sectionKeyOf]);
   return (
     <section
+      ref={sectionRef}
       className={`${s.section} ${open ? s.open : s.folded}`}
       style={open ? { flex: size > 0 ? `${size} 1 0` : '0 0 auto' } : undefined}
       role="region"
@@ -288,6 +409,27 @@ function Section({ tabId, id, title, size, open, registry, onToggle }: { tabId: 
         </button>
       </h2>
       <div id={bodyId} className={s.body} hidden={!open} ref={slotRef} />
+      {separator ? (
+        <div
+          className={s.rowHandle}
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={separator.label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={separator.share}
+          title="Drag to resize; double-click to put both back"
+          tabIndex={0}
+          data-testid={`side-panel-separator-${id}`}
+          onPointerDown={separator.onPointerDown}
+          onPointerMove={separator.onPointerMove}
+          onPointerUp={separator.onPointerEnd}
+          onPointerCancel={separator.onPointerEnd}
+          onLostPointerCapture={separator.onPointerEnd}
+          onKeyDown={separator.onKeyDown}
+          onDoubleClick={separator.onDoubleClick}
+        />
+      ) : null}
     </section>
   );
 }

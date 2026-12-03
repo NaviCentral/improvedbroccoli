@@ -24,6 +24,18 @@ describe('the workspace', () => {
     expect(ws([], null)).toEqual((await open().save(ws([], null))).workspace); // none open is a workspace too
   });
 
+  it("keeps the side panel's state, the sections' dragged sizes included, across a restart, and hands out copies of its own", async () => {
+    const w = { ...ws([tab(1)], 0), panel: { width: 400, closed: ['favorites'], sizes: { outcomes: 4.25, book: 0.75 } } };
+    const store = open();
+    expect((await store.save(w)).workspace).toEqual(w);
+    // What a caller is handed is its own: changing it changes nothing the store holds.
+    const handed = (await store.get()).workspace!;
+    handed.panel!.sizes!.outcomes = 1;
+    handed.panel!.closed!.push('book');
+    expect((await store.get()).workspace).toEqual(w);
+    expect((await open().get()).workspace).toEqual(w);
+  });
+
   it('keeps at most 10 tabs: 10 are kept, 11 are refused and the file is not changed', async () => {
     const ten = ws(Array.from({ length: 10 }, (_, i) => tab(i)), 9);
     await open().save(ten);

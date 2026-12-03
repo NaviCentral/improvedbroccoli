@@ -625,6 +625,18 @@ describe('the workspace and the fills requests', () => {
     expect(w({})).toEqual({ version: 1, tabs: [], active: null });
   });
 
+  it("keeps the sections' sizes the owner dragged (the chart-first window's step 6), and drops an entry it can't use", () => {
+    const w = (more: Record<string, unknown>) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [], active: null, ...more } }) as { workspace: unknown }).workspace;
+    expect(w({ panel: { sizes: { outcomes: 4.25, book: 0.75 } } })).toEqual({ version: 1, tabs: [], active: null, panel: { sizes: { outcomes: 4.25, book: 0.75 } } });
+    expect(w({ panel: { sizes: { outcomes: 2, Book: 1, '../x': 1, book: 0, account: 101, favorites: Number.NaN, detections: '1' } } })).toEqual({
+      version: 1,
+      tabs: [],
+      active: null,
+      panel: { sizes: { outcomes: 2 } },
+    });
+    for (const sizes of [null, [], 'big', { book: -1 }]) expect(w({ panel: { sizes } })).toEqual({ version: 1, tabs: [], active: null });
+  });
+
   it('refuses a fills request with a bad ticker or time', () => {
     for (const r of [{ ticker: '../x', fromTs: 0 }, { ticker: 'KXE-1', fromTs: -1 }, { ticker: 'KXE-1', fromTs: 1.5 }, { ticker: 'KXE-1' }]) expect(parseUiMessage({ type: 'fills', id: 1, ...r }).ok).toBe(false);
   });

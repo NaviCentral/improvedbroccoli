@@ -61,10 +61,30 @@
 }
 
 .section {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-bottom: 1px solid var(--improvedbroccoli-border);
+}
+
+/* The separator to the next section that shares the height (the chart-first window's step 6), straddling this section's bottom border: a
+   wide-enough target that lights up under the pointer and on focus, as the width handle does. */
+.rowHandle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  z-index: 1;
+  height: 7px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.rowHandle:hover,
+.rowHandle:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--improvedbroccoli-accent) 60%, transparent);
 }
 
 .section.open {

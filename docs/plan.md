@@ -103,13 +103,13 @@ window placement is the desktop's, and the workspace's store is a guarded path t
    port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
    As built: the core keeps one data channel per window (the owner approved core-control.ts for it, 2026-12-02); the two pages share
    the workspace over a BroadcastChannel, the main window saving it; the pop-out opens on the other screen and again where it was.
-5. **The gate** (the table above), tried by the owner. Tried on 2026-12-03 in a simulated run: the pop-out follows the main window, a strike
-   picked in it moves the main window's chart, and it reopens where it was left.
-
-**6. Resizable sections** (the owner's note and "as recommended", 2026-12-03): the side panel's horizontal separators between sections
-drag up and down to resize them (today each section's share of the height is fixed, `size` in side-panel-registry.ts), the sizes kept
-with the panel's state in the workspace. After the gate passes, before the detection phase; the owner approved the workspace's store
-(`workspace-store.ts`, a guarded path) for its commit.
+5. **The gate** (the table above), tried by the owner: **passed on 2026-12-03.** In a simulated run the pop-out follows the main window, a
+   strike picked in it moves the main window's chart, and it reopens where it was left; in production the app opened on a perp's chart
+   filling the window, the timeframe switched from the top bar, and the owner's position showed on the chart and in the Account section.
+   With one screen on tara, the pop-out opened on that screen.
+6. **Resizable sections** (the owner's note and "as recommended", 2026-12-03; done): the separator under an open section drags up and down
+   to move height between it and the next, the shares kept by section id with the panel's state in the workspace; a double-click puts
+   both back. The owner approved the workspace's store (`workspace-store.ts`, a guarded path) for its commit.
 
 The phase's shape is decision 54 (the tabs kept and made chart-first, the pop-out as a second window of the same page, a fresh start on a
 perps chart); what else it raises is put to the owner as it comes.

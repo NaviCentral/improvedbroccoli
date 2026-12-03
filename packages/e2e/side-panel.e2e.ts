@@ -155,3 +155,42 @@ test('with an event tab open the panel shows Outcomes, Book, Account, Favorites 
   await expect(panelAccount(page)).toBeVisible();
   await expect.poll(sectionIds(page)).toEqual(['outcomes', 'book', 'account', 'favorites', 'detections']);
 });
+
+// The sections' separators (the chart-first window's step 6, the owner's ask of 2026-12-03): the one under a section drags up and down to
+// move height between it and the next, saved with the workspace and kept across a reload; a double-click puts both back.
+test('a drag of the separator between two sections moves height from one to the other, saved and kept across a reload; a double-click puts both back', async ({ page, desk }) => {
+  await openPerp(page);
+  const heightOf = async (id: string): Promise<number> => Math.round((await section(page, id).boundingBox())!.height);
+  const book = await heightOf('book');
+  const account = await heightOf('account');
+  const grip = (await page.getByTestId('side-panel-separator-book').boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 30);
+  await page.mouse.move(x, y + 60);
+  await page.mouse.up();
+  // Book took 60 px from the Account section below it; the sections around them didn't move.
+  await expect.poll(() => heightOf('book')).toBeGreaterThan(book + 55);
+  expect(Math.abs((await heightOf('book')) + (await heightOf('account')) - (book + account))).toBeLessThanOrEqual(2);
+  await expect.poll(() => Object.keys(desk.core.pageData.saved?.panel?.sizes ?? {}).sort()).toEqual(['account', 'book']);
+
+  // The arrow keys move it too: Up gives Account 16 px back, and that is saved (before the reload below, which keeps what was saved).
+  const grown = await heightOf('book');
+  const dragged = desk.core.pageData.saved?.panel?.sizes?.book;
+  await page.getByTestId('side-panel-separator-book').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => heightOf('book')).toBeLessThan(grown - 10);
+  await expect.poll(() => desk.core.pageData.saved?.panel?.sizes?.book).not.toBe(dragged);
+
+  const kept = await heightOf('book');
+  await page.reload();
+  await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => heightOf('book')).toBeGreaterThan(kept - 3);
+  expect(await heightOf('book')).toBeLessThan(kept + 3);
+
+  await page.getByTestId('side-panel-separator-book').dblclick();
+  await expect.poll(() => heightOf('book')).toBeLessThan(book + 3);
+  await expect.poll(() => desk.core.pageData.saved?.panel?.sizes).toBeUndefined();
+});
