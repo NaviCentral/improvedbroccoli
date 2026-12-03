@@ -17,9 +17,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
 - **The chart-first window** (2026-12-02 to 12-03, decision 54): the tabs chart-first, the side panel and its pop-out, the perps
   account on the chart, the resizable sections; its gate passed on 2026-12-03 (the last commits 6b16163 and 85b223b).
 - **The detection phase is the current phase** (started by the owner on 2026-12-03; its shape is decision 55; [docs/plan.md](docs/plan.md),
-  "The detection phase, in detail"). Steps 0 to 2 are in (the leftovers, b37f497; the indicator frame with the SMA, c59c744, and the
-  store's copy of a tab's indicators; EMA, Bollinger bands, RSI, MACD and ATR with their panes). Next: step 3, the detector frame and
-  both modes, with candlestick patterns.
+  "The detection phase, in detail"). Steps 0 to 3 are in (the leftovers, b37f497; the indicator frame with the SMA, c59c744; EMA,
+  Bollinger bands, RSI, MACD and ATR, cd12171; the detector frame and the candlestick patterns, 3e47120, with the Detections section,
+  Auto, Alert and Show, and the simulated recorded perp, step 3b). Next: a perp chart's forming candle (the owner's choice, 2026-12-03),
+  then step 4, swing structure.
 - **The primary workstation is tara** (decisions 24 and 26); Kusanagi is a development PC.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 

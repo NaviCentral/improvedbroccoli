@@ -49,6 +49,18 @@ describe('the workspace', () => {
     expect((await open().get()).workspace).toEqual(w);
   });
 
+  it("keeps each tab's detectors' switches (decision 55) across a restart, and hands out copies of its own", async () => {
+    const w = ws([tab(1, { detectors: [{ kind: 'engulfing', on: true, interrupt: true }, { kind: 'doji', shown: true }] }), { kind: 'perp', ticker: 'KXBTCPERP', interval: 15, detectors: [{ kind: 'doji', on: true }] }], 0);
+    const store = open();
+    expect((await store.save(w)).workspace).toEqual(w);
+    const handed = (await store.get()).workspace!;
+    delete handed.tabs[0]!.detectors![0]!.interrupt;
+    handed.tabs[0]!.detectors!.push({ kind: 'stars', on: true });
+    handed.tabs[1]!.detectors![0]!.shown = true;
+    expect((await store.get()).workspace).toEqual(w);
+    expect((await open().get()).workspace).toEqual(w);
+  });
+
   it('keeps at most 10 tabs: 10 are kept, 11 are refused and the file is not changed', async () => {
     const ten = ws(Array.from({ length: 10 }, (_, i) => tab(i)), 9);
     await open().save(ten);
