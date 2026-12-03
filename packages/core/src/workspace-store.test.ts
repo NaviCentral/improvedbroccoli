@@ -61,6 +61,17 @@ describe('the workspace', () => {
     expect((await open().get()).workspace).toEqual(w);
   });
 
+  it('keeps the starred perps (the owner, 2026-12-03) across a restart, and hands out copies of its own', async () => {
+    const w = { ...ws([{ kind: 'perp', ticker: 'KXBTCPERP', interval: 15 }], 0), favoritePerps: [{ ticker: 'KXETHPERP', title: '0.001 ETH' }, { ticker: 'KXBTCPERP', title: '' }] };
+    const store = open();
+    expect((await store.save(w)).workspace).toEqual(w);
+    const handed = (await store.get()).workspace!;
+    handed.favoritePerps![0]!.title = 'changed';
+    handed.favoritePerps!.push({ ticker: 'KXSOLPERP', title: 'x' });
+    expect((await store.get()).workspace).toEqual(w);
+    expect((await open().get()).workspace).toEqual(w);
+  });
+
   it('keeps at most 10 tabs: 10 are kept, 11 are refused and the file is not changed', async () => {
     const ten = ws(Array.from({ length: 10 }, (_, i) => tab(i)), 9);
     await open().save(ten);

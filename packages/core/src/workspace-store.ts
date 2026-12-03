@@ -49,6 +49,8 @@ const copyWorkspace = (w: Workspace | null): Workspace | null =>
         ...(w.favorites ? { favorites: w.favorites.map((f) => ({ ...f })) } : {}),
         // The followed series (Kenning's decision 63), each with its own copy of the open events seen.
         ...(w.favoriteSeries ? { favoriteSeries: w.favoriteSeries.map((s) => ({ ...s, seen: s.seen ? [...s.seen] : null })) } : {}),
+        // The starred perps (the owner, 2026-12-03), each its own object.
+        ...(w.favoritePerps ? { favoritePerps: w.favoritePerps.map((p) => ({ ...p })) } : {}),
         // The two sort choices (Kenning's decision 63, point 5), when the workspace has them.
         ...(w.favoritesSort ? { favoritesSort: w.favoritesSort } : {}),
         ...(w.seriesSort ? { seriesSort: w.seriesSort } : {}),

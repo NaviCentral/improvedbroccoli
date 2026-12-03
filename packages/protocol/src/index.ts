@@ -15,7 +15,7 @@
 
 export { LONE_ASK_CAP, LONE_BID_FLOOR, ladderMid } from './ladder-mid';
 export { barEnd, barOpen, derivedBucket, easternMidnightAtOrBefore, isDerived, nextEasternMidnight, sourcePeriod } from './period';
-export { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
+export { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
 
 export { DERIVED_PERIODS, NATIVE_PERIODS, PERIODS, type DerivedPeriod, type NativePeriod, type Period } from './periods';
 import type { Period } from './periods';
@@ -112,6 +112,11 @@ export interface WorkspaceFavoriteSeries {
   title: string;
   seen: string[] | null;
 }
+/** A perp starred from its tab's top bar (the owner, 2026-12-03): its ticker, and its title when starred ('' when not known). */
+export interface WorkspaceFavoritePerp {
+  ticker: string;
+  title: string;
+}
 /**
  * The side panel's saved state (decision 54; the chart-first window): each field absent for its default (open, SIDE_PANEL_DEFAULT_WIDTH, every
  * section unfolded, each section at its own share of the height). `closed` holds the ids of the sections folded shut; `sizes` what the owner
@@ -146,6 +151,8 @@ export interface Workspace {
   favorites?: WorkspaceFavorite[];
   /** The series followed, newest first, at most 20 (Kenning's decision 63); absent in a file from before it, and when empty. */
   favoriteSeries?: WorkspaceFavoriteSeries[];
+  /** The starred perps, newest first, at most 50 (the owner, 2026-12-03); absent in a file from before them, and when empty. */
+  favoritePerps?: WorkspaceFavoritePerp[];
   /** The favorites' and the series panel's sort choices (Kenning's decision 63, point 5); absent for the defaults, 'added' and 'kalshi'. */
   favoritesSort?: FavoritesSort;
   seriesSort?: SeriesPanelSort;

@@ -613,6 +613,22 @@ describe('the workspace and the fills requests', () => {
     ]) expect(save({ version: 1, tabs: [], active: null, favoriteSeries })).toEqual({ ok: false, reason: 'workspace-save: bad workspace', id: 1 });
   });
 
+  it('keeps the starred perps when given: at most 50, each a ticker and a title; a repeat dropped (the owner, 2026-12-03)', () => {
+    const perp = (n: number, title = `0.00${n} COIN`) => ({ ticker: `KXCOIN${n}PERP`, title });
+    const w = (more: Record<string, unknown>) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [], active: null, ...more } }) as { workspace: unknown }).workspace;
+    expect(w({ favoritePerps: [perp(1), perp(2, ''), perp(1, 'again')] })).toEqual({ version: 1, tabs: [], active: null, favoritePerps: [perp(1), perp(2, '')] });
+    expect(w({ favoritePerps: Array.from({ length: 50 }, (_, i) => perp(i)) })).toMatchObject({ favoritePerps: { length: 50 } });
+    for (const favoritePerps of [
+      Array.from({ length: 51 }, (_, i) => perp(i)),
+      [{ ...perp(1), ticker: '../x' }],
+      [{ ...perp(1), title: 'a\nb' }],
+      [{ ...perp(1), title: 'x'.repeat(201) }],
+      [{ ticker: 'KXCOIN1PERP' }],
+      [null],
+      {},
+    ]) expect(save({ version: 1, tabs: [], active: null, favoritePerps })).toEqual({ ok: false, reason: 'workspace-save: bad workspace', id: 1 });
+  });
+
   it("keeps the side panel's state when given, and reads a bad field as its default rather than refusing the workspace (decision 54)", () => {
     const w = (more: Record<string, unknown>) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [], active: null, ...more } }) as { workspace: unknown }).workspace;
     expect(w({ panel: { collapsed: true, width: 400, closed: ['book', 'this-event'] } })).toEqual({ version: 1, tabs: [], active: null, panel: { collapsed: true, width: 400, closed: ['book', 'this-event'] } });

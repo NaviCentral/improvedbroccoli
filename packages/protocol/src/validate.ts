@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -124,6 +124,8 @@ export const MAX_WORKSPACE_FAVORITES = 50;
 /** The most series followed, and the most open events a followed series remembers seeing (Kenning's decision 63). */
 export const MAX_FAVORITE_SERIES = 20;
 export const MAX_SERIES_SEEN = 200;
+/** The most perps starred (the owner, 2026-12-03), as many as the events. */
+export const MAX_FAVORITE_PERPS = 50;
 /** The most events each of a series panel's two reads (open, upcoming) asks Kalshi for (Kenning's decision 63). */
 export const MAX_SERIES_PANEL_EVENTS = 100;
 /** The longest event title the history and the favorites keep. */
@@ -168,6 +170,17 @@ function favoriteSeriesOf(v: unknown): WorkspaceFavoriteSeries[] | null {
   return out;
 }
 
+/** The starred perps (the owner, 2026-12-03), a repeated perp dropped (the first stays); null when the list or an entry isn't usable. */
+function favoritePerpsOf(v: unknown): WorkspaceFavoritePerp[] | null {
+  if (!Array.isArray(v) || v.length > MAX_FAVORITE_PERPS) return null;
+  const out: WorkspaceFavoritePerp[] = [];
+  for (const e of v) {
+    if (!isObject(e) || !isTicker(e.ticker) || !isEventTitle(e.title)) return null;
+    if (!out.some((x) => x.ticker === e.ticker)) out.push({ ticker: e.ticker, title: e.title });
+  }
+  return out;
+}
+
 /**
  * The workspace in `v` if every part is usable, else undefined (nothing is kept from a damaged one: a file's or the renderer's).
  * At most `MAX_WORKSPACE_TABS` tabs; tickers by the ticker rule; the interval one of the chart's six; a tab for an event already open is
@@ -175,7 +188,8 @@ function favoriteSeriesOf(v: unknown): WorkspaceFavoriteSeries[] | null {
  * dropped too); any other kind refuses the workspace; `active` is null or the index of a tab (counted after any drop: it follows its tab, and falls back to null
  * if its tab was the dropped one). The search history (at most 20) and the favorites (at most 50) are optional, kept only when given
  * (Kenning's decision 58): a ticker, a title of printable text and, for a favorite, its status or null; a repeated event is dropped. So are the
- * followed series (at most 20, Kenning's decision 63): a ticker, a title, and the open events seen (at most 200 tickers) or null. The two sort
+ * followed series (at most 20, Kenning's decision 63): a ticker, a title, and the open events seen (at most 200 tickers) or null; and the
+ * starred perps (at most 50, the owner, 2026-12-03): a ticker and a title, a repeated perp dropped. The two sort
  * choices (Kenning's decision 63, point 5) and the favorites' one group shown (point 6) are optional, and one of their words when given.
  * Each tab's indicators and detectors (decision 55) and the side panel's state are read leniently (`indicatorsOf`, `detectorsOf`,
  * `panelOf`): a part not usable is dropped, never the workspace.
@@ -217,7 +231,8 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   const history = v.history === undefined ? undefined : eventRefs(v.history, MAX_WORKSPACE_HISTORY);
   const favorites = v.favorites === undefined ? undefined : favoritesOf(v.favorites);
   const favoriteSeries = v.favoriteSeries === undefined ? undefined : favoriteSeriesOf(v.favoriteSeries);
-  if (history === null || favorites === null || favoriteSeries === null) return undefined;
+  const favoritePerps = v.favoritePerps === undefined ? undefined : favoritePerpsOf(v.favoritePerps);
+  if (history === null || favorites === null || favoriteSeries === null || favoritePerps === null) return undefined;
   const { favoritesSort, seriesSort, favoritesOnly } = v;
   if (favoritesOnly !== undefined && !FAVORITES_ONLY.includes(favoritesOnly as FavoritesOnly)) return undefined;
   if (favoritesSort !== undefined && !FAVORITES_SORTS.includes(favoritesSort as FavoritesSort)) return undefined;
@@ -230,6 +245,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     ...(history !== undefined ? { history } : {}),
     ...(favorites !== undefined ? { favorites } : {}),
     ...(favoriteSeries !== undefined ? { favoriteSeries } : {}),
+    ...(favoritePerps !== undefined ? { favoritePerps } : {}),
     ...(favoritesSort !== undefined ? { favoritesSort: favoritesSort as FavoritesSort } : {}),
     ...(seriesSort !== undefined ? { seriesSort: seriesSort as SeriesPanelSort } : {}),
     ...(favoritesOnly !== undefined ? { favoritesOnly: favoritesOnly as FavoritesOnly } : {}),
