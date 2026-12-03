@@ -1,0 +1,151 @@
+/* The side panel (decision 54): a column at the right of the tab host, its width set by the page from the panel model; collapsed, a thin
+   strip. The sections stack; the open ones share the height and each body scrolls inside itself (the window never scrolls). */
+.panel {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  border-left: 1px solid var(--improvedbroccoli-border);
+  background: var(--improvedbroccoli-bg);
+  color: var(--improvedbroccoli-text);
+  font-size: var(--improvedbroccoli-text-size-medium);
+}
+
+.panel.collapsed {
+  width: 28px;
+}
+
+/* The width handle, over the left border: a wide-enough target that lights up under the pointer and on focus. */
+.handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 1;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.handle:hover,
+.handle:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--improvedbroccoli-accent) 60%, transparent);
+}
+
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+}
+
+.sections {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+}
+
+.section.open {
+  flex: 1 1 0;
+}
+
+.section.folded {
+  flex: none;
+}
+
+.header {
+  flex: none;
+  margin: 0;
+  font: inherit;
+}
+
+/* A section's heading, TradingView's small grey capitals, which is also its fold toggle. */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fold:hover {
+  background: var(--improvedbroccoli-bg-hover);
+  color: var(--improvedbroccoli-text-strong);
+}
+
+.fold:focus-visible {
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
+  outline-offset: -2px;
+}
+
+.chevron {
+  display: inline-flex;
+  transition: transform 120ms ease;
+}
+
+.chevronFolded {
+  transform: rotate(-90deg);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.body[hidden] {
+  display: none;
+}
+
+/* Collapsed: the sections' titles run down the strip, each a button that opens the panel again. */
+.strip {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+  padding-top: 10px;
+  overflow: hidden;
+}
+
+.stripTitle {
+  flex: none;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-heading);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  cursor: pointer;
+}
+
+.stripTitle:hover {
+  color: var(--improvedbroccoli-text-strong);
+}

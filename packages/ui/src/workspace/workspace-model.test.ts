@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { byIndex, close, enterLabel, initialWorkspace, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleSeriesFollow, toSaved } from './workspace-model';
+import { byIndex, close, enterLabel, initialWorkspace, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
+import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
 const none = () => null;
 const saved = (tickers: string[], active: number | null = null): Workspace => ({
@@ -227,6 +228,17 @@ describe('the workspace: saving and loading', () => {
     const ws = initialWorkspace(null);
     expect(tickers(ws)).toEqual([null]);
     expect(ws.activeId).toBe('account');
+  });
+
+  it("carries the side panel's state (decision 54): absent for the defaults, saved and read back otherwise, a bad one read as the defaults", () => {
+    const ws = initialWorkspace(null);
+    expect(ws.panel).toEqual(defaultPanel());
+    expect(toSaved(ws)).not.toHaveProperty('panel');
+    const chosen = setPanel(ws, toggleSection(setWidth(toggleCollapsed(ws.panel), 420), 'book'));
+    expect(toSaved(chosen).panel).toEqual({ collapsed: true, width: 420, closed: ['book'] });
+    expect(initialWorkspace(toSaved(chosen)).panel).toEqual(chosen.panel);
+    expect(setPanel(chosen, chosen.panel)).toBe(chosen);
+    expect(initialWorkspace({ ...toSaved(ws), panel: { width: 'wide' } } as unknown as Workspace).panel).toEqual(defaultPanel());
   });
 });
 

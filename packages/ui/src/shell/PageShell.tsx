@@ -4,7 +4,8 @@
  * workspace model (workspace/workspace-model.ts) decides every tab rule; this wires it to the field, the strip, the keys and the dialogs.
  * A series picked in the search or the favorites opens the series panel over the strip and the host, the toolbar left free; following a
  * series has its own watch beside the favorites' (Kenning's decision 63). A perp's tab (the chart phase) reads through the data client's perp
- * reads while it is in view; hidden, it stays mounted and reads nothing, and its interval is kept with the tab.
+ * reads while it is in view; hidden, it stays mounted and reads nothing, and its interval is kept with the tab. The side panel (decision 54)
+ * stands at the right of the host, drawing the active tab's sections (side-panel.tsx); its state is the workspace's and is saved with it.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_WORKSPACE_TABS, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
@@ -43,6 +44,7 @@ import {
   setFavoriteStatuses,
   setFavoritesOnly,
   setFavoritesSort,
+  setPanel,
   setSeriesSeen,
   setSeriesSort,
   setTabState,
@@ -54,6 +56,8 @@ import {
 } from '../workspace/workspace-model';
 import { keyAction } from './keyboard';
 import s from './PageShell.module.css';
+import { PanelHostProvider, PanelTabScope, SidePanel } from './side-panel';
+import { PanelRegistry } from './side-panel-registry';
 import { forgetTab, reportTabName, stakeOf } from './tab-registry';
 import { TabStrip } from './TabStrip';
 import { Toolbar } from './Toolbar';
@@ -99,6 +103,9 @@ export function PageShell({ account, feedLive }: PageShellProps) {
   const [series, setSeries] = useState<SeriesRef | null>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  // The side panel's registry (decision 54): which sections each tab has put in the panel. One per page, kept for its life.
+  const panelRegistry = useRef<PanelRegistry<HTMLElement> | null>(null);
+  panelRegistry.current ??= new PanelRegistry<HTMLElement>();
   const fieldRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   // Set on each mount, not only at creation: React's development mode mounts, unmounts and mounts again, and a flag left false by that
@@ -455,39 +462,46 @@ export function PageShell({ account, feedLive }: PageShellProps) {
           }}
         />
         <TabStrip tabs={ws.tabs} activeId={ws.activeId} onSelect={(id) => w.set(select(w.get(), id))} onClose={closeTab} />
-        <div className={s.host} inert={panelOpen}>
-          {ws.tabs.map((t) => {
-            const active = t.id === ws.activeId;
-            return (
-              <div key={t.id} className={s.pane} hidden={!active} data-tab-id={t.id} data-tab-active={active ? '' : undefined}>
-                {t.kind === 'account' ? (
-                  <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} />
-                ) : t.kind === 'perp' ? (
-                  <PerpTab
-                    ticker={t.perpTicker as string}
-                    interval={t.interval}
-                    onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
-                    shown={active}
-                    data={perpData}
-                    onTitle={(title) => reportTabName(t.id, title, [])}
-                  />
-                ) : (
-                  <EventTab
-                    tabId={t.id}
-                    eventTicker={t.eventTicker as string}
-                    selectedMarket={t.selectedMarket}
-                    view={t.view}
-                    interval={t.interval}
-                    active={active}
-                    onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
-                    starred={isFavorite(ws, t.eventTicker as string)}
-                    onToggleStar={(title) => toggleStar(t.eventTicker as string, title)}
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId}>
+          <div className={s.row} inert={panelOpen}>
+            <div className={s.host}>
+              {ws.tabs.map((t) => {
+                const active = t.id === ws.activeId;
+                return (
+                  <div key={t.id} className={s.pane} hidden={!active} data-tab-id={t.id} data-tab-active={active ? '' : undefined}>
+                    <PanelTabScope tabId={t.id}>
+                      {t.kind === 'account' ? (
+                        <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} />
+                      ) : t.kind === 'perp' ? (
+                        <PerpTab
+                          ticker={t.perpTicker as string}
+                          interval={t.interval}
+                          onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
+                          shown={active}
+                          data={perpData}
+                          onTitle={(title) => reportTabName(t.id, title, [])}
+                        />
+                      ) : (
+                        <EventTab
+                          tabId={t.id}
+                          eventTicker={t.eventTicker as string}
+                          selectedMarket={t.selectedMarket}
+                          view={t.view}
+                          interval={t.interval}
+                          active={active}
+                          onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
+                          starred={isFavorite(ws, t.eventTicker as string)}
+                          onToggleStar={(title) => toggleStar(t.eventTicker as string, title)}
+                        />
+                      )}
+                    </PanelTabScope>
+                  </div>
+                );
+              })}
+            </div>
+            <SidePanel registry={panelRegistry.current} activeTabId={ws.activeId} state={ws.panel} onChange={(panel) => w.set(setPanel(w.get(), panel))} />
+          </div>
+        </PanelHostProvider>
         {series !== null ? (
           <div ref={layerRef} className={s.seriesLayer} data-testid="series-layer">
             <SeriesPanel

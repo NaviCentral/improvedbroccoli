@@ -1,8 +1,9 @@
-/* A perp tab, chart-first: the header line across the top, the chart taking most of the tab and the book beside it. As the event tab
-   (event-tab/EventTab.module.css): it fills the area the shell gives it and never grows past it, and each area scrolls inside itself.
+/* A perp tab, chart-first (decision 54): the top bar across the top, the chart filling the rest of the tab; the book is the side
+   panel's. As the event tab (event-tab/EventTab.module.css): it fills the area the shell gives it and never grows past it, and each
+   area scrolls inside itself.
 
-     header header
-     chart  book   */
+     topbar
+     chart   */
 .tab {
   width: 100%;
   height: 100%;
@@ -15,24 +16,35 @@
   background: var(--improvedbroccoli-bg-gap);
   color: var(--improvedbroccoli-text);
   font-size: var(--improvedbroccoli-text-size-small);
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
-    'header header'
-    'chart book';
+    'topbar'
+    'chart';
 }
 
-.header {
-  grid-area: header;
+/* The top bar: the title and ticker, the chart's chips (the toolbar's group and divider, controls/toolbar.module.css), then the figures
+   in one wrapping row. Compact: one line when the tab is wide, the figures wrapping under the chips when it is not. */
+.topBar {
+  grid-area: topbar;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 16px;
+  align-items: center;
+  gap: 2px 8px;
   min-width: 0;
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 2px 10px;
   background: var(--improvedbroccoli-bg);
   white-space: nowrap;
   overflow: hidden;
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
 }
 
 .title {
@@ -75,28 +87,11 @@
   grid-area: chart;
 }
 
-.bookArea {
-  grid-area: book;
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-}
-
-.bookArea > .section {
-  flex: 1;
-}
-
-.heading {
-  flex: none;
-  margin: 0;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--improvedbroccoli-border);
-  color: var(--improvedbroccoli-text-heading);
-  font-size: var(--improvedbroccoli-text-size-heading);
-  font-weight: normal;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
+/* The book fills the side panel's section, whatever height the panel gives it, and scrolls inside. */
+.book {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
 }
 
 .scroll {
@@ -105,7 +100,7 @@
   overflow: auto;
 }
 
-/* The chart: a toolbar of intervals and the Bid/Ask chip over the plot, as the event chart (chart/CandleChart.module.css). */
+/* The chart: the plot alone (its intervals and the Bid/Ask chip are the top bar's), filling its area. */
 .chart {
   display: flex;
   flex-direction: column;

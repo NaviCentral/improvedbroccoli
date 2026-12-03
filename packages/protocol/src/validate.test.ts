@@ -613,6 +613,18 @@ describe('the workspace and the fills requests', () => {
     ]) expect(save({ version: 1, tabs: [], active: null, favoriteSeries })).toEqual({ ok: false, reason: 'workspace-save: bad workspace', id: 1 });
   });
 
+  it("keeps the side panel's state when given, and reads a bad field as its default rather than refusing the workspace (decision 54)", () => {
+    const w = (more: Record<string, unknown>) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [], active: null, ...more } }) as { workspace: unknown }).workspace;
+    expect(w({ panel: { collapsed: true, width: 400, closed: ['book', 'this-event'] } })).toEqual({ version: 1, tabs: [], active: null, panel: { collapsed: true, width: 400, closed: ['book', 'this-event'] } });
+    expect(w({ panel: { width: 280 } })).toEqual({ version: 1, tabs: [], active: null, panel: { width: 280 } });
+    // A bad field is dropped, the rest kept; a panel with nothing to keep is absent, as in a file from before it.
+    expect(w({ panel: { collapsed: false, width: 279, closed: ['book', 'Book', '../x', 7, 'book'] } })).toEqual({ version: 1, tabs: [], active: null, panel: { closed: ['book'] } });
+    expect(w({ panel: { collapsed: 'yes', width: 340.5, closed: 'book', extra: 1 } })).toEqual({ version: 1, tabs: [], active: null });
+    expect(w({ panel: { width: 521 } })).toEqual({ version: 1, tabs: [], active: null });
+    for (const panel of [null, 'open', [], 7]) expect(w({ panel })).toEqual({ version: 1, tabs: [], active: null });
+    expect(w({})).toEqual({ version: 1, tabs: [], active: null });
+  });
+
   it('refuses a fills request with a bad ticker or time', () => {
     for (const r of [{ ticker: '../x', fromTs: 0 }, { ticker: 'KXE-1', fromTs: -1 }, { ticker: 'KXE-1', fromTs: 1.5 }, { ticker: 'KXE-1' }]) expect(parseUiMessage({ type: 'fills', id: 1, ...r }).ok).toBe(false);
   });

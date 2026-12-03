@@ -14,6 +14,7 @@
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
   overflow: clip;
 }
 
@@ -39,4 +40,14 @@
   bottom: 0;
   left: 0;
   z-index: 18;
+}
+
+/* The row under the strip: the host, then the side panel (decision 54) when the active tab has sections; the host takes what the panel leaves. */
+.row {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: clip;
 }

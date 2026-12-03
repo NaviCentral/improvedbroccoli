@@ -3,8 +3,9 @@
  * page's candle chart is (`chart/CandleChart.tsx`): candles and volume in the underlying's price, each bar's closing bid and ask as two
  * lines over the candles in the theme's bid and ask colours, which the candles never use (no label, no price line, no say in the axis's
  * range; an empty side a gap), shown or hidden by the Bid/Ask chip with every other chart (`chart/chart-quotes.ts`), the six
- * intervals, each New York day's first bar as a vertical line below 1d (lesson 4, the event chart's `VerticalLines`), and a line
- * over the plot giving the crosshair's price as the underlying's and per contract. The price axis is the
+ * intervals (chosen in the tab's top bar, `PerpTopBar`, which also holds the chip), each New York day's first bar as a vertical line
+ * below 1d (lesson 4, the event chart's `VerticalLines`), and a line over the plot giving the crosshair's price as the underlying's and
+ * per contract. The price axis is the
  * library's own fit of the visible bars (a perp's price has no 0 to 100% to clamp to). What is drawn is worked out in `perp-chart-model.ts`.
  *
  * The bars are read for the ticker and interval once the market's spec is known (`getCandles`), then the latest candles every 30 s while
@@ -20,8 +21,6 @@
 import type { ChartInterval, PerpBar } from '@improvedbroccoli/protocol';
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '../controls';
-import toolbar from '../controls/toolbar.module.css';
 import type { Pending } from '../data';
 import { useTimeZone } from '../settings';
 import { canvasColors, useThemeVersion, withAlpha } from '../theme/theme';
@@ -29,8 +28,7 @@ import { formatCrosshair, formatTick, type TimeZoneSetting } from '../time-forma
 import { dayBreaks, type ChartPoint } from '../chart/bar-grid';
 import { QUOTE_LINE_WIDTH, VerticalLines, type VLine } from '../chart/CandleChart';
 import { useQuotesShown } from '../chart/chart-quotes';
-import { QuotesChip } from '../chart/QuotesChip';
-import { appliedRangeOff, FIT_WAIT_MS, fitStep, INTERVALS, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
+import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
 import { answeredPerpHistory, CANDLES_POLL_MS, latestWindow, mergePerpBars, redrawFrom, toPerpPoints, type Redraw } from './perp-chart-model';
@@ -49,7 +47,6 @@ export interface PerpChartProps {
   /** The market read said there is no such perp: the chart says so instead of loading. */
   missing?: boolean;
   getCandles: GetPerpCandles;
-  onInterval(i: ChartInterval): void;
 }
 
 const candleOf = (p: ChartPoint) => (p.candle ? { time: p.time as UTCTimestamp, ...p.candle } : { time: p.time as UTCTimestamp });
@@ -65,7 +62,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, onInterval }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -453,17 +450,6 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
 
   return (
     <div className={s.chart} data-testid="perp-chart">
-      <div className={toolbar.toolbar}>
-        <div className={toolbar.group} role="group" aria-label="Interval">
-          {INTERVALS.map((i) => (
-            <Button key={i.value} variant="chip" small pressed={i.value === interval} data-testid={`perp-interval-${i.label}`} onClick={() => onInterval(i.value)}>
-              {i.label}
-            </Button>
-          ))}
-        </div>
-        <div className={toolbar.divider} />
-        <QuotesChip testId="perp-quotes" />
-      </div>
       <div className={s.plot}>
         <div ref={host} className={s.host} />
         {legend !== '' && <div className={s.legend}>{legend}</div>}

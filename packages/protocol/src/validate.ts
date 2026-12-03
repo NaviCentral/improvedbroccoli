@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -215,6 +215,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   if (favoritesOnly !== undefined && !FAVORITES_ONLY.includes(favoritesOnly as FavoritesOnly)) return undefined;
   if (favoritesSort !== undefined && !FAVORITES_SORTS.includes(favoritesSort as FavoritesSort)) return undefined;
   if (seriesSort !== undefined && !SERIES_PANEL_SORTS.includes(seriesSort as SeriesPanelSort)) return undefined;
+  const panel = panelOf(v.panel);
   return {
     version: 1,
     tabs,
@@ -225,7 +226,25 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     ...(favoritesSort !== undefined ? { favoritesSort: favoritesSort as FavoritesSort } : {}),
     ...(seriesSort !== undefined ? { seriesSort: seriesSort as SeriesPanelSort } : {}),
     ...(favoritesOnly !== undefined ? { favoritesOnly: favoritesOnly as FavoritesOnly } : {}),
+    ...(panel !== undefined ? { panel } : {}),
   };
+}
+
+/**
+ * The side panel's state (decision 54), read leniently: the panel is the owner's layout, not money, so a bad field is dropped (its default)
+ * and never refuses the workspace. `collapsed` is kept only as `true`; `width` only as an integer within the panel's bounds; `closed` keeps the
+ * section ids that fit the id rule, each once, at most MAX_SIDE_PANEL_CLOSED. Undefined when nothing is left to keep.
+ */
+function panelOf(v: unknown): WorkspacePanel | undefined {
+  if (!isObject(v)) return undefined;
+  const out: WorkspacePanel = {};
+  if (v.collapsed === true) out.collapsed = true;
+  if (isInt(v.width, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH)) out.width = v.width;
+  if (Array.isArray(v.closed)) {
+    const closed = [...new Set(v.closed.filter((id): id is string => typeof id === 'string' && SIDE_PANEL_SECTION_ID.test(id)))].slice(0, MAX_SIDE_PANEL_CLOSED);
+    if (closed.length > 0) out.closed = closed;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** The value settings a settings-save must name (null is a valid bankroll, so "named" means not undefined). */

@@ -1,19 +1,22 @@
 /**
- * A perp tab (docs/plan.md, "The chart, read-only, in detail", step 4), chart-first: the header across the top, the chart taking most of
- * the tab, the book beside it. Read-only: no order path. It reads through `PerpTabData` while it is shown, by polling (the margin feed's
- * signed handshake is unverified, so the feed waits): the market and its funding estimate every 5 s, the book every 2 s, and the chart its
- * bars once, the latest every 30 s and older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds.
+ * A perp tab (docs/plan.md, "The chart-first window, in detail", step 1; decision 54), chart-first: a top bar across the tab with the
+ * title, the ticker, the interval chips, the Bid/Ask chip and the market's figures, and the chart filling the rest of the tab. The book
+ * is a section of the shell's side panel (`PanelSection`, shown while this tab is active); the tab keeps owning its data. Read-only: no
+ * order path. It reads through `PerpTabData` while it is shown, by polling (the margin feed's signed handshake is unverified, so the
+ * feed waits): the market and its funding estimate every 5 s, the book every 2 s, and the chart its bars once, the latest every 30 s and
+ * older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds.
  */
 import type { ChartInterval, PerpBar, PerpBookView } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Pending, PerpMarketReply } from '../data';
 import { useTimeZone } from '../settings';
+import { PanelSection } from '../shell/side-panel';
 import { BOOK_POLL_MS, perpBook } from './perp-book-model';
 import { MARKET_POLL_MS, perpHeader, perpMarketNote } from './perp-header';
 import { perpPriceSpec } from './perp-price';
 import { PerpBook } from './PerpBook';
 import { PerpChart } from './PerpChart';
-import { PerpHeader } from './PerpHeader';
+import { PerpTopBar } from './PerpTopBar';
 import { usePerpPoll } from './use-perp-poll';
 import s from './PerpTab.module.css';
 
@@ -40,7 +43,7 @@ export interface PerpTabProps {
   onTitle?: (title: string) => void;
 }
 
-/** The clock for the header's counts ("funds in 3h 12m"), ticking while shown. */
+/** The clock for the top bar's counts ("funds in 3h 12m"), ticking while shown. */
 function useNow(shown: boolean, everyMs: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -79,13 +82,13 @@ export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle }: 
 
   return (
     <div className={s.tab} data-testid="perp-tab">
-      <PerpHeader model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} />
+      <PerpTopBar model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} interval={interval} onInterval={onInterval} />
       <section className={`${s.section} ${s.chartArea}`}>
-        <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} onInterval={onInterval} />
+        <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} />
       </section>
-      <div className={s.bookArea}>
+      <PanelSection id="book" title="Book">
         <PerpBook model={perpBook(book.value, spec, missing)} note={bookNote} />
-      </div>
+      </PanelSection>
     </div>
   );
 }

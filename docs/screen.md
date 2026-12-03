@@ -349,8 +349,8 @@ Kenning's decisions 3 and 4.
 
 ## The perp tab
 
-The chart phase (2026-11-27), read-only: a Kalshi perpetual on a chart, its header and its book. Nothing in it places an order (the small
-perps ticket of 5e-3 went with decision 53, 2026-12-02).
+The chart phase (2026-11-27), read-only: a Kalshi perpetual on a chart, its top bar and its book. Nothing in it places an order (the small
+perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the chart-first window's step 1 (decision 54, 2026-12-02).
 
 - **Opened from the toolbar's search.** Perps come after the event groups, so an event search keeps its first rows and Enter's
   default: a row has the perp's title in bold, its ticker faint, "perp · <asset class>" on the right, and its status word when it
@@ -360,10 +360,14 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02).
 - **The tab:** labelled with the title, a dot and the ticker (the title clipped first when the strip is crowded; the tooltip adds
   "perp"). It closes without asking (nothing is at stake in it), and Ctrl+Shift+T brings it back with its interval. It is saved with
   the workspace beside the event tabs.
-- **Chart-first:** the header line across the top, the chart in the rest of the width, the book a column beside it (300 to 380 px).
+- **Chart-first** (`perp/PerpTab.tsx`): a top bar across the tab, the chart filling everything under it, and no book column: the book
+  is a section of the shell's side panel ("Book"), shown while the tab is active and fed by the tab's own reads.
+- **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker; the interval chips
+  and the Bid/Ask chip (the chart's controls, as the event chart's toolbar has them); then the figures, compact (last, mark, liquidation
+  mark, index, funding, leverage, 24-hour volume, open interest, status, hours), and the market read's note.
 - **The chart** (`perp/PerpChart.tsx`; rules in `perp/perp-chart-model.ts` and `perp/perp-price.ts`):
-  - intervals 1m, 5m, 15m, 1h, 4h and 1d: Kalshi serves 1-minute, hourly and daily candles (daily ones ending at New York midnight),
-    and the core builds 5m, 15m and 4h from them as it does for events;
+  - intervals 1m, 5m, 15m, 1h, 4h and 1d, chosen in the top bar: Kalshi serves 1-minute, hourly and daily candles (daily ones ending at
+    New York midnight), and the core builds 5m, 15m and 4h from them as it does for events;
   - candles of the trades, volume, the bid and ask lines (carried across quiet slots, a gap for an empty side, drawn over the
     candles with the Bid/Ask chip, as on the event chart), New York day breaks below 1d, and history on scroll: Kalshi serves no candles while a perp is closed, so an empty window
     is held as quiet and the reads go on, ending only once empty windows in a row cover 5 days;
@@ -372,12 +376,13 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02).
   - prices as the underlying's (the contract price divided by contract size times multiplier, computed exactly and rounded only at
     the shown decimals, which follow the tick); a line at the plot's top right gives the crosshair's price in both terms;
   - the axis is the library's fit of the visible bars: no 0-100% toggle and no YES/NO, which are an event's.
-- **The header** (`perp/perp-header.ts`): the title and ticker, status (open, paused or settled, the search's words), hours ("trades around the clock", "open, closes in ...",
-  "closed, opens in ..." or "closed until ..."), last, the mark (the settlement mark), the liquidation mark, the index, funding (the
-  estimate's rate as a percent, rounded to 4 decimal places, and the time to the next funding), leverage with the estimates by notional, 24-hour volume and open
-  interest; each price the underlying's first and the per-contract one in grey; a dash for anything absent.
-- **The book** (`perp/perp-book-model.ts`): one ladder, the asks above (best at the bottom), a spread row, the bids below (best at
-  the top), each row with a depth bar in its side's colour, the price in both terms, the size and the running total. It says
+- **The figures** (`perp/perp-header.ts`, the top bar's model): the title and ticker, last, the mark (the settlement mark), the liquidation
+  mark, the index, funding (the estimate's rate as a percent, rounded to 4 decimal places, and the time to the next funding), leverage with
+  the estimates by notional, 24-hour volume, open interest, status (open, paused or settled, the search's words) and hours ("trades around
+  the clock", "open, closes in ...", "closed, opens in ..." or "closed until ..."); each price the underlying's first and the per-contract
+  one in grey; a dash for anything absent.
+- **The book** (`perp/perp-book-model.ts`, in the side panel's Book section): one ladder, the asks above (best at the bottom), a spread
+  row, the bids below (best at the top), each row with a depth bar in its side's colour, the price in both terms, the size and the running total. It says
   "loading" before its first read and "no orders on the book" for an empty one. For a perp Kalshi doesn't have, the chart and the
   book say "no such perp" and the book stops reading.
 - **Reads:** REST, polled only while the tab is shown, one read at a time, the last value kept through a failed read: the market

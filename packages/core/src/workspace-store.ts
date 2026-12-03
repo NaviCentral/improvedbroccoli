@@ -48,6 +48,8 @@ const copyWorkspace = (w: Workspace | null): Workspace | null =>
         ...(w.favoritesSort ? { favoritesSort: w.favoritesSort } : {}),
         ...(w.seriesSort ? { seriesSort: w.seriesSort } : {}),
         ...(w.favoritesOnly ? { favoritesOnly: w.favoritesOnly } : {}),
+        // The side panel's state (decision 54), when the workspace has it.
+        ...(w.panel ? { panel: { ...w.panel, ...(w.panel.closed ? { closed: [...w.panel.closed] } : {}) } } : {}),
       }
     : null;
 

@@ -23,6 +23,7 @@ import {
   type WorkspaceFavoriteSeries,
   type WorkspaceTab,
 } from '@improvedbroccoli/protocol';
+import { fromSaved as panelFromSaved, toSaved as panelToSaved, type SidePanelState } from '../shell/side-panel-model';
 
 export interface Tab {
   id: string;
@@ -54,6 +55,8 @@ export interface WorkspaceState {
   seriesSort: SeriesPanelSort;
   /** The favorites list's one group shown (Kenning's decision 63, point 6); null when both are. */
   favoritesOnly: FavoritesOnly | null;
+  /** The side panel's state (decision 54): collapsed, its width, the sections folded shut. */
+  panel: SidePanelState;
 }
 export type PickMode = 'replace' | 'new';
 /** What a pick opens: an event, with the market to select (null: none), or a perp. */
@@ -158,6 +161,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     favoritesSort: saved?.favoritesSort ?? DEFAULT_FAVORITES_SORT,
     seriesSort: saved?.seriesSort ?? DEFAULT_SERIES_SORT,
     favoritesOnly: saved?.favoritesOnly ?? null,
+    panel: panelFromSaved(saved?.panel),
   };
 }
 
@@ -165,6 +169,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
 export function toSaved(ws: WorkspaceState): Workspace {
   const open = openTabs(ws);
   const idx = open.findIndex((t) => t.id === ws.activeId);
+  const panel = panelToSaved(ws.panel);
   return {
     version: 1,
     tabs: open.map(
@@ -182,7 +187,13 @@ export function toSaved(ws: WorkspaceState): Workspace {
     ...(ws.favoritesSort !== DEFAULT_FAVORITES_SORT ? { favoritesSort: ws.favoritesSort } : {}),
     ...(ws.seriesSort !== DEFAULT_SERIES_SORT ? { seriesSort: ws.seriesSort } : {}),
     ...(ws.favoritesOnly !== null ? { favoritesOnly: ws.favoritesOnly } : {}),
+    ...(panel !== undefined ? { panel } : {}),
   };
+}
+
+/** The side panel's state (decision 54), from the panel model's functions; the same workspace object comes back when nothing changed. */
+export function setPanel(ws: WorkspaceState, panel: SidePanelState): WorkspaceState {
+  return ws.panel === panel ? ws : { ...ws, panel };
 }
 
 // ---- the search history and the favorites (Kenning's decision 58) ---------------------------------------------------------------------

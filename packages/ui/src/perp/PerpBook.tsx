@@ -1,7 +1,8 @@
 /**
  * The perp tab's book: what `perp-book-model.ts` returns, as one ladder. The asks sit above (the best at the bottom, next to the spread)
  * and the bids below (the best at the top), so the best prices meet in the middle; each row's depth bar is its running total's share of
- * the deeper side, in the side's colour.
+ * the deeper side, in the side's colour. It sits in the shell's side panel, in a section whose header names it (`PerpTab`); the tab
+ * still owns its reads.
  */
 import table from '../controls/table.module.css';
 import type { PerpBookModel, PerpBookRow } from './perp-book-model';
@@ -24,8 +25,7 @@ function Row({ row, side }: { row: PerpBookRow; side: 'bid' | 'ask' }) {
 export function PerpBook({ model, note }: { model: PerpBookModel; note: string | null }) {
   const line = note ?? model.message;
   return (
-    <section className={s.section} data-testid="perp-book">
-      <h2 className={s.heading}>Book</h2>
+    <section className={`${s.section} ${s.book}`} data-testid="perp-book">
       <div className={s.scroll}>
         <table className={table.table}>
           <thead>

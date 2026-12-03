@@ -1,6 +1,7 @@
-// The perp tab (packages/ui/src/perp/**, docs/plan.md, "The chart, read-only, in detail", step 4), against the fake core's three invented
-// perps (packages/fake-core/src/fake-perps.ts): the toolbar's search finds a perp and opens its tab; the chart draws candles, the header
-// gives the marks, the index, funding and leverage, and the book both sides with the spread; an interval switch reads and redraws, kept
+// The perp tab (packages/ui/src/perp/**, docs/plan.md, "The chart-first window, in detail", step 1), against the fake core's three
+// invented perps (packages/fake-core/src/fake-perps.ts): the toolbar's search finds a perp and opens its tab; the chart draws candles,
+// the top bar gives the intervals, the Bid/Ask chip, the marks, the index, funding and leverage, and the book, a section of the shell's
+// side panel outside the tab's DOM, both sides with the spread; an interval switch reads and redraws, kept
 // with the tab; scrolling back reads older candles once and draws them in place; a failed read says so and the next answer draws; the
 // inactive perp shows its empty book without breaking; a hidden tab, then a closed one, reads nothing more; and the tab survives a reload
 // next to an event tab. The chart is a canvas, so
@@ -20,9 +21,12 @@ const BOOK_POLL_MS = 2_000;
 
 /** The perp tab in view (a hidden one stays mounted in its own pane). */
 const perpTab = (page: Page): Locator => page.locator('[data-tab-active] [data-testid="perp-tab"]');
-const header = (page: Page) => perpTab(page).getByTestId('perp-header');
+/** The top bar: the title and ticker, the interval chips, the Bid/Ask chip and the figures. */
+const header = (page: Page) => perpTab(page).getByTestId('perp-topbar');
+/** The chart's plot; its chips are the top bar's. */
 const chart = (page: Page) => perpTab(page).getByTestId('perp-chart');
-const book = (page: Page) => perpTab(page).getByTestId('perp-book');
+/** The book: the active tab's section in the shell's side panel, which is outside the tab's DOM. */
+const book = (page: Page) => page.getByTestId('side-panel').getByTestId('perp-book');
 const stripPerp = (page: Page, ticker: string) => page.getByTestId(`tab-perp-${ticker}`);
 
 /**
@@ -170,7 +174,7 @@ test('the perp tab draws candles, its header gives the marks, the index, funding
   });
   await openPerp(page, desk);
 
-  await expect(chart(page).getByTestId('perp-interval-15m')).toHaveAttribute('aria-pressed', 'true');
+  await expect(header(page).getByTestId('perp-interval-15m')).toHaveAttribute('aria-pressed', 'true');
   await drawn(chart(page));
   await expect(chart(page).getByText('loading')).toHaveCount(0);
   await expect(chart(page).getByText("couldn't read the bars")).toHaveCount(0);
@@ -203,9 +207,9 @@ test('an interval switch reads that interval\'s candles and redraws, and the int
   await openPerp(page, desk);
   const before = await drawn(chart(page));
 
-  await chart(page).getByTestId('perp-interval-1h').click();
-  await expect(chart(page).getByTestId('perp-interval-1h')).toHaveAttribute('aria-pressed', 'true');
-  await expect(chart(page).getByTestId('perp-interval-15m')).toHaveAttribute('aria-pressed', 'false');
+  await header(page).getByTestId('perp-interval-1h').click();
+  await expect(header(page).getByTestId('perp-interval-1h')).toHaveAttribute('aria-pressed', 'true');
+  await expect(header(page).getByTestId('perp-interval-15m')).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(async () => (await paint(chart(page))).hash).not.toBe(before.hash);
   await drawn(chart(page));
   await desk.flush();
@@ -218,7 +222,7 @@ test('an interval switch reads that interval\'s candles and redraws, and the int
   await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveCount(0);
   await page.keyboard.press('Control+Shift+T');
   await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
-  await expect(chart(page).getByTestId('perp-interval-1h')).toHaveAttribute('aria-pressed', 'true');
+  await expect(header(page).getByTestId('perp-interval-1h')).toHaveAttribute('aria-pressed', 'true');
   await drawn(chart(page));
 });
 
@@ -286,7 +290,7 @@ test('the perp chart draws the bid and ask over the candles in their own colours
   desk.core.perps.setBars(FAKE_COIN_PERP, DEFAULT_INTERVAL, bars(LOOKBACK_BARS, LOOKBACK_BARS).map((b) => ({ ...b, bid: quote(62_500_000), ask: quote(62_625_000) })));
   await openPerp(page, desk);
   await drawn(chart(page));
-  const quotes = chart(page).getByTestId('perp-quotes');
+  const quotes = header(page).getByTestId('perp-quotes');
   await expect(quotes).toHaveAttribute('aria-pressed', 'true');
   const plot = (await chart(page).locator('table').first().boundingBox())!;
   const across = () => sides(chart(page), plot.x + plot.width * 0.1, plot.x + plot.width * 0.8);
@@ -303,14 +307,14 @@ test('the perp chart draws the bid and ask over the candles in their own colours
   await expect.poll(() => desk.core.pageData.saved?.tabs).toEqual([{ kind: 'perp', ticker: FAKE_COIN_PERP, interval: DEFAULT_INTERVAL }]);
   await page.reload();
   await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
-  await expect(chart(page).getByTestId('perp-quotes')).toHaveAttribute('aria-pressed', 'false');
+  await expect(header(page).getByTestId('perp-quotes')).toHaveAttribute('aria-pressed', 'false');
   await drawn(chart(page));
   const reloaded = await across();
   expect(reloaded.up).toBeGreaterThan(300);
   expect(reloaded.bid + reloaded.ask).toBe(0);
 
-  await chart(page).getByTestId('perp-quotes').click();
-  await expect(chart(page).getByTestId('perp-quotes')).toHaveAttribute('aria-pressed', 'true');
+  await header(page).getByTestId('perp-quotes').click();
+  await expect(header(page).getByTestId('perp-quotes')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await across()).bid, { message: 'the bid is shown again' }).toBeGreaterThan(200);
 });
 
@@ -395,7 +399,7 @@ test('a perp tab survives a reload of the saved workspace next to an event tab, 
   await openEvent(page, `${EVENT}-A`);
   await expect(eventTab(page, EVENT)).toBeVisible();
   await openPerp(page, desk, FAKE_COIN_PERP, { loaded: true, override: true });
-  await chart(page).getByTestId('perp-interval-1h').click();
+  await header(page).getByTestId('perp-interval-1h').click();
   // The page saves a moment after the last change.
   await expect.poll(() => desk.core.pageData.saved?.tabs.map((t) => (t.kind === 'perp' ? `${t.ticker}@${t.interval}` : t.eventTicker))).toEqual([EVENT, `${FAKE_COIN_PERP}@60`]);
   await expect.poll(() => desk.core.pageData.saved?.active).toBe(1);
@@ -404,7 +408,7 @@ test('a perp tab survives a reload of the saved workspace next to an event tab, 
   await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
   await expect(stripPerp(page, FAKE_COIN_PERP)).toContainText(`0.001 TOYCOIN · ${FAKE_COIN_PERP}`);
   await expect(page.getByTestId(`tab-${EVENT}`)).toBeVisible();
-  await expect(chart(page).getByTestId('perp-interval-1h')).toHaveAttribute('aria-pressed', 'true');
+  await expect(header(page).getByTestId('perp-interval-1h')).toHaveAttribute('aria-pressed', 'true');
   await drawn(chart(page));
 
   await page.getByTestId(`tab-${EVENT}`).click();

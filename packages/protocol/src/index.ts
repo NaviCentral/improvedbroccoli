@@ -73,6 +73,22 @@ export interface WorkspaceFavoriteSeries {
   title: string;
   seen: string[] | null;
 }
+/**
+ * The side panel's saved state (decision 54; the chart-first window): each field absent for its default (open, SIDE_PANEL_DEFAULT_WIDTH, every
+ * section unfolded). `closed` holds the ids of the sections folded shut. Read leniently: a bad field is its default, never a refused workspace.
+ */
+export interface WorkspacePanel {
+  collapsed?: true;
+  /** Pixels, SIDE_PANEL_MIN_WIDTH to SIDE_PANEL_MAX_WIDTH. */
+  width?: number;
+  closed?: string[];
+}
+export const SIDE_PANEL_MIN_WIDTH = 280;
+export const SIDE_PANEL_MAX_WIDTH = 520;
+export const SIDE_PANEL_DEFAULT_WIDTH = 340;
+/** A section's id: short, lower-case words and digits with hyphens, chosen in code. */
+export const SIDE_PANEL_SECTION_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const MAX_SIDE_PANEL_CLOSED = 40;
 export interface Workspace {
   version: 1;
   /** The open event and perp tabs, in order (at most 10 in all). */
@@ -90,6 +106,8 @@ export interface Workspace {
   seriesSort?: SeriesPanelSort;
   /** The favorites list shows only this group (Kenning's decision 63, point 6); absent when both are shown. */
   favoritesOnly?: FavoritesOnly;
+  /** The side panel's state (decision 54); absent for the defaults, and in a file from before it. */
+  panel?: WorkspacePanel;
 }
 export interface OwnerFill {
   /** Unix seconds (Kalshi's fill time). */

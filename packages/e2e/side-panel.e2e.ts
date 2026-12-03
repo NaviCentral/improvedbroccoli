@@ -1,0 +1,122 @@
+/**
+ * The side panel (decision 54; shell/side-panel.tsx, shell/side-panel-model.ts), against the fake core: with a perp tab open the panel shows
+ * the tab's sections (the perp tab's "Book", registered by the perp tab through `PanelSection`: the contract this spec is written to); the
+ * panel collapses to its strip and expands by its toggle, also from the keyboard; a section folds and unfolds; a width drag is saved with the
+ * workspace and holds across a reload; and with the Account tab in view, which has no section, the panel is not rendered and the host takes
+ * the width. Synthetic tickers only; no sleeps.
+ */
+import type { Locator, Page } from '@playwright/test';
+import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
+import { expect, openEvent, stripTab, test } from './fixtures';
+
+const DEFAULT_WIDTH = 340;
+
+const panel = (page: Page): Locator => page.getByTestId('side-panel');
+const toggle = (page: Page): Locator => page.getByTestId('side-panel-toggle');
+const handle = (page: Page): Locator => page.getByTestId('side-panel-handle');
+/** The panel's section by its id (a `<section>` named by its heading, so it is also the region named "Book"). */
+const section = (page: Page, id: string): Locator => panel(page).locator(`section[data-section-id="${id}"]`);
+const host = (page: Page): Locator => page.locator('[data-testid="page-shell"] [data-tab-active]');
+
+/** Opens the fake coin perp through the toolbar's search, as perp.e2e.ts does. */
+async function openPerp(page: Page): Promise<void> {
+  await page.goto('/');
+  await openEvent(page, FAKE_COIN_PERP.replace(/^KX/, '').replace(/PERP$/, ''), FAKE_COIN_PERP);
+  await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
+}
+
+const widthOf = async (l: Locator): Promise<number> => Math.round((await l.boundingBox())!.width);
+
+test('with a perp tab open the panel shows the tab\'s Book section; with the Account tab in view the panel is not rendered', async ({ page, desk }) => {
+  void desk; // the fixture starts the fake core
+  await openPerp(page);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole('region', { name: 'Book' })).toBeVisible();
+  await expect(section(page, 'book')).toHaveAttribute('data-section-id', 'book');
+  expect(await widthOf(panel(page))).toBe(DEFAULT_WIDTH);
+
+  await stripTab(page, 'Account').click();
+  await expect(panel(page)).toHaveCount(0);
+  // The host takes the full width: the tab in view runs to the shell's right edge.
+  const shell = (await page.getByTestId('page-shell').boundingBox())!;
+  const pane = (await host(page).boundingBox())!;
+  expect(Math.round(pane.x + pane.width)).toBe(Math.round(shell.x + shell.width));
+
+  await page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`).click();
+  await expect(panel(page).getByRole('region', { name: 'Book' })).toBeVisible();
+});
+
+test('the panel collapses to a strip and expands again by its toggle, with the pointer and the keyboard', async ({ page, desk }) => {
+  await openPerp(page);
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel(page)).toHaveAttribute('data-collapsed', '');
+  await expect(panel(page).getByRole('region', { name: 'Book' })).toHaveCount(0);
+  expect(await widthOf(panel(page))).toBeLessThan(40);
+  await expect.poll(() => desk.core.pageData.saved?.panel).toEqual({ collapsed: true });
+
+  // The strip names the sections; its title opens the panel again. Then the toggle from the keyboard.
+  await panel(page).getByRole('button', { name: 'Book' }).click();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel(page).getByRole('region', { name: 'Book' })).toBeVisible();
+  await toggle(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => desk.core.pageData.saved?.panel).toBeUndefined();
+});
+
+test('a section folds shut and unfolds by its heading, and the fold is saved', async ({ page, desk }) => {
+  await openPerp(page);
+  const fold = section(page, 'book').getByRole('button', { name: 'Book' });
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  // The body's id is React's (`useId`), with characters a `#` selector can't take.
+  const body = section(page, 'book').locator(`[id="${await fold.getAttribute('aria-controls')}"]`);
+  await expect(body).toBeVisible();
+
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(body).toBeHidden();
+  await expect.poll(() => desk.core.pageData.saved?.panel).toEqual({ closed: ['book'] });
+
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(body).toBeVisible();
+  await expect.poll(() => desk.core.pageData.saved?.panel).toBeUndefined();
+});
+
+test('a drag of the left edge sets the width within 280 to 520, saved with the workspace and kept across a reload', async ({ page, desk }) => {
+  await openPerp(page);
+  const grip = (await handle(page).boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  // 100 px to the left widens the panel by 100.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 50, y);
+  await page.mouse.move(x - 100, y);
+  await page.mouse.up();
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', String(DEFAULT_WIDTH + 100));
+  expect(await widthOf(panel(page))).toBe(DEFAULT_WIDTH + 100);
+  await expect.poll(() => desk.core.pageData.saved?.panel).toEqual({ width: DEFAULT_WIDTH + 100 });
+
+  // Far past the bound, the width stops at it.
+  const again = (await handle(page).boundingBox())!;
+  await page.mouse.move(again.x + again.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(again.x - 600, y);
+  await page.mouse.up();
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', '520');
+  // The arrow keys step it: Right narrows.
+  await handle(page).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', '504');
+  await expect.poll(() => desk.core.pageData.saved?.panel).toEqual({ width: 504 });
+
+  await page.reload();
+  await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', '504');
+  expect(await widthOf(panel(page))).toBe(504);
+});
