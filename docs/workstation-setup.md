@@ -7,6 +7,18 @@ What to install and do on the primary workstation to develop, check and run impr
 ## The machine
 
 - **The primary workstation** is **tara**, Windows 11 Pro x64, from its setup on 2026-11-30 (decisions 24 and 26): improvedbroccoli is developed, checked and run there, its keys are made there, and the owner trades from it (Kenning's decisions 10, 25 and 29). The repo is at `C:\Users\stebe\dev\improvedbroccoli`. Kusanagi, where the repo was imported, stays a development PC only. fluffyfiesta isn't installed on tara.
+- **Kusanagi,** a development PC (the PC the import was made on), is where development continues from 2026-12-03 (the owner). tara
+  stays the primary workstation unless the owner decides otherwise (CLAUDE.md's status). On Kusanagi:
+  - **Its clone dates from the import** (2026-11-29): `git fetch`, `git status -sb`, then `git pull` onto `main` (nothing of
+    improvedbroccoli's was developed there after the move to tara, so it should fast-forward), and `pnpm install --frozen-lockfile`
+    (which links the workspace packages, `detect` among them, and turns on the pre-push hook).
+  - **Its global git email is a personal address:** set the repo's own identity (`git config user.name NaviCentral` and
+    `git config user.email 351657433+NaviCentral@users.noreply.github.com` in the repo) and check `git config user.email` before a commit.
+  - **fluffyfiesta runs there too** (decision 6): improvedbroccoli keeps its own data and keys folder (`%APPDATA%\improvedbroccoli`), its
+    `IMPROVEDBROCCOLI_` variables, its Playwright port (5299) and its own mutation worktree folder; neither app is pointed at the other's.
+  - **Keys don't travel:** a simulated run needs none (`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`). To see the account in
+    production there, make a read-only key on Kusanagi (the Key panel); tara's stays on tara.
+  - **The tools** are those below (Node.js 24.22.0 or later, below 25; Python 3; Git; `gh` signed in as NaviCentral).
 - **The screen** is at least 1920×1080 at 100% scaling (Kenning's decision 10). The page is laid out for it.
 - **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7).
 - **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).

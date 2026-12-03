@@ -21,7 +21,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   Bollinger bands, RSI, MACD and ATR, cd12171; the detector frame and the candlestick patterns, 3e47120, with the Detections section,
   Auto, Alert and Show, and the simulated recorded perp, step 3b). Next: a perp chart's forming candle (the owner's choice, 2026-12-03),
   then step 4, swing structure.
-- **The primary workstation is tara** (decisions 24 and 26); Kusanagi is a development PC.
+- **Development moved to Kusanagi** (the owner, 2026-12-03: "moving development to another workstation"; "the new workstation hostname
+  is kusanagi"). tara stays the primary workstation (decisions 24 and 26) until the owner says otherwise. **Open:** whether Kusanagi
+  becomes the primary (where the packaged and production checks run and the read-only key is made), put to the owner on 2026-12-03.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
 ## Resume here
@@ -142,8 +144,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
 ## Machine and repo
 
 - **The primary workstation is tara** (Windows 11 x64; decisions 24 and 26), set up on 2026-11-30: development and the packaged checks run
-  there, and the read-only key is made there. Kusanagi (the PC the import was made on) stays a development PC. Before writing in the
-  repo, `git fetch` and check `git status -sb` against the remote.
+  there, and the read-only key is made there. Kusanagi (the PC the import was made on) is a development PC, where development continues
+  from 2026-12-03 ([docs/workstation-setup.md](docs/workstation-setup.md), "Kusanagi"). Before writing in the repo, `git fetch` and check
+  `git status -sb` against the remote.
 - **GitHub:** `NaviCentral/improvedbroccoli`, the same name as the local folder; `gh` is signed in as NaviCentral. The repo is public (decision
   4).
 - **Commit identity, always** (fluffyfiesta's decision 14): `NaviCentral` / `351657433+NaviCentral@users.noreply.github.com`, set per repo. Run
