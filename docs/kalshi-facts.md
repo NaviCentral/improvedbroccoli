@@ -654,6 +654,7 @@ Read on docs.kalshi.com (https://docs.kalshi.com/perps_openapi.yaml, https://doc
 - **Nulls:** `price`'s OHLC and `mean` are null when nothing traded, `previous` is null with no prior trade, and `ask`'s OHLC are null when the book had no asks; `bid`'s OHLC are not nullable in the spec. [docs: `perps_openapi.yaml`, read 2026-11-27]
 - **Not every period has a candle.** `KXAAPLPERP`'s 60-minute candles over 48 hours skipped 25 hours across a closed day and one more hour, while other quiet hours came back with `volume` `"0.00"` and null `price` OHLC. A chart fills the gaps itself. [production] (unsigned reads, 2026-11-27)
 - **The period in progress isn't returned** when `end_ts` is now: at 22:20 the last 60-minute candle ended at 22:00. [production] (unsigned reads, 2026-11-27)
+- **The candle in progress is returned when `end_ts` reaches past its period's end,** as for event contracts: on 2026-12-03 at 20:33:20 UTC, `KXBTCPERP`'s 1-minute read with `end_ts` two periods ahead returned the candle ending at 20:34:00 (40 s ahead, with its trades so far), and the 60-minute read the one ending at 21:00:00 (27 minutes ahead). [production] (unsigned reads, 2026-12-03)
 - **`include_latest_before_start=true`** prepends a synthetic candle at the first period boundary after `start_ts`, with null `price` OHLC and `previous` set to the last real close. Its `bid` and `ask` OHLC were filled. [docs: `perps_openapi.yaml`, read 2026-11-27] [production] (unsigned reads, 2026-11-27)
 
 **Trades:**
@@ -708,7 +709,6 @@ Read on docs.kalshi.com (https://docs.kalshi.com/perps_openapi.yaml, https://doc
 
 - **The margin feed's handshake is signed for `/trade-api/ws/v2/margin`,** the URL's path, by the general rule (the timestamp, `GET` and the path without its query); no page gives it. Kalshi accepted it on 2026-11-30, and the account's `fill`, `user_orders` and `order_group_updates` subscribed (check R). [production]
 - **A read-only key answers the margin account's reads:** `GET /margin/enabled`, `/account/limits/perps` and `/margin/fee_tiers`, signed with improvedbroccoli's read key (scope `read`), on 2026-11-30 (check R). [production]
-- **Unverified:** whether an `end_ts` past the current period's end returns the candle in progress.
 - **Unverified:** why some periods have no candle (perhaps nothing changed in them), and what a candle's `bid` OHLC hold when the book had no bids.
 - **Unverified:** whether candles before a split are adjusted (the docs only say `market_version` rises).
 - **Unverified:** the sign of `funding_rate` (which side pays when it is positive).
