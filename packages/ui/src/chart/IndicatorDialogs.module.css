@@ -1,0 +1,78 @@
+/* The indicators' dialogs (chart/IndicatorDialogs.tsx). */
+.search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 360px;
+  overflow: auto;
+}
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--improvedbroccoli-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover:not(:disabled) {
+  background: var(--improvedbroccoli-bg-hover);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
+  outline-offset: -2px;
+}
+
+.item:disabled {
+  color: var(--improvedbroccoli-text-secondary);
+  cursor: default;
+}
+
+.short {
+  color: var(--improvedbroccoli-text-secondary);
+}
+
+.note {
+  padding: 4px 8px;
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 120px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.name {
+  color: var(--improvedbroccoli-text-secondary);
+}
+
+.input {
+  width: 100px;
+}
+
+.problem {
+  color: var(--improvedbroccoli-warning);
+  font-size: var(--improvedbroccoli-text-size-small);
+}

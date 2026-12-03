@@ -91,13 +91,17 @@ pure, with its own tests (the testing table below).
 
 0. **Two leftovers:** an event read that is refused shows the core's words, not "Reading the event…"; the toolbar reads the account
    view through the page's shared hook (`shell/shared-account.ts`), not a copy of its own.
-1. **The indicator frame.** One pure package of indicator and detector math (no React, no I/O): bars in the chart's values (a perp's in
-   the underlying's terms), closed bars only; each indicator computes its whole series and also steps one closed bar at a time, and a
-   test holds that the two agree. One indicator layer for both charts: overlays on the price and panes below it (Lightweight Charts'
-   panes). The Indicators dialog (`/`) and a legend line per indicator (hide, settings, remove). Each tab's set is saved with the
-   workspace (its store, `workspace-store.ts`, is a guarded path: its commit goes to the owner); a new tab starts with the set of the
-   tab in view.
-2. **The first indicators,** each against reference values: SMA, EMA, Bollinger bands, RSI, MACD and ATR (volume is drawn already).
+1. **The indicator frame.** One pure package of indicator and detector math (`packages/detect`; no React, no I/O): bars in the chart's
+   values (a perp's in the underlying's terms); each indicator computes its whole series, each value from the bars up to it, and a test
+   holds that a run over the first bars gives there what a run over all of them gives (what a live run and a run over history agreeing
+   needs; a bar-by-bar stepper would have had no use the whole series hasn't). One indicator layer for both charts: overlays on the
+   price and panes below it (Lightweight Charts' panes). The Indicators dialog (`/`) and a legend line per indicator (hide, settings,
+   remove). Each tab's set is saved with the workspace (its store, `workspace-store.ts`, is a guarded path: its copy of a tab's new
+   fields is its own commit, for the owner); a new tab starts with the set of the tab viewed last. The first indicator, the SMA, is
+   its test. **In** (2026-12-03); the store's copy waits for the owner's approval.
+2. **The first indicators,** each against reference values: SMA, EMA, Bollinger bands, RSI, MACD and ATR (volume is drawn already). With
+   them, the first panes: a test of a pane indicator removed before another and of the panes' legends in place (step 1's review), and
+   an event chart's 0–100% axis kept when an indicator over its price runs outside it.
 3. **The detector frame and both modes, with candlestick patterns.** A detector takes the closed bars (and the indicators it needs) and
    returns hits, each with the bar it marks, the bar it was known at, its direction and a label; every detector has the replay test (bar
    by bar, the same hits as over the history). **Automatic:** a tab's switched-on detectors run on its bars as they close, on every open

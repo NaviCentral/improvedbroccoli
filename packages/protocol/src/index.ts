@@ -32,12 +32,34 @@ export interface WorkspaceEventTab {
   selectedMarket: string | null;
   view: 'yes' | 'no';
   interval: ChartInterval;
+  /** The tab's indicators (decision 55, 170b), in the order added; absent when it has none, and in a file from before them. */
+  indicators?: WorkspaceIndicator[];
 }
-/** A perp's saved tab (the chart phase), keyed by the perp's ticker, with its interval as an event tab keeps it. It has none of an event tab's fields. */
+/**
+ * An indicator on a tab's chart (decision 55, 170b): its id on the tab (a whole number from 1, each once), its kind (one of the detection
+ * package's catalog; a kind this version doesn't have is kept and not drawn), its inputs by key, whether it is hidden, and its outputs'
+ * colours by output key ('#rrggbb' or '#rrggbbaa', as the colour control gives them; an output without one has its default).
+ */
+export interface WorkspaceIndicator {
+  id: number;
+  kind: string;
+  params: Record<string, number>;
+  hidden?: true;
+  colors?: Record<string, string>;
+}
+/** The most indicators a tab holds. */
+export const MAX_TAB_INDICATORS = 10;
+/** The most inputs, or colours, an indicator holds. */
+export const MAX_INDICATOR_FIELDS = 8;
+/** An indicator's kind, and an input's or an output's key. */
+export const INDICATOR_WORD = /^[a-z][a-zA-Z0-9]{0,31}$/;
+/** A perp's saved tab (the chart phase), keyed by the perp's ticker, with its interval and indicators as an event tab keeps them; none of an event tab's other fields. */
 export interface WorkspacePerpTab {
   kind: 'perp';
   ticker: string;
   interval: ChartInterval;
+  /** As an event tab's. */
+  indicators?: WorkspaceIndicator[];
   eventTicker?: never;
   selectedMarket?: never;
   view?: never;

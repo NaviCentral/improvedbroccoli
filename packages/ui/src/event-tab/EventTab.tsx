@@ -17,11 +17,13 @@
  * The tab places no orders (decision 53): the chart shows the owner's position, fills and resting orders from the read-only account view,
  * and the owner trades on Kalshi's own site.
  */
-import type { AccountPosition, ChartInterval, EventGridMarket, EventLiveView } from '@improvedbroccoli/protocol';
+import type { AccountPosition, ChartInterval, EventGridMarket, EventLiveView, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
 import { CandleChart } from '../chart/CandleChart';
 import { marketBest } from '../chart/market-best';
+import { useIndicatorDialogs } from '../chart/IndicatorDialogs';
+import type { TabPatch } from '../workspace/workspace-model';
 import { EventGridPanel } from '../EventGridPanel';
 import { refusedWords } from '../event-grid-model';
 import { LadderPanel } from '../LadderPanel';
@@ -51,8 +53,12 @@ export interface EventTabProps {
   selectedMarket: string | null;
   view: 'yes' | 'no';
   interval: ChartInterval;
+  /** The tab's indicators (decision 55, 170b) on its market's chart, changed through `onTabState`. */
+  indicators: readonly WorkspaceIndicator[];
+  /** `/` opens this tab's Indicators dialog: it is in view in the main window and no dialog or panel holds the keys. */
+  indicatorKey: boolean;
   active: boolean;
-  onTabState(patch: { selectedMarket?: string | null; view?: 'yes' | 'no'; interval?: ChartInterval }): void;
+  onTabState(patch: TabPatch): void;
   /** Whether the event is a favorite (Kenning's decision 58): the header's star is filled. */
   starred: boolean;
   /** The header's star was clicked: star or unstar the event (the caller passes the event's title). */
@@ -75,7 +81,7 @@ function useClock(everyMs: number, on: boolean): number {
 
 const NO_MARKETS: EventGridMarket[] = [];
 
-export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
+export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, indicators, indicatorKey, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
   const { view, state, error } = useTabEvent(eventTicker);
   const zone = useTimeZone();
   const now = useClock(5000, active);
@@ -188,6 +194,8 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const single = markets.length === 1 ? markets[0] : undefined;
 
   const tabMode = { view, error, selected, onSelect: select };
+  // The indicators are the market chart's: while All outcomes shows, the button is off and `/` is not the tab's.
+  const indicatorDialogs = useIndicatorDialogs(indicators, (next) => onTabState({ indicators: next }), indicatorKey && candles === 'market');
   const outcomes = (): ReactElement => {
     if (kind === 'ladder') return <LadderPanel tab={tabMode} />;
     if (kind === 'grid') return <EventGridPanel tab={tabMode} />;
@@ -222,6 +230,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
             view={side}
             onView={(v) => onTabState({ view: v })}
             show={{ offered: offersOutcomes(outcomeCount), choice: candles, onChoice: setCandlesChoice }}
+            onIndicators={candles === 'market' ? indicatorDialogs.openAdd : undefined}
           />
 
           <section className={`${s.section} ${s.candles}`} data-testid="tab-candles" aria-label="Candles">
@@ -238,11 +247,14 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
                   owner={owner}
                   ownerStale={!account.available}
                   market={best}
+                  indicators={indicators}
+                  indicatorActions={indicatorDialogs.actions}
                 />
               </div>
               {candles === 'outcomes' && source && <OutcomesChart source={source} interval={interval} active={active} />}
             </div>
           </section>
+          {indicatorDialogs.dialogs}
         </>
       )}
 

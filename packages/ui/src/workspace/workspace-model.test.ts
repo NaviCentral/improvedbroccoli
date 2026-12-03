@@ -444,3 +444,63 @@ describe('the perp tabs', () => {
     expect(byIndex(ws, 9).activeId).toBe(ws.tabs[3]!.id);
   });
 });
+
+describe("each tab's indicators (decision 55, 170b)", () => {
+  const sma = (id: number, length: number) => ({ id, kind: 'sma', params: { length } });
+  const withSma = (ws: WorkspaceState, tabId: string, length: number) => setTabState(ws, tabId, { indicators: [sma(1, length)] });
+  const tabOf = (ws: WorkspaceState, key: string) => ws.tabs.find((t) => t.eventTicker === key || t.perpTicker === key)!;
+
+  it('are saved with their tab, absent when it has none, and read back as copies', () => {
+    const ws0 = initialWorkspace({
+      version: 1,
+      tabs: [
+        { eventTicker: 'KXA-1', selectedMarket: null, view: 'yes', interval: 15, indicators: [{ ...sma(1, 20), colors: { ma: '#ff0000' } }] },
+        { kind: 'perp', ticker: 'KXBTCPERP', interval: 60 },
+      ],
+      active: 0,
+    });
+    expect(tabOf(ws0, 'KXA-1').indicators).toEqual([{ ...sma(1, 20), colors: { ma: '#ff0000' } }]);
+    expect(tabOf(ws0, 'KXBTCPERP').indicators).toEqual([]);
+    const out = toSaved(ws0);
+    expect(out.tabs[0]).toEqual({ eventTicker: 'KXA-1', selectedMarket: null, view: 'yes', interval: 15, indicators: [{ ...sma(1, 20), colors: { ma: '#ff0000' } }] });
+    expect(out.tabs[1]).toEqual({ kind: 'perp', ticker: 'KXBTCPERP', interval: 60 });
+    // The saved copy shares nothing with the state.
+    out.tabs[0]!.indicators![0]!.params.length = 99;
+    out.tabs[0]!.indicators![0]!.colors!.ma = '#000000';
+    expect(tabOf(ws0, 'KXA-1').indicators[0]).toEqual({ ...sma(1, 20), colors: { ma: '#ff0000' } });
+  });
+
+  it('are set by the tab, a perp tab included, and a new tab starts with those of the tab viewed last, in either mode', () => {
+    let ws = open(['KXA-1', 'KXB-1'], 0);
+    const a = tabOf(ws, 'KXA-1').id;
+    ws = withSma(ws, a, 20);
+    expect(tabOf(ws, 'KXA-1').indicators).toEqual([sma(1, 20)]);
+    expect(tabOf(ws, 'KXB-1').indicators).toEqual([]);
+    // A new tab from KXA-1 in view.
+    ws = pick(ws, { perpTicker: 'KXBTCPERP' }, 'new', false, none).ws;
+    expect(tabOf(ws, 'KXBTCPERP').indicators).toEqual([sma(1, 20)]);
+    // The perp tab changes its own; KXA-1 keeps its.
+    ws = withSma(ws, tabOf(ws, 'KXBTCPERP').id, 50);
+    expect(tabOf(ws, 'KXA-1').indicators).toEqual([sma(1, 20)]);
+    // A replace takes the replaced tab's.
+    ws = pick(ws, { eventTicker: 'KXC-1', market: null }, 'replace', false, none).ws;
+    expect(tabOf(ws, 'KXC-1').indicators).toEqual([sma(1, 50)]);
+    // From the Account tab, the chart tab viewed last.
+    ws = select(ws, 'account');
+    ws = pick(ws, { eventTicker: 'KXD-1', market: null }, 'new', false, none).ws;
+    expect(tabOf(ws, 'KXD-1').indicators).toEqual([sma(1, 50)]);
+  });
+
+  it('come back with a reopened tab', () => {
+    let ws = open(['KXA-1', 'KXB-1'], 0);
+    ws = withSma(ws, tabOf(ws, 'KXA-1').id, 30);
+    ws = close(ws, tabOf(ws, 'KXA-1').id);
+    ws = reopen(ws);
+    expect(tabOf(ws, 'KXA-1').indicators).toEqual([sma(1, 30)]);
+  });
+
+  it('are none on a fresh start', () => {
+    const ws = pick(initialWorkspace(null), { perpTicker: 'KXBTCPERP' }, 'new', false, none).ws;
+    expect(tabOf(ws, 'KXBTCPERP').indicators).toEqual([]);
+  });
+});

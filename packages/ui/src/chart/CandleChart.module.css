@@ -24,17 +24,24 @@
 }
 
 /*
- * A line over the chart: no market, the bars are loading, or they could not be read. Above the chart's own canvases, which the library stacks
+ * The lines over the plot's top left, one under another, as the perp chart's: the legend of the tab's indicators over the price (decision 55),
+ * then a status line (no market, the bars are loading, or they could not be read). Above the chart's own canvases, which the library stacks
  * at z-index 1 and 2: without its own z-index this box painted under them, hidden behind the bars. It wraps before the price axis on the right.
  */
-.status {
+.corner {
   position: absolute;
   top: 8px;
-  left: 20px;
+  left: 10px;
   max-width: calc(100% - 90px);
   z-index: 4;
-  color: var(--improvedbroccoli-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   pointer-events: none;
+}
+
+.status {
+  color: var(--improvedbroccoli-text-secondary);
 }
 
 /* The owner's lines in words, for the accessible name only (the canvas draws them); not seen. */

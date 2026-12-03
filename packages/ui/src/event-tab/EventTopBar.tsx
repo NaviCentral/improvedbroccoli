@@ -3,9 +3,10 @@
  * tab's is (`perp/PerpTopBar.tsx`): the headline (`event-header.ts`: the title, Kalshi's sub-title when it adds words, the close and the
  * status) with the favorite star after the title, then the chart's controls, which the tab owns: the interval chips, the YES/NO view,
  * the Bid/Ask chip, the price axis's Fit / 0–100% and, for an event of more than one market, the Show choice between the selected
- * market's candles and all the outcomes together (`outcomes-chart-model.ts`). The chart below it fills the rest of the tab.
+ * market's candles and all the outcomes together (`outcomes-chart-model.ts`), and the Indicators button (decision 55). The chart below it
+ * fills the rest of the tab.
  */
-import { IconStar, IconStarFilled } from '@tabler/icons-react';
+import { IconMathFunction, IconStar, IconStarFilled } from '@tabler/icons-react';
 import type { ChartInterval } from '@improvedbroccoli/protocol';
 import { Fragment } from 'react';
 import { INTERVALS } from '../chart/candle-model';
@@ -31,9 +32,11 @@ export interface EventTopBarProps {
   onView(v: 'yes' | 'no'): void;
   /** The Show choice: offered only for an event of more than one market; `choice` is what the candles area shows. */
   show: { offered: boolean; choice: CandlesChoice; onChoice(c: CandlesChoice): void };
+  /** Opens the Indicators dialog (decision 55); absent while the candles area shows all the outcomes (the indicators are the market chart's). */
+  onIndicators: (() => void) | undefined;
 }
 
-export function EventTopBar({ headline, status, starred, onToggleStar, interval, onInterval, view, onView, show }: EventTopBarProps) {
+export function EventTopBar({ headline, status, starred, onToggleStar, interval, onInterval, view, onView, show, onIndicators }: EventTopBarProps) {
   return (
     <div className={s.header} data-testid="tab-header">
       {headline.map((part, i) => (
@@ -75,6 +78,11 @@ export function EventTopBar({ headline, status, starred, onToggleStar, interval,
       <QuotesChip testId="chart-quotes" />
       <div className={toolbar.divider} />
       <ScaleChips />
+      <div className={toolbar.divider} />
+      <Button variant="chip" small title={onIndicators ? 'Add an indicator (/)' : "The indicators are This market's chart's"} disabled={!onIndicators} data-testid="chart-indicators" onClick={onIndicators}>
+        <Icon icon={IconMathFunction} size={14} />
+        Indicators
+      </Button>
       {show.offered && (
         <>
           <div className={toolbar.divider} />

@@ -6,10 +6,12 @@
  * feed waits): the market and its funding estimate every 5 s, the book every 2 s, and the chart its bars once, the latest every 30 s and
  * older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds. The owner's open position in this perp, a
  * line on the chart per subaccount (`perp-position-lines.ts`), follows the page's shared account view (`useSharedAccount`), which the
- * tab only reads.
+ * tab only reads. Its indicators (decision 55, 170b) are the tab's, saved with the workspace: the top bar's Indicators button or `/` adds
+ * one, its legend line on the chart hides, sets or removes it (`chart/IndicatorDialogs.tsx`).
  */
-import type { ChartInterval, PerpBar, PerpBookView } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, PerpBookView, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIndicatorDialogs } from '../chart/IndicatorDialogs';
 import type { Pending, PerpMarketReply } from '../data';
 import { useTimeZone } from '../settings';
 import { useSharedAccount } from '../shell/shared-account';
@@ -40,6 +42,11 @@ export interface PerpTabProps {
   ticker: string;
   interval: ChartInterval;
   onInterval(i: ChartInterval): void;
+  /** The tab's indicators (decision 55, 170b), and their change. */
+  indicators: readonly WorkspaceIndicator[];
+  onIndicators(next: readonly WorkspaceIndicator[]): void;
+  /** `/` opens this tab's Indicators dialog: it is in view in the main window and no dialog or panel holds the keys. */
+  indicatorKey: boolean;
   /** False while the tab is hidden: nothing is read. */
   shown: boolean;
   data: PerpTabData;
@@ -61,7 +68,7 @@ function useNow(shown: boolean, everyMs: number): number {
   return now;
 }
 
-export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle, panelOnly = false }: PerpTabProps) {
+export function PerpTab({ ticker, interval, onInterval, indicators, onIndicators, indicatorKey, shown, data, onTitle, panelOnly = false }: PerpTabProps) {
   const zone = useTimeZone();
   const nowMs = useNow(shown, 15_000);
   const readMarket = useCallback(() => data.getMarket(ticker), [data, ticker]);
@@ -87,15 +94,27 @@ export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle, pa
   const getCandles = useCallback((t: string, iv: ChartInterval, fromTs: number, toTs: number) => data.getCandles(t, iv, fromTs, toTs), [data]);
   const account = useSharedAccount();
   const positions = useMemo(() => perpPositionLines(account.view, ticker, spec), [account.view, ticker, spec]);
+  const indicatorDialogs = useIndicatorDialogs(indicators, onIndicators, indicatorKey);
 
   return (
     <div className={s.tab} data-testid="perp-tab">
       {panelOnly ? null : (
         <>
-          <PerpTopBar model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} interval={interval} onInterval={onInterval} />
+          <PerpTopBar model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} interval={interval} onInterval={onInterval} onIndicators={indicatorDialogs.openAdd} />
           <section className={`${s.section} ${s.chartArea}`}>
-            <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} positions={positions} />
+            <PerpChart
+              ticker={ticker}
+              interval={interval}
+              spec={spec}
+              shown={shown}
+              missing={missing}
+              getCandles={getCandles}
+              positions={positions}
+              indicators={indicators}
+              indicatorActions={indicatorDialogs.actions}
+            />
           </section>
+          {indicatorDialogs.dialogs}
         </>
       )}
       <PanelSection id="book" title="Book" size={3}>

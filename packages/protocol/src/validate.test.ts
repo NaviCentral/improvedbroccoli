@@ -637,6 +637,34 @@ describe('the workspace and the fills requests', () => {
     for (const sizes of [null, [], 'big', { book: -1 }]) expect(w({ panel: { sizes } })).toEqual({ version: 1, tabs: [], active: null });
   });
 
+  it("keeps a tab's indicators (decision 55, 170b) and drops one it can't use, never refusing the workspace", () => {
+    const w = (tab: Record<string, unknown>) =>
+      (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [tab], active: 0 } }) as unknown as { workspace: { tabs: Record<string, unknown>[] } }).workspace.tabs[0]!;
+    const perp = { kind: 'perp', ticker: 'KXBTCPERP', interval: 15 };
+    const event = { eventTicker: 'KXE-1', selectedMarket: null, view: 'yes', interval: 60 };
+    const sma = { id: 1, kind: 'sma', params: { length: 20 } };
+    expect(w({ ...perp, indicators: [sma] })).toEqual({ ...perp, indicators: [sma] });
+    expect(w({ ...event, indicators: [{ ...sma, hidden: true, colors: { ma: '#2962ff80' } }] })).toEqual({ ...event, indicators: [{ ...sma, hidden: true, colors: { ma: '#2962ff80' } }] });
+    // A bad indicator is dropped, a bad field of a good one too; none left is no field, as in a file from before them.
+    expect(
+      w({
+        ...perp,
+        indicators: [
+          sma,
+          { ...sma, kind: 'ema' }, // the same id again
+          { id: 0, kind: 'sma', params: {} },
+          { id: 2, kind: 'Bad Kind', params: {} },
+          { id: 3, kind: 'sma', params: { length: Number.NaN, mult: 2, '../x': 1, Length: 3 }, hidden: 'yes', colors: { ma: 'red', signal: '#00ff00' } },
+          'sma',
+        ],
+      }),
+    ).toEqual({ ...perp, indicators: [sma, { id: 3, kind: 'sma', params: { mult: 2 }, colors: { signal: '#00ff00' } }] });
+    for (const indicators of [null, 'sma', [], [{ kind: 'sma' }]]) expect(w({ ...perp, indicators })).toEqual(perp);
+    // At most ten.
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, kind: 'sma', params: {} }));
+    expect((w({ ...perp, indicators: many }).indicators as unknown[]).length).toBe(10);
+  });
+
   it('refuses a fills request with a bad ticker or time', () => {
     for (const r of [{ ticker: '../x', fromTs: 0 }, { ticker: 'KXE-1', fromTs: -1 }, { ticker: 'KXE-1', fromTs: 1.5 }, { ticker: 'KXE-1' }]) expect(parseUiMessage({ type: 'fills', id: 1, ...r }).ok).toBe(false);
   });

@@ -552,6 +552,8 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   };
   const activeTab = ws.tabs.find((t) => t.id === ws.activeId);
 
+  // `/` (the Indicators dialog, decision 55) waits as the window keys do: while a dialog or the series panel is open.
+  const keysHeld = confirm !== null || settingsOpen || series !== null;
   /** A perp or event tab's component; `panelOnly` in the pop-out, where it draws only its side panel sections. */
   const tabView = (t: (typeof ws.tabs)[number], active: boolean, panelOnly: boolean) =>
     t.kind === 'perp' ? (
@@ -559,6 +561,9 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         ticker={t.perpTicker as string}
         interval={t.interval}
         onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
+        indicators={t.indicators}
+        onIndicators={(indicators) => w.set(setTabState(w.get(), t.id, { indicators }))}
+        indicatorKey={active && !panelOnly && !keysHeld}
         shown={active}
         data={perpData}
         onTitle={(title) => reportTabName(t.id, title, [])}
@@ -571,6 +576,8 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         selectedMarket={t.selectedMarket}
         view={t.view}
         interval={t.interval}
+        indicators={t.indicators}
+        indicatorKey={active && !panelOnly && !keysHeld}
         active={active}
         onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
         starred={isFavorite(ws, t.eventTicker as string)}

@@ -436,8 +436,8 @@ Kenning's decisions 3 and 4.
   read, its slots following the candle chart's interval (1-minute slots for 1m to 15m, hourly for 1h to 1d). A single-market event
   offers no choice. Rules in `event-tab/outcomes-chart-model.ts`.
 
-  Kalshi serves 1-minute, 1-hour and 1-day bars, and the carried service builds 5m, 15m and 4h from them. There are no templates, no
-  indicator settings, no drawing tools and no chart-type menu.
+  Kalshi serves 1-minute, 1-hour and 1-day bars, and the carried service builds 5m, 15m and 4h from them. The chart takes the tab's
+  indicators (below, "The indicators"). There are no templates, no drawing tools and no chart-type menu.
 - **KVoo's chart lessons go into this doc instead of its code:** the next section holds them, with their detail.
 - **Implied-value candles for numeric events** (temperatures, BTC brackets) come after the records phase.
   - They use Kalshi's event candlesticks, which return every market's bars in one call (1, 60 or 1,440 minutes; no key needed).
@@ -459,8 +459,8 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   the workspace beside the event tabs.
 - **Chart-first** (`perp/PerpTab.tsx`): a top bar across the tab, the chart filling everything under it, and no book column: the book
   is a section of the shell's side panel ("Book"), shown while the tab is active and fed by the tab's own reads.
-- **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker; the interval chips
-  and the Bid/Ask chip (the chart's controls, as the event chart's toolbar has them); then the figures, compact (last, mark, liquidation
+- **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker; the interval chips,
+  the Bid/Ask chip and the Indicators button (the chart's controls, as the event tab's top bar has them); then the figures, compact (last, mark, liquidation
   mark, index, funding, leverage, 24-hour volume, open interest, status, hours), and the market read's note.
 - **The chart** (`perp/PerpChart.tsx`; rules in `perp/perp-chart-model.ts` and `perp/perp-price.ts`):
   - intervals 1m, 5m, 15m, 1h, 4h and 1d, chosen in the top bar: Kalshi serves 1-minute, hourly and daily candles (daily ones ending at
@@ -486,6 +486,28 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   every 5 s, the book every 2 s, the latest candles every 30 s (Kalshi never serves the period in progress). The core reads perps in
   a bucket of its own at 200 tokens a second, half of Kalshi's Basic perps budget. The margin feed isn't used: its signed
   handshake is unverified ([kalshi-facts.md](kalshi-facts.md), "Perpetuals").
+
+## The indicators
+
+The detection phase's step 1 (decision 55, 2026-12-03): each event or perp tab keeps its own indicators (170b), saved with the workspace
+(`indicators` on the saved tab), and its chart draws them; a new tab starts with the indicators of the tab viewed last. The math is the
+detection package's (`packages/detect`: the catalog, each indicator's inputs, outputs and computation); the chart's side is in
+`chart/indicator-model.ts`, `chart/indicator-layer.ts`, `chart/ChartIndicators.tsx` and `chart/IndicatorDialogs.tsx`.
+
+- **Adding one:** the top bar's Indicators button, or `/` while the tab is in view and the focus isn't in a field (TradingView's key;
+  it waits, as the window keys do, while a dialog or the series panel is open), opens the Indicators dialog: the catalog, filtered by what
+  is typed in its search; a click adds that indicator at its defaults and the dialog stays open for another. A tab holds at most 10. An
+  event tab's indicators are its market chart's: while the candles area shows All outcomes, the button is off and `/` does nothing.
+- **Where it draws:** over the price, on the price's scale and in its format (SMA), or in a pane of its own below the price, a third of
+  the price's height (the oscillators, from step 2), the panes in the order added. It is worked out over the bars the chart shows (a slot
+  with no trade is no bar), the forming one included, in the view shown (an event's YES or NO; a perp's underlying price).
+- **The legend:** a line per indicator at the top left of its pane: its name and inputs ("SMA 20"), then each output's value in its colour
+  at the crosshair's bar, or at the last bar when the crosshair is off the chart. Under the pointer or the focus, the line's buttons hide
+  or show it (a hidden one keeps its line, greyed, and its pane), open its settings, or remove it.
+- **Its settings:** a dialog with its inputs (a value outside an input's bounds is refused, OK greyed, with the bounds said) and each
+  output's colour (the colour control); OK applies both. A colour left at the catalog's default isn't saved, so it follows the default.
+- **The first indicator** is the simple moving average (TradingView's "Moving Average Simple", length 9 by default); step 2 adds the EMA,
+  Bollinger bands, RSI, MACD and ATR.
 
 ## The chart's lessons
 

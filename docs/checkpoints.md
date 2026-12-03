@@ -5,6 +5,31 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: indicators on the chart (the detection phase, step 1)
+
+**What changed:**
+- **Each tab's chart takes indicators.** The top bar's **Indicators** button (or `/`, when you aren't typing in a field) opens a dialog
+  listing them; a click adds one. The first is the simple moving average (SMA, length 9); step 2 adds EMA, Bollinger bands, RSI, MACD
+  and ATR.
+- **A legend line per indicator** at the chart's top left: its name and length ("SMA 9") and its value at the bar under the crosshair, or
+  at the last bar. Hover the line for its buttons: hide or show, settings (the length and the colour), remove.
+- **Each tab keeps its own** (your 170b), saved with the workspace; a tab you open starts with the indicators of the tab you were on.
+- A refused event now says why (the core's words) in Outcomes, the grid and the ladder (step 0).
+
+**To try:**
+1. `pnpm start` (production, or simulated). Open a perp.
+2. Click **Indicators** in the top bar, then **Moving Average Simple**, then **Close**: a blue line follows the closes, and the legend
+   says "SMA 9" with a price.
+3. Move the mouse over the chart: the legend's value follows the bar under the crosshair; off the chart it shows the last bar's.
+4. Hover the legend line and click the gear: set the length to 50, OK. The legend says "SMA 50" and the line is smoother. Try 0: OK greys
+   out and the bounds are said.
+5. Hover the legend line: the eye hides the line (the legend stays, greyed), and shows it again; the ✕ removes it.
+6. Add one again, then open another perp from the search in a new tab (Ctrl+Enter): it has the same SMA. Quit and restart: both tabs keep
+   theirs.
+7. On an event tab, the same button adds an SMA over the YES (or NO) candles.
+
+**Not done:** only the SMA so far (step 2 brings the rest, with panes below the price); detectors come in step 3.
+
 ### 2026-12-03: the side panel's sections resize (the chart-first window, step 6)
 
 **What changed:**

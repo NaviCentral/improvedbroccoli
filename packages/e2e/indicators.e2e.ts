@@ -1,0 +1,145 @@
+/**
+ * The tab's indicators (decision 55, 170b; docs/plan.md, "The detection phase, in detail", step 1), against the fake core: the top bar's
+ * Indicators button or `/` opens the dialog, which adds an SMA to the tab's chart, drawn with its legend line and its value at the last
+ * bar; the legend's buttons open its settings (a bad input refused), hide and show it, and remove it, each change saved with the tab and
+ * kept across a reload; a new tab starts with the indicators of the tab it was opened from; an event tab's chart takes them as a perp's
+ * does. The chart is a canvas: what is asserted of it is the legend's values and its counts of what the layer draws. Synthetic tickers
+ * and numbers only; no sleeps.
+ */
+import type { PerpBar } from '@improvedbroccoli/protocol';
+import type { FakeDesk } from '@improvedbroccoli/fake-core';
+import { FAKE_COIN_PERP, FAKE_SHARE_PERP } from '@improvedbroccoli/fake-core';
+import type { Locator, Page } from '@playwright/test';
+import { expect, openEvent, tabPart, test, toolbarField } from './fixtures';
+import { openSingleMarket } from './trade-setup';
+
+const INTERVAL = 15;
+
+/**
+ * 400 flat bars at 62,500,000 (62,500.00 in the underlying's terms: the toy coin's contract is a thousandth of one), the last closing 90
+ * higher; all closed, the last ending at the slot now in progress (which Kalshi, and the fake core, never serve).
+ */
+function bars(): PerpBar[] {
+  const step = INTERVAL * 60;
+  const last = Math.floor(Date.now() / 1000 / step) * step - step;
+  return Array.from({ length: 400 }, (_, i) => {
+    const start = last - (399 - i) * step;
+    const close = i === 399 ? 62_590_000 : 62_500_000;
+    return { startMs: start * 1000, endMs: (start + step) * 1000, price: { open: 62_500_000, high: close, low: 62_500_000, close }, bid: null, ask: null, volume: 10 };
+  });
+}
+
+const tabInView = (page: Page): Locator => page.locator('[data-tab-active]');
+const legend = (page: Page): Locator => tabInView(page).getByTestId('indicator-legend');
+const row = (page: Page, id: number): Locator => tabInView(page).getByTestId(`indicator-legend-${id}`);
+
+async function openPerp(page: Page, desk: FakeDesk, ticker: string, opts: { loaded?: boolean; override?: boolean } = {}): Promise<void> {
+  if (!opts.loaded) {
+    await page.goto('/');
+    await desk.flush();
+  }
+  await openEvent(page, ticker.replace(/^KX/, '').replace(/PERP$/, ''), ticker, { override: opts.override === true });
+  await expect(page.getByTestId(`tab-perp-${ticker}`)).toHaveAttribute('aria-selected', 'true');
+}
+
+/** Adds an indicator through the dialog, already open, by its kind, and closes it. */
+async function addFromDialog(page: Page, kind: string): Promise<void> {
+  const dialog = page.getByTestId('indicators-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId('indicators-search').fill('simple');
+  await dialog.getByTestId(`indicator-add-${kind}`).click();
+  await dialog.getByTestId('indicators-close').click();
+  await expect(dialog).toHaveCount(0);
+}
+
+const savedTabs = (desk: FakeDesk) => () => desk.core.pageData.saved?.tabs;
+
+/** The mouse off the chart (to the window's top left corner): the legend gives the last bar's values, not those under the crosshair. */
+const offChart = (page: Page): Promise<void> => page.mouse.move(0, 0);
+
+test("an SMA added to a perp's chart is drawn with its legend; its settings, hide and remove change it, each saved with the tab", async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, INTERVAL, bars());
+  await openPerp(page, desk, FAKE_COIN_PERP);
+  await expect(legend(page)).toHaveAttribute('data-series', '0');
+
+  await tabInView(page).getByTestId('perp-indicators').click();
+  await addFromDialog(page, 'sma');
+  await expect(row(page, 1)).toContainText('SMA 9');
+  // The last nine closes: eight at 62,500.00 and one at 62,590.00.
+  await offChart(page);
+  await expect(row(page, 1).getByTestId('indicator-value-1-ma')).toHaveText('62,510.00');
+  await expect(legend(page)).toHaveAttribute('data-series', '1');
+  await expect(legend(page)).toHaveAttribute('data-panes', '1');
+  await expect.poll(savedTabs(desk)).toEqual([{ kind: 'perp', ticker: FAKE_COIN_PERP, interval: INTERVAL, indicators: [{ id: 1, kind: 'sma', params: { length: 9 } }] }]);
+
+  // Its settings: a length out of bounds is refused; 20 is applied.
+  await row(page, 1).hover();
+  await row(page, 1).getByTestId('indicator-settings-1').click();
+  const settings = page.getByTestId('indicator-settings-dialog');
+  await settings.getByTestId('indicator-param-length').fill('0');
+  await expect(settings.getByTestId('indicator-settings-ok')).toBeDisabled();
+  await settings.getByTestId('indicator-param-length').fill('20');
+  await settings.getByTestId('indicator-settings-ok').click();
+  await expect(settings).toHaveCount(0);
+  await expect(row(page, 1)).toContainText('SMA 20');
+  await offChart(page);
+  await expect(row(page, 1).getByTestId('indicator-value-1-ma')).toHaveText('62,504.50');
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 1, kind: 'sma', params: { length: 20 } }]);
+
+  // Hidden: its line keeps its legend, greyed and without a value; shown again.
+  await row(page, 1).hover();
+  await row(page, 1).getByTestId('indicator-hide-1').click();
+  await expect(row(page, 1)).toHaveAttribute('data-hidden', '');
+  await expect(row(page, 1).getByTestId('indicator-value-1-ma')).toHaveCount(0);
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 1, kind: 'sma', params: { length: 20 }, hidden: true }]);
+  await row(page, 1).getByTestId('indicator-hide-1').click();
+  await expect(row(page, 1)).not.toHaveAttribute('data-hidden', '');
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 1, kind: 'sma', params: { length: 20 } }]);
+
+  // Kept across a reload.
+  await page.reload();
+  await expect(row(page, 1)).toContainText('SMA 20');
+  await expect(row(page, 1).getByTestId('indicator-value-1-ma')).toHaveText('62,504.50');
+
+  // Removed: no legend line, no series, and the saved tab has none.
+  await row(page, 1).hover();
+  await row(page, 1).getByTestId('indicator-remove-1').click();
+  await expect(row(page, 1)).toHaveCount(0);
+  await expect(legend(page)).toHaveAttribute('data-series', '0');
+  await expect.poll(savedTabs(desk)).toEqual([{ kind: 'perp', ticker: FAKE_COIN_PERP, interval: INTERVAL }]);
+});
+
+test('`/` opens Indicators, but not in the search field; a new tab starts with the indicators of the tab it was opened from', async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, INTERVAL, bars());
+  await openPerp(page, desk, FAKE_COIN_PERP);
+  await tabInView(page).getByTestId('perp-chart').click();
+  await page.keyboard.press('/');
+  await addFromDialog(page, 'sma');
+  await expect(row(page, 1)).toContainText('SMA 9');
+
+  // Typed into the search field, `/` is a character.
+  const field = toolbarField(page);
+  await field.click();
+  await page.keyboard.type('/');
+  await expect(page.getByTestId('indicators-dialog')).toHaveCount(0);
+  await field.fill('');
+
+  await openPerp(page, desk, FAKE_SHARE_PERP, { loaded: true, override: true });
+  await expect(row(page, 1)).toContainText('SMA 9');
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.map((t) => t.indicators)).toEqual([
+    [{ id: 1, kind: 'sma', params: { length: 9 } }],
+    [{ id: 1, kind: 'sma', params: { length: 9 } }],
+  ]);
+});
+
+test("an event tab's chart takes an indicator as a perp's does", async ({ page, desk }) => {
+  const ticker = 'KXFAKE-26NOV22-P10';
+  const eventTicker = await openSingleMarket(page, desk, ticker, { yesBid: 4200, yesAsk: 4600 });
+  await tabInView(page).getByTestId('chart-indicators').click();
+  await addFromDialog(page, 'sma');
+  const candles = tabPart(page, eventTicker, 'candles');
+  await expect(candles.getByTestId('indicator-legend-1')).toContainText('SMA 9');
+  await expect(candles.getByTestId('indicator-legend')).toHaveAttribute('data-series', '1');
+  await expect(candles.getByTestId('indicator-value-1-ma')).toHaveText(/^\d+(\.\d+)?%$/);
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 1, kind: 'sma', params: { length: 9 } }]);
+});

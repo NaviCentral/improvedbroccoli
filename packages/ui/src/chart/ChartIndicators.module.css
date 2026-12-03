@@ -1,0 +1,75 @@
+/* The indicators' legend (chart/ChartIndicators.tsx): a line per indicator at the top left of its pane, its buttons shown under the pointer
+   or the focus, as TradingView's legend. Above the chart's canvases (the library stacks them at z-index 1 and 2). */
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--improvedbroccoli-text-size-small);
+  pointer-events: none;
+}
+
+/* A pane's own legend, placed at its pane's top by the hook. */
+.pane {
+  position: absolute;
+  left: 10px;
+  z-index: 4;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: var(--improvedbroccoli-text);
+  pointer-events: auto;
+}
+
+.row:hover,
+.row:focus-within {
+  background: color-mix(in srgb, var(--improvedbroccoli-bg) 80%, transparent);
+}
+
+.row.hidden .name {
+  color: var(--improvedbroccoli-text-secondary);
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+}
+
+.buttons {
+  display: inline-flex;
+  gap: 2px;
+  visibility: hidden;
+}
+
+.row:hover .buttons,
+.row:focus-within .buttons {
+  visibility: visible;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--improvedbroccoli-text-secondary);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--improvedbroccoli-bg-hover);
+  color: var(--improvedbroccoli-text-strong);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
+  outline-offset: -2px;
+}

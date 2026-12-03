@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -177,6 +177,8 @@ function favoriteSeriesOf(v: unknown): WorkspaceFavoriteSeries[] | null {
  * (Kenning's decision 58): a ticker, a title of printable text and, for a favorite, its status or null; a repeated event is dropped. So are the
  * followed series (at most 20, Kenning's decision 63): a ticker, a title, and the open events seen (at most 200 tickers) or null. The two sort
  * choices (Kenning's decision 63, point 5) and the favorites' one group shown (point 6) are optional, and one of their words when given.
+ * Each tab's indicators (decision 55) and the side panel's state are read leniently (`indicatorsOf`, `panelOf`): a part not usable is
+ * dropped, never the workspace.
  */
 export function parseWorkspace(v: unknown): Workspace | undefined {
   if (!isObject(v) || v.version !== 1 || !Array.isArray(v.tabs) || v.tabs.length > MAX_WORKSPACE_TABS) return undefined;
@@ -184,13 +186,15 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   const kept: number[] = []; // for each given tab, its index in `tabs`, or -1 when it was a duplicate
   for (const t of v.tabs) {
     if (!isObject(t)) return undefined;
-    // A perp's tab (the chart phase): its ticker and interval only; a perp already open is dropped as an event is. Any other kind is refused.
+    // A perp's tab (the chart phase): its ticker, its interval and its indicators; a perp already open is dropped as an event is. Any other
+    // kind is refused.
     if (t.kind === 'perp') {
       const { ticker, interval } = t;
       if (!isTicker(ticker) || !CHART_INTERVALS.includes(interval as ChartInterval)) return undefined;
       const repeat = tabs.some((x) => x.kind === 'perp' && x.ticker === ticker);
       kept.push(repeat ? -1 : tabs.length);
-      if (!repeat) tabs.push({ kind: 'perp', ticker, interval: interval as ChartInterval });
+      const indicators = indicatorsOf(t.indicators);
+      if (!repeat) tabs.push({ kind: 'perp', ticker, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}) });
       continue;
     }
     if (t.kind !== undefined || !isTicker(t.eventTicker)) return undefined;
@@ -203,7 +207,8 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
       continue;
     }
     kept.push(tabs.length);
-    tabs.push({ eventTicker: t.eventTicker, selectedMarket, view, interval: interval as ChartInterval });
+    const indicators = indicatorsOf(t.indicators);
+    tabs.push({ eventTicker: t.eventTicker, selectedMarket, view, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}) });
   }
   const { active } = v;
   if (active !== null && !isInt(active, 0, v.tabs.length - 1)) return undefined;
@@ -252,6 +257,35 @@ function panelOf(v: unknown): WorkspacePanel | undefined {
     if (sizes.length > 0) out.sizes = Object.fromEntries(sizes);
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** A colour as the colour control gives it. */
+const INDICATOR_COLOR = /^#[0-9a-f]{6}([0-9a-f]{2})?$/;
+
+/**
+ * A tab's indicators (decision 55, 170b), read leniently as the side panel is: the chart's layout, not money, so an indicator that isn't
+ * usable is dropped and never refuses the workspace. Kept: an id that is a whole number from 1 not already taken, a kind by the word rule,
+ * the inputs whose key fits the rule and whose value is a finite number, `hidden` only as `true`, and the colours whose key fits the rule
+ * and whose value is '#rrggbb' or '#rrggbbaa'; at most MAX_INDICATOR_FIELDS inputs and colours each, and MAX_TAB_INDICATORS indicators.
+ * Whether a kind and its inputs mean anything is the page's to judge, against the detection package's catalog. Undefined when none is
+ * left.
+ */
+function indicatorsOf(v: unknown): WorkspaceIndicator[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: WorkspaceIndicator[] = [];
+  for (const e of v) {
+    if (out.length >= MAX_TAB_INDICATORS) break;
+    if (!isObject(e) || !isInt(e.id, 1, 2 ** 31 - 1) || out.some((x) => x.id === e.id)) continue;
+    if (typeof e.kind !== 'string' || !INDICATOR_WORD.test(e.kind)) continue;
+    const params = isObject(e.params)
+      ? Object.fromEntries(Object.entries(e.params).filter((p): p is [string, number] => INDICATOR_WORD.test(p[0]) && typeof p[1] === 'number' && Number.isFinite(p[1])).slice(0, MAX_INDICATOR_FIELDS))
+      : {};
+    const colors = isObject(e.colors)
+      ? Object.entries(e.colors).filter((c): c is [string, string] => INDICATOR_WORD.test(c[0]) && typeof c[1] === 'string' && INDICATOR_COLOR.test(c[1])).slice(0, MAX_INDICATOR_FIELDS)
+      : [];
+    out.push({ id: e.id, kind: e.kind, params, ...(e.hidden === true ? { hidden: true as const } : {}), ...(colors.length > 0 ? { colors: Object.fromEntries(colors) } : {}) });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /** The value settings a settings-save must name (null is a valid bankroll, so "named" means not undefined). */

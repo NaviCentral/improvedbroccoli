@@ -20,8 +20,11 @@
  * an empty reply a quiet stretch (`answeredPerpHistory`). A hidden tab reads nothing, a history retry included. A change in the market's
  * numbers sets every point again. The attribution logo is off, as in the event chart (the window's style policy refuses its <style>; the
  * credit is in docs/import.md).
+ *
+ * The tab's indicators (decision 55, 170b) are drawn over the price or in panes below it, with their legend (`chart/ChartIndicators.tsx`),
+ * over the same points as the candles.
  */
-import type { ChartInterval, PerpBar } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Pending } from '../data';
@@ -30,6 +33,7 @@ import { canvasColors, useThemeVersion, withAlpha } from '../theme/theme';
 import { formatCrosshair, formatTick, type TimeZoneSetting } from '../time-format';
 import { dayBreaks, type ChartPoint } from '../chart/bar-grid';
 import { QUOTE_LINE_WIDTH, VerticalLines, type VLine } from '../chart/CandleChart';
+import { useChartIndicators, type IndicatorActions } from '../chart/ChartIndicators';
 import { useQuotesShown } from '../chart/chart-quotes';
 import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
@@ -53,6 +57,9 @@ export interface PerpChartProps {
   getCandles: GetPerpCandles;
   /** The owner's open position in this perp, a line per subaccount. */
   positions: PositionLine[];
+  /** The tab's indicators (decision 55, 170b), and what their legend's buttons do. */
+  indicators: readonly WorkspaceIndicator[];
+  indicatorActions: IndicatorActions;
 }
 
 const candleOf = (p: ChartPoint) => (p.candle ? { time: p.time as UTCTimestamp, ...p.candle } : { time: p.time as UTCTimestamp });
@@ -68,7 +75,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions, indicators, indicatorActions }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -102,6 +109,13 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   const older = useRef<{ cancel?: () => void; retry?: ReturnType<typeof setTimeout> }>({});
   const now = useRef({ ticker, interval, spec, shown, getCandles, quotesShown, positions });
   now.current = { ticker, interval, spec, shown, getCandles, quotesShown, positions };
+  const ind = useChartIndicators({
+    indicators,
+    priceFormat: () => priceFormatOf(now.current.spec),
+    priceText: (v) => formatNumber(v, now.current.spec?.underlyingDecimals ?? 2),
+    actions: indicatorActions,
+  });
+  const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized, formatChanged: indicatorsFormatChanged } = ind;
 
   const applyTheme = useCallback(() => {
     const chart = chartRef.current;
@@ -168,6 +182,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     }
     dayLines.current?.set(breaks);
     const sides = ['bid', 'ask'] as const;
+    drawIndicators(next);
     if (from === null) {
       candles.current?.setData(next.map(candleOf) as never);
       volume.current?.setData(next.map(volumeOf) as never);
@@ -180,7 +195,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       candles.current?.update(candleOf(next[i]!) as never, i < last);
       volume.current?.update(volumeOf(next[i]!) as never, i < last);
     }
-  }, []);
+  }, [drawIndicators]);
 
   const build = useCallback((): ChartPoint[] => {
     const held = data.current;
@@ -298,6 +313,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     dayLines.current = verticals;
     applyTheme();
     drawPositions();
+    attachIndicators(chart);
 
     const measure = () => {
       const w = el.clientWidth;
@@ -305,6 +321,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       size.current = { w, h };
       if (w <= 0 || h <= 0) return;
       chart.resize(w, h);
+      indicatorsResized();
       if (needsFit.current) fit(0);
     };
     measure();
@@ -346,12 +363,13 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(rangeChanged);
       chart.unsubscribeCrosshairMove(onCrosshair);
       resetHistory('');
+      detachIndicators();
       chart.remove();
       chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = undefined as never;
       positionLines.current = []; // they went with the chart
       data.current = { ...data.current, key: '', points: [], bars: null, fit: NOT_FITTED };
     };
-  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory]);
+  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized]);
 
   // The theme, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
@@ -369,9 +387,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     candles.current?.applyOptions({ priceFormat: format });
     quoteLines.current?.bid.applyOptions({ priceFormat: format });
     quoteLines.current?.ask.applyOptions({ priceFormat: format });
+    indicatorsFormatChanged();
     // Every point's price is in the spec's terms (a corporate action can change the contract size or multiplier): all set again.
     if (data.current.bars !== null) show(build(), 'all');
-  }, [specKey, show, build]);
+  }, [specKey, show, build, indicatorsFormatChanged]);
 
   // The bars for the ticker and interval, once the spec is known and while shown. A new ticker or interval starts again (and fits again).
   useEffect(() => {
@@ -478,7 +497,9 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       <div className={s.plot}>
         <div ref={host} className={s.host} />
         {legend !== '' && <div className={s.legend}>{legend}</div>}
+        {ind.paneLegends}
         <div className={s.corner}>
+          {ind.priceLegend}
           {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}
           {status === 'failed' && <div className={s.status}>couldn't read the bars</div>}
           {positions.map((l) => (
