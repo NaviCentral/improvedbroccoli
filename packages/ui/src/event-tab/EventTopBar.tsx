@@ -6,7 +6,7 @@
  * market's candles and all the outcomes together (`outcomes-chart-model.ts`), and the Indicators button (decision 55). The chart below it
  * fills the rest of the tab.
  */
-import { IconMathFunction, IconStar, IconStarFilled } from '@tabler/icons-react';
+import { IconMathFunction } from '@tabler/icons-react';
 import type { ChartInterval } from '@improvedbroccoli/protocol';
 import { Fragment } from 'react';
 import { INTERVALS } from '../chart/candle-model';
@@ -15,6 +15,7 @@ import { QuotesChip } from '../chart/QuotesChip';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
 import toolbar from '../controls/toolbar.module.css';
+import { FavoriteStar } from '../favorites/FavoriteStar';
 import { StatusWord, toneClass } from '../theme/semantic';
 import type { CandlesChoice } from './outcomes-chart-model';
 import s from './EventTab.module.css';
@@ -42,19 +43,7 @@ export function EventTopBar({ headline, status, starred, onToggleStar, interval,
       {headline.map((part, i) => (
         <Fragment key={i}>
           <span className={i === 0 ? s.title : s.fact}>{i > 0 && i === headline.length - 1 && part === status ? <StatusWord word={part} /> : part}</span>
-          {i === 0 && (
-            <button
-              type="button"
-              className={`${s.star} ${starred ? s.starred : ''}`}
-              aria-pressed={starred}
-              aria-label="Favorite"
-              title={starred ? 'Remove from favorites' : 'Add to favorites'}
-              data-testid="tab-star"
-              onClick={onToggleStar}
-            >
-              <Icon icon={starred ? IconStarFilled : IconStar} size={16} />
-            </button>
-          )}
+          {i === 0 && <FavoriteStar starred={starred} onToggle={onToggleStar} testId="tab-star" />}
         </Fragment>
       ))}
       <div className={toolbar.divider} />

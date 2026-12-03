@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { byIndex, close, enterLabel, initialWorkspace, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
+import { byIndex, close, enterLabel, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
@@ -296,6 +296,30 @@ describe('the search history and the favorites (Kenning\'s decision 58)', () => 
     expect(setFavoriteStatuses(next.ws, new Map([['A', look('closed', 'Alpha')]])).ws).toBe(next.ws);
     // A look that finds none of its markets keeps the status seen, and says nothing.
     expect(setFavoriteStatuses(next.ws, new Map([['A', look('unknown', 'Alpha')]]))).toEqual({ ws: next.ws, changes: [] });
+  });
+});
+
+describe('the perps starred (the owner, 2026-12-03)', () => {
+  const perp = (n: number) => ({ ticker: `KXP${n}PERP`, title: `0.00${n} P` });
+
+  it('stars newest first, unstars, refuses a 51st, removes by ticker and saves only when not empty', () => {
+    let ws = initialWorkspace(null);
+    expect(toSaved(ws).favoritePerps).toBeUndefined();
+    for (let n = 1; n <= 50; n += 1) ws = toggleFavoritePerp(ws, perp(n)).ws;
+    expect(ws.favoritePerps[0]).toEqual(perp(50));
+    expect(toggleFavoritePerp(ws, perp(51))).toEqual({ ws, outcome: 'full' });
+    expect(isFavoritePerp(ws, 'KXP3PERP')).toBe(true);
+    const off = toggleFavoritePerp(ws, perp(3));
+    expect(off.outcome).toBe('removed');
+    expect(isFavoritePerp(off.ws, 'KXP3PERP')).toBe(false);
+    expect(removeFavoritePerps(off.ws, ['KXP1PERP', 'KXP2PERP']).favoritePerps).toHaveLength(47);
+    expect(removeFavoritePerps(off.ws, ['NOPE'])).toBe(off.ws);
+    expect(initialWorkspace(toSaved(ws)).favoritePerps).toEqual(ws.favoritePerps);
+  });
+
+  it('keeps a title as the workspace keeps one: printable and at most 200 long', () => {
+    const { ws } = toggleFavoritePerp(initialWorkspace(null), { ticker: 'KXP1PERP', title: `a\nb${'x'.repeat(300)}` });
+    expect(ws.favoritePerps[0]!.title).toBe(`a b${'x'.repeat(197)}`);
   });
 });
 

@@ -39,9 +39,11 @@ import {
   enterLabel,
   forgetOpened,
   isFavorite,
+  isFavoritePerp,
   isSeriesFollowed,
   pick,
   recordOpened,
+  removeFavoritePerps,
   removeFavorites,
   removeFavoritesByStatus,
   removeFollowedSeries,
@@ -56,6 +58,7 @@ import {
   setTabState,
   step,
   toggleFavorite,
+  toggleFavoritePerp,
   toggleSeriesFollow,
   type PickMode,
   type PickTarget,
@@ -513,6 +516,19 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
     [w],
   );
 
+  /** A perp tab's star (the owner, 2026-12-03): stars or unstars the perp; at 50 a new one is refused with a note. A perp has no status to watch. */
+  const toggleStarPerp = useCallback(
+    (ticker: string, title: string): void => {
+      const r = toggleFavoritePerp(w.get(), { ticker, title });
+      if (r.outcome === 'full') {
+        setNote('50 favorite perps already: remove one first.');
+        return;
+      }
+      w.set(r.ws);
+    },
+    [w],
+  );
+
   const closeNow = useCallback(
     (tabId: string): void => {
       w.set(close(w.get(), tabId));
@@ -561,6 +577,12 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
 
   // The side panel's Favorites section (the list was the toolbar star's dropdown, Kenning's decision 58).
   const favorites: FavoritesListProps = {
+    perps: ws.favoritePerps,
+    onOpenPerp: (t, override) => {
+      setSeries(null);
+      openFromPanel('perp', t, override);
+    },
+    onRemovePerps: (tickers) => w.set(removeFavoritePerps(w.get(), tickers)),
     favorites: ws.favorites,
     onOpen: (t, override) => {
       setSeries(null);
@@ -597,6 +619,8 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         shown={active}
         data={perpData}
         onTitle={(title) => reportTabName(t.id, title, [])}
+        starred={isFavoritePerp(ws, t.perpTicker as string)}
+        onToggleStar={(title) => toggleStarPerp(t.perpTicker as string, title)}
         panelOnly={panelOnly}
       />
     ) : (

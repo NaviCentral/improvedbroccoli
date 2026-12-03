@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { SeriesEventRow, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
+import type { SeriesEventRow, WorkspaceFavorite, WorkspaceFavoritePerp, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 import { heldByEvent } from './held-by-event';
-import { heldWords, sortFavoriteSeries, sortFavorites, sortSeriesRows, toggleShown, type Held } from './sort-lists';
+import { heldWords, sortFavoritePerps, sortFavoriteSeries, sortFavorites, sortSeriesRows, toggleShown, type Held } from './sort-lists';
 
 const fav = (eventTicker: string, title = ''): WorkspaceFavorite => ({ eventTicker, title, status: null });
 const tickers = (l: readonly { eventTicker: string }[]) => l.map((x) => x.eventTicker);
@@ -32,6 +32,17 @@ describe('sorting the favorites', () => {
     ];
     expect(sortFavoriteSeries(series, 'name').map((s) => s.seriesTicker)).toEqual(['KXA', 'KXB']);
     expect(sortFavoriteSeries(series, 'closes').map((s) => s.seriesTicker)).toEqual(['KXB', 'KXA']);
+  });
+
+  it('sorts starred perps by ticker for Name, not by their title, and as added otherwise', () => {
+    const perps: WorkspaceFavoritePerp[] = [
+      { ticker: 'KXETHPERP', title: '0.001 ETH' },
+      { ticker: 'KXBTCPERP', title: '0.0001 BTC' },
+      { ticker: 'KXADAPERP', title: '100 ADA' },
+    ];
+    expect(sortFavoritePerps(perps, 'name').map((p) => p.ticker)).toEqual(['KXADAPERP', 'KXBTCPERP', 'KXETHPERP']);
+    for (const by of ['added', 'closes', 'held'] as const) expect(sortFavoritePerps(perps, by)).toEqual(perps);
+    expect(sortFavoritePerps(perps, 'added')).not.toBe(perps);
   });
 });
 

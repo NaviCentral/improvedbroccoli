@@ -7,6 +7,7 @@
  */
 import {
   MAX_EVENT_TITLE_LENGTH,
+  MAX_FAVORITE_PERPS,
   MAX_FAVORITE_SERIES,
   MAX_SERIES_SEEN,
   MAX_WORKSPACE_FAVORITES,
@@ -22,6 +23,7 @@ import {
   type WorkspaceEventRef,
   type WorkspaceFavorite,
   type WorkspaceDetector,
+  type WorkspaceFavoritePerp,
   type WorkspaceFavoriteSeries,
   type WorkspaceIndicator,
   type WorkspaceTab,
@@ -56,6 +58,8 @@ export interface WorkspaceState {
   favorites: WorkspaceFavorite[];
   /** The series followed, newest first, at most 20 (Kenning's decision 63). */
   favoriteSeries: WorkspaceFavoriteSeries[];
+  /** The starred perps, newest first, at most 50 (the owner, 2026-12-03). */
+  favoritePerps: WorkspaceFavoritePerp[];
   /** The favorites list's order (Kenning's decision 63, point 5); 'added' when never chosen. */
   favoritesSort: FavoritesSort;
   /** The series panel's order (Kenning's decision 63, point 5); 'kalshi' when never chosen. */
@@ -175,6 +179,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     history: (saved?.history ?? []).slice(0, MAX_WORKSPACE_HISTORY).map((e) => ({ ...e })),
     favorites: (saved?.favorites ?? []).slice(0, MAX_WORKSPACE_FAVORITES).map((f) => ({ ...f })),
     favoriteSeries: (saved?.favoriteSeries ?? []).slice(0, MAX_FAVORITE_SERIES).map((f) => ({ ...f, seen: f.seen === null ? null : [...f.seen] })),
+    favoritePerps: (saved?.favoritePerps ?? []).slice(0, MAX_FAVORITE_PERPS).map((p) => ({ ...p })),
     favoritesSort: saved?.favoritesSort ?? DEFAULT_FAVORITES_SORT,
     seriesSort: saved?.seriesSort ?? DEFAULT_SERIES_SORT,
     favoritesOnly: saved?.favoritesOnly ?? null,
@@ -213,6 +218,7 @@ export function toSaved(ws: WorkspaceState): Workspace {
     ...(ws.history.length > 0 ? { history: ws.history.map((e) => ({ ...e })) } : {}),
     ...(ws.favorites.length > 0 ? { favorites: ws.favorites.map((f) => ({ ...f })) } : {}),
     ...(ws.favoriteSeries.length > 0 ? { favoriteSeries: ws.favoriteSeries.map((f) => ({ ...f, seen: f.seen === null ? null : [...f.seen] })) } : {}),
+    ...(ws.favoritePerps.length > 0 ? { favoritePerps: ws.favoritePerps.map((p) => ({ ...p })) } : {}),
     // Absent for the defaults, so a file without them stays the same.
     ...(ws.favoritesSort !== DEFAULT_FAVORITES_SORT ? { favoritesSort: ws.favoritesSort } : {}),
     ...(ws.seriesSort !== DEFAULT_SERIES_SORT ? { seriesSort: ws.seriesSort } : {}),
@@ -300,6 +306,24 @@ export function setFavoriteStatuses(
     return { ...f, title, status };
   });
   return { ws: changed ? { ...ws, favorites } : ws, changes };
+}
+
+// ---- the perps starred (the owner, 2026-12-03) ----------------------------------------------------------------------------------------
+
+export const isFavoritePerp = (ws: WorkspaceState, ticker: string): boolean => ws.favoritePerps.some((p) => p.ticker === ticker);
+
+/** Stars the perp (at the top) or unstars it; at 50, a new one is refused ('full', nothing changes). */
+export function toggleFavoritePerp(ws: WorkspaceState, ref: WorkspaceFavoritePerp): { ws: WorkspaceState; outcome: FavoriteToggle } {
+  if (isFavoritePerp(ws, ref.ticker)) return { ws: removeFavoritePerps(ws, [ref.ticker]), outcome: 'removed' };
+  if (ws.favoritePerps.length >= MAX_FAVORITE_PERPS) return { ws, outcome: 'full' };
+  return { ws: { ...ws, favoritePerps: [{ ticker: ref.ticker, title: keptTitle(ref.title) }, ...ws.favoritePerps] }, outcome: 'added' };
+}
+
+/** These perps out of the favorites (a ✕, or the ticked ones). */
+export function removeFavoritePerps(ws: WorkspaceState, tickers: readonly string[]): WorkspaceState {
+  const gone = new Set(tickers);
+  const favoritePerps = ws.favoritePerps.filter((p) => !gone.has(p.ticker));
+  return favoritePerps.length === ws.favoritePerps.length ? ws : { ...ws, favoritePerps };
 }
 
 // ---- the series followed (Kenning's decision 63) --------------------------------------------------------------------------------------

@@ -113,7 +113,9 @@ pure, with its own tests (the testing table below).
    evening stars, by their published definitions (cited), each on reference bars and a hand-marked series. The simulated Kalshi serves
    the series as perps. A checkpoint for the owner. **In** (2026-12-03): TradingView's built-in pattern scripts' definitions, read from
    their current Pine sources; a hand-marked recording of 180 one-minute bars (11 patterns, 5 look-alikes); the switches Auto, Alert and
-   Show per detector, kept with the tab; the simulated Kalshi's `KXSYNPATTERNPERP` replaying the recording in three-hour cycles. Then, as
+   Show per detector, kept with the tab; the simulated Kalshi's `KXSYNPATTERNPERP` replaying the recording in three-hour cycles. Put in
+   by the owner before the next piece (2026-12-03, "yes add the favorite to perps"): a favorite star on a perp tab's top bar, as the
+   event tab has, with the starred perps first in the Favorites section and kept with the workspace. **In** (2026-12-03). Then, as
    the owner chose (2026-12-03, "1. as recommended"): a perp chart's forming candle, read with the read's end past the period in progress
    (docs/kalshi-facts.md: Kalshi returns it then) and its latest candles every 5 s while the tab is in view. Not started. It touches the
    page's perp reads (`perp/PerpChart.tsx`, `perp-chart-model.ts`), the core's perp candles (`perp-service.ts`, `perp-bars.ts`: 5m and

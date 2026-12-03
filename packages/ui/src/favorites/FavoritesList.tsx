@@ -1,6 +1,6 @@
 import { IconX } from '@tabler/icons-react';
 import { useEffect, useState, type MouseEvent } from 'react';
-import type { FavoriteStatus, FavoritesOnly, FavoritesSort, SeriesRef, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
+import { MAX_FAVORITE_PERPS, type FavoriteStatus, type FavoritesOnly, type FavoritesSort, type SeriesRef, type WorkspaceFavorite, type WorkspaceFavoritePerp, type WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 import { Button } from '../controls/Button';
 import { SortChoice, type SortOption } from '../controls/SortChoice';
 import { useTimeZone } from '../settings';
@@ -8,7 +8,7 @@ import { whenWords } from '../series/series-panel-model';
 import { StatusWord } from '../theme/semantic';
 import { FAVORITE_STATUS_WORDS } from './event-status';
 import { HeldWords } from './HeldWords';
-import { heldWords, sortFavoriteSeries, sortFavorites, toggleShown, type Held } from './sort-lists';
+import { heldWords, sortFavoritePerps, sortFavoriteSeries, sortFavorites, toggleShown, type Held } from './sort-lists';
 import styles from './FavoritesList.module.css';
 
 /** The most favorites the workspace keeps (Kenning's decision 58). */
@@ -22,6 +22,12 @@ const SORT_OPTIONS: readonly SortOption<FavoritesSort>[] = [
 ];
 
 export interface FavoritesListProps {
+  /** The starred perps (the owner, 2026-12-03), newest first. */
+  perps: readonly WorkspaceFavoritePerp[];
+  /** Opens the perp's tab as a search pick would; `override` true for a Ctrl+click or a middle-click. */
+  onOpenPerp: (ticker: string, override: boolean) => void;
+  /** These perps out of the favorites (a ✕, or the ticked ones). */
+  onRemovePerps: (tickers: readonly string[]) => void;
   /** The starred events, newest first, each with its status (null: not looked at yet). */
   favorites: readonly WorkspaceFavorite[];
   /** Opens the event as a search pick would; `override` true for a Ctrl+click or a middle-click. */
@@ -48,9 +54,13 @@ export interface FavoritesListProps {
   held: ReadonlyMap<string, Held>;
 }
 
-/** "N favorites" with the limit noted when it is reached, and "· N series" when series are followed. */
-function countLine(n: number, series: number): string {
+/** "N perps" and "N favorites" (the events), each with its limit noted when it is reached, and "N series" when series are followed. */
+function countLine(perps: number, n: number, series: number): string {
   const parts: string[] = [];
+  if (perps > 0) {
+    const line = `${perps} ${perps === 1 ? 'perp' : 'perps'}`;
+    parts.push(perps >= MAX_FAVORITE_PERPS ? `${line} (${MAX_FAVORITE_PERPS} at most)` : line);
+  }
   if (n > 0) {
     const line = `${n} ${n === 1 ? 'favorite' : 'favorites'}`;
     parts.push(n >= MOST_FAVORITES ? `${line} (${MOST_FAVORITES} at most)` : line);
@@ -65,17 +75,22 @@ function openWords(seen: readonly string[] | null): string {
   return seen.length === 0 ? 'none open' : `${seen.length} open`;
 }
 
+const perpKey = (t: string): string => `perp:${t}`;
 const eventKey = (t: string): string => `event:${t}`;
 const seriesKey = (t: string): string => `series:${t}`;
 
 /**
- * The owner's favorites as a section of the side panel (decision 54; the list was the toolbar star's dropdown, Kenning's decision 58): each
- * starred event with its status from the local catalog, its close and its held contracts; a click opens it as a search pick would (Ctrl+click
- * or a middle-click the other way), and the footer removes the ticked ones or the closed or settled ones. Below them sit the followed series
- * (Kenning's decision 63), each opening its panel; either group can be hidden (point 6). The list is drawn in place, in a narrow column: a row's
- * title is cut short with the whole of it in its tooltip, and the section's body scrolls it.
+ * The owner's favorites as a section of the side panel (decision 54; the list was the toolbar star's dropdown, Kenning's decision 58). First
+ * the starred perps (the owner, 2026-12-03), each its title over its ticker, a click opening its tab. Then each starred event with its status
+ * from the local catalog, its close and its held contracts; a click opens it as a search pick would (Ctrl+click or a middle-click the other
+ * way), and the footer removes the ticked ones or the closed or settled ones. Below them sit the followed series (Kenning's decision 63), each
+ * opening its panel; the events or the series can be hidden (point 6), the perps always shown. The list is drawn in place, in a narrow
+ * column: a row's title is cut short with the whole of it in its tooltip, and the section's body scrolls it.
  */
 export function FavoritesList({
+  perps,
+  onOpenPerp,
+  onRemovePerps,
   favorites,
   onOpen,
   onRemove,
@@ -99,20 +114,27 @@ export function FavoritesList({
   const showEvents = shown !== 'series';
   const showSeries = shown !== 'events';
 
-  // Ticks for events or series no longer in the list, or in a hidden group, are dropped.
+  // Ticks for perps, events or series no longer in the list, or in a hidden group, are dropped.
   const keys = new Set([
+    ...perps.map((p) => perpKey(p.ticker)),
     ...(showEvents ? favorites.map((f) => eventKey(f.eventTicker)) : []),
     ...(showSeries ? series.map((s) => seriesKey(s.seriesTicker)) : []),
   ]);
   const live = [...ticked].filter((k) => keys.has(k));
+  const livePerps = perps.map((p) => p.ticker).filter((t) => live.includes(perpKey(t)));
   const liveEvents = favorites.map((f) => f.eventTicker).filter((t) => live.includes(eventKey(t)));
   const liveSeries = series.map((s) => s.seriesTicker).filter((t) => live.includes(seriesKey(t)));
   useEffect(() => {
     if (live.length !== ticked.size) setTicked(new Set(live));
   });
 
+  const sortedPerps = sortFavoritePerps(perps, sort);
   const sortedEvents = sortFavorites(favorites, sort, closes, held);
   const sortedSeries = sortFavoriteSeries(series, sort);
+  // Each group is headed whenever another is on show beside it.
+  const eventsOn = showEvents && favorites.length > 0;
+  const seriesOn = showSeries && series.length > 0;
+  const perpsOn = perps.length > 0;
   const now = Math.floor(Date.now() / 1000);
 
   const hasClosed = showEvents && favorites.some((f) => f.status === 'closed' || f.status === 'settled');
@@ -124,19 +146,23 @@ export function FavoritesList({
     else next.delete(key);
     setTicked(next);
   };
-  const onAux = (e: MouseEvent, eventTicker: string): void => {
+  /** A middle-click opens the other way (`open` is told so). */
+  const onAux = (e: MouseEvent, open: () => void): void => {
     if (e.button !== 1) return;
     e.preventDefault();
-    onOpen(eventTicker, true);
+    open();
+  };
+  const noMiddleScroll = (e: MouseEvent): void => {
+    if (e.button === 1) e.preventDefault();
   };
 
   return (
     <div className={styles.root} data-testid="favorites-list">
-      {favorites.length === 0 && series.length === 0 ? (
-        <div className={styles.empty}>No favorites yet. Star an event from its tab&apos;s header, or follow a series from its panel.</div>
+      {perps.length === 0 && favorites.length === 0 && series.length === 0 ? (
+        <div className={styles.empty}>No favorites yet. Star a perp or an event from its tab&apos;s header, or follow a series from its panel.</div>
       ) : (
         <>
-          <div className={styles.count}>{countLine(favorites.length, series.length)}</div>
+          <div className={styles.count}>{countLine(perps.length, favorites.length, series.length)}</div>
           <div className={styles.sort}>
             <SortChoice value={sort} options={SORT_OPTIONS} onChange={onSort} testId="favorites-sort" />
             {both ? (
@@ -154,9 +180,53 @@ export function FavoritesList({
               </div>
             ) : null}
           </div>
-          {showEvents && favorites.length > 0 ? (
+          {perpsOn ? (
             <>
-              {both && showSeries ? <div className={styles.heading}>Events</div> : null}
+              {eventsOn || seriesOn ? <div className={styles.heading}>Perps</div> : null}
+              <ul className={styles.list} aria-label="Favorite perps">
+                {sortedPerps.map((p) => {
+                  const t = p.ticker;
+                  return (
+                    <li key={t} className={`${styles.row} ${styles.perpRow}`} data-testid={`favorite-perp-row-${t}`}>
+                      <input
+                        type="checkbox"
+                        className={styles.tick}
+                        checked={live.includes(perpKey(t))}
+                        aria-label={`Select perp ${t}`}
+                        data-testid={`favorite-perp-tick-${t}`}
+                        onChange={(e) => tick(perpKey(t), e.target.checked)}
+                      />
+                      <button
+                        type="button"
+                        className={styles.main}
+                        title={p.title === '' ? t : `${p.title} (${t})`}
+                        data-testid={`favorite-perp-open-${t}`}
+                        onClick={(e) => onOpenPerp(t, e.ctrlKey)}
+                        onMouseDown={noMiddleScroll}
+                        onAuxClick={(e) => onAux(e, () => onOpenPerp(t, true))}
+                      >
+                        <span className={styles.title}>{p.title === '' ? t : p.title}</span>
+                        {p.title === '' ? null : <span className={styles.ticker}>{t}</span>}
+                      </button>
+                      <Button
+                        variant="icon"
+                        small
+                        aria-label={`Remove perp ${t} from the favorites`}
+                        title="Remove from the favorites"
+                        data-testid={`favorite-perp-remove-${t}`}
+                        onClick={() => onRemovePerps([t])}
+                      >
+                        <IconX size={14} aria-hidden="true" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : null}
+          {eventsOn ? (
+            <>
+              {perpsOn || seriesOn ? <div className={styles.heading}>Events</div> : null}
               <ul className={styles.list} aria-label="Favorite events">
                 {sortedEvents.map((f) => {
                   const t = f.eventTicker;
@@ -185,10 +255,8 @@ export function FavoritesList({
                         title={name}
                         data-testid={`favorite-open-${t}`}
                         onClick={(e) => onOpen(t, e.ctrlKey)}
-                        onMouseDown={(e) => {
-                          if (e.button === 1) e.preventDefault();
-                        }}
-                        onAuxClick={(e) => onAux(e, t)}
+                        onMouseDown={noMiddleScroll}
+                        onAuxClick={(e) => onAux(e, () => onOpen(t, true))}
                       >
                         <span className={styles.title}>{name}</span>
                       </button>
@@ -231,9 +299,9 @@ export function FavoritesList({
               </ul>
             </>
           ) : null}
-          {showSeries && series.length > 0 ? (
+          {seriesOn ? (
             <>
-              {both && showEvents ? <div className={styles.heading}>Series</div> : null}
+              {perpsOn || eventsOn ? <div className={styles.heading}>Series</div> : null}
               <ul className={styles.list} aria-label="Followed series">
                 {sortedSeries.map((s) => {
                   const t = s.seriesTicker;
@@ -285,6 +353,7 @@ export function FavoritesList({
               disabled={live.length === 0}
               data-testid="favorites-remove-selected"
               onClick={() => {
+                if (livePerps.length > 0) onRemovePerps(livePerps);
                 if (liveEvents.length > 0) onRemove(liveEvents);
                 if (liveSeries.length > 0) onRemoveSeries(liveSeries);
                 setTicked(new Set());

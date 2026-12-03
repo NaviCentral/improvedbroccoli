@@ -2,7 +2,7 @@
  * Sorting the favorites list and the series panel (Kenning's decision 63, point 5). Pure: each sort returns a new array, never touches its input,
  * and every tie falls back to the input order.
  */
-import type { FavoritesOnly, FavoritesSort, SeriesEventRow, SeriesPanelSort, WorkspaceFavorite, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
+import type { FavoritesOnly, FavoritesSort, SeriesEventRow, SeriesPanelSort, WorkspaceFavorite, WorkspaceFavoritePerp, WorkspaceFavoriteSeries } from '@improvedbroccoli/protocol';
 
 /** Contracts held in an event, per side, in whole contracts (0.01 units / 100), each ≥ 0. */
 export interface Held {
@@ -68,6 +68,13 @@ export function sortFavorites(
 export function sortFavoriteSeries(series: readonly WorkspaceFavoriteSeries[], by: FavoritesSort): WorkspaceFavoriteSeries[] {
   if (by === 'name') return stableSort(series, (a, b) => byName(a.title, a.seriesTicker, b.title, b.seriesTicker));
   return [...series];
+}
+
+/** The starred perps (the owner, 2026-12-03): by ticker for Name, since a perp's title leads with its contract size ("0.0001 BTC") and its
+ *  ticker with the underlying; as added for every other choice (a perp has no close, and its held size isn't in contracts of an event). */
+export function sortFavoritePerps(perps: readonly WorkspaceFavoritePerp[], by: FavoritesSort): WorkspaceFavoritePerp[] {
+  if (by === 'name') return stableSort(perps, (a, b) => byName('', a.ticker, '', b.ticker));
+  return [...perps];
 }
 
 /** The choice after a click on a group's Show chip: hiding the shown group of two leaves the other only; showing the hidden one shows both; the last group shown can't be hidden (the choice unchanged). */

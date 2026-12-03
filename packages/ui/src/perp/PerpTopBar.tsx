@@ -1,6 +1,6 @@
 /**
  * The perp tab's top bar (docs/plan.md, "The chart-first window, in detail", step 1; decision 54): across the top of the tab, the title
- * and the ticker, the interval chips and the Bid/Ask chip (the chart's controls, as the event tab's top bar has them), the Indicators
+ * and the ticker with the favorite star after them (the owner, 2026-12-03), the interval chips and the Bid/Ask chip (the chart's controls, as the event tab's top bar has them), the Indicators
  * button (decision 55), then the figures `perp-header.ts` returns in one wrapping row, each a label and a value, and the market read's
  * note. The chart below it fills the rest of the tab; the book is the side panel's.
  */
@@ -11,6 +11,7 @@ import { INTERVALS } from '../chart/candle-model';
 import { QuotesChip } from '../chart/QuotesChip';
 import { Button, Icon } from '../controls';
 import toolbar from '../controls/toolbar.module.css';
+import { FavoriteStar } from '../favorites/FavoriteStar';
 import type { PerpHeaderModel, PriceText } from './perp-header';
 import s from './PerpTab.module.css';
 
@@ -35,17 +36,21 @@ export interface PerpTopBarProps {
   model: PerpHeaderModel;
   /** The market read's note ("no such perp", "couldn't read the perp"), or null. */
   note: string | null;
+  /** Whether the perp is among the favorites, and the star's toggle. */
+  starred: boolean;
+  onToggleStar(): void;
   interval: ChartInterval;
   onInterval(i: ChartInterval): void;
   /** Opens the Indicators dialog (decision 55). */
   onIndicators(): void;
 }
 
-export function PerpTopBar({ model, note, interval, onInterval, onIndicators }: PerpTopBarProps) {
+export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInterval, onIndicators }: PerpTopBarProps) {
   return (
     <div className={s.topBar} data-testid="perp-topbar">
       <span className={s.title}>{model.title || model.ticker}</span>
       {model.ticker !== '' && model.title !== '' && <span className={s.ticker}>{model.ticker}</span>}
+      <FavoriteStar starred={starred} onToggle={onToggleStar} testId="perp-star" />
       <div className={toolbar.divider} />
       <div className={toolbar.group} role="group" aria-label="Interval">
         {INTERVALS.map((i) => (

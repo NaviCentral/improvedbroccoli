@@ -5,6 +5,33 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: favorite perps
+
+**What changed:**
+- **A perp's top bar has the favorite star,** after its title and ticker, as an event's top bar has. It stars or unstars the perp.
+- **The side panel's Favorites section lists the starred perps first,** under "Perps" when events or series are also listed. Each row
+  shows the title over the ticker.
+  - A click opens the perp's tab, or brings it forward if it's already open.
+  - A Ctrl+click or a middle-click opens it the other way (a new tab instead of replacing, or the reverse).
+  - ✕ removes one, and the tick boxes with "Remove selected" remove several.
+  - Sort by Name orders them by ticker.
+  - The Show chips still hide only the events or the series.
+- **The stars are kept** with the workspace, so they survive a restart.
+
+**To try:**
+1. Rebuild and start the packaged app: `pnpm --filter @improvedbroccoli/desktop package`, then double-click
+   `C:\Users\stebe\dev\improvedbroccoli\apps\desktop\out\improvedbroccoli-win32-x64\improvedbroccoli.exe`. Or run `pnpm start` from the
+   repo.
+2. On the KXBTCPERP tab, click the star after "0.0001 BTC KXBTCPERP". It fills in, and the Favorites section shows "1 perp" with
+   a row reading "0.0001 BTC" over "KXBTCPERP".
+3. Open another perp in a new tab (search `ETH`, then Ctrl+Enter on KXETHPERP). Its star is empty. Click the KXBTCPERP row in Favorites:
+   the KXBTCPERP tab comes forward.
+4. Star an event from its tab. Favorites now has a "Perps" heading over KXBTCPERP and an "Events" heading over the event.
+5. Close the window and start the app again: the star and both rows are still there.
+6. Click ✕ on the KXBTCPERP row: it goes, and the perp's star is empty again.
+
+**Not done:** a perp row shows no price, change or funding. Those columns are the parity slice's perps watchlist (parity.md, item 9).
+
 ### 2026-12-03: the packaged app on Kusanagi, the primary (the cut's last gate step), and the read-only key
 
 **What changed:**

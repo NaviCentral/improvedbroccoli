@@ -9,7 +9,7 @@
 // fake core saw (`desk.core.perps.count`). Synthetic tickers and numbers only; no sleeps (waiting assertions and polls).
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
-import { eventView, FAKE_COIN_PERP, FAKE_FX_PERP } from '@improvedbroccoli/fake-core';
+import { eventView, FAKE_COIN_PERP, FAKE_FX_PERP, FAKE_SHARE_PERP } from '@improvedbroccoli/fake-core';
 import type { Locator, Page } from '@playwright/test';
 import { accountTab, eventTab, expect, openEvent, panelAccount, test } from './fixtures';
 
@@ -388,6 +388,39 @@ test('a hidden perp tab, then a closed one, makes no more perp reads', async ({ 
   await page.clock.fastForward(60_000);
   await desk.flush();
   expect(reads()).toEqual(hidden);
+});
+
+test("a perp's star lists it under Favorites, saved with the workspace; its row brings its tab, and the ✕ takes it away", async ({ page, desk }) => {
+  const favorites = page.getByTestId('side-panel').locator('section[data-section-id="favorites"]');
+  const row = favorites.getByTestId(`favorite-perp-row-${FAKE_COIN_PERP}`);
+  const star = () => header(page).getByTestId('perp-star');
+  await openPerp(page, desk);
+  await expect(star()).toHaveAttribute('aria-pressed', 'false');
+  await expect(favorites.getByTestId('favorites-list')).toContainText('No favorites yet. Star a perp or an event');
+
+  await star().click();
+  await expect(star()).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toContainText('0.001 TOYCOIN');
+  await expect(row).toContainText(FAKE_COIN_PERP);
+  await expect(favorites.getByTestId('favorites-list')).toContainText('1 perp');
+  await expect.poll(() => desk.core.pageData.saved?.favoritePerps).toEqual([{ ticker: FAKE_COIN_PERP, title: '0.001 TOYCOIN' }]);
+
+  // From another perp's tab, the row brings the starred perp's tab forward; the other tab's star is its own.
+  await openPerp(page, desk, FAKE_SHARE_PERP, { loaded: true, override: true });
+  await expect(star()).toHaveAttribute('aria-pressed', 'false');
+  await favorites.getByTestId(`favorite-perp-open-${FAKE_COIN_PERP}`).click();
+  await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
+  await expect(stripPerp(page, FAKE_SHARE_PERP)).toBeVisible();
+
+  // A reload keeps it.
+  await page.reload();
+  await expect(star()).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toBeVisible();
+
+  await favorites.getByTestId(`favorite-perp-remove-${FAKE_COIN_PERP}`).click();
+  await expect(row).toHaveCount(0);
+  await expect(star()).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => desk.core.pageData.saved?.favoritePerps).toBeUndefined();
 });
 
 test('a perp tab survives a reload of the saved workspace next to an event tab, with its interval and in view', async ({ page, desk }) => {

@@ -58,6 +58,9 @@ export interface PerpTabProps {
   data: PerpTabData;
   /** The perp's title once read (for the tab strip's label); told again only when it changes. */
   onTitle?: (title: string) => void;
+  /** Whether the perp is among the favorites; the star's toggle is told the title as read ('' before the first read). */
+  starred: boolean;
+  onToggleStar(title: string): void;
   /** In the side panel's pop-out (decision 54): only the side panel's sections are drawn (no top bar, no chart); the data is read as ever. */
   panelOnly?: boolean;
 }
@@ -74,7 +77,7 @@ function useNow(shown: boolean, everyMs: number): number {
   return now;
 }
 
-export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onIndicators, indicatorKey, detectors, shown, data, onTitle, panelOnly = false }: PerpTabProps) {
+export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onIndicators, indicatorKey, detectors, shown, data, onTitle, starred, onToggleStar, panelOnly = false }: PerpTabProps) {
   const zone = useTimeZone();
   const nowMs = useNow(shown, 15_000);
   const readMarket = useCallback(() => data.getMarket(ticker), [data, ticker]);
@@ -110,7 +113,15 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
     <div className={s.tab} data-testid="perp-tab">
       {panelOnly ? null : (
         <>
-          <PerpTopBar model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} interval={interval} onInterval={onInterval} onIndicators={indicatorDialogs.openAdd} />
+          <PerpTopBar
+            model={{ ...header, ticker: header.ticker || ticker }}
+            note={marketNote}
+            starred={starred}
+            onToggleStar={() => onToggleStar(title)}
+            interval={interval}
+            onInterval={onInterval}
+            onIndicators={indicatorDialogs.openAdd}
+          />
           <section className={`${s.section} ${s.chartArea}`}>
             <PerpChart
               ticker={ticker}

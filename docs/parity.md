@@ -253,7 +253,7 @@ follows is the map as it stood before the cut (the events' chart trading it name
 
 - **TradingView:** watchlists with columns, flags and sections; hotlists; screeners with filters, column sets and saved screens.
 - **improvedbroccoli:**
-  - favorites already exist (Kenning's decision 58);
+  - favorites already exist (Kenning's decision 58), perps among them since 2026-12-03 (a star and a list, with no columns);
   - for perps, one unsigned read lists all 143 markets with their price, volume, open interest, leverage and funding settings, so a
     perps watchlist and a sortable screener are cheap.
 - **Size:** small.

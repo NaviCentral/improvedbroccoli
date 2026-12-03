@@ -47,6 +47,11 @@
   background: var(--improvedbroccoli-bg-hover);
 }
 
+/* A starred perp's row (the owner, 2026-12-03): as a series' row, with no count, so the ✕ is its third column. */
+.perpRow {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
 .tick {
   margin: 0;
 }

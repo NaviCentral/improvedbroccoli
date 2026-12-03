@@ -97,8 +97,8 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
     resting order), the active tab's markets' rows first (an event's markets, a perp's ticker), each group in the account's own order,
     with the Account tab's positions table, an "If YES" column and a total row. It replaced the event tab's This event (the account panel
     cut to the event, the owner's ask of 2026-11-25) in the chart-first window's step 3.
-  - Favorites (the side panel): the starred events and the followed series (Kenning's decisions 58 and 63), which were the toolbar star's
-    dropdown until the chart-first window's step 3.
+  - Favorites (the side panel): the starred perps (the owner, 2026-12-03), the starred events and the followed series (Kenning's
+    decisions 58 and 63), which were the toolbar star's dropdown until the chart-first window's step 3.
   - Detections (the side panel): the tab's detectors with their switches, and the hits announced (below, "The detectors").
   - The pinned Account tab: the account panel in full, with every position and order.
 - **Sections are not panels.** A section is fixed in its place on every tab of a type and has no title-bar menu, no drag and no close; the
@@ -271,6 +271,12 @@ what the page does.
   (the catalog itself is synced every 15 minutes). A change from a status already seen is a quiet alert ("… is now closed (was open)");
   the star button's dot until the list was opened went with the button. A row opens its event as the history's does; ✕, the tick boxes with "Remove
   selected", "Remove all closed" (closed or settled) and "Remove all settled" take them off. They are kept in the workspace file.
+- **Favorite perps** (the owner, 2026-12-03): the same star, after the title and the ticker in a perp tab's top bar
+  (`favorites/FavoriteStar.tsx`, the event tab's too), stars or unstars the perp (50 at most; a 51st is refused with a note). The
+  Favorites section lists them first, under "Perps" when another group is on show, newest first, each its title over its ticker. A
+  perp has no status to watch, so there is no look and no alert. A row opens the perp's tab as a search pick would (a Ctrl+click or a
+  middle-click the other way); ✕ and the tick boxes with "Remove selected" take them off. The Show chips hide the events or the
+  series, never the perps. They are kept in the workspace file (`favoritePerps`).
 - **A series** (Kenning's decision 63): a field holding exactly a series' ticker the catalog knows (any case) shows the series first in the
   results ("series · its events"; the hint says "Enter shows the series' events"); Enter or a click opens its panel. The panel covers
   the page below the toolbar as a zoomed section does, and lists what Kalshi lists when it opens: the open events, earliest closing
@@ -290,7 +296,8 @@ what the page does.
   (in the favorites, closed, settled and not-yet-looked-at ones last; each favorite row shows "closes …" from the minute's look); Held
   by the contracts held in the event, most first, then by close, events not held last. A held event shows its contracts per side
   ("YES 3", "NO 2", "YES 2 · NO 2"), every market of it added, each held market's event looked up in the catalog. The followed
-  series sort by name under Name and stay as followed otherwise. Each list's choice is kept in the workspace file. A favorite event's
+  series sort by name under Name and stay as followed otherwise; the starred perps sort by ticker under Name (a perp's title leads
+  with its contract size) and stay as starred otherwise. Each list's choice is kept in the workspace file. A favorite event's
   row has two lines: its title and status, then its ticker, "closes …" and its contracts held, each in its own column aligned down
   the list (no borders); the contracts held are in the sides' colours (YES blue, NO purple), here and in the series panel. The menu is
   as wide as its longest line, from 420 to 900 px (a longer title ends in an ellipsis).
@@ -460,7 +467,8 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   the workspace beside the event tabs.
 - **Chart-first** (`perp/PerpTab.tsx`): a top bar across the tab, the chart filling everything under it, and no book column: the book
   is a section of the shell's side panel ("Book"), shown while the tab is active and fed by the tab's own reads.
-- **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker; the interval chips,
+- **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker, with the favorite
+  star after them (the owner, 2026-12-03; "Favorite perps" above); the interval chips,
   the Bid/Ask chip and the Indicators button (the chart's controls, as the event tab's top bar has them); then the figures, compact (last, mark, liquidation
   mark, index, funding, leverage, 24-hour volume, open interest, status, hours), and the market read's note.
 - **The chart** (`perp/PerpChart.tsx`; rules in `perp/perp-chart-model.ts` and `perp/perp-price.ts`):

@@ -20,13 +20,14 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
 - **The detection phase is the current phase** (started by the owner on 2026-12-03; its shape is decision 55; [docs/plan.md](docs/plan.md),
   "The detection phase, in detail"). Steps 0 to 3 are in (the leftovers, b37f497; the indicator frame with the SMA, c59c744; EMA,
   Bollinger bands, RSI, MACD and ATR, cd12171; the detector frame and the candlestick patterns, 3e47120, with the Detections section,
-  Auto, Alert and Show, and the simulated recorded perp, step 3b). Next: a perp chart's forming candle (the owner's choice, 2026-12-03),
-  then step 4, swing structure.
+  Auto, Alert and Show, and the simulated recorded perp, step 3b). The owner put in a favorite star on perps, and it is in (2026-12-03;
+  the workspace store's copy is 76d95aa). Next: a perp chart's forming candle (the owner's choice, 2026-12-03), then step 4, swing
+  structure.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh
-  data folder (tara's is not copied) and showed a perps chart. The owner: "everything looks good". The read-only key is the owner's
-  to make there, from a new one-off full-access key (decision 56; the checkpoint in [docs/checkpoints.md](docs/checkpoints.md)).
+  data folder (tara's is not copied) and showed a perps chart. The owner: "everything looks good". The owner then set up the
+  read-only key there, from a new one-off full-access key (2026-12-03: "the read only key is set up"; decision 56).
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
 ## Resume here

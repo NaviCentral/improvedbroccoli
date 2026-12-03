@@ -1,0 +1,31 @@
+/* The favorite star (Kenning's decision 58): a compact icon button on a top bar's line, its height the text's so the bar doesn't grow. */
+.star {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  flex: none;
+  box-sizing: border-box;
+  height: calc(var(--improvedbroccoli-text-size) * 1.2); /* the title's line height: the 16px icon fits and the bar stays as tall */
+  min-width: 16px;
+  margin: 0 0 0 -4px; /* closer to the title than the top bar's gap */
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--improvedbroccoli-text-secondary);
+  cursor: pointer;
+}
+
+.star:hover {
+  color: var(--improvedbroccoli-text-strong);
+}
+
+.star:focus-visible {
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
+  outline-offset: 2px;
+}
+
+.starred,
+.starred:hover {
+  color: var(--improvedbroccoli-warning);
+}
