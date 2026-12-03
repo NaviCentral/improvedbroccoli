@@ -1,7 +1,6 @@
 /**
- * A hand-marked recording for the candlestick patterns (decision 55, 172a): a synthetic series of 1-minute bars, built bar by bar around
- * each pattern the candlestick detectors claim, with look-alikes that must find nothing, and its marks written as it was built, before the
- * detectors were run on it. The simulated Kalshi serves it as a perp, for the owner's checkpoints and the gate's replay.
+ * The hand-marked recording for the candlestick patterns (`recording.ts`): 1-minute bars around each pattern the candlestick detectors
+ * claim, with look-alikes that find nothing (none of them names a pattern).
  *
  * How it is built: between the patterns, plain bars move by 2 a bar, each opening at the close before, with a shadow of 1 either side; such
  * a bar has no pattern's shape (its shadows rule out a hammer's and a shooting star's, its body a doji's, the same colour as the bar before
@@ -10,18 +9,7 @@
  * 50-bar trend (the candlestick rules' "SMA50") is down by the first bullish pattern; 60 rising bars make it up for the bearish ones.
  */
 import type { Bar } from '../bar';
-
-export interface Recording {
-  name: string;
-  /** Minutes a bar. */
-  interval: number;
-  /** Oldest first, a bar a minute. */
-  bars: readonly Bar[];
-  /** The patterns marked by hand: the bar each marks (its last bar), by index, and the pattern's name. */
-  marks: readonly { index: number; pattern: string }[];
-  /** The look-alikes, which find nothing: the bar, by index, and what makes it not the pattern. */
-  nearMisses: readonly { index: number; why: string }[];
-}
+import type { Recording } from './recording';
 
 /** 2026-01-01 00:00 UTC: the series' first bar (the simulated Kalshi moves it to its own times). */
 const T0 = 1_767_225_600;

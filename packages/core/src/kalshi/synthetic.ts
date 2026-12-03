@@ -23,15 +23,16 @@
  * changes and the incentive programmes; with it off those are unknown paths (404), as they are to the default set. The
  * historical list (`GET /historical/markets`) answers either way, with the default set's archived markets. The event candlesticks
  * (`GET /series/{series}/events/{event}/candlesticks`) are an HTTP-face route only (the client's `eventCandles`). So are Kalshi's public
- * margin (perps) reads, `GET /margin/...`, for four invented perps (`SYNTHETIC_PERPS`, the margin client's), whichever set is on: three
- * on invented paths, and one replaying the detection package's hand-marked candlestick recording (decision 55's 172a).
+ * margin (perps) reads, `GET /margin/...`, for five invented perps (`SYNTHETIC_PERPS`, the margin client's), whichever set is on: three
+ * on invented paths, and two replaying the detection package's hand-marked recordings, of candlestick patterns and of swing structure
+ * (decision 55's 172a).
  *
  * The HTTP face is stricter than the real server where that helps: a malformed percent-escape in a path is a 400, `GET /events`
  * refuses `event_tickers` (the parameter is `tickers`, per the OpenAPI) and a `min_close_ts` or `min_updated_ts` that isn't a whole
  * number, and a `series_ticker` narrows every market, the default set's included.
  */
 import { constants, createPublicKey, verify, type KeyObject } from 'node:crypto';
-import { CANDLESTICK_RECORDING, type Recording } from '@improvedbroccoli/detect';
+import { CANDLESTICK_RECORDING, SWING_RECORDING, type Recording } from '@improvedbroccoli/detect';
 import { parseApiKeys, type ApiKeysResponse } from '@improvedbroccoli/kalshi-keys';
 import { authHeaders, type Signer } from '@improvedbroccoli/kalshi-sign';
 import type { CandleClient } from '../candle-service';
@@ -271,13 +272,17 @@ interface PerpSpec {
   initialMarginMultiplier: number;
   /**
    * A recording replayed (decision 55's 172a): its 1-minute bars, its prices in the underlying's terms, a cycle every `bars.length`
-   * minutes from the clock's own grid (UTC midnight), so each cycle's bars close one a minute, live, and the cycles before it are history.
-   * The perp's price at any moment is the close of the recording's bar then; `base` and `swing` go unused.
+   * minutes from the clock's own grid (UTC midnight; a recording's length divides a day), so each cycle's bars close one a minute, live,
+   * and the cycles before it are history. The perp's price at any moment is the close so far of the recording's bar then (`recordingBar`);
+   * `swing` goes unused, and `base` only into the volume's notional.
    */
   recording?: Recording;
 }
 
-/** One crypto perp (around the clock, funding every 8 hours), one equity perp (weekday hours, gaps and no-ask periods) and an inactive one with an empty book. */
+/**
+ * One crypto perp (around the clock, funding every 8 hours), one equity perp (weekday hours, gaps and no-ask periods), an inactive one
+ * with an empty book, and two recordings replayed: the candlestick patterns' (3-hour cycles) and swing structure's (8-hour cycles).
+ */
 export const SYNTHETIC_PERPS: readonly PerpSpec[] = [
   {
     ticker: 'KXSYNCOINPERP', marketId: '00000000-5e1f-4000-8000-000000000001', title: '0.001 SYNCOIN', assetClass: 'Crypto', status: 'active',
@@ -298,6 +303,11 @@ export const SYNTHETIC_PERPS: readonly PerpSpec[] = [
     ticker: 'KXSYNPATTERNPERP', marketId: '00000000-5e1f-4000-8000-000000000004', title: '0.01 SYNPATTERN (recorded patterns)', assetClass: 'Crypto',
     status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 25_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
     fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5, recording: CANDLESTICK_RECORDING,
+  },
+  {
+    ticker: 'KXSYNSWINGPERP', marketId: '00000000-5e1f-4000-8000-000000000005', title: '0.01 SYNSWING (recorded swings)', assetClass: 'Crypto',
+    status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
+    fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5, recording: SWING_RECORDING,
   },
 ];
 

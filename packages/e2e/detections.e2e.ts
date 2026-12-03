@@ -1,15 +1,17 @@
 /**
- * The tab's detectors (decision 55; docs/plan.md, "The detection phase, in detail", step 3), against the fake core: the hand-marked
- * candlestick recording (`@improvedbroccoli/detect`'s) served as the toy coin perp's 1-minute bars, on the page's clock.
+ * The tab's detectors (decision 55; docs/plan.md, "The detection phase, in detail", steps 3 and 4), against the fake core: the hand-marked
+ * recordings (`@improvedbroccoli/detect`'s, of candlestick patterns and of swing structure) served as the toy coin perp's 1-minute bars,
+ * on the page's clock.
  *
  * - **Manual (Show):** every hit of the detector in the chart's bars is marked; switching Auto on announces nothing from that history.
  * - **Automatic (Auto):** with the tab hidden, the bars go on being read, and a pattern is announced when its bar closes: in the
- *   Detections section's list and as a quiet alert; a click on it brings the tab forward with the hit marked.
+ *   Detections section's list and as a quiet alert; a click on it brings the tab forward with the hit marked. A pattern later bars prove
+ *   (a double top, by its close under the valley) is announced when that bar closes, and marked at the bar where it formed.
  *
  * The marks are on the canvas: what is asserted is the chart's list of them in words (`chart-marks`, for screen readers). Synthetic data
  * only; no sleeps (the page's clock is Playwright's).
  */
-import { CANDLESTICK_RECORDING } from '@improvedbroccoli/detect';
+import { CANDLESTICK_RECORDING, SWING_RECORDING, type Recording } from '@improvedbroccoli/detect';
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
@@ -19,12 +21,12 @@ import { expect, openEvent, stripTab, test } from './fixtures';
 const MINUTE = 60_000;
 
 /**
- * The recording as the toy coin perp's 1-minute bars, its bar `closedThrough` ending at `nowMs` (later bars start at `nowMs` and after):
+ * A recording as the toy coin perp's 1-minute bars, its bar `closedThrough` ending at `nowMs` (later bars start at `nowMs` and after):
  * the coin's contract is a thousandth of one, so a price of 190.5 in the recording is 190,500 micro-dollars.
  */
-function recordingBars(nowMs: number, closedThrough: number): PerpBar[] {
+function recordingBars(nowMs: number, closedThrough: number, rec: Recording = CANDLESTICK_RECORDING): PerpBar[] {
   const first = nowMs - (closedThrough + 1) * MINUTE;
-  return CANDLESTICK_RECORDING.bars.map((b, i) => ({
+  return rec.bars.map((b, i) => ({
     startMs: first + i * MINUTE,
     endMs: first + (i + 1) * MINUTE,
     price: { open: b.open * 1000, high: b.high * 1000, low: b.low * 1000, close: b.close * 1000 },
@@ -93,4 +95,27 @@ test('Auto announces a pattern when its bar closes, with the tab hidden, as a qu
   await hit.click();
   await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
   await expect(marks(page)).toHaveText(['Bearish Engulfing']);
+});
+
+test('Show marks the swings; Auto announces a double top when the close under its valley comes, eleven bars after the top it marks', async ({ page, desk }) => {
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  // The swing recording closed through bar 86; bar 87, whose close (100) is the first under the double top's valley (100.5), closes a
+  // minute after `nowMs`. The second top is bar 76 (marked by hand).
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, recordingBars(nowMs, 86, SWING_RECORDING));
+  await openCoinAt1m(page, desk, nowMs);
+  await switchOf(page, 'swings', 'shown').click();
+  // The swings known by bar 86: each 10 bars after its turn.
+  await expect(marks(page)).toHaveText(['Swing Low', 'Swing High', 'Higher Low', 'Higher High', 'Higher Low', 'Equal High']);
+  await switchOf(page, 'doubleTop', 'on').click();
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.detectors).toEqual([{ kind: 'swings', shown: true }, { kind: 'doubleTop', on: true }]);
+
+  await stripTab(page, 'Account').click();
+  await page.clock.fastForward(90_000);
+  const hit = detections(page).getByTestId('announced-1');
+  await expect(hit).toContainText('Double Top');
+  await expect(hit).toContainText(`${FAKE_COIN_PERP} 1m`);
+
+  await hit.click();
+  await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(marks(page)).toHaveText(['Swing Low', 'Swing High', 'Higher Low', 'Higher High', 'Higher Low', 'Equal High', 'Double Top']);
 });

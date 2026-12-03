@@ -141,10 +141,10 @@ describe("the simulated Kalshi's perps, read through the margin client", () => {
 
   it('lists the perps by status and reads their markets', async () => {
     const { margin } = setup();
-    expect((await margin.markets({ status: 'active' })).map((m) => m.ticker)).toEqual([COIN, SHARE, 'KXSYNPATTERNPERP']);
+    expect((await margin.markets({ status: 'active' })).map((m) => m.ticker)).toEqual([COIN, SHARE, 'KXSYNPATTERNPERP', 'KXSYNSWINGPERP']);
     expect((await margin.markets({ status: 'inactive' })).map((m) => m.ticker)).toEqual([FX]);
     const all = await margin.markets();
-    expect([all.length, all.skipped]).toEqual([4, 0]);
+    expect([all.length, all.skipped]).toEqual([5, 0]);
     const coin = await margin.market(COIN);
     expect([coin.contractSize, coin.underlyingMultiplier, coin.tickSize, coin.schedule, coin.assetClass]).toEqual([1000, 1_000_000, 100, null, 'Crypto']);
     expect(coin.bid! < coin.ask! && coin.settlementMark!.tsMs === NOW * 1000).toBe(true);

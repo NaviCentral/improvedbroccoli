@@ -533,18 +533,28 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
 
 ## The detectors
 
-The detection phase's step 3 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
-`candlesticks.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
+The detection phase's steps 3 and 4 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
+`candlesticks.ts`, `swings.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
 `detections/detections-store.ts` and `detections/DetectionsSection.tsx`.
 
 - **The candlestick patterns** (step 3), by TradingView's built-in candlestick pattern scripts' definitions (their Pine v6 sources of
   2026-09-29): Engulfing (bullish and bearish, BE), Hammer (H) and Hanging Man (HM), Shooting Star (SS) and Inverted Hammer (IH), Doji
   (D, and the dragonfly DD and gravestone GD), and Morning (MS) and Evening Star (ES). A bullish pattern needs a down trend and a bearish
   one an up trend, the close against its 50-bar average (TradingView's default); the doji family needs none.
+- **Swing structure** (step 4), three detectors:
+  - **Swing highs and lows:** TradingView's pivots (its built-in "Pivot points high low", 10 bars either side): a high above the 10
+    bars before it and the 10 after, marked above its bar, and a low the same below. Each is named against the one before it: Higher
+    High (HH), Lower High (LH), Equal High (EH), and Higher Low (HL), Lower Low (LL), Equal Low (EL); the first in the chart's bars is a
+    plain Swing High (SH) or Swing Low (SL).
+  - **Double Top (DT) and Double Bottom (DB),** and **Head and Shoulders (HS) and Inverse Head and Shoulders (IHS):** Bulkowski's rules
+    on the swing points, his percentages read as multiples of the 14-bar ATR. Tops (or shoulders) alike within 1 ATR, a valley (or the
+    head over its armpits) at least 3 ATRs deep, a rise into a top (a fall into a bottom), and a close through the valley (or the
+    neckline, or the right armpit where the neckline slopes away) within the pattern's width. Marked at the last peak.
 - **Closed bars only, and nothing taken back** (171a): a detector reads the bars whose period has ended; an event chart's forming bar is
-  never judged. A candlestick pattern is known when its last bar closes.
+  never judged. A candlestick pattern is known when its last bar closes. A swing point is known 10 bars after it, a double top or a
+  head and shoulders at its confirming close: each is announced then, and marked at the bar where it formed.
 - **Each tab's switches** (170b), in the side panel's Detections section, a row per detector under its family: **Auto** announces each
-  hit as its bar closes; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
+  hit as it becomes known; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
   hit in the chart's bars (the manual mode). They are saved with the tab and carried to a new tab with its indicators. A tab with a
   detector on Auto goes on reading its bars while hidden (169a: a perp's market and latest candles, an event chart's live bars).
 - **On the chart:** a hit is a mark on its bar, with its label: a bullish one below the bar pointing up in the up colour, a bearish one
@@ -555,8 +565,9 @@ The detection phase's step 3 (decision 55, 2026-12-03). The math is the detectio
   pattern in its direction's colour), newest first, up to 100, and a quiet alert on its tab, or an interrupting one where the detector
   is set to Alert. A click on the line brings its tab forward and scrolls its chart to the bar. A closed tab's lines go with it. In the
   pop-out, the main window posts the list, and a click there is asked of the main window.
-- **The simulated Kalshi's recorded perp:** `KXSYNPATTERNPERP` replays the detection package's hand-marked candlestick recording, 180
-  one-minute bars in a cycle, from UTC midnight's grid: each cycle's bars close one a minute, and the cycles before are history.
+- **The simulated Kalshi's recorded perps:** `KXSYNPATTERNPERP` replays the detection package's hand-marked candlestick recording, 180
+  one-minute bars in a cycle, and `KXSYNSWINGPERP` its swing structure recording, 480 bars (eight hours), each from UTC midnight's grid:
+  each cycle's bars close one a minute, and the cycles before are history.
 
 ## The chart's lessons
 

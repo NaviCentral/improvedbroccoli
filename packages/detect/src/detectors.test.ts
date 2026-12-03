@@ -11,7 +11,7 @@ describe('the detector catalog', () => {
       expect(new Set(names).size, d.kind).toBe(names.length);
       for (const p of d.patterns) expect(p.label).toMatch(/^[A-Z]{1,3}$/);
     }
-    expect(DETECTORS.map((d) => d.kind)).toEqual(['engulfing', 'hammer', 'shootingStar', 'doji', 'stars']);
+    expect(DETECTORS.map((d) => d.kind)).toEqual(['engulfing', 'hammer', 'shootingStar', 'doji', 'stars', 'swings', 'doubleTop', 'headShoulders']);
   });
 
   it('finds a detector by its kind, and none for a kind it does not have', () => {

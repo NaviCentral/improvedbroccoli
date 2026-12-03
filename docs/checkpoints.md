@@ -5,6 +5,44 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: swing structure (the detection phase, step 4)
+
+**What changed:**
+- **A new family in the Detections section, Swing structure,** with three detectors:
+  - **Swing highs and lows** marks every swing point: a high above the 10 bars on each side (TradingView's "Pivot points high low"),
+    or a low below them. Each is labelled against the one before it: HH, LH or EH above the bar, HL, LL or EL below it. The first in
+    the chart's bars is SH or SL.
+  - **Double Top and Bottom** (DT, DB).
+  - **Head and Shoulders** (HS, and IHS for the inverse).
+- **A swing point is known 10 bars after it,** so it's announced then. A double top or a head and shoulders is announced when a close
+  breaks its valley or neckline. Each is marked at the bar where it formed: the swing point itself, the second top or the right shoulder.
+- **The pattern rules** are Bulkowski's, with his percentages (meant for daily stocks) turned into multiples of the 14-bar ATR:
+  - tops or shoulders count as alike within 1 ATR;
+  - the valley, or the head above its armpits, must be at least 3 ATRs deep;
+  - price must have risen into a top, or fallen into a bottom;
+  - the break must come within the pattern's own width.
+- **A second recorded perp, `KXSYNSWINGPERP`,** replays a hand-built series of 480 one-minute bars in eight-hour cycles.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `SYNSWING`, open **KXSYNSWINGPERP** and set the interval to **1m**.
+2. Turn **Show** on for **Swing highs and lows**. Every turn of the zigzag gets a label: HH, LH or EH above the highs, HL, LL or EL
+   below the lows. The newest turn shows up only 10 bars after it.
+3. Turn **Show** on for the other two. Cycles start at 00:00, 08:00 and 16:00 UTC (17:00, 01:00 and 09:00 MST). In each cycle:
+   - DT lands at 1:16 into it;
+   - HS at 3:10;
+   - DB at 3:52;
+   - IHS at 5:18.
+4. Turn **Auto** on for Double Top and Bottom, then switch to the Account tab. About 1:28 into a cycle, the Detections list announces
+   "Double Top" (the close that breaks its valley). Click it: the tab comes forward, scrolled to the second top.
+5. On a real perp (production), turn **Show** on for Swing highs and lows at 5m. The labels should sit where TradingView's "Pivot
+   points high low" indicator, at its defaults, puts its pivots on the same prices. Where two highs in a row are equal, improvedbroccoli
+   marks the first; whether TradingView does is unconfirmed, so note any bar where they differ.
+
+**Not done:**
+- Only marks are drawn: no neckline, valley or zigzag lines.
+- There are no settings: 10 bars either side, 1 ATR and 3 ATRs are fixed.
+- Step 5, support and resistance from the swing points, is next.
+
 ### 2026-12-03: a perp chart's forming candle
 
 **What changed:**
