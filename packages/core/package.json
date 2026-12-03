@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
+    "@improvedbroccoli/detect": "workspace:*",
     "@improvedbroccoli/kalshi-keys": "workspace:*",
     "@improvedbroccoli/kalshi-sign": "workspace:*",
     "@improvedbroccoli/protocol": "workspace:*",

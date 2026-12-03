@@ -34,17 +34,17 @@ const CASES: { pattern: string; d: DetectorDef; trend: typeof DOWN | typeof UP; 
   {
     pattern: 'Bullish Engulfing', d: ENGULFING, trend: DOWN,
     bars: [[190, 190.5, 188.5, 189], [188.5, 191.5, 188, 191]],
-    broken: { why: 'its open level with the close before (both edges level)', bars: [[190, 190.5, 188.5, 189], [189, 190.5, 188.5, 190]] },
+    broken: { why: "its close short of the first body's open", bars: [[190, 190.5, 188.5, 189], [187, 190, 186.5, 189.5]] },
   },
   {
     pattern: 'Bearish Engulfing', d: ENGULFING, trend: UP,
     bars: [[260, 261.5, 259.5, 261], [261.5, 262, 258.5, 259]],
-    broken: { why: 'the first body as long as the second', bars: [[260, 263.5, 259.5, 263], [263.5, 264, 258.5, 259]] },
+    broken: { why: 'the first body long, not small', bars: [[260, 263.5, 259.5, 263], [263.5, 264, 258.5, 259]] },
   },
   {
     pattern: 'Hammer', d: HAMMERS, trend: DOWN,
     bars: [[190, 190.5, 188, 190.5]],
-    broken: { why: 'its lower shadow under twice its body', bars: [[190, 190.5, 189.5, 190.5]] },
+    broken: { why: 'its lower shadow under twice its body (0.75 against 0.5)', bars: [[190, 190.5, 189.25, 190.5]] },
   },
   {
     pattern: 'Hanging Man', d: HAMMERS, trend: UP,
@@ -100,18 +100,24 @@ describe('the candlestick patterns on reference bars', () => {
     });
   }
 
-  it('need their trend: a bullish engulfing, a hammer or a morning star in an up trend is none', () => {
-    const up = (bars: Ohlc[]) => series(1, 150, bars.map(([o, h, l, c]) => [o + 70, h + 70, l + 70, c + 70] as Ohlc));
-    for (const name of ['Bullish Engulfing', 'Hammer', 'Morning Star']) {
-      const c = CASES.find((x) => x.pattern === name)!;
-      expect(lastHits(c.d, up(c.bars)), name).not.toContain(name);
+  it("a shooting star's upper shadow under twice its body (0.75 against 0.5) is none", () => {
+    expect(lastHits(SHOOTING_STARS, series(1, 150, [[260.5, 261.25, 260, 260]]))).toEqual([]);
+  });
+
+  // The patterns that need a trend, in the other one: each bullish pattern in an up trend, each bearish one in a down trend.
+  const TRENDED = CASES.filter((c) => c.d !== DOJIS);
+  it('need their trend: every pattern that needs one finds nothing in the other', () => {
+    for (const c of TRENDED) {
+      const shift = c.trend === DOWN ? 70 : -70;
+      const other = c.trend === DOWN ? UP : DOWN;
+      const bars = series(other.dir, other.from, c.bars.map(([o, h, l, x]) => [o + shift, h + shift, l + shift, x + shift] as Ohlc));
+      expect(lastHits(c.d, bars), c.pattern).not.toContain(c.pattern);
     }
   });
 
   it('find nothing before the trend has its 50 bars, except the doji family, which needs none', () => {
-    const short = (bars: Ohlc[]) => series(-1, 300, bars).slice(20);
-    expect(lastHits(HAMMERS, short([[190, 190.5, 188, 190.5]]))).toEqual([]);
-    expect(lastHits(DOJIS, short([[190, 190, 188, 190]]))).toEqual(['Dragonfly Doji']);
+    for (const c of TRENDED) expect(lastHits(c.d, series(c.trend.dir, c.trend.from, c.bars).slice(20)), c.pattern).toEqual([]);
+    expect(lastHits(DOJIS, series(-1, 300, [[190, 190, 188, 190]]).slice(20))).toEqual(['Dragonfly Doji']);
   });
 });
 

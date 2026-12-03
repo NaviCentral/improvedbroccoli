@@ -17,14 +17,16 @@
  * applied range is off, and fits what it holds after 10 s or a failed read (lessons 5 and 6). A hidden tab's chart has no size: a
  * zero-size resize is skipped and a fit that was due waits for the next real one. History on scroll (`chart/chart-history.ts`): once the
  * owner has scrolled or zoomed, a left edge near the oldest bar reads the 400 bars before it, merged in with the view kept where it is,
- * an empty reply a quiet stretch (`answeredPerpHistory`). A hidden tab reads nothing, a history retry included. A change in the market's
+ * an empty reply a quiet stretch (`answeredPerpHistory`). A hidden tab reads nothing, a history retry included, unless one of its
+ * detectors is on (`watching`, 169a): then its first read and its latest candles go on while it is hidden, so its hits are announced. A change in the market's
  * numbers sets every point again. The attribution logo is off, as in the event chart (the window's style policy refuses its <style>; the
  * credit is in docs/import.md).
  *
  * The tab's indicators (decision 55, 170b) are drawn over the price or in panes below it, with their legend (`chart/ChartIndicators.tsx`),
- * over the same points as the candles.
+ * over the same points as the candles; its detectors run over its closed bars and mark their hits on the candles
+ * (`chart/ChartDetections.ts`).
  */
-import type { ChartInterval, PerpBar, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Pending } from '../data';
@@ -33,7 +35,9 @@ import { canvasColors, useThemeVersion, withAlpha } from '../theme/theme';
 import { formatCrosshair, formatTick, type TimeZoneSetting } from '../time-format';
 import { dayBreaks, type ChartPoint } from '../chart/bar-grid';
 import { QUOTE_LINE_WIDTH, VerticalLines, type VLine } from '../chart/CandleChart';
+import { useChartDetections } from '../chart/ChartDetections';
 import { useChartIndicators, type IndicatorActions } from '../chart/ChartIndicators';
+import { watching } from '../chart/detection-model';
 import { useQuotesShown } from '../chart/chart-quotes';
 import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
@@ -60,6 +64,9 @@ export interface PerpChartProps {
   /** The tab's indicators (decision 55, 170b), and what their legend's buttons do. */
   indicators: readonly WorkspaceIndicator[];
   indicatorActions: IndicatorActions;
+  /** The tab, for its detectors' announcements, and the tab's detectors' switches (decision 55). */
+  tabId: string;
+  detectors: readonly WorkspaceDetector[];
 }
 
 const candleOf = (p: ChartPoint) => (p.candle ? { time: p.time as UTCTimestamp, ...p.candle } : { time: p.time as UTCTimestamp });
@@ -75,7 +82,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions, indicators, indicatorActions }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions, indicators, indicatorActions, tabId, detectors }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -116,6 +123,9 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     actions: indicatorActions,
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized, formatChanged: indicatorsFormatChanged } = ind;
+  const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view: 'yes', detectors, shown, themeVersion });
+  // A tab with a detector on reads its bars while hidden too (169a).
+  const reading = shown || watching(detectors);
 
   const applyTheme = useCallback(() => {
     const chart = chartRef.current;
@@ -183,6 +193,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     dayLines.current?.set(breaks);
     const sides = ['bid', 'ask'] as const;
     drawIndicators(next);
+    drawDetections(next);
     if (from === null) {
       candles.current?.setData(next.map(candleOf) as never);
       volume.current?.setData(next.map(volumeOf) as never);
@@ -195,7 +206,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       candles.current?.update(candleOf(next[i]!) as never, i < last);
       volume.current?.update(volumeOf(next[i]!) as never, i < last);
     }
-  }, [drawIndicators]);
+  }, [drawIndicators, drawDetections]);
 
   const build = useCallback((): ChartPoint[] => {
     const held = data.current;
@@ -314,6 +325,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     applyTheme();
     drawPositions();
     attachIndicators(chart);
+    attachDetections(chart, candleSeries);
 
     const measure = () => {
       const w = el.clientWidth;
@@ -364,12 +376,13 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       chart.unsubscribeCrosshairMove(onCrosshair);
       resetHistory('');
       detachIndicators();
+      detachDetections();
       chart.remove();
       chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = undefined as never;
       positionLines.current = []; // they went with the chart
       data.current = { ...data.current, key: '', points: [], bars: null, fit: NOT_FITTED };
     };
-  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized]);
+  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections]);
 
   // The theme, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
@@ -392,12 +405,13 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     if (data.current.bars !== null) show(build(), 'all');
   }, [specKey, show, build, indicatorsFormatChanged]);
 
-  // The bars for the ticker and interval, once the spec is known and while shown. A new ticker or interval starts again (and fits again).
+  // The bars for the ticker and interval, once the spec is known and while shown (or watching). A new ticker or interval starts again (and
+  // fits again).
   useEffect(() => {
     const held = data.current;
     const key = `${ticker}|${interval}`;
     if (held.key !== key) startOver(key);
-    if (!shown || specKey === '' || held.bars !== null) return;
+    if (!reading || specKey === '' || held.bars !== null) return;
     const { fromTs, toTs } = lookback(interval, Date.now() / 1000);
     held.fromTs = fromTs;
     held.toTs = toTs;
@@ -435,12 +449,12 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       clearTimeout(retry);
       pending.cancel();
     };
-  }, [ticker, interval, shown, specKey, reload, show, build, step, startOver]);
+  }, [ticker, interval, reading, specKey, reload, show, build, step, startOver]);
 
-  // The latest candles at once on re-show and every 30 s while shown, merged into what is held (a slow read is not queued behind by the next
-  // tick) and drawn from the read's first slot. A hide longer than that read reaches back starts over with a first read.
+  // The latest candles at once on re-show and every 30 s while shown (or watching), merged into what is held (a slow read is not queued behind
+  // by the next tick) and drawn from the read's first slot. A hide longer than that read reaches back starts over with a first read.
   useEffect(() => {
-    if (!shown || specKey === '') return;
+    if (!reading || specKey === '') return;
     const key = `${ticker}|${interval}`;
     let pending: Pending<PerpBar[]> | undefined;
     const tick = () => {
@@ -474,7 +488,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       clearInterval(timer);
       pending?.cancel();
     };
-  }, [ticker, interval, shown, specKey, show, build, startOver]);
+  }, [ticker, interval, reading, specKey, show, build, startOver]);
 
   // The position's lines, drawn again when they change (a new list of the same lines draws nothing) or with the theme; a new chart draws
   // them as it is built.
@@ -498,6 +512,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
         <div ref={host} className={s.host} />
         {legend !== '' && <div className={s.legend}>{legend}</div>}
         {ind.paneLegends}
+        {marksList}
         <div className={s.corner}>
           {ind.priceLegend}
           {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}

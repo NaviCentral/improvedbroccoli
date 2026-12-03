@@ -665,6 +665,22 @@ describe('the workspace and the fills requests', () => {
     expect((w({ ...perp, indicators: many }).indicators as unknown[]).length).toBe(10);
   });
 
+  it("keeps a tab's detectors' switches (decision 55), each kind once and each switch only as true, dropping one with none set", () => {
+    const w = (tab: Record<string, unknown>) =>
+      (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [tab], active: 0 } }) as unknown as { workspace: { tabs: Record<string, unknown>[] } }).workspace.tabs[0]!;
+    const perp = { kind: 'perp', ticker: 'KXBTCPERP', interval: 15 };
+    expect(w({ ...perp, detectors: [{ kind: 'engulfing', on: true, interrupt: true }, { kind: 'doji', shown: true }] })).toEqual({
+      ...perp,
+      detectors: [{ kind: 'engulfing', on: true, interrupt: true }, { kind: 'doji', shown: true }],
+    });
+    expect(
+      w({ ...perp, detectors: [{ kind: 'engulfing', on: 'yes', shown: true, extra: 1 }, { kind: 'engulfing', on: true }, { kind: 'Bad Kind', on: true }, { kind: 'stars' }, { kind: 'hammer', on: false }, 7] }),
+    ).toEqual({ ...perp, detectors: [{ kind: 'engulfing', shown: true }] });
+    for (const detectors of [null, 'engulfing', [], [{ kind: 'stars' }]]) expect(w({ ...perp, detectors })).toEqual(perp);
+    const many = Array.from({ length: 45 }, (_, i) => ({ kind: `kind${i}`, on: true }));
+    expect((w({ ...perp, detectors: many }).detectors as unknown[]).length).toBe(40);
+  });
+
   it('refuses a fills request with a bad ticker or time', () => {
     for (const r of [{ ticker: '../x', fromTs: 0 }, { ticker: 'KXE-1', fromTs: -1 }, { ticker: 'KXE-1', fromTs: 1.5 }, { ticker: 'KXE-1' }]) expect(parseUiMessage({ type: 'fills', id: 1, ...r }).ok).toBe(false);
   });

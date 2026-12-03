@@ -39,7 +39,7 @@ test('with a perp tab open the panel shows the tab\'s Book, then Account, Favori
   await expect(section(page, 'book')).toHaveAttribute('data-section-id', 'book');
   await expect.poll(sectionIds(page)).toEqual(['book', 'account', 'favorites', 'detections']);
   await expect(panelAccount(page)).toBeVisible();
-  await expect(section(page, 'detections')).toContainText('No detectors yet.');
+  await expect(section(page, 'detections')).toContainText('Candlestick patterns');
   expect(await widthOf(panel(page))).toBe(DEFAULT_WIDTH);
 
   // The Account tab is the account: the panel is drawn there too, with the page's other sections, and the tab takes what it leaves.

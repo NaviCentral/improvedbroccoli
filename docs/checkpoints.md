@@ -5,6 +5,36 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: detectors, the candlestick patterns (the detection phase, step 3)
+
+**What changed:**
+- **The side panel's Detections section** lists the detectors for the tab in view, each with three switches: **Auto** (announce each hit
+  as its bar closes), **Alert** (with Auto: the announcement interrupts, a sound and a taskbar flash) and **Show** (mark every hit on the
+  chart). Each tab keeps its own switches; a tab you open takes those of the tab you were on.
+- **The first detectors are TradingView's candlestick patterns:** Engulfing (BE), Hammer (H) and Hanging Man (HM), Shooting Star (SS) and
+  Inverted Hammer (IH), Doji (D, DD, GD), Morning Star (MS) and Evening Star (ES), with TradingView's rules and labels.
+- **Hits are decided on closed bars only,** and a hit once announced stays.
+- **Announced hits** are listed in the section, newest first; a click brings the tab forward and scrolls to the bar. Each is also an
+  alert (quiet, unless the detector is set to Alert). A tab with Auto on keeps reading while hidden, so hits on other tabs are announced.
+- **A simulated perp, `KXSYNPATTERNPERP`,** replays a hand-built series of 180 one-minute bars with 11 marked patterns, one bar a minute,
+  in three-hour cycles.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `SYNPATTERN` and open **KXSYNPATTERNPERP**; set the interval to **1m**.
+2. In the Detections section, turn **Show** on for each detector: the marks appear on the past cycles' bars, one of each pattern per
+   cycle (BE twice, H, IH, MS, HM, SS, ES, D, DD, GD).
+3. Turn **Auto** on for every detector. The series starts again every three hours, at UTC midnight, 03:00, 06:00 and so on, and each
+   pattern's bar closes at the same minute into every cycle: the bullish engulfing at 0:57, the hammer at 1:03, the inverted hammer at
+   1:11, the morning star at 1:17, the bearish engulfing at 2:25, the shooting star at 2:29, the hanging man at 2:33, the evening star at
+   2:41, the doji at 2:45, the dragonfly at 2:48 and the gravestone at 2:51 (so, in MST, 17:57 is a bullish engulfing). Each is
+   announced in the list and as an alert as its bar closes (the poll reads every 30 s).
+4. Open another perp in a new tab (Ctrl+Enter) with the pattern perp's Auto still on: its hits are still announced while its tab is hidden.
+   Click a line in the list: its tab comes forward, scrolled to the bar.
+5. On a real perp (production), turn **Show** on for Engulfing at 5m: the marks fall where TradingView's "Engulfing" indicators mark them,
+   given Kalshi's prices.
+
+**Not done:** the forming candle on perps comes next (your "1. as recommended"); swing structure is step 4.
+
 ### 2026-12-03: EMA, Bollinger bands, RSI, MACD and ATR (the detection phase, step 2)
 
 **What changed:**

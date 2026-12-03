@@ -62,6 +62,8 @@ interface TabState {
 export interface AlertStore {
   /** A favorite's status changed (Kenning's decision 58): a quiet entry in the history, on no tab. */
   reportFavorite(text: string): void;
+  /** A detector's hits on a tab (decision 55, 173a), one alert each, interrupting when the detector is set to. */
+  reportDetections(tabId: string, items: readonly { text: string; interrupt: boolean }[]): void;
   reportCloseTs(tabId: string, closeTs: number | null): void;
   reportTabMarkets(tabId: string, tickers: readonly string[], label?: string): void;
   forgetTab(tabId: string): void;
@@ -108,7 +110,7 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
   };
 
   /** Raises each alert (in order), asks for one sound if any interrupts and sounds are on, and tells the listeners once. */
-  const raise = (items: { kind: AlertKind; text: string; tabId: string | null; everyTab?: boolean }[]): void => {
+  const raise = (items: { kind: AlertKind; text: string; tabId: string | null; everyTab?: boolean; interrupt?: boolean }[]): void => {
     if (items.length === 0) return;
     let sound = false;
     for (const item of items) {
@@ -119,7 +121,7 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
         text: item.text,
         tabId: item.tabId,
         everyTab: item.everyTab === true,
-        interrupt: interrupts(item.kind),
+        interrupt: item.interrupt ?? interrupts(item.kind),
         atMs: deps.now(),
       };
       history = pushHistory(history, alert);
@@ -191,6 +193,10 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
       raise([{ kind: 'favorite', text, tabId: null }]);
     },
 
+    reportDetections(tabId, items) {
+      raise(items.map((i) => ({ kind: 'detection', text: i.text, tabId, interrupt: i.interrupt })));
+    },
+
     markRead() {
       if (readUpTo === seq) return;
       readUpTo = seq;
@@ -254,6 +260,8 @@ export const reportCloseTs = (tabId: string, closeTs: number | null): void => st
 export const reportTabMarkets = (tabId: string, tickers: readonly string[], label?: string): void => store.reportTabMarkets(tabId, tickers, label);
 /** A favorite's status changed (Kenning's decision 58): a quiet alert. */
 export const reportFavoriteStatus = (text: string): void => store.reportFavorite(text);
+/** A tab's detector hits announced (decision 55, 173a): an alert each, quiet unless its detector interrupts. */
+export const reportDetections = (tabId: string, items: readonly { text: string; interrupt: boolean }[]): void => store.reportDetections(tabId, items);
 /** The tab was closed. */
 export const forgetAlertTab = (tabId: string): void => store.forgetTab(tabId);
 /** The tab was viewed: its ● and ! clear. */

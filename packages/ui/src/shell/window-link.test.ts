@@ -65,6 +65,28 @@ describe('the window link', () => {
     expect(readLinkMessage({ kind: 'open', open: { what: 'series-event', eventTicker: 'E', market: null, title: 'T', override: true } })).not.toBeNull();
   });
 
+  it("carries the main window's announced hits and the pop-out's go-to, and drops either when a part hasn't its shape (decision 55)", () => {
+    const hit = { id: 1, tabId: 't1', ticker: 'KXBTCPERP', interval: 15, name: 'Hammer', label: 'H', direction: 'bullish', time: 600, atMs: 1000 };
+    expect(readLinkMessage({ kind: 'hits', hits: [hit] })).toEqual({ kind: 'hits', hits: [hit] });
+    expect(readLinkMessage({ kind: 'hits', hits: [] })).toEqual({ kind: 'hits', hits: [] });
+    const goto = { tabId: 't1', ticker: 'KXBTCPERP', interval: 15, time: 600 };
+    expect(readLinkMessage({ kind: 'goto', hit: goto })).toEqual({ kind: 'goto', hit: goto });
+    for (const data of [
+      { kind: 'hits', hits: 'x' },
+      { kind: 'hits', hits: [{ ...hit, interval: 30 }] },
+      { kind: 'hits', hits: [{ ...hit, direction: 'up' }] },
+      { kind: 'hits', hits: [{ ...hit, time: 1.5 }] },
+      { kind: 'hits', hits: [{ ...hit, name: '' }] },
+      { kind: 'hits', hits: Array.from({ length: 101 }, () => hit) },
+      { kind: 'goto', hit: { ...goto, tabId: '' } },
+      { kind: 'goto', hit: { ...goto, time: -1 } },
+      { kind: 'goto', hit: { ...goto, interval: 30 } },
+      { kind: 'goto', tabId: 't1', time: 600 },
+    ]) {
+      expect(readLinkMessage(data)).toBeNull();
+    }
+  });
+
   it('is null where there is no channel, so the window works alone', () => {
     expect(
       createWindowLink(() => {

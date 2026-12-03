@@ -1,0 +1,92 @@
+/* The side panel's Detections section (detections/DetectionsSection.tsx). */
+.section {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 12px 8px;
+}
+
+.detectors {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.family {
+  margin: 4px 0 2px;
+  color: var(--improvedbroccoli-text-secondary);
+  font-size: var(--improvedbroccoli-text-size-small);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--improvedbroccoli-text-secondary);
+}
+
+.hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hit {
+  display: flex;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--improvedbroccoli-text);
+  font: inherit;
+  font-size: var(--improvedbroccoli-text-size-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hit:hover {
+  background: var(--improvedbroccoli-bg-hover);
+}
+
+.hit:focus-visible {
+  outline: 2px solid var(--improvedbroccoli-focus-ring);
+  outline-offset: -2px;
+}
+
+.time {
+  color: var(--improvedbroccoli-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.where {
+  color: var(--improvedbroccoli-text-secondary);
+}
+
+.up {
+  color: var(--improvedbroccoli-up-text);
+}
+
+.down {
+  color: var(--improvedbroccoli-down-text);
+}
+
+.neutral {
+  color: var(--improvedbroccoli-text);
+}

@@ -4,13 +4,15 @@
  * is a section of the shell's side panel (`PanelSection`, shown while this tab is active); the tab keeps owning its data. Read-only: no
  * order path. It reads through `PerpTabData` while it is shown, by polling (the margin feed's signed handshake is unverified, so the
  * feed waits): the market and its funding estimate every 5 s, the book every 2 s, and the chart its bars once, the latest every 30 s and
- * older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds. The owner's open position in this perp, a
+ * older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds, unless one of its detectors is on (169a): then
+ * its market and its latest candles go on being read, so its hits are announced (the book waits until it is shown). The owner's open position in this perp, a
  * line on the chart per subaccount (`perp-position-lines.ts`), follows the page's shared account view (`useSharedAccount`), which the
  * tab only reads. Its indicators (decision 55, 170b) are the tab's, saved with the workspace: the top bar's Indicators button or `/` adds
  * one, its legend line on the chart hides, sets or removes it (`chart/IndicatorDialogs.tsx`).
  */
-import type { ChartInterval, PerpBar, PerpBookView, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, PerpBookView, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { watching } from '../chart/detection-model';
 import { useIndicatorDialogs } from '../chart/IndicatorDialogs';
 import type { Pending, PerpMarketReply } from '../data';
 import { useTimeZone } from '../settings';
@@ -39,6 +41,8 @@ export interface PerpTabData {
 }
 
 export interface PerpTabProps {
+  /** The tab's id, for its detectors' announcements. */
+  tabId: string;
   ticker: string;
   interval: ChartInterval;
   onInterval(i: ChartInterval): void;
@@ -47,6 +51,8 @@ export interface PerpTabProps {
   onIndicators(next: readonly WorkspaceIndicator[]): void;
   /** `/` opens this tab's Indicators dialog: it is in view in the main window and no dialog or panel holds the keys. */
   indicatorKey: boolean;
+  /** The tab's detectors' switches (decision 55). */
+  detectors: readonly WorkspaceDetector[];
   /** False while the tab is hidden: nothing is read. */
   shown: boolean;
   data: PerpTabData;
@@ -68,12 +74,16 @@ function useNow(shown: boolean, everyMs: number): number {
   return now;
 }
 
-export function PerpTab({ ticker, interval, onInterval, indicators, onIndicators, indicatorKey, shown, data, onTitle, panelOnly = false }: PerpTabProps) {
+export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onIndicators, indicatorKey, detectors, shown, data, onTitle, panelOnly = false }: PerpTabProps) {
   const zone = useTimeZone();
   const nowMs = useNow(shown, 15_000);
   const readMarket = useCallback(() => data.getMarket(ticker), [data, ticker]);
   const readBook = useCallback(() => data.getBook(ticker), [data, ticker]);
-  const market = usePerpPoll(ticker, readMarket, MARKET_POLL_MS, shown);
+  // The market (and so the price spec the chart needs) is read while shown, and once while hidden with a detector on (step 3's review: the
+  // chart needs the spec, not the market every 5 s).
+  const haveMarket = useRef(false);
+  const market = usePerpPoll(ticker, readMarket, MARKET_POLL_MS, shown || (watching(detectors) && !haveMarket.current));
+  haveMarket.current = market.value !== undefined;
   // A perp the market read says Kalshi doesn't have has no book to read.
   const { missing, note: marketNote } = perpMarketNote(market.value, market.failed);
   const book = usePerpPoll(ticker, readBook, BOOK_POLL_MS, shown && !missing);
@@ -112,6 +122,8 @@ export function PerpTab({ ticker, interval, onInterval, indicators, onIndicators
               positions={positions}
               indicators={indicators}
               indicatorActions={indicatorDialogs.actions}
+              tabId={tabId}
+              detectors={detectors}
             />
           </section>
           {indicatorDialogs.dialogs}

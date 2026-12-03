@@ -504,3 +504,22 @@ describe("each tab's indicators (decision 55, 170b)", () => {
     expect(tabOf(ws, 'KXBTCPERP').indicators).toEqual([]);
   });
 });
+
+describe("each tab's detectors' switches (decision 55)", () => {
+  const tabOf = (ws: WorkspaceState, key: string) => ws.tabs.find((t) => t.eventTicker === key || t.perpTicker === key)!;
+  const on = [{ kind: 'engulfing', on: true as const }];
+
+  it('are saved with their tab and read back, set by the tab, carried to a new tab with its indicators, and kept by a reopened one', () => {
+    let ws = initialWorkspace({ version: 1, tabs: [{ kind: 'perp', ticker: 'KXBTCPERP', interval: 15, detectors: on }], active: 0 });
+    expect(tabOf(ws, 'KXBTCPERP').detectors).toEqual(on);
+    expect(toSaved(ws).tabs[0]).toEqual({ kind: 'perp', ticker: 'KXBTCPERP', interval: 15, detectors: on });
+    ws = setTabState(ws, tabOf(ws, 'KXBTCPERP').id, { detectors: [{ kind: 'doji', shown: true }] });
+    expect(tabOf(ws, 'KXBTCPERP').detectors).toEqual([{ kind: 'doji', shown: true }]);
+    ws = pick(ws, { eventTicker: 'KXA-1', market: null }, 'new', false, none).ws;
+    expect(tabOf(ws, 'KXA-1').detectors).toEqual([{ kind: 'doji', shown: true }]);
+    ws = close(ws, tabOf(ws, 'KXBTCPERP').id);
+    ws = reopen(ws);
+    expect(tabOf(ws, 'KXBTCPERP').detectors).toEqual([{ kind: 'doji', shown: true }]);
+    expect(toSaved(setTabState(ws, tabOf(ws, 'KXA-1').id, { detectors: [] })).tabs.find((t) => t.kind !== 'perp')).toEqual({ eventTicker: 'KXA-1', selectedMarket: null, view: 'yes', interval: 15 });
+  });
+});

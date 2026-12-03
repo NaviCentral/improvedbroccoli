@@ -224,6 +224,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@improvedbroccoli/detect':
+        specifier: workspace:*
+        version: link:../detect
       '@improvedbroccoli/kalshi-keys':
         specifier: workspace:*
         version: link:../kalshi-keys
@@ -251,6 +254,9 @@ importers:
 
   packages/e2e:
     dependencies:
+      '@improvedbroccoli/detect':
+        specifier: workspace:*
+        version: link:../detect
       '@improvedbroccoli/fake-core':
         specifier: workspace:*
         version: link:../fake-core

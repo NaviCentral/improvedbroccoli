@@ -25,9 +25,10 @@
  * (the credit is in docs/import.md).
  *
  * The tab's indicators (decision 55, 170b) are drawn over the price or in panes below it, with their legend (`ChartIndicators.tsx`), over
- * the same points as the candles, in the view shown.
+ * the same points as the candles, in the view shown; its detectors run over its closed bars and mark their hits on the candles
+ * (`ChartDetections.ts`). A tab with a detector on keeps its live bars while hidden (the event tab's `live`, 169a).
  */
-import type { Bar, ChartInterval, OwnerFill, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { Bar, ChartInterval, OwnerFill, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import {
   CandlestickSeries,
   ColorType,
@@ -67,6 +68,7 @@ import { setScaleMode, useScaleMode, type ScaleMode } from './chart-scale';
 import { useQuotesShown } from './chart-quotes';
 import { ownerLines, type OwnerOrders } from './owner-lines';
 import { marketLines } from './market-lines';
+import { useChartDetections } from './ChartDetections';
 import { useChartIndicators, type IndicatorActions } from './ChartIndicators';
 import s from './CandleChart.module.css';
 
@@ -92,6 +94,10 @@ export interface CandleChartProps {
   /** The tab's indicators (decision 55, 170b), and what their legend's buttons do. */
   indicators: readonly WorkspaceIndicator[];
   indicatorActions: IndicatorActions;
+  /** The tab, for its detectors' announcements, the tab's detectors' switches (decision 55), and whether the chart is in view. */
+  tabId: string;
+  detectors: readonly WorkspaceDetector[];
+  shown: boolean;
 }
 
 /** How often the owner's fills are read again while the chart is live (there is no push for them). */
@@ -199,7 +205,7 @@ const PRICE_AXIS_MIN_PX = 64;
 /** The owner's lines faded while the account view is not available, as the account panel greys its last view (0.45). */
 const STALE_ALPHA = 0.45;
 
-export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market, indicators, indicatorActions }: CandleChartProps) {
+export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market, indicators, indicatorActions, tabId, detectors, shown }: CandleChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -259,6 +265,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     actions: indicatorActions,
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized } = ind;
+  const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view, detectors, shown, themeVersion });
 
   /** The theme's colours on the chart and its series. */
   const applyTheme = useCallback(() => {
@@ -343,9 +350,10 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
         }
       }
       drawIndicators(next);
+      drawDetections(next);
       overlays();
     },
-    [overlays, drawIndicators],
+    [overlays, drawIndicators, drawDetections],
   );
 
   /** The points from the bars held: the REST bars laid on the grid, then every live bar merged in (lesson 1). */
@@ -465,6 +473,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     markers.current = createSeriesMarkers(candleSeries, []);
     applyTheme();
     attachIndicators(chart);
+    attachDetections(chart, candleSeries);
 
     // A hidden chart has no size: skip a resize to nothing, and fit on the first real one if a fit was due meanwhile.
     const measure = () => {
@@ -512,11 +521,12 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       resetHistory('');
       priceLines.current.clear(); // they go with the series
       detachIndicators();
+      detachDetections();
       chart.remove();
       chartRef.current = candles.current = volume.current = markers.current = lines.current = quoteLines.current = undefined as never;
       data.current = { ...data.current, key: '', points: [], rest: null, live: new Map(), fit: NOT_FITTED };
     };
-  }, [applyTheme, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized]);
+  }, [applyTheme, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections]);
 
   // The theme's colours, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
@@ -741,6 +751,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       <div className={s.plot}>
         <div ref={host} className={s.host} />
         {ind.paneLegends}
+        {marksList}
         <div className={s.corner}>
           {ind.priceLegend}
           {statusText !== null && <div className={s.status}>{statusText}</div>}

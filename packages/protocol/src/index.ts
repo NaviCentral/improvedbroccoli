@@ -34,7 +34,23 @@ export interface WorkspaceEventTab {
   interval: ChartInterval;
   /** The tab's indicators (decision 55, 170b), in the order added; absent when it has none, and in a file from before them. */
   indicators?: WorkspaceIndicator[];
+  /** The tab's detectors switched on (decision 55, 170b); absent when none is, and in a file from before them. */
+  detectors?: WorkspaceDetector[];
 }
+/**
+ * A detector's switches on a tab (decision 55; the detection phase's step 3): its kind (one of the detection package's; a kind this
+ * version doesn't have is kept and not run), `on` (automatic: each hit announced as its bar closes), `interrupt` (the announcement
+ * interrupts: a sound and a taskbar flash) and `shown` (manual: every hit in the chart's bars marked). A detector with none of them set
+ * isn't saved.
+ */
+export interface WorkspaceDetector {
+  kind: string;
+  on?: true;
+  interrupt?: true;
+  shown?: true;
+}
+/** The most detectors a tab keeps switches for. */
+export const MAX_TAB_DETECTORS = 40;
 /**
  * An indicator on a tab's chart (decision 55, 170b): its id on the tab (a whole number from 1, each once), its kind (one of the detection
  * package's catalog; a kind this version doesn't have is kept and not drawn), its inputs by key, whether it is hidden, and its outputs'
@@ -53,13 +69,14 @@ export const MAX_TAB_INDICATORS = 10;
 export const MAX_INDICATOR_FIELDS = 8;
 /** An indicator's kind, and an input's or an output's key. */
 export const INDICATOR_WORD = /^[a-z][a-zA-Z0-9]{0,31}$/;
-/** A perp's saved tab (the chart phase), keyed by the perp's ticker, with its interval and indicators as an event tab keeps them; none of an event tab's other fields. */
+/** A perp's saved tab (the chart phase), keyed by the perp's ticker, with its interval, indicators and detectors as an event tab keeps them; none of an event tab's other fields. */
 export interface WorkspacePerpTab {
   kind: 'perp';
   ticker: string;
   interval: ChartInterval;
   /** As an event tab's. */
   indicators?: WorkspaceIndicator[];
+  detectors?: WorkspaceDetector[];
   eventTicker?: never;
   selectedMarket?: never;
   view?: never;

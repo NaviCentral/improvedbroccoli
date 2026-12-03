@@ -111,7 +111,11 @@ pure, with its own tests (the testing table below).
    Detections section lists the tab's detectors (on, interrupt, show in view) and the hits announced, newest first, a click going to
    the bar; the marks on the chart; the alerts (173a). The first set: engulfing, hammer and shooting star, the doji family, morning and
    evening stars, by their published definitions (cited), each on reference bars and a hand-marked series. The simulated Kalshi serves
-   the series as perps. A checkpoint for the owner.
+   the series as perps. A checkpoint for the owner. **In** (2026-12-03): TradingView's built-in pattern scripts' definitions, read from
+   their current Pine sources; a hand-marked recording of 180 one-minute bars (11 patterns, 5 look-alikes); the switches Auto, Alert and
+   Show per detector, kept with the tab; the simulated Kalshi's `KXSYNPATTERNPERP` replaying the recording in three-hour cycles. Then, as
+   the owner chose (2026-12-03, "1. as recommended"): a perp chart's forming candle, read with the read's end past the period in progress
+   (docs/kalshi-facts.md: Kalshi returns it then) and its latest candles every 5 s while the tab is in view.
 4. **Swing structure:** swing highs and lows, higher highs and lows, double tops and bottoms, head and shoulders.
 5. **Support and resistance** from swing points, and their breaks.
 6. **Trendlines and channels,** and their breaks.

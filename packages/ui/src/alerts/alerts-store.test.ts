@@ -138,3 +138,19 @@ describe('the unread count', () => {
     expect(store.getSnapshot().unread).toBe(1);
   });
 });
+
+describe("a detector's hits (decision 55, 173a)", () => {
+  it('are quiet on their tab unless their detector interrupts, when one sound is asked for the batch', () => {
+    const { store, interrupt } = setup();
+    store.reportDetections('t1', [{ text: 'KXBTCPERP 15m: Bullish Engulfing', interrupt: false }]);
+    expect(interrupt).not.toHaveBeenCalled();
+    expect(store.getSnapshot().history[0]).toMatchObject({ kind: 'detection', tabId: 't1', interrupt: false, text: 'KXBTCPERP 15m: Bullish Engulfing' });
+    expect(store.marksOf('t1').activity).toBe(true);
+    store.reportDetections('t1', [
+      { text: 'KXBTCPERP 15m: Hammer', interrupt: true },
+      { text: 'KXBTCPERP 15m: Doji', interrupt: true },
+    ]);
+    expect(interrupt).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().history.slice(0, 2).map((a) => a.interrupt)).toEqual([true, true]);
+  });
+});

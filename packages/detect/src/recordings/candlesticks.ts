@@ -5,7 +5,8 @@
  *
  * How it is built: between the patterns, plain bars move by 2 a bar, each opening at the close before, with a shadow of 1 either side; such
  * a bar has no pattern's shape (its shadows rule out a hammer's and a shooting star's, its body a doji's, the same colour as the bar before
- * rules out an engulfing, and no gap rules out a star). The prices are halves and quarters, exact in binary. The first 50 bars fall, so the
+ * rules out an engulfing, and no gap rules out a star), except right after a pattern's small body of the other colour, where a plain bar
+ * has an engulfing's shape against the trend: those are listed as look-alikes. The prices are halves and quarters, exact in binary. The first 50 bars fall, so the
  * 50-bar trend (the candlestick rules' "SMA50") is down by the first bullish pattern; 60 rising bars make it up for the bearish ones.
  */
 import type { Bar } from '../bar';
@@ -51,10 +52,13 @@ function build(): Recording {
   mark(bar(188.5, 191.5, 188, 191), 'Bullish Engulfing'); // a long white body opening under it and closing over it
   trend(5, -1);
   mark(bar(181, 181.5, 179, 181.5), 'Hammer'); // a small body at the top, a lower shadow four times it, no upper shadow
+  miss(bars.length, "a bearish engulfing's shape in a down trend (the plain bar after the hammer's small white body)");
   trend(3, -1);
   miss(bar(175.5, 176.5, 173.5, 176), "a hammer's shape with an upper shadow as long as its body");
+  miss(bars.length, "a bearish engulfing's shape in a down trend");
   trend(3, -1);
   mark(bar(170, 172.5, 170, 170.5), 'Inverted Hammer'); // a small body at the bottom, an upper shadow four times it, no lower shadow
+  miss(bars.length, "a bearish engulfing's shape in a down trend");
   trend(3, -1);
   bar(164.5, 165, 159, 159.5); // a long black body
   bar(158, 158.5, 157, 157.5); // a small body gapping under it
@@ -70,6 +74,7 @@ function build(): Recording {
   mark(bar(277, 277.5, 274, 274.5), 'Bearish Engulfing');
   trend(3, 1);
   mark(bar(280.5, 283, 280, 280), 'Shooting Star');
+  miss(bars.length, "a bullish engulfing's shape in an up trend (the plain bar after the shooting star's small black body)");
   trend(3, 1);
   mark(bar(286, 286.5, 284, 286.5), 'Hanging Man'); // the hammer's shape in an up trend
   bar(287.5, 288, 286.5, 287);

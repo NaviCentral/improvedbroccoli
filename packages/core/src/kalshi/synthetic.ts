@@ -23,13 +23,15 @@
  * changes and the incentive programmes; with it off those are unknown paths (404), as they are to the default set. The
  * historical list (`GET /historical/markets`) answers either way, with the default set's archived markets. The event candlesticks
  * (`GET /series/{series}/events/{event}/candlesticks`) are an HTTP-face route only (the client's `eventCandles`). So are Kalshi's public
- * margin (perps) reads, `GET /margin/...`, for three invented perps (`SYNTHETIC_PERPS`, the margin client's), whichever set is on.
+ * margin (perps) reads, `GET /margin/...`, for four invented perps (`SYNTHETIC_PERPS`, the margin client's), whichever set is on: three
+ * on invented paths, and one replaying the detection package's hand-marked candlestick recording (decision 55's 172a).
  *
  * The HTTP face is stricter than the real server where that helps: a malformed percent-escape in a path is a 400, `GET /events`
  * refuses `event_tickers` (the parameter is `tickers`, per the OpenAPI) and a `min_close_ts` or `min_updated_ts` that isn't a whole
  * number, and a `series_ticker` narrows every market, the default set's included.
  */
 import { constants, createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { CANDLESTICK_RECORDING, type Recording } from '@improvedbroccoli/detect';
 import { parseApiKeys, type ApiKeysResponse } from '@improvedbroccoli/kalshi-keys';
 import { authHeaders, type Signer } from '@improvedbroccoli/kalshi-sign';
 import type { CandleClient } from '../candle-service';
@@ -267,6 +269,12 @@ interface PerpSpec {
   /** Leverage at $1,000, $10,000, $100,000 and $1,000,000 of notional; none for a market Kalshi has no estimate for. */
   leverage: number[];
   initialMarginMultiplier: number;
+  /**
+   * A recording replayed (decision 55's 172a): its 1-minute bars, its prices in the underlying's terms, a cycle every `bars.length`
+   * minutes from the clock's own grid (UTC midnight), so each cycle's bars close one a minute, live, and the cycles before it are history.
+   * The perp's price at any moment is the close of the recording's bar then; `base` and `swing` go unused.
+   */
+  recording?: Recording;
 }
 
 /** One crypto perp (around the clock, funding every 8 hours), one equity perp (weekday hours, gaps and no-ask periods) and an inactive one with an empty book. */
@@ -286,7 +294,24 @@ export const SYNTHETIC_PERPS: readonly PerpSpec[] = [
     contractSize: '0.001000', underlyingMultiplier: '1000.000000', base: 10_850, swing: 0.01, activity: 0, noAsk: 1, hours: null, fractional: false,
     fundingAt: [0], leverage: [], initialMarginMultiplier: 1.5,
   },
+  {
+    ticker: 'KXSYNPATTERNPERP', marketId: '00000000-5e1f-4000-8000-000000000004', title: '0.01 SYNPATTERN (recorded patterns)', assetClass: 'Crypto',
+    status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 25_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
+    fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5, recording: CANDLESTICK_RECORDING,
+  },
 ];
+
+/**
+ * A replayed recording's bar at `ts` (Unix seconds): the bar of the cycle then, in $0.0001 of the contract price (the underlying's price
+ * times the contract size, 0.01: the recording's quarters are whole ticks). The cycle starts on UTC midnight's grid of whole cycles.
+ */
+function recordingBar(rec: Recording, ts: number): { open: number; high: number; low: number; close: number; volume: number } {
+  const n = rec.bars.length;
+  const minute = Math.floor(ts / MINUTE);
+  const b = rec.bars[((minute % n) + n) % n]!;
+  const units = (p: number) => Math.round(p * 100);
+  return { open: units(b.open), high: units(b.high), low: units(b.low), close: units(b.close), volume: b.volume };
+}
 
 /** Kalshi's cap on candles a margin call (seen 2026-11-27: a longer range is a 400). */
 const MARGIN_CANDLE_CAP = 5000;
@@ -304,6 +329,7 @@ function fixed(units: number, scale: number): string {
 const weekday = (ts: number): number => (Math.floor(ts / DAY) + 4) % 7; // 1970-01-01 was a Thursday; 0 is Sunday
 
 function perpPrice(s: PerpSpec, ts: number): number {
+  if (s.recording) return recordingBar(s.recording, ts).close;
   const seed = hashString(s.ticker);
   const wander = 0.7 * smooth(seed, ts / MINUTE, 240) + 0.3 * smooth(seed ^ 0x5bd1, ts / MINUTE, 15);
   return Math.round(s.base * (1 + s.swing * (2 * wander - 1)));
@@ -371,6 +397,7 @@ function perpMarketRaw(s: PerpSpec, now: number): Raw {
 
 /** The candle ending at `end`, or null when the market was closed then (an equity perp's nights and weekends have none; a day's is its middle's weekday). */
 function perpCandle(s: PerpSpec, end: number, period: number): Raw | null {
+  if (s.recording) return recordingCandle(s.recording, end, period);
   if (s.hours && (period < DAY ? !perpOpen(s, end - 1) : weekday(end - 12 * HOUR) === 0 || weekday(end - 12 * HOUR) === 6)) return null;
   const seed = hashString(s.ticker) ^ 0xca2d;
   const n = Math.min(period / MINUTE, 6);
@@ -393,6 +420,27 @@ function perpCandle(s: PerpSpec, end: number, period: number): Raw | null {
     volume_notional_value_dollars: fixed(volume * mean, 6),
     open_interest: fixed(oi, 2),
     open_interest_notional_value_dollars: fixed(oi * path[n]!, 6),
+  };
+}
+
+/** A replayed recording's candle ending at `end`: its bars in the period, the first's open, the extremes, the last's close, the volumes added; the quotes a tick either side. */
+function recordingCandle(rec: Recording, end: number, period: number): Raw {
+  const bars = Array.from({ length: period / MINUTE }, (_, i) => recordingBar(rec, end - period + i * MINUTE));
+  const open = bars[0]!.open;
+  const close = bars[bars.length - 1]!.close;
+  const high = Math.max(...bars.map((b) => b.high));
+  const low = Math.min(...bars.map((b) => b.low));
+  const volume = bars.reduce((a, b) => a + b.volume, 0) * 100;
+  const block = (shift: number): Raw => ({ open: fixed(open + shift, 4), high: fixed(high + shift, 4), low: fixed(low + shift, 4), close: fixed(close + shift, 4) });
+  return {
+    end_period_ts: end,
+    bid: block(-1),
+    ask: block(1),
+    price: { ...block(0), mean: fixed(close, 4), previous: fixed(open, 4) },
+    volume: fixed(volume, 2),
+    volume_notional_value_dollars: fixed(volume * close, 6),
+    open_interest: fixed(300_000, 2),
+    open_interest_notional_value_dollars: fixed(300_000 * close, 6),
   };
 }
 

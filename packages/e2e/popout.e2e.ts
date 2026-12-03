@@ -7,6 +7,7 @@
  * pop-out's Outcomes reaches the main window, which saves it, and the pop-out's own Dock button asks main to close it. Synthetic tickers
  * only; no sleeps (waiting assertions and polls).
  */
+import { CANDLESTICK_RECORDING } from '@improvedbroccoli/detect';
 import type { Locator, Page } from '@playwright/test';
 import { eventView, FAKE_COIN_PERP, startFakeDesk, type FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventTab, expect, openEvent, test } from './fixtures';
@@ -145,6 +146,44 @@ test("Open on a position in the pop-out's Account section opens it in the main w
       await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
       await expect(panel(popOut).getByTestId('perp-book')).toBeVisible();
       expect(await popDesk.bridgeCalls()).toEqual([]);
+    },
+  );
+});
+
+// Detections (decision 55): the main window's charts announce the hits, and it posts the list to the pop-out, which shows it; a hit
+// clicked in the pop-out is asked of the main window, which brings its tab forward.
+test("the pop-out lists the hits the main window's charts announce, and a click there brings the hit's tab forward in the main window", async ({ page, desk }) => {
+  const MINUTE = 60_000;
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  const first = nowMs - 144 * MINUTE; // closed through bar 143; bar 144, a bearish engulfing marked by hand, closes a minute on
+  desk.core.perps.setBars(
+    FAKE_COIN_PERP,
+    1,
+    CANDLESTICK_RECORDING.bars.map((b, i) => ({
+      startMs: first + i * MINUTE,
+      endMs: first + (i + 1) * MINUTE,
+      price: { open: b.open * 1000, high: b.high * 1000, low: b.low * 1000, close: b.close * 1000 },
+      bid: null,
+      ask: null,
+      volume: b.volume,
+    })),
+  );
+  await page.clock.install({ time: nowMs });
+  await openPerp(page);
+  await page.locator('[data-tab-active]').getByTestId('perp-interval-1m').click();
+  await page.getByTestId('panel-detections').getByTestId('detector-engulfing-on').click();
+  await page.getByTestId('tab-strip').getByRole('tab', { name: 'Account' }).click();
+
+  await withPopOut(
+    page,
+    () => undefined,
+    async (popOut) => {
+      await expect(popOut.getByTestId('panel-detections')).toContainText('None yet.');
+      await page.clock.fastForward(90_000);
+      const hit = popOut.getByTestId('panel-detections').getByTestId('announced-1');
+      await expect(hit).toContainText('Bearish Engulfing');
+      await hit.click();
+      await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
     },
   );
 });

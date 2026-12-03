@@ -17,6 +17,9 @@ export const INTERVALS: readonly { value: ChartInterval; label: string }[] = [
   { value: 1440, label: '1d' },
 ];
 
+/** An interval's button label ("15m"). */
+export const intervalLabel = (iv: ChartInterval): string => INTERVALS.find((i) => i.value === iv)?.label ?? `${iv}m`;
+
 /** How many bars the first read asks for. */
 export const LOOKBACK_BARS = 400;
 

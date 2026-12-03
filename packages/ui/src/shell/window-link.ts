@@ -12,10 +12,16 @@
  * - **The favorites' close times** (`closes`, from the main window's favorites watch, which runs there alone) are posted on every change
  *   and when the pop-out asks.
  * - **Settings:** the main window posts `settings` when its settings change, and the pop-out reads them again from the core.
+ * - **Detections** (decision 55): the main window's charts announce the hits, so it posts the announced list (`hits`) on every change and
+ *   when the pop-out asks; a hit clicked in the pop-out is asked of the main window (`goto`: the tab, the market and interval, the bar),
+ *   which goes to it.
  *
  * What arrives is checked here, at the boundary between the two windows' processes (decision 48): a message that isn't one of these, or
  * whose parts haven't their shape, is dropped. Nothing here logs.
  */
+import { CHART_INTERVALS, type ChartInterval } from '@improvedbroccoli/protocol';
+import type { Announced, GoTo } from '../detections/detections-store';
+import { MAX_ANNOUNCED } from '../detections/detections-store';
 import type { WorkspaceState } from '../workspace/workspace-model';
 
 export const WINDOW_LINK_CHANNEL = 'improvedbroccoli-windows';
@@ -32,7 +38,9 @@ export type LinkMessage =
   | { kind: 'ask' }
   | { kind: 'settings' }
   | { kind: 'open'; open: LinkOpen }
-  | { kind: 'closes'; closes: Array<[string, number | null]> };
+  | { kind: 'closes'; closes: Array<[string, number | null]> }
+  | { kind: 'hits'; hits: Announced[] }
+  | { kind: 'goto'; hit: GoTo };
 
 /** What the link needs of a BroadcastChannel. */
 export interface ChannelLike {
@@ -96,7 +104,39 @@ export function readLinkMessage(data: unknown): LinkMessage | null {
     const closes = readCloses(data.closes);
     return closes ? { kind: 'closes', closes } : null;
   }
+  if (data.kind === 'hits') {
+    const hits = readHits(data.hits);
+    return hits ? { kind: 'hits', hits } : null;
+  }
+  if (data.kind === 'goto' && isObject(data.hit)) {
+    const h = data.hit;
+    if (isText(h.tabId) && isText(h.ticker) && CHART_INTERVALS.includes(h.interval as ChartInterval) && isTime(h.time)) {
+      return { kind: 'goto', hit: { tabId: h.tabId, ticker: h.ticker, interval: h.interval as ChartInterval, time: h.time } };
+    }
+  }
   return null;
+}
+
+const DIRECTIONS: readonly unknown[] = ['bullish', 'bearish', 'neutral'];
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+/** The announced hits as the main window posts them, or null when any isn't one. */
+function readHits(v: unknown): Announced[] | null {
+  if (!Array.isArray(v) || v.length > MAX_ANNOUNCED) return null;
+  const ok = v.every(
+    (a) =>
+      isObject(a) &&
+      isTime(a.id) &&
+      isText(a.tabId) &&
+      isText(a.ticker) &&
+      CHART_INTERVALS.includes(a.interval as ChartInterval) &&
+      isText(a.name) &&
+      isText(a.label) &&
+      DIRECTIONS.includes(a.direction) &&
+      isTime(a.time) &&
+      isTime(a.atMs),
+  );
+  return ok ? (v as Announced[]).map((a) => ({ ...a, interval: a.interval as ChartInterval })) : null;
 }
 
 /** Opens a link on a channel of its own (`make`). Null where there is no BroadcastChannel (a test without one): the window then works alone. */

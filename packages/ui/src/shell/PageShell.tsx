@@ -61,6 +61,8 @@ import {
   type PickTarget,
   type Tab,
 } from '../workspace/workspace-model';
+import { DetectionsSection } from '../detections/DetectionsSection';
+import { detections, useAnnounced, type GoTo } from '../detections/detections-store';
 import { keyAction } from './keyboard';
 import s from './PageShell.module.css';
 import { PanelHostProvider, PanelSection, PanelTabScope, SidePanel } from './side-panel';
@@ -199,6 +201,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
       if (!now.has(id)) {
         forgetTab(id);
         forgetAlertTab(id);
+        detections.forgetTab(id);
       }
     }
     known.current = now;
@@ -425,14 +428,34 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
     [askMain, openMarket, openPerp, openEvent],
   );
 
-  // The main window opens what the pop-out asks for, and answers its ask with the favorites' close times (the workspace is use-workspace's).
-  const fromPanel = useRef({ openFromPanel, placeSeriesEvent, closes });
-  fromPanel.current = { openFromPanel, placeSeriesEvent, closes };
+  // A detector's hit clicked in the Detections section (decision 55): its tab comes forward and its chart, once shown, scrolls to the bar.
+  // In the pop-out it is asked of the main window, whose charts these are.
+  const announced = useAnnounced();
+  const goToHit = useCallback(
+    (hit: GoTo): void => {
+      if (windowKind === 'panel') {
+        link?.post({ kind: 'goto', hit: { tabId: hit.tabId, ticker: hit.ticker, interval: hit.interval, time: hit.time } });
+        return;
+      }
+      if (!w.get().tabs.some((t) => t.id === hit.tabId)) return;
+      detections.requestGoTo(hit);
+      w.set(select(w.get(), hit.tabId));
+    },
+    [windowKind, link, w],
+  );
+
+  // The main window opens what the pop-out asks for, goes to the hits it asks for, and answers its ask with the favorites' close times and the
+  // announced hits (the workspace is use-workspace's).
+  const fromPanel = useRef({ openFromPanel, placeSeriesEvent, closes, goToHit });
+  fromPanel.current = { openFromPanel, placeSeriesEvent, closes, goToHit };
   useEffect(() => {
     if (windowKind !== 'main' || !link) return undefined;
     return link.listen((m) => {
       const f = fromPanel.current;
-      if (m.kind === 'ask') link.post({ kind: 'closes', closes: [...f.closes] });
+      if (m.kind === 'ask') {
+        link.post({ kind: 'closes', closes: [...f.closes] });
+        link.post({ kind: 'hits', hits: [...detections.snapshot()] });
+      } else if (m.kind === 'goto') f.goToHit(m.hit);
       else if (m.kind === 'open') {
         const o = m.open;
         if (o.what === 'series-event') f.placeSeriesEvent(o.eventTicker, o.market, o.title, o.override);
@@ -444,10 +467,15 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   useEffect(() => {
     if (windowKind === 'main') link?.post({ kind: 'closes', closes: [...closes] });
   }, [windowKind, link, closes]);
+  // The announced hits likewise: the main window's charts announce them, and the pop-out lists what it posts.
+  useEffect(() => {
+    if (windowKind === 'main') link?.post({ kind: 'hits', hits: [...announced] });
+  }, [windowKind, link, announced]);
   useEffect(() => {
     if (windowKind !== 'panel' || !link) return undefined;
     return link.listen((m) => {
       if (m.kind === 'closes' && mounted.current) setCloses(new Map(m.closes));
+      else if (m.kind === 'hits') detections.replaceAll(m.hits);
     });
   }, [windowKind, link]);
 
@@ -558,12 +586,14 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   const tabView = (t: (typeof ws.tabs)[number], active: boolean, panelOnly: boolean) =>
     t.kind === 'perp' ? (
       <PerpTab
+        tabId={t.id}
         ticker={t.perpTicker as string}
         interval={t.interval}
         onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
         indicators={t.indicators}
         onIndicators={(indicators) => w.set(setTabState(w.get(), t.id, { indicators }))}
         indicatorKey={active && !panelOnly && !keysHeld}
+        detectors={t.detectors}
         shown={active}
         data={perpData}
         onTitle={(title) => reportTabName(t.id, title, [])}
@@ -578,6 +608,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         interval={t.interval}
         indicators={t.indicators}
         indicatorKey={active && !panelOnly && !keysHeld}
+        detectors={t.detectors}
         active={active}
         onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
         starred={isFavorite(ws, t.eventTicker as string)}
@@ -597,10 +628,15 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
           <FavoritesList {...favorites} />
         </div>
       </PanelSection>
-      <PanelSection shared id="detections" title="Detections">
-        <div className={s.panelBody} data-testid="panel-detections">
-          <p className={s.quiet}>No detectors yet.</p>
-        </div>
+      <PanelSection shared id="detections" title="Detections" size={2}>
+        <DetectionsSection
+          detectors={activeTab && activeTab.kind !== 'account' ? activeTab.detectors : null}
+          onDetectors={(next) => {
+            if (activeTab && activeTab.kind !== 'account') w.set(setTabState(w.get(), activeTab.id, { detectors: next }));
+          }}
+          announced={announced}
+          onGoTo={goToHit}
+        />
       </PanelSection>
     </>
   );

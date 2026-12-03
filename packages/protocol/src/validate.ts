@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -177,8 +177,8 @@ function favoriteSeriesOf(v: unknown): WorkspaceFavoriteSeries[] | null {
  * (Kenning's decision 58): a ticker, a title of printable text and, for a favorite, its status or null; a repeated event is dropped. So are the
  * followed series (at most 20, Kenning's decision 63): a ticker, a title, and the open events seen (at most 200 tickers) or null. The two sort
  * choices (Kenning's decision 63, point 5) and the favorites' one group shown (point 6) are optional, and one of their words when given.
- * Each tab's indicators (decision 55) and the side panel's state are read leniently (`indicatorsOf`, `panelOf`): a part not usable is
- * dropped, never the workspace.
+ * Each tab's indicators and detectors (decision 55) and the side panel's state are read leniently (`indicatorsOf`, `detectorsOf`,
+ * `panelOf`): a part not usable is dropped, never the workspace.
  */
 export function parseWorkspace(v: unknown): Workspace | undefined {
   if (!isObject(v) || v.version !== 1 || !Array.isArray(v.tabs) || v.tabs.length > MAX_WORKSPACE_TABS) return undefined;
@@ -186,7 +186,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   const kept: number[] = []; // for each given tab, its index in `tabs`, or -1 when it was a duplicate
   for (const t of v.tabs) {
     if (!isObject(t)) return undefined;
-    // A perp's tab (the chart phase): its ticker, its interval and its indicators; a perp already open is dropped as an event is. Any other
+    // A perp's tab (the chart phase): its ticker, its interval, its indicators and detectors; a perp already open is dropped as an event is. Any other
     // kind is refused.
     if (t.kind === 'perp') {
       const { ticker, interval } = t;
@@ -194,7 +194,8 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
       const repeat = tabs.some((x) => x.kind === 'perp' && x.ticker === ticker);
       kept.push(repeat ? -1 : tabs.length);
       const indicators = indicatorsOf(t.indicators);
-      if (!repeat) tabs.push({ kind: 'perp', ticker, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}) });
+      const detectors = detectorsOf(t.detectors);
+      if (!repeat) tabs.push({ kind: 'perp', ticker, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}), ...(detectors !== undefined ? { detectors } : {}) });
       continue;
     }
     if (t.kind !== undefined || !isTicker(t.eventTicker)) return undefined;
@@ -208,7 +209,8 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     }
     kept.push(tabs.length);
     const indicators = indicatorsOf(t.indicators);
-    tabs.push({ eventTicker: t.eventTicker, selectedMarket, view, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}) });
+    const detectors = detectorsOf(t.detectors);
+    tabs.push({ eventTicker: t.eventTicker, selectedMarket, view, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}), ...(detectors !== undefined ? { detectors } : {}) });
   }
   const { active } = v;
   if (active !== null && !isInt(active, 0, v.tabs.length - 1)) return undefined;
@@ -257,6 +259,22 @@ function panelOf(v: unknown): WorkspacePanel | undefined {
     if (sizes.length > 0) out.sizes = Object.fromEntries(sizes);
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * A tab's detectors' switches (decision 55), read leniently as its indicators are: kept, a kind by the word rule not already kept, with
+ * each switch only as `true`; one with no switch set is dropped; at most MAX_TAB_DETECTORS. Undefined when none is left.
+ */
+function detectorsOf(v: unknown): WorkspaceDetector[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: WorkspaceDetector[] = [];
+  for (const e of v) {
+    if (out.length >= MAX_TAB_DETECTORS) break;
+    if (!isObject(e) || typeof e.kind !== 'string' || !INDICATOR_WORD.test(e.kind) || out.some((x) => x.kind === e.kind)) continue;
+    const d: WorkspaceDetector = { kind: e.kind, ...(e.on === true ? { on: true as const } : {}), ...(e.interrupt === true ? { interrupt: true as const } : {}), ...(e.shown === true ? { shown: true as const } : {}) };
+    if (d.on || d.interrupt || d.shown) out.push(d);
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /** A colour as the colour control gives it. */

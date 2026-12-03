@@ -17,11 +17,12 @@
  * The tab places no orders (decision 53): the chart shows the owner's position, fills and resting orders from the read-only account view,
  * and the owner trades on Kalshi's own site.
  */
-import type { AccountPosition, ChartInterval, EventGridMarket, EventLiveView, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { AccountPosition, ChartInterval, EventGridMarket, EventLiveView, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
 import { CandleChart } from '../chart/CandleChart';
 import { marketBest } from '../chart/market-best';
+import { watching } from '../chart/detection-model';
 import { useIndicatorDialogs } from '../chart/IndicatorDialogs';
 import type { TabPatch } from '../workspace/workspace-model';
 import { EventGridPanel } from '../EventGridPanel';
@@ -57,6 +58,8 @@ export interface EventTabProps {
   indicators: readonly WorkspaceIndicator[];
   /** `/` opens this tab's Indicators dialog: it is in view in the main window and no dialog or panel holds the keys. */
   indicatorKey: boolean;
+  /** The tab's detectors' switches (decision 55), on its market's chart: one on keeps the chart's live bars while the tab is hidden (169a). */
+  detectors: readonly WorkspaceDetector[];
   active: boolean;
   onTabState(patch: TabPatch): void;
   /** Whether the event is a favorite (Kenning's decision 58): the header's star is filled. */
@@ -81,7 +84,7 @@ function useClock(everyMs: number, on: boolean): number {
 
 const NO_MARKETS: EventGridMarket[] = [];
 
-export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, indicators, indicatorKey, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
+export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, indicators, indicatorKey, detectors, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
   const { view, state, error } = useTabEvent(eventTicker);
   const zone = useTimeZone();
   const now = useClock(5000, active);
@@ -243,12 +246,15 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
                   view={side}
                   closeTs={selectedRow?.closeTs ?? null}
                   openTs={selectedRow?.openTs ?? null}
-                  live={active && candles === 'market'}
+                  live={(active && candles === 'market') || watching(detectors)}
                   owner={owner}
                   ownerStale={!account.available}
                   market={best}
                   indicators={indicators}
                   indicatorActions={indicatorDialogs.actions}
+                  tabId={tabId}
+                  detectors={detectors}
+                  shown={active && candles === 'market'}
                 />
               </div>
               {candles === 'outcomes' && source && <OutcomesChart source={source} interval={interval} active={active} />}
