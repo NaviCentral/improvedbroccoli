@@ -42,12 +42,15 @@ async function openPerp(page: Page, desk: FakeDesk, ticker: string, opts: { load
   await expect(page.getByTestId(`tab-perp-${ticker}`)).toHaveAttribute('aria-selected', 'true');
 }
 
-/** Adds an indicator through the dialog, already open, by its kind, and closes it. */
+/** Adds an indicator through the dialog, already open, by its kind, and closes it. A kind added is marked and can't be added again in the same opening. */
 async function addFromDialog(page: Page, kind: string): Promise<void> {
   const dialog = page.getByTestId('indicators-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByTestId('indicators-search').fill('simple');
-  await dialog.getByTestId(`indicator-add-${kind}`).click();
+  const add = dialog.getByTestId(`indicator-add-${kind}`);
+  await add.click();
+  await expect(add).toBeDisabled();
+  await expect(add).toContainText('Added');
   await dialog.getByTestId('indicators-close').click();
   await expect(dialog).toHaveCount(0);
 }
@@ -124,6 +127,15 @@ test('`/` opens Indicators, but not in the search field; a new tab starts with t
   await expect(page.getByTestId('indicators-dialog')).toHaveCount(0);
   await field.fill('');
 
+  // A second SMA is a second opening of the dialog (the focus off the field first).
+  await tabInView(page).getByTestId('perp-chart').click();
+  await page.keyboard.press('/');
+  await addFromDialog(page, 'sma');
+  await expect(row(page, 2)).toContainText('SMA 9');
+  await row(page, 2).hover();
+  await row(page, 2).getByTestId('indicator-remove-2').click();
+  await expect(row(page, 2)).toHaveCount(0);
+
   await openPerp(page, desk, FAKE_SHARE_PERP, { loaded: true, override: true });
   await expect(row(page, 1)).toContainText('SMA 9');
   await expect.poll(() => desk.core.pageData.saved?.tabs?.map((t) => t.indicators)).toEqual([
@@ -140,6 +152,7 @@ test("an event tab's chart takes an indicator as a perp's does", async ({ page, 
   const candles = tabPart(page, eventTicker, 'candles');
   await expect(candles.getByTestId('indicator-legend-1')).toContainText('SMA 9');
   await expect(candles.getByTestId('indicator-legend')).toHaveAttribute('data-series', '1');
+  await offChart(page);
   await expect(candles.getByTestId('indicator-value-1-ma')).toHaveText(/^\d+(\.\d+)?%$/);
   await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 1, kind: 'sma', params: { length: 9 } }]);
 });

@@ -1,7 +1,8 @@
 /**
  * The indicators' dialogs (decision 55, 170b; docs/plan.md, "The detection phase, in detail", step 1), for a tab's chart: **Indicators**,
  * opened by the top bar's button or `/`, lists the catalog (filtered by what is typed) and adds the one picked at its defaults, staying open
- * for another; and an indicator's **settings**, opened from its legend line, with its inputs and its outputs' colours, applied by OK. The
+ * for another; a kind added is marked Added and can't be clicked again until the dialog is opened again (the owner, 2026-12-03: repeated
+ * clicks had stacked identical copies), so a second of a kind is a deliberate new opening; and an indicator's **settings**, opened from its legend line, with its inputs and its outputs' colours, applied by OK. The
  * edits are the model's (`indicator-model.ts`); the tab saves the list with the workspace.
  *
  * `useIndicatorDialogs` is what a tab uses: the list's legend actions, the two openers, and the dialogs to render. `/` opens Indicators
@@ -81,6 +82,8 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
 
 function AddDialog({ list, onAdd, onClose }: { list: readonly WorkspaceIndicator[]; onAdd(kind: string): void; onClose(): void }) {
   const [query, setQuery] = useState('');
+  // The kinds added since the dialog opened: each once per opening.
+  const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set());
   const kinds = matchingKinds(query);
   const room = canAdd(list);
   const field = useRef<HTMLInputElement>(null);
@@ -99,14 +102,26 @@ function AddDialog({ list, onAdd, onClose }: { list: readonly WorkspaceIndicator
       <TextInput ref={field} className={s.search} placeholder="Search" aria-label="Search the indicators" data-testid="indicators-search" value={query} onChange={(e) => setQuery(e.target.value)} />
       {!room && <div className={s.note}>A chart holds at most {MAX_TAB_INDICATORS} indicators: remove one to add another.</div>}
       <ul className={s.list} aria-label="Indicators">
-        {kinds.map((d) => (
-          <li key={d.kind}>
-            <button type="button" className={s.item} disabled={!room} data-testid={`indicator-add-${d.kind}`} onClick={() => onAdd(d.kind)}>
-              <span>{d.name}</span>
-              <span className={s.short}>{d.short}</span>
-            </button>
-          </li>
-        ))}
+        {kinds.map((d) => {
+          const done = added.has(d.kind);
+          return (
+            <li key={d.kind}>
+              <button
+                type="button"
+                className={s.item}
+                disabled={!room || done}
+                data-testid={`indicator-add-${d.kind}`}
+                onClick={() => {
+                  onAdd(d.kind);
+                  setAdded(new Set([...added, d.kind]));
+                }}
+              >
+                <span>{d.name}</span>
+                <span className={s.short}>{done ? 'Added' : d.short}</span>
+              </button>
+            </li>
+          );
+        })}
         {kinds.length === 0 && <li className={s.note}>No indicator by that name.</li>}
       </ul>
     </DialogShell>

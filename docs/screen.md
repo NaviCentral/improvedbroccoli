@@ -496,7 +496,9 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
 
 - **Adding one:** the top bar's Indicators button, or `/` while the tab is in view and the focus isn't in a field (TradingView's key;
   it waits, as the window keys do, while a dialog or the series panel is open), opens the Indicators dialog: the catalog, filtered by what
-  is typed in its search; a click adds that indicator at its defaults and the dialog stays open for another. A tab holds at most 10. An
+  is typed in its search; a click adds that indicator at its defaults and the dialog stays open for another, the one added marked Added
+  and not clickable again until the dialog is opened again (repeated clicks had stacked identical copies), so a second of the same kind
+  (an SMA 9 beside an SMA 50) is a new opening, then its settings. A tab holds at most 10. An
   event tab's indicators are its market chart's: while the candles area shows All outcomes, the button is off and `/` does nothing.
 - **Where it draws:** over the price, on the price's scale and in its format (SMA), or in a pane of its own below the price, a third of
   the price's height (the oscillators, from step 2), the panes in the order added. It is worked out over the bars the chart shows (a slot
