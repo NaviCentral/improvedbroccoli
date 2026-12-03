@@ -74,11 +74,16 @@ export interface DataChannelOptions {
   /** The event ladder's reads: an event's probability history, and a series' open and upcoming events for the series panel. They need Kalshi, not storage. */
   ladder?: LadderReadsService;
   /**
-   * The perp reads (the chart phase; read-only): a market with its funding estimate, its candles, its book, and the search's perps. They need Kalshi,
-   * not the storage. Read at each request; undefined until the core has built them (a request is then answered with its own result and an error,
-   * and a search with no perps).
+   * The perp reads (the chart phase; read-only): a market with its funding estimate, its candles, its book, the search's perps and the whole list of
+   * them. They need Kalshi, not the storage. Read at each request; undefined until the core has built them (a request is then answered with its own
+   * result and an error, a search with no perps, and the list as empty).
    */
-  perps?: Pick<PerpService, 'market' | 'candles' | 'book' | 'search'>;
+  perps?: Pick<PerpService, 'market' | 'candles' | 'book' | 'search' | 'list'>;
+  /**
+   * Settles when the perp reads are built, or never will be (the shutdown has begun): a `perp-list` that finds no `perps` waits for it, within its
+   * deadline, then reads `perps` again. Absent: it waits for nothing.
+   */
+  perpsReady?: () => Promise<void>;
   /** The services; undefined until the core has been initialized. */
   services: () => DataChannelServices | undefined;
   /** The watchlists: a file in the data folder, needing no storage worker. Undefined until the core has been initialized. */
@@ -229,6 +234,12 @@ function untilAborted<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
     );
   });
 }
+
+/**
+ * How long a `perp-list` (the fresh start's) may wait, from its arrival, for the perp reads to be built (a simulated run builds them after the
+ * channel) and then for their first read of the list; past it, the list is answered `[]`.
+ */
+export const PERP_LIST_WAIT_MS = 10_000;
 
 /** What a Kalshi 404 means for the request that met it, in our own fixed words. Market and candle requests (and anything else) keep the market wording. */
 function describeNotFound(requestType: string | undefined): string {
@@ -563,6 +574,12 @@ export class DataChannel {
       await this.runPerp(m, signal);
       return;
     }
+    // The whole list of perps (the fresh start's). A cancel ends the request at once, with no reply, as the other perp reads' does.
+    if (m.type === 'perp-list') {
+      const list = await this.perpList(signal);
+      if (!signal.aborted) this.reply({ type: 'perp-list-result', id: m.id, perps: list });
+      return;
+    }
     const services = this.opts.services();
     if (!services) throw new Error('storage is unavailable');
     switch (m.type) {
@@ -678,6 +695,28 @@ export class DataChannel {
     } else {
       const r = perps ? await untilAborted(perps.book(m.ticker, signal), signal) : { book: null, error };
       if (!signal.aborted) this.reply({ type: 'perp-book-result', id: m.id, book: r.book, error: r.error });
+    }
+  }
+
+  /**
+   * The whole list of perps, within one deadline from now (`PERP_LIST_WAIT_MS`): the service's, waiting first for it to be built when it isn't yet
+   * (`perpsReady`), then for its first read when it holds no list; `[]` past the deadline, when no service is there once `perpsReady` has settled,
+   * or at a cancel.
+   */
+  private async perpList(signal: AbortSignal): Promise<PerpHit[]> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<PerpHit[]>((resolve) => {
+      timer = setTimeout(() => resolve([]), PERP_LIST_WAIT_MS);
+      signal.addEventListener('abort', () => resolve([]), { once: true });
+    });
+    const answer = (async (): Promise<PerpHit[]> => {
+      if (!this.opts.perps) await this.opts.perpsReady?.();
+      return (await this.opts.perps?.list()) ?? [];
+    })();
+    try {
+      return await Promise.race([answer, deadline]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

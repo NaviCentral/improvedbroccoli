@@ -1,8 +1,11 @@
 /**
- * The search history and the favorites (Kenning's decision 58; packages/ui/src/shell/HistoryButton.tsx, favorites/FavoritesButton.tsx, favorites/favorites-watch.ts and the star
+ * The search history and the favorites (Kenning's decision 58; packages/ui/src/shell/HistoryButton.tsx, favorites/FavoritesList.tsx, favorites/favorites-watch.ts and the star
  * in event-tab/EventTab.tsx), against the fake core: the history lists the events opened, newest first, and a row opens one by the search's rules; a star in an event's
- * tab puts it under Favorites with its status from the catalog; a status that changes raises a quiet alert and a mark on the toolbar's star until the panel is opened;
- * the three "remove" buttons take away the right ones; both lists are saved in the workspace. Synthetic tickers only; no sleeps.
+ * tab puts it under Favorites, the side panel's section (decision 54), with its status from the catalog; a status that changes raises a quiet alert; the three "remove"
+ * buttons take away the right ones; both lists are saved in the workspace. Synthetic tickers only; no sleeps.
+ *
+ * The favorites left the toolbar's dropdown for the side panel (decision 54), so the mark the toolbar's star carried for a changed status went with the star: the
+ * specs no longer assert it (the list is in view while the panel shows it, and the section's title carries no mark).
  */
 import type { Page } from '@playwright/test';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
@@ -20,8 +23,8 @@ function addEvent(desk: FakeDesk, eventTicker: string, title: string, status = '
 
 const historyButton = (page: Page) => page.getByTestId('history-button');
 const historyPanel = (page: Page) => page.getByTestId('history-panel');
-const favoritesButton = (page: Page) => page.getByTestId('favorites-button');
-const favoritesPanel = (page: Page) => page.getByTestId('favorites-panel');
+/** The side panel's Favorites section (decision 54): its heading folds it; the list is its body. */
+const favoritesSection = (page: Page) => page.getByTestId('side-panel').locator('section[data-section-id="favorites"]');
 const star = (page: Page, eventTicker: string) => tabPart(page, eventTicker, 'header').getByTestId('tab-star');
 const alertsButton = (page: Page) => page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ });
 
@@ -29,6 +32,16 @@ const alertsButton = (page: Page) => page.getByTestId('page-toolbar').getByRole(
 async function showPanel(button: ReturnType<typeof historyButton>, panel: ReturnType<typeof historyPanel>): Promise<void> {
   if (!(await panel.isVisible())) await button.click();
   await expect(panel).toBeVisible();
+}
+
+/** The favorites' list in the side panel, its section unfolded if it was folded shut. */
+async function favoritesList(page: Page): Promise<ReturnType<typeof favoritesSection>> {
+  const section = favoritesSection(page);
+  await expect(section).toBeVisible();
+  const fold = section.getByRole('heading').getByRole('button');
+  if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  return section;
 }
 
 /** Closes a toolbar panel: Escape, then the button if that did not do it. */
@@ -130,20 +143,18 @@ test('the star in an event tab lists it under Favorites with its status; starrin
 
   await star(page, EV_A).click();
   await expect(star(page, EV_A)).toHaveAttribute('aria-pressed', 'true');
-  await showPanel(favoritesButton(page), favoritesPanel(page));
-  await expect(favoritesPanel(page).getByTestId(`favorite-row-${EV_A}`)).toBeVisible();
-  await expect(favoritesPanel(page).getByTestId(`favorite-status-${EV_A}`)).toHaveText('open');
+  const list = await favoritesList(page);
+  await expect(list.getByTestId(`favorite-row-${EV_A}`)).toBeVisible();
+  await expect(list.getByTestId(`favorite-status-${EV_A}`)).toHaveText('open');
   await expect.poll(() => savedFavorites(desk)).toEqual([EV_A]);
 
-  await hidePanel(page, favoritesButton(page), favoritesPanel(page));
   await star(page, EV_A).click();
   await expect(star(page, EV_A)).toHaveAttribute('aria-pressed', 'false');
-  await showPanel(favoritesButton(page), favoritesPanel(page));
-  await expect(favoritesPanel(page).getByTestId(`favorite-row-${EV_A}`)).toHaveCount(0);
+  await expect(list.getByTestId(`favorite-row-${EV_A}`)).toHaveCount(0);
   await expect.poll(() => savedFavorites(desk) ?? []).toEqual([]);
 });
 
-test('a favorite whose markets close shows closed after the next look, with a quiet alert and a mark on the star until the panel is opened', async ({ page, desk }) => {
+test('a favorite whose markets close shows closed after the next look, with a quiet alert', async ({ page, desk }) => {
   desk.core.addMarket({ ticker: `${EV_A}-A`, title: 'Fake favorites alpha', eventTicker: EV_A });
   desk.core.addMarket({ ticker: `${EV_A}-B`, title: 'Fake favorites alpha two', eventTicker: EV_A });
   // The page's clock is Playwright's, so the minute between looks passes when the test says so.
@@ -154,23 +165,18 @@ test('a favorite whose markets close shows closed after the next look, with a qu
   await star(page, EV_A).click();
   await expect(star(page, EV_A)).toHaveAttribute('aria-pressed', 'true');
 
-  // The first look has been made, and is open: only a change from a status seen raises anything. Opening the panel clears any mark, so close it again.
-  await showPanel(favoritesButton(page), favoritesPanel(page));
-  await expect(favoritesPanel(page).getByTestId(`favorite-status-${EV_A}`)).toHaveText('open');
-  await hidePanel(page, favoritesButton(page), favoritesPanel(page));
-  await expect(page.getByTestId('favorites-mark')).toHaveCount(0);
+  // The first look has been made, and is open: only a change from a status seen raises anything.
+  const list = await favoritesList(page);
+  await expect(list.getByTestId(`favorite-status-${EV_A}`)).toHaveText('open');
 
   desk.core.setStatus(`${EV_A}-A`, 'closed');
   desk.core.setStatus(`${EV_A}-B`, 'closed');
   await page.clock.runFor(61_000);
 
-  await expect(page.getByTestId('favorites-mark')).toBeVisible();
+  // The list, in view the whole time, shows the new status; the alert is raised all the same.
+  await expect(list.getByTestId(`favorite-status-${EV_A}`)).toHaveText('closed');
   await alertsButton(page).click();
   await expect(page.getByRole('region', { name: 'Alert history' }).getByRole('listitem').first()).toContainText(/is now closed \(was open\)/);
-
-  await showPanel(favoritesButton(page), favoritesPanel(page));
-  await expect(favoritesPanel(page).getByTestId(`favorite-status-${EV_A}`)).toHaveText('closed');
-  await expect(page.getByTestId('favorites-mark')).toHaveCount(0);
 });
 
 test('Remove selected, Remove all settled and Remove all closed take off exactly the right favorites, and the removal is saved', async ({ page, desk }) => {
@@ -182,8 +188,7 @@ test('Remove selected, Remove all settled and Remove all closed take off exactly
   for (const ev of [EV_A, EV_B, EV_C]) await starEvent(page, ev);
   await expect.poll(() => savedFavorites(desk)).toEqual([EV_A, EV_B, EV_C]);
 
-  await showPanel(favoritesButton(page), favoritesPanel(page));
-  const panel = favoritesPanel(page);
+  const panel = await favoritesList(page);
   await expect(panel.getByTestId(`favorite-status-${EV_A}`)).toHaveText('open');
   await expect(panel.getByTestId(`favorite-status-${EV_B}`)).toHaveText('closed');
   await expect(panel.getByTestId(`favorite-status-${EV_C}`)).toHaveText('settled');
@@ -199,9 +204,8 @@ test('Remove selected, Remove all settled and Remove all closed take off exactly
   await expect.poll(() => savedFavorites(desk)).toEqual([EV_A, EV_C]);
 
   // Star the closed one again: Remove all settled takes only the settled one.
-  await hidePanel(page, favoritesButton(page), favoritesPanel(page));
   await starEvent(page, EV_B);
-  await showPanel(favoritesButton(page), favoritesPanel(page));
+  await favoritesList(page);
   await expect(panel.getByTestId(`favorite-status-${EV_B}`)).toHaveText('closed');
   await panel.getByTestId('favorites-remove-settled').click();
   await expect(panel.getByTestId(`favorite-row-${EV_C}`)).toHaveCount(0);
@@ -210,9 +214,8 @@ test('Remove selected, Remove all settled and Remove all closed take off exactly
   await expect.poll(() => savedFavorites(desk)).toEqual([EV_A, EV_B]);
 
   // Star the settled one again: Remove all closed takes the closed and the settled, and leaves the open one.
-  await hidePanel(page, favoritesButton(page), favoritesPanel(page));
   await starEvent(page, EV_C);
-  await showPanel(favoritesButton(page), favoritesPanel(page));
+  await favoritesList(page);
   await expect(panel.getByTestId(`favorite-status-${EV_C}`)).toHaveText('settled');
   await panel.getByTestId('favorites-remove-closed').click();
   await expect(panel.getByTestId(`favorite-row-${EV_B}`)).toHaveCount(0);
@@ -222,9 +225,9 @@ test('Remove selected, Remove all settled and Remove all closed take off exactly
 
   await page.reload();
   await expect(toolbarField(page)).toBeEnabled();
-  await showPanel(favoritesButton(page), favoritesPanel(page));
-  await expect(favoritesPanel(page).locator('[data-testid^="favorite-row-"]')).toHaveCount(1);
-  await expect(favoritesPanel(page).getByTestId(`favorite-row-${EV_A}`)).toBeVisible();
+  const reloaded = await favoritesList(page);
+  await expect(reloaded.locator('[data-testid^="favorite-row-"]')).toHaveCount(1);
+  await expect(reloaded.getByTestId(`favorite-row-${EV_A}`)).toBeVisible();
 });
 
 test('an event reopened from the history in a new tab opens on its busiest market, so its chart has one to draw (the owner, 2026-11-25)', async ({ page, desk }) => {

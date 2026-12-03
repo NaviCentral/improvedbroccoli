@@ -7,7 +7,7 @@ import { NO_LIVE } from '../live-market-state';
 const T = 'KXTEST-26NOV25-B49';
 const row = (signed: number, costMicro: number | null) => ({ ticker: T, signed, costMicro });
 
-describe('This event’s total row (the owner’s ask, 2026-11-25)', () => {
+describe('the side panel’s Account section’s total row (the owner’s ask, 2026-11-25)', () => {
   it('sums the lines’ cost, value and P&L, each "—" when any line’s is', () => {
     const a = { row: row(300, 1_000_000), quote: { yesBid: 4400, yesAsk: 4600 } }; // value $1.32, P&L +$0.32
     const b = { row: { ticker: 'KXTEST-26NOV25-B51', signed: -200, costMicro: 800_000 }, quote: { yesBid: 3000, yesAsk: 4000 } }; // $1.20, +$0.40
@@ -19,7 +19,7 @@ describe('This event’s total row (the owner’s ask, 2026-11-25)', () => {
   });
 });
 
-describe('This event’s “If it wins” (the owner’s ask, 2026-11-25)', () => {
+describe('the side panel’s Account section’s “If YES” (the owner’s ask, 2026-11-25)', () => {
   it('pays $1 a YES share and nothing for NO, less the cost; its total only with one market held', () => {
     // 11 YES that cost $10.10 (one at 70¢, ten at 94¢): $11.00 if it wins, +$0.90. 2 NO that cost $1.50: nothing, −$1.50.
     const yes = { signed: 1100, costMicro: 10_100_000 };

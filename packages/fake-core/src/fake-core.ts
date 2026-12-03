@@ -123,7 +123,11 @@ export class FakeCore {
   readonly trackRecord: FakeTrackRecord;
   /** The page phase's side: the workspace (`pageData.saved`), the owner's fills (`pageData.setFills`) and the candles (`pageData.setCandles`, synthetic bars otherwise), answered as the real core answers them (fake-page-data.ts). */
   readonly pageData: FakePageData;
-  /** The perp tab's side: three invented perps' market, candles and book, and the search's perps; a test sets bars, a book or a market's fields, fails a kind's reads and counts them (`perps.setBars`, `perps.failNext`, `perps.count`; fake-perps.ts). */
+  /**
+   * The perp tab's side: three invented perps' market, candles and book, the search's perps and the fresh start's list; a test sets bars, a book or a
+   * market's fields, fails a kind's reads and counts them (`perps.setBars`, `perps.failNext`, `perps.count`; fake-perps.ts). The list is answered empty
+   * unless a test sets `perps.listed = true` (a test seam: a fresh page then opens the first active perp, decision 54's 168a).
+   */
   readonly perps: FakePerps;
   /** The settings a save kept, in memory (the real core keeps them in `settings.json`): the defaults until a save; a test may set it, and `settings-load` answers with it. */
   settings: AppSettings = copySettings(DEFAULT_SETTINGS);

@@ -44,7 +44,11 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 │                                                                         ├────────────────┤
 │                                                                         │ ▾ Book         │
 │                                                                         ├────────────────┤
-│                                                                         │ ▾ This event   │
+│                                                                         │ ▾ Account      │
+│                                                                         ├────────────────┤
+│                                                                         │ ▾ Favorites    │
+│                                                                         ├────────────────┤
+│                                                                         │ ▾ Detections   │
 ├─────────────────────────────────────────────────────────────────────────┴────────────────┤
 │ LIVE  KEYS: READ-ONLY                                                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
@@ -55,24 +59,32 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
   rest of it. The event tab's top bar holds the headline (the title with the favorite star, Kalshi's sub-title when it adds words, the
   close and the status), then the chart's controls: the interval chips, the YES/NO view, the Bid/Ask chip, the price axis's Fit / 0–100%
   and, for an event of more than one market, Show: "This market" or "All outcomes". The chart carries no controls of its own.
-- **The side panel** (decision 54) is a column at the right of the tab host holding what left the tabs, as sections the active tab
-  provides, in its order: an event tab's are Outcomes, Book and This event; a perp tab's is Book. Each section folds shut by its heading;
+- **The side panel** (decision 54) is a column at the right of the tab host holding what left the tabs, as sections: first the ones the
+  active tab provides, in its order (an event tab's are Outcomes and Book; a perp tab's is Book), then the page's own on every tab
+  (the chart-first window's step 3), in this order: Account, Favorites and Detections. So the panel is drawn on every tab, the Account
+  tab included, where it shows Favorites and Detections only (that tab is the account). Each section folds shut by its heading;
   the panel collapses to a thin strip of the sections' titles and its width is dragged at its left edge (or stepped with the arrow keys on
   the separator); the choice is the window's, kept with the workspace. The tab keeps owning the data its sections show: a hidden tab's
-  sections leave the panel and read nothing.
+  sections leave the panel and read nothing. The page's sections stay as they are across a change of tab.
 - **Clicking an outcome row** selects that market: the chart and the book follow it.
 - **There are no sub-tabs** and no panels to add.
 - **Where each section comes from.**
   - Outcomes (the side panel): KaDesk's ladder or event grid, by the event's type (next section).
   - The chart (the tab): written new (see The candle chart).
   - Book (the side panel): KaDesk's order book, one per tab (rule 5). The ticket that sat beside it went with decision 53.
-  - This event (the side panel): the account panel's orders and fills, cut to the event on the tab, with the Account tab's positions table and
-    a total row (the owner's ask, 2026-11-25).
+  - Account (the side panel, on every tab but the Account tab): the account panel, read-only, for the whole account (every position and
+    resting order), the active tab's markets' rows first (an event's markets, a perp's ticker), each group in the account's own order,
+    with the Account tab's positions table, an "If YES" column and a total row. It replaced the event tab's This event (the account panel
+    cut to the event, the owner's ask of 2026-11-25) in the chart-first window's step 3.
+  - Favorites (the side panel): the starred events and the followed series (Kenning's decisions 58 and 63), which were the toolbar star's
+    dropdown until the chart-first window's step 3.
+  - Detections (the side panel): one quiet line, "No detectors yet.", until the detection phase fills it.
   - The pinned Account tab: the account panel in full, with every position and order.
 - **Sections are not panels.** A section is fixed in its place on every tab of a type and has no title-bar menu, no drag and no close; the
   side panel's sections fold, and that is all.
 - **History of the layout.** Until the chart-first window (decision 54, 2026-12-02) an event tab was a fixed grid of four sections: Outcomes
-  down the left, Candles over Book and This event on the right, each with a heading and a zoom button. The ticket went first (decision 53,
+  down the left, Candles over Book and This event on the right, each with a heading and a zoom button (This event went in step 3, for
+  the side panel's Account section). The ticket went first (decision 53,
   2026-12-02; from 2026-11-29 it ran down both lower rows beside the Book and This event, since in one row its summary, Take, orders and
   Close ran past its height at 1920×1000).
 
@@ -105,8 +117,8 @@ These are Kenning's decision 2's twelve rules.
 
    A pick then opens a new tab, and the field says "↵ new tab (this tab has an order)" before Enter. A typed ticket and an order
    whose outcome is unknown were stakes too, until decision 53 removed the ticket.
-5. **Each tab holds its own sections,** bound to the tab's selected market: the chart in the tab, and the Outcomes, the Book and This
-   event in the side panel while the tab is active (decision 54).
+5. **Each tab holds its own sections,** bound to the tab's selected market: the chart in the tab, and the Outcomes and the Book in the
+   side panel while the tab is active (decision 54). The panel's Account, Favorites and Detections are the page's, not a tab's.
    - The ticket each tab had (KaDesk's single pending fill reworked per tab, a guarded change under Kenning's decision 7; its click guard
      went in step 6, fluffyfiesta's decision 15 cut 5), and the ladder's and grid's order clicks, went with decision 53 (2026-12-02): a
      click on a ladder or grid price selects the row and fills nothing.
@@ -183,17 +195,33 @@ what the page does.
   - The workspace (the open tabs in order, each with its selected market, view and interval) is saved by the core
     (`workspace-load`, `workspace-save`), and flushed when the app quits.
 - **Hidden tabs stay mounted** (`display: none`) and are told `active: false`, so their feeds survive (rule 5). A tab's stakes
-  (rule 4) are reported by its parts to the tab registry, each part in its own slot: the tab's position and This event's resting orders
-  (the ticket's two slots went with decision 53).
+  (rule 4) are reported by the tab to the tab registry, each part in its own slot: its position and its resting orders, both from the
+  account view the tab holds (the ticket's two slots went with decision 53).
 - **The event tab's sections** (decision 54, 2026-12-02): the tab is a grid of two rows, the top bar (`EventTopBar.tsx`, found by the
   `tab-header` test id; the headline and its star, then the interval chips, the YES/NO view, the Bid/Ask chip, Fit / 0–100% and Show)
-  and the chart area, which shows the selected market's candle chart or, at Show's "All outcomes", the outcomes chart. Outcomes, Book and
-  This event are rendered by the tab as `PanelSection`s (ids `outcomes`, `book`, `event`, in that order) and appear in the side panel
-  while the tab is active; inside each, a wrapper keeps the section's old test id (`tab-outcomes`, `tab-book`, `tab-event`) and name. The
-  ladder, the grid, the one-row table, the order book and This event's account panel are the tab's own, fed as before (hidden tabs read
-  nothing); the panel's section content unmounts while the tab is hidden and mounts again when it comes back, so the tab's stakes (rule 4:
-  its position and its resting orders) are reported by the tab itself from the account view it holds, never from inside a section. The
-  event tab has no zoom.
+  and the chart area, which shows the selected market's candle chart or, at Show's "All outcomes", the outcomes chart. Outcomes and Book
+  are rendered by the tab as `PanelSection`s (ids `outcomes`, `book`, in that order) and appear in the side panel while the tab is
+  active; inside each, a wrapper keeps the section's old test id (`tab-outcomes`, `tab-book`) and name. The ladder, the grid, the one-row
+  table and the order book are the tab's own, fed as before (hidden tabs read nothing); the panel's section content unmounts while the
+  tab is hidden and mounts again when it comes back, so the tab's stakes (rule 4: its position and its resting orders) are reported by the
+  tab itself from the account view it holds, never from inside a section. This event (`event`, `tab-event`) went in the chart-first
+  window's step 3: the panel's Account section lists the tab's markets first. The event tab has no zoom.
+- **The side panel's own sections** (decision 54; the chart-first window's step 3): the page (PageShell) renders three
+  `PanelSection`s marked `shared`, outside every tab, which the registry (`side-panel-registry.ts`) lists after the active tab's own on
+  every tab, in the order they registered: Account (`account`; `except` the Account tab, so it is not drawn there), Favorites
+  (`favorites`) and Detections (`detections`). Their content stays mounted across a change of tab (the panel keeps their slots) and
+  unmounts while the panel is collapsed, or, for the Account, on the Account tab.
+  - Account (`panel-account`): the account panel (`AccountPanel`, compact: no figures, no read-time line, no heading of its own) on the
+    one shared account subscription, every position and resting order with the active tab's markets' rows first (`first`, the pure
+    `marketsFirst` in `account-model.ts`: an event tab's markets as the tab reported them to the tab registry, a perp tab's ticker),
+    each group in the account's own order. It values the positions as the Account tab does (names from the catalog, bids from a
+    quote-only subscription per held market for the first 40, only while the section is on screen: not folded, the panel not
+    collapsed) and adds an "If YES" column and a total row (below). Open on a position opens or shows its event's tab with the market
+    selected, as the Account tab's does. So on every tab but the Account tab it holds up to 40 of the core's 100 live subscriptions
+    (where This event held none of its own), and none while it is folded or the panel collapsed.
+  - Favorites (`panel-favorites`): the favorites list (`favorites/FavoritesList.tsx`), with what the toolbar's star dropdown was given
+    less its unseen count (the list is always on show, so a status change is only the quiet alert).
+  - Detections (`panel-detections`): "No detectors yet.", one quiet line.
 - **The ticket per tab, its Post-only toggle, the take order and the Close** (fluffyfiesta's decision 15 cuts 1, 4 and 5, fluffyfiesta's
   decisions 26 and 28, Kenning's decision 46), **the ladder's and grid's order clicks and One-click:** removed by decision 53 (2026-12-02).
   The ladder and the grid still show YES prices, and a click selects the row (open-items.md has the NO view's mapping).
@@ -213,11 +241,12 @@ what the page does.
   the favorites, the Account tab or the make-room question), newest first, with the title, the ticker and the status, looked up in the
   local catalog when the list opens. A click opens the event as an event row does (a Ctrl+click or a middle-click does the opposite of the
   mode); ✕ forgets one and "Clear history" all. It is kept in the workspace file.
-- **Favorites** (Kenning's decision 58): the star after the title in an event tab's header stars or unstars the event (50 at most). The star button
-  beside the alerts lists them, newest first, each with its status from the local catalog ("looking…" before the first look): open,
+- **Favorites** (Kenning's decision 58): the star after the title in an event tab's header stars or unstars the event (50 at most). The side
+  panel's Favorites section lists them (the toolbar's star button did until the chart-first window's step 3), newest first, each with its
+  status from the local catalog ("looking…" before the first look): open,
   paused, closed, settled, or not in the catalog. The statuses are looked at when improvedbroccoli starts, when one is starred and each minute
-  (the catalog itself is synced every 15 minutes). A change from a status already seen is a quiet alert ("… is now closed (was open)")
-  and a dot on the star button until the list is opened. A row opens its event as the history's does; ✕, the tick boxes with "Remove
+  (the catalog itself is synced every 15 minutes). A change from a status already seen is a quiet alert ("… is now closed (was open)");
+  the star button's dot until the list was opened went with the button. A row opens its event as the history's does; ✕, the tick boxes with "Remove
   selected", "Remove all closed" (closed or settled) and "Remove all settled" take them off. They are kept in the workspace file.
 - **A series** (Kenning's decision 63): a field holding exactly a series' ticker the catalog knows (any case) shows the series first in the
   results ("series · its events"; the hint says "Enter shows the series' events"); Enter or a click opens its panel. The panel covers
@@ -293,11 +322,12 @@ what the page does.
     (Kenning's decisions 46 and 54: a YES at the YES bid, a NO at the NO bid, less the cost; "—" unless the account, the feed and the market are
     live; a gain rounds down and a loss up). Quotes are watched only while the tab is in view, for the first 40 positions. Orders are
     named the same way; there is no Cancel (decision 53: the owner cancels on Kalshi's site). The status column is a compact block.
-  - **This event shows the same table, cut to the event** (the owner's ask, 2026-11-25): its orders and positions named by the
-    markets' labels, the positions valued from the tab's own quotes (no second subscription) and marked only while the account, the
-    feed and the event are live, as the tab's label is; a total row sums the lines' cost, value and P&L, each "—" when any line's is,
-    so the total P&L is the tab label's. A position is valued only while its market is active (Kenning's decision 59): a paused or closed
-    market's reads "—" here, on the tab's label and in the one-market table, as on the Account tab.
+  - **The side panel's Account section shows the same table** for the whole account, the active tab's markets first (the chart-first
+    window's step 3; until then the event tab's This event showed it cut to the event, the owner's ask of 2026-11-25, valued from the
+    tab's own quotes and named by its markets' labels). Its positions are named and valued as the Account tab's are (the catalog's
+    names, each held market's own live bid, marked only while the account and the feed are live); a total row sums the lines' cost,
+    value and P&L, each "—" when any line's is. A position is valued only while its market is active (Kenning's decision 59): a paused
+    or closed market's reads "—" here, on the tab's label and in the one-market table, as on the Account tab.
     An "If YES" column (the owner's ask, 2026-11-25) shows each market's P&L if it resolves YES (YES shares pay $1 each, NO shares
     nothing, less the cost), the grid's "P&L if it wins"; its total is that figure with one market held and blank with several, since
     only one market of an event can win.
@@ -346,7 +376,7 @@ Kenning's decisions 3 and 4.
     price (its cost over its size), labelled in its own side's terms ("Position 2 NO @ 30¢"), so a NO position on the YES view (at 70%)
     still reads as bought at 30¢. Nothing is drawn for what has no readable price: a flat position or one with no known cost, or a price
     or an average not strictly between 0 and 100%. The lines are always shown (not under the Bid/Ask chip), outside the axis's fit, and
-    faded to 45% opacity while the account view is unavailable (its last lists kept, as This event greys them); a visually hidden list repeats each line
+    faded to 45% opacity while the account view is unavailable (its last lists kept, as the side panel's Account section greys them); a visually hidden list repeats each line
     in words ("Bid 1 at 25%") for screen readers and tests. An order shows at the price and count Kalshi's resting list gives it, so
     one moved on Kalshi's site is drawn where it rests. Rules in `chart/owner-lines.ts`;
   - **the market now** (`chart/market-lines.ts`, with its best worked out in `chart/market-best.ts`; kept at the cut): the live book's
@@ -580,7 +610,8 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
 
 - `smoke.e2e.ts`: the window connects and shows the band and the account panel.
 - `account-panel.e2e.ts`: the figures above the lists, an order placed elsewhere, Ended today, a fill and Open, a list that can't be
-  read (the ticket's order, Cancel and its note went with decision 53).
+  read, and the side panel's Account section (every position and order, the tab's market's rows first; none on the Account tab) (the
+  ticket's order, Cancel and its note went with decision 53).
 - `ticket.e2e.ts`, `ladder-trade.e2e.ts` and `chart-orders.e2e.ts` (and `ticket-fill-guard.e2e.ts` before them, fluffyfiesta's decision 15
   cut 5): gone with decision 53.
 - `channel.e2e.ts`: a silent core (the panel greys after 30 s, on Playwright's clock), a new port, the core restarting, a refused
@@ -593,12 +624,13 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
 - `bands.e2e.ts`: no environment marker and the feed first in the status line, the simulated marker, the keys band for each capability (a problem keeps the words and turns the
   border amber; a production status in a simulated window is unknown), the feed band for each state.
 - `event-grid.e2e.ts`: picking an event shows its rows; a refusal and the retry; a live change; a Mine value saved in tenths of a
-  percent.
+  percent; the event's positions in the side panel's Account section with bid, value, P&L, If YES and the total row.
 - `ladder.e2e.ts`: opening a market gives its event a tab with a row per market in strike order and both sides (the NO side 100% less
   the YES side); the market opened is the selected row, and a row click moves the selection and the candles; the two owner columns
   (what is held, and what it pays if that market wins, less its cost).
 - `window-scroll.e2e.ts`: the page fits at 1920×1000 and at 1264×761, with a long ladder: the window never scrolls, the status line stays
-  at the bottom and every part lies inside the window above it (Kenning's decision 50).
+  at the bottom and every part lies inside the window above it (Kenning's decision 50), the side panel and its sections included, on an
+  event tab and on the Account tab.
 - `track-record.e2e.ts`: a pick reads the series' record once, and with no snapshots the section asks to follow the series (the
   follow toggle sends the change and the record isn't read again); a ready record shows its settled events at the smallest horizon
   with the figures, and the other horizon shows its own; Refresh reads again and shows what changed, and a refused refresh keeps the

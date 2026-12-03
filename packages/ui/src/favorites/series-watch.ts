@@ -28,7 +28,7 @@ export interface SeriesWatchDeps {
   look: (seriesTicker: string) => Promise<readonly WorkspaceEventRef[] | null>;
   /** The round's looks, applied by the caller to the latest workspace (with setSeriesSeen); returns the changes it made. */
   apply: (seen: ReadonlyMap<string, readonly WorkspaceEventRef[]>) => SeriesNewEvent[];
-  /** Each change: the caller raises the quiet alert and marks the star button. */
+  /** Each change: the caller raises the quiet alert. */
   onChange: (change: SeriesNewEvent) => void;
   timers: Timers;
   /** Between the end of one round and the start of the next; 60 000 by default. */

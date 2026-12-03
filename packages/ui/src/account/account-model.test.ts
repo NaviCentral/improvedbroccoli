@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountView } from '@improvedbroccoli/protocol';
-import { NOT_READABLE, ORDERS_TITLE, POSITIONS_TITLE, accountModel, accountStakes, ageText } from './account-model';
+import { NOT_READABLE, ORDERS_TITLE, POSITIONS_TITLE, accountModel, accountStakes, ageText, marketsFirst } from './account-model';
 
 const T1 = 'KXTEST-26NOV21-B1';
 const T2 = 'KXOTHER-26DEC01-T5.5';
@@ -230,42 +230,6 @@ describe('positions', () => {
   });
 });
 
-describe('the account model cut to an event (This event)', () => {
-  const full = view({
-    orders: [order(T1), order(T2)],
-    ordersCount: 2,
-    positions: [
-      { ticker: T1, position: 300, marketExposure: 1_000_000 },
-      { ticker: T2, position: -100, marketExposure: 500_000 },
-    ],
-  });
-
-  it('keeps only the event’s orders and positions', () => {
-    const m = accountModel(full, [T1]);
-    expect(m.orders.rows.map((r) => r.market)).toEqual([T1]);
-    expect(m.orders.more).toBeNull(); // every order listed: the other event's is not "more"
-    expect(m.positions.rows.map((r) => r.ticker)).toEqual([T1]);
-    expect(accountModel(full).orders.rows).toHaveLength(2); // no event: everything, as before
-  });
-
-  it('says none for an event with nothing, and reads an empty market list as nothing', () => {
-    const m = accountModel(full, ['KXNONE-26NOV21-X']);
-    expect(m.orders.note).toBe('No resting orders.');
-    expect(m.positions.note).toBe('No positions.');
-    expect(accountModel(full, []).orders.rows).toEqual([]);
-  });
-
-  it('still says that unlisted orders might be the event’s', () => {
-    expect(accountModel(view({ orders: [order(T2)], ordersCount: 5 }), [T1]).orders.more).toBe('4 more not listed');
-    expect(accountModel(view({ orders: [order(T2)], ordersCount: 1 }), [T1]).orders.more).toBeNull();
-  });
-
-  it('keeps an unreadable list as not readable, and not known before a view', () => {
-    expect(accountModel(view({ orders: null, ordersCount: null }), [T1]).orders.note).toBe(NOT_READABLE);
-    expect(accountModel(undefined, [T1]).known).toBe(false);
-  });
-});
-
 describe('what the event holds at stake', () => {
   it('is a resting order for an order of the event, and nothing for another event’s', () => {
     expect(accountStakes(view({ orders: [order(T1, { state: 'accepted' })], ordersCount: 1 }), [T1])).toBe('a resting order');
@@ -282,5 +246,50 @@ describe('what the event holds at stake', () => {
   it('says nothing when it can’t be told, so a stake is never dropped on a failed read', () => {
     expect(accountStakes(undefined, [T1])).toBeUndefined();
     expect(accountStakes(view({ orders: null, ordersCount: null }), [T1])).toBeUndefined();
+  });
+});
+
+describe("the active tab's markets first (the side panel's Account section)", () => {
+  const T3 = 'KXTHIRD-26DEC02-X';
+  const v = view({
+    orders: [order(T2, { orderId: 'a' }), order(T1, { orderId: 'b' }), order(T3, { orderId: 'c' }), order(T1, { orderId: 'd' }), order('no good', { orderId: 'e' })],
+    ordersCount: 5,
+    positions: [
+      { ticker: T3, position: 100, marketExposure: 1 },
+      { ticker: T1, position: 200, marketExposure: 2 },
+      { ticker: 'no good', position: 300, marketExposure: 3 },
+      { ticker: T2, position: -100, marketExposure: 4 },
+    ],
+  });
+  const m = accountModel(v);
+
+  it("puts the tab's markets' rows before the others, each group in the order it had, orders and positions alike", () => {
+    const f = marketsFirst(m, [T2, T1]);
+    expect(f.orders.rows.map((r) => r.key)).toEqual(['a', 'b', 'd', 'c', 'e']);
+    expect(f.positions.rows.map((r) => r.market)).toEqual([T1, T2, T3, 'unknown market']);
+    // Nothing else changes: the same rows, the notes, the count of more, the figures.
+    expect(f.orders.rows).toHaveLength(m.orders.rows.length);
+    expect({ ...f, orders: { ...f.orders, rows: [] }, positions: { ...f.positions, rows: [] } }).toEqual({ ...m, orders: { ...m.orders, rows: [] }, positions: { ...m.positions, rows: [] } });
+  });
+
+  it('keeps every row of the account, the tab holding one market or none of them', () => {
+    const f = marketsFirst(m, [T3]);
+    expect(f.orders.rows.map((r) => r.key)).toEqual(['c', 'a', 'b', 'd', 'e']);
+    expect(f.positions.rows.map((r) => r.market)).toEqual([T3, T1, 'unknown market', T2]);
+    expect(marketsFirst(m, ['KXNONE-1']).positions.rows.map((r) => r.market)).toEqual([T3, T1, 'unknown market', T2]);
+  });
+
+  it('never leads with a row whose market is not a ticker', () => {
+    expect(marketsFirst(m, ['unknown market']).positions.rows.map((r) => r.market)).toEqual([T3, T1, 'unknown market', T2]);
+  });
+
+  it("is the same model when nothing moves: no markets given, none held, or the tab's already first", () => {
+    expect(marketsFirst(m, undefined)).toBe(m);
+    expect(marketsFirst(m, [])).toBe(m);
+    expect(marketsFirst(m, ['KXNONE-1'])).toBe(m);
+    const before = accountModel(undefined);
+    expect(marketsFirst(before, [T1])).toBe(before);
+    const lead = accountModel(view({ orders: [order(T1)], ordersCount: 1, positions: [{ ticker: T1, position: 100, marketExposure: 1 }, { ticker: T2, position: 100, marketExposure: 1 }] }));
+    expect(marketsFirst(lead, [T1])).toBe(lead);
   });
 });

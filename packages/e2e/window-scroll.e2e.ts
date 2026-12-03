@@ -8,15 +8,17 @@
 import type { Locator, Page } from '@playwright/test';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
-import { accountTab, expect, openEvent, stripTab, tabPart, test, type TabPart } from './fixtures';
+import { accountTab, expect, openEvent, panelAccount, stripTab, tabPart, test, type TabPart } from './fixtures';
 
 const SERIES = 'KXFAKEFIT';
 const EVENT = `${SERIES}-26NOV22`;
 /** A long ladder: forty strikes, more rows than any section's height holds. */
 const STRIKES = 40;
-/** The event tab's own parts (the top bar and the candles) and the parts the side panel holds (decision 54): Outcomes, Book and This event. */
+/** The event tab's own parts (the top bar and the candles) and the parts the side panel holds (decision 54): Outcomes and Book. */
 const TAB_PARTS: TabPart[] = ['header', 'candles'];
-const PANEL_PARTS: TabPart[] = ['outcomes', 'book', 'event'];
+const PANEL_PARTS: TabPart[] = ['outcomes', 'book'];
+/** The page's own sections of the side panel (the chart-first window's step 3), by their ids. */
+const sharedSection = (page: Page, id: string): Locator => page.getByTestId('side-panel').locator(`section[data-section-id="${id}"]`);
 
 const ticker = (i: number) => `${EVENT}-M${String(i).padStart(2, '0')}`;
 
@@ -76,7 +78,7 @@ for (const size of [
   test.describe(`at ${size.width} x ${size.height}`, () => {
     test.use({ viewport: size });
 
-    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its parts, the side panel and its three sections lie inside the window above it', async ({ page, desk }) => {
+    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its parts, the side panel and its sections lie inside the window above it', async ({ page, desk }) => {
       setUpLongEvent(desk);
       await page.goto('/');
       await openEvent(page, EVENT);
@@ -90,10 +92,12 @@ for (const size of [
         ...TAB_PARTS.map((part): [string, Locator] => [`the ${part} part`, tabPart(page, EVENT, part)]),
         ['the side panel', page.getByTestId('side-panel')],
         ...PANEL_PARTS.map((part): [string, Locator] => [`the ${part} section of the panel`, tabPart(page, EVENT, part)]),
+        ['the Account section of the panel', panelAccount(page)],
+        ...['favorites', 'detections'].map((id): [string, Locator] => [`the ${id} section of the panel`, sharedSection(page, id)]),
       ]);
     });
 
-    test('the Account tab is no taller than the window and its three sections lie inside the window above the status line', async ({ page, desk }) => {
+    test('the Account tab is no taller than the window, and its three sections and the side panel (Favorites and Detections) lie inside the window above the status line', async ({ page, desk }) => {
       setUpLongEvent(desk);
       await page.goto('/');
       await openEvent(page, EVENT);
@@ -101,7 +105,12 @@ for (const size of [
       await expect(accountTab(page)).toBeVisible();
       await desk.flush();
 
-      await expectFits(page, ['status', 'account', 'track-record'].map((id): [string, Locator] => [`the ${id} section`, accountTab(page).locator(`[data-section="${id}"]`)]));
+      await expect(page.getByTestId('side-panel')).toBeVisible();
+      await expectFits(page, [
+        ...['status', 'account', 'track-record'].map((id): [string, Locator] => [`the ${id} section`, accountTab(page).locator(`[data-section="${id}"]`)]),
+        ['the side panel', page.getByTestId('side-panel')],
+        ...['favorites', 'detections'].map((id): [string, Locator] => [`the ${id} section of the panel`, sharedSection(page, id)]),
+      ]);
     });
   });
 }

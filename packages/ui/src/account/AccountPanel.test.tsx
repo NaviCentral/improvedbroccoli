@@ -163,17 +163,22 @@ describe('the figures and the positions table (the Account tab)', () => {
     expect(grey).not.toContain('+$0.08');
   });
 
-  it('shows "This event" as the positions table with a total row, without the account figures (the owner, 2026-11-25)', () => {
+  it("shows the side panel's Account section (compact) as the positions table with a total row, without the account figures or a heading of its own", () => {
     const quotes = new Map([[T1, { yesBid: 4400, yesAsk: 4600 }]]);
-    const totals = (out: string): string => /<tr data-testid="event-totals">(.*?)<\/tr>/.exec(out)?.[1] ?? '';
-    const one = html({ compact: true, model: accountModel(FULL, [T1]), quotes, live: true });
+    const totals = (out: string): string => /<tr data-testid="position-totals">(.*?)<\/tr>/.exec(out)?.[1] ?? '';
+    // One position held (T1's), so the total row is that line's own figures.
+    const oneHeld = accountModel({ ...FULL, positions: [{ ticker: T1, position: 300, marketExposure: 1_234_500 }] });
+    const one = html({ compact: true, model: oneHeld, quotes, live: true });
     expect(one).not.toContain('data-testid="balance"');
+    expect(one).toContain('aria-label="Orders and positions"');
+    expect(one).not.toContain('>Account: orders and positions<'); // the panel's section heading names it
+    expect(one).not.toContain('As of');
     expect(one).toContain('<table aria-label="Positions"');
     expect(totals(one)).toMatch(/\$1\.24.*\$1\.32.*\+\$0\.08/); // cost, value, P&L: the one line's own
     expect(totals(html({ compact: true, quotes, live: true }))).not.toMatch(/\$/); // a line with no cost or no bid: every sum "—"
-    expect(html({ quotes, live: true })).not.toContain('event-totals'); // the Account tab has no total row
-    // Not live (the account, the feed or the event): the cost alone, never a value marked at an old bid.
-    expect(totals(html({ compact: true, model: accountModel(FULL, [T1]), quotes, live: false }))).toMatch(/^(?!.*\$1\.32).*\$1\.24.*—.*—/);
+    expect(html({ quotes, live: true })).not.toContain('position-totals'); // the Account tab has no total row
+    // Not live (the account or the feed): the cost alone, never a value marked at an old bid.
+    expect(totals(html({ compact: true, model: oneHeld, quotes, live: false }))).toMatch(/^(?!.*\$1\.32).*\$1\.24.*—.*—/);
   });
 });
 

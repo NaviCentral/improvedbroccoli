@@ -632,6 +632,11 @@ export type UiToCore =
   | { type: 'perp-candles'; id: number; ticker: string; periodMinutes: ChartInterval; fromTs: number; toTs: number }
   /** A perp's book, read from Kalshi now: at most `MAX_PERP_BOOK_LEVELS` levels a side. Answered with `perp-book-result`. */
   | { type: 'perp-book'; id: number; ticker: string }
+  /**
+   * Every perp in the core's list of perps, the one the search looks in (the chart-first window's fresh start: decision 54's 168a). Answered with
+   * `perp-list-result`: at once from the list held, or, with none held yet, once the core's first read of it lands (at most 10 s).
+   */
+  | { type: 'perp-list'; id: number }
   /** Stop working on an earlier request. No reply is sent for it. */
   | { type: 'cancel'; id: number }
   /**
@@ -1544,6 +1549,11 @@ export type CoreToUi =
   /** `bars` ascending by `startMs`. */
   | { type: 'perp-candles-result'; id: number; bars: PerpBar[] | null; error: string | null }
   | { type: 'perp-book-result'; id: number; book: PerpBookView | null; error: string | null }
+  /**
+   * Every perp in the core's list, in the list's order (active ones first, then by ticker), with no cap; `[]` while the list can't be read (its first
+   * read failed or ran past its deadline, or the perp reads aren't there).
+   */
+  | { type: 'perp-list-result'; id: number; perps: PerpHit[] }
   /** The account panel's view (step 14), for an `account-subscribe` id. */
   | { type: 'account-state'; id: number; state: AccountView }
   /** The request failed. `message` carries no response bodies or other raw Kalshi text. `code` is set when Kalshi answered 404 (whatever the request): the page matches on it, not on the message. An old page ignores it. */

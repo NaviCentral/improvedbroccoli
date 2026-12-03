@@ -11,7 +11,7 @@
  * decisions (the fit's timing, the markers, where a time sits) in `candle-model.ts`. The owner's resting orders and position (`owner`,
  * the event tab's account view) are price lines on the candle series (`owner-lines.ts`): read-only overlays (decision 53), always shown
  * (not the Bid/Ask chip's), labelled beside the line and on the price axis, moved or relabelled in place as they change, faded while the
- * account view is not available (as the This event panel greys it), and with no part in the axis's fit; a visually hidden list repeats
+ * account view is not available (as the account panel greys it), and with no part in the axis's fit; a visually hidden list repeats
  * them in words.
  *
  * The REST bars (`getCandles`) are read for the ticker and interval and merged with the live bars (`chart-live.ts`) under lesson 1. The
@@ -189,7 +189,7 @@ const QUOTE_LINE = { lineWidth: QUOTE_LINE_WIDTH, priceFormat: percentFormat, la
 /** The price axis's least width in CSS px: wider than "100%", "62.74%" or a price tag, so the plot keeps its width. */
 const PRICE_AXIS_MIN_PX = 64;
 
-/** The owner's lines faded while the account view is not available, as the This event panel greys its last view (0.45). */
+/** The owner's lines faded while the account view is not available, as the account panel greys its last view (0.45). */
 const STALE_ALPHA = 0.45;
 
 export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market }: CandleChartProps) {

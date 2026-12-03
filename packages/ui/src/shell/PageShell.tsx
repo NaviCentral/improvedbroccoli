@@ -5,14 +5,18 @@
  * A series picked in the search or the favorites opens the series panel over the strip and the host, the toolbar left free; following a
  * series has its own watch beside the favorites' (Kenning's decision 63). A perp's tab (the chart phase) reads through the data client's perp
  * reads while it is in view; hidden, it stays mounted and reads nothing, and its interval is kept with the tab. The side panel (decision 54)
- * stands at the right of the host, drawing the active tab's sections (side-panel.tsx); its state is the workspace's and is saved with it.
+ * stands at the right of the host, drawing the active tab's sections (side-panel.tsx), then the page's own on every tab: the Account (the
+ * whole account, read-only, the active tab's markets first; not on the Account tab, which is the account), the Favorites and the
+ * Detections. Its state is the workspace's and is saved with it.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { MAX_WORKSPACE_TABS, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
+import { useInView } from '../account/account-extras';
+import { AccountPanel } from '../account/AccountPanel';
 import { AccountTab, type AccountTabProps } from '../account-tab/AccountTab';
 import { forgetAlertTab, reportFavoriteStatus, setActiveTab } from '../alerts/alerts-store';
 import { useAppSettings } from '../app-settings';
-import { liveClient } from '../channel';
+import { feedSnapshot, liveClient, subscribeChannel } from '../channel';
 import { ConfirmDialog } from '../controls/Dialog';
 import { WindowEnvironment } from '../controls/WindowEnvironment';
 import { getMarket, getPerpBook, getPerpCandles, getPerpMarket } from '../data';
@@ -20,6 +24,7 @@ import type { Timers } from '../data-port';
 import { EventTab } from '../event-tab/EventTab';
 import { lookEventStatus } from '../favorites/event-status';
 import { createFavoritesWatch, favoriteChangeText, type FavoritesWatch } from '../favorites/favorites-watch';
+import { FavoritesList, type FavoritesListProps } from '../favorites/FavoritesList';
 import { useHeldByEvent } from '../favorites/held-by-event';
 import { createSeriesWatch, lookSeriesOpenEvents, seriesNewEventText } from '../favorites/series-watch';
 import type { PickerRow } from '../market-search';
@@ -53,12 +58,14 @@ import {
   toggleSeriesFollow,
   type PickMode,
   type PickTarget,
+  type Tab,
 } from '../workspace/workspace-model';
 import { keyAction } from './keyboard';
 import s from './PageShell.module.css';
-import { PanelHostProvider, PanelTabScope, SidePanel } from './side-panel';
+import { PanelHostProvider, PanelSection, PanelTabScope, SidePanel } from './side-panel';
 import { PanelRegistry } from './side-panel-registry';
-import { forgetTab, reportTabName, stakeOf } from './tab-registry';
+import { sharedAccountClient } from './shared-account';
+import { forgetTab, reportTabName, stakeOf, tabNameOf, useTabRegistry } from './tab-registry';
 import { TabStrip } from './TabStrip';
 import { Toolbar } from './Toolbar';
 import { useWorkspace } from './use-workspace';
@@ -88,6 +95,36 @@ const shellTimers: Timers = {
 
 /** An event's status and title from the local catalog (Kenning's decision 58). */
 const lookStatus = (eventTicker: string) => lookEventStatus(liveClient, eventTicker);
+
+/** The Account tab's id (the workspace's): the side panel's Account section isn't shown there, since that tab is the account. */
+const ACCOUNT_TAB_ID = 'account';
+
+/** The markets the side panel's Account section lists first on the tab: a perp's ticker, an event's markets as its tab reported them. */
+function tabMarkets(tab: Tab | undefined): string[] {
+  if (tab?.kind === 'perp') return tab.perpTicker === null ? [] : [tab.perpTicker];
+  if (tab?.kind === 'event') return Object.keys(tabNameOf(tab.id)?.labels ?? {});
+  return [];
+}
+
+/**
+ * The side panel's Account section (decision 54; the chart-first window's step 3): the whole account, read-only, compact, with the active
+ * tab's markets first; positions valued as the Account tab's panel values them (names and live bids, asked for only while the section is
+ * on screen: open, not folded, the panel not collapsed). It reads the tab registry, so the event tab's markets come as the tab reports them.
+ */
+function AccountSection({ tab, onOpen }: { tab: Tab | undefined; onOpen(ticker: string): void }) {
+  useTabRegistry();
+  const root = useRef<HTMLDivElement>(null);
+  const inView = useInView(root);
+  const feed = useSyncExternalStore(subscribeChannel, feedSnapshot, feedSnapshot);
+  // The same list while the markets are the same (tickers hold no spaces), so the panel isn't handed a new one at every report.
+  const key = tabMarkets(tab).join(' ');
+  const first = useMemo(() => (key === '' ? [] : key.split(' ')), [key]);
+  return (
+    <div ref={root} className={s.panelBody} data-testid="panel-account">
+      <AccountPanel client={sharedAccountClient} onOpen={onOpen} compact first={first} watch={{ client: liveClient, feedLive: feed?.state === 'live', inView }} />
+    </div>
+  );
+}
 
 export function PageShell({ account, feedLive }: PageShellProps) {
   const w = useWorkspace();
@@ -237,8 +274,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
     [w, place, mode],
   );
 
-  // The favorites' statuses, from the catalog each minute (Kenning's decision 58): a change is a quiet alert and a mark on the star button.
-  const [unseen, setUnseen] = useState(0);
+  // The favorites' statuses, from the catalog each minute (Kenning's decision 58): a change is a quiet alert.
   // Each favorite's close from the watch's latest look, for its "closes" text and the sort by close (Kenning's decision 63).
   const [closes, setCloses] = useState<ReadonlyMap<string, number | null>>(() => new Map());
   const watch = useRef<FavoritesWatch | null>(null);
@@ -264,10 +300,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
         }
         return r.changes;
       },
-      onChange: (change) => {
-        reportFavoriteStatus(favoriteChangeText(change));
-        if (mounted.current) setUnseen((n) => n + 1);
-      },
+      onChange: (change) => reportFavoriteStatus(favoriteChangeText(change)),
       timers: shellTimers,
     });
     watch.current = fw;
@@ -278,7 +311,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
     };
   }, [ready, getWs, setWs]);
 
-  // Followed series' open events, from the catalog each minute (Kenning's decision 63): a new one is a quiet alert and a mark on the star button.
+  // Followed series' open events, from the catalog each minute (Kenning's decision 63): a new one is a quiet alert.
   const seriesWatch = useRef<ReturnType<typeof createSeriesWatch> | null>(null);
   useEffect(() => {
     if (!ready) return undefined;
@@ -290,10 +323,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
         if (r.ws !== getWs()) setWs(r.ws);
         return r.changes;
       },
-      onChange: (c) => {
-        reportFavoriteStatus(seriesNewEventText(c));
-        if (mounted.current) setUnseen((n) => n + 1);
-      },
+      onChange: (c) => reportFavoriteStatus(seriesNewEventText(c)),
       timers: shellTimers,
     });
     seriesWatch.current = sw;
@@ -411,6 +441,27 @@ export function PageShell({ account, feedLive }: PageShellProps) {
   const hint = (row: PickerRow | null, override: boolean): string =>
     enterLabel(ws, row?.kind === 'perp' ? { perpTicker: row.ticker } : { eventTicker: row?.event ?? '' }, mode, override, stakeOf);
 
+  // The side panel's Favorites section (the list was the toolbar star's dropdown, Kenning's decision 58).
+  const favorites: FavoritesListProps = {
+    favorites: ws.favorites,
+    onOpen: (t, override) => {
+      setSeries(null);
+      openEvent(t, override);
+    },
+    onRemove: (tickers) => w.set(removeFavorites(w.get(), tickers)),
+    onRemoveByStatus: (statuses) => w.set(removeFavoritesByStatus(w.get(), statuses)),
+    series: ws.favoriteSeries,
+    onOpenSeries: setSeries,
+    onRemoveSeries: (t) => w.set(removeFollowedSeries(w.get(), t)),
+    sort: ws.favoritesSort,
+    onSort: (sort) => w.set(setFavoritesSort(w.get(), sort)),
+    only: ws.favoritesOnly,
+    onOnly: (only) => w.set(setFavoritesOnly(w.get(), only)),
+    closes,
+    held,
+  };
+  const activeTab = ws.tabs.find((t) => t.id === ws.activeId);
+
   return (
     <WindowEnvironment>
       <div ref={shellRef} className={s.shell} data-testid="page-shell">
@@ -439,26 +490,6 @@ export function PageShell({ account, feedLive }: PageShellProps) {
             },
             onForget: (t) => w.set(forgetOpened(w.get(), t)),
             onClear: () => w.set(clearHistory(w.get())),
-          }}
-          favorites={{
-            favorites: ws.favorites,
-            unseen,
-            onSeen: () => setUnseen(0),
-            onOpen: (t, override) => {
-              setSeries(null);
-              openEvent(t, override);
-            },
-            onRemove: (tickers) => w.set(removeFavorites(w.get(), tickers)),
-            onRemoveByStatus: (statuses) => w.set(removeFavoritesByStatus(w.get(), statuses)),
-            series: ws.favoriteSeries,
-            onOpenSeries: setSeries,
-            onRemoveSeries: (t) => w.set(removeFollowedSeries(w.get(), t)),
-            sort: ws.favoritesSort,
-            onSort: (sort) => w.set(setFavoritesSort(w.get(), sort)),
-            only: ws.favoritesOnly,
-            onOnly: (only) => w.set(setFavoritesOnly(w.get(), only)),
-            closes,
-            held,
           }}
         />
         <TabStrip tabs={ws.tabs} activeId={ws.activeId} onSelect={(id) => w.set(select(w.get(), id))} onClose={closeTab} />
@@ -501,6 +532,20 @@ export function PageShell({ account, feedLive }: PageShellProps) {
             </div>
             <SidePanel registry={panelRegistry.current} activeTabId={ws.activeId} state={ws.panel} onChange={(panel) => w.set(setPanel(w.get(), panel))} />
           </div>
+          {/* The page's own sections, on every tab after the tab's own, in this order (the registry keeps the order they register in). */}
+          <PanelSection shared except={ACCOUNT_TAB_ID} id="account" title="Account" size={2}>
+            <AccountSection tab={activeTab} onOpen={(ticker) => openMarket(ticker, false)} />
+          </PanelSection>
+          <PanelSection shared id="favorites" title="Favorites" size={2}>
+            <div className={s.panelFlush} data-testid="panel-favorites">
+              <FavoritesList {...favorites} />
+            </div>
+          </PanelSection>
+          <PanelSection shared id="detections" title="Detections" size={0}>
+            <div className={s.panelBody} data-testid="panel-detections">
+              <p className={s.quiet}>No detectors yet.</p>
+            </div>
+          </PanelSection>
         </PanelHostProvider>
         {series !== null ? (
           <div ref={layerRef} className={s.seriesLayer} data-testid="series-layer">

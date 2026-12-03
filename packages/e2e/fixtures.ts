@@ -34,18 +34,24 @@ export async function openEvent(page: Page, query: string, pick?: string, opts?:
 /** An event's tab: the page of one event. */
 export const eventTab = (page: Page, eventTicker: string): Locator => page.locator(`[data-testid="event-tab-${eventTicker}"]`);
 
-export type TabPart = 'header' | 'outcomes' | 'candles' | 'book' | 'event';
+export type TabPart = 'header' | 'outcomes' | 'candles' | 'book';
 
 /** The event tab's parts that are drawn in the shell's side panel, not in the tab (decision 54): the panel shows the active tab's sections. */
-const PANEL_PARTS: ReadonlySet<TabPart> = new Set<TabPart>(['outcomes', 'book', 'event']);
+const PANEL_PARTS: ReadonlySet<TabPart> = new Set<TabPart>(['outcomes', 'book']);
 
 /**
  * One part of an event's tab (its `tab-<part>` test id): the one place that knows where a part lives. The top bar ('header') and the
- * candles are in the tab; Outcomes, Book and This event are sections of the side panel, so they are found only while that event's tab
- * is the active one (the panel shows the active tab's sections).
+ * candles are in the tab; Outcomes and Book are sections of the side panel, so they are found only while that event's tab is the active
+ * one (the panel shows the active tab's sections).
  */
 export const tabPart = (page: Page, eventTicker: string, part: TabPart): Locator =>
   PANEL_PARTS.has(part) ? page.getByTestId('side-panel').getByTestId(`tab-${part}`) : eventTab(page, eventTicker).getByTestId(`tab-${part}`);
+
+/**
+ * The side panel's Account section's body (the page's own section, decision 54; the chart-first window's step 3): the whole account with
+ * the active tab's markets first, on every tab but the Account tab. It replaced the event tab's "This event".
+ */
+export const panelAccount = (page: Page): Locator => page.getByTestId('side-panel').getByTestId('panel-account');
 
 /** The pinned Account tab's page (the account, the status and the track record). */
 export const accountTab = (page: Page): Locator => page.locator('[data-testid="account-tab"]');

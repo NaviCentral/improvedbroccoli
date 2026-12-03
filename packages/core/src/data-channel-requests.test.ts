@@ -1,11 +1,12 @@
 import { type CoreToUi } from '@improvedbroccoli/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CandleService } from './candle-service';
-import { KalshiHttpError } from './kalshi/client';
-import { SyntheticKalshi } from './kalshi/synthetic';
+import { KalshiHttpError, KalshiPublicClient } from './kalshi/client';
+import { createMarginClient, type MarginClient } from './kalshi/margin-client';
+import { SYNTHETIC_BASE_URL, SyntheticKalshi } from './kalshi/synthetic';
 import { asyncApi } from './storage/testing';
 import type { MarketContext } from './storage/catalog-store';
-import { PERP_ERRORS } from './perp-service';
+import { createPerpService, PERP_ERRORS, type PerpService } from './perp-service';
 import {
   DataChannel,
   type DataChannelOptions,
@@ -13,6 +14,7 @@ import {
   infoOf,
   MAX_ACTIVE_REQUESTS,
   MAX_BARS_PER_REQUEST_FROM_UI,
+  PERP_LIST_WAIT_MS,
 } from './data-channel';
 import { NOW, NOT_FILLING, T0, DAY, store, sent, dropped, failures, kalshi, services, setServices, withStore, gate, channel, idle, reply, useChannelFixture } from './data-channel-test-support';
 
@@ -355,6 +357,7 @@ describe('the perp reads (the chart phase)', () => {
     candles: async (...a) => (asked.push(a), { bars: [{ startMs: 0, endMs: 60_000, price: null, bid: null, ask: null, volume: 0 }], error: null }),
     book: async (...a) => (asked.push(a), { book: { bids: [[1, 2]], asks: [] }, error: null }),
     search: (text) => (asked.push([text]), text === 'btc' ? [hit] : []),
+    list: async () => [hit, { ...hit, ticker: 'KXFXPERP', status: 'inactive' }],
   };
   const perpChannel = (p?: DataChannelOptions['perps']) => new DataChannel({ send: (m) => sent.push(m), services: () => services, perps: p, onFailure: (f) => failures.push(f) });
 
@@ -377,6 +380,156 @@ describe('the perp reads (the chart phase)', () => {
     perpChannel({ ...perps, search: () => { throw new Error('x'); } }).handle({ type: 'search', id: 2, text: 'busy index above 55', limit: 10 });
     expect(await reply(2)).toMatchObject({ hits: [{ ticker: 'KXSYNBUSY-TODAY-T55' }], perps: [] });
     expect(failures).toEqual(['search: the perp list failed']);
+  });
+
+  it("answers the whole list from the service, in its order, and an empty one while the service is not there, needing no storage", async () => {
+    setServices(undefined);
+    perpChannel(perps).handle({ type: 'perp-list', id: 1 });
+    expect(await reply(1)).toEqual({ type: 'perp-list-result', id: 1, perps: [hit, { ...hit, ticker: 'KXFXPERP', status: 'inactive' }] });
+    perpChannel(undefined).handle({ type: 'perp-list', id: 2 });
+    expect(await reply(2)).toEqual({ type: 'perp-list-result', id: 2, perps: [] });
+  });
+
+  describe("the whole list, with the real service: the fresh start's window may load before the core's first read of it", () => {
+    /** The real service over the simulated Kalshi, whose read of the list waits for `markets` (the test's to let through, fail or hold). */
+    function serviceOf(markets?: (real: MarginClient['markets']) => MarginClient['markets']) {
+      const http = new KalshiPublicClient({ environment: 'production', fetch: kalshi.fetch, baseUrl: SYNTHETIC_BASE_URL, maxRetries: 0, limiter: { acquire: async () => undefined } });
+      const client = createMarginClient(http);
+      let reads = 0;
+      const real = client.markets.bind(client);
+      const wrapped = markets ? markets(real) : real;
+      const service = createPerpService({ client: { ...client, markets: (q, o) => (reads++, wrapped(q, o)) }, now: () => NOW * 1000 });
+      return { service, reads: () => reads };
+    }
+    function rig(markets?: (real: MarginClient['markets']) => MarginClient['markets']) {
+      const s = serviceOf(markets);
+      const c = new DataChannel({ send: (m) => sent.push(m), services: () => services, perps: s.service, onFailure: (f) => failures.push(f) });
+      return { ...s, c };
+    }
+    /**
+     * A channel whose perp reads are built later, as a simulated run's are: `build` makes them there and settles `perpsReady`; `shutDown` settles
+     * it with none, as the core's shutdown does.
+     */
+    function late() {
+      let perps: PerpService | undefined;
+      let settle!: () => void;
+      const ready = new Promise<void>((r) => (settle = r));
+      const c = new DataChannel({ send: (m) => sent.push(m), services: () => services, get perps() { return perps; }, perpsReady: () => ready, onFailure: (f) => failures.push(f) });
+      return { c, build: (s: PerpService) => ((perps = s), settle()), shutDown: () => settle() };
+    }
+    const answered = (id: number) => sent.some((m) => 'id' in m && m.id === id);
+    const turns = async (n = 20) => {
+      for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+    };
+    const tickers = (m: CoreToUi) => (m as Extract<CoreToUi, { type: 'perp-list-result' }>).perps.map((p) => p.ticker);
+
+    it('answers once the first read under way lands, with the list in its order', async () => {
+      const g = gate();
+      const { service, c, reads } = rig((real) => (q, o) => g.wait.then(() => real(q, o)));
+      void service.refreshList(); // the core's start
+      c.handle({ type: 'perp-list', id: 1 });
+      await turns();
+      expect(answered(1)).toBe(false);
+      g.open();
+      expect(tickers(await reply(1))).toEqual(['KXSYNCOINPERP', 'KXSYNSHAREPERP', 'KXSYNFXPERP']);
+      expect(reads()).toBe(1);
+    });
+
+    it('answers [] when that read fails', async () => {
+      const { service, c } = rig(() => () => Promise.reject(new Error('down')));
+      void service.refreshList();
+      c.handle({ type: 'perp-list', id: 1 });
+      expect(await reply(1)).toEqual({ type: 'perp-list-result', id: 1, perps: [] });
+    });
+
+    it('answers [] at the deadline when the read is still under way', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const { service, c } = rig(() => () => new Promise<never>(() => undefined));
+        void service.refreshList();
+        c.handle({ type: 'perp-list', id: 1 });
+        await vi.advanceTimersByTimeAsync(PERP_LIST_WAIT_MS - 1);
+        await turns();
+        expect(answered(1)).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await reply(1)).toEqual({ type: 'perp-list-result', id: 1, perps: [] });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('waits for the perp reads to be built, then for their first read, and answers the list', async () => {
+      const g = gate();
+      const { c, build } = late();
+      c.handle({ type: 'perp-list', id: 1 });
+      await turns();
+      expect(answered(1)).toBe(false);
+      const { service, reads } = serviceOf((real) => (q, o) => g.wait.then(() => real(q, o)));
+      build(service);
+      void service.refreshList(); // the core's build reads the list at once
+      await turns();
+      expect(answered(1)).toBe(false);
+      g.open();
+      expect(tickers(await reply(1))).toEqual(['KXSYNCOINPERP', 'KXSYNSHAREPERP', 'KXSYNFXPERP']);
+      expect(reads()).toBe(1);
+    });
+
+    it('answers [] at the deadline, counted from the request, when the perp reads are never built, or built too late', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const never = late();
+        never.c.handle({ type: 'perp-list', id: 1 });
+        await vi.advanceTimersByTimeAsync(PERP_LIST_WAIT_MS - 1);
+        await turns();
+        expect(answered(1)).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await reply(1)).toEqual({ type: 'perp-list-result', id: 1, perps: [] });
+
+        // One deadline for both waits: built at 6 s, its first read still under way at 10 s.
+        const slow = late();
+        slow.c.handle({ type: 'perp-list', id: 2 });
+        await vi.advanceTimersByTimeAsync(6_000);
+        const { service } = serviceOf(() => () => new Promise<never>(() => undefined));
+        slow.build(service);
+        void service.refreshList();
+        await vi.advanceTimersByTimeAsync(PERP_LIST_WAIT_MS - 6_000 - 1);
+        await turns();
+        expect(answered(2)).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await reply(2)).toEqual({ type: 'perp-list-result', id: 2, perps: [] });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("answers [] when the shutdown begins while it waits, and nothing once the channel is closed, as the other reads", async () => {
+      const shut = late();
+      shut.c.handle({ type: 'perp-list', id: 1 });
+      await turns();
+      shut.shutDown();
+      expect(await reply(1)).toEqual({ type: 'perp-list-result', id: 1, perps: [] });
+      const closed = late();
+      closed.c.handle({ type: 'perp-list', id: 2 });
+      await turns();
+      closed.c.close();
+      closed.shutDown();
+      await turns();
+      expect(answered(2)).toBe(false);
+      expect(closed.c.inFlight).toBe(0);
+    });
+
+    it('answers at once from a list held, with no read and no wait', async () => {
+      const { service, c, reads } = rig();
+      await service.refreshList();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        c.handle({ type: 'perp-list', id: 2 });
+        expect(tickers(await reply(2))).toEqual(['KXSYNCOINPERP', 'KXSYNSHAREPERP', 'KXSYNFXPERP']);
+        expect([reads(), vi.getTimerCount()]).toEqual([1, 0]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('answers each read with its own result and a fixed phrase while the service is not there, and needs no storage', async () => {

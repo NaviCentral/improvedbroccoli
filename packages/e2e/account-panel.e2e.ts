@@ -1,10 +1,11 @@
-// The account panel (step 14's checkpoint, "the account-wide orders and positions panel") on the pinned Account tab, and its cut to one event in an
-// event tab's "This event" section, as a script against the fake core (KaDesk's decision 62). One test per behaviour; each sets up its own market.
+// The account panel (step 14's checkpoint, "the account-wide orders and positions panel") on the pinned Account tab, and the side panel's Account
+// section on every other tab (decision 54; the chart-first window's step 3, which replaced the event tab's "This event": the whole account,
+// the tab's markets first), as a script against the fake core (KaDesk's decision 62). One test per behaviour; each sets up its own market.
 // The page's own words and roles; no sleeps (waiting assertions and `desk.flush()`). improvedbroccoli places no orders (decision 53): what the
 // panel lists is the account's positions and its resting orders (every order is the account's, decision 53), and it offers no Cancel.
 import type { Locator, Page } from '@playwright/test';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
-import { accountTab, expect, stripTab, tabPart, test } from './fixtures';
+import { accountTab, expect, panelAccount, stripTab, tabPart, test } from './fixtures';
 import { addSingleMarketEvent, openSingleMarket } from './trade-setup';
 
 const TICKER = 'KXFAKE-26NOV22-T50';
@@ -98,34 +99,51 @@ test('a list that can’t be read says so, and the other lists are still shown',
   await expect(group(account(page), 'Positions')).not.toContainText('can’t be read right now');
 });
 
-// "This event" is the account panel cut to the tab's event (docs/screen.md, "Where each section comes from"): its positions and orders, not the account's others.
-test('"This event" in a tab lists that event\'s position only; the Account tab lists them all', async ({ page, desk }) => {
-  addSingleMarketEvent(desk, OTHER);
-  const eventTicker = await openSingleMarket(page, desk, TICKER);
-  expect(eventTicker).toBe(EVENT);
+// The side panel's Account section (docs/screen.md, "The page"): the whole account on every tab but the Account tab, the tab's markets'
+// rows first, each group in the account's own order (positions by ticker, orders newest first).
+test('the side panel\'s Account section lists every position and order with the tab\'s market\'s rows first; the Account tab has no such section', async ({ page, desk }) => {
+  addSingleMarketEvent(desk, TICKER);
+  const eventTicker = await openSingleMarket(page, desk, OTHER);
+  expect(eventTicker).toBe(OTHER_EVENT);
 
-  // This event's position, another event's position and a resting order in the other event.
+  // A position and a resting order in each event's market. The account lists TICKER's of each first (its ticker sorts first, its order
+  // is the newer), so OTHER's lead only because OTHER's tab is in view.
   desk.core.account.setPosition(TICKER, 100, 420_000);
   desk.core.account.setPosition(OTHER, 200, 840_000);
   desk.core.account.addOrder({ orderId: 'o-other', ticker: OTHER, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
+  desk.core.account.addOrder({ orderId: 'o-this', ticker: TICKER, side: 'no', action: 'buy', price: 3000, count: 100, state: 'resting' });
   await desk.flush();
 
-  const thisEvent = tabPart(page, EVENT, 'event');
-  const mine = positionRows(thisEvent);
-  await expect(mine).toHaveCount(1);
-  // Named in words as on the Account tab (the owner, 2026-11-25), the ticker its title.
-  await expect(byTicker(mine, TICKER)).toBeVisible();
-  await expect(mine).toContainText(/YES 1(?!\d)/);
-  // Nothing of the other event is in it: not its position, not its order.
-  await expect(thisEvent.getByText(OTHER)).toHaveCount(0);
-  await expect(byTicker(thisEvent, OTHER)).toHaveCount(0);
-  await expect(list(thisEvent, ORDERS)).toHaveCount(0);
+  const section = panelAccount(page);
+  const rows = positionRows(section);
+  await expect(rows).toHaveCount(2);
+  // Each market named in words (the catalog's, as on the Account tab), the ticker its title.
+  await expect(byTicker(rows.nth(0), OTHER)).toBeVisible();
+  await expect(rows.nth(0)).toContainText(/YES 2(?!\d)/);
+  await expect(byTicker(rows.nth(1), TICKER)).toBeVisible();
+  await expect(rows.nth(1)).toContainText(/YES 1(?!\d)/);
+  const orders = list(section, ORDERS).getByRole('listitem');
+  await expect(orders).toHaveCount(2);
+  await expect(byTicker(orders.nth(0), OTHER)).toBeVisible();
+  await expect(byTicker(orders.nth(1), TICKER)).toBeVisible();
+  // The section has no figures of its own (they are the Account tab's) and no Cancel.
+  await expect(section.getByTestId('balance')).toHaveCount(0);
+  await expect(section.getByRole('button', { name: /^Cancel/ })).toHaveCount(0);
 
-  // The Account tab has both positions and the other event's order.
+  // Open on TICKER's row shows its event's tab: TICKER's rows lead now, and the other's are still listed.
+  await rows.nth(1).getByRole('button', { name: `Open ${TICKER}` }).click();
+  await expect(stripTab(page, EVENT)).toHaveAttribute('aria-selected', 'true');
+  await expect(byTicker(positionRows(section).nth(0), TICKER)).toBeVisible();
+  await expect(byTicker(positionRows(section).nth(1), OTHER)).toBeVisible();
+  await expect(byTicker(orders.nth(0), TICKER)).toBeVisible();
+  await expect(byTicker(orders.nth(1), OTHER)).toBeVisible();
+
+  // The Account tab is the account: the panel has no Account section there, and the tab's own panel lists both, in the account's order.
   await stripTab(page, 'Account').click();
+  await expect(panelAccount(page)).toHaveCount(0);
   await expect(positionRows(account(page))).toHaveCount(2);
-  await expect(byTicker(positionRows(account(page)), TICKER)).toBeVisible();
-  await expect(byTicker(positionRows(account(page)), OTHER)).toBeVisible();
+  await expect(byTicker(positionRows(account(page)).nth(0), TICKER)).toBeVisible();
+  await expect(byTicker(positionRows(account(page)).nth(1), OTHER)).toBeVisible();
   await expect(byTicker(list(account(page), ORDERS), OTHER)).toBeVisible();
 });
 

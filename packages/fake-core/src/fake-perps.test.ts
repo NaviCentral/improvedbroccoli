@@ -106,6 +106,16 @@ describe("the fake core's perp search and hooks", () => {
     expect(many.every((h) => h.status === 'active')).toBe(true);
   });
 
+  it('answers the list empty until a test opts in, then every perp held, active first, then by ticker, as the real core keeps it', () => {
+    const { core, ask } = made();
+    expect(ask<'perp-list-result'>({ type: 'perp-list', id: 4 })).toEqual({ type: 'perp-list-result', id: 4, perps: [] });
+    core.perps.listed = true;
+    expect(ask<'perp-list-result'>({ type: 'perp-list', id: 5 }).perps.map((h) => [h.ticker, h.status])).toEqual([[COIN, 'active'], [SHARE, 'active'], [FX, 'inactive']]);
+    core.perps.setMarket(COIN, { status: 'inactive' });
+    core.perps.setMarket('KXTOYAAAPERP', {});
+    expect(ask<'perp-list-result'>({ type: 'perp-list', id: 6 }).perps.map((h) => h.ticker)).toEqual(['KXTOYAAAPERP', SHARE, COIN, FX]);
+  });
+
   it("answers bars, a market's fields and funding a test set", () => {
     const { core, ask } = made();
     core.perps.setBars(COIN, 1, [bar(T0 + 120), bar(T0), bar(T0 - 60), bar(T0 + 60)]);

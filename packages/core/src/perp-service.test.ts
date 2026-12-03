@@ -75,4 +75,35 @@ describe('the perp reads', () => {
     await s.refreshList();
     for (const [step, reads] of [[PERP_LIST_RETRY_MS - 1, 2], [1, 3]]) expect([(now += step!, s.search('perp').length), asks.length]).toEqual([3, reads]);
   });
+
+  it("answers the whole list in the search's order, as copies: the first read's when none is held, at once from the list held, read again when due", async () => {
+    let now = NOW * 1000;
+    const asks: unknown[] = [];
+    let down = false;
+    const client = margin();
+    const s = service({ ...client, markets: (q, opts) => (asks.push(opts?.priority), down ? Promise.reject(new Error('down')) : client.markets(q, opts)) }, () => now);
+    const first = s.list(); // nothing held yet: the read starts, and the list waits for it
+    expect(asks).toEqual([Priority.Background]);
+    expect((await first).map((h) => [h.ticker, h.status])).toEqual([['KXSYNCOINPERP', 'active'], ['KXSYNSHAREPERP', 'active'], ['KXSYNFXPERP', 'inactive']]);
+    expect((await s.list())[0]).toEqual({ ticker: 'KXSYNCOINPERP', title: '0.001 SYNCOIN', assetClass: 'Crypto', status: 'active' });
+    (await s.list())[0]!.ticker = 'CHANGED';
+    expect((await s.list())[0]!.ticker).toBe('KXSYNCOINPERP');
+    now += PERP_LIST_KEEP_MS - 1;
+    await s.list();
+    expect(asks).toHaveLength(1);
+    down = true;
+    now += 1;
+    expect(await s.list()).toHaveLength(3); // the list held is answered while it is read again
+    await s.refreshList();
+    for (const [step, reads] of [[PERP_LIST_RETRY_MS - 1, 2], [1, 3]]) expect([(now += step!, (await s.list()).length), asks.length]).toEqual([3, reads]);
+  });
+
+  it('answers [] when the first read fails, and at once, with no read, until the next is due', async () => {
+    let now = NOW * 1000;
+    let asks = 0;
+    const s = service({ ...margin(), markets: () => (asks++, Promise.reject(new Error('down'))) }, () => now);
+    expect(await s.list()).toEqual([]);
+    now += PERP_LIST_RETRY_MS - 1;
+    expect([await s.list(), asks]).toEqual([[], 1]);
+  });
 });

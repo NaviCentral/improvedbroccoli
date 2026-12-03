@@ -1,8 +1,9 @@
 /**
  * One event's tab (docs/screen.md, "The page"; decision 54), chart-first: a top bar across the tab (`EventTopBar.tsx`: the event's
  * headline and star, then the chart's controls) and the chart of the selected market filling the rest of the tab, or all the outcomes
- * together when the top bar's Show says so. Outcomes (the ladder, the grid or a one-row table, by the event's class), Book (of the
- * selected market) and This event are sections of the shell's side panel (`PanelSection`), shown while this tab is active; the tab keeps
+ * together when the top bar's Show says so. Outcomes (the ladder, the grid or a one-row table, by the event's class) and Book (of the
+ * selected market) are sections of the shell's side panel (`PanelSection`), shown while this tab is active, before the page's own (the
+ * Account section, which lists this tab's markets first, replaced This event in the chart-first window's step 3); the tab keeps
  * owning their data, and a hidden tab's sections unmount their content, so nothing the page relies on is reported from inside them. A
  * hidden tab (`active: false`) stays mounted but its chart holds no live bars and its book none, so a hidden tab costs the core nothing it
  * can avoid; the event view and the account view stay, because the tab's contracts, P&L (the tab strip's) and stakes come from them.
@@ -32,7 +33,6 @@ import { reportStake, reportSummary, reportTabName } from '../shell/tab-registry
 import { sharedAccountClient } from '../shell/shared-account';
 import { PanelSection } from '../shell/side-panel';
 import { accountStakes } from '../account/account-model';
-import { AccountPanel } from '../account/AccountPanel';
 import { useLiveMarket } from '../use-live-market';
 import { classifyEvent, stickyClass, type OutcomesKind } from './classify';
 import { eventHeader } from './event-header';
@@ -108,7 +108,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
     if (kind !== heldKind) setHeldKind(kind);
   }, [kind, heldKind]);
 
-  // The event's markets: the view's while it is ready, else the last ones read (a re-read must not blank This event or the summary).
+  // The event's markets: the view's while it is ready, else the last ones read (a re-read must not blank the summary).
   const lastMarkets = useRef<EventGridMarket[]>(NO_MARKETS);
   const markets = view && view.state === 'ready' ? view.markets : lastMarkets.current;
   useEffect(() => {
@@ -136,7 +136,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const tickerKey = markets.map((m) => m.ticker).join(' ');
   const tickers = useMemo(() => (tickerKey === '' ? [] : tickerKey.split(' ')), [tickerKey]);
   const positions: AccountPosition[] | null = account.view?.positions ?? null;
-  // The markets as positions are valued at them: only while active (Kenning's decision 59), for the label and This event alike.
+  // The markets as positions are valued at them: only while active (Kenning's decision 59), for the label.
   const valued = useMemo(() => valuedMarkets(markets), [markets]);
   const summary = useMemo(() => {
     if (!marketsKnown || positions === null) return { yes: null, no: null, pnlMicro: null, stale: true };
@@ -156,16 +156,6 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
     if (view && view.state === 'ready') lastTitle.current = view.title;
     if (marketsKnown) reportTabName(tabId, eventTitle, markets);
   }, [tabId, eventTitle, markets, marketsKnown, view]);
-  // This event's positions table (the owner's ask, 2026-11-25): valued from the tab's own quotes and named by the markets' labels, marked
-  // only while the feed and the event are live, as the tab's summary (Kenning's decision 46); the panel adds the account's availability.
-  const eventMarks = useMemo(
-    () => ({
-      quotes: new Map(valued.map((m) => [m.ticker, { yesBid: m.yesBid, yesAsk: m.yesAsk }])),
-      names: new Map(markets.filter((m) => m.label.trim() !== '').map((m) => [m.ticker, m.label])),
-      live: feedLive && state === 'live',
-    }),
-    [markets, valued, feedLive, state],
-  );
   // The chart's lines for the owner's orders and position (`chart/owner-lines.ts`), from the same account view: the lists are the view's
   // own, so a push with the same lists draws nothing new; while the view is unavailable the last lists stay, faded.
   const accountView = account.view;
@@ -179,8 +169,8 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
     if (positions !== null && marketsKnown) reportStake(tabId, 'position', holds ? 'a position' : null);
   }, [tabId, holds, positions, marketsKnown]);
   // The resting orders in the event's markets are the tab's other stake (rules 4 and 10), reported here from the account view the tab
-  // holds whether or not it is shown: This event's panel in the side panel unmounts while the tab is hidden, so it can't keep the stake
-  // current. When the view can't tell (no view yet, an unreadable list) the last word keeps.
+  // holds whether or not it is shown: the side panel shows only the active tab's markets, and its sections unmount while the tab is
+  // hidden, so the stake can't come from there. When the view can't tell (no view yet, an unreadable list) the last word keeps.
   useEffect(() => {
     if (!marketsKnown) return;
     const stake = accountStakes(accountView, tickers);
@@ -270,13 +260,13 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
       </section>
 
       {/* The side panel's sections, in this order; each wrapper keeps the section's old test id and name, so it is found in the panel. */}
-      <PanelSection id="outcomes" title="Outcomes">
+      <PanelSection id="outcomes" title="Outcomes" size={3}>
         <div className={s.panelFlush} data-testid="tab-outcomes" aria-label="Outcomes">
           {outcomes()}
         </div>
       </PanelSection>
 
-      <PanelSection id="book" title="Book">
+      <PanelSection id="book" title="Book" size={2}>
         <div className={s.panelBody} data-testid="tab-book" aria-label="Book">
           {!selected ? (
             <div className={s.note}>Select an outcome.</div>
@@ -285,18 +275,6 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
           ) : (
             <div className={s.note} data-testid="book-note">
               {book.message || 'reading…'}
-            </div>
-          )}
-        </div>
-      </PanelSection>
-
-      <PanelSection id="event" title="This event">
-        <div className={s.panelBody} data-testid="tab-event" aria-label="This event">
-          {marketsKnown ? (
-            <AccountPanel client={sharedAccountClient} onOpen={select} eventMarkets={tickers} compact marks={eventMarks} />
-          ) : (
-            <div className={s.note} data-testid="event-note">
-              Reading the event…
             </div>
           )}
         </div>

@@ -1,7 +1,7 @@
 /**
  * A series' panel and following a series (Kenning's decision 63; packages/ui/src/series/SeriesPanel.tsx, favorites/series-watch.ts, the search's series row), against the fake
  * core: a field holding a series' ticker shows the series first and Enter lists its open and upcoming events; a row opens its event on the busiest market; following
- * the series lists it under Favorites with how many of its events are open, and a new open event is a quiet alert and a mark; a row's star makes the event a favorite;
+ * the series lists it under Favorites with how many of its events are open, and a new open event is a quiet alert; a row's star makes the event a favorite;
  * a failed read shows its words and "Try again" reads again. Synthetic tickers only; no sleeps.
  */
 import type { Locator, Page } from '@playwright/test';
@@ -16,8 +16,8 @@ const UPCOMING_EV = 'KXFAVS-26DEC05';
 const NEW_EV = 'KXFAVS-26DEC12';
 
 const seriesPanel = (page: Page) => page.getByTestId('series-panel');
-const favoritesButton = (page: Page) => page.getByTestId('favorites-button');
-const favoritesPanel = (page: Page) => page.getByTestId('favorites-panel');
+/** The favorites list: the side panel's Favorites section (decision 54; it left the toolbar's dropdown in step 3). */
+const favoritesPanel = (page: Page) => page.getByTestId('side-panel').getByTestId('favorites-list');
 const alertsButton = (page: Page) => page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ });
 
 /** Now, in Unix seconds, when the file is loaded. Every time below is set from it, never fixed: a fixed close goes by and the test fails on a later day. */
@@ -108,28 +108,24 @@ test('Follow the series lists it under Favorites with its open count; a new open
   await seriesPanel(page).getByTestId('series-close').click();
   await expect(seriesPanel(page)).toBeHidden();
 
-  // The first look has been made: one open event, so no alert and no mark.
-  await favoritesButton(page).click();
+  // The first look has been made: one open event, so no alert.
   await expect(favoritesPanel(page)).toBeVisible();
   await expect(favoritesPanel(page).getByTestId(`favorite-series-row-${SERIES}`)).toBeVisible();
   await expect(favoritesPanel(page).getByTestId(`favorite-series-count-${SERIES}`)).toHaveText('1 open');
-  await page.keyboard.press('Escape');
-  if (await favoritesPanel(page).isVisible()) await favoritesButton(page).click();
-  await expect(favoritesPanel(page)).toBeHidden();
-  await expect(page.getByTestId('favorites-mark')).toHaveCount(0);
 
   desk.core.seriesOpen.set(SERIES, [
     { eventTicker: OPEN_EV, title: 'Fake series open event' },
     { eventTicker: NEW_EV, title: 'Fake series new event' },
   ]);
   await page.clock.runFor(61_000);
-  await expect(page.getByTestId('favorites-mark')).toBeVisible();
   await alertsButton(page).click();
   await expect(page.getByRole('region', { name: 'Alert history' }).getByRole('listitem').first()).toContainText('Fake series new event is open, new in Fake favorites series');
+  // The history's dropdown can sit over the panel's top: closed by its button before the list is used (the old favorites button's
+  // click closed it as a press outside).
+  await alertsButton(page).click();
+  await expect(page.getByRole('region', { name: 'Alert history' })).toBeHidden();
 
-  await favoritesButton(page).click();
   await expect(favoritesPanel(page)).toBeVisible();
-  await expect(page.getByTestId('favorites-mark')).toHaveCount(0);
   await expect(favoritesPanel(page).getByTestId(`favorite-series-count-${SERIES}`)).toHaveText('2 open');
 
   // The series' name reopens its panel, with the follow button pressed.
@@ -140,7 +136,6 @@ test('Follow the series lists it under Favorites with its open count; a new open
   await expect(seriesPanel(page)).toBeHidden();
 
   // The ✕ unfollows it.
-  if (!(await favoritesPanel(page).isVisible())) await favoritesButton(page).click();
   await expect(favoritesPanel(page)).toBeVisible();
   await favoritesPanel(page).getByTestId(`favorite-series-remove-${SERIES}`).click();
   await expect(favoritesPanel(page).getByTestId(`favorite-series-row-${SERIES}`)).toHaveCount(0);
@@ -160,7 +155,6 @@ test("a row's star makes the event a favorite, and Escape closes the panel", asy
   await page.keyboard.press('Escape');
   await expect(seriesPanel(page)).toBeHidden();
 
-  await favoritesButton(page).click();
   await expect(favoritesPanel(page)).toBeVisible();
   await expect(favoritesPanel(page).getByTestId(`favorite-row-${UPCOMING_EV}`)).toBeVisible();
   await expect.poll(() => desk.core.pageData.saved?.favorites?.map((f) => f.eventTicker)).toEqual([UPCOMING_EV]);
@@ -217,7 +211,6 @@ test('the favorites sort as added, by name, by close and by contracts held, and 
     await expect(star).toHaveAttribute('aria-pressed', 'true');
   }
 
-  await favoritesButton(page).click();
   const panel = favoritesPanel(page);
   await expect(panel).toBeVisible();
   for (const ev of [A, B, C]) await expect(panel.getByTestId(`favorite-closes-${ev}`)).toContainText(/^closes /);
@@ -244,7 +237,6 @@ test('the favorites sort as added, by name, by close and by contracts held, and 
 
   await page.reload();
   await expect(toolbarField(page)).toBeEnabled();
-  await favoritesButton(page).click();
   await expect(favoritesPanel(page)).toBeVisible();
   await expect(sortButton('held')).toHaveAttribute('aria-pressed', 'true');
   await expect(favoritesPanel(page).getByTestId(`favorite-held-${A}`)).toHaveText('YES 3');
@@ -307,7 +299,6 @@ test('the favorites list the events first; the Show chips hide a group, never th
   await seriesPanel(page).getByTestId('series-close').click();
   await expect(seriesPanel(page)).toBeHidden();
 
-  await favoritesButton(page).click();
   const panel = favoritesPanel(page);
   await expect(panel).toBeVisible();
   const eventRow = panel.getByTestId(`favorite-row-${UPCOMING_EV}`);
@@ -349,7 +340,6 @@ test('the favorites list the events first; the Show chips hide a group, never th
   await expect.poll(() => desk.core.pageData.saved?.favoritesOnly).toBe('events');
   await page.reload();
   await expect(toolbarField(page)).toBeEnabled();
-  await favoritesButton(page).click();
   await expect(favoritesPanel(page)).toBeVisible();
   await expect(favoritesPanel(page).getByTestId(`favorite-row-${UPCOMING_EV}`)).toBeVisible();
   await expect(favoritesPanel(page).getByTestId(`favorite-series-row-${SERIES}`)).toHaveCount(0);

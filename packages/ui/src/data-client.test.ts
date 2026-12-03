@@ -630,6 +630,16 @@ describe('the perp reads', () => {
     await expect(b.promise).rejects.toMatchObject({ reason: 'refused', message: 'the read was refused' });
   });
 
+  it('the list waits as a Kalshi read (the core may wait for its first read), is sent with a signal, and answers the perps as the core sent them', async () => {
+    const { requests, data } = setup();
+    const l = data.getPerpList();
+    expect(requests.calls.map((x) => [x.draft, x.expect, x.waitMs])).toStrictEqual([[{ type: 'perp-list' }, 'perp-list-result', WAIT_MS.kalshi]]);
+    expect(requests.calls[0]!.signal).toBeInstanceOf(AbortSignal);
+    const perps = [{ ticker: 'KXBTCPERP', title: 'Bitcoin', assetClass: 'Crypto', status: 'active' }];
+    requests.calls[0]!.resolve({ type: 'perp-list-result', id: 1, perps });
+    await expect(l.promise).resolves.toBe(perps);
+  });
+
   it('a reply with neither a value nor a phrase is unexpected', async () => {
     const { requests, data } = setup();
     const b = data.getPerpBook('KXBTCPERP');

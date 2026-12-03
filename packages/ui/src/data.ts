@@ -20,6 +20,7 @@ export const {
   getPerpMarket,
   getPerpCandles,
   getPerpBook,
+  getPerpList,
   getOwnerFills,
   getEventHistory,
   followedLoad,

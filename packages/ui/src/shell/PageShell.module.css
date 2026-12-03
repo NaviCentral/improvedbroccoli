@@ -42,7 +42,7 @@
   z-index: 18;
 }
 
-/* The row under the strip: the host, then the side panel (decision 54) when the active tab has sections; the host takes what the panel leaves. */
+/* The row under the strip: the host, then the side panel (decision 54), on every tab since the page has sections of its own; the host takes what the panel leaves. */
 .row {
   position: relative;
   flex: 1 1 auto;
@@ -50,4 +50,22 @@
   min-height: 0;
   min-width: 0;
   overflow: clip;
+}
+
+/* The page's own sections of the side panel (the Account, the Detections): a body with padding, as a tab's Book has; the Favorites list
+   lays itself out, so its body is flush. The panel's body scrolls each. */
+.panelBody {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+}
+
+.panelFlush {
+  width: 100%;
+}
+
+/* The Detections' one line until the detection phase fills the section. */
+.quiet {
+  margin: 0;
+  color: var(--improvedbroccoli-text-secondary);
 }

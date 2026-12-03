@@ -1,14 +1,17 @@
 /**
- * The core's perp reads for the window (the chart phase's perp tab and the search; read-only, nothing on the order path): a market with its
- * funding estimate, its candles at the chart's six intervals, its book, and the list of perps the search looks in. Built on the margin client
+ * The core's perp reads for the window (the chart phase's perp tab, the search and the fresh start; read-only, nothing on the order path): a market
+ * with its funding estimate, its candles at the chart's six intervals, its book, and the list of perps the search looks in and the fresh start
+ * opens the first active one of (decision 54's 168a). Built on the margin client
  * (kalshi/margin-client.ts), which has its own client and rate bucket; units as it parses them (micro-dollars, 0.01 contracts, Unix ms).
  *
  * Each read answers once and never rejects: a failure is one of `PERP_ERRORS`' fixed phrases, never Kalshi's text or a value. The window polls
  * (the margin feed's signed handshake is unverified, so the feed waits): each poll is a read here, nothing is kept but the search's list.
  *
- * The list is read at the Background priority, at the core's start and again at a search once it is 5 minutes old (one read at a time); a search
- * answers at once from the list held, never waiting on Kalshi (`[]` before the first good read). A read that fails keeps the last good list, and the
- * next read waits 60 s from the failure, so an outage costs one read a minute at most and one log line in all.
+ * The list is read at the Background priority, at the core's start and again at a search or a look at the whole list once it is 5 minutes old (one
+ * read at a time). A search answers at once from the list held, never waiting on Kalshi (`[]` before the first good read). A look at the whole list
+ * (the fresh start's) answers at once too when a list is held; with none held yet, it waits for the read under way (or the one it starts, when
+ * one is due), so a window that loads before the core's first read still gets the list (the data channel bounds the wait). A read that fails keeps
+ * the last good list, and the next read waits 60 s from the failure, so an outage costs one read a minute at most and one log line in all.
  */
 import { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, PERP_READ_REFUSED, PERP_STATUSES, type ChartInterval, type PerpBar, type PerpBookView, type PerpFundingView, type PerpHit, type PerpMarkView, type PerpStatus, type PerpView } from '@improvedbroccoli/protocol';
 import { KalshiHttpError } from './kalshi/client';
@@ -42,6 +45,12 @@ export interface PerpService {
   book(ticker: string, signal?: AbortSignal): Promise<PerpBookAnswer>;
   /** The perps whose ticker or title contains `text` (case-insensitive), at most `MAX_PERP_HITS`, active ones first; from the list held, at once. */
   search(text: string): PerpHit[];
+  /**
+   * Every perp in the list held, in its order (active ones first, then by ticker), as copies; at once when a list is held. With none held yet, it
+   * waits for the read under way, or the one it starts when one is due (the caller bounds the wait): `[]` when that read fails, and at once when no
+   * read is under way or due (the last one failed under 60 s ago). Never rejects.
+   */
+  list(): Promise<PerpHit[]>;
   /** Reads the list now, unless a read is under way (whose end it then waits for). Never rejects. */
   refreshList(): Promise<void>;
 }
@@ -134,6 +143,13 @@ export function createPerpService(o: { client: PerpReads; now?: () => number; lo
     return reading;
   };
 
+  /** The list held (null before the first good read), after starting a read when it is due: 5 minutes after the last good one, 60 s after a failure. */
+  const listHeld = (): PerpHit[] | null => {
+    const t0 = now();
+    if (failedAtMs !== null ? t0 - failedAtMs >= PERP_LIST_RETRY_MS : list === null || t0 - list.atMs >= PERP_LIST_KEEP_MS) void refreshList();
+    return list?.hits ?? null;
+  };
+
   return {
     async market(ticker, signal) {
       // The estimate is read beside the market; failing alone, it leaves the market answered with no funding.
@@ -174,11 +190,21 @@ export function createPerpService(o: { client: PerpReads; now?: () => number; lo
     },
 
     search(text) {
-      const t0 = now();
-      if (failedAtMs !== null ? t0 - failedAtMs >= PERP_LIST_RETRY_MS : list === null || t0 - list.atMs >= PERP_LIST_KEEP_MS) void refreshList();
+      const held = listHeld();
       const t = text.trim().toLowerCase();
-      if (t === '' || list === null) return [];
-      return list.hits.filter((h) => h.ticker.toLowerCase().includes(t) || h.title.toLowerCase().includes(t)).slice(0, MAX_PERP_HITS).map((h) => ({ ...h }));
+      if (t === '' || held === null) return [];
+      return held.filter((h) => h.ticker.toLowerCase().includes(t) || h.title.toLowerCase().includes(t)).slice(0, MAX_PERP_HITS).map((h) => ({ ...h }));
+    },
+
+    async list() {
+      const copies = (hits: PerpHit[] | undefined): PerpHit[] => (hits ?? []).map((h) => ({ ...h }));
+      const held = listHeld();
+      if (held !== null) return copies(held);
+      // None held yet: the read under way (`listHeld` started it if it was due); none under way, nothing to wait for.
+      const read = reading;
+      if (read === undefined) return [];
+      await read;
+      return copies(list?.hits);
     },
 
     refreshList,

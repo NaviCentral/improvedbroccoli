@@ -6,7 +6,7 @@
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
-import { eventTab, expect, openEvent, tabPart, test } from './fixtures';
+import { eventTab, expect, openEvent, panelAccount, tabPart, test } from './fixtures';
 
 const EVENT = 'KXFAKEGRID-26NOV22';
 const M_A = 'KXFAKEGRID-26NOV22-A';
@@ -164,24 +164,30 @@ test('the grid\'s two owner columns show what is held in each market and what it
   await expect(cell(page, M_B, 'ownerIfWins')).toHaveText(NONE);
 });
 
-test('"This event" shows the event\'s positions as the Account tab does, with bid, value and P&L, and a total row (the owner, 2026-11-25)', async ({ page, desk }) => {
+// The side panel's Account section replaced "This event" (decision 54; the chart-first window's step 3): the whole account, the tab's
+// markets first, valued as the Account tab values it (each held market's own live quote, not the tab's event view).
+test('the side panel\'s Account section shows the event\'s positions with bid, value and P&L, If YES, and a total row (the owner, 2026-11-25)', async ({ page, desk }) => {
   setUpEvent(desk);
+  // B's live quote as its event view has it (A's is the catalog's 47¢ to 51¢ already), so both are valued as the grid shows them.
+  desk.core.setQuote(M_B, { yesBid: 2100, yesAsk: 2500 });
   // 3 YES of A that cost $1.20, at A's YES bid of 47¢: $1.41, +$0.21. 1 NO of B that cost $0.49, at B's NO bid (1 less its 25¢ ask): $0.75,
   // +$0.26. The total: $1.69, $2.16, +$0.47.
   desk.core.account.setPosition(M_A, 300, 1_200_000);
   desk.core.account.setPosition(M_B, -100, 490_000);
   await open(page, desk);
-  const thisEvent = tabPart(page, EVENT, 'event');
-  const rows = thisEvent.getByRole('table', { name: 'Positions', exact: true }).locator('tbody tr');
+  const accountSection = panelAccount(page);
+  const rows = accountSection.getByRole('table', { name: 'Positions', exact: true }).locator('tbody tr');
+  // A row is found by its market's ticker (its title): the section names markets in the catalog's words, not the event view's labels.
+  const rowOf = (ticker: string) => rows.filter({ has: page.locator(`[title="${ticker}"]`) });
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: 'Alpha' })).toContainText(/YES 3.*\$1\.20.*\$0\.47.*\$1\.41.*\+\$0\.21/);
-  await expect(rows.filter({ hasText: 'Beta' })).toContainText(/NO 1.*\$0\.49.*\$0\.75.*\$0\.75.*\+\$0\.26/);
-  await expect(thisEvent.getByTestId('event-totals')).toContainText(/Total.*\$1\.69.*\$2\.16.*\+\$0\.47/);
+  await expect(rowOf(M_A)).toContainText(/YES 3.*\$1\.20.*\$0\.47.*\$1\.41.*\+\$0\.21/);
+  await expect(rowOf(M_B)).toContainText(/NO 1.*\$0\.49.*\$0\.75.*\$0\.75.*\+\$0\.26/);
+  await expect(accountSection.getByTestId('position-totals')).toContainText(/Total.*\$1\.69.*\$2\.16.*\+\$0\.47/);
   // If it wins (the owner, 2026-11-25): A's 3 YES pay $3.00 less $1.20, +$1.80; B's NO pays nothing, −$0.49 (the grid's own figures).
   // Two markets held: the total is blank, since only one can win.
-  await expect(rows.filter({ hasText: 'Alpha' }).getByTestId('if-wins')).toHaveText('+$1.80');
-  await expect(rows.filter({ hasText: 'Beta' }).getByTestId('if-wins')).toHaveText('−$0.49');
-  await expect(thisEvent.getByTestId('if-wins-total')).toHaveText('');
+  await expect(rowOf(M_A).getByTestId('if-wins')).toHaveText('+$1.80');
+  await expect(rowOf(M_B).getByTestId('if-wins')).toHaveText('−$0.49');
+  await expect(accountSection.getByTestId('if-wins-total')).toHaveText('');
 });
 
 test('an event of one market shows a one-row table with the owner\'s position and its P&L, and the market is selected without a click', async ({ page, desk }) => {

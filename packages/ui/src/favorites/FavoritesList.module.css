@@ -1,0 +1,198 @@
+/* The favorites, a section of the side panel (decision 54; the list was the toolbar star's dropdown, Kenning's decision 58): the events the
+   owner starred, each with its status, and the followed series. The panel's column is 280 to 520 px wide: nothing here is wider than it
+   (titles are cut short, the facts and the buttons wrap), and the section's body scrolls the list. */
+.root {
+  min-width: 0;
+}
+
+.empty {
+  padding: 8px 12px;
+  color: var(--improvedbroccoli-text-muted);
+}
+
+/* At the top of the list; it scrolls with it (a pinned line would cover the rows of a short section). */
+.count {
+  padding: 6px 12px 4px;
+  background: var(--improvedbroccoli-bg);
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  padding: 6px 12px 2px;
+  font-size: var(--improvedbroccoli-text-size-small);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--improvedbroccoli-text-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A series' row: the tick, the title over the ticker, the count of open events, the ✕. */
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 12px;
+}
+
+.row:hover {
+  background: var(--improvedbroccoli-bg-hover);
+}
+
+.tick {
+  margin: 0;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.title {
+  max-width: 100%;
+  color: var(--improvedbroccoli-text-value);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticker {
+  max-width: 100%;
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--improvedbroccoli-text-muted);
+  opacity: 0.8;
+}
+
+/* At the foot of the list, scrolling with it (pinned, it covered the rows of a short section); the buttons wrap in a narrow column. */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--improvedbroccoli-border);
+  background: var(--improvedbroccoli-bg);
+}
+
+/* The sort choice and the Show choice under the count; they wrap in a narrow column. */
+.sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 0 12px 4px;
+}
+
+/* "Show:" and its chips, in the look of the sort choice. */
+.show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.showLabel {
+  margin-right: 2px;
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-muted);
+}
+
+/* An event's row, two lines (the owner, 2026-11-25): the title and the status; under the title, the ticker, the close and the held
+   contracts, which wrap in a narrow column (the ticker is cut short first). The tick box and the ✕ span both lines. */
+.eventRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  /* A little air between the title's line and the ticker's (the owner, 2026-11-25). */
+  row-gap: 3px;
+  align-items: baseline;
+  padding: 2px 4px 4px 12px;
+}
+
+.eventRow:hover {
+  background: var(--improvedbroccoli-bg-hover);
+}
+
+.eventTick {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: center;
+}
+
+.eventOpen {
+  grid-column: 2;
+  grid-row: 1;
+  padding-bottom: 0;
+}
+
+.eventStatus {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+/* The second line: under the title and the status. */
+.facts {
+  grid-column: 2 / 4;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.factTicker {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fact {
+  flex: none;
+  font-size: var(--improvedbroccoli-text-size-small);
+  color: var(--improvedbroccoli-text-secondary);
+  white-space: nowrap;
+}
+
+.eventRemove {
+  grid-column: 4;
+  grid-row: 1 / 3;
+  align-self: center;
+}

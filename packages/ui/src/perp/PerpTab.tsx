@@ -86,7 +86,7 @@ export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle }: 
       <section className={`${s.section} ${s.chartArea}`}>
         <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} />
       </section>
-      <PanelSection id="book" title="Book">
+      <PanelSection id="book" title="Book" size={3}>
         <PerpBook model={perpBook(book.value, spec, missing)} note={bookNote} />
       </PanelSection>
     </div>

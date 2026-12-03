@@ -230,6 +230,36 @@ describe('init and the owner\'s files', () => {
       '/margin/markets/KXBTCPERP/orderbook',
     ]);
   });
+
+  it("answers a perp-list that came before a simulated run's perp reads were built once they are, from their first read of the list (the fresh start)", async () => {
+    let arrive!: () => void;
+    fakeLive.simulatedRestImpl = () => new Promise((r) => (arrive = () => r(undefined)));
+    const asked: unknown[] = [];
+    start({ createPerpsRest: () => ({ client: { get: async (path: string) => (asked.push(path), { markets: [] }) } as never, limiter: {} as never }) });
+    init({ synthetic: true });
+    const port = attach();
+    port.send({ type: 'perp-list', id: 1 });
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    expect([port.posted.some((m) => 'id' in m && m.id === 1), asked]).toEqual([false, []]);
+    arrive();
+    expect(await port.reply(1)).toEqual({ type: 'perp-list-result', id: 1, perps: [] });
+    expect(asked).toEqual(['/margin/markets']);
+  });
+
+  it('a perp-list waiting for the perp reads ends at the shutdown, with no reply, as the other reads on a closed channel', async () => {
+    fakeLive.simulatedRestImpl = () => new Promise(() => undefined);
+    start();
+    init({ synthetic: true });
+    const port = attach();
+    port.send({ type: 'perp-list', id: 1 });
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    expect(port.posted.some((m) => 'id' in m && m.id === 1)).toBe(false);
+    control.deliver({ type: 'shutdown' });
+    await until(() => control.count('shutdown-complete') > 0, 'the shutdown');
+    // The shutdown closes the channel in its synchronous step: the wait ends there with no reply, as every read's on a closed channel.
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    expect(port.posted.filter((m) => 'id' in m && m.id === 1)).toEqual([]);
+  });
 });
 
 describe('the margin private feed', () => {

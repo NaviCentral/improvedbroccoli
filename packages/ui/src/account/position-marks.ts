@@ -4,8 +4,9 @@
  * tab's), called for one position. A YES held is valued at the YES bid, a NO at the NO bid (1 minus the YES ask), in whole numbers of
  * micro-dollars, so the value is exact; the P&L is the value less the cost. No bid on the held side, no cost, or prices that aren't live
  * give "—", never a guess. Texts: the value rounds down, a gain rounds down and a loss up (`pnlText`), the bid is a price as the box shows it.
- * `positionTotals` is This event's total row (the owner's ask, 2026-11-25): the lines' own figures summed, nothing marked anew.
- * `ifWinsText` is This event's "If it wins" column (the owner's ask, 2026-11-25): the grid's own figure (`pnlIfWins`) and text (`moneyText`).
+ * `positionTotals` is the compact panel's total row (the side panel's Account section; the owner's ask, 2026-11-25, for the event tab's
+ * former "This event"): the lines' own figures summed, nothing marked anew. `ifWinsText` is its "If YES" column (the same ask): the
+ * grid's own figure (`pnlIfWins`) and text (`moneyText`).
  */
 import { tabPnl, pnlText } from '../event-tab/tab-pnl';
 import { moneyText } from '../event-grid-model';
@@ -53,8 +54,9 @@ export function positionMarks(row: MarkedRow, quote: BidQuote | undefined): Posi
 }
 
 /**
- * This event's total row: the lines' cost, value and P&L, each summed exactly from the lines' own figures and shown as a line's is (the
- * cost rounded up, the value down, a gain down and a loss up). A sum is "—" when any line's figure is: never a total of part of the event.
+ * The compact panel's total row: the lines' cost, value and P&L, each summed exactly from the lines' own figures and shown as a line's is
+ * (the cost rounded up, the value down, a gain down and a loss up). A sum is "—" when any line's figure is: never a total of part of the
+ * lines.
  * `quote` is undefined for a line not valued now (as `positionMarks` takes it).
  */
 export function positionTotals(lines: readonly { row: MarkedRow; quote: BidQuote | undefined }[]): { cost: string; value: string; pnl: string } {

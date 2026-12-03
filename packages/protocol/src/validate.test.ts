@@ -647,6 +647,11 @@ describe('the perp reads and the perp tab (the chart phase)', () => {
     expect(bad(candles({ ticker: '../x' }))).toBe('perp-candles: bad ticker');
   });
 
+  it('accepts a list request with its id alone, and refuses a bad id', () => {
+    expect(ok({ type: 'perp-list', id: 8, text: 'coin', limit: 5 })).toEqual({ type: 'perp-list', id: 8 });
+    for (const id of [undefined, -1, 1.5, '8', null]) expect(bad({ type: 'perp-list', id })).toBe('perp-list: bad id');
+  });
+
   it("takes only the chart's six intervals", () => {
     for (const periodMinutes of [0, 2, 30, 120, 720, 15.5, '15', null]) expect(bad(candles({ periodMinutes }))).toBe('perp-candles: bad period');
   });

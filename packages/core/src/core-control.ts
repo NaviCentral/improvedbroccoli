@@ -436,6 +436,9 @@ export function startCore(deps: CoreDeps): void {
   // The perp reads (the chart phase; read-only): their own REST client and bucket, built once after a good `init`, gone from the shutdown on.
   let perpService: PerpService | undefined;
   const perpsOpen = (): PerpService | undefined => (shuttingDown ? undefined : perpService);
+  // Settled once the perp reads are built, or the shutdown begins: a `perp-list` (the fresh start's) that came before them waits for it.
+  let settlePerps!: () => void;
+  const perpsSettled = new Promise<void>((resolve) => (settlePerps = resolve));
   // The margin private feed: the account's perps fills, orders and order groups. Real runs only (the simulated Kalshi has no margin feed). It logs
   // fixed phrases only: its state, and that a fill, an order update or an order group update came.
   let marginFeed: MarginPrivateFeed | undefined;
@@ -1208,6 +1211,7 @@ export function startCore(deps: CoreDeps): void {
         const marginClient = createMarginClient(rest.client, { onWarning: perpWarning });
         perpService = createPerpService({ client: marginClient, log });
         void perpService.refreshList();
+        settlePerps();
         // Never in a simulated run: it would open a production connection with the owner's read key.
         if (!synthetic) startMarginFeed();
       } catch {
@@ -1673,6 +1677,7 @@ export function startCore(deps: CoreDeps): void {
       get perps() {
         return perpsOpen();
       },
+      perpsReady: () => perpsSettled,
       // The track record's reader, read at each request: none before a good `init` or without a storage (the channel answers its own words then), and none from the
       // shutdown on. A read before the REST client exists returns the snapshots with the outcomes `failed`.
       get trackRecord() {
@@ -1812,6 +1817,7 @@ export function startCore(deps: CoreDeps): void {
   /** The shutdown, begun at once; every call gets the same answer. */
   const shutdown = (): Promise<void> => {
     shuttingDown = true;
+    settlePerps();
     try {
       pauseWatch?.stop();
     } catch {

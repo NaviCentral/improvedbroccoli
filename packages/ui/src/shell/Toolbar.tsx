@@ -1,14 +1,14 @@
 /**
  * The toolbar at the top of the window (docs/screen.md, rules 3 and 6): the search history's button and the field, which says before Enter
- * what Enter will do, then the account-wide summary (the open orders), the favorites, the alerts and the settings
- * button (Kenning's decision 58 added the history and the favorites). The page decides what a pick does (PageShell); this only shows it.
+ * what Enter will do, then the account-wide summary (the open orders), the alerts and the settings button (Kenning's decision 58 added the
+ * history). The favorites are the side panel's, a section of their own (decision 54; favorites/FavoritesList.tsx), no longer a button here.
+ * The page decides what a pick does (PageShell); this only shows it.
  */
 import { IconSettings } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import type { AccountView, SeriesRef } from '@improvedbroccoli/protocol';
 import { AlertsButton } from '../alerts/AlertsButton';
 import { Button } from '../controls/Button';
-import { FavoritesButton, type FavoritesButtonProps } from '../favorites/FavoritesButton';
 import { liveClient } from '../channel';
 import type { Timers } from '../data-port';
 import { EMPTY_STATE, MarketSearch, isStale, statusLine, type PickerRow, type SearchState } from '../market-search';
@@ -255,11 +255,9 @@ export interface ToolbarProps {
   feedLive: boolean;
   /** The search history's button, left of the field (Kenning's decision 58); it waits with the field. */
   history: Omit<HistoryButtonProps, 'disabled'>;
-  /** The favorites' button, beside the alerts (Kenning's decision 58). */
-  favorites: FavoritesButtonProps;
 }
 
-export function Toolbar({ hint, onPick, onSeries, onPerp, ready, fieldRef, note, onOpenSettings, feedLive, history, favorites }: ToolbarProps) {
+export function Toolbar({ hint, onPick, onSeries, onPerp, ready, fieldRef, note, onOpenSettings, feedLive, history }: ToolbarProps) {
   const view = useAccountView();
   const words = summaryWords(openOrders(view?.orders, view?.ordersCount));
   return (
@@ -275,7 +273,6 @@ export function Toolbar({ hint, onPick, onSeries, onPerp, ready, fieldRef, note,
       <span className={s.summary} data-testid="toolbar-summary">
         {words}
       </span>
-      <FavoritesButton {...favorites} />
       <AlertsButton />
       <Button variant="icon" aria-label="Settings" title="Settings" data-testid="settings-button" onClick={onOpenSettings}>
         <IconSettings size={18} aria-hidden="true" />

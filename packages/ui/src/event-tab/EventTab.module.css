@@ -1,5 +1,5 @@
 /* An event tab, chart-first (docs/screen.md, "The page"; decision 54): the top bar across the top, the chart filling the rest of the tab.
-   Outcomes, Book and This event are the side panel's (shell/SidePanel.module.css). The tab fills the area the shell gives it and never
+   Outcomes and Book are the side panel's (shell/SidePanel.module.css). The tab fills the area the shell gives it and never
    grows past it; each area scrolls inside itself, so nothing makes the window scroll. The lower row is a fraction, so the chart takes
    whatever height the toolbar, the tab strip and the status line leave. As the perp tab (perp/PerpTab.module.css).
 
@@ -129,7 +129,7 @@
   grid-area: candles;
 }
 
-/* A side panel section's content (Book, This event): fills the panel's body, whatever height the panel gives it (the body scrolls),
+/* A side panel section's content (Book): fills the panel's body, whatever height the panel gives it (the body scrolls),
    with padding; the wrapper carries the section's old test id and name. */
 .panelBody {
   box-sizing: border-box;

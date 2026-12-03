@@ -5,22 +5,24 @@
  * (each with Open, which makes the ticker box watch that market). The window shows only what the core sent: every text comes from
  * `account-model`. The panel keeps no money arithmetic of its own. Nothing here logs.
  *
- * On the page it is also "This event": `eventMarkets` cuts it to one event's markets and `compact` drops the account-wide lines (the figures
- * and the read time). The account state then comes from the one shared subscription. The event's stakes (a resting order among them) are
- * the event tab's to report, from the view it holds: this panel unmounts with the side panel while the tab is hidden.
+ * On the page it is also the side panel's Account section (decision 54; the chart-first window's step 3, which replaced the event tab's
+ * "This event"): the whole account, `compact` (no figures, no read-time line and no heading of its own: the section's heading names it),
+ * with the active tab's markets first (`first`, `marketsFirst`), valued as the Account tab's panel is (`watch`). The account state comes
+ * from the one shared subscription. A tab's stakes (a resting order among them) are the tab's to report, from the view it holds: this panel
+ * is the page's, not a tab's, and unmounts while the side panel is collapsed.
  *
  * On the Account tab (not compact) it leads with the figures (Kalshi's cash and portfolio value, with the read's age), names each market in
  * words (the ticker stays in the element's title), and shows the positions as a table with the bid, value and P&L (`position-marks`: the
  * event tab's marking, "—" unless the feed is live).
  *
- * "This event" shows the same positions table, cut to the event, with a total row for the event (the owner's ask, 2026-11-25): the
- * lines' own figures summed (`positionTotals`), valued from the event tab's own quotes and named by its markets' labels (`marks`).
+ * Compact, it shows the same positions table with an "If YES" column and a total row (the owner's ask, 2026-11-25, first for the event
+ * tab's "This event"): the lines' own figures summed (`positionTotals`).
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AccountView } from '@improvedbroccoli/protocol';
 import type { AccountStateEvent } from '../request-client';
 import type { AccountClient } from './account-client';
-import { accountModel, ageText, type AccountModel, type Section } from './account-model';
+import { accountModel, ageText, marketsFirst, type AccountModel, type Section } from './account-model';
 import { MAX_LIVE_POSITIONS, useAccountExtras, type ExtrasSource } from './account-extras';
 import { ifWinsText, ifWinsTotal, NO_MARK, positionMarks, positionTotals, type BidQuote } from './position-marks';
 import { StatusWord, SideWords, Signed } from '../theme/semantic';
@@ -63,7 +65,7 @@ export interface AccountPanelViewProps {
   /** The core's account state is available now (false greys the last view). */
   available: boolean;
   actions: AccountActions;
-  /** The page's "This event": a heading of its own, and no figures or read-time line (they are the account's, not the event's). */
+  /** The side panel's Account section: no heading of its own (the section's names it), no figures or read-time line; a total row. */
   compact?: boolean;
   /** Markets' names in words by ticker (the Account tab's); a market without one shows its ticker. */
   names?: ReadonlyMap<string, string>;
@@ -97,8 +99,8 @@ export function AccountPanelView({ model, available, actions, compact = false, n
   const quoteOf = (ticker: string | null): BidQuote | undefined => (live && ticker !== null ? quotes?.get(ticker) : undefined);
   const age = now === undefined ? null : ageText(model.balance.readAtMs, now);
   return (
-    <section aria-label={compact ? 'This event' : 'Account: orders and positions'} data-testid="account" style={{ display: 'grid', gap: 8 }}>
-      <div style={heading}>{compact ? 'This event' : 'Account: orders and positions'}</div>
+    <section aria-label={compact ? 'Orders and positions' : 'Account: orders and positions'} data-testid="account" style={{ display: 'grid', gap: 8 }}>
+      {!compact ? <div style={heading}>Account: orders and positions</div> : null}
       {!compact ? (
         <div data-testid="balance" style={{ display: 'flex', gap: 32, alignItems: 'flex-end', flexWrap: 'wrap', opacity: greyed ? 0.45 : 1 }}>
           <Figure label="Cash" text={model.balance.cash} />
@@ -184,7 +186,7 @@ export function AccountPanelView({ model, available, actions, compact = false, n
                       {(() => {
                         const total = positionTotals(model.positions.rows.map((p) => ({ row: p, quote: quoteOf(p.ticker) })));
                         return (
-                          <tr data-testid="event-totals">
+                          <tr data-testid="position-totals">
                             <th scope="row" style={{ ...thStyle, paddingTop: 6 }}>
                               Total
                             </th>
@@ -236,18 +238,12 @@ export interface AccountPanelProps {
   client: AccountClient;
   /** Makes the ticker box watch this market (on the page: selects it in the tab); without it no position has an Open button. */
   onOpen?: (ticker: string) => void;
-  /** Only this event's markets: its orders and positions. */
-  eventMarkets?: string[];
-  /** The page's "This event" cut: no figures or read-time line. */
+  /** The side panel's Account section: no heading, figures or read-time line; a total row. */
   compact?: boolean;
-  /** The Account tab's: look up the markets' names and value the positions from the live feed (only while `inView`). */
+  /** These markets' rows lead (the side panel's Account section: the active tab's markets), each group in the order it had. */
+  first?: readonly string[];
+  /** Look up the markets' names and value the positions from the live feed (only while `inView`): the Account tab's and the side panel's. */
   watch?: ExtrasSource;
-  /**
-   * This event's (the owner's ask, 2026-11-25): the event tab's own quotes and its markets' labels, so the positions are valued from the
-   * prices the tab already holds (no second subscription), and `live` as the tab's summary has it (the feed and the event live; the
-   * account's availability is the panel's own).
-   */
-  marks?: { quotes: ReadonlyMap<string, BidQuote>; names: ReadonlyMap<string, string>; live: boolean };
 }
 
 /** The panel's moving part without React: follows the client's account state (telling `onHeld`) until the returned stop is called. */
@@ -267,12 +263,12 @@ export function startAccountPanel(client: AccountClient, onHeld: (h: HeldAccount
 }
 
 /** The panel: subscribes to the core's account view while it is on screen. */
-export function AccountPanel({ client, onOpen, eventMarkets, compact, watch, marks }: AccountPanelProps) {
+export function AccountPanel({ client, onOpen, compact, first, watch }: AccountPanelProps) {
   const [held, setHeld] = useState<HeldAccount>({ view: undefined, available: true });
 
   useEffect(() => startAccountPanel(client, setHeld), [client]);
 
-  // The names and bids (the Account tab's): asked for only while it is in view; the clock moves the balance's age.
+  // The names and bids: asked for only while the panel is in view; the clock moves the balance's age.
   const extras = useAccountExtras(held.view, watch);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -280,17 +276,17 @@ export function AccountPanel({ client, onOpen, eventMarkets, compact, watch, mar
     const id = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(id);
   }, [compact]);
-  // Marked only while the account's state, the feed and the tab are all live (Kenning's decision 46): else "—", never a bid from before.
-  const live = held.available && (marks ? marks.live : watch?.feedLive === true && watch.inView);
+  // Marked only while the account's state and the feed are live and the panel in view (Kenning's decision 46): else "—", never a bid from before.
+  const live = held.available && watch?.feedLive === true && watch.inView;
 
   return (
     <AccountPanelView
-      model={accountModel(held.view, eventMarkets)}
+      model={marketsFirst(accountModel(held.view), first)}
       available={held.available}
       actions={{ onOpen }}
       compact={compact}
-      names={marks?.names ?? extras.names}
-      quotes={marks?.quotes ?? extras.quotes}
+      names={extras.names}
+      quotes={extras.quotes}
       live={live}
       now={now}
     />

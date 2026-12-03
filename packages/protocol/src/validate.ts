@@ -12,7 +12,7 @@ export type ParseResult =
 
 const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'fills', 'band', 'value-refresh',
-  'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book'];
+  'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book', 'perp-list'];
 /** The longest ticker the validator accepts; the UI keeps its inputs within the same limits. */
 export const MAX_TICKER_LENGTH = 100;
 /** The most rows a browse page may have, how far into the results a page may start, the longest category name, and the most markets one market-rows request names. */
@@ -336,6 +336,9 @@ export function parseUiMessage(data: unknown): ParseResult {
       if (!isInt(fromTs, 0, MAX_TS) || !isInt(toTs, 0, MAX_TS) || fromTs >= toTs || (toTs - fromTs) / ((periodMinutes as number) * 60) > MAX_PERP_CANDLE_BARS) return bad('perp-candles: bad range');
       return { ok: true, message: { type, id, ticker, periodMinutes: periodMinutes as ChartInterval, fromTs, toTs } };
     }
+    case 'perp-list':
+      // The whole list, so nothing but the id to check.
+      return { ok: true, message: { type, id } };
     case 'cancel':
       return { ok: true, message: { type, id } };
     case 'live-subscribe': {

@@ -150,8 +150,8 @@ test('closing a tab with something at stake asks once, naming it', async ({ page
 });
 
 test('a resting order placed in a hidden tab\'s market is its stake too: closing that tab asks, naming the order', async ({ page, desk }) => {
-  // The tab's sections (This event among them) unmount while it is hidden (decision 54): the stake is the tab's own report, from the
-  // account view it keeps holding, so a hidden tab is never closed without the question (rule 10).
+  // The tab's sections unmount while it is hidden, and the side panel's Account section is the page's, not the tab's (decision 54): the
+  // stake is the tab's own report, from the account view it keeps holding, so a hidden tab is never closed without the question (rule 10).
   setUpEvents(desk, 2);
   await page.goto('/');
   await openAll(page, 2);

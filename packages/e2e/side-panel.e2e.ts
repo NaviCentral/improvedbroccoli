@@ -1,13 +1,14 @@
 /**
  * The side panel (decision 54; shell/side-panel.tsx, shell/side-panel-model.ts), against the fake core: with a perp tab open the panel shows
- * the tab's sections (the perp tab's "Book", registered by the perp tab through `PanelSection`: the contract this spec is written to); the
- * panel collapses to its strip and expands by its toggle, also from the keyboard; a section folds and unfolds; a width drag is saved with the
- * workspace and holds across a reload; and with the Account tab in view, which has no section, the panel is not rendered and the host takes
- * the width. Synthetic tickers only; no sleeps.
+ * the tab's sections (the perp tab's "Book", registered by the perp tab through `PanelSection`: the contract this spec is written to), then
+ * the page's own (Account, Favorites, Detections; the chart-first window's step 3); the panel collapses to its strip and expands by its
+ * toggle, also from the keyboard; a section folds and unfolds; a width drag is saved with the workspace and holds across a reload; with the
+ * Account tab in view, which has no section of its own and is the account, the panel shows Favorites and Detections only; and an event
+ * tab's Outcomes and Book lead the page's sections. Synthetic tickers only; no sleeps.
  */
 import type { Locator, Page } from '@playwright/test';
 import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
-import { expect, openEvent, stripTab, tabPart, test } from './fixtures';
+import { expect, openEvent, panelAccount, stripTab, tabPart, test } from './fixtures';
 import { openSingleMarket } from './trade-setup';
 
 const DEFAULT_WIDTH = 340;
@@ -18,6 +19,8 @@ const handle = (page: Page): Locator => page.getByTestId('side-panel-handle');
 /** The panel's section by its id (a `<section>` named by its heading, so it is also the region named "Book"). */
 const section = (page: Page, id: string): Locator => panel(page).locator(`section[data-section-id="${id}"]`);
 const host = (page: Page): Locator => page.locator('[data-testid="page-shell"] [data-tab-active]');
+/** The ids of the panel's sections, top to bottom (for `expect.poll`). */
+const sectionIds = (page: Page) => () => panel(page).locator('section[data-section-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-section-id')));
 
 /** Opens the fake coin perp through the toolbar's search, as perp.e2e.ts does. */
 async function openPerp(page: Page): Promise<void> {
@@ -28,23 +31,29 @@ async function openPerp(page: Page): Promise<void> {
 
 const widthOf = async (l: Locator): Promise<number> => Math.round((await l.boundingBox())!.width);
 
-test('with a perp tab open the panel shows the tab\'s Book section; with the Account tab in view the panel is not rendered', async ({ page, desk }) => {
+test('with a perp tab open the panel shows the tab\'s Book, then Account, Favorites and Detections; on the Account tab, Favorites and Detections only', async ({ page, desk }) => {
   void desk; // the fixture starts the fake core
   await openPerp(page);
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByRole('region', { name: 'Book' })).toBeVisible();
   await expect(section(page, 'book')).toHaveAttribute('data-section-id', 'book');
+  await expect.poll(sectionIds(page)).toEqual(['book', 'account', 'favorites', 'detections']);
+  await expect(panelAccount(page)).toBeVisible();
+  await expect(section(page, 'detections')).toContainText('No detectors yet.');
   expect(await widthOf(panel(page))).toBe(DEFAULT_WIDTH);
 
+  // The Account tab is the account: the panel is drawn there too, with the page's other sections, and the tab takes what it leaves.
   await stripTab(page, 'Account').click();
-  await expect(panel(page)).toHaveCount(0);
-  // The host takes the full width: the tab in view runs to the shell's right edge.
-  const shell = (await page.getByTestId('page-shell').boundingBox())!;
+  await expect(panel(page)).toBeVisible();
+  await expect.poll(sectionIds(page)).toEqual(['favorites', 'detections']);
+  await expect(panelAccount(page)).toHaveCount(0);
+  const side = (await panel(page).boundingBox())!;
   const pane = (await host(page).boundingBox())!;
-  expect(Math.round(pane.x + pane.width)).toBe(Math.round(shell.x + shell.width));
+  expect(Math.round(pane.x + pane.width)).toBeLessThanOrEqual(Math.round(side.x) + 1);
 
   await page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`).click();
   await expect(panel(page).getByRole('region', { name: 'Book' })).toBeVisible();
+  await expect.poll(sectionIds(page)).toEqual(['book', 'account', 'favorites', 'detections']);
 });
 
 test('the panel collapses to a strip and expands again by its toggle, with the pointer and the keyboard', async ({ page, desk }) => {
@@ -122,19 +131,20 @@ test('a drag of the left edge sets the width within 280 to 520, saved with the w
   expect(await widthOf(panel(page))).toBe(504);
 });
 
-// The event tab's sections (decision 54, the chart-first window): Outcomes, Book and This event are the panel's, in that order, each
-// keeping its old test id inside; a fold of one leaves the others.
-test('with an event tab open the panel shows Outcomes, Book and This event in that order; folding Book keeps Outcomes and This event', async ({ page, desk }) => {
+// The event tab's sections (decision 54, the chart-first window): Outcomes and Book are the panel's, in that order, each keeping its old
+// test id inside, then the page's own (step 3: Account, which replaced the tab's This event, Favorites and Detections); a fold of one
+// leaves the others.
+test('with an event tab open the panel shows Outcomes, Book, Account, Favorites and Detections in that order; folding Book keeps the others', async ({ page, desk }) => {
   const ticker = 'KXFAKE-26NOV22-P10';
   const eventTicker = await openSingleMarket(page, desk, ticker, { yesBid: 4200, yesAsk: 4600 });
-  const sectionIds = () => panel(page).locator('section[data-section-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-section-id')));
   await expect(panel(page)).toBeVisible();
-  await expect.poll(sectionIds).toEqual(['outcomes', 'book', 'event']);
-  // Each section's body is the tab's old part, by its test id and label (the section and its wrapper may both be regions of that name, so
-  // the sections are told apart by their ids, not their roles).
+  await expect.poll(sectionIds(page)).toEqual(['outcomes', 'book', 'account', 'favorites', 'detections']);
+  // Each tab section's body is the tab's old part, by its test id and label (the section and its wrapper may both be regions of that name,
+  // so the sections are told apart by their ids, not their roles).
   await expect(section(page, 'outcomes').getByTestId('tab-outcomes')).toHaveAttribute('aria-label', 'Outcomes');
   await expect(section(page, 'book').getByTestId('tab-book')).toHaveAttribute('aria-label', 'Book');
-  await expect(section(page, 'event').getByTestId('tab-event')).toHaveAttribute('aria-label', 'This event');
+  await expect(section(page, 'account').getByTestId('panel-account')).toBeVisible();
+  await expect(panel(page).getByTestId('tab-event')).toHaveCount(0);
   await expect(tabPart(page, eventTicker, 'outcomes').getByTestId(`outcome-row-${ticker}`)).toHaveAttribute('data-selected', 'true');
 
   const fold = section(page, 'book').getByRole('button', { name: 'Book' });
@@ -142,6 +152,6 @@ test('with an event tab open the panel shows Outcomes, Book and This event in th
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(section(page, 'book').locator(`[id="${await fold.getAttribute('aria-controls')}"]`)).toBeHidden();
   await expect(tabPart(page, eventTicker, 'outcomes')).toBeVisible();
-  await expect(tabPart(page, eventTicker, 'event')).toBeVisible();
-  await expect.poll(sectionIds).toEqual(['outcomes', 'book', 'event']);
+  await expect(panelAccount(page)).toBeVisible();
+  await expect.poll(sectionIds(page)).toEqual(['outcomes', 'book', 'account', 'favorites', 'detections']);
 });

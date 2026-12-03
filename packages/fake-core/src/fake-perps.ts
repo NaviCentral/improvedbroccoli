@@ -1,6 +1,6 @@
 /**
- * The fake core's perp side (the chart phase's perp tab; read-only, no order path): `perp-market`, `perp-candles` and `perp-book`, and the
- * search's `perps`, answered as the real core's perp service answers them (packages/core/src/perp-service.ts and perp-bars.ts), from three
+ * The fake core's perp side (the chart phase's perp tab; read-only, no order path): `perp-market`, `perp-candles` and `perp-book`, the
+ * search's `perps` and `perp-list` (the fresh start's), answered as the real core's perp service answers them (packages/core/src/perp-service.ts and perp-bars.ts), from three
  * invented perps it holds. Not money path, never shipped, synthetic data only: values of a plausible shape, not Kalshi's. Units as the
  * protocol's: prices in micro-dollars on a $0.0001 tick (100), counts in 0.01 contracts, times in Unix ms (the requests' ranges in seconds).
  *
@@ -17,6 +17,11 @@
  *   (`slot % 7 === 3`, the slot being the bar's start / its length) is quiet: `price: null`, volume 0, the quote still there; every 11th
  *   (`slot % 11 === 5`) has no ask.
  * - **The book:** two-sided, 12 levels a side, best first, moving every 5 seconds.
+ * - **The list:** `perp-list` answers every perp held, active ones first, then by ticker, as the real core's list: so `FAKE_COIN_PERP`, then
+ *   `FAKE_SHARE_PERP`, then the inactive `FAKE_FX_PERP` (a perp `setMarket` adds, or whose status it sets, takes its place by the same rule).
+ *   **A test seam, off by default:** `listed` is false, and the list is answered `[]`, as the real core's before its first read, so a fresh page
+ *   stays on the Account tab as every spec written before the fresh start (decision 54's 168a) expects; a spec of the fresh start sets
+ *   `desk.core.perps.listed = true` before the page loads.
  * - **The hooks:** `setBars`, `setBook` and `setMarket` replace what a read answers; `failNext` and `failEvery` answer a kind's reads with a
  *   fixed phrase; `reads` and `count` show every perp read the page made, with its range.
  */
@@ -113,6 +118,8 @@ function held(fixed: Fixed, shape: Shape): Held {
 export class FakePerps {
   /** Every perp read the page made, in order, failed ones too (`count` filters them). */
   readonly reads: PerpRead[] = [];
+  /** The test seam of the fresh start (see the header): while false, `perp-list` is answered `[]`; true, with every perp held. */
+  listed = false;
 
   private readonly o: FakePerpsOptions;
   private readonly held = new Map<string, Held>();
@@ -170,17 +177,25 @@ export class FakePerps {
     return this.reads.filter((r) => r.kind === kind && where(r)).length;
   }
 
-  /** The search's perps: those whose ticker or title holds the text (trimmed, any case), active ones first, then by ticker, at most 20. */
+  /** The search's perps: those whose ticker or title holds the text (trimmed, any case), in the list's order, at most 20. */
   search(text: string): PerpHit[] {
     const t = text.trim().toLowerCase();
     if (t === '') return [];
+    return this.list().filter((h) => h.ticker.toLowerCase().includes(t) || h.title.toLowerCase().includes(t)).slice(0, MAX_PERP_HITS);
+  }
+
+  /** Every perp held, as the real core's list keeps them: active ones first, then by ticker. */
+  list(): PerpHit[] {
     const hits = [...this.held.values()].map((h): PerpHit => ({ ticker: h.fixed.ticker, title: h.fields.title ?? h.fixed.title, assetClass: h.fields.assetClass === undefined ? h.fixed.assetClass : h.fields.assetClass, status: this.statusOf(h) }));
-    hits.sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0));
-    return hits.filter((h) => h.ticker.toLowerCase().includes(t) || h.title.toLowerCase().includes(t)).slice(0, MAX_PERP_HITS);
+    return hits.sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0));
   }
 
   /** The requests this side answers. True when it handled `m` (the answer was pushed). */
   handle(m: UiToCore): boolean {
+    if (m.type === 'perp-list') {
+      this.o.push({ type: 'perp-list-result', id: m.id, perps: this.listed ? this.list() : [] });
+      return true;
+    }
     if (m.type !== 'perp-market' && m.type !== 'perp-candles' && m.type !== 'perp-book') return false;
     const kind: PerpReadKind = m.type === 'perp-market' ? 'market' : m.type === 'perp-candles' ? 'candles' : 'book';
     const range = m.type === 'perp-candles' ? { periodMinutes: m.periodMinutes, fromTs: m.fromTs, toTs: m.toTs } : { periodMinutes: null, fromTs: null, toTs: null };

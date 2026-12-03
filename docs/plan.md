@@ -87,9 +87,11 @@ is a pure model with its own tests, saved with the workspace.
    interest) move into a top bar with the symbol and the timeframes; the book becomes a side-panel section.
 2. **The chart-first event tab:** Candles fill the tab; Outcomes (the ladder, the grid or the one-row table, where a market is picked),
    the Book and This event become side-panel sections.
-3. **The side panel across tabs:** the favorites, the account (positions and resting orders, the tab's market first), and a Detections
-   section that says nothing is enabled until the detection phase; the search moves into the top bar; a fresh start opens a perps chart
-   (the saved workspace wins when there is one).
+3. **The side panel across tabs:** the favorites (out of the toolbar's dropdown), the account (positions and resting orders, the tab's
+   markets first; it replaces the event tab's This event), and a Detections section that says no detector is enabled yet, after the
+   tab's own sections and on every tab (the Account section not on the Account tab, which is the account); a fresh start opens the first
+   open perp Kalshi lists (a `perp-list` read; the saved workspace wins when there is one). The search stays in the window's toolbar,
+   already the top bar above the tabs: one per tab would only repeat it.
 4. **The pop-out:** the side panel in a second window (Electron, the same page in its panel mode, named so main can raise it; its own
    port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
 5. **The gate** (the table above), tried by the owner.

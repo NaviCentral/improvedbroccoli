@@ -11,6 +11,10 @@
  * The portal is rendered only while the tab is active, the panel is open (not collapsed) and the slot is drawn, so a hidden tab's section
  * content UNMOUNTS (its local state goes; the tab's own state and feeds stay) and mounts again when the tab comes back. A folded section's
  * content stays mounted, hidden. Rendered with no host above it (a tab tested alone), `PanelSection` draws its children in place.
+ *
+ * The page's own sections (`shared`: the Account, the Favorites, the Detections) are rendered by the page outside any tab and shown on every
+ * tab after the tab's own, in the order they registered (side-panel-registry.ts); `except` names a tab one is not shown on. Their content
+ * stays mounted across a change of tab (the panel keeps their slots), and unmounts while the panel is collapsed or on the excepted tab.
  */
 import { IconChevronDown, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
@@ -18,11 +22,14 @@ import { createPortal } from 'react-dom';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
 import { isSectionOpen, MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, setWidth, toggleCollapsed, toggleSection, type SidePanelState } from './side-panel-model';
-import { PanelRegistry } from './side-panel-registry';
+import { PanelRegistry, SHARED_SCOPE, type PanelSectionEntry } from './side-panel-registry';
 import s from './SidePanel.module.css';
 
 /** The width a keyboard step moves the handle by. */
 const KEY_STEP_PX = 16;
+
+/** A section's React key: its scope and id, so a shared section keeps its element (and its content its mount) across a change of tab. */
+const sectionKey = (e: PanelSectionEntry): string => `${e.tabId}\u0000${e.id}`;
 
 interface PanelHost {
   registry: PanelRegistry<HTMLElement>;
@@ -52,25 +59,48 @@ export function PanelTabScope({ tabId, children }: { tabId: string; children: Re
   return <TabScopeContext.Provider value={tabId}>{children}</TabScopeContext.Provider>;
 }
 
-/** A section of the side panel, registered by the tab that renders it (see the file's note on what mounts when). */
-export function PanelSection({ id, title, children }: { id: string; title: string; children: ReactNode }): ReactNode {
+export interface PanelSectionProps {
+  id: string;
+  title: string;
+  /** The page's own section, not a tab's: shown on every tab after the tab's own sections. */
+  shared?: boolean;
+  /** A shared section's tab where it is not shown (the Account section's: the Account tab). */
+  except?: string;
+  /**
+   * Its share of the panel's height while open, against the other open sections' (a flex weight, 1 by default); 0 takes its content's
+   * height (a one-line section). A section the owner works in gets more than one the eye only checks.
+   */
+  size?: number;
+  children: ReactNode;
+}
+
+/** A section of the side panel, registered by the tab that renders it, or by the page when `shared` (see the file's note on what mounts when). */
+export function PanelSection({ id, title, shared = false, except, size = 1, children }: PanelSectionProps): ReactNode {
   const host = useContext(HostContext);
-  const tabId = useContext(TabScopeContext);
+  const tabScope = useContext(TabScopeContext);
+  const tabId = shared ? SHARED_SCOPE : tabScope;
   const registry = host?.registry ?? null;
+  const ex = shared ? (except ?? null) : null;
   useRegistry(registry);
-  // Registered for as long as the section is mounted (the title as it is then); a changed title is re-registered, keeping its place.
+  // Registered for as long as the section is mounted (the title as it is then); a changed title or except is re-registered, keeping its place.
   const titleRef = useRef(title);
   titleRef.current = title;
+  const exRef = useRef(ex);
+  exRef.current = ex;
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
   useLayoutEffect(() => {
     if (!registry || tabId === null) return undefined;
-    registry.register(tabId, id, titleRef.current);
+    registry.register(tabId, id, titleRef.current, exRef.current, sizeRef.current);
     return () => registry.unregister(tabId, id);
   }, [registry, tabId, id]);
   useLayoutEffect(() => {
-    if (registry && tabId !== null) registry.register(tabId, id, title);
-  }, [registry, tabId, id, title]);
+    if (registry && tabId !== null) registry.register(tabId, id, title, ex, size);
+  }, [registry, tabId, id, title, ex, size]);
   if (!registry || tabId === null) return children;
-  if (host!.activeTabId !== tabId) return null;
+  // A tab's section shows only while its tab is active; a shared one whenever the panel draws its slot (never on the excepted tab).
+  if (!shared && host!.activeTabId !== tabId) return null;
+  if (shared && ex !== null && host!.activeTabId === ex) return null;
   const slot = registry.slotOf(tabId, id);
   return slot ? createPortal(children, slot) : null;
 }
@@ -83,7 +113,8 @@ export interface SidePanelProps {
 }
 
 /**
- * The panel itself, at the right of the host: nothing when the active tab has no section (the host then takes the full width); otherwise its
+ * The panel itself, at the right of the host: nothing when the active tab has no section and the page none shared (the host then takes the
+ * full width); otherwise its
  * top edge holds the collapse toggle, its left edge the width handle (a drag, or the arrow keys on the separator), and its sections stack
  * below, each with a fold toggle and a body that scrolls inside itself. Collapsed, it is a thin strip of the sections' titles, each a button
  * that opens the panel again.
@@ -167,7 +198,7 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
       {collapsed ? (
         <div className={s.strip}>
           {sections.map((e) => (
-            <button key={e.id} type="button" className={s.stripTitle} title={`Open the side panel at ${e.title}`} data-section-id={e.id} onClick={() => onChange(toggleCollapsed(latest.current))}>
+            <button key={sectionKey(e)} type="button" className={s.stripTitle} title={`Open the side panel at ${e.title}`} data-section-id={e.id} onClick={() => onChange(toggleCollapsed(latest.current))}>
               {e.title}
             </button>
           ))}
@@ -175,7 +206,7 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
       ) : (
         <div id={sectionsId} className={s.sections}>
           {sections.map((e) => (
-            <Section key={e.id} tabId={e.tabId} id={e.id} title={e.title} open={isSectionOpen(state, e.id)} registry={registry} onToggle={() => onChange(toggleSection(latest.current, e.id))} />
+            <Section key={sectionKey(e)} tabId={e.tabId} id={e.id} title={e.title} size={e.size} open={isSectionOpen(state, e.id)} registry={registry} onToggle={() => onChange(toggleSection(latest.current, e.id))} />
           ))}
         </div>
       )}
@@ -183,14 +214,20 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
   );
 }
 
-function Section({ tabId, id, title, open, registry, onToggle }: { tabId: string; id: string; title: string; open: boolean; registry: PanelRegistry<HTMLElement>; onToggle(): void }) {
+function Section({ tabId, id, title, size, open, registry, onToggle }: { tabId: string; id: string; title: string; size: number; open: boolean; registry: PanelRegistry<HTMLElement>; onToggle(): void }) {
   const headId = useId();
   const bodyId = useId();
   // One ref callback per section: a new one each render would make React detach and re-attach the slot every render, each a bump of the
   // registry and so another render, without end.
   const slotRef = useCallback((el: HTMLDivElement | null) => registry.setSlot(tabId, id, el), [registry, tabId, id]);
   return (
-    <section className={`${s.section} ${open ? s.open : s.folded}`} role="region" aria-labelledby={headId} data-section-id={id}>
+    <section
+      className={`${s.section} ${open ? s.open : s.folded}`}
+      style={open ? { flex: size > 0 ? `${size} 1 0` : '0 0 auto' } : undefined}
+      role="region"
+      aria-labelledby={headId}
+      data-section-id={id}
+    >
       <h2 className={s.header}>
         <button type="button" id={headId} className={s.fold} aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
           <span className={`${s.chevron} ${open ? '' : s.chevronFolded}`}>

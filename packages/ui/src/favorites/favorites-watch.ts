@@ -17,7 +17,7 @@ export interface FavoritesWatchDeps {
   look: (eventTicker: string) => Promise<FavoriteLook | null>;
   /** The round's looks, applied by the caller to the latest workspace (with setFavoriteStatuses); returns the changes it made. */
   apply: (seen: ReadonlyMap<string, FavoriteLook>) => FavoriteChange[];
-  /** Each change: the caller raises the quiet alert and marks the star button. */
+  /** Each change: the caller raises the quiet alert. */
   onChange: (change: FavoriteChange) => void;
   timers: Timers;
   /** Between the end of one round and the start of the next; 60 000 by default. */

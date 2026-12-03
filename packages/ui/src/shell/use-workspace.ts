@@ -2,13 +2,18 @@
  * The page's workspace: loaded once from the core (`getWorkspace`), kept as the workspace model's state, and saved (`saveWorkspace`)
  * SAVE_DELAY_MS after the last change. Nothing is saved before the load has answered, so a page that hasn't read the saved tabs can't
  * overwrite them; a load that fails is asked again after LOAD_RETRY_MS.
+ *
+ * The fresh start (decision 54's 168a): when the load answers that no workspace was ever saved, the core's list of perps is asked once in the
+ * page's life, and its first active perp opens in a tab of its own, in view, as a search pick of it would, and is saved as any change is
+ * (`freshStart` decides). The saved workspace wins whenever there is one; a tab the owner opened or picked before the list answered wins too;
+ * a list that fails or holds no active perp leaves the page on the Account tab, quietly. No ticker is written here: the core's list names it.
  */
-import type { Workspace } from '@improvedbroccoli/protocol';
+import type { PerpHit, Workspace } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Timers } from '../data-port';
-import { getWorkspace, isCancelled, saveWorkspace } from '../data';
+import { getPerpList, getWorkspace, isCancelled, saveWorkspace } from '../data';
 import type { Pending, WorkspaceReply } from '../data-client';
-import { initialWorkspace, toSaved, type WorkspaceState } from '../workspace/workspace-model';
+import { initialWorkspace, pick, toSaved, type WorkspaceState } from '../workspace/workspace-model';
 
 export const SAVE_DELAY_MS = 500;
 export const LOAD_RETRY_MS = 3000;
@@ -29,7 +34,11 @@ export interface WorkspaceSync {
 
 const EMPTY: Workspace = { version: 1, tabs: [], active: null };
 
-export function createWorkspaceSync(requests: WorkspaceRequests, timers: Timers, onLoaded: (saved: Workspace | null) => void): WorkspaceSync {
+/**
+ * `onLoaded` is told the saved workspace (null: none), once, and whether this is a fresh start: no workspace was ever saved. A file that was
+ * saved but couldn't be read (`started-empty`) answers null too, and is not a fresh start.
+ */
+export function createWorkspaceSync(requests: WorkspaceRequests, timers: Timers, onLoaded: (saved: Workspace | null, fresh: boolean) => void): WorkspaceSync {
   let stopped = false;
   let loaded = false;
   let lastJson = '';
@@ -47,7 +56,7 @@ export function createWorkspaceSync(requests: WorkspaceRequests, timers: Timers,
         if (stopped) return;
         loaded = true;
         lastJson = JSON.stringify(reply.workspace ?? EMPTY);
-        onLoaded(reply.workspace);
+        onLoaded(reply.workspace, reply.workspace === null && reply.notice === undefined);
       },
       (err: unknown) => {
         if (stopped || isCancelled(err)) return;
@@ -103,6 +112,35 @@ export function createWorkspaceSync(requests: WorkspaceRequests, timers: Timers,
   };
 }
 
+export interface FreshStartInput {
+  /** The load answered that no workspace was ever saved. */
+  fresh: boolean;
+  /** The workspace's `seq` when the load answered: every pick, select, step and reopen since has moved it on. */
+  loadedSeq: number;
+  /** The workspace as it is when the list answers. */
+  now: WorkspaceState;
+  /** The core's list of perps, in its order (active ones first); null when it failed or never answered. */
+  perps: readonly PerpHit[] | null;
+}
+
+/**
+ * The fresh start's decision (decision 54's 168a): the workspace with the first active perp of the core's list opened in a new tab and in view,
+ * as a search pick of it would open it; or null, to leave the page as it is. Null unless this is a fresh start, the list answered, and the owner
+ * has opened or picked no tab since the load (only the Account tab is open, and `seq` hasn't moved); null too for a list with no active perp.
+ */
+export function freshStart(o: FreshStartInput): WorkspaceState | null {
+  if (!o.fresh || o.perps === null) return null;
+  if (o.now.seq !== o.loadedSeq || o.now.tabs.some((t) => t.kind !== 'account')) return null;
+  const first = o.perps.find((p) => p.status === 'active');
+  if (!first) return null;
+  // With only the Account tab open, a pick opens a new tab whatever the owner's pick mode (the Account tab is never replaced), and nothing is at stake.
+  const r = pick(o.now, { perpTicker: first.ticker }, 'new', false, () => null);
+  return r.outcome.kind === 'opened' ? r.ws : null;
+}
+
+/** Set once the fresh start has been decided (the list answered or failed): once in the page's life, whatever mounts the hook again. */
+let freshStartDecided = false;
+
 const globalTimers: Timers = {
   setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -131,31 +169,48 @@ export function useWorkspace(): WorkspaceHandle {
   const latest = useRef(state.ws);
   const sync = useRef<WorkspaceSync | null>(null);
 
-  useEffect(() => {
-    const s = createWorkspaceSync({ getWorkspace, saveWorkspace }, globalTimers, (saved) => {
-      const ws = initialWorkspace(saved);
-      latest.current = ws;
-      setState({ ws, ready: true });
-    });
-    sync.current = s;
-    activeSync = s;
-    s.start();
-    return () => {
-      s.stop();
-      sync.current = null;
-      if (activeSync === s) activeSync = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (state.ready) sync.current?.change(toSaved(state.ws));
-  }, [state]);
-
   const get = useCallback(() => latest.current, []);
   const set = useCallback((next: WorkspaceState) => {
     latest.current = next;
     setState((s) => (s.ready ? { ws: next, ready: true } : s));
   }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    let listing: Pending<PerpHit[]> | null = null;
+    const s = createWorkspaceSync({ getWorkspace, saveWorkspace }, globalTimers, (saved, fresh) => {
+      const ws = initialWorkspace(saved);
+      latest.current = ws;
+      setState({ ws, ready: true });
+      if (!fresh || freshStartDecided) return;
+      // The fresh start: the list is asked now, and decided on when it answers, against the workspace as it is then.
+      const decide = (perps: PerpHit[] | null): void => {
+        if (stopped) return;
+        freshStartDecided = true;
+        const next = freshStart({ fresh, loadedSeq: ws.seq, now: latest.current, perps });
+        if (next) set(next);
+      };
+      listing = getPerpList();
+      listing.promise.then(decide, (err: unknown) => {
+        if (!isCancelled(err)) decide(null);
+      });
+    });
+    sync.current = s;
+    activeSync = s;
+    s.start();
+    return () => {
+      stopped = true;
+      listing?.cancel();
+      s.stop();
+      sync.current = null;
+      if (activeSync === s) activeSync = null;
+    };
+  }, [set]);
+
+  useEffect(() => {
+    if (state.ready) sync.current?.change(toSaved(state.ws));
+  }, [state]);
+
   const flush = useCallback(() => sync.current?.flush() ?? Promise.resolve(), []);
   return { ws: state.ws, ready: state.ready, get, set, flush };
 }

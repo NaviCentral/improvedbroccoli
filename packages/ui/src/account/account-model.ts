@@ -6,9 +6,9 @@
  * fixed text except a market's ticker, which is shown only when it has the form of a ticker (letters, digits, dots, hyphens, underscores),
  * so nothing else the core might send can ride along. An entry that is not a whole order or position is skipped, never thrown on.
  *
- * Every order is the account's (decision 53): the core lists the newest resting orders and counts them all. Given `eventMarkets` (the
- * page's "This event"), the model keeps only the entries of those markets: the orders and the positions. `accountStakes` says what that
- * slice holds at stake (a resting order), for the tab's rule against replacing a tab with something at stake.
+ * Every order is the account's (decision 53): the core lists the newest resting orders and counts them all. `accountStakes` says what
+ * an event's markets hold at stake (a resting order), for the tab's rule against replacing a tab with something at stake. `marketsFirst`
+ * puts the active tab's markets' rows first, for the side panel's Account section.
  */
 import type { AccountView } from '@improvedbroccoli/protocol';
 import { centsText, clockText, contractsText, dollarsDown, dollarsUp } from '../money-text';
@@ -66,7 +66,7 @@ export interface AccountModel {
   /** "As of HH:MM" for the view's read, or null. */
   asOf: string | null;
   orders: Section<OrderRow> & {
-    /** "3 more" when more rest than are listed ("3 more not listed" cut to an event: they might be the event's); else null. */
+    /** "3 more" when more rest than are listed; else null. */
     more: string | null;
   };
   positions: Section<PositionRow>;
@@ -106,32 +106,20 @@ const stateText = (s: unknown): string => (typeof s === 'string' && ORDER_STATE.
 
 const rec = (o: unknown): Record<string, unknown> | null => (typeof o === 'object' && o !== null ? (o as Record<string, unknown>) : null);
 
-/** Which tickers a model keeps: all of them, or only those of the event's markets. */
-type Keep = (ticker: unknown) => boolean;
-const KEEP_ALL: Keep = () => true;
-const keepOf = (eventMarkets: readonly string[] | undefined): Keep => {
-  if (eventMarkets === undefined) return KEEP_ALL;
-  const set = new Set(eventMarkets);
-  return (t) => typeof t === 'string' && set.has(t);
-};
-
-function ordersSection(list: unknown, total: unknown, keep: Keep, sliced: boolean): AccountModel['orders'] {
+function ordersSection(list: unknown, total: unknown): AccountModel['orders'] {
   if (!Array.isArray(list)) return { title: ORDERS_TITLE, rows: [], note: NOT_READABLE, more: null };
   const rows: OrderRow[] = [];
-  let listed = 0;
   for (const entry of list) {
     const e = rec(entry);
     if (e === null) continue;
     const order = orderText(e.side, e.action, e.price, e.count);
     // An entry with no id is not a whole order, so it is skipped.
     if (order === null || typeof e.orderId !== 'string' || e.orderId === '') continue;
-    listed += 1;
-    if (keep(e.ticker)) rows.push({ key: e.orderId, market: marketText(e.ticker), order, state: stateText(e.state) });
+    rows.push({ key: e.orderId, market: marketText(e.ticker), order, state: stateText(e.state) });
   }
   const n = isInt(total) && total > 0 ? total : 0;
-  // Cut to an event, the orders the core did not list might be the event's: they are said, not hidden.
-  const left = n - (sliced ? listed : rows.length);
-  const more = left > 0 ? (sliced ? `${left} more not listed` : `${left} more`) : null;
+  const left = n - rows.length;
+  const more = left > 0 ? `${left} more` : null;
   return { title: ORDERS_TITLE, rows, note: rows.length === 0 && more === null ? ORDERS_NONE : null, more };
 }
 
@@ -141,12 +129,12 @@ function positionText(position: unknown): string | null {
   return `${position > 0 ? 'YES' : 'NO'} ${contractsText(Math.abs(position))}`;
 }
 
-function positionsSection(list: unknown, keep: Keep): Section<PositionRow> {
+function positionsSection(list: unknown): Section<PositionRow> {
   if (!Array.isArray(list)) return { title: POSITIONS_TITLE, rows: [], note: NOT_READABLE };
   const rows: PositionRow[] = [];
   for (const entry of list) {
     const e = rec(entry);
-    if (e === null || !keep(e.ticker)) continue;
+    if (e === null) continue;
     const position = positionText(e.position);
     if (position === null) continue;
     const known = isInt(e.marketExposure) && e.marketExposure >= 0;
@@ -165,10 +153,10 @@ function positionsSection(list: unknown, keep: Keep): Section<PositionRow> {
 }
 
 /**
- * The whole panel's rows and texts from the core's view; with `eventMarkets`, only those markets' entries. No view yet (`undefined`) is
- * "not known yet": every list reads as not read, none as empty.
+ * The whole panel's rows and texts from the core's view. No view yet (`undefined`) is "not known yet": every list reads as not read, none
+ * as empty.
  */
-export function accountModel(view: AccountView | undefined, eventMarkets?: readonly string[]): AccountModel {
+export function accountModel(view: AccountView | undefined): AccountModel {
   const v = rec(view);
   if (v === null) {
     return {
@@ -180,15 +168,35 @@ export function accountModel(view: AccountView | undefined, eventMarkets?: reado
     };
   }
   const clock = clockText(v.readAtMs);
-  const keep = keepOf(eventMarkets);
-  const sliced = eventMarkets !== undefined;
   return {
     known: true,
     asOf: clock === null ? null : `As of ${clock}`,
-    orders: ordersSection(v.orders, v.ordersCount, keep, sliced),
-    positions: positionsSection(v.positions, keep),
+    orders: ordersSection(v.orders, v.ordersCount),
+    positions: positionsSection(v.positions),
     balance: balanceOf(v.balance),
   };
+}
+
+/** The rows whose market is a ticker in `first` (in the order they had), then the others (likewise); the same list when no row moves. */
+function leadWith<T extends { market: string }>(rows: T[], first: ReadonlySet<string>): T[] {
+  const lead: T[] = [];
+  const rest: T[] = [];
+  for (const r of rows) (TICKER_FORM.test(r.market) && first.has(r.market) ? lead : rest).push(r);
+  return lead.length === 0 || rest.length === 0 || rows.every((r, i) => r === (i < lead.length ? lead[i] : rest[i - lead.length])) ? rows : [...lead, ...rest];
+}
+
+/**
+ * The model with the rows of `first`'s markets (the side panel's Account section: the active tab's markets) before the others, in the
+ * resting orders and the positions alike, each group in the order it had. Only the order changes: no row is added or dropped, and a row
+ * whose market isn't a ticker ("unknown market") is never among the first. The same model when nothing moves.
+ */
+export function marketsFirst(model: AccountModel, first: readonly string[] | undefined): AccountModel {
+  if (first === undefined || first.length === 0) return model;
+  const set = new Set(first);
+  const orders = leadWith(model.orders.rows, set);
+  const positions = leadWith(model.positions.rows, set);
+  if (orders === model.orders.rows && positions === model.positions.rows) return model;
+  return { ...model, orders: { ...model.orders, rows: orders }, positions: { ...model.positions, rows: positions } };
 }
 
 /** Cash and portfolio value, each rounded down (never more than there is); both "—" without a whole good read. */
@@ -210,7 +218,7 @@ export const UNLISTED_ORDERS_STAKE = 'resting orders not listed';
 export function accountStakes(view: AccountView | undefined, eventMarkets: readonly string[]): string | null | undefined {
   const v = rec(view);
   if (v === null || !Array.isArray(v.orders)) return undefined;
-  const keep = keepOf(eventMarkets);
-  if (v.orders.map(rec).some((e) => e !== null && keep(e.ticker))) return RESTING_ORDER_STAKE;
+  const markets = new Set(eventMarkets);
+  if (v.orders.map(rec).some((e) => e !== null && typeof e.ticker === 'string' && markets.has(e.ticker))) return RESTING_ORDER_STAKE;
   return isInt(v.ordersCount) && v.ordersCount > v.orders.length ? UNLISTED_ORDERS_STAKE : null;
 }

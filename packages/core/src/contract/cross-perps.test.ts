@@ -31,6 +31,7 @@ async function rig() {
   const channel = new DataChannel({ send: (m) => sent.push(m), services: () => services, perps, onDrop: (r) => dropped.push(r), onFailure: (f) => failures.push(f) });
   const out: CoreToUi[] = [];
   const core = new FakeCore({ send: (m) => out.push(m), now: () => NOW * 1000 });
+  core.perps.listed = true; // the fake's list is a test seam, off by default
   // The same message to both, each with a ticker of its own (the coin perps by default); the channel is left with nothing in flight.
   return async (m: { id: number } & Record<string, unknown>, [mine, theirs] = ['KXSYNCOINPERP', FAKE_COIN_PERP]): Promise<{ real: CoreToUi; fake: CoreToUi }> => {
     channel.handle('ticker' in m ? { ...m, ticker: mine } : m);
@@ -71,6 +72,15 @@ describe('the perp reads, real core against the fake core', () => {
       const active = perps.map((p) => p.status === 'active');
       expect(perps.length > 1 && perps.length <= MAX_PERP_HITS && active.includes(false), 'active and inactive perps, at most 20').toBe(true);
       expect(active).toEqual([...active].sort((a, b) => Number(b) - Number(a)));
+    }
+  });
+  it("perp-list (the fresh start's): the same shape, and on both sides every perp, active first, then by ticker", async () => {
+    const got = await (await rig())({ type: 'perp-list', id: 1 });
+    sameShape('perp-list', got.real, got.fake);
+    for (const { perps } of [got.real, got.fake] as Of<'perp-list-result'>[]) {
+      expect(perps.length > 1 && perps[0]!.status === 'active' && perps.some((p) => p.status !== 'active'), 'active and inactive perps, an active one first').toBe(true);
+      const key = (p: { status: string; ticker: string }) => `${p.status === 'active' ? 0 : 1}${p.ticker}`;
+      expect(perps.map(key)).toEqual(perps.map(key).sort());
     }
   });
   it('an unknown ticker gets the same phrase from both, for each read', async () => {

@@ -36,6 +36,7 @@ import type {
   PerpBar,
   PerpBookView,
   PerpFundingView,
+  PerpHit,
   PerpView,
   TrackOutcome,
   TrackSnapshot,
@@ -145,6 +146,11 @@ export interface DataClient {
   getPerpCandles(ticker: string, periodMinutes: ChartInterval, fromTs: number, toTs: number): Pending<PerpBar[]>;
   /** A perp's book, each side best first; rejects with the core's fixed phrase when the read failed. */
   getPerpBook(ticker: string): Pending<PerpBookView>;
+  /**
+   * Every perp in the core's list (the fresh start's), active ones first, then by ticker; `[]` while the core's list can't be read. From the list
+   * the core holds, or its first read from Kalshi (the core waits at most 10 s for it), so it waits as a Kalshi read.
+   */
+  getPerpList(): Pending<PerpHit[]>;
   followedLoad(): Pending<FollowedReply>;
   /** Follows or unfollows a series; the core refuses a follow beyond its limit (the promise rejects with its reason). */
   followedSet(seriesTicker: string, follow: boolean): Pending<FollowedReply>;
@@ -294,6 +300,7 @@ export function createDataClient(requests: DataRequests, channel: ChannelWatch, 
     getPerpCandles: (ticker, periodMinutes, fromTs, toTs) =>
       map(send({ type: 'perp-candles', ticker, periodMinutes, fromTs, toTs }, 'perp-candles-result', WAIT_MS.kalshi, 'read'), (r) => perpValue(r.bars, r.error)),
     getPerpBook: (ticker) => map(send({ type: 'perp-book', ticker }, 'perp-book-result', WAIT_MS.kalshi, 'read'), (r) => perpValue(r.book, r.error)),
+    getPerpList: () => map(send({ type: 'perp-list' }, 'perp-list-result', WAIT_MS.kalshi, 'read'), (r) => r.perps),
     getOwnerFills: (ticker, fromTs) => map(send({ type: 'fills', ticker, fromTs }, 'fills-result', WAIT_MS.store, 'read'), (r) => r.fills),
     followedLoad: () => map(send({ type: 'followed-load' }, 'followed', WAIT_MS.store, 'read'), followed),
     followedSet: (seriesTicker, follow) => map(send({ type: 'followed-set', seriesTicker, follow }, 'followed', WAIT_MS.store, 'write'), followed),
