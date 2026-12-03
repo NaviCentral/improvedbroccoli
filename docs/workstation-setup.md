@@ -6,24 +6,32 @@ What to install and do on the primary workstation to develop, check and run impr
 
 ## The machine
 
-- **The primary workstation** is **tara**, Windows 11 Pro x64, from its setup on 2026-11-30 (decisions 24 and 26): improvedbroccoli is developed, checked and run there, its keys are made there, and the owner trades from it (Kenning's decisions 10, 25 and 29). The repo is at `C:\Users\stebe\dev\improvedbroccoli`. Kusanagi, where the repo was imported, stays a development PC only. fluffyfiesta isn't installed on tara.
-- **Kusanagi,** a development PC (the PC the import was made on), is where development continues from 2026-12-03 (the owner). tara
-  stays the primary workstation unless the owner decides otherwise (CLAUDE.md's status). On Kusanagi:
-  - **Its clone dates from the import** (2026-11-29): `git fetch`, `git status -sb`, then `git pull` onto `main` (nothing of
-    improvedbroccoli's was developed there after the move to tara, so it should fast-forward), and `pnpm install --frozen-lockfile`
-    (which links the workspace packages, `detect` among them, and turns on the pre-push hook).
+- **The primary workstation** is **Kusanagi**, Windows 11 Pro x64, from 2026-12-03 (decision 56, in place of tara; decision 24 says what the primary is). improvedbroccoli is developed, checked and run there, its read-only key is made there, and the owner trades from it, on Kalshi's own site (decision 53). The repo is at `C:\Users\stebe\dev\improvedbroccoli`. Kusanagi is the PC the import was made on (2026-11-29). On Kusanagi:
+  - **Its clone dated from the import.** It was brought up to date on 2026-12-03:
+    - `git pull` fast-forwarded 107 commits.
+    - `pnpm install --frozen-lockfile` linked the workspace packages, `detect` among them, and turned on the pre-push hook.
+    - Electron's program then had to be fetched by hand (step 5 under "The repo").
+    - Node.js there is 24.22.1.
   - **Its global git email is a personal address:** set the repo's own identity (`git config user.name NaviCentral` and
     `git config user.email 351657433+NaviCentral@users.noreply.github.com` in the repo) and check `git config user.email` before a commit.
   - **fluffyfiesta runs there too** (decision 6): improvedbroccoli keeps its own data and keys folder (`%APPDATA%\improvedbroccoli`), its
     `IMPROVEDBROCCOLI_` variables, its Playwright port (5299) and its own mutation worktree folder; neither app is pointed at the other's.
-  - **Keys don't travel:** a simulated run needs none (`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`). To see the account in
-    production there, make a read-only key on Kusanagi (the Key panel); tara's stays on tara.
-  - **The tools** are those below (Node.js 24.22.0 or later, below 25; Python 3; Git; `gh` signed in as NaviCentral).
+  - **It had no improvedbroccoli data folder** on 2026-12-03. Whether tara's is copied over is put to the owner (CLAUDE.md's status).
+  - **Keys don't travel.** A simulated run needs none (`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`). The read-only key for
+    production is made on Kusanagi, in the Key panel. A setup offers to delete the other improvedbroccoli keys Kalshi lists, after the
+    owner confirms ([desktop.md](desktop.md), "Keys"). tara's "improvedbroccoli read" is among them, and so is the old "improvedbroccoli
+    trading" if it is still there.
+- **tara,** Windows 11 Pro x64, was the primary workstation from its setup on 2026-11-30 to 2026-12-03 (decisions 24 and 26). The cut-over, the perps money path and the cut ran there. It holds what improvedbroccoli made there:
+  - its data folder: the ledger, the recordings and the owner's own files;
+  - its read key;
+  - the old trading key's files, until a start since decision 53 removes them.
+
+  What becomes of them is put to the owner (CLAUDE.md's status). fluffyfiesta isn't installed on tara.
 - **The screen** is at least 1920×1080 at 100% scaling (Kenning's decision 10). The page is laid out for it.
 - **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7).
 - **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
 - **Claude Code's memory** (`%USERPROFILE%\.claude\projects\...\memory`) is per folder and per PC. What Claude needs in every session is in CLAUDE.md and these docs.
-- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set the read key up again. The move to tara (decision 24) copied nothing: improvedbroccoli had no keys, ledger or owner's files of its own then.
+- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set the read key up again. The move to tara (decision 24) copied nothing: improvedbroccoli had no keys, ledger or owner's files of its own then. For the move to Kusanagi (decision 56), what to copy from tara is put to the owner.
 - **Files that aren't in git.** `.claude/settings.local.json` holds this PC's own Claude Code permissions.
 
 ## Tools
@@ -135,7 +143,7 @@ pnpm test
 ```
 
 - **`pnpm typecheck`** prints nothing past its command line when the code is clean.
-- **`pnpm test`** passes every test, against the simulated Kalshi. Run one file with `pnpm -s test <file>`, never `npx vitest`. Claude Code runs tests from its Bash tool: on tara, `pnpm test` from its PowerShell tool once printed nothing and reported success for a run with a failing test (2026-11-30). On tara the whole suite takes about 51 s of the hook's one-minute budget, and a first, cold run took 61 s.
+- **`pnpm test`** passes every test, against the simulated Kalshi. Run one file with `pnpm -s test <file>`, never `npx vitest`. Claude Code runs tests from its Bash tool: on tara, `pnpm test` from its PowerShell tool once printed nothing and reported success for a run with a failing test (2026-11-30). On tara the whole suite takes about 51 s of the hook's one-minute budget, and a first, cold run took 61 s. On Kusanagi it took 16 s (2026-12-03, 8,899 tests).
 - **The other checks** (`pnpm check:links`, `check:standalone`, `check:mutation`, `check:guarded`, and `check:budgets`, which reports Kenning's decision 23's test budgets) each end with a one-line summary of problems found. The pre-push hook runs them, with the typecheck and the tests, before every push, with the test budgets enforced, and CI runs all of them again after it but the budgets (CI runs while the repo is public, the owner's temporary fix for GitHub billing, 2026-11-23; see [checkpoints.md](checkpoints.md)).
 - **`pnpm test:ui`** runs the page's Playwright tests against the fake core. The first time on a machine, fetch the browser with `pnpm exec playwright install chromium`.
 - **`pnpm start`** runs improvedbroccoli from the source, for development. It talks to Kalshi's production, so what it shows and does is real. Electron Forge draws its own screen, with the app's lines in an App tab; that screen is cleared when the app exits, taking the last lines with it. Its `q` key and Ctrl+C stop Forge rather than close improvedbroccoli cleanly, so end a run by closing improvedbroccoli's window.

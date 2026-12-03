@@ -299,7 +299,7 @@ PC is the next workstation of decision 24: "Yes, tara is primary" (decision 26).
     decision 7 rules out.
 26. **tara is the next workstation of decision 24,** and so the primary workstation: Windows 11 Pro x64, set up on 2026-11-30 by
     [workstation-setup.md](workstation-setup.md). improvedbroccoli's keys are made on it and the cut-over's production checks run on it.
-    Kusanagi stays a development PC.
+    Kusanagi stays a development PC. (Replaced by decision 56: Kusanagi is the primary from 2026-12-03.)
 
     Why: the owner, "Yes, tara is primary".
 
@@ -950,3 +950,24 @@ The owner, 2026-12-03, "start the detection phase", then on the six points put t
       indicators, the detector frame and both modes with candlestick patterns, then swing structure, support and resistance, trendlines
       and channels, divergences, squeezes and range breakouts, and the gate. Why: the indicators feed the divergence and squeeze
       detectors, and indicators were already the first chart slice (decision 20); each step is usable as it lands.
+
+## Kusanagi becomes the primary workstation (2026-12-03)
+
+The owner, 2026-12-03, in this repo's chat, on the question CLAUDE.md's status had left open that day (2a673b1): "kusanagi is now
+primary".
+
+56. **Kusanagi is the primary workstation, in place of tara** (replacing decision 26; decision 24 still says what the primary is).
+    Kusanagi is the PC the import was made on, Windows 11 Pro x64, brought up to date on 2026-12-03 by
+    [workstation-setup.md](workstation-setup.md). From 2026-12-03:
+    - development, the packaged checks and every check in production run there (a check in production reads and never trades, decision
+      53);
+    - improvedbroccoli's read-only key is made there, since a key is bound to the PC that makes it;
+    - the owner trades from there, on Kalshi's own site (decision 53).
+
+    Two more points:
+    - **fluffyfiesta runs on Kusanagi too,** so decision 6's separation holds there.
+    - **tara stops being the primary.** It holds what improvedbroccoli made there from 2026-11-30: its data folder, its read key, and
+      the old trading key's leftovers. Three questions were put to the owner the same day: what of tara's data and keys moves or goes,
+      and where the cut's last gate step runs.
+
+    Why: the owner, "kusanagi is now primary".
