@@ -903,3 +903,20 @@ order actions and the gate, each slice with a fresh review, mutations and a prod
     goes with its source (the app's own orders ending filled); a fill alert from the feed's fills is the chart phase's to bring back if
     wanted. Why: with no app orders there was nothing for that half to track, and leaving it compiled against stubs was the cruft the
     owner ruled out.
+
+## The chart-first window's shape (2026-12-02)
+
+The owner, 2026-12-02, "165a, go ahead; then start the chart-first window", then on the three points put to them (166 to 168): "all as
+recommended".
+
+54. **The chart-first window's shape** (166a to 168a):
+    - **Tabs stay, one chart per tab, each tab chart-first** (166a). The perp tab's chart fills the tab with the header's figures in a top
+      bar; the event tab's Candles fill the tab, and Outcomes, Book and This event move into the side panel as sections. The tab strip is
+      the symbol switch; the search goes into the top bar. Why: an event needs its outcomes list to pick a market, the tab model and its
+      saved workspace already work, and multi-chart layouts are a parity slice.
+    - **The side panel pops out as a second Electron window loading the same page in a panel mode** (167a), named so main can raise it,
+      with its own port to the core; the main window keeps the chart; closing the pop-out docks the panel back; one workspace for both.
+      Why: the rule that only the main window's page may send messages was about orders, which are gone; one page in two modes is one
+      codebase to test.
+    - **A fresh start opens a perps chart; the saved workspace wins when there is one** (168a): a real open perp read from the catalog,
+      never a hard-coded ticker. Why: the goal is a chart in front of the owner when the app opens.

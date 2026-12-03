@@ -94,8 +94,8 @@ is a pure model with its own tests, saved with the workspace.
    port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
 5. **The gate** (the table above), tried by the owner.
 
-Decisions this phase raises are put to the owner as they come (the tabs kept, the pop-out's shape, the first start's chart); each is
-recorded in the log when expensive to reverse.
+The phase's shape is decision 54 (the tabs kept and made chart-first, the pop-out as a second window of the same page, a fresh start on a
+perps chart); what else it raises is put to the owner as it comes.
 
 ## What the owner does by hand
 
