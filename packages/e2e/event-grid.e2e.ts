@@ -81,6 +81,16 @@ test('by default the grid shows the outcome, the bid, the ask and the last price
   await expect(outcomes(page).getByTestId('event-head')).toHaveText(['Outcome', 'Bid', 'Ask', 'Last']);
   const body = outcomes(page).getByTestId('event-grid-body');
   await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // No value column, so no value line ("Value against", the account's reads, Refresh): its room is the rows' (the owner, 2026-12-03).
+  await expect(outcomes(page).getByTestId('event-value-line')).toHaveCount(0);
+});
+
+test('the value line shows with a value column chosen in Settings', async ({ page, desk }) => {
+  setUpEvent(desk);
+  chooseColumns(desk, 'valueEv');
+  await open(page, desk);
+  await expect(outcomes(page).getByTestId('event-value-line')).toBeVisible();
+  await expect(outcomes(page).getByTestId('event-value-basis')).toContainText('Fair');
 });
 
 test('a click on another row selects that market: the highlight and the candles follow, and nothing is subscribed again', async ({ page, desk }) => {

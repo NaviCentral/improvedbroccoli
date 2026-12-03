@@ -527,6 +527,11 @@ interface HeaderProps {
   refreshOut: boolean;
   refreshError: string;
   onRefresh: () => void;
+  /**
+   * A value column is shown (Settings' column choice): the value line ("Value against", the bankroll and positions reads, Refresh) is
+   * drawn only then. With the default columns it would take the side panel's rows for figures not on screen (the owner, 2026-12-03).
+   */
+  valueShown: boolean;
 }
 
 /** An account part's class: warnings in the warning colour, quiet states greyed. */
@@ -602,36 +607,38 @@ function GridHeader(props: HeaderProps) {
           </span>
         )}
       </div>
-      <div data-testid="event-value-line" className={s.factsLine}>
-        <span className={s.method}>
-          <span className={text.heading} id={basisLabel}>
-            Value against
+      {props.valueShown ? (
+        <div data-testid="event-value-line" className={s.factsLine}>
+          <span className={s.method}>
+            <span className={text.heading} id={basisLabel}>
+              Value against
+            </span>
+            <Select
+              small
+              testId="event-value-basis"
+              labelledBy={basisLabel}
+              value={props.basis}
+              options={VALUE_BASIS_OPTIONS}
+              onChange={props.onBasis}
+              title="Which probabilities the value columns are worked against: the fair ones, or your own"
+            />
           </span>
-          <Select
-            small
-            testId="event-value-basis"
-            labelledBy={basisLabel}
-            value={props.basis}
-            options={VALUE_BASIS_OPTIONS}
-            onChange={props.onBasis}
-            title="Which probabilities the value columns are worked against: the fair ones, or your own"
-          />
-        </span>
-        <span data-testid="event-account-bankroll" data-tone={bankroll.tone} data-read-at={view.account.portfolio.readAt ?? ""} className={partClass(bankroll)} title={bankroll.title}>
-          {bankroll.text}
-        </span>
-        <span data-testid="event-account-positions" data-tone={positions.tone} data-read-at={view.account.positions.readAt ?? ""} className={partClass(positions)} title={positions.title}>
-          {positions.text}
-        </span>
-        <Button small data-testid="event-value-refresh" disabled={refresh.disabled} title={refresh.title} onClick={props.onRefresh}>
-          {refresh.label}
-        </Button>
-        {props.refreshError && (
-          <span data-testid="event-value-refresh-error" role="alert" className={text.warning}>
-            {props.refreshError}
+          <span data-testid="event-account-bankroll" data-tone={bankroll.tone} data-read-at={view.account.portfolio.readAt ?? ""} className={partClass(bankroll)} title={bankroll.title}>
+            {bankroll.text}
           </span>
-        )}
-      </div>
+          <span data-testid="event-account-positions" data-tone={positions.tone} data-read-at={view.account.positions.readAt ?? ""} className={partClass(positions)} title={positions.title}>
+            {positions.text}
+          </span>
+          <Button small data-testid="event-value-refresh" disabled={refresh.disabled} title={refresh.title} onClick={props.onRefresh}>
+            {refresh.label}
+          </Button>
+          {props.refreshError && (
+            <span data-testid="event-value-refresh-error" role="alert" className={text.warning}>
+              {props.refreshError}
+            </span>
+          )}
+        </div>
+      ) : null}
       {notes.map((n) => (
         <div key={n.kind} data-testid={OWNER_NOTE_IDS[n.kind]} className={n.kind === 'failed' ? text.warning : text.secondary}>
           {n.text}
@@ -988,6 +995,7 @@ export function EventGridPanel({ tab }: { tab: OutcomesTab }) {
           refreshOut={refreshShown.out}
           refreshError={refreshShown.error}
           onRefresh={runRefresh}
+          valueShown={shownIds.some(isValueColumn)}
         />
       )}
       <div data-testid="event-grid-body" className={`${table.table} ${s.body}`}>

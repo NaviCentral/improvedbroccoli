@@ -106,9 +106,10 @@ window placement is the desktop's, and the workspace's store is a guarded path t
 5. **The gate** (the table above), tried by the owner. Tried on 2026-12-03 in a simulated run: the pop-out follows the main window, a strike
    picked in it moves the main window's chart, and it reopens where it was left.
 
-**Noted by the owner (2026-12-03), not yet scheduled:** the side panel's horizontal separators between sections drag up and down to
-resize them (today each section's share of the height is fixed, `size` in side-panel-registry.ts). The sizes would be kept with the
-panel's state in the workspace, whose store is a guarded path.
+**6. Resizable sections** (the owner's note and "as recommended", 2026-12-03): the side panel's horizontal separators between sections
+drag up and down to resize them (today each section's share of the height is fixed, `size` in side-panel-registry.ts), the sizes kept
+with the panel's state in the workspace. After the gate passes, before the detection phase; the owner approved the workspace's store
+(`workspace-store.ts`, a guarded path) for its commit.
 
 The phase's shape is decision 54 (the tabs kept and made chart-first, the pop-out as a second window of the same page, a fresh start on a
 perps chart); what else it raises is put to the owner as it comes.

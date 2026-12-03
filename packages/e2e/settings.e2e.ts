@@ -161,6 +161,8 @@ test("the grid's columns follow the setting", async ({ page, desk }) => {
 
 test('"Value against" in the dialog and in the grid are one setting', async ({ page, desk }) => {
   setUpGridEvent(desk);
+  // The grid's own "Value against" shows only with a value column chosen (none is by default).
+  desk.core.settings = { ...desk.core.settings, gridColumns: ['outcome', 'bid', 'ask', 'last', 'valueEv'] };
   await page.goto('/');
   await desk.flush();
   await openEvent(page, EVENT);
