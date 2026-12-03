@@ -5,6 +5,27 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: the event tab chart-first (the chart-first window, step 2; the batched review of steps 1 and 2)
+
+**What changed:**
+- **An event tab is a chart.** A top bar across the tab holds the headline and the star, then the interval chips, YES/NO, Bid/Ask, Fit /
+  0-100%, and (for an event of several markets) This market / All outcomes; the candles fill the rest.
+- **Outcomes, Book and This event are the side panel's sections**, in that order. Picking a row in Outcomes selects the market as before.
+- **The zoom buttons are gone from the event tab** (the chart fills it; the panel's sections fold). The Account tab still zooms.
+- From the review: a hidden event tab still knows its resting orders, so closing it from the strip asks when it should.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `busy` and pick "Synthetic busy index close": the tab is a chart under
+   a top bar; the panel shows Outcomes (five strikes), Book and This event.
+2. Pick another strike in Outcomes: the chart and the Book follow it.
+3. In the top bar: change the interval, switch to NO, hide Bid/Ask, switch Fit and 0-100%, and choose All outcomes, then This market.
+4. Fold Outcomes; open a perp (search `SYNCOIN`): the perp's panel shows Book; back on the event tab, Outcomes is still folded (folds are
+   the window's, by section).
+5. Quit and start again: the tabs, the selected strike, the interval and the panel come back as you left them.
+
+**Not done:** the panel holds only a tab's own sections (favorites, the account and detections come in step 3); no pop-out yet (step 4);
+a fresh start still opens the Account tab (step 3, decision 54's 168a).
+
 ### 2026-12-02: the perp tab chart-first, with the side panel (the chart-first window, step 1)
 
 **What changed:**
