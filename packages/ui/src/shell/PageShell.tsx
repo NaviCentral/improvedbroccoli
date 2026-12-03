@@ -590,7 +590,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
           <FavoritesList {...favorites} />
         </div>
       </PanelSection>
-      <PanelSection shared id="detections" title="Detections" size={0}>
+      <PanelSection shared id="detections" title="Detections">
         <div className={s.panelBody} data-testid="panel-detections">
           <p className={s.quiet}>No detectors yet.</p>
         </div>

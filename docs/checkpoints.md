@@ -13,6 +13,9 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
   window is resized (they are shares of the height, not pixels).
 - **A double-click on a separator** puts both sections back at their usual sizes.
 - **The arrow keys** move a separator 16 px when it has the focus (Tab to it).
+- **Detections shares the height too** (your note, the same day: the line above it didn't move). It was a fixed one-line section, so it
+  had no separator; now it has the least share of the sections (Book 3, Account 2, Favorites 2, Detections 1), and the line above it
+  drags like the others.
 - The grid's value line ("Value against", "Refresh") shows only with a value column ticked in Settings.
 
 **To try:**

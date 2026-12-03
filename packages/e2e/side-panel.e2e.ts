@@ -194,3 +194,23 @@ test('a drag of the separator between two sections moves height from one to the 
   await expect.poll(() => heightOf('book')).toBeLessThan(book + 3);
   await expect.poll(() => desk.core.pageData.saved?.panel?.sizes).toBeUndefined();
 });
+
+// Every open section shares the height, Detections included (the owner, 2026-12-03: the line above it didn't move): a separator under each
+// but the last, and the one above Detections drags as the others do.
+test('every section but the last has a separator under it, and the one above Detections drags', async ({ page, desk }) => {
+  await openPerp(page);
+  for (const id of ['book', 'account', 'favorites']) await expect(page.getByTestId(`side-panel-separator-${id}`)).toBeVisible();
+  await expect(page.getByTestId('side-panel-separator-detections')).toHaveCount(0);
+  const heightOf = async (id: string): Promise<number> => Math.round((await section(page, id).boundingBox())!.height);
+  const detections = await heightOf('detections');
+  const grip = (await page.getByTestId('side-panel-separator-favorites').boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 20);
+  await page.mouse.move(x, y - 40);
+  await page.mouse.up();
+  await expect.poll(() => heightOf('detections')).toBeGreaterThan(detections + 35);
+  await expect.poll(() => Object.keys(desk.core.pageData.saved?.panel?.sizes ?? {}).sort()).toEqual(['detections', 'favorites']);
+});
