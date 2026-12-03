@@ -6,4 +6,7 @@ export { ema, rma, sma } from './average';
 export { macd, rsi } from './momentum';
 export { atr, bollinger, stdev, trueRange } from './volatility';
 export type { Bar, Series } from './bar';
+export type { DetectorDef, Direction, Hit, PatternSpec } from './detector';
+export { DETECTORS, detectorDef } from './detectors';
+export { CANDLESTICK_RECORDING, type Recording } from './recordings/candlesticks';
 export { defaultParams, indicatorDef, INDICATORS, paramsOf, type IndicatorDef, type IndicatorKind, type OutputSpec, type ParamSpec } from './catalog';
