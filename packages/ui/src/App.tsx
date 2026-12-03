@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { CoreState } from '@improvedbroccoli/protocol';
-import { readBridge, readZoom } from './bridge';
+import { readBridge, readZoom, windowKind } from './bridge';
 import { channelSnapshot, feedSnapshot, subscribeChannel } from './channel';
 import { feedMarker, type FeedInfo, type FeedTone } from './feed-marker';
 import { capabilityLabel, simulatedBand, type CapabilityTone } from './capability-label';
@@ -57,11 +57,12 @@ const ZOOM_KEY = 'improvedbroccoli.zoom';
 /**
  * The window's zoom (docs/screen.md): in fit mode the factor makes the 1920x1000 layout fill the window, and follows every resize; Ctrl+= and
  * Ctrl+- step it from the factor the window has now (so the dev menu's zoom isn't fought), Ctrl+0 goes back to fit. The choice is kept in
- * localStorage, a per-window convenience: with none, or none readable, it is fit. Display only.
+ * localStorage, a per-window convenience: with none, or none readable, it is fit. Display only. The side panel's pop-out (`on` false) keeps
+ * the window's own zoom: its narrow window isn't the 1920x1000 layout.
  */
-function useZoom(): void {
+function useZoom(on: boolean): void {
   useEffect(() => {
-    const zoom = readZoom(window as unknown as { improvedbroccoli?: unknown });
+    const zoom = on ? readZoom(window as unknown as { improvedbroccoli?: unknown }) : null;
     if (!zoom) return;
     let choice: ZoomChoice;
     try {
@@ -101,7 +102,7 @@ function useZoom(): void {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKey);
     };
-  }, []);
+  }, [on]);
 }
 
 type Bridge = NonNullable<ReturnType<typeof readBridge>>;
@@ -124,7 +125,9 @@ export function App() {
 
 function Window({ bridge }: { bridge: Bridge }) {
   const { core, quit, keys } = bridge;
-  useZoom();
+  // The window this page is in (decision 54's 167a), fixed for its life: the main window, or the side panel's pop-out.
+  const [kind] = useState(() => windowKind(window as unknown as { improvedbroccoli?: unknown }));
+  useZoom(kind === 'main');
   const [keyStatus, setKeyStatus, recheckKeys, latestKeyStatus] = useKeyStatus(keys);
   const [coreState, setCoreState] = useState<CoreState | null>(null);
   // The data port is picked up and replaced by src/channel.ts (with src/data-port.ts) from the moment the page's script loads.
@@ -187,13 +190,16 @@ function Window({ bridge }: { bridge: Bridge }) {
       {/* The status line, one thin row drawn at the bottom (Kenning's decision 50), first in the page's order: the live feed at the far left, Kalshi's pause and the
           keys after it. The app places no orders (decision 53), so the line holds no button and no order marker: what the keys can read and whether live data is
           coming are never out of sight. improvedbroccoli talks only to production, so no environment marker shows; a simulated run says so. */}
+      {/* The pop-out's line holds the feed and the simulated mark only: main tells the keys and Kalshi's pause to the main window's page alone. */}
       <footer data-improvedbroccoli-status="" style={STATUS_LINE}>
         <FeedBand feed={feed} coreState={coreState} />
-        <PauseMarker api={bridge.pause} />
+        {kind === 'main' ? <PauseMarker api={bridge.pause} /> : null}
         {/* The keys chip names itself (KEYS: READ-ONLY), so its word is read as the keys' and nothing else's (the owner's choice, 2026-11-24). */}
-        <div role="status" aria-label={`Keys: ${capability.text}`} style={bandStyle(CAPABILITY_STYLE[capability.tone])}>
-          {capability.text.startsWith('KEY') ? capability.text : `KEYS: ${capability.text}`}
-        </div>
+        {kind === 'main' ? (
+          <div role="status" aria-label={`Keys: ${capability.text}`} style={bandStyle(CAPABILITY_STYLE[capability.tone])}>
+            {capability.text.startsWith('KEY') ? capability.text : `KEYS: ${capability.text}`}
+          </div>
+        ) : null}
         {simulated ? (
           <div role="status" aria-label={simulated} style={bandStyle(SIMULATED_STYLE)}>
             {simulated}
@@ -202,6 +208,7 @@ function Window({ bridge }: { bridge: Bridge }) {
       </footer>
       <main style={{ order: 1, flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <PageShell
+          windowKind={kind}
           feedLive={feed?.state === 'live'}
           account={{ keys, keyStatus, latestKeyStatus, onKeyStatus: setKeyStatus, onRecheckKeys: recheckKeys, coreState, channel, environment: core.environment }}
         />

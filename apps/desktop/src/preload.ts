@@ -2,12 +2,13 @@
  * Preload: a narrow bridge (docs/desktop.md, "Windows and pages"). It forwards the data channel's MessagePort to the page (the only way
  * to get a port across the isolated world) and exposes `window.improvedbroccoli`: the environment, the core's state, the keys
  * (status, setup, removal, the attestation page; main answers only the main window), Kalshi's pause, the ledger export, the records file,
- * the quit handshake, `alert` (the page's alert call: the kind only, answered by main for the main window's top frame alone) and `zoom` (this
- * window's zoom factor, read and set; display only). The page never gets `ipcRenderer` itself.
+ * the quit handshake, `alert` (the page's alert call: the kind only, answered by main for the main window's top frame alone), `zoom` (this
+ * window's zoom factor, read and set; display only) and `panel` (the side panel's pop-out, decision 54: which window this page is in, from
+ * main's command line, and the main window's page's open, close and state). The page never gets `ipcRenderer` itself.
  */
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron';
-import type { CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, PauseApi, PauseStatus, QuitApi, RecordsFileApi, RecordsFileOutcome } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
-import { readEnvironment, readSynthetic } from './preload-args';
+import type { CoreApi, CoreState, ImprovedbroccoliBridge, KeysApi, LedgerExportApi, LedgerExportOutcome, LedgerExportRequest, KeyStatus, KeysOutcome, PanelApi, PauseApi, PauseStatus, QuitApi, RecordsFileApi, RecordsFileOutcome } from '@improvedbroccoli/protocol'; // types only: nothing of protocol is bundled into the preload
+import { readEnvironment, readSynthetic, readWindowKind } from './preload-args';
 
 // Main puts the run's environment, and whether it is synthetic, on the window's command line; preload-args.ts reads them.
 const environment = readEnvironment(process.argv);
@@ -67,7 +68,16 @@ if (environment) {
     request: () => ipcRenderer.send('improvedbroccoli:quit-request'),
   };
 
-  const bridge: ImprovedbroccoliBridge = { core, keys, quit, pause, ledgerExport, recordsFile };
+  // The side panel's pop-out (decision 54): main believes the open and the state only from the main window's page, and the close from either.
+  const panel: PanelApi = {
+    window: readWindowKind(process.argv),
+    open: () => ipcRenderer.send('improvedbroccoli:panel:open'),
+    close: () => ipcRenderer.send('improvedbroccoli:panel:close'),
+    state: async () => ((await ipcRenderer.invoke('improvedbroccoli:panel:state')) as boolean | undefined) ?? null,
+    onState: (listener) => subscribe<boolean>('improvedbroccoli:panel-state', (out) => listener(out === true)),
+  };
+
+  const bridge: ImprovedbroccoliBridge = { core, keys, quit, pause, ledgerExport, recordsFile, panel };
   // An alert from the page (docs/screen.md, rule 8): the kind only; main plays the sound and flashes the taskbar for 'interrupt', and ignores anyone but the main window's page.
   const alert = (kind: 'interrupt' | 'quiet'): void => ipcRenderer.send('improvedbroccoli:alert', kind === 'interrupt' ? 'interrupt' : 'quiet');
 

@@ -5,6 +5,33 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: the side panel pops out into its own window (the chart-first window, step 4)
+
+**What changed:**
+- **The side panel pops out.** The arrow-out button at the top of the side panel opens it as a window of its own, `improvedbroccoli
+  panel`, on your other screen (at its left edge, full height), while the main window keeps the chart. The main window shows a thin
+  strip in the panel's place with a button that docks it back.
+- **The pop-out follows the main window:** it shows the sections of the tab in view (an event's Outcomes and Book, a perp's Book), then
+  Account, Favorites and Detections. Picking a market in its Outcomes moves the main window's chart; folding a section or removing a
+  favorite there is saved as if done in the main window.
+- **Dock** (the button at the pop-out's top, or the main window's strip), or closing the pop-out, puts the panel back.
+- **It remembers:** the pop-out opens again where you left it, and if it was open when you quit, it opens again at the next start.
+- **The event grid's own search** (unused since the grid moved into the panel) is gone.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Open SYNCOIN (search `SYNCOIN`): the side panel shows Book, Account, Favorites,
+   Detections.
+2. Click the arrow-out button at the side panel's top right. A window "improvedbroccoli panel" opens on your other screen with the same
+   sections, filling it; the main window's chart widens, with a thin strip at its right edge.
+3. In the main window, open "Synthetic busy index close" (search `busy`): the pop-out switches to its Outcomes and Book. Click another
+   strike in the pop-out's Outcomes: the main window's chart follows it. (If the pop-out stays on "Waiting for the main window…", the two
+   windows can't reach each other: tell me.)
+4. Move and resize the pop-out, quit (close the main window) and start again: the pop-out opens where you left it.
+5. Click Dock in the pop-out: it closes and the panel is back in the main window, sections as they were.
+
+**Not done:** the phase's gate (step 5) is yours to try: a perps chart filling the window at start, the symbol and timeframe switched from
+the top bar, your Kalshi position on the chart, and the panel popped out to the second screen.
+
 ### 2026-12-02: your resting perps orders; the grid's four columns (the chart-first window, step 3b's follow-ups)
 
 **What changed:**

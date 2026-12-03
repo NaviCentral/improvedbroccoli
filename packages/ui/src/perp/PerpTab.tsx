@@ -45,6 +45,8 @@ export interface PerpTabProps {
   data: PerpTabData;
   /** The perp's title once read (for the tab strip's label); told again only when it changes. */
   onTitle?: (title: string) => void;
+  /** In the side panel's pop-out (decision 54): only the side panel's sections are drawn (no top bar, no chart); the data is read as ever. */
+  panelOnly?: boolean;
 }
 
 /** The clock for the top bar's counts ("funds in 3h 12m"), ticking while shown. */
@@ -59,7 +61,7 @@ function useNow(shown: boolean, everyMs: number): number {
   return now;
 }
 
-export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle }: PerpTabProps) {
+export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle, panelOnly = false }: PerpTabProps) {
   const zone = useTimeZone();
   const nowMs = useNow(shown, 15_000);
   const readMarket = useCallback(() => data.getMarket(ticker), [data, ticker]);
@@ -88,10 +90,14 @@ export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle }: 
 
   return (
     <div className={s.tab} data-testid="perp-tab">
-      <PerpTopBar model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} interval={interval} onInterval={onInterval} />
-      <section className={`${s.section} ${s.chartArea}`}>
-        <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} positions={positions} />
-      </section>
+      {panelOnly ? null : (
+        <>
+          <PerpTopBar model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} interval={interval} onInterval={onInterval} />
+          <section className={`${s.section} ${s.chartArea}`}>
+            <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} positions={positions} />
+          </section>
+        </>
+      )}
       <PanelSection id="book" title="Book" size={3}>
         <PerpBook model={perpBook(book.value, spec, missing)} note={bookNote} />
       </PanelSection>

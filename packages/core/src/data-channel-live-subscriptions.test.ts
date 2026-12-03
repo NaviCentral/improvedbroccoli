@@ -251,3 +251,41 @@ describe('the status stream on the data channel', () => {
     expect(dropped.filter((d) => d.includes('already in use'))).toHaveLength(2);
   });
 });
+
+describe("two windows' channels on the shared hubs (decision 54: the main window and the side panel's pop-out)", () => {
+  it('keep their subscriptions apart though both pages count their ids from 1, and each page hears its own under its own id', () => {
+    // A hub that, as the real ones do, takes a repeated id as a replacement of the subscription it held.
+    const live = new Map<number, (m: CoreToUi) => void>();
+    const status = new Map<number, (m: CoreToUi) => void>();
+    const hubs = {
+      live: {
+        subscribe: (id: number, _spec: unknown, push: (m: CoreToUi) => void) => {
+          live.set(id, push);
+          return () => void live.delete(id);
+        },
+        onFeedState: () => () => undefined,
+      },
+      status: {
+        subscribe: (id: number, push: (m: CoreToUi) => void) => {
+          status.set(id, push);
+          return () => void status.delete(id);
+        },
+      },
+    };
+    const mainSent: CoreToUi[] = [];
+    const panelSent: CoreToUi[] = [];
+    const main = new DataChannel({ send: (m) => mainSent.push(m), services: () => services, ...hubs });
+    const panel = new DataChannel({ send: (m) => panelSent.push(m), services: () => services, page: 'panel', ...hubs });
+    main.handle({ type: 'live-subscribe', id: 1, ticker: 'KXMAIN', periodMinutes: 60, book: true });
+    panel.handle({ type: 'live-subscribe', id: 1, ticker: 'KXPANEL', periodMinutes: 60, book: true });
+    main.handle({ type: 'status-subscribe', id: 2 });
+    panel.handle({ type: 'status-subscribe', id: 2 });
+    expect([live.size, status.size]).toEqual([2, 2]);
+    for (const [id, push] of live) push({ type: 'live', id, ticker: id === 1 ? 'KXMAIN' : 'KXPANEL' });
+    expect(mainSent.filter((m) => m.type === 'live')).toEqual([{ type: 'live', id: 1, ticker: 'KXMAIN' }]);
+    expect(panelSent.filter((m) => m.type === 'live')).toEqual([{ type: 'live', id: 1, ticker: 'KXPANEL' }]);
+    // The pop-out closing ends only its own.
+    panel.close();
+    expect([...live.keys(), ...status.keys()]).toEqual([1, 2]);
+  });
+});

@@ -13,6 +13,7 @@
 import type {
   CoreApi,
   CoreState,
+  DataPage,
   Environment,
   ImprovedbroccoliBridge,
   KeysApi,
@@ -21,6 +22,7 @@ import type {
   LedgerExportApi,
   LedgerExportOutcome,
   LedgerExportRequest,
+  PanelApi,
   PauseApi,
   PauseStatus,
   QuitApi,
@@ -52,6 +54,12 @@ export interface ShimConfig {
   ledgerExport?: { folder: string; chosen?: string | null; existing?: string[] } | null;
   /** `window.improvedbroccoli.recordsFile` (the records phase's step 4): what `open()` answers (null: the dialog was cancelled). Absent or null: no `recordsFile` on the bridge. */
   recordsFile?: { outcome: RecordsFileOutcome | null } | null;
+  /**
+   * `window.improvedbroccoli.panel` (the side panel's pop-out, decision 54's 167a): the window this page is in. Its `state()` answers whether
+   * the panel is out, false to begin with, until `setPanelOut` sets it. Absent or null: no `panel` on the bridge (the main window, with no
+   * pop-out).
+   */
+  panel?: { window: DataPage } | null;
 }
 
 /**
@@ -87,9 +95,11 @@ export interface ShimControl {
    */
   setKeys(s: KeyStatus | null): void;
   setPause(s: PauseStatus | null): void;
+  /** Whether the side panel is out: `panel.state()` answers it from now on and every `panel.onState` listener hears it. Throws as the two above. */
+  setPanelOut(out: boolean): void;
   /**
    * Every bridge action the page invoked, in order, by name: 'keys.bootstrap', 'keys.remove', 'keys.openAttestationPage', 'quit.flushed',
-   * 'quit.request', 'ledgerExport.*', 'recordsFile.open'. Arguments are never recorded (a key ID never is).
+   * 'quit.request', 'ledgerExport.*', 'recordsFile.open', 'panel.open', 'panel.close'. Arguments are never recorded (a key ID never is).
    */
   calls(): string[];
 }
@@ -328,6 +338,20 @@ export function installFakePreload(config: ShimConfig): void {
     };
     bridge.recordsFile = recordsFileApi;
   }
+  // The pop-out's bridge (decision 54's 167a), made only when configured. Main's open and close only go in `calls()`: the test says what
+  // main did with `setPanelOut`, as the real main window's page hears it from main.
+  const panelWindow = config.panel?.window ?? null;
+  const panelHub = panelWindow !== null ? makeHub<boolean>(false) : null;
+  if (panelWindow !== null && panelHub !== null) {
+    const panelApi: PanelApi = {
+      window: panelWindow,
+      open: () => record('panel.open'),
+      close: () => record('panel.close'),
+      state: (): Promise<boolean | null> => Promise.resolve(panelHub.get()),
+      onState: (listener: (out: boolean) => void): (() => void) => panelHub.on(listener),
+    };
+    bridge.panel = panelApi;
+  }
   // A harmless stand-in for the preload's zoom (webFrame): it only remembers the factor. Not enumerable, so the bridge's own keys stay what the tests list.
   let zoomFactor = 1;
   Object.defineProperty(bridge, 'zoom', {
@@ -371,6 +395,7 @@ export function installFakePreload(config: ShimConfig): void {
     },
     setKeys: (s: KeyStatus | null): void => (keysHub ?? notConfigured('setKeys')).set(s),
     setPause: (s: PauseStatus | null): void => (pauseHub ?? notConfigured('setPause')).set(s),
+    setPanelOut: (out: boolean): void => (panelHub ?? notConfigured('setPanelOut')).set(out),
     calls: (): string[] => [...bridgeCalls],
   };
   w.__improvedbroccoliFake = control;

@@ -7,7 +7,7 @@
  * reported to the UI as short messages with no Kalshi response text in them.
  */
 import { answerRecordsRequest, isRecordsRequest, type RecordsReads } from './ledger/records-requests';
-import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@improvedbroccoli/protocol';
+import { parseUiMessage, type AppSettings, type Bar, type CoreToUi, type DataPage, type FeedState, type MarketInfo, type OwnerFill, type Period, type PerpHit, type PriceOhlc, type SearchHit, type TrackOutcome, type TrackSnapshot, type UiToCore } from '@improvedbroccoli/protocol';
 import type { CandleService } from './candle-service';
 import type { EventLiveService } from './events/event-live';
 import type { LadderReadsService } from './events/ladder-reads';
@@ -30,6 +30,14 @@ import { MAX_RECORDED, WatchlistError, type WatchlistStore } from './watchlist-s
 export const MAX_ACTIVE_REQUESTS = 32;
 /** The most bars one candles request may ask for on this channel; the chart needs a few thousand. */
 export const MAX_BARS_PER_REQUEST_FROM_UI = 50_000;
+
+/**
+ * Where the side panel's pop-out's subscriptions start in the shared hubs' ids (live and status). The hubs key a subscription by its id and
+ * take a repeated id as a replacement, and each window's page counts its ids from 1 (decision 54: each window has its own channel), so the
+ * pop-out's channel hands the hubs its page's id plus this, and tells the pushes to its page under the page's own id; the main window's
+ * channel hands them the page's id as it is. No page counts this far, and the event service's own subscriptions to the hub are negative.
+ */
+export const PANEL_HUB_OFFSET = 2 ** 40;
 
 /** The live side: the hub, as the channel sees it. */
 export interface LiveService {
@@ -67,6 +75,8 @@ export interface DataChannelServices {
 export interface DataChannelOptions {
   /** Where replies go. */
   send: (message: CoreToUi) => void;
+  /** The window whose page this channel serves (decision 54): the main window unless told. */
+  page?: DataPage;
   /** The live hub, if it exists (it does as soon as the core starts). */
   live?: LiveService;
   /** Live data for whole events, if it exists. */
@@ -296,6 +306,16 @@ export class DataChannel {
     this.stopFeedState = opts.live?.onFeedState((state, detail) => this.reply({ type: 'feed', state, detail }));
   }
 
+  /** The id a shared hub knows the page's subscription `pageId` by (see `PANEL_HUB_OFFSET`). */
+  private hubId(pageId: number): number {
+    return this.opts.page === 'panel' ? pageId + PANEL_HUB_OFFSET : pageId;
+  }
+
+  /** A hub's push, told to the page under its own id. */
+  private asPage(m: CoreToUi, pageId: number): CoreToUi {
+    return 'id' in m && m.id !== pageId ? ({ ...m, id: pageId } as CoreToUi) : m;
+  }
+
   /** Handles one raw message from the UI. Never throws. */
   handle(raw: unknown): void {
     if (this.closed) return;
@@ -364,7 +384,8 @@ export class DataChannel {
       }
       let end: () => void;
       try {
-        end = this.opts.status.subscribe(msg.id, (m) => this.reply(m));
+        const pageId = msg.id;
+        end = this.opts.status.subscribe(this.hubId(pageId), (m) => this.reply(this.asPage(m, pageId)));
       } catch (err) {
         // `handle` must not throw (it runs in the port's message handler): the page is told, as for any request that failed.
         this.opts.onFailure?.(`status-subscribe: ${failureName(err)}`);
@@ -386,10 +407,11 @@ export class DataChannel {
       }
       let end: () => void;
       try {
+        const pageId = msg.id;
         end = this.opts.live.subscribe(
-          msg.id,
+          this.hubId(pageId),
           { ticker: msg.ticker, periodMinutes: msg.periodMinutes, book: msg.book, ...(msg.bars !== undefined ? { bars: msg.bars } : {}), ...(msg.record !== undefined ? { record: msg.record } : {}), ...(msg.bookLevels !== undefined ? { bookLevels: msg.bookLevels } : {}) },
-          (m) => this.reply(m),
+          (m) => this.reply(this.asPage(m, pageId)),
         );
       } catch (err) {
         this.opts.onFailure?.(`live-subscribe: ${failureName(err)}`);

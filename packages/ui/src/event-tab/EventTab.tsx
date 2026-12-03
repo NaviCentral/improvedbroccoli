@@ -56,6 +56,8 @@ export interface EventTabProps {
   starred: boolean;
   /** The header's star was clicked: star or unstar the event (the caller passes the event's title). */
   onToggleStar(title: string): void;
+  /** In the side panel's pop-out (decision 54): only the side panel's sections are drawn (no top bar, no candles); the data is read as ever. */
+  panelOnly?: boolean;
 }
 
 /** The page's clock in milliseconds, renewed every `everyMs` while `on` (a hidden tab holds it still). */
@@ -72,7 +74,7 @@ function useClock(everyMs: number, on: boolean): number {
 
 const NO_MARKETS: EventGridMarket[] = [];
 
-export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, active, onTabState, starred, onToggleStar }: EventTabProps) {
+export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
   const { view, state } = useTabEvent(eventTicker);
   const zone = useTimeZone();
   const now = useClock(5000, active);
@@ -207,37 +209,41 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
 
   return (
     <div className={s.tab} data-testid={`event-tab-${eventTicker}`} data-tab-id={tabId}>
-      <EventTopBar
-        headline={headline}
-        status={head.status}
-        starred={starred}
-        onToggleStar={() => onToggleStar(head.title || '')}
-        interval={interval}
-        onInterval={(i) => onTabState({ interval: i })}
-        view={side}
-        onView={(v) => onTabState({ view: v })}
-        show={{ offered: offersOutcomes(outcomeCount), choice: candles, onChoice: setCandlesChoice }}
-      />
+      {panelOnly ? null : (
+        <>
+          <EventTopBar
+            headline={headline}
+            status={head.status}
+            starred={starred}
+            onToggleStar={() => onToggleStar(head.title || '')}
+            interval={interval}
+            onInterval={(i) => onTabState({ interval: i })}
+            view={side}
+            onView={(v) => onTabState({ view: v })}
+            show={{ offered: offersOutcomes(outcomeCount), choice: candles, onChoice: setCandlesChoice }}
+          />
 
-      <section className={`${s.section} ${s.candles}`} data-testid="tab-candles" aria-label="Candles">
-        <div className={s.bodyFlush}>
-          {/* Kept mounted while the outcomes are shown, with no live bars, so the market's view comes back as it was left. */}
-          <div className={s.candlesBody} hidden={candles === 'outcomes'}>
-            <CandleChart
-              ticker={selected}
-              interval={interval}
-              view={side}
-              closeTs={selectedRow?.closeTs ?? null}
-              openTs={selectedRow?.openTs ?? null}
-              live={active && candles === 'market'}
-              owner={owner}
-              ownerStale={!account.available}
-              market={best}
-            />
-          </div>
-          {candles === 'outcomes' && source && <OutcomesChart source={source} interval={interval} active={active} />}
-        </div>
-      </section>
+          <section className={`${s.section} ${s.candles}`} data-testid="tab-candles" aria-label="Candles">
+            <div className={s.bodyFlush}>
+              {/* Kept mounted while the outcomes are shown, with no live bars, so the market's view comes back as it was left. */}
+              <div className={s.candlesBody} hidden={candles === 'outcomes'}>
+                <CandleChart
+                  ticker={selected}
+                  interval={interval}
+                  view={side}
+                  closeTs={selectedRow?.closeTs ?? null}
+                  openTs={selectedRow?.openTs ?? null}
+                  live={active && candles === 'market'}
+                  owner={owner}
+                  ownerStale={!account.available}
+                  market={best}
+                />
+              </div>
+              {candles === 'outcomes' && source && <OutcomesChart source={source} interval={interval} active={active} />}
+            </div>
+          </section>
+        </>
+      )}
 
       {/* The side panel's sections, in this order; each wrapper keeps the section's old test id and name, so it is found in the panel. */}
       <PanelSection id="outcomes" title="Outcomes" size={3}>

@@ -17,6 +17,13 @@
   width: 28px;
 }
 
+/* In the side panel's pop-out (decision 54) the panel is the window: as wide as it is, with no border to a host it no longer sits beside. */
+.panel.window {
+  flex: 1 1 auto;
+  width: auto;
+  border-left: none;
+}
+
 /* The width handle, over the left border: a wide-enough target that lights up under the pointer and on focus. */
 .handle {
   position: absolute;
@@ -39,6 +46,7 @@
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   height: 28px;
   padding: 0 2px;
   border-bottom: 1px solid var(--improvedbroccoli-border);

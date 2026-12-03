@@ -7,7 +7,8 @@
  * the read key. Kalshi is read, never written.
  *
  * Wired: `init` (the owner's files, the market-data storage when a worker path is given, the ledger and the live module), `ping`, `keys` and `resume`
- * (both after a good `init`), the data channel, the shutdown, the parent watch and the opt-in heartbeat. A message of any other type is ignored.
+ * (both after a good `init`), the data channels (one per window: the main window's page and the side panel's pop-out, decision 54), the shutdown,
+ * the parent watch and the opt-in heartbeat. A message of any other type is ignored.
  * The derived recorder (docs/raw-feed.md) is wired from here: the live module is given the storage's api and is told when the storage's writer is
  * up; it is given the settings and the markets flagged Record, once at start (each read is retried with a growing pause until it works, or until a
  * quit begins) and again whenever the page changes them; and its stop runs ahead of the storage's.
@@ -60,7 +61,7 @@
  * The test seams are `CoreDeps`' optional builders and starters, each marked "Tests give" there.
  */
 import { KALSHI_BASE_URLS } from '@improvedbroccoli/kalshi-sign';
-import type { AppSettings, CoreToMain, CoreToUi, Environment, MainToCore } from '@improvedbroccoli/protocol';
+import type { AppSettings, CoreToMain, CoreToUi, DataPage, Environment, MainToCore } from '@improvedbroccoli/protocol';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { createAccountKeys, type AccountKeys } from './account-keys';
@@ -540,8 +541,9 @@ export function startCore(deps: CoreDeps): void {
   let trackingFlushPromise: Promise<void> | undefined;
   let eventResolutions: Resolutions | undefined;
   let runDataDir: string | undefined;
-  let dataChannel: DataChannel | undefined;
-  let dataPort: DataPort | undefined;
+  // The pages' data channels, one per window (decision 54's 167a: the main window's page and the side panel's pop-out each have their own):
+  // a new port for a window replaces only that window's.
+  const pages = new Map<DataPage, { port: DataPort; channel: DataChannel }>();
   let dropCount = 0;
   let failureCount = 0;
   /** The pause marker's watch (KaDesk's decision 43 point 5): built with the REST client, stopped at the shutdown. */
@@ -730,10 +732,12 @@ export function startCore(deps: CoreDeps): void {
       // The perp reads (never throws): on their own client, needing neither the storage nor the catalog; a simulated run waits for the fake as the catalog does.
       startPerpReads(live, msg.environment, msg.synthetic);
       // A page's port that came before `init` has a channel built without the hub (a channel takes the hub once, when it is built, to hear
-      // the feed's state), so it is built again now, on the same port.
-      if (dataPort && live) {
-        dataChannel?.close();
-        dataChannel = buildChannel(dataPort);
+      // the feed's state), so each is built again now, on the same port.
+      if (live) {
+        for (const [page, entry] of pages) {
+          entry.channel.close();
+          entry.channel = buildChannel(page, entry.port);
+        }
       }
       log(`init: ${msg.environment}`);
       // The order reads, last: after everything that can fail the `init` (so a failed `init` builds none), and with no dependence on the storage
@@ -1666,35 +1670,44 @@ export function startCore(deps: CoreDeps): void {
     }
   }
 
-  function attachDataPort(port: DataPort | undefined): void {
+  /**
+   * Takes a window's end of a data channel. `page` is checked here, at the boundary: anything but `main` or `panel` closes the port and builds
+   * nothing. A new port for a window means its page reloaded (or the core restarted, or the pop-out opened again): that window's old requests
+   * stop, its old port closes and a fresh channel starts; the other window's channel is untouched.
+   */
+  function attachDataPort(page: unknown, port: DataPort | undefined): void {
     if (!port) return;
-    if (shuttingDown) {
+    if (shuttingDown || (page !== 'main' && page !== 'panel')) {
+      if (!shuttingDown) log('a data port for an unknown page was refused');
       closePort(port);
       return;
     }
-    // A new port means the page reloaded (or the core restarted): stop the old page's requests, close its port and start a fresh channel.
-    dataChannel?.close();
-    if (dataPort) closePort(dataPort);
-    dataPort = port;
-    dataChannel = buildChannel(port);
+    const old = pages.get(page);
+    if (old) {
+      old.channel.close();
+      closePort(old.port);
+    }
+    const entry = { port, channel: buildChannel(page, port) };
+    pages.set(page, entry);
     // A message or a close from a port that a newer one has replaced reaches nothing: its channel is already closed.
     port.on('message', (pe) => {
-      if (dataPort === port) dataChannel?.handle(pe.data);
+      if (pages.get(page) === entry) entry.channel.handle(pe.data);
     });
     // The current port closing ends its channel and is forgotten, so a later `init` does not build a channel on a dead port.
     port.on('close', () => {
-      if (dataPort === port) {
-        dataChannel?.close();
-        dataChannel = undefined;
-        dataPort = undefined;
+      if (pages.get(page) === entry) {
+        entry.channel.close();
+        pages.delete(page);
       }
     });
     port.start();
   }
 
-  function buildChannel(port: DataPort): DataChannel {
+  function buildChannel(page: DataPage, port: DataPort): DataChannel {
     return new DataChannel({
       send: (reply) => port.postMessage(reply),
+      // The window it serves: the shared hubs know the pop-out's subscriptions by ids of their own (data-channel.ts, `PANEL_HUB_OFFSET`).
+      page,
       live: live?.hub,
       // The event service, read at each request: built after the channel in a run whose port came before `init`, and gone from the shutdown's stop on.
       get events() {
@@ -1789,7 +1802,7 @@ export function startCore(deps: CoreDeps): void {
       stopFillCatchUp();
       stopRecordsBackfill();
       catalogStopSync();
-      dataChannel?.close();
+      for (const entry of pages.values()) entry.channel.close();
       if (dropCount > 0) log(`dropped ${dropCount} data messages in all`);
     },
     // The catalog's scheduler stops in the synchronous step above; the live module stops in the steps around this one, and the derived recorder
@@ -1874,7 +1887,7 @@ export function startCore(deps: CoreDeps): void {
           toMain({ type: 'pong', id: msg.id });
           break;
         case 'attach-data-port':
-          attachDataPort(e.ports[0]);
+          attachDataPort(msg.page, e.ports[0]);
           break;
         case 'keys':
           // Ignored unless `init` succeeded and no shutdown has begun (see the note at `files`). The read key goes on to the live feed and to the account

@@ -25,6 +25,8 @@ export interface FakeDeskOptions {
   ledgerExport?: ShimConfig['ledgerExport'];
   /** Not null: `window.improvedbroccoli.recordsFile` exists (the records phase's step 4), as `ShimConfig.recordsFile` says; default null. */
   recordsFile?: ShimConfig['recordsFile'];
+  /** Not null: `window.improvedbroccoli.panel` exists (the side panel's pop-out), for the window named, as `ShimConfig.panel` says; default null. */
+  panel?: ShimConfig['panel'];
   now?: () => number;
   /** How long `connect()` waits for the page to report its new port; default 2000 ms. */
   connectTimeoutMs?: number;
@@ -43,11 +45,13 @@ export interface FakeDesk {
   /** A new port, as when the core restarts: resolves once the core has been reset for it and the feed's state delivered. Throws after the timeout. */
   connect(): Promise<void>;
   setCoreState(s: CoreState): Promise<void>;
-  /** Each of the next two rejects when its API was not configured in the options (a mistake in the test); null: back to unknown. */
+  /** Each of the next three rejects when its API was not configured in the options (a mistake in the test); null: back to unknown. */
   setKeys(s: KeyStatus | null): Promise<void>;
   setPause(s: PauseStatus | null): Promise<void>;
+  /** Whether the side panel is out, as main tells the main window's page: `panel.state()` answers it and the page's listeners hear it. */
+  setPanelOut(out: boolean): Promise<void>;
   /**
-   * The bridge actions the page invoked, in order, by name (`ShimControl.calls`): 'keys.bootstrap', 'quit.request', ... Never their
+   * The bridge actions the page invoked, in order, by name (`ShimControl.calls`): 'keys.bootstrap', 'quit.request', 'panel.open', ... Never their
    * arguments. An empty list once the page has closed.
    */
   bridgeCalls(): Promise<string[]>;
@@ -84,6 +88,7 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     pause: options.pause ?? null,
     ...(options.ledgerExport ? { ledgerExport: options.ledgerExport } : {}),
     ...(options.recordsFile ? { recordsFile: options.recordsFile } : {}),
+    ...(options.panel ? { panel: options.panel } : {}),
   };
   const connectTimeoutMs = options.connectTimeoutMs ?? 2000;
 
@@ -220,6 +225,7 @@ export async function startFakeDesk(page: Page, options: FakeDeskOptions = {}): 
     setCoreState: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setCoreState(state), s)),
     setKeys: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setKeys(state), s)),
     setPause: (s) => onPage(() => page.evaluate((state) => (window as unknown as Shimmed).__improvedbroccoliFake.setPause(state), s)),
+    setPanelOut: (out) => onPage(() => page.evaluate((o) => (window as unknown as Shimmed).__improvedbroccoliFake.setPanelOut(o), out)),
     bridgeCalls: async () => (await onPage(() => page.evaluate(() => (window as unknown as Shimmed).__improvedbroccoliFake.calls()))) ?? [],
     ledgerExportCalls: async () =>
       (await onPage(() => page.evaluate(() => (window as unknown as { __improvedbroccoliLedgerExportCalls?: LedgerExportCall[] }).__improvedbroccoliLedgerExportCalls ?? []))) ?? [],

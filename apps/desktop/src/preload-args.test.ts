@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENVIRONMENT_SWITCH, SYNTHETIC_SWITCH, readEnvironment, readSynthetic } from './preload-args';
+import { ENVIRONMENT_SWITCH, PANEL_WINDOW_SWITCH, SYNTHETIC_SWITCH, readEnvironment, readSynthetic, readWindowKind } from './preload-args';
 
 describe('readEnvironment', () => {
   it('reads production', () => {
@@ -35,5 +35,14 @@ describe('readSynthetic', () => {
     expect(readSynthetic([])).toBe(false);
     expect(readSynthetic(['electron', '--improvedbroccoli-synthetic=0'])).toBe(false);
     expect(readSynthetic(['electron', '--improvedbroccoli-synthetic'])).toBe(false);
+  });
+});
+
+describe('readWindowKind', () => {
+  it('is the pop-out only with the switch exactly; anything else is the main window', () => {
+    expect(readWindowKind(['electron', PANEL_WINDOW_SWITCH])).toBe('panel');
+    for (const argv of [['electron'], ['electron', '--improvedbroccoli-window=PANEL'], ['electron', `${PANEL_WINDOW_SWITCH}x`], ['electron', '--improvedbroccoli-window=main']]) {
+      expect(readWindowKind(argv)).toBe('main');
+    }
   });
 });

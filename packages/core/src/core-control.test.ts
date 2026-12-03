@@ -76,7 +76,7 @@ function start(over: Partial<CoreDeps> = {}): void {
 
 const init = (over: Record<string, unknown> = {}) => control.deliver(initMessage(tmp.dir, over));
 
-const attach = (): FakePort => attachPort(control);
+const attach = (page?: string): FakePort => attachPort(control, page);
 
 describe('the core starting', () => {
   it('says ready with its pid, once', () => {
@@ -353,8 +353,37 @@ describe('the data port', () => {
 
   it('ignores an attach message that carries no port', () => {
     start();
-    control.deliver({ type: 'attach-data-port' });
+    control.deliver({ type: 'attach-data-port', page: 'main' });
     expect(control.posted).toEqual([{ type: 'ready', pid: 777 }]);
+  });
+
+  it("keeps one channel per window: the pop-out's port leaves the main page's working, and a new one replaces only its own window's (decision 54)", async () => {
+    start();
+    init();
+    const main = attach('main');
+    const panel = attach('panel');
+    expect(main.closeCalls).toBe(0);
+    main.send({ type: 'settings-load', id: 1 });
+    panel.send({ type: 'settings-load', id: 2 });
+    expect((await main.reply(1)).type).toBe('settings');
+    expect((await panel.reply(2)).type).toBe('settings');
+    const panelAgain = attach('panel');
+    expect([main.closeCalls, panel.closeCalls]).toEqual([0, 1]);
+    main.send({ type: 'settings-load', id: 3 });
+    panelAgain.send({ type: 'settings-load', id: 4 });
+    expect((await main.reply(3)).type).toBe('settings');
+    expect((await panelAgain.reply(4)).type).toBe('settings');
+  });
+
+  it('refuses a port for a window it does not know: the port is closed, nothing is built, one fixed line', async () => {
+    start();
+    init();
+    for (const page of [undefined, 'MAIN', 'popout', 7]) {
+      const port = new FakePort();
+      control.deliver({ type: 'attach-data-port', page }, [port]);
+      expect([port.closeCalls, port.started]).toEqual([1, false]);
+    }
+    expect(logs.filter((l) => l === 'a data port for an unknown page was refused')).toHaveLength(4);
   });
 
   it('logs the first 10 dropped messages with their reasons made safe, and counts the rest', async () => {
@@ -1535,7 +1564,7 @@ describe('the shutdown', () => {
     control.deliver({ type: 'shutdown' });
     const late = new FakePort();
     late.throwOnClose = true;
-    control.deliver({ type: 'attach-data-port' }, [late]);
+    control.deliver({ type: 'attach-data-port', page: 'main' }, [late]);
     await until(() => control.count('shutdown-complete') === 1, 'the answer');
     expect(late.closeCalls).toBe(1);
   });

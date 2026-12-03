@@ -80,10 +80,10 @@ export const initMessage = (dataDir: string, over: Record<string, unknown> = {})
   ...over,
 });
 
-/** A page attaching its data port. */
-export function attachPort(control: FakeControl): FakePort {
+/** A window's page attaching its data port (the main window's unless `page` says otherwise). */
+export function attachPort(control: FakeControl, page: string = 'main'): FakePort {
   const port = new FakePort();
-  control.deliver({ type: 'attach-data-port' }, [port]);
+  control.deliver({ type: 'attach-data-port', page }, [port]);
   return port;
 }
 

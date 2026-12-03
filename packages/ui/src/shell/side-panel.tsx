@@ -15,8 +15,14 @@
  * The page's own sections (`shared`: the Account, the Favorites, the Detections) are rendered by the page outside any tab and shown on every
  * tab after the tab's own, in the order they registered (side-panel-registry.ts); `except` names a tab one is not shown on. Their content
  * stays mounted across a change of tab (the panel keeps their slots), and unmounts while the panel is collapsed or on the excepted tab.
+ *
+ * Popped out (decision 54's 167a): the panel is drawn in a second window, the same page in its panel mode. `SidePanel` has three places:
+ * `docked` (beside the tab host; its top row has the button that pops it out, `onPopOut`, when the window can), `out` (the main window
+ * while the panel is popped out: a thin strip with the button that docks it back; the host is told the panel is `elsewhere`, so every
+ * section draws nothing there, though the sections still register and the tabs keep their data) and `window` (the pop-out: the panel
+ * fills the window, with no collapse or width handle, and a Dock button).
  */
-import { IconChevronDown, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
+import { IconArrowBarToLeft, IconChevronDown, IconChevronLeft, IconChevronRight, IconExternalLink } from '@tabler/icons-react';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../controls/Button';
@@ -34,6 +40,8 @@ const sectionKey = (e: PanelSectionEntry): string => `${e.tabId}\u0000${e.id}`;
 interface PanelHost {
   registry: PanelRegistry<HTMLElement>;
   activeTabId: string;
+  /** The panel is in the other window: no section draws here. */
+  elsewhere: boolean;
 }
 
 const HostContext = createContext<PanelHost | null>(null);
@@ -47,10 +55,21 @@ function useRegistry(registry: PanelRegistry<HTMLElement> | null): void {
   useSyncExternalStore(registry ? registry.subscribe : noSubscribe, registry ? registry.snapshot : zero, zero);
 }
 
-/** The page's provider: the one registry, and the tab in view. Wraps the tab host and the panel. */
-export function PanelHostProvider({ registry, activeTabId, children }: { registry: PanelRegistry<HTMLElement>; activeTabId: string; children: ReactNode }): ReactNode {
-  const host = useRef<PanelHost>({ registry, activeTabId });
-  if (host.current.registry !== registry || host.current.activeTabId !== activeTabId) host.current = { registry, activeTabId };
+/** The page's provider: the one registry, the tab in view, and whether the panel is in the other window. Wraps the tab host and the panel. */
+export function PanelHostProvider({
+  registry,
+  activeTabId,
+  elsewhere = false,
+  children,
+}: {
+  registry: PanelRegistry<HTMLElement>;
+  activeTabId: string;
+  elsewhere?: boolean;
+  children: ReactNode;
+}): ReactNode {
+  const host = useRef<PanelHost>({ registry, activeTabId, elsewhere });
+  const h = host.current;
+  if (h.registry !== registry || h.activeTabId !== activeTabId || h.elsewhere !== elsewhere) host.current = { registry, activeTabId, elsewhere };
   return <HostContext.Provider value={host.current}>{children}</HostContext.Provider>;
 }
 
@@ -98,6 +117,7 @@ export function PanelSection({ id, title, shared = false, except, size = 1, chil
     if (registry && tabId !== null) registry.register(tabId, id, title, ex, size);
   }, [registry, tabId, id, title, ex, size]);
   if (!registry || tabId === null) return children;
+  if (host!.elsewhere) return null;
   // A tab's section shows only while its tab is active; a shared one whenever the panel draws its slot (never on the excepted tab).
   if (!shared && host!.activeTabId !== tabId) return null;
   if (shared && ex !== null && host!.activeTabId === ex) return null;
@@ -110,6 +130,12 @@ export interface SidePanelProps {
   activeTabId: string;
   state: SidePanelState;
   onChange(next: SidePanelState): void;
+  /** Where the panel is: beside the tab host, popped out (seen from the main window), or the pop-out's own. Docked unless told. */
+  place?: 'docked' | 'out' | 'window';
+  /** Docked: pops the panel out (absent where the window can't). */
+  onPopOut?: () => void;
+  /** Out, or in the pop-out: docks the panel back in the main window. */
+  onDock?: () => void;
 }
 
 /**
@@ -119,7 +145,7 @@ export interface SidePanelProps {
  * below, each with a fold toggle and a body that scrolls inside itself. Collapsed, it is a thin strip of the sections' titles, each a button
  * that opens the panel again.
  */
-export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelProps): ReactNode {
+export function SidePanel({ registry, activeTabId, state, onChange, place = 'docked', onPopOut, onDock }: SidePanelProps): ReactNode {
   useRegistry(registry);
   const latest = useRef(state);
   latest.current = state;
@@ -127,6 +153,17 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
   // Every hook comes before the early return below: a tab with no sections renders nothing, and the hook count must not change with it.
   const sectionsId = useId();
   const sections = registry.sectionsOf(activeTabId);
+  if (place === 'out') {
+    return (
+      <aside className={`${s.panel} ${s.collapsed}`} aria-label="Side panel" data-testid="side-panel-out">
+        <div className={s.top}>
+          <Button variant="icon" small aria-label="Dock side panel" title="The side panel is in its own window: put it back here" data-testid="side-panel-dock" onClick={onDock}>
+            <Icon icon={IconArrowBarToLeft} size={16} />
+          </Button>
+        </div>
+      </aside>
+    );
+  }
   if (sections.length === 0) return null;
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
@@ -154,16 +191,18 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
     onChange(setWidth(latest.current, next));
   };
 
-  const { collapsed } = state;
+  // In the pop-out the panel is the window: never collapsed, as wide as the window.
+  const inWindow = place === 'window';
+  const collapsed = state.collapsed && !inWindow;
   return (
     <aside
-      className={`${s.panel} ${collapsed ? s.collapsed : ''}`}
-      style={collapsed ? undefined : { width: state.width }}
+      className={`${s.panel} ${collapsed ? s.collapsed : ''} ${inWindow ? s.window : ''}`}
+      style={collapsed || inWindow ? undefined : { width: state.width }}
       aria-label="Side panel"
       data-testid="side-panel"
       data-collapsed={collapsed ? '' : undefined}
     >
-      {collapsed ? null : (
+      {collapsed || inWindow ? null : (
         <div
           className={s.handle}
           role="separator"
@@ -182,18 +221,30 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
         />
       )}
       <div className={s.top}>
-        <Button
-          variant="icon"
-          small
-          aria-label={collapsed ? 'Expand side panel' : 'Collapse side panel'}
-          aria-expanded={!collapsed}
-          aria-controls={sectionsId}
-          title={collapsed ? 'Expand the side panel' : 'Collapse the side panel'}
-          data-testid="side-panel-toggle"
-          onClick={() => onChange(toggleCollapsed(latest.current))}
-        >
-          <Icon icon={collapsed ? IconChevronLeft : IconChevronRight} size={16} />
-        </Button>
+        {inWindow ? (
+          <Button small title="Put the side panel back in the main window" data-testid="side-panel-dock" onClick={onDock}>
+            <Icon icon={IconArrowBarToLeft} size={14} />
+            Dock
+          </Button>
+        ) : (
+          <Button
+            variant="icon"
+            small
+            aria-label={collapsed ? 'Expand side panel' : 'Collapse side panel'}
+            aria-expanded={!collapsed}
+            aria-controls={sectionsId}
+            title={collapsed ? 'Expand the side panel' : 'Collapse the side panel'}
+            data-testid="side-panel-toggle"
+            onClick={() => onChange(toggleCollapsed(latest.current))}
+          >
+            <Icon icon={collapsed ? IconChevronLeft : IconChevronRight} size={16} />
+          </Button>
+        )}
+        {onPopOut !== undefined && !collapsed ? (
+          <Button variant="icon" small aria-label="Pop out side panel" title="Pop the side panel out into a window of its own" data-testid="side-panel-popout" onClick={onPopOut}>
+            <Icon icon={IconExternalLink} size={16} />
+          </Button>
+        ) : null}
       </div>
       {collapsed ? (
         <div className={s.strip}>

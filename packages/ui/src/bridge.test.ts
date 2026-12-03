@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBridge, readZoom, sendAlert } from './bridge';
+import { readBridge, readPanel, readZoom, sendAlert, windowKind } from './bridge';
 
 const core = (environment: unknown) => ({ environment, state: async () => 'ready', onState: () => () => {} });
 
@@ -56,5 +56,22 @@ describe('readBridge', () => {
     for (const env of ['demo', 'Demo', 'PRODUCTION', ' production', '', {}, [], 0, true]) {
       expect(readBridge({ improvedbroccoli: { core: core(env) } })).toBeNull();
     }
+  });
+});
+
+describe('readPanel and windowKind', () => {
+  const panel = (window: unknown) => ({ window, open: () => undefined, close: () => undefined, state: async () => false, onState: () => () => undefined });
+  it('reads the pop-out calls and the window from a whole bridge', () => {
+    expect(readPanel({ improvedbroccoli: { core: core('production'), panel: panel('main') } })?.window).toBe('main');
+    expect(windowKind({ improvedbroccoli: { core: core('production'), panel: panel('panel') } })).toBe('panel');
+  });
+
+  it('is the main window with no pop-out when the calls are missing, partial or name another window', () => {
+    for (const p of [undefined, null, {}, { ...panel('panel'), close: 1 }, panel('PANEL'), panel(undefined)]) {
+      const win = { improvedbroccoli: { core: core('production'), panel: p } };
+      expect(readPanel(win)).toBeNull();
+      expect(windowKind(win)).toBe('main');
+    }
+    expect(windowKind({ improvedbroccoli: { core: core('demo'), panel: panel('panel') } })).toBe('main');
   });
 });

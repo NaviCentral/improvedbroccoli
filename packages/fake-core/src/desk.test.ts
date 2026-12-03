@@ -53,6 +53,7 @@ class StubPage {
         setCoreState: () => undefined,
         setKeys: (s: unknown) => this.setterCalls.push(['setKeys', s]),
         setPause: (s: unknown) => this.setterCalls.push(['setPause', s]),
+        setPanelOut: (out: unknown) => this.setterCalls.push(['setPanelOut', out]),
         calls: () => [...this.bridgeLog],
       },
     };
@@ -164,6 +165,17 @@ describe('startFakeDesk', () => {
     } satisfies FakeDeskOptions;
     await start({ ...given, connectTimeoutMs: 7 });
     expect(page.initScripts[0]?.arg).toEqual({ environment: 'production', ...given });
+  });
+
+  it("passes the pop-out's window to the shim, and setPanelOut evaluates the shim's setter with its flag", async () => {
+    const d = await start({ panel: { window: 'panel' } });
+    expect(page.initScripts[0]?.arg).toMatchObject({ panel: { window: 'panel' } });
+    await d.setPanelOut(true);
+    await d.setPanelOut(false);
+    expect(page.setterCalls).toEqual([
+      ['setPanelOut', true],
+      ['setPanelOut', false],
+    ]);
   });
 
   it("each opt-in setter evaluates the shim's setter with its argument, and bridgeCalls() answers the shim's calls()", async () => {
@@ -338,6 +350,7 @@ describe('startFakeDesk', () => {
     await expect(d.setCoreState('restarting')).resolves.toBeUndefined();
     await expect(d.setKeys(null)).resolves.toBeUndefined();
     await expect(d.setPause('none')).resolves.toBeUndefined();
+    await expect(d.setPanelOut(true)).resolves.toBeUndefined();
     await expect(d.bridgeCalls()).resolves.toEqual([]);
     expect(page.evaluates).toBe(before);
     await expect(d.close()).resolves.toBeUndefined();

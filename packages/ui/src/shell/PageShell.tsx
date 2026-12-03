@@ -10,12 +10,13 @@
  * Detections. Its state is the workspace's and is saved with it.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { MAX_WORKSPACE_TABS, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
+import { MAX_WORKSPACE_TABS, type DataPage, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
 import { useInView } from '../account/account-extras';
 import { AccountPanel } from '../account/AccountPanel';
 import { AccountTab, type AccountTabProps } from '../account-tab/AccountTab';
 import { forgetAlertTab, reportFavoriteStatus, setActiveTab } from '../alerts/alerts-store';
 import { useAppSettings } from '../app-settings';
+import { readPanel } from '../bridge';
 import { feedSnapshot, liveClient, subscribeChannel } from '../channel';
 import { ConfirmDialog } from '../controls/Dialog';
 import { WindowEnvironment } from '../controls/WindowEnvironment';
@@ -69,12 +70,18 @@ import { forgetTab, reportTabName, stakeOf, tabNameOf, useTabRegistry } from './
 import { TabStrip } from './TabStrip';
 import { Toolbar } from './Toolbar';
 import { useWorkspace } from './use-workspace';
+import { windowLink, type LinkOpen } from './window-link';
 
 export interface PageShellProps {
   /** What the Account tab shows of the window's status (the key panel, the core and the channel); the shell adds the Open. */
   account: Omit<AccountTabProps, 'onOpen' | 'onOpenPerp'>;
   /** The feed says LIVE: the field's results are greyed when it doesn't. */
   feedLive: boolean;
+  /**
+   * The window this page is in (decision 54's 167a): the main window (the toolbar, the tabs and the panel), or the side panel's pop-out,
+   * which draws the side panel alone, for the tab in view in the main window, and follows the main window's workspace.
+   */
+  windowKind?: DataPage;
 }
 
 type Confirm =
@@ -133,8 +140,8 @@ function AccountSection({ tab, onOpen, onOpenPerp }: { tab: Tab | undefined; onO
   );
 }
 
-export function PageShell({ account, feedLive }: PageShellProps) {
-  const w = useWorkspace();
+export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellProps) {
+  const w = useWorkspace(windowKind);
   const { ws } = w;
   // The contracts held per event, for the sort by contracts held and the held marks (Kenning's decision 63).
   const held = useHeldByEvent();
@@ -147,6 +154,29 @@ export function PageShell({ account, feedLive }: PageShellProps) {
   const [series, setSeries] = useState<SeriesRef | null>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  // The side panel's pop-out (decision 54's 167a): the main window follows whether the panel is out, from main's word; with no pop-out calls
+  // (a test's page) the panel is always docked.
+  const panelApi = useMemo(() => readPanel(window as unknown as { improvedbroccoli?: unknown }), []);
+  const [panelOut, setPanelOut] = useState(false);
+  useEffect(() => {
+    if (!panelApi || windowKind !== 'main') return undefined;
+    let live = true;
+    let changed = false;
+    const off = panelApi.onState((out) => {
+      changed = true;
+      if (live) setPanelOut(out);
+    });
+    panelApi.state().then(
+      (out) => {
+        if (live && !changed && out !== null) setPanelOut(out);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+      off();
+    };
+  }, [panelApi, windowKind]);
   // The side panel's registry (decision 54): which sections each tab has put in the panel. One per page, kept for its life.
   const panelRegistry = useRef<PanelRegistry<HTMLElement> | null>(null);
   panelRegistry.current ??= new PanelRegistry<HTMLElement>();
@@ -286,8 +316,10 @@ export function PageShell({ account, feedLive }: PageShellProps) {
   const [closes, setCloses] = useState<ReadonlyMap<string, number | null>>(() => new Map());
   const watch = useRef<FavoritesWatch | null>(null);
   const { get: getWs, set: setWs, ready } = w;
+  // The watches are the main window's: the pop-out takes what they find with the workspace, and raises no alert of its own.
+  const watching = ready && windowKind === 'main';
   useEffect(() => {
-    if (!ready) return undefined;
+    if (!watching) return undefined;
     const fw = createFavoritesWatch({
       favorites: () => getWs().favorites,
       look: lookStatus,
@@ -316,12 +348,12 @@ export function PageShell({ account, feedLive }: PageShellProps) {
       fw.stop();
       if (watch.current === fw) watch.current = null;
     };
-  }, [ready, getWs, setWs]);
+  }, [watching, getWs, setWs]);
 
   // Followed series' open events, from the catalog each minute (Kenning's decision 63): a new one is a quiet alert.
   const seriesWatch = useRef<ReturnType<typeof createSeriesWatch> | null>(null);
   useEffect(() => {
-    if (!ready) return undefined;
+    if (!watching) return undefined;
     const sw = createSeriesWatch({
       series: () => getWs().favoriteSeries,
       look: (t) => lookSeriesOpenEvents(liveClient, t),
@@ -339,7 +371,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
       sw.stop();
       if (seriesWatch.current === sw) seriesWatch.current = null;
     };
-  }, [ready, getWs, setWs]);
+  }, [watching, getWs, setWs]);
 
   /** The panel's Follow: follows or unfollows the series; at 20 a new one is refused with a note. */
   const toggleSeries = useCallback(
@@ -356,19 +388,68 @@ export function PageShell({ account, feedLive }: PageShellProps) {
   );
 
   /** An event row of the panel: the panel closes; an open tab comes forward with its selection, a new one opens on the row's busiest market. */
-  const openSeriesEvent = useCallback(
-    (row: SeriesEventRow, override: boolean): void => {
-      setSeries(null);
+  const placeSeriesEvent = useCallback(
+    (eventTicker: string, busiest: string | null, title: string, override: boolean): void => {
       if (!w.ready) {
         setNote('Still reading your tabs');
         return;
       }
       setNote(null);
-      const open = w.get().tabs.some((t) => t.kind === 'event' && t.eventTicker === row.eventTicker);
-      place(row.eventTicker, open ? null : row.busiestTicker, override, mode, row.title);
+      const open = w.get().tabs.some((t) => t.kind === 'event' && t.eventTicker === eventTicker);
+      place(eventTicker, open ? null : busiest, override, mode, title);
     },
     [w, place, mode],
   );
+
+  // Opening is the main window's (window-link.ts): in the pop-out, what the owner opens is asked of the main window, which opens it as a
+  // pick of its own, with its own tabs' stakes and its own dialogs. Null in the main window, which opens it itself.
+  const link = useMemo(() => windowLink(), []);
+  const askMain = useMemo(() => (windowKind === 'panel' && link ? (open: LinkOpen) => link.post({ kind: 'open', open }) : null), [windowKind, link]);
+
+  const openSeriesEvent = useCallback(
+    (row: SeriesEventRow, override: boolean): void => {
+      setSeries(null);
+      if (askMain) askMain({ what: 'series-event', eventTicker: row.eventTicker, market: row.busiestTicker, title: row.title, override });
+      else placeSeriesEvent(row.eventTicker, row.busiestTicker, row.title, override);
+    },
+    [askMain, placeSeriesEvent],
+  );
+  /** A position's market (`market`), a perp or a favorite event, opened from the side panel's sections: in the pop-out, by the main window. */
+  const openFromPanel = useCallback(
+    (what: 'market' | 'perp' | 'event', ticker: string, override: boolean): void => {
+      if (askMain) askMain({ what, ticker, override });
+      else if (what === 'market') openMarket(ticker, override);
+      else if (what === 'perp') openPerp(ticker, override);
+      else openEvent(ticker, override);
+    },
+    [askMain, openMarket, openPerp, openEvent],
+  );
+
+  // The main window opens what the pop-out asks for, and answers its ask with the favorites' close times (the workspace is use-workspace's).
+  const fromPanel = useRef({ openFromPanel, placeSeriesEvent, closes });
+  fromPanel.current = { openFromPanel, placeSeriesEvent, closes };
+  useEffect(() => {
+    if (windowKind !== 'main' || !link) return undefined;
+    return link.listen((m) => {
+      const f = fromPanel.current;
+      if (m.kind === 'ask') link.post({ kind: 'closes', closes: [...f.closes] });
+      else if (m.kind === 'open') {
+        const o = m.open;
+        if (o.what === 'series-event') f.placeSeriesEvent(o.eventTicker, o.market, o.title, o.override);
+        else f.openFromPanel(o.what, o.ticker, o.override);
+      }
+    });
+  }, [windowKind, link]);
+  // The favorites' close times: the main window's watch finds them and posts them; the pop-out takes them.
+  useEffect(() => {
+    if (windowKind === 'main') link?.post({ kind: 'closes', closes: [...closes] });
+  }, [windowKind, link, closes]);
+  useEffect(() => {
+    if (windowKind !== 'panel' || !link) return undefined;
+    return link.listen((m) => {
+      if (m.kind === 'closes' && mounted.current) setCloses(new Map(m.closes));
+    });
+  }, [windowKind, link]);
 
   // The panel's layer starts where the tab strip does, so it covers the strip and the host and leaves the toolbar (and the field) free.
   // While it is open the strip and the host are inert, so focus can't reach the tab's buttons underneath; the strip is TabStrip's own
@@ -427,6 +508,8 @@ export function PageShell({ account, feedLive }: PageShellProps) {
   const handlers = useRef({ closeTab, dialog: false, panel: false });
   handlers.current = { closeTab, dialog: confirm !== null || settingsOpen, panel: series !== null };
   useEffect(() => {
+    // The window keys move the main window's tabs: the pop-out has none to move.
+    if (windowKind !== 'main') return undefined;
     const onKey = (e: KeyboardEvent): void => {
       const a = keyAction(e);
       if (a === null || handlers.current.dialog) return;
@@ -443,7 +526,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [w]);
+  }, [w, windowKind]);
 
   const hint = (row: PickerRow | null, override: boolean): string =>
     enterLabel(ws, row?.kind === 'perp' ? { perpTicker: row.ticker } : { eventTicker: row?.event ?? '' }, mode, override, stakeOf);
@@ -453,7 +536,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
     favorites: ws.favorites,
     onOpen: (t, override) => {
       setSeries(null);
-      openEvent(t, override);
+      openFromPanel('event', t, override);
     },
     onRemove: (tickers) => w.set(removeFavorites(w.get(), tickers)),
     onRemoveByStatus: (statuses) => w.set(removeFavoritesByStatus(w.get(), statuses)),
@@ -468,6 +551,150 @@ export function PageShell({ account, feedLive }: PageShellProps) {
     held,
   };
   const activeTab = ws.tabs.find((t) => t.id === ws.activeId);
+
+  /** A perp or event tab's component; `panelOnly` in the pop-out, where it draws only its side panel sections. */
+  const tabView = (t: (typeof ws.tabs)[number], active: boolean, panelOnly: boolean) =>
+    t.kind === 'perp' ? (
+      <PerpTab
+        ticker={t.perpTicker as string}
+        interval={t.interval}
+        onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
+        shown={active}
+        data={perpData}
+        onTitle={(title) => reportTabName(t.id, title, [])}
+        panelOnly={panelOnly}
+      />
+    ) : (
+      <EventTab
+        tabId={t.id}
+        eventTicker={t.eventTicker as string}
+        selectedMarket={t.selectedMarket}
+        view={t.view}
+        interval={t.interval}
+        active={active}
+        onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
+        starred={isFavorite(ws, t.eventTicker as string)}
+        onToggleStar={(title) => toggleStar(t.eventTicker as string, title)}
+        panelOnly={panelOnly}
+      />
+    );
+
+  /* The page's own sections, on every tab after the tab's own, in this order (the registry keeps the order they register in). */
+  const sharedSections = (
+    <>
+      <PanelSection shared except={ACCOUNT_TAB_ID} id="account" title="Account" size={2}>
+        <AccountSection tab={activeTab} onOpen={(ticker) => openFromPanel('market', ticker, false)} onOpenPerp={(ticker) => openFromPanel('perp', ticker, false)} />
+      </PanelSection>
+      <PanelSection shared id="favorites" title="Favorites" size={2}>
+        <div className={s.panelFlush} data-testid="panel-favorites">
+          <FavoritesList {...favorites} />
+        </div>
+      </PanelSection>
+      <PanelSection shared id="detections" title="Detections" size={0}>
+        <div className={s.panelBody} data-testid="panel-detections">
+          <p className={s.quiet}>No detectors yet.</p>
+        </div>
+      </PanelSection>
+    </>
+  );
+
+  const seriesLayer =
+    series !== null ? (
+      <div ref={layerRef} className={s.seriesLayer} data-testid="series-layer">
+        <SeriesPanel
+          key={series.seriesTicker}
+          series={series}
+          followed={isSeriesFollowed(ws, series.seriesTicker)}
+          onToggleFollow={(title) => toggleSeries(series, title)}
+          isStarred={(t) => isFavorite(ws, t)}
+          onToggleStar={toggleStar}
+          onOpenEvent={openSeriesEvent}
+          onClose={() => setSeries(null)}
+          sort={ws.seriesSort}
+          onSort={(sort) => w.set(setSeriesSort(w.get(), sort))}
+          held={held}
+        />
+      </div>
+    ) : null;
+
+  const dialogs = (
+    <>
+      {confirm?.kind === 'close' ? (
+        <ConfirmDialog
+          title={`Close ${confirm.ticker}?`}
+          message={`${confirm.ticker} has ${confirm.stake}. Closing the tab cancels nothing: whatever is on Kalshi stays there.`}
+          confirmLabel="Close tab"
+          danger
+          onConfirm={() => {
+            closeNow(confirm.tabId);
+            setConfirm(null);
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      ) : null}
+      {confirm?.kind === 'make-room' ? (
+        <ConfirmDialog
+          title="Close a tab to make room?"
+          message={`${MAX_WORKSPACE_TABS} tabs are open. Close ${confirm.closeTicker}, the one you looked at longest ago with nothing at stake, and open ${targetTicker(confirm.target)}?`}
+          confirmLabel={`Close ${confirm.closeTicker}`}
+          onConfirm={() => {
+            const c = confirm;
+            setConfirm(null);
+            // Only if it is still free: closing a tab with something at stake is rule 10's question, not this one's.
+            if (stakeOf(c.closeId) === null) {
+              w.set(close(w.get(), c.closeId));
+              placeTarget(c.target, false, 'new', c.title);
+            } else setNote(`${c.closeTicker} has something at stake now, so nothing was closed.`);
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      ) : null}
+    </>
+  );
+
+  // The side panel's pop-out (decision 54's 167a): the panel alone, filling the window, for the tab in view in the main window. That tab is
+  // drawn hidden, panel only, so its sections read their data on this window's own channel; nothing shows until the main window's workspace
+  // arrives.
+  if (windowKind === 'panel') {
+    return (
+      <WindowEnvironment>
+        <div ref={shellRef} className={s.shell} data-testid="page-shell" data-window="panel">
+          {!w.ready ? (
+            <p className={s.quiet} role="status">
+              Waiting for the main window…
+            </p>
+          ) : null}
+          {note !== null ? (
+            <p className={s.quiet} role="status">
+              {note}
+            </p>
+          ) : null}
+          <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId}>
+            <div hidden>
+              {w.ready && activeTab && activeTab.kind !== 'account' ? (
+                <PanelTabScope key={activeTab.id} tabId={activeTab.id}>
+                  {tabView(activeTab, true, true)}
+                </PanelTabScope>
+              ) : null}
+            </div>
+            <div className={s.row}>
+              <SidePanel
+                registry={panelRegistry.current}
+                activeTabId={ws.activeId}
+                state={ws.panel}
+                onChange={(panel) => w.set(setPanel(w.get(), panel))}
+                place="window"
+                onDock={() => panelApi?.close()}
+              />
+            </div>
+            {sharedSections}
+          </PanelHostProvider>
+          {seriesLayer}
+          {dialogs}
+        </div>
+      </WindowEnvironment>
+    );
+  }
 
   return (
     <WindowEnvironment>
@@ -500,7 +727,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
           }}
         />
         <TabStrip tabs={ws.tabs} activeId={ws.activeId} onSelect={(id) => w.set(select(w.get(), id))} onClose={closeTab} />
-        <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId}>
+        <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId} elsewhere={panelOut}>
           <div className={s.row} inert={panelOpen}>
             <div className={s.host}>
               {ws.tabs.map((t) => {
@@ -510,67 +737,27 @@ export function PageShell({ account, feedLive }: PageShellProps) {
                     <PanelTabScope tabId={t.id}>
                       {t.kind === 'account' ? (
                         <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} onOpenPerp={(ticker) => openPerp(ticker, false)} />
-                      ) : t.kind === 'perp' ? (
-                        <PerpTab
-                          ticker={t.perpTicker as string}
-                          interval={t.interval}
-                          onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
-                          shown={active}
-                          data={perpData}
-                          onTitle={(title) => reportTabName(t.id, title, [])}
-                        />
                       ) : (
-                        <EventTab
-                          tabId={t.id}
-                          eventTicker={t.eventTicker as string}
-                          selectedMarket={t.selectedMarket}
-                          view={t.view}
-                          interval={t.interval}
-                          active={active}
-                          onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
-                          starred={isFavorite(ws, t.eventTicker as string)}
-                          onToggleStar={(title) => toggleStar(t.eventTicker as string, title)}
-                        />
+                        tabView(t, active, false)
                       )}
                     </PanelTabScope>
                   </div>
                 );
               })}
             </div>
-            <SidePanel registry={panelRegistry.current} activeTabId={ws.activeId} state={ws.panel} onChange={(panel) => w.set(setPanel(w.get(), panel))} />
-          </div>
-          {/* The page's own sections, on every tab after the tab's own, in this order (the registry keeps the order they register in). */}
-          <PanelSection shared except={ACCOUNT_TAB_ID} id="account" title="Account" size={2}>
-            <AccountSection tab={activeTab} onOpen={(ticker) => openMarket(ticker, false)} onOpenPerp={(ticker) => openPerp(ticker, false)} />
-          </PanelSection>
-          <PanelSection shared id="favorites" title="Favorites" size={2}>
-            <div className={s.panelFlush} data-testid="panel-favorites">
-              <FavoritesList {...favorites} />
-            </div>
-          </PanelSection>
-          <PanelSection shared id="detections" title="Detections" size={0}>
-            <div className={s.panelBody} data-testid="panel-detections">
-              <p className={s.quiet}>No detectors yet.</p>
-            </div>
-          </PanelSection>
-        </PanelHostProvider>
-        {series !== null ? (
-          <div ref={layerRef} className={s.seriesLayer} data-testid="series-layer">
-            <SeriesPanel
-              key={series.seriesTicker}
-              series={series}
-              followed={isSeriesFollowed(ws, series.seriesTicker)}
-              onToggleFollow={(title) => toggleSeries(series, title)}
-              isStarred={(t) => isFavorite(ws, t)}
-              onToggleStar={toggleStar}
-              onOpenEvent={openSeriesEvent}
-              onClose={() => setSeries(null)}
-              sort={ws.seriesSort}
-              onSort={(sort) => w.set(setSeriesSort(w.get(), sort))}
-              held={held}
+            <SidePanel
+              registry={panelRegistry.current}
+              activeTabId={ws.activeId}
+              state={ws.panel}
+              onChange={(panel) => w.set(setPanel(w.get(), panel))}
+              place={panelOut ? 'out' : 'docked'}
+              onPopOut={panelApi ? () => panelApi.open() : undefined}
+              onDock={() => panelApi?.close()}
             />
           </div>
-        ) : null}
+          {sharedSections}
+        </PanelHostProvider>
+        {seriesLayer}
         <SettingsDialog
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}
@@ -580,36 +767,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
             w.set(select(w.get(), 'account'));
           }}
         />
-        {confirm?.kind === 'close' ? (
-          <ConfirmDialog
-            title={`Close ${confirm.ticker}?`}
-            message={`${confirm.ticker} has ${confirm.stake}. Closing the tab cancels nothing: whatever is on Kalshi stays there.`}
-            confirmLabel="Close tab"
-            danger
-            onConfirm={() => {
-              closeNow(confirm.tabId);
-              setConfirm(null);
-            }}
-            onCancel={() => setConfirm(null)}
-          />
-        ) : null}
-        {confirm?.kind === 'make-room' ? (
-          <ConfirmDialog
-            title="Close a tab to make room?"
-            message={`${MAX_WORKSPACE_TABS} tabs are open. Close ${confirm.closeTicker}, the one you looked at longest ago with nothing at stake, and open ${targetTicker(confirm.target)}?`}
-            confirmLabel={`Close ${confirm.closeTicker}`}
-            onConfirm={() => {
-              const c = confirm;
-              setConfirm(null);
-              // Only if it is still free: closing a tab with something at stake is rule 10's question, not this one's.
-              if (stakeOf(c.closeId) === null) {
-                w.set(close(w.get(), c.closeId));
-                placeTarget(c.target, false, 'new', c.title);
-              } else setNote(`${c.closeTicker} has something at stake now, so nothing was closed.`);
-            }}
-            onCancel={() => setConfirm(null)}
-          />
-        ) : null}
+        {dialogs}
       </div>
     </WindowEnvironment>
   );

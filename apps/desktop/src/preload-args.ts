@@ -21,3 +21,14 @@ export function readEnvironment(argv: readonly string[]): Environment | undefine
 export function readSynthetic(argv: readonly string[]): boolean {
   return argv.includes(SYNTHETIC_SWITCH);
 }
+
+/**
+ * Main adds this to the side panel pop-out's command line (decision 54's 167a: the same page, in its panel mode), and nothing to the main
+ * window's. Which window a page is comes from here, never from its address.
+ */
+export const PANEL_WINDOW_SWITCH = '--improvedbroccoli-window=panel';
+
+/** The window a page is in: the pop-out when the switch is there, exactly; the main window otherwise. */
+export function readWindowKind(argv: readonly string[]): 'main' | 'panel' {
+  return argv.includes(PANEL_WINDOW_SWITCH) ? 'panel' : 'main';
+}

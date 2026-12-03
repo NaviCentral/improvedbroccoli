@@ -251,6 +251,25 @@ export interface ImprovedbroccoliBridge {
   ledgerExport?: LedgerExportApi;
   /** Opening Kalshi's transactions file for the check (the records phase's step 4); main reads it, the core checks it. */
   recordsFile?: RecordsFileApi;
+  /** The side panel's pop-out (decision 54's 167a). */
+  panel?: PanelApi;
+}
+
+/** Which window a page is in: the main window, or the side panel's pop-out (the same page, drawing the side panel alone; decision 54). */
+export type DataPage = 'main' | 'panel';
+
+/** Exposed to the page as `window.improvedbroccoli.panel`: the side panel's pop-out, a second window of the same page (decision 54's 167a). */
+export interface PanelApi {
+  /** The window this page is in, from main's command line (never from the page's address). */
+  window: DataPage;
+  /** The main window's page: pops the panel out, or brings the pop-out forward when it is out. */
+  open(): void;
+  /** Docks the panel back in the main window: closes the pop-out. Either window's page may ask. */
+  close(): void;
+  /** The main window's page: whether the panel is popped out now (null from any other page). */
+  state(): Promise<boolean | null>;
+  /** The main window's page: told whenever the pop-out opens or closes. Returns the way to stop listening. */
+  onState(listener: (out: boolean) => void): () => void;
 }
 
 /**
@@ -562,8 +581,8 @@ export type MainToCore =
   | { type: 'keys'; read: { keyId: string; pem: string } | null }
   /** The computer woke from sleep (or the network changed): the live feed reconnects at once. */
   | { type: 'resume' }
-  /** Hands the core its end of the data channel (the port itself travels alongside). */
-  | { type: 'attach-data-port' };
+  /** Hands the core its end of a window's data channel (the port itself travels alongside): each window has its own (decision 54). */
+  | { type: 'attach-data-port'; page: DataPage };
 
 export type CoreToMain =
   | { type: 'ready'; pid: number }

@@ -37,25 +37,16 @@ export function isAppUrl(url: string, o: Origins): boolean {
   return false;
 }
 
-/** The one extra window the app opens: its own pop-out page. */
-export function isAllowedPopout(url: string, o: Origins): boolean {
-  if (!isAppUrl(url, o)) return false;
-  try {
-    return new URL(url).pathname === '/popout.html';
-  } catch {
-    return false;
-  }
-}
-
 /**
- * Where a window may navigate itself: the main window only to its own page, a pop-out only to its own (so a pop-out can't
- * turn itself into a second main window, and neither can wander elsewhere in the app).
+ * Where a window may navigate itself: only to the app's one page, `/` or `/index.html` (a query or a hash allowed: a hot reload adds
+ * one). The side panel's pop-out loads the same page (decision 54's 167a); which window it is comes from main's command line, never from
+ * the address, so a page can't make itself the other window by navigating.
  */
-export function isAllowedNavigation(url: string, kind: 'main' | 'popout', o: Origins): boolean {
+export function isAllowedNavigation(url: string, o: Origins): boolean {
   if (!isAppUrl(url, o)) return false;
   try {
     const p = new URL(url).pathname;
-    return kind === 'popout' ? p === '/popout.html' : p === '/' || p === '/index.html';
+    return p === '/' || p === '/index.html';
   } catch {
     return false;
   }
@@ -92,9 +83,8 @@ export function resolveAppFile(root: string, pathname: string): FileResolution {
 }
 
 /**
- * Whether an IPC message came from the app's own main frame in the window that is allowed to send it. Handlers added
- * that act on keys or orders must check this before acting: a pop-out, an iframe or a navigated page must not be able
- * to call them.
+ * Whether an IPC message came from the app's own main frame in the window that is allowed to send it. Handlers that act on keys
+ * check it for the main window: the pop-out, an iframe or a navigated page must not be able to call them.
  */
 export function isTrustedSender(
   frame: { url: string; isMainFrame: boolean },
@@ -109,17 +99,17 @@ export interface SenderEvent {
   sender: unknown;
   senderFrame: { url: string; parent: unknown } | null;
 }
-/** The parts of the main window the trust check reads. */
+/** The parts of a window the trust check reads. */
 export interface MainWindowLike {
   isDestroyed(): boolean;
   webContents: unknown;
 }
 
 /**
- * Whether an IPC event came from the main frame of the main window, at the app's origin: the check every handler that
- * acts for the page (keys, quitting, the environment switch) makes first. The main frame is the one with no parent
- * (wrapper objects are not compared by identity), a missing or destroyed window is never trusted (its `webContents` is
- * not touched), and anything that throws is untrusted.
+ * Whether an IPC event came from the main frame of `main` (the main window, or for the pop-out's own few messages the pop-out), at the
+ * app's origin: the check every handler that acts for a page (keys, quitting, the pop-out) makes first. The main frame is the one with no
+ * parent (wrapper objects are not compared by identity), a missing or destroyed window is never trusted (its `webContents` is not
+ * touched), and anything that throws is untrusted.
  */
 export function isTrustedMainEvent(e: SenderEvent, main: MainWindowLike | undefined, origins: Origins): boolean {
   try {

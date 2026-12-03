@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CoreState, KeysApi, KeysOutcome, KeyStatus, PauseStatus } from '@improvedbroccoli/protocol';
-import { readBridge } from '../../ui/src/bridge';
+import type { CoreState, KeysApi, KeysOutcome, KeyStatus, PanelApi, PauseStatus } from '@improvedbroccoli/protocol';
+import { readBridge, readPanel } from '../../ui/src/bridge';
 import { usablePause } from '../../ui/src/pause-model';
 import { portFromEvent, type PortLike, type PortMessageEvent } from '../../ui/src/data-port';
 import { installFakePreload, SHIM_CONNECTED, SHIM_RECEIVE, type ShimConfig, type ShimControl } from './page-shim';
@@ -121,7 +121,7 @@ describe('the page shim', () => {
     expect(bridge?.core.synthetic).toBe(true);
     expect(Object.keys(h.win.improvedbroccoli as object).sort()).toEqual(['core', 'quit']);
     await expect(bridge?.core.state()).resolves.toBe('ready');
-    expect(Object.keys(h.fake()).sort()).toEqual(['calls', 'connect', 'deliver', 'error', 'idle', 'setCoreState', 'setKeys', 'setPause']);
+    expect(Object.keys(h.fake()).sort()).toEqual(['calls', 'connect', 'deliver', 'error', 'idle', 'setCoreState', 'setKeys', 'setPanelOut', 'setPause']);
   });
 
   it('has each opt-in API only when configured, and then readBridge accepts the bridge', () => {
@@ -192,6 +192,26 @@ describe('the page shim', () => {
     h.fake().setPause('exchange');
     expect(pause).toEqual(['exchange']);
     await expect(bridge.pause.state()).resolves.toBe('exchange');
+  });
+
+  it('panel: the window as configured, which readPanel accepts; open and close are recorded; state() and onState follow setPanelOut, out false at first', async () => {
+    const h = install({ panel: { window: 'main' } });
+    const panel = (h.win.improvedbroccoli as { panel: PanelApi }).panel;
+    expect(readPanel(h.win)).toBe(panel);
+    expect(panel.window).toBe('main');
+    await expect(panel.state()).resolves.toBe(false);
+    const heard: boolean[] = [];
+    const off = panel.onState((out) => heard.push(out));
+    h.fake().setPanelOut(true);
+    await expect(panel.state()).resolves.toBe(true);
+    off();
+    h.fake().setPanelOut(false);
+    expect(heard).toEqual([true]);
+    panel.open();
+    panel.close();
+    expect(h.fake().calls()).toEqual(['panel.open', 'panel.close']);
+    expect(readPanel(install({ panel: { window: 'panel' } }).win)?.window).toBe('panel');
+    expect(() => install().fake().setPanelOut(true)).toThrow(/setPanelOut/);
   });
 
   it('a setter for an API that was not configured throws, and the configured ones still work', () => {

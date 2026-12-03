@@ -1,8 +1,8 @@
 /**
  * The window lifecycle (docs/desktop.md, "Windows and pages"), as pure decisions so they are tested without Electron.
  *
- * Closing the main window quits improvedbroccoli, and the pop-outs close with it, whether or not any are open: the main window is
- * never just hidden. A session end (log off, restart, shutdown) and a quit already under way are never held up by any
+ * Closing the main window quits improvedbroccoli, and the side panel's pop-out (decision 54) closes with it, when it is open: the main
+ * window is never just hidden. Closing the pop-out alone docks the panel back (main.ts). A session end (log off, restart, shutdown) and a quit already under way are never held up by any
  * of this.
  *
  * A quit is held only for one kind of unfinished work: a key setup in progress, which asks first (quit-gate.ts, reached through

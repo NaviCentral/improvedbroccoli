@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isAllowedNavigation, isAllowedPopout, isAppUrl, isExternalLink, isTrustedMainEvent, isTrustedSender, resolveAppFile, type MainWindowLike, type Origins, type SenderEvent } from './url-guard';
+import { isAllowedNavigation, isAppUrl, isExternalLink, isTrustedMainEvent, isTrustedSender, resolveAppFile, type MainWindowLike, type Origins, type SenderEvent } from './url-guard';
 
 const packaged: Origins = { scheme: 'improvedbroccoli', host: 'app' };
 const dev: Origins = { scheme: 'improvedbroccoli', host: 'app', devServerUrl: 'http://localhost:5173' };
@@ -31,39 +31,16 @@ describe('isAppUrl', () => {
   });
 });
 
-describe('isAllowedPopout', () => {
-  it('allows only the pop-out page of the app itself', () => {
-    expect(isAllowedPopout('improvedbroccoli://app/popout.html', packaged)).toBe(true);
-    expect(isAllowedPopout('http://localhost:5173/popout.html', dev)).toBe(true);
-    for (const url of ['improvedbroccoli://app/index.html', 'improvedbroccoli://app/popout.html/x', 'improvedbroccoli://app/other/popout.html', 'improvedbroccoli://evil/popout.html', 'https://evil.com/popout.html', 'improvedbroccoli://appX/popout.html', 'about:blank']) {
-      expect(isAllowedPopout(url, packaged), url).toBe(false);
-    }
-  });
-
-  it('allows a query string or fragment on the pop-out page', () => {
-    expect(isAllowedPopout('improvedbroccoli://app/popout.html?x=1#y', packaged)).toBe(true);
-  });
-});
-
 describe('isAllowedNavigation', () => {
-  it('lets the main window go only to its own page, and a pop-out only to its own', () => {
-    expect(isAllowedNavigation('improvedbroccoli://app/index.html', 'main', packaged)).toBe(true);
-    expect(isAllowedNavigation('improvedbroccoli://app/', 'main', packaged)).toBe(true);
-    expect(isAllowedNavigation('improvedbroccoli://app/popout.html', 'popout', packaged)).toBe(true);
-    expect(isAllowedNavigation('http://localhost:5173/?t=123', 'main', dev)).toBe(true); // a hot reload
+  it("lets either window go only to the app's one page (the pop-out is the same page, decision 54)", () => {
+    expect(isAllowedNavigation('improvedbroccoli://app/index.html', packaged)).toBe(true);
+    expect(isAllowedNavigation('improvedbroccoli://app/', packaged)).toBe(true);
+    expect(isAllowedNavigation('http://localhost:5173/?t=123', dev)).toBe(true); // a hot reload
   });
 
-  it('refuses a pop-out turning into a main window, the main window turning into a pop-out, and other pages', () => {
-    expect(isAllowedNavigation('improvedbroccoli://app/index.html', 'popout', packaged)).toBe(false);
-    expect(isAllowedNavigation('improvedbroccoli://app/popout.html', 'main', packaged)).toBe(false);
-    expect(isAllowedNavigation('improvedbroccoli://app/assets/x.js', 'main', packaged)).toBe(false);
-    expect(isAllowedNavigation('improvedbroccoli://app/index.html/../popout.html', 'main', packaged)).toBe(false);
-  });
-
-  it('refuses everything that is not the app, for either kind', () => {
-    for (const url of ['https://evil.com/', 'improvedbroccoli://appX/index.html', 'data:text/html,hi', 'javascript:1', 'file:///C:/x.html', 'about:blank', '']) {
-      expect(isAllowedNavigation(url, 'main', packaged), url).toBe(false);
-      expect(isAllowedNavigation(url, 'popout', packaged), url).toBe(false);
+  it('refuses other pages of the app and everything that is not the app', () => {
+    for (const url of ['improvedbroccoli://app/popout.html', 'improvedbroccoli://app/assets/x.js', 'improvedbroccoli://app/index.html/../x.html', 'https://evil.com/', 'improvedbroccoli://appX/index.html', 'data:text/html,hi', 'javascript:1', 'file:///C:/x.html', 'about:blank', '']) {
+      expect(isAllowedNavigation(url, packaged), url).toBe(false);
     }
   });
 });
@@ -130,7 +107,7 @@ describe('isTrustedSender', () => {
   const frame = (url: string, isMainFrame = true) => ({ url, isMainFrame });
   it('trusts only the main frame of the main window, at the app origin', () => {
     expect(isTrustedSender(frame('improvedbroccoli://app/index.html'), true, packaged)).toBe(true);
-    expect(isTrustedSender(frame('improvedbroccoli://app/popout.html'), false, packaged)).toBe(false); // a pop-out window
+    expect(isTrustedSender(frame('improvedbroccoli://app/index.html'), false, packaged)).toBe(false); // the pop-out: the same page, another window
     expect(isTrustedSender(frame('improvedbroccoli://app/index.html', false), true, packaged)).toBe(false); // a sub-frame
     expect(isTrustedSender(frame('https://evil.com/'), true, packaged)).toBe(false); // navigated away
     expect(isTrustedSender(frame('improvedbroccoli://appX/'), true, packaged)).toBe(false);
@@ -152,7 +129,7 @@ describe('isTrustedMainEvent', () => {
   };
   const mainFrame = (url = 'improvedbroccoli://app/index.html'): SenderEvent => ({ sender: mainContents, senderFrame: { url, parent: null } });
   const subFrame: SenderEvent = { sender: mainContents, senderFrame: { url: 'improvedbroccoli://app/index.html', parent: {} } };
-  const popout: SenderEvent = { sender: { id: 'popout' }, senderFrame: { url: 'improvedbroccoli://app/popout.html', parent: null } };
+  const popout: SenderEvent = { sender: { id: 'popout' }, senderFrame: { url: 'improvedbroccoli://app/index.html', parent: null } }; // the same page, another window
   const foreign: SenderEvent = mainFrame('https://evil.example/');
   const noFrame: SenderEvent = { sender: mainContents, senderFrame: null };
 

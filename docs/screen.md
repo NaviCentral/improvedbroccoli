@@ -66,6 +66,23 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
   the panel collapses to a thin strip of the sections' titles and its width is dragged at its left edge (or stepped with the arrow keys on
   the separator); the choice is the window's, kept with the workspace. The tab keeps owning the data its sections show: a hidden tab's
   sections leave the panel and read nothing. The page's sections stay as they are across a change of tab.
+- **The side panel's pop-out** (decision 54's 167a; the chart-first window's step 4): the panel's top row has a button that pops it out
+  into a window of its own, for the second screen, while the main window keeps the chart. The pop-out is the same page in its panel mode
+  (`windowKind` "panel", from main's command line): no toolbar and no tab strip; the panel fills the window, with no collapse and no width
+  handle, and a Dock button at its top. It shows the sections of the tab in view in the main window, then Account, Favorites and
+  Detections, and follows the main window as its tab changes. That tab is drawn in the pop-out too, hidden and panel only (no chart, no
+  top bar), so its sections read their own data on the pop-out's own data channel. While the panel is out, the main window draws a thin
+  strip in its place with a button that docks it back; closing the pop-out does the same. Its status line holds the live feed and the
+  simulated mark only, it keeps its own zoom (the main window's fits the 1920 x 1000 layout), and it raises no alerts and watches no
+  favorites: the main window does. **One workspace for both** (`shell/window-link.ts`): the main window loads and saves the workspace as
+  before and posts it, whole, on every change and when the pop-out asks (as it starts, "Waiting for the main window…" until then); the
+  pop-out loads and saves nothing, takes what the main window posts and posts its own changes (a market picked in Outcomes, a section
+  folded, a favorite removed), which the main window takes, saves and posts back, so when both changed at once both end on the main
+  window's state; the pop-out never posts back what it took. What the owner opens in the pop-out (a position's Open in the Account
+  section, a favorite, a series panel's event) is opened by the main window, as a pick there, with its tabs' stakes and its dialogs; the
+  favorites' close times come from the main window's watch. A change to the settings in the main window makes the pop-out read them
+  again. The window's place is main's (docs/desktop.md, "Windows
+  and pages"): it opens again where it was, and again at the next start if it was open at the quit.
 - **Clicking an outcome row** selects that market: the chart and the book follow it.
 - **There are no sub-tabs** and no panels to add.
 - **Where each section comes from.**

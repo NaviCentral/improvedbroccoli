@@ -42,3 +42,18 @@ export function readZoom(win: { improvedbroccoli?: unknown }): PageZoom | null {
   const z = readBridge(win)?.zoom;
   return z && typeof z.get === 'function' && typeof z.set === 'function' ? z : null;
 }
+
+/**
+ * The side panel's pop-out calls (decision 54), or null when the bridge has none (an older preload, or a test's page without them) or they
+ * can't be used: the page then has no pop-out and is the main window.
+ */
+export function readPanel(win: { improvedbroccoli?: unknown }): NonNullable<PageBridge['panel']> | null {
+  const p = readBridge(win)?.panel;
+  if (!p || (p.window !== 'main' && p.window !== 'panel')) return null;
+  return typeof p.open === 'function' && typeof p.close === 'function' && typeof p.state === 'function' && typeof p.onState === 'function' ? p : null;
+}
+
+/** Which window this page is in: the pop-out only when the bridge says so; the main window otherwise. */
+export function windowKind(win: { improvedbroccoli?: unknown }): 'main' | 'panel' {
+  return readPanel(win)?.window === 'panel' ? 'panel' : 'main';
+}

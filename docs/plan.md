@@ -78,8 +78,9 @@ end, the desktop app's kill switch and trading key, the key library down to one 
 What it proves: the owner trades on Kalshi's site with improvedbroccoli's chart beside it. A chart fills the window; the symbol and the
 timeframes sit in a top bar; a narrow side panel holds the favorites, the account's positions and resting orders (read-only) and the
 detections to come; the panel pops out to the second screen while the chart stays. Each step is its own commit, with Playwright against
-the fake core and the batched review; the layout's state (which panel sections are open, their sizes, whether the panel is popped out)
-is a pure model with its own tests, saved with the workspace.
+the fake core and the batched review; the layout's state (which panel sections are open, their sizes) is a pure model with its own
+tests, saved with the workspace. Whether the panel is popped out, and where its window is, are main's, kept in a file of its own (step 4:
+window placement is the desktop's, and the workspace's store is a guarded path the step didn't need).
 
 0. **Debts from the cut:** behaviour tests of the core's ledger wiring (they went with the order tests), and a mutation script for the
    key library (a guarded path without one).
@@ -100,6 +101,8 @@ is a pure model with its own tests, saved with the workspace.
    columns Outcome, Bid, Ask and Last, the rest chosen in Settings, so it fits the side panel.
 4. **The pop-out:** the side panel in a second window (Electron, the same page in its panel mode, named so main can raise it; its own
    port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
+   As built: the core keeps one data channel per window (the owner approved core-control.ts for it, 2026-12-02); the two pages share
+   the workspace over a BroadcastChannel, the main window saving it; the pop-out opens on the other screen and again where it was.
 5. **The gate** (the table above), tried by the owner.
 
 The phase's shape is decision 54 (the tabs kept and made chart-first, the pop-out as a second window of the same page, a fresh start on a
