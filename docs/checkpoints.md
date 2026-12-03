@@ -5,6 +5,28 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: the perp tab chart-first, with the side panel (the chart-first window, step 1)
+
+**What changed:**
+- **A perp tab is a chart.** A top bar across the tab holds the title and ticker, the interval chips, the Bid/Ask chip and the figures
+  (Last, Mark, Liquidation mark, Index, Funding, Leverage, Volume 24h, Open interest, Status, Hours); the chart fills the rest.
+- **The side panel** (decision 54) is a column at the right of the window while the tab in view has something for it: for a perp tab,
+  its Book. Each section folds by its heading; the panel collapses to a thin strip by the chevron at its top and expands by it or by a
+  section's vertical title; its left edge drags the width (280 to 520 px). Collapsed, folded and width are saved with the workspace.
+- On the Account tab the panel isn't there and the tab takes the width.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `TOYCOIN` and pick the perp: its tab opens as a chart under a top bar,
+   and the panel at the right shows Book.
+2. Click an interval chip in the top bar: the chart redraws at that interval; the Bid/Ask chip hides and shows the quote lines.
+3. Fold Book by its heading; collapse the panel by the chevron; drag the panel's left edge. Quit and start again: the panel is as you
+   left it.
+4. Click the Account tab: no panel; back to the perp: the panel returns.
+5. On tara, in production: the same with KXBTCPERP or KXETHPERP.
+
+**Not done:** the event tab is still its four-section grid (step 2); the panel holds only a tab's own sections (favorites, the account
+and detections come in step 3); no pop-out yet (step 4).
+
 ### 2026-12-02: the cut (decision 53): a chart that places no orders
 
 **What changed:**

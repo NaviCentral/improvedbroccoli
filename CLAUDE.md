@@ -15,8 +15,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   ledger's order half went too): seven commits, about 165,000 lines out; the suite is 8,719 tests, Playwright 190; the app holds one
   key, the read key. One gate step is the owner's: the packaged app started on tara.
 - **The chart-first window is the current phase** (started by the owner on 2026-12-02; [docs/plan.md](docs/plan.md), "The chart-first
-  window, in detail"). **Next: step 0, the cut's debts (the ledger wiring tests, a mutation script for the key library), then step 1,
-  the chart-first perp tab.**
+  window, in detail"). Step 0 (the cut's debts) and step 1 (the side panel; the perp tab chart-first, 5d1468e) are in. **Next: step 2,
+  the chart-first event tab**, then a batched fresh-eyes review of steps 1 and 2.
 - **The primary workstation is tara** (decisions 24 and 26); Kusanagi is a development PC.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
