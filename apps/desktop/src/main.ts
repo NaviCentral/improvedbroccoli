@@ -568,6 +568,8 @@ function run(): void {
     savePanelState(0);
     const contents = win.webContents;
     win.once('ready-to-show', () => win.show());
+    // Its own title, not the page's: the same page names both windows, and the owner tells them apart by it (the taskbar, Alt+Tab).
+    win.on('page-title-updated', (event) => event.preventDefault());
     // Where it is, after each move or resize; a minimized or maximized window's bounds aren't its place.
     const remember = (): void => {
       if (win.isDestroyed() || win.isMinimized() || win.isMaximized()) return;

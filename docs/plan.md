@@ -103,7 +103,12 @@ window placement is the desktop's, and the workspace's store is a guarded path t
    port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
    As built: the core keeps one data channel per window (the owner approved core-control.ts for it, 2026-12-02); the two pages share
    the workspace over a BroadcastChannel, the main window saving it; the pop-out opens on the other screen and again where it was.
-5. **The gate** (the table above), tried by the owner.
+5. **The gate** (the table above), tried by the owner. Tried on 2026-12-03 in a simulated run: the pop-out follows the main window, a strike
+   picked in it moves the main window's chart, and it reopens where it was left.
+
+**Noted by the owner (2026-12-03), not yet scheduled:** the side panel's horizontal separators between sections drag up and down to
+resize them (today each section's share of the height is fixed, `size` in side-panel-registry.ts). The sizes would be kept with the
+panel's state in the workspace, whose store is a guarded path.
 
 The phase's shape is decision 54 (the tabs kept and made chart-first, the pop-out as a second window of the same page, a fresh start on a
 perps chart); what else it raises is put to the owner as it comes.
