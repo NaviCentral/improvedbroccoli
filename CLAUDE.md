@@ -13,7 +13,7 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
 - **Decision 53** (2026-12-02): the owner reconsidered. The app is a chart with detection, and every order is the owner's, on Kalshi's
   site. **The cut is done** (2026-12-02; the record under decision 53 in [docs/decisions.md](docs/decisions.md), with 165a: the
   ledger's order half went too): seven commits, about 165,000 lines out; the suite is 8,719 tests, Playwright 190; the app holds one
-  key, the read key. One gate step is the owner's: the packaged app started on tara.
+  key, the read key. One gate step is the owner's: the packaged app started on Kusanagi (decision 56).
 - **The chart-first window** (2026-12-02 to 12-03, decision 54): the tabs chart-first, the side panel and its pop-out, the perps
   account on the chart, the resizable sections; its gate passed on 2026-12-03 (the last commits 6b16163 and 85b223b).
 - **The detection phase is the current phase** (started by the owner on 2026-12-03; its shape is decision 55; [docs/plan.md](docs/plan.md),
@@ -23,11 +23,11 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   then step 4, swing structure.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
-  brought up to date on 2026-12-03 (`2a673b1`, the suite green). It has no improvedbroccoli data folder or key yet. **Open, put to the
-  owner on 2026-12-03:**
-  - whether to copy tara's data folder to Kusanagi;
-  - what becomes of tara's read key, and of the old trading key on Kalshi;
-  - whether the cut's last gate step, the packaged app started, runs on Kusanagi instead of tara.
+  brought up to date on 2026-12-03 (`2a673b1`, the suite green). It has no improvedbroccoli data folder or key yet. **Next, the
+  owner's** (decision 56's answers; the checkpoint in [docs/checkpoints.md](docs/checkpoints.md)):
+  - the packaged app's first start on Kusanagi. This is the cut's last gate step, and the start makes a fresh data folder; tara's is
+    not copied.
+  - then the read-only key, made from a new one-off full-access key.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
 ## Resume here

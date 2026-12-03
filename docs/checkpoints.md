@@ -5,6 +5,50 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: the packaged app on Kusanagi, the primary (the cut's last gate step), and the read-only key
+
+**What changed:**
+- **Kusanagi is the primary workstation** (decision 56), in place of tara. Its clone is up to date, and the packaged app is built from
+  `f5bba79`.
+- **Kusanagi starts with a fresh data folder;** nothing is copied from tara (the owner's answer 1). The app makes the folder at its
+  first start.
+- **The read-only key is made here** from a new one-off full-access key (answer 2).
+- **The cut's last gate step runs here** (answer 3): the packaged app starts and shows a chart.
+
+**To try:**
+1. **Start the packaged app.** In File Explorer, double-click
+   `C:\Users\stebe\dev\improvedbroccoli\apps\desktop\out\improvedbroccoli-win32-x64\improvedbroccoli.exe`. To rebuild it after a pull,
+   run `pnpm --filter @improvedbroccoli/desktop package`. To start it from a VS Code terminal instead, first run
+   `Remove-Item Env:ELECTRON_RUN_AS_NODE`.
+
+   **The gate step passes when:**
+   - the window opens on a perps chart filling it, with the symbol and timeframes in the top bar;
+   - the status line shows the live feed, the pause marker and `KEYS: PUBLIC DATA ONLY`, with no `SIMULATED KALSHI`.
+2. **Check the data folder.** `Test-Path "$env:APPDATA\improvedbroccoli\data\production"` prints `True`.
+3. **Make the one-off key.** On Kalshi's API keys page, make a full-access key for this setup. Keep its private-key file on Kusanagi,
+   and never paste it or its ID into a chat.
+4. **Start the setup.** Ctrl+1 opens the Account tab, whose Keys section says "No key on this computer". Type the key's ID into
+   "Full-access key ID", click **Set up the read key**, and pick the private-key file.
+5. **Answer the deletion box.** If Kalshi lists other improvedbroccoli keys, one box asks "Delete the N old improvedbroccoli PRODUCTION
+   keys on Kalshi?". It covers tara's "improvedbroccoli read", and the old "improvedbroccoli trading" if it's still there.
+   Recommended: Delete. The trading key is the last improvedbroccoli key on Kalshi that can trade, which decision 53 rules out. tara's
+   read key is replaced by this one.
+6. **Check the result.**
+   - The result line says `Read key set up.`, the Keys section shows `Read key …` and four characters, and the status line shows
+     `KEYS: READ-ONLY`.
+   - Kalshi's API keys page lists the new "improvedbroccoli read", and no longer lists the one-off key: the setup deletes that key
+     itself (decision 29). If the result line says the one-off key may still be on Kalshi, delete it there.
+   - Then delete the one-off key's private-key file from Kusanagi.
+7. **Check the account.** Back on a perps chart, your perps position, if you hold one, shows on the chart. The side panel's Account
+   section lists your positions and resting orders.
+8. **Optional: refill the ledger.** The new ledger is empty. On the Account tab, the Records section's **Read my history from Kalshi**
+   reads every fill from 1 January 2026 on, and the results of the markets traded.
+9. **End the run** by closing the window, not with Ctrl+C.
+
+**Not done:** tara still holds its own key files. If you deleted its read key at step 5, its app's account reads fail there. **Remove
+the read key from this computer** in tara's Keys section tidies that up. The forming candle on perps is the detection phase's next
+piece.
+
 ### 2026-12-03: detectors, the candlestick patterns (the detection phase, step 3)
 
 **What changed:**

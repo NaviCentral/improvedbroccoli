@@ -967,7 +967,18 @@ primary".
     Two more points:
     - **fluffyfiesta runs on Kusanagi too,** so decision 6's separation holds there.
     - **tara stops being the primary.** It holds what improvedbroccoli made there from 2026-11-30: its data folder, its read key, and
-      the old trading key's leftovers. Three questions were put to the owner the same day: what of tara's data and keys moves or goes,
-      and where the cut's last gate step runs.
+      the old trading key's leftovers.
 
     Why: the owner, "kusanagi is now primary".
+
+    **The owner's answers to the three questions put the same day:**
+    1. **Kusanagi's data folder starts fresh;** nothing is copied from tara. The owner: "the folder contains nothing in terms of
+       production or real money, so we can recreate it here". The app makes the folder at its first start. tara's ledger keeps the record
+       of the app's past orders, in its two order tables (165a), and stays on tara.
+    2. **The read-only key is made on Kusanagi from a new one-off full-access key,** once the app has made its data folder. The owner:
+       "once we recreate the data folder I will launch the app and set the new read key via a new one-off full permissions". The setup
+       then offers to delete the other improvedbroccoli keys Kalshi lists, in one box: tara's "improvedbroccoli read", and the old
+       "improvedbroccoli trading" if it is still there. That choice is the owner's, at the box.
+    3. **The cut's last gate step runs on Kusanagi** (the owner: "as recommended"): the packaged app starts there and shows a chart. Why:
+       the gate is about the app the owner uses, which is on Kusanagi now. The old key files' clean-up, which a start on tara would also
+       have run, is covered by the key library's tests.

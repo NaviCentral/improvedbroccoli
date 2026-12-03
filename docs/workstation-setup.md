@@ -16,7 +16,8 @@ What to install and do on the primary workstation to develop, check and run impr
     `git config user.email 351657433+NaviCentral@users.noreply.github.com` in the repo) and check `git config user.email` before a commit.
   - **fluffyfiesta runs there too** (decision 6): improvedbroccoli keeps its own data and keys folder (`%APPDATA%\improvedbroccoli`), its
     `IMPROVEDBROCCOLI_` variables, its Playwright port (5299) and its own mutation worktree folder; neither app is pointed at the other's.
-  - **It had no improvedbroccoli data folder** on 2026-12-03. Whether tara's is copied over is put to the owner (CLAUDE.md's status).
+  - **It had no improvedbroccoli data folder** on 2026-12-03. The app makes one at its first start. Nothing is copied from tara
+    (decision 56: the owner chose a fresh one).
   - **Keys don't travel.** A simulated run needs none (`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`). The read-only key for
     production is made on Kusanagi, in the Key panel. A setup offers to delete the other improvedbroccoli keys Kalshi lists, after the
     owner confirms ([desktop.md](desktop.md), "Keys"). tara's "improvedbroccoli read" is among them, and so is the old "improvedbroccoli
@@ -26,12 +27,13 @@ What to install and do on the primary workstation to develop, check and run impr
   - its read key;
   - the old trading key's files, until a start since decision 53 removes them.
 
-  What becomes of them is put to the owner (CLAUDE.md's status). fluffyfiesta isn't installed on tara.
+  Its data folder stays on tara and isn't copied (decision 56). Its ledger keeps the record of the app's past orders (decision 53,
+  165a). Its read key goes from Kalshi if the owner accepts the offer at Kusanagi's read-key setup. fluffyfiesta isn't installed on tara.
 - **The screen** is at least 1920×1080 at 100% scaling (Kenning's decision 10). The page is laid out for it.
 - **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7).
 - **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
 - **Claude Code's memory** (`%USERPROFILE%\.claude\projects\...\memory`) is per folder and per PC. What Claude needs in every session is in CLAUDE.md and these docs.
-- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set the read key up again. The move to tara (decision 24) copied nothing: improvedbroccoli had no keys, ledger or owner's files of its own then. For the move to Kusanagi (decision 56), what to copy from tara is put to the owner.
+- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set the read key up again. The move to tara (decision 24) copied nothing: improvedbroccoli had no keys, ledger or owner's files of its own then. The move to Kusanagi (decision 56) copied nothing either: the owner chose a fresh data folder there.
 - **Files that aren't in git.** `.claude/settings.local.json` holds this PC's own Claude Code permissions.
 
 ## Tools
