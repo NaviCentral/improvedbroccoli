@@ -15,7 +15,7 @@ export interface PanelSectionEntry {
   title: string;
   /** A shared section's tab where it is not shown; null when it is shown on every tab (and always for a tab's own section). */
   except: string | null;
-  /** Its share of the panel's height while open, against the other open sections' (a flex weight); 0 takes its content's height. */
+  /** Its share of the panel's height while open, against the other open sections' (a flex weight over 0). */
   size: number;
 }
 

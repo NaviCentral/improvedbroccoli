@@ -62,20 +62,20 @@ describe("the side panel's registry (decision 54)", () => {
     expect(told).toBe(2);
   });
 
-  it("carries each section's share of the height (1 unless given; 0 for its content's height), and a changed share re-registers it in place", () => {
+  it("carries each section's share of the height (1 unless given), and a changed share re-registers it in place", () => {
     const r = new PanelRegistry<object>();
     let told = 0;
     r.subscribe(() => (told += 1));
     r.register('t1', 'outcomes', 'Outcomes', null, 3);
     r.register('t1', 'book', 'Book');
-    r.register(SHARED_SCOPE, 'detections', 'Detections', null, 0);
-    expect(r.sectionsOf('t1').map((e) => [e.id, e.size])).toEqual([['outcomes', 3], ['book', 1], ['detections', 0]]);
+    r.register(SHARED_SCOPE, 'detections', 'Detections', null, 2);
+    expect(r.sectionsOf('t1').map((e) => [e.id, e.size])).toEqual([['outcomes', 3], ['book', 1], ['detections', 2]]);
     const before = told;
     r.register('t1', 'book', 'Book', null, 1);
     expect(told).toBe(before);
     r.register('t1', 'book', 'Book', null, 2);
     expect(told).toBe(before + 1);
-    expect(r.sectionsOf('t1').map((e) => [e.id, e.size])).toEqual([['outcomes', 3], ['book', 2], ['detections', 0]]);
+    expect(r.sectionsOf('t1').map((e) => [e.id, e.size])).toEqual([['outcomes', 3], ['book', 2], ['detections', 2]]);
   });
 
   it('keeps a slot per section until the panel takes it down or the section goes, and tells its listeners of each change', () => {

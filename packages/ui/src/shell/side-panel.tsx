@@ -22,10 +22,10 @@
  * section draws nothing there, though the sections still register and the tabs keep their data) and `window` (the pop-out: the panel
  * fills the window, with no collapse or width handle, and a Dock button).
  *
- * Resizing the sections (the chart-first window's step 6): between each open section that shares the height (open, with a size over 0) and
- * the next such section below, a separator at the upper one's bottom edge drags up and down (or moves by the arrow keys when focused) to move
- * height between the two (`moveSeparator`); a double-click puts both back at their own shares (`resetSizes`). A folded section between them
- * moves along. The weights are the panel's state, so they are saved with the workspace.
+ * Resizing the sections (the chart-first window's step 6): between each open section and the next open section below, a separator at the
+ * upper one's bottom edge drags up and down (or moves by the arrow keys when focused) to move height between the two (`moveSeparator`); a
+ * double-click puts both back at their own shares (`resetSizes`). A folded section between them moves along. The weights are the panel's
+ * state, so they are saved with the workspace.
  */
 import { IconArrowBarToLeft, IconChevronDown, IconChevronLeft, IconChevronRight, IconExternalLink } from '@tabler/icons-react';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
@@ -103,8 +103,8 @@ export interface PanelSectionProps {
   /** A shared section's tab where it is not shown (the Account section's: the Account tab). */
   except?: string;
   /**
-   * Its share of the panel's height while open, against the other open sections' (a flex weight, 1 by default); 0 takes its content's
-   * height (a one-line section). A section the owner works in gets more than one the eye only checks.
+   * Its share of the panel's height while open, against the other open sections' (a flex weight over 0, 1 by default). A section the
+   * owner works in gets more than one the eye only checks.
    */
   size?: number;
   children: ReactNode;
@@ -265,11 +265,11 @@ export function SidePanel({ registry, activeTabId, state, onChange, place = 'doc
     },
     onDoubleClick: () => onChange(resetSizes(latest.current, [upper.id, lower.id])),
   });
-  // The sections that share the height, in order: a separator sits between each and the next.
-  const sharing = sections.filter((e) => isSectionOpen(state, e.id) && e.size > 0);
+  // The open sections, in order: a separator sits between each and the next.
+  const openSections = sections.filter((e) => isSectionOpen(state, e.id));
   const below = (e: PanelSectionEntry): PanelSectionEntry | undefined => {
-    const i = sharing.indexOf(e);
-    return i >= 0 ? sharing[i + 1] : undefined;
+    const i = openSections.indexOf(e);
+    return i >= 0 ? openSections[i + 1] : undefined;
   };
   const collapsed = state.collapsed && !inWindow;
   return (
@@ -343,7 +343,7 @@ export function SidePanel({ registry, activeTabId, state, onChange, place = 'doc
                 tabId={e.tabId}
                 id={e.id}
                 title={e.title}
-                size={e.size > 0 ? sectionWeight(state, e.id, e.size) : 0}
+                size={sectionWeight(state, e.id, e.size)}
                 open={isSectionOpen(state, e.id)}
                 registry={registry}
                 onToggle={() => onChange(toggleSection(latest.current, e.id))}
@@ -374,7 +374,7 @@ interface SectionProps {
   tabId: string;
   id: string;
   title: string;
-  /** Its weight while open (its own default, or the owner's); 0 takes its content's height. */
+  /** Its weight while open: its own default times the owner's multiplier. */
   size: number;
   open: boolean;
   registry: PanelRegistry<HTMLElement>;
@@ -395,7 +395,7 @@ function Section({ sectionKeyOf, tabId, id, title, size, open, registry, onToggl
     <section
       ref={sectionRef}
       className={`${s.section} ${open ? s.open : s.folded}`}
-      style={open ? { flex: size > 0 ? `${size} 1 0` : '0 0 auto' } : undefined}
+      style={open ? { flex: `${size} 1 0` } : undefined}
       role="region"
       aria-labelledby={headId}
       data-section-id={id}

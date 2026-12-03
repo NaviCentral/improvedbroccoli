@@ -62,13 +62,13 @@ const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 /**
  * The separator between the open sections `upper` and `lower` moved by `dy` pixels (down is positive): height goes from one to the other,
  * neither falling under MIN_SECTION_PX nor its multiplier under SIDE_PANEL_MIN_WEIGHT, and their multipliers are set so they keep the
- * total weight they had (so no other section moves). The same state when nothing can move (the two together are too short, or a height
- * or a size isn't a number).
+ * total weight they had (so no other section moves). The same state when nothing can move (the two together are too short, or the move
+ * or a height isn't a number).
  */
 export function moveSeparator(p: SidePanelState, upper: SeparatorSide, lower: SeparatorSide, dy: number): SidePanelState {
   const total = upper.px + lower.px;
   const weights = upper.weight + lower.weight;
-  if (!Number.isFinite(dy) || !Number.isFinite(total) || !(upper.size > 0) || !(lower.size > 0) || !(weights > 0)) return p;
+  if (!Number.isFinite(dy) || !Number.isFinite(total)) return p;
   // The upper's height may run between these: each keeps its least height and its least multiplier.
   const least = Math.max(MIN_SECTION_PX, (SIDE_PANEL_MIN_WEIGHT * upper.size * total) / weights);
   const most = Math.min(total - MIN_SECTION_PX, total - (SIDE_PANEL_MIN_WEIGHT * lower.size * total) / weights);
