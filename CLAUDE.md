@@ -5,7 +5,7 @@ toward TradingView parity with a detection engine on top. **It places no orders*
 brokerage, Kalshi's own site today, and the app shows the account read-only. It is a fork of fluffyfiesta (`NaviCentral/fluffyfiesta`),
 imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluffyfiesta goes on separately (decision 1).
 
-**Status (2026-12-02):**
+**Status (2026-12-03):**
 - **History:** the import (2026-11-29), the cut-over (2026-11-30, [docs/cutover.md](docs/cutover.md)) and the perps money path
   (2026-11-30 to 12-02, through step 6-2a, commit 78c80f7; [docs/perps-gateway.md](docs/perps-gateway.md),
   [docs/perps-checks.md](docs/perps-checks.md)). improvedbroccoli placed, moved and cancelled orders in production under decisions 30 to 52.
@@ -14,12 +14,10 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   site. **The cut is done** (2026-12-02; the record under decision 53 in [docs/decisions.md](docs/decisions.md), with 165a: the
   ledger's order half went too): seven commits, about 165,000 lines out; the suite is 8,719 tests, Playwright 190; the app holds one
   key, the read key. One gate step is the owner's: the packaged app started on tara.
-- **The chart-first window is the current phase** (started by the owner on 2026-12-02; [docs/plan.md](docs/plan.md), "The chart-first
-  window, in detail"). Steps 0 to 4 are in (the cut's debts; the side panel and the perp tab chart-first, 5d1468e; the event tab
-  chart-first, e463f9f, with the batched review of steps 1 and 2 applied; the side panel across tabs and a fresh start on a perps chart,
-  7c9b6df; the perps account read and shown, its positions as lines on their charts, step 3b, c2e2f62 and 31c4741; the side panel's
-  pop-out, step 4, 06c5ee0). **The gate passed** (the owner, 2026-12-03), and step 6, the resizable sections, is in: **the phase is
-  complete. Next: the detection phase, which the owner starts.**
+- **The chart-first window** (2026-12-02 to 12-03, decision 54): the tabs chart-first, the side panel and its pop-out, the perps
+  account on the chart, the resizable sections; its gate passed on 2026-12-03 (the last commits 6b16163 and 85b223b).
+- **The detection phase is the current phase** (started by the owner on 2026-12-03; its shape is decision 55; [docs/plan.md](docs/plan.md),
+  "The detection phase, in detail"). Next: step 0, the two leftovers, then step 1, the indicator frame.
 - **The primary workstation is tara** (decisions 24 and 26); Kusanagi is a development PC.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
@@ -94,7 +92,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   answers, timers, the clock.
 - **Logic stays out of the views.** Bars, timeframes, indicators, detectors, drawings and layouts are pure modules with their own tests; a
   component draws what they return.
-- **Tooling and test infrastructure need a named use** (who runs it, and when) before they're built. Customization stays global.
+- **Tooling and test infrastructure need a named use** (who runs it, and when) before they're built. Customization stays global,
+  apart from each tab's indicators and detectors, which are the tab's (decision 55, 170b).
 - **Checkpoints to try by hand.** Whenever something becomes usable for the first time, at each batched review and before each gate, write one
   in `docs/checkpoints.md`, newest first, and in the chat: what changed, in plain words; numbered steps, with exact commands and what each
   should show; what isn't done or is known broken.

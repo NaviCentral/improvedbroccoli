@@ -315,9 +315,12 @@ Put to the owner on 2026-11-29. Decision 53 (2026-12-02) struck the order ones.
    then placed with a Kalshi-held bracket), in the perps money path phase.~~ Struck by decision 53: no order of any kind.
 2. **What "Customization stays global" means for parity:** one global set of chart settings (colours, grid, crosshair, scale), while
    each chart's content (instrument, interval, indicators, drawings) is its own, and layouts and indicator templates are named sets of
-   content. Per-chart settings dialogs and chart templates aren't built.
-3. **The indicator math is one package, shared by the page and the core** (the detection's, "Detection" above).
+   content. Per-chart settings dialogs and chart templates aren't built. *For indicators and detectors, decided by decision 55 (170b,
+   2026-12-03): each tab's are its own, saved with the workspace.*
+3. **The indicator math is one package, shared by the page and the core** (the detection's, "Detection" above). *Decision 55 (169a):
+   one pure package, run by the page on every open tab in the detection phase; the core can run it later.*
 4. **No new chart dependencies for now:** improvedbroccoli's own indicator math and drawing primitives, and none of the official plugins.
+   *For the indicator math, decision 55 (172a): improvedbroccoli's own, tested against published worked examples.*
 5. **The order of the parity slices,** as suggested above or otherwise. *Indicators first was decided on 2026-11-30 (decision 20); the
    rest of the order is still open.*
 6. **Alerts off the PC** (email, webhook, phone): not built, unless the owner decides what may leave the network.

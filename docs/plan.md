@@ -61,8 +61,8 @@ start. Each phase has a gate and no time box.
 | **The import** (2026-11-29) and **the cut-over** (2026-11-30): history, in [import.md](import.md) and [cutover.md](cutover.md) | Passed |
 | **The perps money path** (2026-11-30 to 12-02, through step 6-2a; history, in [perps-gateway.md](perps-gateway.md) and [perps-checks.md](perps-checks.md)) | Ended by decision 53 |
 | **The cut** (decision 53; started and done 2026-12-02, apart from the owner's packaged start; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on tara and shows a chart |
-| **The chart-first window** (started by the owner on 2026-12-02; in detail below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen |
-| **Detection** | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact |
+| **The chart-first window** (2026-12-02 to 12-03; decision 54; in brief below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen (passed 2026-12-03) |
+| **Detection** (started by the owner on 2026-12-03; decision 55; in detail below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact |
 | **Parity**, one slice at a time | The owner tries each slice and approves |
 | **The server** (decision 16, its data half): a local server on a Windows 11 x64 box, thin clients on any OS | From a client on another PC, through the box: the chart with its detections, live |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
@@ -73,46 +73,46 @@ Seven commits (the record under decision 53 in [decisions.md](decisions.md), wit
 end, the desktop app's kill switch and trading key, the key library down to one key, the scaffolding, and the ledger's order half. About
 165,000 lines went; the suite is 8,700 tests, Playwright 190. One gate step is the owner's: the packaged app started on tara.
 
-### The chart-first window, in detail (started by the owner on 2026-12-02)
+### The chart-first window (done 2026-12-03)
 
-What it proves: the owner trades on Kalshi's site with improvedbroccoli's chart beside it. A chart fills the window; the symbol and the
-timeframes sit in a top bar; a narrow side panel holds the favorites, the account's positions and resting orders (read-only) and the
-detections to come; the panel pops out to the second screen while the chart stays. Each step is its own commit, with Playwright against
-the fake core and the batched review; the layout's state (which panel sections are open, their sizes) is a pure model with its own
-tests, saved with the workspace. Whether the panel is popped out, and where its window is, are main's, kept in a file of its own (step 4:
-window placement is the desktop's, and the workspace's store is a guarded path the step didn't need).
+Decision 54's shape, in seven steps (the cut's debts; the perp tab and the event tab chart-first; the side panel across tabs, with the
+perps account read and its positions on their charts; the pop-out; the gate, passed by the owner on 2026-12-03; the resizable sections).
+What the screen is now is [screen.md](screen.md); the steps' checks are in [checkpoints.md](checkpoints.md).
 
-0. **Debts from the cut:** behaviour tests of the core's ledger wiring (they went with the order tests), and a mutation script for the
-   key library (a guarded path without one).
-1. **The chart-first perp tab:** the chart fills the tab; the header's figures (last, the marks, the index, funding, leverage, open
-   interest) move into a top bar with the symbol and the timeframes; the book becomes a side-panel section.
-2. **The chart-first event tab:** Candles fill the tab; Outcomes (the ladder, the grid or the one-row table, where a market is picked),
-   the Book and This event become side-panel sections.
-3. **The side panel across tabs:** the favorites (out of the toolbar's dropdown), the account (positions and resting orders, the tab's
-   markets first; it replaces the event tab's This event), and a Detections section that says no detector is enabled yet, after the
-   tab's own sections and on every tab (the Account section not on the Account tab, which is the account); a fresh start opens the first
-   open perp Kalshi lists (a `perp-list` read; the saved workspace wins when there is one). The search stays in the window's toolbar,
-   already the top bar above the tabs: one per tab would only repeat it.
-   **3b. The perps account** (the owner's "all as recommended", 2026-12-02, on finding that the cut left the perps account unread): the
-   account view reads the perps positions and balance beside the rest; they show in the Account section (with one balance line) and on
-   the Account tab, and each position is a line at its entry on its perp's chart, which the gate's "sees their Kalshi position on it"
-   needs. With it, main deletes the order path's leftover files at each start. Its follow-ups (the owner's "all as recommended", the same
-   day): the perps account's resting orders in the one Resting orders list; the perps reads nothing used, cut; the event grid's default
-   columns Outcome, Bid, Ask and Last, the rest chosen in Settings, so it fits the side panel.
-4. **The pop-out:** the side panel in a second window (Electron, the same page in its panel mode, named so main can raise it; its own
-   port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
-   As built: the core keeps one data channel per window (the owner approved core-control.ts for it, 2026-12-02); the two pages share
-   the workspace over a BroadcastChannel, the main window saving it; the pop-out opens on the other screen and again where it was.
-5. **The gate** (the table above), tried by the owner: **passed on 2026-12-03.** In a simulated run the pop-out follows the main window, a
-   strike picked in it moves the main window's chart, and it reopens where it was left; in production the app opened on a perp's chart
-   filling the window, the timeframe switched from the top bar, and the owner's position showed on the chart and in the Account section.
-   With one screen on tara, the pop-out opened on that screen.
-6. **Resizable sections** (the owner's note and "as recommended", 2026-12-03; done): the separator under an open section drags up and down
-   to move height between it and the next, the shares kept by section id with the panel's state in the workspace; a double-click puts
-   both back. The owner approved the workspace's store (`workspace-store.ts`, a guarded path) for its commit.
+### The detection phase, in detail (started by the owner on 2026-12-03)
 
-The phase's shape is decision 54 (the tabs kept and made chart-first, the pop-out as a second window of the same page, a fresh start on a
-perps chart); what else it raises is put to the owner as it comes.
+What it proves: the owner, trading on Kalshi's site with the chart beside it, sees the patterns they look for found and marked as bars
+close, and can ask for every one in view. Its shape is decision 55: detection runs in the page on every open tab (169a); each tab keeps
+its own indicators and detectors, saved with the workspace (170b); a hit is decided on closed bars and never taken back (171a);
+indicators are tested against published worked examples and detectors against hand-marked synthetic series, which the simulated Kalshi
+serves as perps (172a); an automatic hit is a mark, a line in the Detections section and a quiet alert, or an interrupting one where the
+owner sets it (173a). Each step is its own commit (or a few), with Playwright against the fake core and the batched review; the math is
+pure, with its own tests (the testing table below).
+
+0. **Two leftovers:** an event read that is refused shows the core's words, not "Reading the event…"; the toolbar reads the account
+   view through the page's shared hook (`shell/shared-account.ts`), not a copy of its own.
+1. **The indicator frame.** One pure package of indicator and detector math (no React, no I/O): bars in the chart's values (a perp's in
+   the underlying's terms), closed bars only; each indicator computes its whole series and also steps one closed bar at a time, and a
+   test holds that the two agree. One indicator layer for both charts: overlays on the price and panes below it (Lightweight Charts'
+   panes). The Indicators dialog (`/`) and a legend line per indicator (hide, settings, remove). Each tab's set is saved with the
+   workspace (its store, `workspace-store.ts`, is a guarded path: its commit goes to the owner); a new tab starts with the set of the
+   tab in view.
+2. **The first indicators,** each against reference values: SMA, EMA, Bollinger bands, RSI, MACD and ATR (volume is drawn already).
+3. **The detector frame and both modes, with candlestick patterns.** A detector takes the closed bars (and the indicators it needs) and
+   returns hits, each with the bar it marks, the bar it was known at, its direction and a label; every detector has the replay test (bar
+   by bar, the same hits as over the history). **Automatic:** a tab's switched-on detectors run on its bars as they close, on every open
+   tab, a hidden tab's bars kept coming. **Manual:** the owner picks a detector and every hit in the chart's bars in view is marked. The
+   Detections section lists the tab's detectors (on, interrupt, show in view) and the hits announced, newest first, a click going to
+   the bar; the marks on the chart; the alerts (173a). The first set: engulfing, hammer and shooting star, the doji family, morning and
+   evening stars, by their published definitions (cited), each on reference bars and a hand-marked series. The simulated Kalshi serves
+   the series as perps. A checkpoint for the owner.
+4. **Swing structure:** swing highs and lows, higher highs and lows, double tops and bottoms, head and shoulders.
+5. **Support and resistance** from swing points, and their breaks.
+6. **Trendlines and channels,** and their breaks.
+7. **Divergences** between price and RSI or MACD.
+8. **Volatility squeezes and range breakouts.**
+9. **The gate** (the table above), tried by the owner: in a simulated run, a detector switched on marks its hits as a series' bars
+   arrive, the same detector picked by hand marks every hit in view, and the two agree; in production, a perp's chart with a detector on.
 
 ## What the owner does by hand
 

@@ -920,3 +920,33 @@ recommended".
       codebase to test.
     - **A fresh start opens a perps chart; the saved workspace wins when there is one** (168a): a real open perp read from the catalog,
       never a hard-coded ticker. Why: the goal is a chart in front of the owner when the app opens.
+
+## The detection phase's shape (2026-12-03)
+
+The owner, 2026-12-03, "start the detection phase", then on the six points put to them (169 to 174): "all as recommended except for
+170b".
+
+55. **The detection phase's shape** (169a, 170b, 171a to 174a):
+    - **Detection runs in the page, on every open tab** (169a). An open tab's bars keep coming while it is hidden, and its detectors run
+      on them, so a hit on a tab not in view is announced. The indicator and detector math is one pure package, so the core (and the
+      box, decision 16) can run it later, for alerts with the window closed. Why: it is what the gate asks and touches no guarded path;
+      the tab in view alone would miss the others' hits; the core now would wire bar series and hits through the guarded core for what
+      the alerts slice and the server phase need later.
+    - **Each tab keeps its own indicators and detectors, saved with the workspace** (170b, the owner's choice over one set for every
+      chart): TradingView's way, a chart's content its own (the parity map's point 2). CLAUDE.md's "Customization stays global" excepts
+      them from now on. Why: the owner's.
+    - **A hit is decided on closed bars, and none is taken back** (171a). A pattern that needs later bars to prove it (a swing point) is
+      announced when it is proven and marked at the bar where it formed; the bar still forming is never judged. Why: a replay bar by bar
+      then marks exactly what a run over the history marks (the gate's test), and a perp has no forming bar anyway (Kalshi serves none).
+    - **What the tests are checked against** (172a). Indicators follow TradingView's definitions (Wilder's smoothing for RSI and ATR,
+      for instance) and are tested against published worked examples, each cited in its test. Detectors are tested on synthetic bar
+      series in the repo, their hits marked by hand as each series is built and before its detector, with patterns and near-misses;
+      the simulated Kalshi serves the series as perps, for the checkpoints and for the gate's replay. No new dependency. Why: CLAUDE.md's
+      reference values and hand-marked recordings, with committed data synthetic.
+    - **An automatic hit is a mark, a line and a quiet alert** (173a): a labelled mark on the chart, a line in the Detections section (a
+      click goes to its bar) and a quiet alert; each detector can be set to interrupt (a sound and a taskbar flash). Why: several
+      detectors on several tabs make many hits, so interrupting is the owner's choice, detector by detector.
+    - **The steps** (174a): [plan.md](plan.md), "The detection phase, in detail": the two leftovers, the indicator frame, the first
+      indicators, the detector frame and both modes with candlestick patterns, then swing structure, support and resistance, trendlines
+      and channels, divergences, squeezes and range breakouts, and the gate. Why: the indicators feed the divergence and squeeze
+      detectors, and indicators were already the first chart slice (decision 20); each step is usable as it lands.
