@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { useTempDir } from '../test-support/temp-dir';
 import { HELD_CHECKS, LedgerStore } from './ledger-store';
-import type { LedgerFillInput, LedgerRecordInput, OrderCommitInput } from './types';
+import type { LedgerFillInput, LedgerRecordInput } from './types';
 
 const tmp = useTempDir('improvedbroccoli-ledger-daily-');
 const opened: LedgerStore[] = [];
@@ -54,25 +54,37 @@ function rec(over: Partial<LedgerRecordInput> = {}): LedgerRecordInput {
 
 /** The order's time: on its date, 2026-11-18 (a commit's date must be within a day of its time's UTC date). */
 const ORDER_AT = Date.UTC(2026, 10, 18, 12, 0, 3);
+const KEY = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
+const KEY_2 = '8a1c5d7e-2b3f-4c90-9e6d-1f4a7b2c3d58';
 
-/** A committed order (a lower-case UUID key, as improvedbroccoli makes them). */
-function order(over: Partial<OrderCommitInput> = {}): OrderCommitInput {
-  return {
-    orderKey: '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13',
-    source: 'improvedbroccoli',
-    subaccount: 0,
-    ticker: 'KXTEST-1',
-    eventTicker: 'KXTEST',
-    bookSide: 'bid',
-    yesPrice: 5000,
-    count: 100,
-    immediateClose: false,
-    maxCost: 500_000,
-    maxFee: 17_500,
-    localDate: '2026-11-18',
-    atMs: ORDER_AT,
-    ...over,
-  };
+/**
+ * Rows of the legacy tables (decision 53: nothing in the store writes `order_events` or `audit_log` any more), written straight into a
+ * store's file: what the prune's held-row check still has to look for before it deletes a backup that holds them.
+ */
+function connectionOf(store: LedgerStore): DatabaseSync {
+  return (store as unknown as { db: DatabaseSync }).db;
+}
+type OrderRow = Record<'order_key' | 'kind' | 'at_ms' | 'source' | 'subaccount' | 'ticker' | 'event_ticker' | 'book_side' | 'yes_price' | 'count' | 'immediate_close' | 'max_cost' | 'max_fee' | 'local_date' | 'order_id' | 'code', string | number | null>;
+const COMMIT_ROW: OrderRow = {
+  order_key: KEY, kind: 'committed', at_ms: ORDER_AT, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', event_ticker: 'KXTEST', book_side: 'bid',
+  yes_price: 5000, count: 100, immediate_close: 0, max_cost: 500_000, max_fee: 17_500, local_date: '2026-11-18', order_id: null, code: null,
+};
+const ACCEPTED_ROW: OrderRow = { ...COMMIT_ROW, kind: 'accepted', at_ms: ORDER_AT + 1_000, order_id: 'kalshi-order-1', source: null, subaccount: null, ticker: null, event_ticker: null, book_side: null, yes_price: null, count: null, immediate_close: null, max_cost: null, max_fee: null, local_date: null };
+function putOrderRow(store: LedgerStore, over: Partial<OrderRow> = {}, base: OrderRow = COMMIT_ROW): void {
+  const r = { ...base, ...over };
+  connectionOf(store)
+    .prepare(
+      `INSERT INTO order_events (order_key, environment, kind, at_ms, source, subaccount, ticker, event_ticker, book_side, yes_price, count, immediate_close, max_cost, max_fee, local_date, order_id, code)
+       VALUES (:order_key, 'production', :kind, :at_ms, :source, :subaccount, :ticker, :event_ticker, :book_side, :yes_price, :count, :immediate_close, :max_cost, :max_fee, :local_date, :order_id, :code)`,
+    )
+    .run(r);
+}
+type AuditRow = Record<'at_ms' | 'source' | 'kind' | 'order_key' | 'ticker' | 'outcome' | 'code', string | number | null>;
+const AUDIT_ROW: AuditRow = { at_ms: ORDER_AT, source: 'core', kind: 'intent', order_key: KEY, ticker: 'KXTEST-1', outcome: 'refused', code: 'cap_exceeded' };
+function putAuditRow(store: LedgerStore, over: Partial<AuditRow> = {}, receivedAtMs = 1): void {
+  connectionOf(store)
+    .prepare('INSERT INTO audit_log (at_ms, source, kind, order_key, ticker, outcome, code, received_at_ms) VALUES (:at_ms, :source, :kind, :order_key, :ticker, :outcome, :code, :received_at_ms)')
+    .run({ ...AUDIT_ROW, ...over, received_at_ms: receivedAtMs });
 }
 
 /** A store holding fills, a conflict, an extra, and records of several kinds and versions: what `addFull` adds (a copy of `TEMPLATE.full`). */
@@ -727,10 +739,7 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     expectOutcome(store, 'made-kept', true);
   });
 
-  describe('a backup\'s audit rows are held when the live file has a row with the same time, source, kind, order key, ticker, outcome and code (version 5)', () => {
-    const KEY = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
-    const AUDIT = { atMs: ORDER_AT, source: 'core', kind: 'intent', orderKey: KEY, ticker: 'KXTEST-1', outcome: 'refused', code: 'cap_exceeded' } as const;
-
+  describe('a backup\'s legacy audit rows are held when the live file has a row with the same time, source, kind, order key, ticker, outcome and code', () => {
     function check(live: Build, backup: Build, targetKept: boolean): void {
       const { store } = setUp();
       live(store);
@@ -739,97 +748,45 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     }
 
     it('an audit row the live file lacks: kept, and the result is made-kept', () => {
-      check(
-        () => undefined,
-        (s) => expect(s.addAudit(AUDIT)).toBe('added'),
-        true,
-      );
+      check(() => undefined, (s) => putAuditRow(s), true);
     });
 
-    it('the same audit row in both (the receipt time and the id are the store\'s own): deleted, and the result is made', () => {
-      check(
-        (s) => expect(s.addAudit(AUDIT)).toBe('added'),
-        (s) => expect(s.addAudit(AUDIT)).toBe('added'),
-        false,
-      );
+    it('the same audit row in both, received at another time (the receipt time and the id are the store\'s own): deleted, and the result is made', () => {
+      check((s) => putAuditRow(s, {}, 1), (s) => putAuditRow(s, {}, 2), false);
     });
 
-    it('a subset of the live file\'s audit rows: deleted', () => {
+    it('a subset of the live file\'s audit rows, a main row with no order key, ticker or code among them: deleted', () => {
+      const MAIN: Partial<AuditRow> = { source: 'main', kind: 'lock', order_key: null, ticker: null, outcome: 'locked', code: null };
       check(
         (s) => {
-          expect(s.addAudit(AUDIT)).toBe('added');
-          expect(s.addAudit({ atMs: ORDER_AT + 1, source: 'main', kind: 'lock', outcome: 'locked' })).toBe('added');
+          putAuditRow(s);
+          putAuditRow(s, MAIN);
+          putAuditRow(s, { at_ms: ORDER_AT + 1, kind: 'cancel' });
         },
-        (s) => expect(s.addAudit(AUDIT)).toBe('added'),
-        false,
-      );
-    });
-
-    // The store refuses `main` with an intent, so a row that differs in the source alone is put into the backup file directly.
-    it('an audit row the live file holds but for the source (written straight into the backup): kept, and the result is made-kept', () => {
-      const { store } = setUp();
-      expect(store.addAudit(AUDIT)).toBe('added');
-      putFullBackup(TARGET);
-      const db = new DatabaseSync(`${BACKUPS()}/${TARGET}`);
-      try {
-        db.prepare('INSERT INTO audit_log (at_ms, source, kind, order_key, ticker, outcome, code, received_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-          AUDIT.atMs, 'main', AUDIT.kind, AUDIT.orderKey, AUDIT.ticker, AUDIT.outcome, AUDIT.code, AUDIT.atMs,
-        );
-      } finally {
-        db.close();
-      }
-      expectOutcome(store, 'made-kept', true);
-    });
-
-    // An absent order key, ticker or code is NULL in both files, and NULL = NULL is not true: these rows are held only by IS.
-    it.each([
-      ['an order key absent', { orderKey: undefined }],
-      ['a code absent', { code: undefined }],
-      ['a ticker and a code absent', { ticker: undefined, code: undefined }],
-      ['an order key, a ticker and a code absent', { orderKey: undefined, ticker: undefined, code: undefined }],
-    ] as const)('the same audit row with %s in both: deleted, and the result is made', (_label, over) => {
-      const row = { ...AUDIT, ...over };
-      check(
-        (s) => expect(s.addAudit(row)).toBe('added'),
-        (s) => expect(s.addAudit(row)).toBe('added'),
-        false,
-      );
-    });
-
-    it('the same main audit row (no order key, ticker or code) in both: deleted, and the result is made', () => {
-      const row = { atMs: ORDER_AT + 1, source: 'main', kind: 'lock', outcome: 'locked' } as const;
-      check(
-        (s) => expect(s.addAudit(row)).toBe('added'),
-        (s) => expect(s.addAudit(row)).toBe('added'),
+        (s) => {
+          putAuditRow(s);
+          putAuditRow(s, MAIN);
+        },
         false,
       );
     });
 
     it.each([
-      ['the time', { atMs: ORDER_AT + 1 }],
+      ['the time', { at_ms: ORDER_AT + 1 }],
+      ['the source', { source: 'main' }],
       ['the kind', { kind: 'cancel' }],
-      ['the order key', { orderKey: '8a1c5d7e-2b3f-4c90-9e6d-1f4a7b2c3d58' }],
+      ['the order key', { order_key: KEY_2 }],
+      ['the order key, absent', { order_key: null }],
       ['the ticker', { ticker: 'KXTEST-2' }],
       ['the outcome', { outcome: 'placed' }],
-      ['the code', { code: 'market_closed' }],
-      ['the code being absent', { code: undefined }],
-      ['the order key being absent', { orderKey: undefined }],
+      ['the code', { code: 'other' }],
+      ['the code, absent', { code: null }],
     ] as const)('an audit row the live file holds but for %s: kept, and the result is made-kept', (_label, over) => {
-      check(
-        (s) => expect(s.addAudit(AUDIT)).toBe('added'),
-        (s) => expect(s.addAudit({ ...AUDIT, ...over })).toBe('added'),
-        true,
-      );
+      check((s) => putAuditRow(s), (s) => putAuditRow(s, over), true);
     });
   });
 
-  describe('a backup\'s order events are held when the live file has a row with the same order_key, kind, at_ms and every other column', () => {
-    const KEY = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
-    const KEY_2 = '8a1c5d7e-2b3f-4c90-9e6d-1f4a7b2c3d58';
-    const ACCEPTED = { orderKey: KEY, kind: 'accepted', atMs: ORDER_AT + 1_000, orderId: 'kalshi-order-1' } as const;
-    const REFUSED = { orderKey: KEY_2, kind: 'refused', atMs: ORDER_AT + 2_000, code: 'insufficient_balance' } as const;
-
-    /** Live: `store` after what `live` adds. The backup: `addFull` and what `backup` adds. Whether the backup is kept. */
+  describe('a backup\'s legacy order events are held when the live file has a row with the same order_key, kind, at_ms and every other column', () => {
     function check(live: Build, backup: Build, targetKept: boolean): void {
       const { store } = setUp();
       live(store);
@@ -838,43 +795,30 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     }
 
     it('an order event the live file lacks: kept, and the result is made-kept', () => {
-      check(
-        () => undefined,
-        (s) => expect(s.commitOrder(order())).toBe('committed'),
-        true,
-      );
+      check(() => undefined, (s) => putOrderRow(s), true);
     });
 
     it('an order event the live file lacks, in a backup with nothing else but orders: kept', () => {
       const { store } = setUp();
-      putBackup(TARGET, (s) => expect(s.commitOrder(order())).toBe('committed'));
+      putBackup(TARGET, (s) => putOrderRow(s));
       expectOutcome(store, 'made-kept', true);
     });
 
-    it('a committed order the live file holds (the same rows): deleted, and the result is made', () => {
-      check(
-        (s) => expect(s.commitOrder(order())).toBe('committed'),
-        (s) => expect(s.commitOrder(order())).toBe('committed'),
-        false,
-      );
-    });
-
-    it('an order with its later steps, all of them rows the live file holds: deleted', () => {
+    it('an order with its later steps, all of them rows the live file holds: deleted, and the result is made', () => {
       const both = (s: LedgerStore): void => {
-        expect(s.commitOrder(order())).toBe('committed');
-        expect(s.addOrderStep(ACCEPTED)).toBe('added');
-        expect(s.commitOrder(order({ orderKey: KEY_2, atMs: ORDER_AT + 1_500 }))).toBe('committed');
-        expect(s.addOrderStep(REFUSED)).toBe('added');
+        putOrderRow(s);
+        putOrderRow(s, {}, ACCEPTED_ROW);
+        putOrderRow(s, { order_key: KEY_2, at_ms: ORDER_AT + 1_500 });
       };
       check(both, both, false);
     });
 
     it('an order with a step the live file lacks (its commit is held): kept', () => {
       check(
-        (s) => expect(s.commitOrder(order())).toBe('committed'),
+        (s) => putOrderRow(s),
         (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep(ACCEPTED)).toBe('added');
+          putOrderRow(s);
+          putOrderRow(s, {}, ACCEPTED_ROW);
         },
         true,
       );
@@ -883,96 +827,39 @@ describe('an older daily backup beyond the newest 3 is deleted only when the liv
     it('only some of the live file\'s order events (a subset): deleted', () => {
       check(
         (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep(ACCEPTED)).toBe('added');
+          putOrderRow(s);
+          putOrderRow(s, {}, ACCEPTED_ROW);
         },
-        (s) => expect(s.commitOrder(order())).toBe('committed'),
+        (s) => putOrderRow(s),
         false,
       );
     });
 
     it.each([
-      ['the order key', { orderKey: KEY_2 }],
-      ['the time', { atMs: ORDER_AT + 1 }],
+      ['the order key', { order_key: KEY_2 }],
+      ['the kind', { kind: 'unknown' }],
+      ['the time', { at_ms: ORDER_AT + 1 }],
       ['the source', { source: 'kalshi' }],
       ['the subaccount', { subaccount: 3 }],
       ['the ticker', { ticker: 'KXTEST-2' }],
-      ['the event ticker', { eventTicker: 'KXOTHER' }],
-      ['the book side', { bookSide: 'ask' }],
-      ['the price', { yesPrice: 5100 }],
+      ['the event ticker', { event_ticker: 'KXOTHER' }],
+      ['the book side', { book_side: 'ask' }],
+      ['the price', { yes_price: 5100 }],
       ['the count', { count: 200 }],
-      ['whether it closes at once', { immediateClose: true }],
-      ['the most cost', { maxCost: 500_001 }],
-      ['the most fee', { maxFee: 17_501 }],
-      ['the local date', { localDate: '2026-11-19' }],
+      ['whether it closes at once', { immediate_close: 1 }],
+      ['the most cost', { max_cost: 500_001 }],
+      ['the most fee', { max_fee: 17_501 }],
+      ['the local date', { local_date: '2026-11-19' }],
+      ['its Kalshi order ID', { order_id: 'kalshi-order-2' }],
+      ['its code (a value where the live row has none)', { code: 'cancelled_by_user' }],
     ] as const)('a committed order the live file holds but for %s: kept, and the result is made-kept', (_label, over) => {
-      check(
-        (s) => expect(s.commitOrder(order())).toBe('committed'),
-        (s) => expect(s.commitOrder(order(over))).toBe('committed'),
-        true,
-      );
+      check((s) => putOrderRow(s), (s) => putOrderRow(s, over), true);
     });
 
-    it('a step the live file holds but for its Kalshi order ID: kept', () => {
-      check(
-        (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep(ACCEPTED)).toBe('added');
-        },
-        (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep({ ...ACCEPTED, orderId: 'kalshi-order-2' })).toBe('added');
-        },
-        true,
-      );
-    });
-
-    it('a step the live file holds but for its code: kept', () => {
-      check(
-        (s) => {
-          expect(s.commitOrder(order({ orderKey: KEY_2 }))).toBe('committed');
-          expect(s.addOrderStep(REFUSED)).toBe('added');
-        },
-        (s) => {
-          expect(s.commitOrder(order({ orderKey: KEY_2 }))).toBe('committed');
-          expect(s.addOrderStep({ ...REFUSED, code: 'market_closed' })).toBe('added');
-        },
-        true,
-      );
-    });
-
-    it('a step the live file holds with a NULL where the backup\'s has a value (a code on a step the live one has none): kept', () => {
-      check(
-        (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep({ orderKey: KEY, kind: 'canceled', atMs: ORDER_AT + 3_000 })).toBe('added');
-        },
-        (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep({ orderKey: KEY, kind: 'canceled', atMs: ORDER_AT + 3_000, code: 'cancelled_by_user' })).toBe('added');
-        },
-        true,
-      );
-    });
-
-    it('a step the live file holds but for its kind (the same order key, time, order ID and code): kept', () => {
-      check(
-        (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep(ACCEPTED)).toBe('added');
-        },
-        (s) => {
-          expect(s.commitOrder(order())).toBe('committed');
-          expect(s.addOrderStep({ ...ACCEPTED, kind: 'unknown' })).toBe('added');
-        },
-        true,
-      );
-    });
-
-    it('a step whose NULLs the live file shares (an unknown-outcome step with no order ID and no code): deleted', () => {
+    it('a step whose NULLs the live file shares (no order ID and no code): deleted', () => {
       const both = (s: LedgerStore): void => {
-        expect(s.commitOrder(order())).toBe('committed');
-        expect(s.addOrderStep({ orderKey: KEY, kind: 'unknown', atMs: ORDER_AT + 500 })).toBe('added');
+        putOrderRow(s);
+        putOrderRow(s, { order_id: null }, ACCEPTED_ROW);
       };
       check(both, both, false);
     });

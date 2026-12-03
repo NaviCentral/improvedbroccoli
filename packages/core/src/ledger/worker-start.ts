@@ -4,11 +4,9 @@
  * without a worker thread.
  *
  * Every text that leaves here is a fixed phrase: never SQLite's message, which can hold a path or data. The phrases a call can fail with:
- *  - 'a fill could not be read', 'a record could not be read' (a malformed account record), 'a request could not be read' (a bad
- *    argument to a query such as `fillsSince`), 'an order could not be read' (a malformed order or step, step 7a) and 'the order key is
- *    taken by another order', 'the order is not awaiting a resend' and 'the order is dated before the latest day committed' (step 7a's
- *    refusals of a commit) and 'an audit row could not be read' (a malformed audit row, step 9c-iii): asking again fails again (permanent). A fill or a record is counted as unreadable and the caller carries on;
- *    an order refused this way must not be sent;
+ *  - 'a fill could not be read', 'a record could not be read' (a malformed account record) and 'a request could not be read' (a bad
+ *    argument to a query such as `fillsSince`): asking again fails again (permanent). A fill or a record is counted as unreadable and
+ *    the caller carries on;
  *  - 'the ledger was asked something it does not do': an unknown method or arguments that are not a list (permanent);
  *  - 'the ledger could not post its answer': the result could not be sent back (permanent: the same call gives the same result);
  *  - 'the ledger could not write': any other store failure (a full disk, an I/O error, a busy lock). A passing failure: the fill is
@@ -35,11 +33,6 @@ const PERMANENT_STORE_MESSAGES: readonly string[] = [
   'a fill could not be read',
   'a record could not be read',
   'a request could not be read',
-  'an order could not be read',
-  'an audit row could not be read',
-  'the order key is taken by another order',
-  'the order is not awaiting a resend',
-  'the order is dated before the latest day committed',
 ];
 
 const REASON_NO_DATA = 'the ledger was given no file or environment';

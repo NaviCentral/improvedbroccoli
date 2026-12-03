@@ -2,16 +2,16 @@
  * The page's alerts, pure (docs/screen.md, rules 7 and 8): what raises one, what interrupts, the marks on a tab, and the history's cap.
  * The store (alerts-store.ts) holds the state and reads the sources; this decides.
  */
-import type { AccountEndedOrder, AccountView } from '@improvedbroccoli/protocol';
+import type { AccountView } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
-import { centsText, contractsText } from '../money-text';
+import { contractsText } from '../money-text';
 
-export type AlertKind = 'fill' | 'position' | 'stale' | 'closing' | 'favorite';
+export type AlertKind = 'position' | 'stale' | 'closing' | 'favorite';
 
-/** Rule 8: fills and stale feeds interrupt (a sound and a taskbar flash); an event closing, a position that moved with no
- *  fill (a settlement) and a favorite's new status (Kenning's decision 58) are quiet marks. */
+/** Rule 8: a stale feed interrupts (a sound and a taskbar flash); an event closing, a position that moved and a favorite's new status
+ *  (Kenning's decision 58) are quiet marks. */
 export function interrupts(kind: AlertKind): boolean {
-  return kind !== 'closing' && kind !== 'position' && kind !== 'favorite';
+  return kind === 'stale';
 }
 
 export interface Alert {
@@ -19,7 +19,7 @@ export interface Alert {
   id: number;
   kind: AlertKind;
   text: string;
-  /** The tab it belongs to; null for a page-wide one (a stale feed) or a fill on a market no tab holds. */
+  /** The tab it belongs to; null for a page-wide one (a stale feed) or a position on a market no tab holds. */
   tabId: string | null;
   /** Page-wide: every tab shows its mark. */
   everyTab: boolean;
@@ -60,33 +60,18 @@ export function feedStale(feed: FeedInfo | null): boolean {
 
 // ---- the account's changes -----------------------------------------------------------------------------------------------
 
-/**
- * What the last account view held: the keys of the ended orders seen, each position, and the markets with a resting order (improvedbroccoli's or
- * placed elsewhere). Null parts: not yet read.
- */
+/** What the last account view held: each position. Null: not yet read. */
 export interface AccountBaseline {
-  seenEnded: ReadonlySet<string> | null;
   positions: ReadonlyMap<string, number> | null;
-  resting: ReadonlySet<string> | null;
 }
 
-export const NO_BASELINE: AccountBaseline = { seenEnded: null, positions: null, resting: null };
+export const NO_BASELINE: AccountBaseline = { positions: null };
 
-export interface FillEvent {
+/** A position that changed (a quiet mark): a fill, a settlement or a change made elsewhere; the view does not say which. */
+export interface PositionEvent {
   ticker: string;
-  /**
-   * `fill` (interrupts): a new filled ended order, or a position that changed in a market where an order rested (a part fill: an open order
-   * carries no filled count). `position` (a quiet mark): a position that changed with neither, a settlement say (Kalshi cancels a market's
-   * resting orders when it closes, before it settles).
-   */
-  kind: 'fill' | 'position';
+  kind: 'position';
   text: string;
-}
-
-const endedKey = (o: AccountEndedOrder): string => `${o.ticker}|${o.side}|${o.action}|${o.price}|${o.count}|${o.endedAtMs}`;
-
-function filledText(o: AccountEndedOrder): string {
-  return `${o.action === 'buy' ? 'Bought' : 'Sold'} ${o.side === 'yes' ? 'YES' : 'NO'} ${contractsText(o.count)} at ${centsText(o.price)}`;
 }
 
 function positionText(before: number, after: number): string {
@@ -95,39 +80,11 @@ function positionText(before: number, after: number): string {
 }
 
 /**
- * What a new account view adds to the last one: a fill for each ended order with `how: 'filled'` not seen before; for each position that
- * changed with no such order, a fill when an order rested in that market in the last view or this one (a part fill), else a quiet `position`
- * mark (a settlement, say). Ended orders and positions are each compared only when the view can read them (a null list keeps what was known),
- * and the first read of each is the baseline, which raises nothing. At most one event per ticker.
+ * What a new account view adds to the last one: a `position` mark for each position that changed. The positions are compared only when
+ * the view can read them (a null list keeps what was known), and the first read is the baseline, which raises nothing. One event per ticker.
  */
-export function diffAccount(prev: AccountBaseline, view: AccountView): { baseline: AccountBaseline; events: FillEvent[] } {
-  const events = new Map<string, { texts: string[]; kind: 'fill' | 'position' }>();
-  const add = (ticker: string, text: string, kind: 'fill' | 'position'): void => {
-    const e = events.get(ticker);
-    if (e) {
-      e.texts.push(text);
-      if (kind === 'fill') e.kind = 'fill';
-    } else events.set(ticker, { texts: [text], kind });
-  };
-
-  let seenEnded = prev.seenEnded;
-  if (Array.isArray(view.ended)) {
-    const next = new Set<string>(prev.seenEnded ?? []);
-    for (const o of view.ended) {
-      const key = endedKey(o);
-      if (!next.has(key)) {
-        next.add(key);
-        if (prev.seenEnded !== null && o.how === 'filled') add(o.ticker, filledText(o), 'fill');
-      }
-    }
-    seenEnded = next;
-  }
-
-  // The markets with a resting order: improvedbroccoli's open orders and those placed elsewhere, when both lists can be read.
-  let resting = prev.resting;
-  if (Array.isArray(view.orders) && Array.isArray(view.elsewhere)) resting = new Set([...view.orders, ...view.elsewhere].map((o) => o.ticker));
-  const rested = (ticker: string): boolean => prev.resting?.has(ticker) === true || resting?.has(ticker) === true;
-
+export function diffAccount(prev: AccountBaseline, view: AccountView): { baseline: AccountBaseline; events: PositionEvent[] } {
+  const events: PositionEvent[] = [];
   let positions = prev.positions;
   if (Array.isArray(view.positions)) {
     const next = new Map<string, number>();
@@ -136,16 +93,12 @@ export function diffAccount(prev: AccountBaseline, view: AccountView): { baselin
       for (const ticker of new Set([...prev.positions.keys(), ...next.keys()])) {
         const before = prev.positions.get(ticker) ?? 0;
         const after = next.get(ticker) ?? 0;
-        if (before !== after && !events.has(ticker)) add(ticker, positionText(before, after), rested(ticker) ? 'fill' : 'position');
+        if (before !== after) events.push({ ticker, kind: 'position', text: `${ticker}: ${positionText(before, after)}` });
       }
     }
     positions = next;
   }
-
-  return {
-    baseline: { seenEnded, positions, resting },
-    events: [...events].map(([ticker, e]) => ({ ticker, kind: e.kind, text: `${ticker}: ${e.texts.join('; ')}` })),
-  };
+  return { baseline: { positions }, events };
 }
 
 // ---- the marks -----------------------------------------------------------------------------------------------------------

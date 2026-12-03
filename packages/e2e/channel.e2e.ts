@@ -26,15 +26,15 @@ type AccountSubscribe = Extract<UiToCore, { type: 'account-subscribe' }>;
 /** The account subscriptions the page sent so far, in order. */
 const subscribes = (desk: FakeDesk): AccountSubscribe[] => desk.core.received.filter((m): m is AccountSubscribe => m.type === 'account-subscribe');
 
-/** A market, and a 1-contract YES buy at 42¢ resting in it, placed on Kalshi's site before the page loads: an order for the panel to list. */
+/** A market, and a 1-contract YES buy at 42¢ resting in it before the page loads: an order for the panel to list. */
 function seedOrder(desk: FakeDesk): void {
   desk.core.addMarket({ ticker: TICKER });
-  desk.core.account.addElsewhere({ ticker: TICKER, side: 'yes', action: 'buy', price: 4200, count: 100, state: 'resting' });
+  desk.core.account.addOrder({ orderId: 'o-seed', ticker: TICKER, side: 'yes', action: 'buy', price: 4200, count: 100, state: 'resting' });
 }
 
 const account = (page: Page) => page.getByRole('region', { name: 'Account: orders and positions' });
-/** The seeded order's row under "Orders placed elsewhere". */
-const elsewhereRow = (page: Page) => account(page).getByRole('list', { name: /^Orders placed elsewhere/ }).getByRole('listitem').filter({ hasText: 'Buy YES 42¢ × 1' });
+/** The seeded order's row under "Resting orders". */
+const orderRow = (page: Page) => account(page).getByRole('list', { name: 'Resting orders' }).getByRole('listitem').filter({ hasText: 'Buy YES 42¢ × 1' });
 const figures = (page: Page) => account(page).getByTestId('balance');
 
 test('a core that goes silent: after 30 s the account panel greys, its last view stays, and the page asks again on a new id', async ({ page, desk }) => {
@@ -45,7 +45,7 @@ test('a core that goes silent: after 30 s the account panel greys, its last view
   await desk.flush();
 
   await expect(account(page).getByText(/^As of /)).toBeVisible();
-  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(orderRow(page)).toBeVisible();
   await expect(figures(page)).toHaveCSS('opacity', '1');
   await expect(account(page).getByText(NOT_AVAILABLE)).toHaveCount(0);
   const loaded = subscribes(desk);
@@ -58,7 +58,7 @@ test('a core that goes silent: after 30 s the account panel greys, its last view
 
   await expect(account(page).getByText(NOT_AVAILABLE)).toBeVisible();
   // The last view stays on screen, greyed.
-  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(orderRow(page)).toBeVisible();
   await expect(figures(page)).toHaveCSS('opacity', GREYED);
   await expect(account(page).getByText(/^As of /)).toBeVisible();
 
@@ -74,7 +74,7 @@ test('a silent core that answers again: the panel is back, no longer greyed', as
   seedOrder(desk);
   await page.goto('/');
   await desk.flush();
-  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(orderRow(page)).toBeVisible();
   await expect(figures(page)).toHaveCSS('opacity', '1');
   const loaded = subscribes(desk).length;
 
@@ -90,7 +90,7 @@ test('a silent core that answers again: the panel is back, no longer greyed', as
   await desk.flush();
 
   await expect(account(page).getByText(NOT_AVAILABLE)).toHaveCount(0);
-  await expect(elsewhereRow(page)).toBeVisible();
+  await expect(orderRow(page)).toBeVisible();
   await expect(figures(page)).toHaveCSS('opacity', '1');
   expect(subscribes(desk)).toHaveLength(loaded + 2);
 });
@@ -102,7 +102,7 @@ test.describe('a new port', () => {
     await desk.flush();
 
     await expect(account(page).getByText(/^As of /)).toBeVisible();
-    await expect(account(page).getByText('None placed elsewhere.')).toBeVisible();
+    await expect(account(page).getByText('No resting orders.')).toBeVisible();
     const before = subscribes(desk);
     const settingsLoads = (): number => desk.core.received.filter((m) => m.type === 'settings-load').length;
     const loadsBefore = settingsLoads();
@@ -110,12 +110,12 @@ test.describe('a new port', () => {
     // An order is placed on Kalshi's site while the channel is dark: the core pushes the new view at once, and it is dropped.
     desk.core.silent = true;
     desk.core.addMarket({ ticker: TICKER });
-    desk.core.account.addElsewhere({ ticker: TICKER, side: 'yes', action: 'buy', price: 3300, count: 200, state: 'resting' });
+    desk.core.account.addOrder({ orderId: 'o-dark', ticker: TICKER, side: 'yes', action: 'buy', price: 3300, count: 200, state: 'resting' });
     desk.core.silent = false;
     await desk.flush();
     // The drop really happened: the panel does not list the order.
-    await expect(account(page).getByText('None placed elsewhere.')).toBeVisible();
-    await expect(account(page).getByRole('list', { name: /^Orders placed elsewhere/ })).toHaveCount(0);
+    await expect(account(page).getByText('No resting orders.')).toBeVisible();
+    await expect(account(page).getByRole('list', { name: 'Resting orders' })).toHaveCount(0);
 
     // The core comes back on a new port.
     await desk.connect();
@@ -128,10 +128,10 @@ test.describe('a new port', () => {
     expect(after).toHaveLength(before.length + 1);
     expect(after.at(-1)?.id).toBe(before.at(-1)?.id);
 
-    // The new port's first view holds the order placed elsewhere.
+    // The new port's first view holds the order.
     await expect(account(page).getByText(NOT_AVAILABLE)).toHaveCount(0);
-    await expect(account(page).getByRole('list', { name: /^Orders placed elsewhere/ }).getByText(`${TICKER}`)).toBeVisible();
-    await expect(account(page).getByText('None placed elsewhere.')).toHaveCount(0);
+    await expect(account(page).getByRole('list', { name: 'Resting orders' }).getByText(`${TICKER}`)).toBeVisible();
+    await expect(account(page).getByText('No resting orders.')).toHaveCount(0);
     await expect(page.getByText('Connected: the core answered')).toBeVisible();
   });
 });
@@ -163,7 +163,7 @@ test('a core that refuses the account subscription: the panel says the account�
   // No view was ever heard: no "As of", no lists, and not the reading words either.
   await expect(account(page).getByText(/^As of /)).toHaveCount(0);
   await expect(account(page).getByText('Reading the account…')).toHaveCount(0);
-  await expect(account(page).getByText('None placed elsewhere.')).toHaveCount(0);
+  await expect(account(page).getByText('No resting orders.')).toHaveCount(0);
   expect(subscribes(desk).length).toBeGreaterThanOrEqual(1);
   // The rest of the page is not affected.
   await expect(page.getByText('Connected: the core answered')).toBeVisible();

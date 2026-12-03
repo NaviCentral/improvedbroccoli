@@ -1,13 +1,13 @@
 /**
  * The account-wide orders and positions panel (step 14), read-only: the window places and cancels nothing (decision 53).
  *
- * It shows, in the trading account: improvedbroccoli's open orders in every market, the orders placed elsewhere, every position (each with
- * Open, which makes the ticker box watch that market), and the orders improvedbroccoli had that ended today. The window shows only what
- * the core sent: every text comes from `account-model`. The panel keeps no money arithmetic of its own. Nothing here logs.
+ * It shows, in the trading account: the resting orders in every market (every order is the account's, decision 53) and every position
+ * (each with Open, which makes the ticker box watch that market). The window shows only what the core sent: every text comes from
+ * `account-model`. The panel keeps no money arithmetic of its own. Nothing here logs.
  *
  * On the page it is also "This event": `eventMarkets` cuts it to one event's markets, `compact` drops the account-wide lines (the figures
- * and the read time), and `tabId` makes it tell the tab registry whether the event holds a resting order or an order whose outcome is
- * unknown (stakes that stop the tab being replaced). The account state then comes from the one shared subscription.
+ * and the read time), and `tabId` makes it tell the tab registry whether the event holds a resting order (a stake that stops the tab being
+ * replaced). The account state then comes from the one shared subscription.
  *
  * On the Account tab (not compact) it leads with the figures (Kalshi's cash and portfolio value, with the read's age), names each market in
  * words (the ticker stays in the element's title), and shows the positions as a table with the bid, value and P&L (`position-marks`: the
@@ -130,21 +130,7 @@ export function AccountPanelView({ model, available, actions, compact = false, n
                 ))}
               </ul>
             ) : null}
-          </Group>
-
-          <Group section={model.elsewhere}>
-            {model.elsewhere.rows.length > 0 ? (
-              <ul aria-label={model.elsewhere.title} style={listStyle}>
-                {model.elsewhere.rows.map((o, i) => (
-                  <li key={i} style={rowStyle}>
-                    <span title={titleOf(o.market)} style={valueColor}>{nameOf(o.market)}</span>
-                    <span style={valueColor}><SideWords text={o.order} /></span>
-                    <span style={small}><StatusWord word={o.state} /></span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {model.elsewhere.more !== null ? <div style={{ fontSize: 14 }}>{model.elsewhere.more}</div> : null}
+            {model.orders.more !== null ? <div style={{ fontSize: 14 }}>{model.orders.more}</div> : null}
           </Group>
 
           <Group section={model.positions}>
@@ -228,21 +214,6 @@ export function AccountPanelView({ model, available, actions, compact = false, n
               </>
             ) : null}
           </Group>
-
-          <Group section={model.ended}>
-            {model.ended.rows.length > 0 ? (
-              <ul aria-label={model.ended.title} style={listStyle}>
-                {model.ended.rows.map((e, i) => (
-                  <li key={i} style={rowStyle}>
-                    <span style={{ fontVariantNumeric: 'tabular-nums', ...valueColor }}>{e.time}</span>
-                    <span style={valueColor}>{e.market}</span>
-                    <span style={valueColor}><SideWords text={e.order} /></span>
-                    <span style={small}><StatusWord word={e.how} /></span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </Group>
         </div>
       )}
     </section>
@@ -266,11 +237,11 @@ export interface AccountPanelProps {
   client: AccountClient;
   /** Makes the ticker box watch this market (on the page: selects it in the tab); without it no position has an Open button. */
   onOpen?: (ticker: string) => void;
-  /** Only this event's markets: its orders, positions and today's ended orders. */
+  /** Only this event's markets: its orders and positions. */
   eventMarkets?: string[];
   /** The page's "This event" cut: no figures or read-time line. */
   compact?: boolean;
-  /** The tab this is the "This event" of: it reports the event's resting orders and unknown outcomes as the tab's stakes. */
+  /** The tab this is the "This event" of: it reports the event's resting orders as the tab's stake. */
   tabId?: string;
   /** The Account tab's: look up the markets' names and value the positions from the live feed (only while `inView`). */
   watch?: ExtrasSource;
@@ -304,13 +275,12 @@ export function AccountPanel({ client, onOpen, eventMarkets, compact, tabId, wat
 
   useEffect(() => startAccountPanel(client, setHeld), [client]);
 
-  // What the event holds at stake goes to the tab's registry; a part that can't be told now (no view, an unreadable list) keeps its last word.
+  // What the event holds at stake goes to the tab's registry; when it can't be told now (no view, an unreadable list) the last word keeps.
   const marketsKey = eventMarkets === undefined ? null : eventMarkets.join('\u0000');
   useEffect(() => {
     if (tabId === undefined || marketsKey === null) return;
-    const stakes = accountStakes(held.view, marketsKey === '' ? [] : marketsKey.split('\u0000'));
-    if (stakes.orders !== undefined) reportStake(tabId, 'orders', stakes.orders);
-    if (stakes.unknown !== undefined) reportStake(tabId, 'unknown-order', stakes.unknown);
+    const stake = accountStakes(held.view, marketsKey === '' ? [] : marketsKey.split('\u0000'));
+    if (stake !== undefined) reportStake(tabId, 'orders', stake);
   }, [tabId, marketsKey, held.view]);
 
   // The names and bids (the Account tab's): asked for only while it is in view; the clock moves the balance's age.

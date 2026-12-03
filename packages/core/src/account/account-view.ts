@@ -1,58 +1,38 @@
 /**
- * The account view (step 14, the read-only account panel; read-only since decision 53: nothing here cancels or places). One read loop shared by
- * every subscriber, over the trading account only (`account()`, read once at each read):
- * - **orders:** the ledger's open orders that are improvedbroccoli's in the account (`source === 'improvedbroccoli'`, not ended), in any market, in the order the
- *   ledger gives them (oldest commit first), at most `ACCOUNT_ORDERS_MAX`; $0.0001 prices, 0.01-contract counts and YES terms, each with its ticker. The price and count
- *   are where Kalshi's resting list of the same read shows the order resting (its YES price and `remainingCount`: a part fill),
- *   found by order ID or else a client order ID equal to the order key, resting and in its market; when it isn't listed, the list can't be read, or
- *   the entry's price isn't a whole 1 to 9999 or its count a positive safe integer, the committed price and count. Side, action, key and state are the ledger's.
- * - **elsewhere:** Kalshi's own resting orders of the account (the ledger holds only today's, so Kalshi's list is the source; one whose
- *   `subaccount` is given and isn't the account is dropped) minus every order the ledger knows as improvedbroccoli's, open or ended (by order ID, or by a
- *   client order ID equal to an order key); newest created first, the first `ACCOUNT_ELSEWHERE_MAX`; `elsewhereCount` counts them all; no key;
- *   `count` is what remains to fill. Kalshi's list is read first and the ledger's orders after it, so an order committed in between is
- *   in the ledger's read. When the ledger's open orders can't be read nothing can be excluded, so the list is null rather than showing improvedbroccoli's
- *   orders as foreign; the same when the ledger's ended orders can't be read (a just-cancelled order Kalshi's list still shows would read as
- *   placed elsewhere).
+ * The account view (step 14, the read-only account panel; read-only since decision 53, which also made every order the account's: nothing here
+ * places or cancels, and no order is told apart by what placed it). One read loop shared by every subscriber, over the trading account only
+ * (`account()`, read once at each read):
+ * - **orders:** Kalshi's resting orders of the account (its own list is the source; an order whose `subaccount` is given and isn't the account is
+ *   dropped, and so is one not resting), newest created first, the first `ACCOUNT_ORDERS_MAX`; `ordersCount` counts them all. Each carries
+ *   Kalshi's order ID, its ticker, $0.0001 YES prices and 0.01-contract counts; `count` is what remains to fill.
  * - **positions:** every non-zero position, by ticker, at most `ACCOUNT_POSITIONS_MAX`.
- * - **ended:** improvedbroccoli's orders of the account that ended since the PC's local midnight (the ledger's `endedOrdersSince`, asked for its maximum,
- *   `ACCOUNT_ENDED_READ`, and filtered here), newest end first, at most `ACCOUNT_ENDED_MAX`: executed is `filled`; canceled after a
- *   `cancel-asked` step is `canceled-by-improvedbroccoli`; canceled without one is `canceled` (Kalshi, the kill switch's sweep or Kalshi's site). A refused
- *   order is never listed.
- *
  * - **balance:** Kalshi's cash and portfolio value from the core's one balance read (`balance()`, given by the wiring; asked at each read), with when it was read: null for no
  *   good read, no key or a failed read. It is not a part of the read above: nothing is asked of Kalshi here, and it has no deadline or log line.
  *
- * A part whose prerequisite isn't ready when its read is made (`ready()`, which throwing counts as not ready: orders and ended orders need the
- * ledger, positions the read key, elsewhere both) is null without being asked, logged or counted as a failure, so its first failure once the
- * prerequisite is ready is logged as usual; `onReady` asks for a read as an order change does.
+ * A part whose prerequisite isn't ready when its read is made (`ready()`, which throwing counts as not ready: both parts need the read key) is
+ * null without being asked, logged or counted as a failure, so its first failure once the prerequisite is ready is logged as usual; `onReady`
+ * asks for a read as an order change does.
  *
- * Each part fails alone: its list is null (and `elsewhereCount` with `elsewhere`) and the others are shown; shaping a list is guarded on its own,
- * so a malformed element nulls only that list. A part whose earlier read hasn't settled (its deadline passed) isn't asked again: its list stays
- * null until that read settles, and the late answer is never used. Such a pending part is quiet like a skipped one (null, no line), but it neither
- * starts nor ends a failure streak: the earlier read's own outcome decides (elsewhere is quiet when any of its three parts is pending). Each part has a 12 s deadline (`ACCOUNT_READ_DEADLINE_MS`; two stages, so a read
- * takes 24 s at most, inside the window's 30 s silence watchdog); `stop()` and the last unsubscribe end the deadlines and a read still in flight
- * then starts no part. With no account every list is null and `account` is null. A read runs at
- * subscribe, every `ACCOUNT_POLL_MS` while anyone is subscribed, and `ACCOUNT_REFRESH_MS` and `ACCOUNT_LATE_REFRESH_MS` after an order change
- * (coalesced); never two at once (a request while one runs makes it run once more), and never closer than `ACCOUNT_MIN_GAP_MS` apart (a request
- * sooner waits for the gap, coalesced). Every completed read is pushed, changed or not: the window's silence watchdog and its "As of" come from
- * the pushes. A new subscriber gets the last view at once, if there is one, and a fresh read. Nothing throws: a push that throws is caught. Lines
- * are fixed phrases: never a ticker, a price, an ID or a key; a failure is said once per streak, with its reason in one of three fixed words:
- * `account: the <part> could not be read (<reason>)`, the reason `timed out` (its deadline passed), `refused` (it rejected or threw, or its
- * shaping threw) or `not a list` (it answered something that isn't an array). Elsewhere's reason is the first failed part's of its three reads
- * (resting orders, then orders, then ended orders), else its own shaping's. A change of reason within a streak isn't said again.
+ * Each part fails alone: its list is null (and `ordersCount` with `orders`) and the other is shown; shaping a list is guarded on its own, so a
+ * malformed element nulls only that list. A part whose earlier read hasn't settled (its deadline passed) isn't asked again: its list stays null
+ * until that read settles, and the late answer is never used. Such a pending part is quiet like a skipped one (null, no line), but it neither
+ * starts nor ends a failure streak: the earlier read's own outcome decides. Each part has a 12 s deadline (`ACCOUNT_READ_DEADLINE_MS`; the two
+ * parts run alongside, so a read takes 12 s at most, inside the window's 30 s silence watchdog); `stop()` and the last unsubscribe end the
+ * deadlines. With no account every list is null and `account` is null. A read runs at subscribe, every `ACCOUNT_POLL_MS` while anyone is
+ * subscribed, and `ACCOUNT_REFRESH_MS` and `ACCOUNT_LATE_REFRESH_MS` after an order change (coalesced); never two at once (a request while one
+ * runs makes it run once more), and never closer than `ACCOUNT_MIN_GAP_MS` apart (a request sooner waits for the gap, coalesced). Every completed
+ * read is pushed, changed or not: the window's silence watchdog and its "As of" come from the pushes. A new subscriber gets the last view at
+ * once, if there is one, and a fresh read. Nothing throws: a push that throws is caught. Lines are fixed phrases: never a ticker, a price, an ID
+ * or a key; a failure is said once per streak, with its reason in one of three fixed words: `account: the <part> could not be read (<reason>)`,
+ * the reason `timed out` (its deadline passed), `refused` (it rejected or threw, or its shaping threw) or `not a list` (it answered something
+ * that isn't an array). A change of reason within a streak isn't said again.
  */
-import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import type { AccountEndedOrder, AccountOrder, AccountOtherOrder, AccountPosition, AccountView } from '@improvedbroccoli/protocol';
+import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
+import type { AccountOrder, AccountPosition, AccountView } from '@improvedbroccoli/protocol';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
-import { pcLocalMidnight } from '../ledger/order-reconciler';
-import type { CommittedOrder, EndedOrder } from '../ledger/types';
 
 export interface AccountViewOptions {
-  ledger: {
-    openOrders(): Promise<CommittedOrder[]>;
-    endedOrdersSince(sinceMs: number, limit: number): Promise<EndedOrder[]>;
-  };
   /** The trading account, asked at each read. Undefined (or a throw, or anything but an integer 0 to 63): no account, every list null. */
   account: () => number | undefined;
   /** Every position of the account; rejects when unreadable. */
@@ -61,9 +41,9 @@ export interface AccountViewOptions {
   restingOrders: (account: number) => Promise<KalshiOrder[]>;
   /** Called whenever the private feed hears a fill or an order update: the view is read again. Returns its release. */
   onOrdersChanged: (listener: () => void) => () => void;
-  /** What is ready now: the ledger (its open and ended orders) and the read key (positions and Kalshi's resting list). Default: both ready. */
-  ready?: () => { ledger: boolean; readKey: boolean };
-  /** Called when the ledger becomes ready (again) and whenever the keys change: the view is read again (as a refresh). Returns its release. */
+  /** What is ready now: the read key (both parts need it). Default: ready. */
+  ready?: () => { readKey: boolean };
+  /** Called whenever the keys change: the view is read again (as a refresh). Returns its release. */
   onReady?: (listener: () => void) => () => void;
   /**
    * Kalshi's balance for the account's figures, asked at each read: the cash and the portfolio value ($0.000001 units) of the core's one balance read, and when it was made.
@@ -94,15 +74,10 @@ export const ACCOUNT_POLL_MS = 10_000;
 export const ACCOUNT_REFRESH_MS = 300;
 /** A read runs once more this long after the latest order change: Kalshi's portfolio lags a fill by a second or two. */
 export const ACCOUNT_LATE_REFRESH_MS = 2_000;
-/**
- * How long one part's read may take before it counts as failed. A read has two stages (Kalshi's resting list, then the store's parts; the
- * positions run alongside), so one read takes at most twice this, 24 s: inside the window's 30 s silence watchdog.
- */
+/** How long one part's read may take before it counts as failed. The parts run alongside, so one read takes at most this: inside the window's 30 s silence watchdog. */
 export const ACCOUNT_READ_DEADLINE_MS = 12_000;
 /** The least time between the starts of two reads. */
 export const ACCOUNT_MIN_GAP_MS = 1_500;
-/** What the view asks the ledger for: the ledger's maximum, so other accounts' and other sources' orders can't crowd the account's out. */
-export const ACCOUNT_ENDED_READ = 1_000;
 
 const TIMED_OUT = Symbol('timed out');
 /** Why a part could not be read: fixed words, said in the log line. */
@@ -112,8 +87,6 @@ type Why = 'timed out' | 'refused' | 'not a list';
  * the view is stopped: no line, and the streak is left as it is); or `failed`, with the reason.
  */
 type PartResult<T> = { kind: 'ok'; list: T[] } | { kind: 'skipped' } | { kind: 'quiet' } | { kind: 'failed'; why: Why };
-/** The order states in which an order has ended: it is not shown as open. */
-const ENDED = new Set<string>(['refused', 'canceled', 'executed']);
 
 interface Subscriber {
   push: (view: AccountView) => void;
@@ -198,9 +171,9 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
   let winds = 0;
 
   /** The part's outcome: its answer, or why there is none (not ready, still pending from before, timed out, rejected or not an array). */
-  const part = async <T>(name: string, needs: 'ledger' | 'readKey', read: () => Promise<T[]>): Promise<PartResult<T>> => {
+  const part = async <T>(name: string, read: () => Promise<T[]>): Promise<PartResult<T>> => {
     if (!live()) return { kind: 'quiet' }; // after `stop()` or the last unsubscribe a read in flight starts nothing more
-    if (!readyNow()[needs]) return { kind: 'skipped' };
+    if (!readyNow().readKey) return { kind: 'skipped' };
     if (pending.has(name)) return { kind: 'quiet' };
     let started: Promise<T[]>;
     try {
@@ -226,16 +199,14 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
 
   /** Whether the latest `ready()` answer couldn't be read, so that is logged once per streak, not at every part's read. */
   let readyBad = false;
-  /** What is ready now: both when `ready` isn't given; neither (and one line, once per streak) when it throws or answers something else. */
-  const readyNow = (): { ledger: boolean; readKey: boolean } => {
-    if (o.ready === undefined) return { ledger: true, readKey: true };
-    let answer: { ledger: boolean; readKey: boolean } | undefined;
+  /** What is ready now: ready when `ready` isn't given; not ready (and one line, once per streak) when it throws or answers something else. */
+  const readyNow = (): { readKey: boolean } => {
+    if (o.ready === undefined) return { readKey: true };
+    let answer: { readKey: boolean } | undefined;
     try {
       const r: unknown = o.ready();
-      const x = r as { ledger?: unknown; readKey?: unknown } | null | undefined;
-      if (typeof r === 'object' && r !== null && typeof x?.ledger === 'boolean' && typeof x.readKey === 'boolean') {
-        answer = { ledger: x.ledger, readKey: x.readKey };
-      }
+      const x = r as { readKey?: unknown } | null | undefined;
+      if (typeof r === 'object' && r !== null && typeof x?.readKey === 'boolean') answer = { readKey: x.readKey };
     } catch {
       answer = undefined;
     }
@@ -244,7 +215,7 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
         readyBad = true;
         log('account: what is ready could not be read');
       }
-      return { ledger: false, readKey: false };
+      return { readKey: false };
     }
     readyBad = false;
     return answer;
@@ -259,50 +230,9 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     }
   };
 
-  /**
-   * Each own order's entry in Kalshi's resting list of this read: resting, in the order's market, by its order ID, or else by a client order ID
-   * equal to its key (an empty ID matches nothing; the first listed wins). An element that isn't an object is passed over. No list: none found.
-   */
-  const restingLookup = (resting: KalshiOrder[] | undefined): ((c: CommittedOrder) => KalshiOrder | undefined) => {
-    if (resting === undefined) return () => undefined;
-    const byId = new Map<string, KalshiOrder>();
-    const byKey = new Map<string, KalshiOrder>();
-    for (const k of resting) {
-      if (typeof k !== 'object' || k === null || k.status !== 'resting') continue;
-      if (typeof k.orderId === 'string' && k.orderId !== '' && !byId.has(k.orderId)) byId.set(k.orderId, k);
-      if (typeof k.clientOrderId === 'string' && k.clientOrderId !== '' && !byKey.has(k.clientOrderId)) byKey.set(k.clientOrderId, k);
-    }
-    return (c) => {
-      const byOrderId = typeof c.orderId === 'string' && c.orderId !== '' ? byId.get(c.orderId) : undefined;
-      if (byOrderId !== undefined && byOrderId.ticker === c.ticker) return byOrderId;
-      const byOrderKey = byKey.get(c.orderKey);
-      return byOrderKey !== undefined && byOrderKey.ticker === c.ticker ? byOrderKey : undefined;
-    };
-  };
-
-  /** Whether a listed entry can say where the order rests: a whole YES price from 1 to 9999 and a positive safe-integer count. */
-  const usableListing = (k: KalshiOrder): boolean =>
-    Number.isInteger(k.yesPrice) && k.yesPrice >= 1 && k.yesPrice <= 9_999 && Number.isSafeInteger(k.remainingCount) && k.remainingCount > 0;
-
-  /**
-   * One of improvedbroccoli's open orders. Its price and count are where Kalshi lists it resting (the YES price and what rests, after a part fill) when
-   * its entry is found and usable; else the committed ones. The side, action, key and state are the ledger's.
-   */
-  const toAccountOrder = (c: CommittedOrder, listed: KalshiOrder | undefined): AccountOrder => {
-    const rests = listed !== undefined && usableListing(listed) ? listed : undefined;
-    return {
-      orderKey: c.orderKey,
-      ticker: c.ticker,
-      side: 'yes',
-      action: c.bookSide === 'bid' ? 'buy' : 'sell',
-      price: rests === undefined ? c.yesPrice : rests.yesPrice,
-      count: rests === undefined ? c.count : rests.remainingCount,
-      state: c.state,
-    };
-  };
-
-  /** A resting order placed elsewhere, in YES terms, with no key. `count` is what remains to fill. */
-  const toOtherOrder = (k: KalshiOrder): AccountOtherOrder => ({
+  /** One of the account's resting orders, in YES terms, with Kalshi's order ID. `count` is what remains to fill. */
+  const toAccountOrder = (k: KalshiOrder): AccountOrder => ({
+    orderId: k.orderId,
     ticker: k.ticker,
     side: 'yes',
     action: k.bookSide === 'bid' ? 'buy' : 'sell',
@@ -310,20 +240,6 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     count: k.remainingCount,
     state: k.status,
   });
-
-  const toEndedOrder = (e: EndedOrder): AccountEndedOrder | undefined => {
-    const c = e.order;
-    if (c.state !== 'executed' && c.state !== 'canceled') return undefined;
-    return {
-      ticker: c.ticker,
-      side: 'yes',
-      action: c.bookSide === 'bid' ? 'buy' : 'sell',
-      price: c.yesPrice,
-      count: c.count,
-      how: c.state === 'executed' ? 'filled' : e.cancelAsked ? 'canceled-by-improvedbroccoli' : 'canceled',
-      endedAtMs: c.stateAtMs,
-    };
-  };
 
   const tickerOrder = (a: { ticker: string }, b: { ticker: string }): number => (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0);
 
@@ -365,70 +281,28 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     const readAtMs = now();
     const account = accountNow();
     if (account === undefined) {
-      return { account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs, balance: balanceNow() };
+      return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: balanceNow() };
     }
-    const sinceMs = ((): number | undefined => {
-      try {
-        return pcLocalMidnight(readAtMs);
-      } catch {
-        return undefined;
-      }
-    })();
-    // Kalshi's resting list first, then the ledger's orders: an order committed in between is in the ledger's read. Positions run alongside.
-    const positionsRead = part('positions', 'readKey', () => o.positions(account));
-    const restingResult = await part('resting orders', 'readKey', () => o.restingOrders(account));
-    const [storedResult, endedResult] = await Promise.all([
-      part('orders', 'ledger', () => o.ledger.openOrders()),
-      sinceMs === undefined
-        ? Promise.resolve<PartResult<EndedOrder>>({ kind: 'failed', why: 'refused' })
-        : part('ended orders', 'ledger', () => o.ledger.endedOrdersSince(sinceMs, ACCOUNT_ENDED_READ)),
+    // The two parts run alongside.
+    const [restingResult, positionsResult] = await Promise.all([
+      part('orders', () => o.restingOrders(account)),
+      part('positions', () => o.positions(account)),
     ]);
-    const positionsResult = await positionsRead;
     const resting = restingResult.kind === 'ok' ? restingResult.list : undefined;
-    const stored = storedResult.kind === 'ok' ? storedResult.list : undefined;
-    const ended = endedResult.kind === 'ok' ? endedResult.list : undefined;
     const positions = positionsResult.kind === 'ok' ? positionsResult.list : undefined;
 
-    // Where each own order rests now, from the same resting list; a list that can't be shaped finds none, so the orders show the committed values.
-    const listedOf = shape(() => restingLookup(resting)) ?? ((): undefined => undefined);
-    const orders =
-      stored === undefined
+    const found =
+      resting === undefined
         ? null
-        : shape(() =>
-            stored
-              .filter((c) => c.subaccount === account && c.source === 'improvedbroccoli' && !ENDED.has(c.state))
-              .slice(0, ACCOUNT_ORDERS_MAX)
-              .map((c) => toAccountOrder(c, listedOf(c))),
-          );
-
-    let elsewhere: AccountOtherOrder[] | null = null;
-    let elsewhereCount: number | null = null;
-    // Without the ledger's open orders or its ended ones nothing can be excluded: a just-cancelled improvedbroccoli order that Kalshi's list still shows
-    // would read as placed elsewhere.
-    if (stored !== undefined && ended !== undefined && resting !== undefined) {
-      const found = shape(() => {
-        const ids = new Set<string>();
-        const keys = new Set<string>();
-        for (const c of [...stored, ...ended.map((e) => e.order)]) {
-          if (c.source !== 'improvedbroccoli') continue;
-          if (typeof c.orderId === 'string' && c.orderId !== '') ids.add(c.orderId);
-          keys.add(c.orderKey);
-        }
-        const foreign = resting.filter(
-          (k) =>
-            k.status === 'resting' &&
-            (k.subaccount === undefined || k.subaccount === account) &&
-            !ids.has(k.orderId) &&
-            !(k.clientOrderId !== '' && keys.has(k.clientOrderId)),
-        );
-        const newestFirst = [...foreign].sort((a, b) => (b.createdTimeMs ?? Number.NEGATIVE_INFINITY) - (a.createdTimeMs ?? Number.NEGATIVE_INFINITY));
-        return { count: newestFirst.length, list: newestFirst.slice(0, ACCOUNT_ELSEWHERE_MAX).map(toOtherOrder) };
-      });
-      if (found !== null) {
-        elsewhere = found.list;
-        elsewhereCount = found.count;
-      }
-    }
+        : shape(() => {
+            const ofAccount = resting.filter((k) => k.status === 'resting' && (k.subaccount === undefined || k.subaccount === account));
+            const newestFirst = [...ofAccount].sort(
+              (a, b) => (b.createdTimeMs ?? Number.NEGATIVE_INFINITY) - (a.createdTimeMs ?? Number.NEGATIVE_INFINITY),
+            );
+            return { count: newestFirst.length, list: newestFirst.slice(0, ACCOUNT_ORDERS_MAX).map(toAccountOrder) };
+          });
+    const orders = found === null ? null : found.list;
+    const ordersCount = found === null ? null : found.count;
 
     const positionList =
       positions === undefined
@@ -441,20 +315,6 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
               .slice(0, ACCOUNT_POSITIONS_MAX),
           );
 
-    const endedList =
-      ended === undefined
-        ? null
-        : shape(() => {
-            const list: AccountEndedOrder[] = [];
-            for (const e of ended) {
-              if (e.order.subaccount !== account || e.order.source !== 'improvedbroccoli') continue;
-              const row = toEndedOrder(e);
-              if (row !== undefined) list.push(row);
-              if (list.length >= ACCOUNT_ENDED_MAX) break;
-            }
-            return list;
-          });
-
     // A list left null because its prerequisite wasn't ready is no failure: nothing is logged, no streak starts, and a streak from before ends,
     // so the first failure once ready is logged. A part still pending from an earlier read (or after a stop) is quiet too, but leaves its streak
     // as it is: that earlier read's own outcome decides.
@@ -463,22 +323,9 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
       else if (r.kind === 'failed') note(name, r.why);
       else if (r.kind === 'ok') note(name, shaped ? undefined : 'refused');
     };
-    noteOne('orders', storedResult, orders !== null);
-    const three: PartResult<unknown>[] = [restingResult, storedResult, endedResult];
-    if (three.some((r) => r.kind === 'skipped')) failed.delete('elsewhere');
-    else if (!three.some((r) => r.kind === 'quiet')) {
-      let why: Why | undefined;
-      for (const r of three) {
-        if (r.kind === 'failed') {
-          why = r.why;
-          break;
-        }
-      }
-      note('elsewhere', why ?? (elsewhere !== null ? undefined : 'refused'));
-    }
+    noteOne('orders', restingResult, orders !== null);
     noteOne('positions', positionsResult, positionList !== null);
-    noteOne('ended orders', endedResult, endedList !== null);
-    return { account, orders, elsewhere, elsewhereCount, positions: positionList, ended: endedList, readAtMs, balance: balanceNow() };
+    return { account, orders, ordersCount, positions: positionList, readAtMs, balance: balanceNow() };
   };
 
   let lastView: AccountView | undefined;

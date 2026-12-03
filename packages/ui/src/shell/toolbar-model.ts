@@ -3,10 +3,10 @@ import { pnlText } from '../event-tab/tab-pnl';
 
 const NONE = '—';
 
-/** The open orders the toolbar counts: improvedbroccoli's own plus those placed elsewhere (the core's count, which may be more than it listed); null when the orders aren't read. */
-export function openOrders(orders: readonly unknown[] | null | undefined, elsewhereCount: unknown): number | null {
+/** The resting orders the toolbar counts: the core's count of the account's (which may be more than it listed), else the list's length; null when the orders aren't read. */
+export function openOrders(orders: readonly unknown[] | null | undefined, ordersCount: unknown): number | null {
   if (!Array.isArray(orders)) return null;
-  return orders.length + (typeof elsewhereCount === 'number' && Number.isSafeInteger(elsewhereCount) && elsewhereCount > 0 ? elsewhereCount : 0);
+  return typeof ordersCount === 'number' && Number.isSafeInteger(ordersCount) && ordersCount > orders.length ? ordersCount : orders.length;
 }
 
 /** "orders 3": '—' while the account view doesn't hold the orders (not read yet). */

@@ -3,9 +3,9 @@ import type { AccountView } from '@improvedbroccoli/protocol';
 import { createAlertStore } from './alerts-store';
 
 const view = (over: Partial<AccountView>): AccountView => ({
-  account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null, ...over,
+  account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null, ...over,
 });
-const fill = (ticker: string, endedAtMs: number) => ({ ticker, side: 'yes' as const, action: 'buy' as const, price: 4200, count: 100, how: 'filled' as const, endedAtMs });
+const held = (ticker: string, position: number) => ({ ticker, position, marketExposure: null });
 
 function setup(options: { sounds?: boolean; stake?: string | null } = {}) {
   const state = { now: 1_000_000, sounds: options.sounds ?? true, stake: options.stake === undefined ? 'a position' : options.stake, focused: true };
@@ -14,16 +14,17 @@ function setup(options: { sounds?: boolean; stake?: string | null } = {}) {
   return { store, state, interrupt };
 }
 
-describe('a fill on a tab\'s market', () => {
-  it('marks that tab with ● and !, not another, and ! clears on viewing it', () => {
+describe('a position that moved on a tab\'s market', () => {
+  it('marks that tab with ● and no !, not another, with no sound; ● clears on viewing it', () => {
     const { store, interrupt } = setup();
     store.reportTabMarkets('t1', ['KXA-1']);
     store.reportTabMarkets('t2', ['KXB-1']);
-    store.ingestAccount(view({ ended: [] }));
-    store.ingestAccount(view({ ended: [fill('KXA-1', 5)] }));
-    expect(store.marksOf('t1')).toEqual({ activity: true, interrupt: true, stale: false });
+    store.ingestAccount(view({ positions: [held('KXA-1', 100)] }));
+    store.ingestAccount(view({ positions: [] }));
+    expect(store.marksOf('t1')).toEqual({ activity: true, interrupt: false, stale: false });
     expect(store.marksOf('t2')).toEqual({ activity: false, interrupt: false, stale: false });
-    expect(interrupt).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().history[0]).toMatchObject({ kind: 'position', interrupt: false, tabId: 't1' });
+    expect(interrupt).not.toHaveBeenCalled();
     store.viewed('t1');
     expect(store.marksOf('t1')).toEqual({ activity: false, interrupt: false, stale: false });
     expect(store.getSnapshot().history).toHaveLength(1);
@@ -33,22 +34,10 @@ describe('a fill on a tab\'s market', () => {
     const { store } = setup();
     store.reportTabMarkets('t1', ['KXA-1']);
     store.setActiveTab('t1');
-    store.ingestAccount(view({ ended: [] }));
-    store.ingestAccount(view({ ended: [fill('KXA-1', 5)] }));
+    store.ingestAccount(view({ positions: [] }));
+    store.ingestAccount(view({ positions: [held('KXA-1', 100)] }));
     expect(store.marksOf('t1').activity).toBe(false);
     expect(store.getSnapshot().history).toHaveLength(1);
-  });
-});
-
-describe('a position that moved with no fill', () => {
-  it('is a quiet mark and history line, with no sound and no !', () => {
-    const { store, interrupt } = setup();
-    store.reportTabMarkets('t1', ['KXA-1']);
-    store.ingestAccount(view({ positions: [{ ticker: 'KXA-1', position: 100, marketExposure: null }] }));
-    store.ingestAccount(view({ positions: [] }));
-    expect(store.marksOf('t1')).toEqual({ activity: true, interrupt: false, stale: false });
-    expect(store.getSnapshot().history[0]).toMatchObject({ kind: 'position', interrupt: false });
-    expect(interrupt).not.toHaveBeenCalled();
   });
 });
 
@@ -57,10 +46,10 @@ describe('the window away', () => {
     const { store, state } = setup();
     store.reportTabMarkets('t1', ['KXA-1']);
     store.setActiveTab('t1');
-    store.ingestAccount(view({ ended: [] }));
+    store.ingestAccount(view({ positions: [] }));
     state.focused = false;
-    store.ingestAccount(view({ ended: [fill('KXA-1', 5)] }));
-    expect(store.marksOf('t1')).toEqual({ activity: true, interrupt: true, stale: false });
+    store.ingestAccount(view({ positions: [held('KXA-1', 100)] }));
+    expect(store.marksOf('t1')).toEqual({ activity: true, interrupt: false, stale: false });
     state.focused = true;
     store.viewed('t1');
     expect(store.marksOf('t1').activity).toBe(false);
@@ -68,22 +57,7 @@ describe('the window away', () => {
 });
 
 describe('the sound', () => {
-  it('is asked for once per batch of interrupting alerts, and not at all with the setting off', () => {
-    const on = setup();
-    on.store.ingestAccount(view({ ended: [] }));
-    on.store.ingestAccount(view({ ended: [fill('KXA-1', 5), fill('KXB-1', 6)] }));
-    expect(on.interrupt).toHaveBeenCalledTimes(1);
-    expect(on.store.getSnapshot().history).toHaveLength(2);
-
-    const off = setup({ sounds: false });
-    off.store.ingestAccount(view({ ended: [] }));
-    off.store.ingestFeed({ state: 'reconnecting', detail: '' });
-    off.store.ingestAccount(view({ ended: [fill('KXA-1', 5)] }));
-    expect(off.interrupt).not.toHaveBeenCalled();
-    expect(off.store.getSnapshot().history).toHaveLength(2);
-  });
-
-  it('is asked for by a stale feed (once, not on every stale state), and not by an event closing', () => {
+  it('is asked for by a stale feed (once, not on every stale state), not at all with the setting off, and not by an event closing', () => {
     const { store, interrupt, state } = setup();
     store.ingestFeed({ state: 'reconnecting', detail: '' });
     store.ingestFeed({ state: 'stopped', detail: '' });
@@ -92,6 +66,11 @@ describe('the sound', () => {
     store.reportCloseTs('t1', state.now + 60_000);
     expect(interrupt).not.toHaveBeenCalled();
     expect(store.getSnapshot().history[0]).toMatchObject({ kind: 'closing', interrupt: false });
+
+    const off = setup({ sounds: false });
+    off.store.ingestFeed({ state: 'reconnecting', detail: '' });
+    expect(off.interrupt).not.toHaveBeenCalled();
+    expect(off.store.getSnapshot().history).toHaveLength(1);
   });
 });
 
@@ -114,15 +93,15 @@ describe('the marks', () => {
     expect(store.marksOf('late')).toEqual({ activity: false, interrupt: false, stale: false });
   });
 
-  it('a fill marks its own tab', () => {
+  it('a position change marks its own tab', () => {
     const { store } = setup();
     store.marksOf('t1');
     store.marksOf('t2');
     store.reportTabMarkets('t2', ['KXB-1']);
-    store.ingestAccount(view({ ended: [] }));
-    store.ingestAccount(view({ ended: [fill('KXB-1', 5)] }));
-    expect(store.marksOf('t2').interrupt).toBe(true);
-    expect(store.marksOf('t1').interrupt).toBe(false);
+    store.ingestAccount(view({ positions: [] }));
+    store.ingestAccount(view({ positions: [held('KXB-1', 100)] }));
+    expect(store.marksOf('t2').activity).toBe(true);
+    expect(store.marksOf('t1').activity).toBe(false);
   });
 });
 

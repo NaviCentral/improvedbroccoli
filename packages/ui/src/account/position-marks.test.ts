@@ -105,9 +105,9 @@ describe('what the Account tab asks of the core', () => {
     expect(keptNames.get(T2)).toBe('Yes');
   });
 
-  it('asks for at most 60 names, positions first, then orders, then orders placed elsewhere', () => {
+  it('asks for at most 60 names, positions first, then the resting orders', () => {
     const rows = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => ({ ticker: `${prefix}${i}` }));
-    const view = { positions: rows('POS', 59), orders: rows('ORD', 3), elsewhere: rows('ELS', 3) } as unknown as AccountView;
+    const view = { positions: rows('POS', 59), orders: rows('ORD', 3) } as unknown as AccountView;
     const t = nameTickers(view);
     expect(t).toHaveLength(MAX_NAMES);
     expect(t[0]).toBe('POS0');

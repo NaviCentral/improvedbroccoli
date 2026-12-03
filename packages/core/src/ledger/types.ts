@@ -1,6 +1,7 @@
 /**
- * The trade ledger's shared shapes (docs/ledger.md; KaDesk's decision 22): what a fill looks like on its way in and once stored, the methods
- * the ledger's worker thread serves, the messages between the core and that worker, and where the file lives.
+ * The trade ledger's shared shapes (docs/ledger.md; KaDesk's decision 22): what a fill and an account record look like on their way in and
+ * once stored, the methods the ledger's worker thread serves, the messages between the core and that worker, and where the file lives.
+ * The ledger keeps fills, records, lots, P&L and the exports; its order half went with decision 53 (the owner's 165a).
  *
  * The ledger is the owner's financial record: one SQLite file per environment, `<data>/<environment>/ledger.db`, written on a worker
  * thread of its own with every write flushed to disk. A fill is kept twice over: its fields in improvedbroccoli's units (money.ts: prices in
@@ -13,7 +14,7 @@ import type { ExportRecord } from './ledger-export';
 
 export type LedgerEnvironment = 'production';
 
-/** Where a fill came from: the private feed's `fill` channel, or a REST fill read (reconciliation, step 10). */
+/** Where a fill came from: the private feed's `fill` channel, or a REST fill read (the fill catch-up, step 10a). */
 export type FillSource = 'feed' | 'rest';
 
 /** One fill on its way into the ledger. */
@@ -135,139 +136,6 @@ export interface StoredRecord {
 }
 
 /**
- * The committed orders (step 7a; KaDesk's decision 24 points 2 and 3): an order is committed before it's sent, and each later step is a row of
- * its own. `improvedbroccoli`: committed by the gateway; `kalshi`: an order of the day that Kalshi lists and the store lacked (step 7b).
- */
-export type OrderSource = 'improvedbroccoli' | 'kalshi';
-/**
- * A later step of a committed order: `accepted` (Kalshi placed it; with its order ID), `refused` (nothing was placed; with the reason's
- * code), `unknown` (it may or may not have been placed: looked up before any resend), `cancel-asked`, `canceled` (the cancel is
- * confirmed) and `executed`. `refused`, `canceled` and `executed` end the order. `amended` (KaDesk's decision 28) carries the order's new
- * maximum after it grew on Kalshi; it only raises what the order counts, never its state.
- */
-export type OrderStepKind = 'accepted' | 'refused' | 'unknown' | 'cancel-asked' | 'canceled' | 'executed' | 'amended';
-export const ORDER_STEP_KINDS: readonly OrderStepKind[] = ['accepted', 'refused', 'unknown', 'cancel-asked', 'canceled', 'executed', 'amended'];
-/**
- * An order's state: its latest row but an amended one, or, once it has ended (a refused, canceled or executed row), its latest ending row
- * (KaDesk's decision 25). An amended row (KaDesk's decision 28) only raises what the order counts, never its state.
- */
-export type OrderState = 'committed' | Exclude<OrderStepKind, 'amended'>;
-
-/** An order, committed before it's sent. Units are improvedbroccoli's (money.ts). */
-export interface OrderCommitInput {
-  /** Its `client_order_id` (a lower-case UUID, as improvedbroccoli makes them), or `kalshi:<order ID>` for one Kalshi lists without one. */
-  orderKey: string;
-  source: OrderSource;
-  /** 0 for the primary account. */
-  subaccount: number;
-  ticker: string;
-  eventTicker: string;
-  bookSide: 'bid' | 'ask';
-  /** $0.0001 units, 1 to 9999. */
-  yesPrice: number;
-  /** 0.01-contract units, 1 to 1,000,000. */
-  count: number;
-  /** A `reduce_only` close that fills at once: its fee alone counts in the day's cost (KaDesk's decision 12 point 2). */
-  immediateClose: boolean;
-  /** $0.000001 units, the order's most it can cost, fee apart. */
-  maxCost: number;
-  /** $0.000001 units, the most fee it can be charged. */
-  maxFee: number;
-  /** The local date (`YYYY-MM-DD`) its cost counts against. */
-  localDate: string;
-  /** When it was committed (the core's clock, Unix milliseconds). */
-  atMs: number;
-}
-/** `committed`: written; `repeat`: committed already with the same facts and source, and awaiting a resend (its state the commit or an unknown outcome, not ended), nothing written. */
-export type OrderCommitResult = 'committed' | 'repeat';
-
-/** A later step of a committed order. `accepted` must name Kalshi's order ID, `refused` its code. */
-export interface OrderStepInput {
-  orderKey: string;
-  kind: OrderStepKind;
-  atMs: number;
-  orderId?: string;
-  /** Kalshi's error code, or improvedbroccoli's own reason for not sending (lower case, digits, `_` and `-`). */
-  code?: string;
-  /**
-   * An `amended` row's, and only its (KaDesk's decision 28): the largest price the order has had (as a yes price, $0.0001) and its largest count
-   * (0.01 contracts), its new maximum cost and fee ($0.000001) worked out over them, and the local date the raise counts against (the
-   * day it was seen, never before the commit's).
-   */
-  yesPrice?: number;
-  /**
-   * An `amended` row's largest count (above), or, on a `canceled` row only (KaDesk's decision 58 point 2), the contracts the cancel took off (the
-   * unfilled part), 0.01 contracts, an integer 0 to 1,000,000: the day's cost gives that part of the order's cost back. Any other kind
-   * carrying one is refused.
-   */
-  count?: number;
-  maxCost?: number;
-  maxFee?: number;
-  localDate?: string;
-}
-/**
- * `added`; `other-order-id` (added, but an earlier row of the order named a different Kalshi order ID: one key may stand for two orders
- * on Kalshi; it takes precedence); `after-end` (added, but the order had already ended, so its state doesn't change: KaDesk's decision 25; an
- * amended row written so still counts in the day's cost); `repeat` (the same as the order's latest row, in kind, order ID, code and count;
- * or a `canceled` step with a count when the order already has a `canceled` row with a count at most as large; or an amended row that
- * raises nothing the order counts: nothing written); `not-committed` (no such order, nothing written).
- */
-export type OrderStepResult = 'added' | 'other-order-id' | 'after-end' | 'repeat' | 'not-committed';
-
-/** A committed order with its state. */
-export interface CommittedOrder {
-  orderKey: string;
-  source: OrderSource;
-  subaccount: number;
-  ticker: string;
-  eventTicker: string;
-  bookSide: 'bid' | 'ask';
-  yesPrice: number;
-  count: number;
-  immediateClose: boolean;
-  maxCost: number;
-  maxFee: number;
-  localDate: string;
-  committedAtMs: number;
-  state: OrderState;
-  /** The time of the state's row (the latest ending row, once the order has ended). */
-  stateAtMs: number;
-  /**
-   * The largest maximum cost and fee among its commit and its amended rows (KaDesk's decision 28): what the day's cost counts. `maxCost` and
-   * `maxFee` stay the commit's (a resend uses the commit's facts).
-   */
-  countedCost: number;
-  countedFee: number;
-  /** The largest price paid at its limit ($0.0001: the yes price for a bid, $1 less it for an ask) and the largest count among its commit and amended rows. */
-  largestPaid: number;
-  largestCount: number;
-  /** The latest Kalshi order ID any of its rows names. */
-  orderId?: string;
-  /** The state row's code. */
-  code?: string;
-}
-
-/** An order that has ended as `executed` or `canceled` (step 14), with whether improvedbroccoli asked for its cancel (a `cancel-asked` step). */
-export interface EndedOrder {
-  order: CommittedOrder;
-  cancelAsked: boolean;
-}
-
-/** One row of an order's history. */
-export interface OrderEvent {
-  kind: OrderState | 'amended';
-  atMs: number;
-  orderId?: string;
-  code?: string;
-  /** An amended row's amounts and the local date its raise counts against (KaDesk's decision 28). */
-  yesPrice?: number;
-  count?: number;
-  maxCost?: number;
-  maxFee?: number;
-  localDate?: string;
-}
-
-/**
  * What `backUpDaily` did (step 6c; KaDesk's decision 21 point 4):
  *  - `made`: a daily backup was made and checked, and the oldest daily backups beyond 3 were deleted;
  *  - `made-kept`: a daily backup was made and checked, but another daily backup that would have been deleted was kept, because the
@@ -304,7 +172,7 @@ export interface LedgerApi {
    * market-result record (its key) (ascending, no repeats): what the records backfill reads to know which markets still need a result. Writes nothing.
    */
   backfillTickers(): { held: string[]; settled: string[] };
-  /** The earliest of the fills' `tsMs` and the order events' own times, or undefined when the ledger holds neither (conflict copies and audit rows don't count). */
+  /** The earliest of the fills' `tsMs`, or undefined when the ledger holds no fill (conflict copies don't count). */
   earliestHeldMs(): number | undefined;
   /** The fill catch-up's mark (Kalshi's time, Unix ms, kept in the file's `meta`), or undefined when there is none or it can't be read. */
   fillMarkMs(): number | undefined;
@@ -322,31 +190,6 @@ export interface LedgerApi {
   quickCheck(): boolean;
   /** Makes the daily backup when none was made in the 24 hours before `nowMs` (the core's clock, Unix milliseconds); keeps the newest 3. */
   backUpDaily(nowMs: number): DailyBackupResult;
-  /** Commits an order before it's sent (step 7a). */
-  commitOrder(input: OrderCommitInput): OrderCommitResult;
-  /** Adds a later step to a committed order. */
-  addOrderStep(input: OrderStepInput): OrderStepResult;
-  /** The day's cost for a local date, $0.000001 units, counting the given subaccount's orders only (KaDesk's decision 58 point 1). */
-  dayCost(localDate: string, subaccount: number): number;
-  /** The latest local date any order was committed for. */
-  latestLocalDate(): string | undefined;
-  /** The orders not yet done, oldest commit first. */
-  openOrders(): CommittedOrder[];
-  /**
-   * The orders whose state is `executed` or `canceled` with `stateAtMs` at or after `sinceMs`, newest end first, at most `limit` (1 to 1000);
-   * `cancelAsked` is whether the order has a `cancel-asked` step. Throws 'a request could not be read' for a bad argument.
-   */
-  endedOrdersSince(sinceMs: number, limit: number): EndedOrder[];
-  getOrder(orderKey: string): CommittedOrder | undefined;
-  /** Every row of one order, oldest first. */
-  orderSteps(orderKey: string): OrderEvent[];
-  /** The key of the order whose rows first named this Kalshi order ID, or undefined. */
-  orderKeyFor(orderId: string): string | undefined;
-  /** Adds one row to the audit log (step 9c-iii). */
-  addAudit(input: AuditInput): AuditAddResult;
-  /** The audit rows, oldest first (`afterId` and `limit` bound the page). */
-  auditRows(afterId?: number, limit?: number): AuditRow[];
-  auditCount(): number;
 }
 
 export const LEDGER_METHODS = [
@@ -369,18 +212,6 @@ export const LEDGER_METHODS = [
   'schemaVersion',
   'quickCheck',
   'backUpDaily',
-  'commitOrder',
-  'addOrderStep',
-  'dayCost',
-  'latestLocalDate',
-  'openOrders',
-  'endedOrdersSince',
-  'getOrder',
-  'orderSteps',
-  'orderKeyFor',
-  'addAudit',
-  'auditRows',
-  'auditCount',
 ] as const;
 export type LedgerMethod = (typeof LEDGER_METHODS)[number];
 
@@ -416,35 +247,4 @@ export interface LedgerWorkerLike {
 /** The ledger file of an environment, inside the run's data folder (a simulated run has a data folder of its own). */
 export function ledgerFile(dataDir: string, environment: LedgerEnvironment): string {
   return path.join(dataDir, environment, 'ledger.db');
-}
-
-/**
- * The audit log (step 9c-iii, KaDesk's decision 40 point 5, KaDesk's decision 43 point 6): one row per order action and per stop the owner sets or clears, kept in
- * the ledger's append-only `audit_log` table. Fixed words and codes only: never a price, a count, an ID other than the order's key, or Kalshi's
- * text; a ticker only on an order's own row (an intent or a cancel).
- */
-export type AuditKind = 'intent' | 'cancel' | 'lock' | 'unlock' | 'latch' | 'rearm';
-export type AuditSource = 'core' | 'main';
-export interface AuditInput {
-  /** When it happened, Unix milliseconds by the source's clock (main's rows may come late, after a core restart). */
-  atMs: number;
-  source: AuditSource;
-  kind: AuditKind;
-  /** The order's key (its `client_order_id`): an intent that was given one, and a cancel. */
-  orderKey?: string;
-  /** The market: an intent's and a cancel's only. */
-  ticker?: string;
-  /**
-   * What came of it, one fixed word (lower case, `-`): an intent `placed`, `not-placed`, `unknown` or `refused`; a cancel `canceled`,
-   * `not-confirmed` or `refused`; main's `locked`, `unlocked`, `latched`, `rearmed` or `refused`.
-   */
-  outcome: string;
-  /** The gateway's reason or Kalshi's error code (lower case, digits, `_` and `-`; `other` for one that isn't), `tripped` for a latch an order group's trip set, or `not-unlocked`. */
-  code?: string;
-}
-export type AuditAddResult = 'added';
-export interface AuditRow extends AuditInput {
-  id: number;
-  /** When the ledger's worker took it, Unix milliseconds. */
-  receivedAtMs: number;
 }

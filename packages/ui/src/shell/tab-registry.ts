@@ -5,10 +5,10 @@
  */
 import { useSyncExternalStore } from 'react';
 
-/** The account panel's parts (an order whose outcome is unknown, the resting orders) and the event tab's position. */
-export type StakePart = 'unknown-order' | 'orders' | 'position';
+/** The account panel's part (the resting orders) and the event tab's position. */
+export type StakePart = 'orders' | 'position';
 /** The order stakes are named in: the first one held is what the page says. */
-const STAKE_ORDER: StakePart[] = ['unknown-order', 'orders', 'position'];
+const STAKE_ORDER: StakePart[] = ['orders', 'position'];
 
 export interface TabSummary {
   /** Whole contracts held of YES, and of NO, across the event's markets (never netted: both can be held); null when not known. */
@@ -51,7 +51,7 @@ export function reportStake(tabId: string, part: StakePart, what: string | null)
   changed();
 }
 
-/** The first non-null part's text (unknown-order, orders, position), or null when nothing is at stake. */
+/** The first non-null part's text (orders, position), or null when nothing is at stake. */
 export function stakeOf(tabId: string): string | null {
   const parts = stakes.get(tabId);
   if (!parts) return null;

@@ -1,8 +1,8 @@
 /**
- * The page's alerts (docs/screen.md, rules 7 and 8; packages/ui/src/alerts/*, shell/TabStrip.tsx, shell/Toolbar.tsx): a fill and a
- * feed gone stale raise an alert; each tab shows its marks in the strip (● activity, ! needs attention, ⚠ stale feed); looking at a tab clears
- * its ● and !; the toolbar's "alerts N" opens the history, newest first. Against the fake core: a fill is a change in the account view's
- * positions (the alerts watch the shared account view), the feed is `core.setFeed`. Synthetic tickers only; no sleeps.
+ * The page's alerts (docs/screen.md, rules 7 and 8; packages/ui/src/alerts/*, shell/TabStrip.tsx, shell/Toolbar.tsx): a position change
+ * (a quiet mark) and a feed gone stale (an interrupt) raise an alert; each tab shows its marks in the strip (● activity, ! needs attention,
+ * ⚠ stale feed); looking at a tab clears its ● and !; the toolbar's "alerts N" opens the history, newest first. Against the fake core: a
+ * position change is a change in the account view's positions (the alerts watch the shared account view), the feed is `core.setFeed`. Synthetic tickers only; no sleeps.
  */
 import type { Page } from '@playwright/test';
 import { eventView, type FakeDesk } from '@improvedbroccoli/fake-core';
@@ -47,19 +47,17 @@ const historyList = (page: Page) => page.getByRole('region', { name: 'Alert hist
 const mark = (page: Page, tab: string | RegExp, name: 'activity' | 'needs attention' | 'stale feed') => stripTab(page, tab).getByRole('img', { name, exact: true });
 const anyMark = (page: Page, tab: string | RegExp) => stripTab(page, tab).getByRole('img');
 
-test("the gate's check: two event tabs, a fill on the second while the first is in view, and the second tab shows its mark", async ({ page, desk }) => {
+test("the gate's check: two event tabs, a position change on the second while the first is in view, and the second tab shows its mark", async ({ page, desk }) => {
   setUpEvents(desk);
   await openTwoViewingFirst(page, desk);
   await expect(anyMark(page, new RegExp(EVENT_B))).toHaveCount(0);
 
-  // A fill on the second tab's market, as the account view reports it: an order resting there (placed on Kalshi's site, say) fills in
-  // part, so the position moves while it rests. A position that moves with no order resting and none filled is a settlement, a quiet mark.
-  desk.core.account.addElsewhere({ ticker: M_B, side: 'yes', action: 'buy', price: 4000, count: 200, state: 'resting' });
+  // The position on the second tab's market moves, as the account view reports it: a quiet mark (● and no !).
   desk.core.account.setPosition(M_B, 100);
 
   const second = new RegExp(EVENT_B);
   await expect(mark(page, second, 'activity')).toBeVisible();
-  await expect(mark(page, second, 'needs attention')).toBeVisible();
+  await expect(mark(page, second, 'needs attention')).toHaveCount(0);
   // The tab in view shows nothing, and the toolbar counts the alert.
   await expect(anyMark(page, new RegExp(EVENT_A))).toHaveCount(0);
   await expect(alertsButton(page)).toHaveText('alerts 1');
@@ -80,7 +78,7 @@ test('looking at the tab clears its marks; the history keeps the alert', async (
   await expect(historyList(page).first()).toContainText(M_B);
 });
 
-test('a fill on the tab in view leaves no mark on it, and is in the history', async ({ page, desk }) => {
+test('a position change on the tab in view leaves no mark on it, and is in the history', async ({ page, desk }) => {
   setUpEvents(desk);
   await openTwoViewingFirst(page, desk);
   desk.core.account.setPosition(M_A, 100);
@@ -136,7 +134,7 @@ test('a stale feed shows ⚠ on every tab, and goes with the feed coming back', 
 
 test('an event closing within 15 minutes with a position at stake: a quiet ● on its tab, never !', async ({ page, desk }) => {
   setUpEvents(desk);
-  // Held from the start, so it is the baseline and raises no fill.
+  // Held from the start, so it is the baseline and raises nothing.
   desk.core.account.setPosition(M_B, 100);
   await openTwoViewingFirst(page, desk);
   await expect(anyMark(page, new RegExp(EVENT_B))).toHaveCount(0);

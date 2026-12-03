@@ -9,7 +9,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTempDir } from '../test-support/temp-dir';
 import { LedgerStore } from './ledger-store';
-import { ORDER_TABLES } from './order-events';
 import { RECORD_KINDS } from './types';
 import type { LedgerEnvironment, LedgerFillInput, LedgerRecordInput, RecordKind } from './types';
 
@@ -63,6 +62,34 @@ function names(db: DatabaseSync, type: 'table' | 'trigger' | 'index'): string[] 
 
 const ORDER_TRIGGERS = ['order_events_no_update', 'order_events_no_delete', 'order_events_no_replace_id', 'order_events_commit_once'];
 
+/** The legacy `order_events` as version 3 made it (decision 53; a second opener's update, in the tests of a race). */
+const ORDER_TABLES_SQL = `
+CREATE TABLE order_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_key TEXT NOT NULL,
+  environment TEXT NOT NULL CHECK (environment IN ('demo','production')),
+  kind TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,
+  source TEXT,
+  subaccount INTEGER,
+  ticker TEXT,
+  event_ticker TEXT,
+  book_side TEXT,
+  yes_price INTEGER,
+  count INTEGER,
+  immediate_close INTEGER,
+  max_cost INTEGER,
+  max_fee INTEGER,
+  local_date TEXT,
+  order_id TEXT,
+  code TEXT
+);
+CREATE UNIQUE INDEX order_events_one_commit ON order_events (order_key) WHERE kind = 'committed';
+CREATE INDEX order_events_by_key ON order_events (order_key, id);
+CREATE INDEX order_events_by_date ON order_events (local_date) WHERE kind = 'committed';
+CREATE INDEX IF NOT EXISTS order_events_by_order_id ON order_events (order_id) WHERE order_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS order_events_amended_by_date ON order_events (local_date) WHERE kind = 'amended';
+`;
 /** The `audit_log` table as version 5 makes it (a second opener's update, in the tests of a race). */
 const AUDIT_TABLE_SQL = `CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, source TEXT NOT NULL CHECK (source IN ('core','main')),
@@ -673,7 +700,7 @@ describe('the update from version 2 to version 5 (steps 7a, 7b-iii and 9c-iii)',
         updatedElsewhere = true; // the update's own lock is about to be taken: the other opener got there first
         const other = rawDb();
         try {
-          other.exec(ORDER_TABLES);
+          other.exec(ORDER_TABLES_SQL);
           other.exec(AUDIT_TABLE_SQL);
           other.exec("UPDATE meta SET value = '5' WHERE key = 'schema_version'");
         } finally {
@@ -1379,51 +1406,34 @@ describe('fillsSince', () => {
 });
 
 describe('earliestHeldMs', () => {
-  const KEY = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
   function fillAt(tradeId: string, tsMs: number, subaccount?: number): LedgerFillInput {
     const f = fill(tradeId, subaccount);
     f.fill.tsMs = tsMs;
     return f;
   }
-  function commitAt(store: LedgerStore, atMs: number): void {
-    store.commitOrder({
-      orderKey: KEY, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
-      immediateClose: false, maxCost: 500_000, maxFee: 17_500, localDate: '2026-11-18', atMs,
-    });
+  /** Rows of the legacy tables (decision 53), written straight into the file: nothing in the store writes them any more. */
+  function putLegacyRows(): void {
+    const db = rawDb();
+    try {
+      const put = db.prepare("INSERT INTO order_events (order_key, environment, kind, at_ms) VALUES (?, 'production', ?, ?)");
+      put.run('3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13', 'committed', 1000);
+      put.run('3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13', 'accepted', 2000);
+      db.prepare("INSERT INTO audit_log (at_ms, source, kind, outcome, received_at_ms) VALUES (1, 'main', 'lock', 'locked', 1)").run();
+    } finally {
+      db.close();
+    }
   }
 
   it('is undefined on an empty ledger', () => {
     expect(open().earliestHeldMs()).toBeUndefined();
   });
 
-  it('is the earliest fill time with fills only', () => {
+  it('is the earliest fill time', () => {
     const store = open();
     store.addFill(fillAt('a', 5000));
     store.addFill(fillAt('b', 3000));
     store.addFill(fillAt('c', 4000));
     expect(store.earliestHeldMs()).toBe(3000);
-  });
-
-  it('is the earliest order event time with order events only (any step counts)', () => {
-    const store = open();
-    commitAt(store, Date.UTC(2026, 10, 18, 12, 0, 3));
-    store.addOrderStep({ orderKey: KEY, kind: 'accepted', atMs: Date.UTC(2026, 10, 18, 12, 0, 4), orderId: 'K-1' });
-    expect(store.earliestHeldMs()).toBe(Date.UTC(2026, 10, 18, 12, 0, 3));
-  });
-
-  it('is the earlier of the two when both are held, the fill earlier or the order earlier', () => {
-    const early = open();
-    early.addFill(fillAt('a', Date.UTC(2026, 10, 18, 11, 0, 0)));
-    commitAt(early, Date.UTC(2026, 10, 18, 12, 0, 3));
-    expect(early.earliestHeldMs()).toBe(Date.UTC(2026, 10, 18, 11, 0, 0));
-    early.close();
-    opened.splice(0);
-
-    const late = LedgerStore.open(tmp.file('sub', 'ledger2.db'), 'production');
-    opened.push(late);
-    late.addFill(fillAt('a', Date.UTC(2026, 10, 18, 13, 0, 0)));
-    commitAt(late, Date.UTC(2026, 10, 18, 12, 0, 3));
-    expect(late.earliestHeldMs()).toBe(Date.UTC(2026, 10, 18, 12, 0, 3));
   });
 
   it('does not count a conflicting copy of a fill that is earlier than the kept fill', () => {
@@ -1434,9 +1444,9 @@ describe('earliestHeldMs', () => {
     expect(store.earliestHeldMs()).toBe(5000);
   });
 
-  it('does not count an audit row, and reads without changing anything', () => {
+  it('does not count the legacy order and audit rows, however early, and reads without changing anything', () => {
     const store = open();
-    store.addAudit({ atMs: 1, source: 'main', kind: 'lock', outcome: 'locked' });
+    putLegacyRows();
     expect(store.earliestHeldMs()).toBeUndefined();
     store.addFill(fillAt('a', 5000));
     expect(store.earliestHeldMs()).toBe(5000);
@@ -1444,30 +1454,11 @@ describe('earliestHeldMs', () => {
     expect(store.fillCount()).toBe(1);
   });
 
-  it('counts an order whose only rows are later steps (any step counts, the commit is not needed)', () => {
-    const store = open();
-    const db = rawDb();
-    try {
-      const put = db.prepare("INSERT INTO order_events (order_key, environment, kind, at_ms) VALUES (?, 'production', ?, ?)");
-      put.run(KEY, 'accepted', 2000);
-      put.run(KEY, 'canceled', 3000);
-    } finally {
-      db.close();
-    }
-    expect(store.earliestHeldMs()).toBe(2000);
-    store.addFill(fillAt('a', 5000));
-    expect(store.earliestHeldMs()).toBe(2000);
-    store.addFill(fillAt('b', 1500));
-    expect(store.earliestHeldMs()).toBe(1500);
-  });
-
   it('does not count a record, however early its time or its receipt', () => {
     const store = open();
     expect(store.addRecord(rec({ kind: 'settlement', key: 'st-1', recordTimeMs: 100, receivedAtMs: 50, raw: '{"id":"st-1"}' }))).toBe('added');
     expect(store.earliestHeldMs()).toBeUndefined();
     store.addFill(fillAt('a', 5000));
-    expect(store.earliestHeldMs()).toBe(5000);
-    commitAt(store, Date.UTC(2026, 10, 18, 12, 0, 3));
     expect(store.earliestHeldMs()).toBe(5000);
   });
 });
@@ -1571,7 +1562,7 @@ describe('fillMarkMs and setFillMarkMs (step 10a)', () => {
     } finally {
       db.close();
     }
-    expect([store.fillCount(), store.conflictCount(), store.recordCount(), store.auditCount(), store.schemaVersion()]).toEqual([1, 0, 1, 0, 5]);
+    expect([store.fillCount(), store.conflictCount(), store.recordCount(), store.schemaVersion()]).toEqual([1, 0, 1, 5]);
   });
 
   it('with the key present, the file still opens as production, as before', () => {

@@ -173,8 +173,7 @@ export class RequestClient implements PortClient, LiveClient {
   }
 
   /**
-   * Starts the account-wide panel's view (step 14: improvedbroccoli's open orders in every market, the orders placed elsewhere, every position and
-   * today's ended orders). The listener hears the view now and at every change, the core's refusal in its words (after which the core
+   * Starts the account-wide panel's view (step 14: the account's resting orders in every market and every position). The listener hears the view now and at every change, the core's refusal in its words (after which the core
    * holds no subscription for it: the caller asks again), or a reset when the port goes (the subscription is sent again on the next
    * port). A push counts only from the current port and for an id still wanted. Returns the way to stop (sends one `account-unsubscribe`;
    * safe to call twice).

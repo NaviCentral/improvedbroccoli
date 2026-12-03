@@ -31,8 +31,8 @@
  *    time isn't kept, so after A, B, A the record's current text is only known to be A or B: say so, don't guess.
  *  - Schema changes back the file up first. Opening a version 1, 2, 3 or 4 file makes a consistent copy (`VACUUM INTO`) in `ledger-backups`
  *    beside it, into a file made exclusively (a name already taken refuses and deletes nothing of another's), flushes it to disk and
- *    checks it (read-only: the quick check, and the same number of fills and conflicts as the live file, and from version 2 records and
- *    order rows too);
+ *    checks it (read-only: the quick check, and the same number of fills and conflicts as the live file, and from version 2 records, order
+ *    rows and audit rows too);
  *    if the copy can't be made or fails its check, our copy is deleted and the open is refused with nothing changed. Then one
  *    transaction makes what the file lacks (`records`, `order_events`, `audit_log`, their triggers) and sets the version; a failure rolls back,
  *    leaving the old version and the backup. Only after that commit are the oldest backups deleted (the newest 3 kept).
@@ -42,18 +42,12 @@
  *    backups are then deleted, keeping 3 (the new one among them; a name with a time later than now ranks oldest), but a backup is
  *    deleted only when the live file holds every row of it; one it can't read, one with a row the live file lacks, and one with a table
  *    the check doesn't cover are kept (KaDesk's decision 24 point 1). It never touches the migration backups, and they never touch it.
- *  - `order_events` (version 3; step 7a, order-events.ts) keeps the committed orders: each order committed before it's sent, and each
- *    later step a row of its own, append-only like the rest (KaDesk's decision 24 points 2 and 3). Version 4 (step 7b-iii, KaDesk's decision 28) adds no
- *    table: its `amended` rows carry an order's new maximum, which a build before it would leave out of the day's cost, so such a build
- *    refuses the file ('the ledger file is newer than this improvedbroccoli'). Opening a version 1, 2 or 3 file updates it to version 4 in one
- *    transaction, after a checked backup, as above (one backup for the whole update).
- *  - `audit_log` (version 5; step 9c-iii, KaDesk's decisions 40 point 5 and 43 point 6) keeps one row per order action and per stop the owner sets
- *    or clears (an intent, a cancel, a lock, an unlock, a latch, a re-arm), append-only like the rest: update, delete and an insert over
- *    a stored id abort. Each `addAudit` is checked first (anything malformed throws 'an audit row could not be read' and writes
- *    nothing), stamped with the store's own clock (`received_at_ms`) and is one statement in its own transaction. Fixed words and codes
- *    only (never a price, a count, Kalshi's text or an ID other than the order's key); a ticker only on an intent or a cancel. Opening a
- *    version 1, 2, 3 or 4 file updates it to version 5 in one transaction, after a checked backup, as above; the checked backups and
- *    the daily backup's keep check count and hold its rows too.
+ *  - `order_events` (version 3) and `audit_log` (version 5) are legacy since decision 53 (the owner's 165a): the ledger's order half went, and
+ *    the two tables hold the owner's past orders and their audit rows. They are created (a new file gets them, and the update of an older
+ *    file still makes them, after the checked backup, as before), kept append-only by their triggers, counted and copied by the backups
+ *    and read by the backups' checks alone (the row counts, and the held-row check that guards a daily backup's deletion); nothing writes
+ *    them or reads them otherwise, and no migration drops them. Version 4 added no table (its `amended` rows carried an order's new
+ *    maximum), so a build before it refuses a version 4 or 5 file ('the ledger file is newer than this improvedbroccoli').
  *  - Integers stay integers (improvedbroccoli's units, money.ts); every value is a bound parameter.
  *
  * Nothing here logs. Errors carry fixed phrases only: never an ID, ticker, price, count, path or message text.
@@ -64,29 +58,16 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { PrivateFill } from '../live/private-messages';
 import type { ExportRecord } from './ledger-export';
 import { RECORD_KINDS } from './types';
-import { addOrderStep, AMENDED_DATE_INDEX, commitOrder, dayCost, endedOrdersSince, getOrder, latestLocalDate, LOWER_UUID, openOrders, ORDER_ID_INDEX, ORDER_TABLES, orderKeyFor, orderSteps } from './order-events';
 import type {
   AddFillResult,
-  AuditAddResult,
-  AuditInput,
-  AuditKind,
-  AuditRow,
-  AuditSource,
   AddRecordResult,
-  CommittedOrder,
   DailyBackupResult,
-  EndedOrder,
   FillBrief,
   FillSource,
   LedgerApi,
   LedgerEnvironment,
   LedgerFillInput,
   LedgerRecordInput,
-  OrderCommitInput,
-  OrderCommitResult,
-  OrderEvent,
-  OrderStepInput,
-  OrderStepResult,
   RecordKind,
   StoredFill,
   StoredRecord,
@@ -156,7 +137,39 @@ CREATE TABLE records (
 CREATE INDEX records_by_time ON records (kind, subaccount, record_time_ms);
 `;
 
-/** Version 5 adds `audit_log`: one row per order action and per stop set or cleared. The code checks every field too (`addAudit`). */
+/** Version 3's `order_events`, legacy (see the header): the committed orders and their steps, one row each, created and never written. */
+const ORDER_TABLES = `
+CREATE TABLE order_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_key TEXT NOT NULL,
+  environment TEXT NOT NULL CHECK (environment IN ('demo','production')),
+  kind TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,
+  source TEXT,
+  subaccount INTEGER,
+  ticker TEXT,
+  event_ticker TEXT,
+  book_side TEXT,
+  yes_price INTEGER,
+  count INTEGER,
+  immediate_close INTEGER,
+  max_cost INTEGER,
+  max_fee INTEGER,
+  local_date TEXT,
+  order_id TEXT,
+  code TEXT
+);
+CREATE UNIQUE INDEX order_events_one_commit ON order_events (order_key) WHERE kind = 'committed';
+CREATE INDEX order_events_by_key ON order_events (order_key, id);
+CREATE INDEX order_events_by_date ON order_events (local_date) WHERE kind = 'committed';
+CREATE INDEX IF NOT EXISTS order_events_by_order_id ON order_events (order_id) WHERE order_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS order_events_amended_by_date ON order_events (local_date) WHERE kind = 'amended';
+`;
+/** The two indexes a version 3 file made before them lacks; every open makes them, as it did. */
+const ORDER_ID_INDEX = 'CREATE INDEX IF NOT EXISTS order_events_by_order_id ON order_events (order_id) WHERE order_id IS NOT NULL';
+const AMENDED_DATE_INDEX = "CREATE INDEX IF NOT EXISTS order_events_amended_by_date ON order_events (local_date) WHERE kind = 'amended'";
+
+/** Version 5's `audit_log`, legacy (see the header): one row per order action and per stop the owner set or cleared, created and never written. */
 const AUDIT_TABLE = `
 CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -426,8 +439,8 @@ const FILL_FIND = `SELECT 1 AS found WHERE EXISTS (SELECT 1 FROM fills l WHERE $
  * How a backup's rows are looked for in the live file before the backup is deleted (KaDesk's decision 24 point 1): each table, the columns read
  * from the backup (from the table itself, `NOT INDEXED`, so a damaged index can't hide a row), and the query that finds such a row in the
  * live file, bound by the column names. A fill or a kept copy is held by its facts; a record by its kind, key and text (its receipt time
- * isn't part of it). Every table of the ledger but `meta` and `sqlite_sequence` must be here; a backup with a table that isn't is kept,
- * since it can't be told.
+ * isn't part of it); a legacy order row or audit row by every field its writer gave. Every table of the ledger but `meta` and
+ * `sqlite_sequence` must be here; a backup with a table that isn't is kept, since it can't be told.
  */
 export const HELD_CHECKS: ReadonlyArray<readonly [table: string, read: string, find: string]> = [
   ['fills', `SELECT ${FILL_FACTS_READ} FROM fills NOT INDEXED`, FILL_FIND],
@@ -776,53 +789,6 @@ function checkRecord(input: unknown): CheckedRecord {
   };
 }
 
-const BAD_AUDIT = 'an audit row could not be read';
-const AUDIT_SOURCES: readonly AuditSource[] = ['core', 'main'];
-const AUDIT_KINDS: readonly AuditKind[] = ['intent', 'cancel', 'lock', 'unlock', 'latch', 'rearm'];
-/** A ticker as the order rows check it: 1 to 200 characters, no control character. */
-const AUDIT_TICKER = /^[^\p{Cc}]{1,200}$/u;
-const AUDIT_OUTCOME = /^[a-z-]{1,40}$/;
-const AUDIT_CODE = /^[a-z0-9_-]{1,80}$/;
-
-interface CheckedAudit {
-  atMs: number;
-  source: AuditSource;
-  kind: AuditKind;
-  orderKey: string | null;
-  ticker: string | null;
-  outcome: string;
-  code: string | null;
-}
-
-/** Checks a whole audit input before anything is written. Throws `an audit row could not be read` for anything malformed. */
-function checkAudit(input: unknown): CheckedAudit {
-  const fail = (): never => {
-    throw new Error(BAD_AUDIT);
-  };
-  if (!isObject(input)) return fail();
-  const { atMs, source, kind, orderKey, ticker, outcome, code } = input;
-  if (typeof atMs !== 'number' || !Number.isSafeInteger(atMs) || atMs < 0) return fail();
-  if (typeof source !== 'string' || !(AUDIT_SOURCES as readonly string[]).includes(source)) return fail();
-  if (typeof kind !== 'string' || !(AUDIT_KINDS as readonly string[]).includes(kind)) return fail();
-  // The core's rows are the order actions and main's are the owner's stops; no other pairing is written.
-  if (source === 'core' ? kind !== 'intent' && kind !== 'cancel' : kind === 'intent' || kind === 'cancel') return fail();
-  // An order's key and a ticker go only on an intent or a cancel.
-  const ofOrder = kind === 'intent' || kind === 'cancel';
-  if (orderKey !== undefined && (typeof orderKey !== 'string' || !LOWER_UUID.test(orderKey) || !ofOrder)) return fail();
-  if (ticker !== undefined && (typeof ticker !== 'string' || !AUDIT_TICKER.test(ticker) || !ofOrder)) return fail();
-  if (typeof outcome !== 'string' || !AUDIT_OUTCOME.test(outcome)) return fail();
-  if (code !== undefined && (typeof code !== 'string' || !AUDIT_CODE.test(code))) return fail();
-  return {
-    atMs,
-    source: source as AuditSource,
-    kind: kind as AuditKind,
-    orderKey: orderKey === undefined ? null : orderKey,
-    ticker: ticker === undefined ? null : ticker,
-    outcome,
-    code: code === undefined ? null : code,
-  };
-}
-
 function placeholders(n: number): string {
   return Array.from({ length: n }, () => '?').join(', ');
 }
@@ -901,7 +867,7 @@ export class LedgerStore implements LedgerApi {
             throw new Error(UNREADABLE);
           }
         }
-        // A version 3 file made before the lookup by order ID (step 7b) gains its index, and one made before amended rows (step 7b-iii) the lookup of them by date.
+        // A version 3 file made before the two later indexes of the legacy order_events gains them, as before.
         try {
           db.exec(ORDER_ID_INDEX);
           db.exec(AMENDED_DATE_INDEX);
@@ -1153,14 +1119,11 @@ export class LedgerStore implements LedgerApi {
   }
 
   /**
-   * The earliest time the ledger holds anything of the owner's trading, Unix milliseconds: the least of the kept fills' `ts_ms` (Kalshi's
-   * time of the fill) and the order events' `at_ms` (the time of the row's own step, by the core's clock; the commit is an order's earliest
-   * row), or undefined when it holds neither. Kept copies in `fill_conflicts` and the audit log don't count. Reads only.
+   * The earliest time the ledger holds a fill, Unix milliseconds: the least of the kept fills' `ts_ms` (Kalshi's time of the fill), or
+   * undefined when it holds none. Kept copies in `fill_conflicts` don't count, nor do the legacy tables. Reads only.
    */
   earliestHeldMs(): number | undefined {
-    const row = this.db
-      .prepare('SELECT MIN(m) AS m FROM (SELECT MIN(ts_ms) AS m FROM fills UNION ALL SELECT MIN(at_ms) AS m FROM order_events)')
-      .get() as { m: number | bigint | null };
+    const row = this.db.prepare('SELECT MIN(ts_ms) AS m FROM fills').get() as { m: number | bigint | null };
     return row.m === null ? undefined : Number(row.m);
   }
 
@@ -1303,83 +1266,5 @@ export class LedgerStore implements LedgerApi {
   /** The daily backup, when one is due (see {@link backUpDailyCopy}). */
   backUpDaily(nowMs: number): DailyBackupResult {
     return backUpDailyCopy(this.db, this.file, nowMs);
-  }
-
-  // The committed orders (step 7a): see order-events.ts.
-  commitOrder(input: OrderCommitInput): OrderCommitResult {
-    return commitOrder(this.db, this.environment, input);
-  }
-
-  addOrderStep(input: OrderStepInput): OrderStepResult {
-    return addOrderStep(this.db, this.environment, input);
-  }
-
-  dayCost(localDate: string, subaccount: number): number {
-    return dayCost(this.db, localDate, subaccount);
-  }
-
-  latestLocalDate(): string | undefined {
-    return latestLocalDate(this.db);
-  }
-
-  openOrders(): CommittedOrder[] {
-    return openOrders(this.db);
-  }
-
-  endedOrdersSince(sinceMs: number, limit: number): EndedOrder[] {
-    return endedOrdersSince(this.db, sinceMs, limit);
-  }
-
-  getOrder(orderKey: string): CommittedOrder | undefined {
-    return getOrder(this.db, orderKey);
-  }
-
-  orderSteps(orderKey: string): OrderEvent[] {
-    return orderSteps(this.db, orderKey);
-  }
-
-  orderKeyFor(orderId: string): string | undefined {
-    return orderKeyFor(this.db, orderId);
-  }
-
-  /** Adds one audit row (version 5), stamped with this store's clock. Throws `an audit row could not be read`, writing nothing, for any malformed input. */
-  addAudit(input: AuditInput): AuditAddResult {
-    const c = checkAudit(input);
-    const received = Date.now();
-    // A clock fault is a failed write, not a bad row: another phrase, so a caller that treats BAD_AUDIT as a refusal for good doesn't drop the row.
-    if (!Number.isSafeInteger(received) || received < 0) throw new Error('the ledger clock could not be read');
-    // One INSERT is one statement, atomic by itself: a throw writes nothing.
-    this.db
-      .prepare('INSERT INTO audit_log (at_ms, source, kind, order_key, ticker, outcome, code, received_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(c.atMs, c.source, c.kind, c.orderKey, c.ticker, c.outcome, c.code, received);
-    return 'added';
-  }
-
-  /** The audit rows with an id above `afterId`, oldest first, at most `limit` (1 to 10,000). */
-  auditRows(afterId = 0, limit = 1000): AuditRow[] {
-    if (typeof afterId !== 'number' || !Number.isSafeInteger(afterId) || afterId < 0) throw new Error('a request could not be read');
-    if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 10_000) throw new Error('a request could not be read');
-    const rows = this.db
-      .prepare('SELECT id, at_ms, source, kind, order_key, ticker, outcome, code, received_at_ms FROM audit_log WHERE id > ? ORDER BY id LIMIT ?')
-      .all(afterId, limit) as Row[];
-    return rows.map((r) => {
-      const out: AuditRow = {
-        id: Number(r['id']),
-        atMs: Number(r['at_ms']),
-        source: r['source'] as AuditSource,
-        kind: r['kind'] as AuditKind,
-        outcome: r['outcome'] as string,
-        receivedAtMs: Number(r['received_at_ms']),
-      };
-      if (r['order_key'] !== null) out.orderKey = r['order_key'] as string;
-      if (r['ticker'] !== null) out.ticker = r['ticker'] as string;
-      if (r['code'] !== null) out.code = r['code'] as string;
-      return out;
-    });
-  }
-
-  /** The audit rows kept. */
-  auditCount(): number {
-    return countRows(this.db, 'audit_log');
   }
 }

@@ -48,7 +48,7 @@ class FakeTimers implements Timers {
   }
 }
 
-const VIEW: AccountView = { account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1, balance: null };
+const VIEW: AccountView = { account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null };
 const statePush = (id: number) => ({ type: 'account-state', id, state: VIEW });
 
 function setup(attached = true) {

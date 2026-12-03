@@ -893,3 +893,13 @@ order actions and the gate, each slice with a fresh review, mutations and a prod
       `core-control-orders.test.ts`); a mutation script for the key library (a guarded path without one, as before the cut).
     - **Judgment calls the agents made, kept:** the account the app reads is the primary (0), since no key names a subaccount; the
       `shutdown` message carries no reason (both served the sweep's wait); the 'closing' alert (an event closing with a stake) stays.
+
+    **165a, the ledger's order half** (the owner, 2026-12-02: "165a, go ahead; then start the chart-first window"). The order tracker, the
+    order steps and events, the order cost, the audit writer and the order reconciler go, with the committed-order types and the write
+    outcome types `kalshi/orders.ts` kept for them. The ledger keeps fills, lots, P&L, records and exports. Its two order tables
+    (`order_events`, `audit_log`) stay in the owner's file, created and copied by the backup but never written or read: they hold the
+    record of the app's past orders, and no migration drops the owner's data. The account view shows every resting order as the account's
+    (`orders`, by Kalshi's order id; no "own vs elsewhere", no "ended today"); the chart's order lines are all one kind. The 'fill' alert
+    goes with its source (the app's own orders ending filled); a fill alert from the feed's fills is the chart phase's to bring back if
+    wanted. Why: with no app orders there was nothing for that half to track, and leaving it compiled against stubs was the cruft the
+    owner ruled out.

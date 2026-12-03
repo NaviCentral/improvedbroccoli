@@ -1,7 +1,6 @@
 /**
  * Kalshi's order and fill READS over REST (Kalshi's V2 portfolio API, verified on docs.kalshi.com on 2026-11-17; decision 53: the app places
- * no orders, so this client sends nothing but GETs). The ledger reconciles its orders and catches up its fills through it, and the account
- * view lists the owner's orders.
+ * no orders, so this client sends nothing but GETs). The ledger catches up its fills through it, and the account view lists the owner's orders.
  *
  * - **Before anything is sent**, a call is refused locally: a synthetic client (`synthetic`), a missing read key (`no-read-key`), a query that
  *   fails its own checks (`bad-request`). Nothing goes out. A signer that throws is `not-sent`.
@@ -16,9 +15,6 @@
  *   read as the order lists are; an item that doesn't parse (`fills-map.ts`) is counted in `skipped`.
  * - **Logging** is fixed phrases with the call's name, the status and a code from the list (otherwise 'other'). Never Kalshi's message or
  *   details, an order's contents, a key ID or a header.
- *
- * `CreateOutcome`, `CancelOutcome` and `BatchCancelResult` are kept as types alone: the ledger's order steps still name the outcomes of orders
- * placed before decision 53 (decision 165 decides the ledger's order half).
  */
 import { addressVerdict, authHeaders, REST_SCHEMES } from '@improvedbroccoli/kalshi-sign';
 import type { Environment } from '@improvedbroccoli/protocol';
@@ -57,26 +53,6 @@ export type OrderErrorCode =
 
 /** Why a call was refused without any request. */
 export type LocalRefusal = 'no-trading-key' | 'no-read-key' | 'synthetic' | 'no-subaccount' | 'bad-request' | 'too-large' | 'withdrawn' | 'not-sent';
-
-/** The outcome of an order's create, as the ledger's order steps still record it (a type only: nothing here creates an order). */
-export type CreateOutcome =
-  | { kind: 'placed'; orderId: string; clientOrderId?: string; fillCount: number; remainingCount: number; averageFillPrice?: number; averageFee?: number; tsMs: number }
-  | { kind: 'refused'; status: number; code: OrderErrorCode | LocalRefusal }
-  | { kind: 'unknown' };
-
-/** The outcome of a cancel, as the ledger's order steps still record it (a type only: nothing here cancels an order). */
-export type CancelOutcome =
-  | { kind: 'canceled'; reducedBy: number }
-  | { kind: 'not-found' }
-  | { kind: 'refused'; status: number; code: OrderErrorCode | LocalRefusal }
-  | { kind: 'unknown' };
-
-/** One order's outcome in a batch cancel, as the ledger's order steps still record it (a type only). */
-export type BatchCancelResult =
-  | { orderId: string; kind: 'canceled'; reducedBy: number }
-  | { orderId: string; kind: 'not-found' }
-  | { orderId: string; kind: 'refused'; code: OrderErrorCode }
-  | { orderId: string; kind: 'unknown' };
 
 export interface KalshiOrder {
   orderId: string;

@@ -14,16 +14,15 @@ const at = (h: number, m: number): number => new Date(2026, 10, 21, h, m).getTim
 const FULL: AccountView = {
   account: 0,
   orders: [
-    { orderKey: 'k1', ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 200, state: 'resting' },
-    { orderKey: 'k2', ticker: T2, side: 'no', action: 'sell', price: 6000, count: 100, state: 'resting' },
+    { orderId: 'k1', ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 200, state: 'resting' },
+    { orderId: 'k2', ticker: T2, side: 'no', action: 'sell', price: 6000, count: 100, state: 'resting' },
+    { orderId: 'k3', ticker: T2, side: 'yes', action: 'buy', price: 1000, count: 500, state: 'resting' },
   ],
-  elsewhere: [{ ticker: T2, side: 'yes', action: 'buy', price: 1000, count: 500, state: 'resting' }],
-  elsewhereCount: 4,
+  ordersCount: 6,
   positions: [
     { ticker: T1, position: 300, marketExposure: 1_234_500 },
     { ticker: T2, position: -150, marketExposure: null },
   ],
-  ended: [{ ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 100, how: 'canceled-by-improvedbroccoli', endedAtMs: at(9, 30) }],
   readAtMs: at(10, 15),
   balance: { cashMicro: 120_500_000, portfolioMicro: 15_250_000, readAtMs: at(10, 15) },
 };
@@ -72,27 +71,24 @@ describe('the account panel renders each section', () => {
   /** The sides' words sit in their own coloured spans (the colour scheme); the text read straight through is what these check. */
   const plain = (h: string): string => h.replace(/<span class="[^"]*">([^<]*)<\/span>/g, '$1');
 
-  it('has the heading and the four sections', () => {
+  it('has the heading and the two sections', () => {
     expect(out).toContain('aria-label="Account: orders and positions"');
     expect(out).toContain('>Account: orders and positions<');
-    expect(out).toContain('>improvedbroccoli’s orders<');
-    expect(out).toContain('>Orders placed elsewhere (cancel them on Kalshi’s site)<');
+    expect(out).toContain('>Resting orders<');
     expect(out).toContain('>Positions<');
-    expect(out).toContain('>Ended today<');
+    expect(out).not.toContain('elsewhere');
+    expect(out).not.toContain('Ended today');
   });
 
-  it('shows improvedbroccoli’s orders with the market, the order and the state, read-only (decision 53)', () => {
+  it('shows the resting orders with the market, the order and the state, read-only (decision 53), and "N more"', () => {
     expect(out).toContain(`>${T1}<`);
     expect(plain(out)).toContain('>Buy YES 45¢ × 2<');
     expect(plain(out)).toContain('>Sell NO 60¢ × 1<');
+    expect(plain(out)).toContain('>Buy YES 10¢ × 5<');
     expect(out).toContain('>resting<');
+    expect(out).toContain('>3 more<');
     expect(out).not.toContain('aria-label="Cancel');
     expect(buttonsOf().map((b) => b.text)).toEqual(['Open', 'Open']); // the only buttons: no Cancel
-  });
-
-  it('shows the elsewhere orders with "N more"', () => {
-    expect(plain(out)).toContain('>Buy YES 10¢ × 5<');
-    expect(out).toContain('>3 more<');
   });
 
   it('shows positions with the cost basis and an Open for each', () => {
@@ -103,11 +99,6 @@ describe('the account panel renders each section', () => {
     expect(out).toContain(`aria-label="Open ${T1}"`);
     expect(out).toContain(`aria-label="Open ${T2}"`);
     expect(out.match(/>Open</g)).toHaveLength(2);
-  });
-
-  it('shows the ended order with its local time and how it ended', () => {
-    expect(out).toContain('>09:30<');
-    expect(out).toContain('>Cancelled by improvedbroccoli<');
   });
 
   it('shows the read time', () => {
@@ -127,15 +118,15 @@ describe('the account panel renders each section', () => {
   it('says it is reading before the first view, never "none"', () => {
     const o = html({ model: accountModel(undefined) });
     expect(o).toContain('Reading the account…');
-    expect(o).not.toContain('No open orders');
+    expect(o).not.toContain('No resting orders');
     expect(o).not.toContain('No positions');
   });
 
   it('says "can’t be read right now" under a null list and the none line under an empty one', () => {
-    const o = html({ model: accountModel({ ...FULL, orders: null, ended: [], positions: null, elsewhere: [], elsewhereCount: 0 }) });
-    expect(o.match(/can’t be read right now/g)).toHaveLength(2);
-    expect(o).toContain('None ended today.');
-    expect(o).toContain('None placed elsewhere.');
+    const o = html({ model: accountModel({ ...FULL, orders: null, ordersCount: null, positions: [] }) });
+    expect(o.match(/can’t be read right now/g)).toHaveLength(1);
+    expect(o).toContain('No positions.');
+    expect(html({ model: accountModel({ ...FULL, orders: [], ordersCount: 0 }) })).toContain('No resting orders.');
   });
 
   it('greys the view when the account’s state is not available', () => {
@@ -148,7 +139,7 @@ describe('the account panel renders each section', () => {
 describe('the figures and the positions table (the Account tab)', () => {
   it('leads with cash and portfolio value, and says how old the read is', () => {
     const out = html({ now: at(10, 15) + 12_000 });
-    expect(out.indexOf('data-testid="balance"')).toBeLessThan(out.indexOf('improvedbroccoli’s orders'));
+    expect(out.indexOf('data-testid="balance"')).toBeLessThan(out.indexOf('Resting orders'));
     expect(out).toContain('>$120.50<');
     expect(out).toContain('>$15.25<');
     expect(out).toContain('>read 12 s ago<');

@@ -9,15 +9,16 @@
  * store refuses for a permanent reason (the same fill would fail again) is dropped, with a line (the raw recording and step 10's REST
  * read are the way back for it); the queue goes on.
  *
- * Beside the queue (step 6b) the service passes five calls of the account-records readers to the same worker: `addRecord`,
- * `latestRecordTimeMs`, `fillSubaccounts`, `getRecordVersions` and `fillsSince` (and, step 10a, `earliestHeldMs`, `fillMarkMs` and `setFillMarkMs`; and `getFill`; and, for the page's chart markers, `marketFills`: a read of one market's newest fills in the trading account, docs/ledger.md; and, for the ledger export (Kenning's decision 66), `exportSource`: a read of every fill and the latest version of every record; and, for the records backfill, `backfillTickers`: the markets the fills name and those already settled). They are not queued and do not touch the queue, its counters or the restart logic: when the
- * service is not ready they reject at once ('the ledger is not ready'), otherwise they give the client's answer or error as it is (the
- * reader reads the same records again next hour, so a failure loses nothing; the fill path notices a dead worker on its own).
- * The daily backup's call, `backUpDaily` (step 6c), is passed the same way: a backup not made is tried again the next hour. While the
- * worker copies the file, the fills sent meanwhile wait behind it in order (the client counts their time from the backup's answer).
- * So are the committed orders' calls (step 7a): `commitOrder`, `addOrderStep`, `dayCost`, `latestLocalDate`, `openOrders`, `endedOrdersSince` (step 14), `getOrder`
- * `orderSteps` and `orderKeyFor`. Whoever commits an order (the gateway, step 9) must not send it unless the commit was answered.
- * So are the audit log's (step 9c-iii): `addAudit`, `auditRows` and `auditCount` (the audit writer queues and retries the rows).
+ * Beside the queue (step 6b) the service passes the reads and the one-off writes of the ledger's other callers to the same worker, unqueued:
+ * the account-records readers' `addRecord`, `latestRecordTimeMs`, `fillSubaccounts`, `getRecordVersions` and `fillsSince`; the fill
+ * catch-up's `earliestHeldMs`, `fillMarkMs` and `setFillMarkMs` (step 10a) and `getFill`; the page's chart markers' `marketFills` (one
+ * market's newest fills in the trading account, docs/ledger.md); the ledger export's `exportSource` (Kenning's decision 66: every fill
+ * and the latest version of every record); and the records backfill's `backfillTickers` (the markets the fills name and those already
+ * settled). They do not touch the queue, its counters or the restart logic: when the service is not ready they reject at once ('the
+ * ledger is not ready'), otherwise they give the client's answer or error as it is (the reader reads the same records again next hour,
+ * so a failure loses nothing; the fill path notices a dead worker on its own). The daily backup's call, `backUpDaily` (step 6c), is
+ * passed the same way: a backup not made is tried again the next hour. While the worker copies the file, the fills sent meanwhile
+ * wait behind it in order (the client counts their time from the backup's answer).
  *
  * Nothing logged here carries a fill's ID, ticker, price, count or text: fixed phrases only.
  */
@@ -26,22 +27,12 @@ import { LedgerClient } from './ledger-client';
 import type { ExportRecord } from './ledger-export';
 import type {
   AddRecordResult,
-  AuditAddResult,
-  AuditInput,
-  AuditRow,
-  CommittedOrder,
   DailyBackupResult,
-  EndedOrder,
   FillBrief,
   LedgerEnvironment,
   LedgerFillInput,
   LedgerRecordInput,
   LedgerWorkerLike,
-  OrderCommitInput,
-  OrderCommitResult,
-  OrderEvent,
-  OrderStepInput,
-  OrderStepResult,
   RecordKind,
   StoredFill,
   StoredRecord,
@@ -219,7 +210,7 @@ export class LedgerService {
     return this.ask((client) => client.call('getFill', tradeId) as Promise<StoredFill | undefined>);
   }
 
-  /** The earliest time the ledger holds a fill or an order event (step 10a), or undefined when it holds neither. */
+  /** The earliest time the ledger holds a fill (step 10a), or undefined when it holds none. */
   earliestHeldMs(): Promise<number | undefined> {
     return this.ask((client) => client.call('earliestHeldMs') as Promise<number | undefined>);
   }
@@ -237,78 +228,6 @@ export class LedgerService {
   /** Makes the daily backup when one is due (step 6c; the store decides from the backups' names, with `nowMs` the core's clock). */
   backUpDaily(nowMs: number): Promise<DailyBackupResult> {
     return this.ask((client) => client.call('backUpDaily', nowMs) as Promise<DailyBackupResult>);
-  }
-
-  /** Commits an order before it's sent (step 7a). The order must not be sent unless this resolves. */
-  commitOrder(input: OrderCommitInput): Promise<OrderCommitResult> {
-    return this.ask((client) => client.call('commitOrder', structuredClone(input)) as Promise<OrderCommitResult>);
-  }
-
-  /** Adds a later step to a committed order. */
-  addOrderStep(input: OrderStepInput): Promise<OrderStepResult> {
-    return this.ask((client) => client.call('addOrderStep', structuredClone(input)) as Promise<OrderStepResult>);
-  }
-
-  /** The day's cost for a local date, $0.000001 units, counting the given subaccount's orders only (KaDesk's decision 58 point 1). */
-  dayCost(localDate: string, subaccount: number): Promise<number> {
-    return this.ask((client) => client.call('dayCost', localDate, subaccount) as Promise<number>);
-  }
-
-  /** The latest local date any order was committed for. */
-  latestLocalDate(): Promise<string | undefined> {
-    return this.ask((client) => client.call('latestLocalDate') as Promise<string | undefined>);
-  }
-
-  /** The orders not yet done, oldest commit first. */
-  openOrders(): Promise<CommittedOrder[]> {
-    return this.ask((client) => client.call('openOrders') as Promise<CommittedOrder[]>);
-  }
-
-  /** The orders ended as executed or canceled since a time (Unix ms), newest end first, at most `limit`, each with whether its cancel was asked (step 14). */
-  endedOrdersSince(sinceMs: number, limit: number): Promise<EndedOrder[]> {
-    return this.ask((client) => client.call('endedOrdersSince', sinceMs, limit) as Promise<EndedOrder[]>);
-  }
-
-  getOrder(orderKey: string): Promise<CommittedOrder | undefined> {
-    return this.ask((client) => client.call('getOrder', orderKey) as Promise<CommittedOrder | undefined>);
-  }
-
-  /** Every row of one order, oldest first. */
-  orderSteps(orderKey: string): Promise<OrderEvent[]> {
-    return this.ask((client) => client.call('orderSteps', orderKey) as Promise<OrderEvent[]>);
-  }
-
-  /** The key of the order whose rows first named this Kalshi order ID, or undefined (step 7b). */
-  orderKeyFor(orderId: string): Promise<string | undefined> {
-    return this.ask((client) => client.call('orderKeyFor', orderId) as Promise<string | undefined>);
-  }
-
-  /** Adds one row to the audit log (step 9c-iii). Not queued here: the audit writer queues and tries again. */
-  addAudit(input: AuditInput): Promise<AuditAddResult> {
-    let copy: AuditInput;
-    try {
-      copy = structuredClone(input);
-    } catch {
-      // a row that can't be cloned can never be written: the audit writer drops this message for good, so it must not loop on it
-      return Promise.reject(new Error('the ledger could not be asked'));
-    }
-    return this.ask((client) => client.call('addAudit', copy) as Promise<AuditAddResult>);
-  }
-
-  /** The audit rows, oldest first, a page at a time (`afterId` and `limit` as the store takes them). */
-  auditRows(afterId?: number, limit?: number): Promise<AuditRow[]> {
-    return this.ask((client) => client.call('auditRows', ...this.optional(afterId, limit)) as Promise<AuditRow[]>);
-  }
-
-  auditCount(): Promise<number> {
-    return this.ask((client) => client.call('auditCount') as Promise<number>);
-  }
-
-  /** The arguments given, up to the last one that is not undefined (so a call without them sends none). */
-  private optional(...args: Array<number | undefined>): number[] {
-    let n = args.length;
-    while (n > 0 && args[n - 1] === undefined) n--;
-    return args.slice(0, n) as number[];
   }
 
   /** One call outside the fill queue: rejected at once when the service is not ready, otherwise the client's answer or error as it is. */

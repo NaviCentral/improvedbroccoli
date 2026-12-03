@@ -2,8 +2,7 @@
  * The page's one alert store (docs/screen.md, rules 7 and 8). It raises an alert from what it is told or watches, keeps the last 100
  * (newest first), holds each tab's marks, and asks for an interrupting sound only when the settings allow sounds.
  *
- * The sources: the shared account view (a new filled ended order, or a position change, mapped to its tab by the markets the
- * tab reported), the feed going stale, `reportCloseTs` with the registry's `stakeOf` (an event
+ * The sources: the shared account view (a position change, mapped to its tab by the markets the tab reported), the feed going stale, `reportCloseTs` with the registry's `stakeOf` (an event
  * closing within 15 minutes while something is at stake), and a favorite's status change. `startAlerts` connects the watched ones; the
  * rest are calls.
  * It holds no account data beyond what it needs to see a change (tickers, counts and prices in a history line, in memory only).
@@ -251,7 +250,7 @@ const store = createAlertStore({
 
 /** The event tab reports its event's close time (null when unknown). */
 export const reportCloseTs = (tabId: string, closeTs: number | null): void => store.reportCloseTs(tabId, closeTs);
-/** The event tab reports its event's market tickers (and its label, for the closing alert), so a fill maps to its tab. */
+/** The event tab reports its event's market tickers (and its label, for the closing alert), so a position change maps to its tab. */
 export const reportTabMarkets = (tabId: string, tickers: readonly string[], label?: string): void => store.reportTabMarkets(tabId, tickers, label);
 /** A favorite's status changed (Kenning's decision 58): a quiet alert. */
 export const reportFavoriteStatus = (text: string): void => store.reportFavorite(text);

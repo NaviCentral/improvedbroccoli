@@ -1010,7 +1010,7 @@ describe('the schema itself', () => {
   });
 });
 
-describe('order_events (schema version 3, kept in versions 4 and 5)', () => {
+describe('order_events (schema version 3, kept in versions 4 and 5, legacy since decision 53)', () => {
   const NEW_TRIGGERS = ['order_events_no_update', 'order_events_no_delete', 'order_events_no_replace_id', 'order_events_commit_once'];
   const insert = (order: string, kind: string, extra = ''): string =>
     `INSERT INTO order_events (order_key, environment, kind, at_ms${extra ? ', ' + extra.split('|')[0] : ''}) VALUES ('${order}', 'production', '${kind}', 1${extra ? ', ' + extra.split('|')[1] : ''})`;
@@ -1056,23 +1056,19 @@ describe('order_events (schema version 3, kept in versions 4 and 5)', () => {
   });
 
   it('a version 4 file whose order_id index was dropped gets it back on open, keeps its rows, and the lookup works', () => {
-    const store = open();
+    open().close();
     const KEY_A = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
-    store.commitOrder({
-      orderKey: KEY_A, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
-      immediateClose: false, maxCost: 500_000, maxFee: 17_500, localDate: '2026-11-18', atMs: Date.UTC(2026, 10, 18, 12, 0, 3),
-    });
-    store.addOrderStep({ orderKey: KEY_A, kind: 'accepted', atMs: Date.UTC(2026, 10, 18, 12, 0, 4), orderId: 'K-1' });
-    store.close();
     const db = rawDb();
     try {
+      db.exec(insert(KEY_A, 'committed'));
+      db.exec(insert(KEY_A, 'accepted', "order_id|'K-1'"));
       db.exec(`DROP INDEX ${INDEX}`);
       expect(names(db, 'index')).not.toContain(INDEX);
       const again = open();
       expect(names(db, 'index')).toContain(INDEX);
       expect((db.prepare(`PRAGMA index_info('${INDEX}')`).all() as Array<{ name: string }>).map((c) => c.name)).toEqual(['order_id']);
       expect(count(db)).toBe(2);
-      expect(again.orderKeyFor('K-1')).toBe(KEY_A);
+      expect((db.prepare("SELECT order_key FROM order_events WHERE order_id = 'K-1' ORDER BY id LIMIT 1").get() as { order_key: string }).order_key).toBe(KEY_A);
       again.close();
       // opening a file that has it leaves it as it was
       const sql = indexSql(db);
@@ -1116,15 +1112,10 @@ describe('order_events (schema version 3, kept in versions 4 and 5)', () => {
   });
 
   it('a version 4 file whose amended-by-date index was dropped gets it back on open, keeps its rows, and an open that finds it leaves it as it was', () => {
-    const store = open();
-    const KEY_A = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
-    store.commitOrder({
-      orderKey: KEY_A, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
-      immediateClose: false, maxCost: 500_000, maxFee: 17_500, localDate: '2026-11-18', atMs: Date.UTC(2026, 10, 18, 12, 0, 3),
-    });
-    store.close();
+    open().close();
     const db = rawDb();
     try {
+      db.exec(insert('3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13', 'committed'));
       db.exec(`DROP INDEX ${AMENDED_INDEX}`);
       expect(names(db, 'index')).not.toContain(AMENDED_INDEX);
       const schemaVersion = (): string => (db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string }).value;
@@ -1245,55 +1236,6 @@ describe('order_events (schema version 3, kept in versions 4 and 5)', () => {
       db.close();
     }
   });
-
-  const KEY = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
-  const AT = Date.UTC(2026, 10, 18, 12, 0, 3);
-  const commit = {
-    orderKey: KEY,
-    source: 'improvedbroccoli',
-    subaccount: 0,
-    ticker: 'KXTEST-1',
-    eventTicker: 'KXTEST',
-    bookSide: 'bid',
-    yesPrice: 5000,
-    count: 100,
-    immediateClose: false,
-    maxCost: 500_000,
-    maxFee: 17_500,
-    localDate: '2026-11-18',
-    atMs: AT,
-  } as const;
-
-  it('a commit is allowed for a key that already has a step row but no commit row (the trigger fires on a second commit only)', () => {
-    open().close();
-    const db = rawDb();
-    try {
-      db.exec(`INSERT INTO order_events (order_key, environment, kind, at_ms) VALUES ('${KEY}', 'production', 'accepted', 1)`);
-    } finally {
-      db.close();
-    }
-    const store = open();
-    expect(store.commitOrder(commit)).toBe('committed');
-    expect(store.orderSteps(KEY).map((e) => e.kind)).toEqual(['accepted', 'committed']);
-  });
-
-  it('a production store writes its own environment for a commit and for a step', () => {
-    const environment = 'production';
-    const file = `${environment}.db`;
-    const store = open(environment, file);
-    expect(store.commitOrder(commit)).toBe('committed');
-    expect(store.addOrderStep({ orderKey: KEY, kind: 'accepted', atMs: AT + 1_000, orderId: 'kalshi-order-1' })).toBe('added');
-    const db = new DatabaseSync(tmp.file('sub', file));
-    try {
-      const rows = db.prepare('SELECT kind, environment FROM order_events ORDER BY id').all() as Array<{ kind: string; environment: string }>;
-      expect(rows).toEqual([
-        { kind: 'committed', environment },
-        { kind: 'accepted', environment },
-      ]);
-    } finally {
-      db.close();
-    }
-  });
 });
 
 describe('the update to version 5 (step 9c-iii: audit_log; version 4 was step 7b-iii, no table change): a checked backup first', () => {
@@ -1357,18 +1299,15 @@ describe('the update to version 5 (step 9c-iii: audit_log; version 4 was step 7b
     for (let i = 0; i < 3 && from >= 2; i += 1) {
       expect(store.addRecord({ kind: 'deposit', key: `dep-${i}`, receivedAtMs: 1_800_000_001_000 + i, raw: `{"i":${i}}` })).toBe('added');
     }
-    if (from >= 3) {
-      expect(
-        store.commitOrder({
-          orderKey: KEY, source: 'improvedbroccoli', subaccount: 0, ticker: 'KXTEST-1', eventTicker: 'KXTEST', bookSide: 'bid', yesPrice: 5000, count: 100,
-          immediateClose: false, maxCost: 500_000, maxFee: 17_500, localDate: '2026-11-18', atMs: AT,
-        }),
-      ).toBe('committed');
-      expect(store.addOrderStep({ orderKey: KEY, kind: 'accepted', atMs: AT + 1_000, orderId: 'K-1' })).toBe('added');
-    }
     store.close();
     const db = rawDb();
     try {
+      if (from >= 3) {
+        // the legacy order rows (decision 53), written straight into the file: nothing in the store writes them any more
+        const put = db.prepare("INSERT INTO order_events (order_key, environment, kind, at_ms, order_id) VALUES (?, 'production', ?, ?, ?)");
+        put.run(KEY, 'committed', AT, null);
+        put.run(KEY, 'accepted', AT + 1_000, 'K-1');
+      }
       for (const t of AUDIT_TRIGGERS) db.exec(`DROP TRIGGER ${t}`);
       db.exec('DROP TABLE audit_log'); // its index goes with it
       if (from < 3) {
@@ -1396,10 +1335,15 @@ describe('the update to version 5 (step 9c-iii: audit_log; version 4 was step 7b
     expect(store.fillCount()).toBe(2);
     expect(store.conflictCount()).toBe(1);
     expect(store.recordCount()).toBe(3);
-    expect(store.orderSteps(KEY).map((e) => e.kind)).toEqual(['committed', 'accepted']);
-    expect(store.auditCount()).toBe(0);
     store.close();
     expect(version()).toBe('5');
+    const after = rawDb();
+    try {
+      expect((after.prepare('SELECT kind FROM order_events ORDER BY id').all() as Array<{ kind: string }>).map((r) => r.kind)).toEqual(['committed', 'accepted']);
+      expect(count(after, 'audit_log')).toBe(0);
+    } finally {
+      after.close();
+    }
     expect(held(TABLES[from])).toBe(rowsBefore);
     expect(schemaOf(true)).toBe(schemaBefore);
     expect(schemaOf()).not.toBe(schemaBefore);
@@ -1621,9 +1565,7 @@ describe('the update to version 5 (step 9c-iii: audit_log; version 4 was step 7b
   });
 });
 
-describe('audit_log (schema version 5; step 9c-iii, KaDesk\'s decisions 40 point 5 and 43 point 6)', () => {
-  const KEY = '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13';
-  const AT = 1_800_000_000_000;
+describe('audit_log (schema version 5, legacy since decision 53)', () => {
   const names = (db: DatabaseSync, type: 'trigger' | 'index'): string[] =>
     (db.prepare(`SELECT name FROM sqlite_master WHERE type = '${type}' ORDER BY name`).all() as Array<{ name: string }>).map((r) => r.name);
   const count = (db: DatabaseSync): number => (db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n;
@@ -1729,168 +1671,7 @@ describe('audit_log (schema version 5; step 9c-iii, KaDesk\'s decisions 40 point
     });
   }
 
-  it('addAudit stores every field, stamps the store clock, and auditRows reads them back (an absent field left out)', () => {
-    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_123_456);
-    const store = open('production');
-    expect(store.auditCount()).toBe(0);
-    expect(store.auditRows()).toEqual([]);
-    expect(store.addAudit({ atMs: AT, source: 'core', kind: 'intent', orderKey: KEY, ticker: 'KXTEST-26JAN01-A', outcome: 'refused', code: 'cap_exceeded-1' })).toBe('added');
-    expect(store.addAudit({ atMs: 0, source: 'main', kind: 'lock', outcome: 'locked' })).toBe('added');
-    expect(store.auditCount()).toBe(2);
-    expect(store.auditRows()).toEqual([
-      { id: 1, atMs: AT, source: 'core', kind: 'intent', orderKey: KEY, ticker: 'KXTEST-26JAN01-A', outcome: 'refused', code: 'cap_exceeded-1', receivedAtMs: 1_800_000_123_456 },
-      { id: 2, atMs: 0, source: 'main', kind: 'lock', outcome: 'locked', receivedAtMs: 1_800_000_123_456 },
-    ]);
-    const row = connectionOf(store).prepare('SELECT order_key, ticker, code FROM audit_log WHERE id = 2').get() as Record<string, unknown>;
-    expect({ ...row }).toEqual({ order_key: null, ticker: null, code: null });
-    store.close();
-    const again = open('production');
-    expect(again.auditCount()).toBe(2);
-  });
-
-  it('the accepted pairs: core with an intent or a cancel (a key and a ticker allowed), main with a lock, unlock, latch or re-arm', () => {
-    const store = open();
-    for (const kind of ['intent', 'cancel'] as const) {
-      expect(store.addAudit({ atMs: AT, source: 'core', kind, orderKey: KEY, ticker: 'KXTEST-1', outcome: 'placed' })).toBe('added');
-    }
-    for (const kind of ['lock', 'unlock', 'latch', 'rearm'] as const) {
-      expect(store.addAudit({ atMs: AT, source: 'main', kind, outcome: 'locked', code: 'tray' })).toBe('added');
-    }
-    expect(store.auditCount()).toBe(6);
-    expect(store.auditRows().map((r) => r.kind)).toEqual(['intent', 'cancel', 'lock', 'unlock', 'latch', 'rearm']);
-  });
-
-  const GOOD = { atMs: AT, source: 'core', kind: 'intent', orderKey: KEY, ticker: 'KXTEST-1', outcome: 'placed', code: 'ok_1-x' } as const;
-  const BAD: Array<[string, Record<string, unknown>]> = [
-    ['no atMs', { atMs: undefined }],
-    ['a negative atMs', { atMs: -1 }],
-    ['a fractional atMs', { atMs: 1.5 }],
-    ['an unsafe atMs', { atMs: 2 ** 53 }],
-    ['a string atMs', { atMs: '1' }],
-    ['a NaN atMs', { atMs: Number.NaN }],
-    ['an unknown source', { source: 'feed' }],
-    ['no source', { source: undefined }],
-    ['an unknown kind', { kind: 'other' }],
-    ['no kind', { kind: undefined }],
-    ['an order key in upper case', { orderKey: KEY.toUpperCase() }],
-    ['an order key that is not a UUID', { orderKey: 'kalshi:abc' }],
-    ['an empty order key', { orderKey: '' }],
-    ['a numeric order key', { orderKey: 5 }],
-    ['a null order key', { orderKey: null }],
-    ['an order key that is an array holding a UUID', { orderKey: [KEY] }],
-    ['an unknown source with a lock (the table check alone would refuse it)', { source: 'feed', kind: 'lock', orderKey: undefined, ticker: undefined }],
-    ['an unknown source with an unlock', { source: 'feed', kind: 'unlock', orderKey: undefined, ticker: undefined }],
-    ['a numeric source with a lock', { source: 5, kind: 'lock', orderKey: undefined, ticker: undefined }],
-    ['no source with a lock', { source: undefined, kind: 'lock', orderKey: undefined, ticker: undefined }],
-    ['main with an unknown kind', { source: 'main', kind: 'other', orderKey: undefined, ticker: undefined }],
-    ['main with no kind', { source: 'main', kind: undefined, orderKey: undefined, ticker: undefined }],
-    ['main with a numeric kind', { source: 'main', kind: 5, orderKey: undefined, ticker: undefined }],
-    ['a null ticker', { ticker: null }],
-    ['an empty ticker', { ticker: '' }],
-    ['a ticker with a control character', { ticker: 'KX\nTEST' }],
-    ['a ticker of 201 characters', { ticker: 'K'.repeat(201) }],
-    ['a numeric ticker', { ticker: 5 }],
-    ['a ticker on a lock', { kind: 'lock', source: 'main', orderKey: undefined, ticker: 'KXTEST-1' }],
-    ['a ticker on a latch', { kind: 'latch', source: 'main', orderKey: undefined, ticker: 'KXTEST-1' }],
-    ['an order key on a lock', { source: 'main', kind: 'lock', ticker: undefined }],
-    ['an order key on a rearm', { source: 'main', kind: 'rearm', ticker: undefined }],
-    ['main with an intent', { source: 'main', orderKey: undefined, ticker: undefined }],
-    ['main with a cancel', { source: 'main', kind: 'cancel', orderKey: undefined, ticker: undefined }],
-    ['core with a lock', { kind: 'lock', orderKey: undefined, ticker: undefined }],
-    ['core with an unlock', { kind: 'unlock', orderKey: undefined, ticker: undefined }],
-    ['core with a latch', { kind: 'latch', orderKey: undefined, ticker: undefined }],
-    ['core with a rearm', { kind: 'rearm', orderKey: undefined, ticker: undefined }],
-    ['no outcome', { outcome: undefined }],
-    ['an empty outcome', { outcome: '' }],
-    ['an outcome of 41 characters', { outcome: 'a'.repeat(41) }],
-    ['an outcome in upper case', { outcome: 'Placed' }],
-    ['an outcome with a digit', { outcome: 'placed1' }],
-    ['an outcome with a space', { outcome: 'not placed' }],
-    ['an outcome with an underscore', { outcome: 'not_placed' }],
-    ['a null outcome', { outcome: null }],
-    ['an empty code', { code: '' }],
-    ['a code of 81 characters', { code: 'a'.repeat(81) }],
-    ['a code in upper case', { code: 'Bad' }],
-    ['a code with a space', { code: 'bad code' }],
-    ['a code with a dot', { code: 'bad.code' }],
-    ['a numeric code', { code: 5 }],
-    ['a null code', { code: null }],
-  ];
-  it.each(BAD)('addAudit refuses %s with a fixed phrase and writes nothing', (_name, over) => {
-    const store = open();
-    expect(() => store.addAudit({ ...GOOD, ...over } as never)).toThrow(new Error('an audit row could not be read'));
-    expect(store.auditCount()).toBe(0);
-  });
-
-  it.each([null, undefined, 'x', 5, [], [GOOD]])('addAudit refuses an input that is not an object (%j)', (value) => {
-    const store = open();
-    expect(() => store.addAudit(value as never)).toThrow('an audit row could not be read');
-    expect(store.auditCount()).toBe(0);
-  });
-
-  it('addAudit takes the limits of each field (outcome 40, code 80, ticker 200, atMs the largest safe integer)', () => {
-    const store = open();
-    expect(
-      store.addAudit({ atMs: Number.MAX_SAFE_INTEGER, source: 'core', kind: 'cancel', orderKey: KEY, ticker: 'K'.repeat(200), outcome: 'a-'.repeat(20), code: 'z9_-'.repeat(20) }),
-    ).toBe('added');
-    expect(store.auditRows()[0]?.code).toHaveLength(80);
-  });
-
-  it('addAudit throws a different phrase when the clock is not a safe integer (a failed write, not a bad row), and writes nothing', () => {
-    vi.spyOn(Date, 'now').mockReturnValue(Number.NaN);
-    const store = open();
-    expect(() => store.addAudit(GOOD)).toThrow(new Error('the ledger clock could not be read'));
-    expect(store.auditCount()).toBe(0);
-  });
-
-  it.each([1.5, -1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])('addAudit refuses a clock of %s (not a non-negative safe integer) with the clock phrase, and writes nothing', (now) => {
-    vi.spyOn(Date, 'now').mockReturnValue(now);
-    const store = open();
-    expect(() => store.addAudit(GOOD)).toThrow(new Error('the ledger clock could not be read'));
-    expect(store.auditCount()).toBe(0);
-  });
-
-  it('addAudit takes a clock of 0', () => {
-    vi.spyOn(Date, 'now').mockReturnValue(0);
-    const store = open();
-    expect(store.addAudit(GOOD)).toBe('added');
-    expect(store.auditRows()[0]?.receivedAtMs).toBe(0);
-  });
-
-  it('auditRows takes a limit of 1 and gives the first row only, and the same after an id', () => {
-    const store = open();
-    for (let i = 0; i < 3; i += 1) store.addAudit({ atMs: 100 + i, source: 'main', kind: 'lock', outcome: 'locked', code: `n${i}` });
-    expect(store.auditRows(0, 1).map((r) => r.id)).toEqual([1]);
-    expect(store.auditRows(1, 1).map((r) => r.id)).toEqual([2]);
-  });
-
-  it('auditRows is oldest first by id (not by atMs), pages after an id, and refuses a bad request', () => {
-    const store = open();
-    for (let i = 0; i < 5; i += 1) store.addAudit({ atMs: 100 - i, source: 'main', kind: 'lock', outcome: 'locked', code: `n${i}` });
-    expect(store.auditRows().map((r) => r.code)).toEqual(['n0', 'n1', 'n2', 'n3', 'n4']);
-    expect(store.auditRows(0, 2).map((r) => r.id)).toEqual([1, 2]);
-    expect(store.auditRows(2, 2).map((r) => r.id)).toEqual([3, 4]);
-    expect(store.auditRows(4, 2).map((r) => r.id)).toEqual([5]);
-    expect(store.auditRows(5)).toEqual([]);
-    expect(store.auditRows(99)).toEqual([]);
-    for (const [after, limit] of [[-1, 1], [1.5, 1], [0, 0], [0, -1], [0, 1.5], [0, 10_001], [Number.NaN, 1]] as const) {
-      expect(() => store.auditRows(after, limit), `${after},${limit}`).toThrow('a request could not be read');
-    }
-    expect(store.auditRows(0, 10_000)).toHaveLength(5);
-  });
-
-  it('an audit row survives a reopen and is not changed by a later open', () => {
-    const a = open();
-    a.addAudit(GOOD);
-    const before = a.auditRows();
-    a.close();
-    const b = open();
-    expect(b.auditRows()).toEqual(before);
-    expect(b.addAudit({ ...GOOD, outcome: 'unknown' })).toBe('added');
-    expect(b.auditRows().map((r) => r.id)).toEqual([1, 2]);
-  });
-
-  it('a version 4 file with rows migrates to 5 and the new table takes rows at once', () => {
+  it('a version 4 file with rows migrates to 5 and gains the empty table', () => {
     const store = open();
     expect(store.addFill(input(full()))).toBe('added');
     store.close();
@@ -1905,8 +1686,7 @@ describe('audit_log (schema version 5; step 9c-iii, KaDesk\'s decisions 40 point
     const migrated = open();
     expect(migrated.schemaVersion()).toBe(5);
     expect(migrated.fillCount()).toBe(1);
-    expect(migrated.addAudit(GOOD)).toBe('added');
-    expect(migrated.auditCount()).toBe(1);
+    expect(count(connectionOf(migrated))).toBe(0);
     expect(readdirSync(tmp.file('sub', 'ledger-backups'))).toHaveLength(1);
   });
 });

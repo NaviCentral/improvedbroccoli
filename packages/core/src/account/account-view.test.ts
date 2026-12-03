@@ -1,20 +1,17 @@
 /**
- * The account view (step 14): each list's rules and caps (improvedbroccoli's orders, the orders placed elsewhere with improvedbroccoli's own excluded by order ID and
- * by client order ID, the non-zero positions, today's ended orders and their labels), the PC's local midnight, a part failing alone, no account,
- * a push at every completed read, the read order (Kalshi's resting list before the store's orders), the 1000 asked of the store, the coalesced
- * refresh, one read at a time with a minimum gap, a pending part not asked again, a malformed element nulling one list, many subscribers sharing
- * one loop, `stop()`, a throwing push and the fixed log lines (once per failure streak, each with its reason: timed out, refused or not a list;
- * a pending part quiet and leaving its streak as it is). Every dependency is a fake and the timers are scripted.
+ * The account view (step 14): each list's rules and caps (the account's resting orders as Kalshi lists them, newest first with Kalshi's order ID,
+ * the subaccount filter, the non-zero positions), a part failing alone, no account, a push at every completed read, the coalesced refresh, one
+ * read at a time with a minimum gap, a pending part not asked again, a malformed element nulling one list, many subscribers sharing one loop,
+ * `stop()`, a throwing push, what is ready (the read key) and the fixed log lines (once per failure streak, each with its reason: timed out,
+ * refused or not a list; a pending part quiet and leaving its streak as it is). Every dependency is a fake and the timers are scripted.
  * The steady clock advances 10 s at each reading unless a test freezes it (`tickStep` 0), so the gap between reads only matters where tested.
  */
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
+import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
 import type { AccountView } from '@improvedbroccoli/protocol';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
-import type { CommittedOrder, EndedOrder } from '../ledger/types';
 import {
-  ACCOUNT_ENDED_READ,
   ACCOUNT_LATE_REFRESH_MS,
   ACCOUNT_MIN_GAP_MS,
   ACCOUNT_POLL_MS,
@@ -25,32 +22,8 @@ import {
 } from './account-view';
 
 const NOW = new Date(2026, 10, 21, 15, 30, 0, 0).getTime();
-const MIDNIGHT = new Date(2026, 10, 21, 0, 0, 0, 0).getTime();
 const SECRET = 'KXSECRET-MKT-A';
 const SECRET_ID = 'ord-secret-id-1';
-
-const committed = (extra: Partial<CommittedOrder> = {}): CommittedOrder => ({
-  orderKey: 'key-1',
-  source: 'improvedbroccoli',
-  subaccount: 0,
-  ticker: SECRET,
-  eventTicker: 'KXSECRET-EV',
-  bookSide: 'bid',
-  yesPrice: 4_500,
-  count: 300,
-  immediateClose: false,
-  maxCost: 1,
-  maxFee: 1,
-  localDate: '2026-11-21',
-  committedAtMs: NOW - 1000,
-  state: 'accepted',
-  stateAtMs: NOW - 1000,
-  countedCost: 1,
-  countedFee: 1,
-  largestPaid: 4_500,
-  largestCount: 300,
-  ...extra,
-});
 
 const kalshi = (extra: Partial<KalshiOrder> = {}): KalshiOrder => ({
   orderId: 'k-1',
@@ -76,11 +49,6 @@ const position = (ticker: string, p: number, exposure: number | null = 1_000_000
   realizedPnl: null,
   feesPaid: null,
   lastUpdatedTs: null,
-});
-
-const ended = (state: 'executed' | 'canceled' | 'refused', cancelAsked: boolean, extra: Partial<CommittedOrder> = {}): EndedOrder => ({
-  order: committed({ state, stateAtMs: NOW - 100, ...extra }),
-  cancelAsked,
 });
 
 interface Timer {
@@ -122,8 +90,6 @@ interface Setup {
   logs: string[];
   state: {
     account: number | undefined;
-    open: CommittedOrder[] | Error;
-    endedRows: EndedOrder[] | Error;
     positions: MarketPosition[] | Error;
     resting: KalshiOrder[] | Error;
     now: number;
@@ -131,7 +97,7 @@ interface Setup {
     tickAt: number;
     tickStep: number;
   };
-  calls: { open: number; ended: { sinceMs: number; limit: number }[]; positions: number[]; resting: number[]; account: number; order: string[] };
+  calls: { positions: number[]; resting: number[]; account: number; order: string[] };
   listeners: Set<() => void>;
   changed: () => void;
 }
@@ -139,23 +105,11 @@ interface Setup {
 function setup(): Setup {
   const timers = fakeTimers();
   const logs: string[] = [];
-  const state: Setup['state'] = { account: 0, open: [], endedRows: [], positions: [], resting: [], now: NOW, tickAt: 0, tickStep: 10_000 };
-  const calls: Setup['calls'] = { open: 0, ended: [], positions: [], resting: [], account: 0, order: [] };
+  const state: Setup['state'] = { account: 0, positions: [], resting: [], now: NOW, tickAt: 0, tickStep: 10_000 };
+  const calls: Setup['calls'] = { positions: [], resting: [], account: 0, order: [] };
   const listeners = new Set<() => void>();
   const answer = <T>(v: T | Error): Promise<T> => (v instanceof Error ? Promise.reject(v) : Promise.resolve(v));
   const o: AccountViewOptions = {
-    ledger: {
-      openOrders: () => {
-        calls.open += 1;
-        calls.order.push('open');
-        return answer(state.open);
-      },
-      endedOrdersSince: (sinceMs, limit) => {
-        calls.ended.push({ sinceMs, limit });
-        calls.order.push('ended');
-        return answer(state.endedRows);
-      },
-    },
     account: () => {
       calls.account += 1;
       return state.account;
@@ -229,139 +183,8 @@ describe('the balance', () => {
   });
 });
 
-describe('improvedbroccoli orders', () => {
-  it('lists the account\'s improvedbroccoli orders that are open, in YES terms, in the store\'s order', async () => {
-    const s = setup();
-    s.state.open = [
-      committed({ orderKey: 'a', ticker: 'M1', bookSide: 'bid', yesPrice: 4_000, count: 100, state: 'accepted' }),
-      committed({ orderKey: 'b', ticker: 'M2', bookSide: 'ask', yesPrice: 7_000, count: 250, state: 'unknown' }),
-      committed({ orderKey: 'c', source: 'kalshi' }),
-      committed({ orderKey: 'd', subaccount: 3 }),
-      committed({ orderKey: 'e', state: 'canceled' }),
-      committed({ orderKey: 'f', state: 'executed' }),
-      committed({ orderKey: 'g', state: 'refused' }),
-    ];
-    const { views } = await first(s);
-    expect(views).toHaveLength(1);
-    expect(views[0]!.account).toBe(0);
-    expect(views[0]!.orders).toEqual([
-      { orderKey: 'a', ticker: 'M1', side: 'yes', action: 'buy', price: 4_000, count: 100, state: 'accepted' },
-      { orderKey: 'b', ticker: 'M2', side: 'yes', action: 'sell', price: 7_000, count: 250, state: 'unknown' },
-    ]);
-    expect(views[0]!.readAtMs).toBe(NOW);
-  });
-
-  it('shows only the first ACCOUNT_ORDERS_MAX', async () => {
-    const s = setup();
-    s.state.open = Array.from({ length: ACCOUNT_ORDERS_MAX + 5 }, (_, i) => committed({ orderKey: `k${i}` }));
-    const { views } = await first(s);
-    expect(views[0]!.orders).toHaveLength(ACCOUNT_ORDERS_MAX);
-    expect(views[0]!.orders![0]!.orderKey).toBe('k0');
-    expect(views[0]!.orders![ACCOUNT_ORDERS_MAX - 1]!.orderKey).toBe(`k${ACCOUNT_ORDERS_MAX - 1}`);
-  });
-
-  it('reads another account when the core\'s account is another', async () => {
-    const s = setup();
-    s.state.account = 5;
-    s.state.open = [committed({ orderKey: 'x', subaccount: 5 }), committed({ orderKey: 'y', subaccount: 0 })];
-    const { views } = await first(s);
-    expect(views[0]!.account).toBe(5);
-    expect(views[0]!.orders!.map((x) => x.orderKey)).toEqual(['x']);
-    expect(s.calls.positions).toEqual([5]);
-    expect(s.calls.resting).toEqual([5]);
-  });
-});
-
-describe('improvedbroccoli orders at where Kalshi lists them resting', () => {
-  const store = { orderKey: 'key-M', orderId: 'ko-M', ticker: 'M1', bookSide: 'ask', yesPrice: 4_500, count: 300 } as const;
-  const asStored = { orderKey: 'key-M', ticker: 'M1', side: 'yes', action: 'sell', price: 4_500, count: 300, state: 'accepted' };
-
-  it('shows the YES price and the remaining count Kalshi lists (a move, a part fill); side, action, key and state stay the store\'s', async () => {
-    const s = setup();
-    s.state.open = [committed(store)];
-    s.state.resting = [kalshi({ orderId: 'ko-M', clientOrderId: 'zzz', ticker: 'M1', bookSide: 'bid', status: 'resting', yesPrice: 5_200, remainingCount: 120 })];
-    const { views } = await first(s);
-    expect(views[0]!.orders).toEqual([{ ...asStored, price: 5_200, count: 120 }]);
-  });
-
-  it('matches by a client order ID equal to the key when the order ID finds nothing (no stored ID, or one Kalshi doesn\'t list)', async () => {
-    const s = setup();
-    s.state.open = [committed({ ...store, orderKey: 'key-N', orderId: undefined }), committed({ ...store, orderKey: 'key-O', orderId: 'ko-unlisted' })];
-    s.state.resting = [
-      kalshi({ orderId: 'n1', clientOrderId: 'key-N', ticker: 'M1', yesPrice: 4_100, remainingCount: 200 }),
-      kalshi({ orderId: 'o1', clientOrderId: 'key-O', ticker: 'M1', yesPrice: 4_900, remainingCount: 50 }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.orders!.map((x) => [x.orderKey, x.price, x.count])).toEqual([
-      ['key-N', 4_100, 200],
-      ['key-O', 4_900, 50],
-    ]);
-  });
-
-  it('shows the stored price and count when Kalshi doesn\'t list it resting in its market, or the resting list can\'t be read', async () => {
-    const s = setup();
-    s.state.open = [
-      committed({ ...store, orderKey: 'key-A', orderId: 'ko-A' }),
-      committed({ ...store, orderKey: 'key-B', orderId: 'ko-B' }),
-      committed({ ...store, orderKey: 'key-C', orderId: 'ko-C' }),
-    ];
-    s.state.resting = [
-      kalshi({ orderId: 'ko-A', clientOrderId: 'key-A', ticker: 'OTHER', yesPrice: 5_200, remainingCount: 120 }),
-      kalshi({ orderId: 'ko-B', clientOrderId: 'key-B', ticker: 'M1', status: 'executed', yesPrice: 5_200, remainingCount: 120 }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.orders!.map((x) => [x.orderKey, x.price, x.count])).toEqual([
-      ['key-A', 4_500, 300],
-      ['key-B', 4_500, 300],
-      ['key-C', 4_500, 300],
-    ]);
-    const t = setup();
-    t.state.open = [committed(store)];
-    t.state.resting = new Error('kalshi down');
-    expect((await first(t)).views[0]!.orders).toEqual([asStored]);
-  });
-
-  it('an entry whose price isn\'t a whole 1 to 9999 or whose count isn\'t a positive safe integer is not used; a malformed element is passed over', async () => {
-    for (const bad of [
-      { yesPrice: 0 },
-      { yesPrice: 10_000 },
-      { yesPrice: 4_500.5 },
-      { yesPrice: Number.NaN },
-      { yesPrice: '5200' as unknown as number },
-      { remainingCount: 0 },
-      { remainingCount: -100 },
-      { remainingCount: 1.5 },
-      { remainingCount: 2 ** 53 },
-    ]) {
-      const s = setup();
-      s.state.open = [committed(store)];
-      s.state.resting = [kalshi({ orderId: 'ko-M', ticker: 'M1', yesPrice: 5_200, remainingCount: 120, ...bad })];
-      expect((await first(s)).views[0]!.orders).toEqual([asStored]);
-    }
-    for (const edge of [{ yesPrice: 1, remainingCount: 1 }, { yesPrice: 9_999, remainingCount: 1 }]) {
-      const s = setup();
-      s.state.open = [committed(store)];
-      s.state.resting = [null as unknown as KalshiOrder, kalshi({ orderId: 'ko-M', ticker: 'M1', ...edge })];
-      expect((await first(s)).views[0]!.orders).toEqual([{ ...asStored, price: edge.yesPrice, count: edge.remainingCount }]);
-    }
-  });
-
-  it('leaves the orders placed elsewhere as they were', async () => {
-    const s = setup();
-    s.state.open = [committed(store)];
-    s.state.resting = [
-      kalshi({ orderId: 'ko-M', clientOrderId: 'key-M', ticker: 'M1', yesPrice: 5_200, remainingCount: 120 }),
-      kalshi({ orderId: 'f1', clientOrderId: 'c-f1', ticker: 'FOREIGN', bookSide: 'bid', yesPrice: 3_000, remainingCount: 700 }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.orders).toEqual([{ ...asStored, price: 5_200, count: 120 }]);
-    expect(views[0]!.elsewhere).toEqual([{ ticker: 'FOREIGN', side: 'yes', action: 'buy', price: 3_000, count: 700, state: 'resting' }]);
-    expect(views[0]!.elsewhereCount).toBe(1);
-  });
-});
-
-describe('orders placed elsewhere', () => {
-  it('lists Kalshi\'s resting orders newest first, in YES terms, with the remaining count and no key', async () => {
+describe('the orders', () => {
+  it("lists Kalshi's resting orders of the account newest first, in YES terms, with Kalshi's order ID and the remaining count", async () => {
     const s = setup();
     s.state.resting = [
       kalshi({ orderId: 'o1', clientOrderId: 'c1', ticker: 'OLD', createdTimeMs: NOW - 9000, bookSide: 'bid', yesPrice: 3_000, remainingCount: 700 }),
@@ -369,124 +192,51 @@ describe('orders placed elsewhere', () => {
       kalshi({ orderId: 'o3', clientOrderId: 'c3', ticker: 'NODATE', createdTimeMs: undefined }),
     ];
     const { views } = await first(s);
-    expect(views[0]!.elsewhereCount).toBe(3);
-    expect(views[0]!.elsewhere).toEqual([
-      { ticker: 'NEW', side: 'yes', action: 'sell', price: 8_000, count: 120, state: 'resting' },
-      { ticker: 'OLD', side: 'yes', action: 'buy', price: 3_000, count: 700, state: 'resting' },
-      { ticker: 'NODATE', side: 'yes', action: 'sell', price: 6_000, count: 400, state: 'resting' },
-    ]);
-    expect(Object.keys(views[0]!.elsewhere![0]!)).not.toContain('orderKey');
-  });
-
-  it('leaves out improvedbroccoli\'s own orders, by order ID and by client order ID equal to an order key', async () => {
-    const s = setup();
-    s.state.open = [
-      committed({ orderKey: 'key-A', orderId: 'ko-A' }),
-      committed({ orderKey: 'key-B' }),
-      // Another account's improvedbroccoli order is still improvedbroccoli's: it is not shown as foreign either.
-      committed({ orderKey: 'key-C', orderId: 'ko-C', subaccount: 4 }),
-      // An order that isn't improvedbroccoli's doesn't exclude anything.
-      committed({ orderKey: 'key-D', orderId: 'ko-D', source: 'kalshi' }),
-    ];
-    s.state.resting = [
-      kalshi({ orderId: 'ko-A', clientOrderId: 'zzz', ticker: 'BYID' }),
-      kalshi({ orderId: 'new-id', clientOrderId: 'key-B', ticker: 'BYKEY' }),
-      kalshi({ orderId: 'ko-C', clientOrderId: 'q', ticker: 'OTHERACCT' }),
-      kalshi({ orderId: 'ko-D', clientOrderId: 'key-D', ticker: 'FOREIGN' }),
-      kalshi({ orderId: 'free', clientOrderId: '', ticker: 'FREE' }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.elsewhere!.map((x) => x.ticker).sort()).toEqual(['FOREIGN', 'FREE']);
-    expect(views[0]!.elsewhereCount).toBe(2);
-  });
-
-  it('an empty client order ID or a stored order with no ID excludes nothing', async () => {
-    const s = setup();
-    s.state.open = [committed({ orderKey: '' , orderId: undefined })];
-    s.state.resting = [kalshi({ orderId: '', clientOrderId: '', ticker: 'X' })];
-    const { views } = await first(s);
-    expect(views[0]!.elsewhere!.map((x) => x.ticker)).toEqual(['X']);
-  });
-
-  it('leaves out the ended orders of improvedbroccoli too, by order ID and by client order ID equal to an order key (not other sources\')', async () => {
-    const s = setup();
-    s.state.endedRows = [
-      ended('executed', false, { orderKey: 'end-A', orderId: 'ko-EA' }),
-      ended('canceled', true, { orderKey: 'end-B', subaccount: 4 }),
-      ended('canceled', false, { orderKey: 'end-C', orderId: 'ko-EC', source: 'kalshi' }),
-    ];
-    s.state.resting = [
-      kalshi({ orderId: 'ko-EA', clientOrderId: 'x1', ticker: 'ENDED-BY-ID' }),
-      kalshi({ orderId: 'n2', clientOrderId: 'end-B', ticker: 'ENDED-BY-KEY' }),
-      kalshi({ orderId: 'ko-EC', clientOrderId: 'end-C', ticker: 'NOT-IMPROVEDBROCCOLI' }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.elsewhere!.map((x) => x.ticker)).toEqual(['NOT-IMPROVEDBROCCOLI']);
-    expect(views[0]!.elsewhereCount).toBe(1);
-  });
-
-  it('reads Kalshi\'s resting list first and the store\'s orders after it, so an order committed in between is not shown as elsewhere', async () => {
-    const s = setup();
-    let release: (() => void) | undefined;
-    s.o.restingOrders = (a) => {
-      s.calls.resting.push(a);
-      s.calls.order.push('resting');
-      return new Promise<KalshiOrder[]>((resolve) => {
-        release = () => resolve([kalshi({ orderId: 'ko-NEW', clientOrderId: 'key-NEW', ticker: 'JUSTPLACED' })]);
-      });
-    };
-    const svc = createAccountView(s.o);
-    const views: AccountView[] = [];
-    svc.subscribe((v) => views.push(v));
-    await flush();
-    // The store hasn't been asked while Kalshi's list is out.
-    expect(s.calls.order.filter((x) => x !== 'positions')).toEqual(['resting']);
-    // improvedbroccoli's order is committed (and placed) before Kalshi's answer comes back: the store's later read has it.
-    s.state.open = [committed({ orderKey: 'key-NEW', orderId: 'ko-NEW' })];
-    release!();
-    await flush();
-    expect(s.calls.order.filter((x) => x !== 'positions')).toEqual(['resting', 'open', 'ended']);
     expect(views).toHaveLength(1);
-    expect(views[0]!.elsewhere).toEqual([]);
-    expect(views[0]!.elsewhereCount).toBe(0);
-    expect(views[0]!.orders!.map((x) => x.orderKey)).toEqual(['key-NEW']);
+    expect(views[0]!.account).toBe(0);
+    expect(views[0]!.readAtMs).toBe(NOW);
+    expect(views[0]!.ordersCount).toBe(3);
+    expect(views[0]!.orders).toEqual([
+      { orderId: 'o2', ticker: 'NEW', side: 'yes', action: 'sell', price: 8_000, count: 120, state: 'resting' },
+      { orderId: 'o1', ticker: 'OLD', side: 'yes', action: 'buy', price: 3_000, count: 700, state: 'resting' },
+      { orderId: 'o3', ticker: 'NODATE', side: 'yes', action: 'sell', price: 6_000, count: 400, state: 'resting' },
+    ]);
   });
 
-  it('drops a resting order whose subaccount is given and isn\'t the account; one with none given stays', async () => {
+  it("drops a resting order whose subaccount is given and isn't the account; one with none given stays", async () => {
     const s = setup();
     s.state.resting = [
-      kalshi({ orderId: 'a', clientOrderId: 'a', ticker: 'SAME', subaccount: 0 }),
-      kalshi({ orderId: 'b', clientOrderId: 'b', ticker: 'OTHER', subaccount: 3 }),
-      kalshi({ orderId: 'c', clientOrderId: 'c', ticker: 'NONE', subaccount: undefined }),
+      kalshi({ orderId: 'a', ticker: 'SAME', subaccount: 0 }),
+      kalshi({ orderId: 'b', ticker: 'OTHER', subaccount: 3 }),
+      kalshi({ orderId: 'c', ticker: 'NONE', subaccount: undefined }),
     ];
     const { views } = await first(s);
-    expect(views[0]!.elsewhere!.map((x) => x.ticker).sort()).toEqual(['NONE', 'SAME']);
-    expect(views[0]!.elsewhereCount).toBe(2);
+    expect(views[0]!.orders!.map((x) => x.ticker).sort()).toEqual(['NONE', 'SAME']);
+    expect(views[0]!.ordersCount).toBe(2);
   });
 
-  it('shows the newest ACCOUNT_ELSEWHERE_MAX and counts them all; orders not resting are left out', async () => {
+  it('shows the newest ACCOUNT_ORDERS_MAX and counts them all; orders not resting are left out', async () => {
     const s = setup();
     s.state.resting = [
-      ...Array.from({ length: ACCOUNT_ELSEWHERE_MAX + 7 }, (_, i) => kalshi({ orderId: `o${i}`, clientOrderId: `c${i}`, ticker: `T${i}`, createdTimeMs: 1_000 + i })),
-      kalshi({ orderId: 'gone', clientOrderId: 'gone', status: 'canceled', createdTimeMs: 999_999 }),
+      ...Array.from({ length: ACCOUNT_ORDERS_MAX + 7 }, (_, i) => kalshi({ orderId: `o${i}`, ticker: `T${i}`, createdTimeMs: 1_000 + i })),
+      kalshi({ orderId: 'gone', status: 'canceled', createdTimeMs: 999_999 }),
     ];
     const { views } = await first(s);
-    expect(views[0]!.elsewhereCount).toBe(ACCOUNT_ELSEWHERE_MAX + 7);
-    expect(views[0]!.elsewhere).toHaveLength(ACCOUNT_ELSEWHERE_MAX);
-    expect(views[0]!.elsewhere![0]!.ticker).toBe(`T${ACCOUNT_ELSEWHERE_MAX + 6}`);
-    expect(views[0]!.elsewhere![ACCOUNT_ELSEWHERE_MAX - 1]!.ticker).toBe('T7');
+    expect(views[0]!.ordersCount).toBe(ACCOUNT_ORDERS_MAX + 7);
+    expect(views[0]!.orders).toHaveLength(ACCOUNT_ORDERS_MAX);
+    expect(views[0]!.orders![0]!.ticker).toBe(`T${ACCOUNT_ORDERS_MAX + 6}`);
+    expect(views[0]!.orders![ACCOUNT_ORDERS_MAX - 1]!.ticker).toBe('T7');
   });
 
-  it('is null (with its count) when the store can\'t be read: nothing can be excluded', async () => {
+  it("reads another account when the core's account is another", async () => {
     const s = setup();
-    s.state.open = new Error('store down');
-    s.state.resting = [kalshi()];
+    s.state.account = 5;
+    s.state.resting = [kalshi({ orderId: 'x', subaccount: 5 }), kalshi({ orderId: 'y', subaccount: 0 })];
     const { views } = await first(s);
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(views[0]!.elsewhereCount).toBeNull();
-    expect(views[0]!.orders).toBeNull();
-    expect(views[0]!.positions).toEqual([]);
-    expect(views[0]!.ended).toEqual([]);
+    expect(views[0]!.account).toBe(5);
+    expect(views[0]!.orders!.map((x) => x.orderId)).toEqual(['x']);
+    expect(s.calls.positions).toEqual([5]);
+    expect(s.calls.resting).toEqual([5]);
   });
 });
 
@@ -511,95 +261,18 @@ describe('positions', () => {
   });
 });
 
-describe('ended orders', () => {
-  it('labels filled, cancelled by improvedbroccoli and cancelled; a refused order is not listed; newest first as given', async () => {
-    const s = setup();
-    s.state.endedRows = [
-      ended('executed', false, { ticker: 'F', bookSide: 'ask', yesPrice: 5_500, count: 200, stateAtMs: NOW - 10 }),
-      ended('canceled', true, { ticker: 'CK', stateAtMs: NOW - 20 }),
-      ended('canceled', false, { ticker: 'CO', stateAtMs: NOW - 30 }),
-      ended('refused', false, { ticker: 'R' }),
-      // A cancel-asked step doesn't turn an execution into a cancel.
-      ended('executed', true, { ticker: 'F2', stateAtMs: NOW - 40 }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.ended).toEqual([
-      { ticker: 'F', side: 'yes', action: 'sell', price: 5_500, count: 200, how: 'filled', endedAtMs: NOW - 10 },
-      { ticker: 'CK', side: 'yes', action: 'buy', price: 4_500, count: 300, how: 'canceled-by-improvedbroccoli', endedAtMs: NOW - 20 },
-      { ticker: 'CO', side: 'yes', action: 'buy', price: 4_500, count: 300, how: 'canceled', endedAtMs: NOW - 30 },
-      { ticker: 'F2', side: 'yes', action: 'buy', price: 4_500, count: 300, how: 'filled', endedAtMs: NOW - 40 },
-    ]);
-  });
-
-  it('keeps only the account\'s improvedbroccoli orders', async () => {
-    const s = setup();
-    s.state.endedRows = [
-      ended('executed', false, { ticker: 'MINE' }),
-      ended('executed', false, { ticker: 'OTHERACCT', subaccount: 2 }),
-      ended('executed', false, { ticker: 'FOREIGN', source: 'kalshi' }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.ended!.map((x) => x.ticker)).toEqual(['MINE']);
-  });
-
-  it('asks the store since the PC\'s local midnight for its maximum (1000), then filters and shows at most ACCOUNT_ENDED_MAX', async () => {
-    const s = setup();
-    expect(ACCOUNT_ENDED_READ).toBe(1_000);
-    s.state.endedRows = Array.from({ length: ACCOUNT_ENDED_MAX + 4 }, (_, i) => ended('executed', false, { ticker: `E${i}` }));
-    const { views } = await first(s);
-    expect(s.calls.ended).toEqual([{ sinceMs: MIDNIGHT, limit: 1_000 }]);
-    expect(views[0]!.ended).toHaveLength(ACCOUNT_ENDED_MAX);
-    expect(views[0]!.ended![0]!.ticker).toBe('E0');
-    expect(views[0]!.ended![ACCOUNT_ENDED_MAX - 1]!.ticker).toBe(`E${ACCOUNT_ENDED_MAX - 1}`);
-  });
-
-  it('other accounts\' and other sources\' ended orders, however many, don\'t crowd the account\'s out of the cap', async () => {
-    const s = setup();
-    s.state.endedRows = [
-      ...Array.from({ length: ACCOUNT_ENDED_MAX + 50 }, (_, i) => ended('executed', false, { ticker: `X${i}`, subaccount: 2 })),
-      ...Array.from({ length: 30 }, (_, i) => ended('executed', false, { ticker: `K${i}`, source: 'kalshi' })),
-      ended('executed', false, { ticker: 'MINE-1' }),
-      ended('canceled', false, { ticker: 'MINE-2' }),
-    ];
-    const { views } = await first(s);
-    expect(views[0]!.ended!.map((x) => x.ticker)).toEqual(['MINE-1', 'MINE-2']);
-  });
-
-  it('the midnight follows now() at each read', async () => {
-    const s = setup();
-    const { views } = await first(s);
-    expect(views).toHaveLength(1);
-    // Just after midnight: the day before is out.
-    s.state.now = new Date(2026, 10, 22, 0, 0, 1, 0).getTime();
-    s.timers.fire(ACCOUNT_POLL_MS);
-    await flush();
-    expect(s.calls.ended.at(-1)!.sinceMs).toBe(new Date(2026, 10, 22, 0, 0, 0, 0).getTime());
-    // Just before midnight: the same day.
-    s.state.now = new Date(2026, 10, 22, 23, 59, 59, 999).getTime();
-    s.timers.fire(ACCOUNT_POLL_MS);
-    await flush();
-    expect(s.calls.ended.at(-1)!.sinceMs).toBe(new Date(2026, 10, 22, 0, 0, 0, 0).getTime());
-  });
-});
-
 describe('a part failing alone, and no account', () => {
-  it('each failing part is null and the others are shown', async () => {
-    const parts = ['open', 'endedRows', 'positions', 'resting'] as const;
-    for (const failing of parts) {
+  it('each failing part is null (the orders with their count) and the other is shown', async () => {
+    for (const failing of ['positions', 'resting'] as const) {
       const s = setup();
-      s.state.open = [committed({ orderKey: 'a' })];
-      s.state.endedRows = [ended('executed', false)];
       s.state.positions = [position('P', 100)];
       s.state.resting = [kalshi()];
       s.state[failing] = new Error('boom');
       const { views } = await first(s);
       const v = views[0]!;
-      expect(v.orders === null).toBe(failing === 'open');
-      expect(v.ended === null).toBe(failing === 'endedRows');
       expect(v.positions === null).toBe(failing === 'positions');
-      // Nothing can be excluded without the store's open and ended orders, so the elsewhere list fails with them too.
-      expect(v.elsewhere === null).toBe(failing === 'resting' || failing === 'open' || failing === 'endedRows');
-      expect(v.elsewhereCount === null).toBe(failing === 'resting' || failing === 'open' || failing === 'endedRows');
+      expect(v.orders === null).toBe(failing === 'resting');
+      expect(v.ordersCount === null).toBe(failing === 'resting');
       expect(v.account).toBe(0);
     }
   });
@@ -617,42 +290,26 @@ describe('a part failing alone, and no account', () => {
     expect(views).toHaveLength(1);
     expect(views[0]!.positions).toBeNull();
     expect(views[0]!.orders).toEqual([]);
+    expect(views[0]!.ordersCount).toBe(0);
   });
 
-  it('a just-cancelled improvedbroccoli order that Kalshi still lists is not shown as elsewhere when the ended orders can\'t be read', async () => {
-    const s = setup();
-    s.state.endedRows = new Error('store down');
-    s.state.resting = [kalshi({ orderId: 'just-cancelled', clientOrderId: 'key-9' })];
-    const { views } = await first(s);
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(views[0]!.elsewhereCount).toBeNull();
-    expect(views[0]!.ended).toBeNull();
-    expect(views[0]!.orders).toEqual([]);
-  });
-
-  it('keeps a read under 25 s: each part has a 12 s deadline, and the two stages add up to 24 s at most', async () => {
+  it('keeps a read under 25 s: the parts run alongside on one 12 s deadline each', async () => {
     expect(ACCOUNT_READ_DEADLINE_MS).toBe(12_000);
-    expect(ACCOUNT_READ_DEADLINE_MS * 2).toBeLessThan(25_000);
     const s = setup();
     s.o.restingOrders = () => new Promise<KalshiOrder[]>(() => undefined);
-    s.o.ledger.openOrders = () => new Promise<CommittedOrder[]>(() => undefined);
+    s.o.positions = () => new Promise<MarketPosition[]>(() => undefined);
     const svc = createAccountView(s.o);
     const views: AccountView[] = [];
     svc.subscribe((v) => views.push(v));
     await flush();
-    // Stage one: the resting list (and the positions, which answered) waits on its deadline alone.
-    expect(s.timers.pending(ACCOUNT_READ_DEADLINE_MS)).toBe(1);
-    s.timers.fire(ACCOUNT_READ_DEADLINE_MS);
-    await flush();
-    expect(views).toHaveLength(0);
-    // Stage two: the store's open orders wait on one more deadline, and then the view is pushed.
-    expect(s.timers.pending(ACCOUNT_READ_DEADLINE_MS)).toBe(1);
+    expect(s.timers.pending(ACCOUNT_READ_DEADLINE_MS)).toBe(2);
     s.timers.fire(ACCOUNT_READ_DEADLINE_MS);
     await flush();
     expect(views).toHaveLength(1);
     expect(views[0]!.orders).toBeNull();
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(views[0]!.positions).toEqual([]);
+    expect(views[0]!.ordersCount).toBeNull();
+    expect(views[0]!.positions).toBeNull();
+    expect(s.timers.pending(ACCOUNT_READ_DEADLINE_MS)).toBe(0);
   });
 
   it('a part that throws synchronously or answers a non-array is null', async () => {
@@ -663,8 +320,8 @@ describe('a part failing alone, and no account', () => {
     s.o.restingOrders = () => Promise.resolve(undefined as unknown as KalshiOrder[]);
     const { views } = await first(s);
     expect(views[0]!.positions).toBeNull();
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(views[0]!.orders).toEqual([]);
+    expect(views[0]!.orders).toBeNull();
+    expect(views[0]!.ordersCount).toBeNull();
   });
 
   it('with no account every list is null, nothing is read, and the account is null', async () => {
@@ -672,8 +329,8 @@ describe('a part failing alone, and no account', () => {
       const s = setup();
       s.state.account = bad as number | undefined;
       const { views } = await first(s);
-      expect(views[0]).toEqual({ account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs: NOW, balance: null });
-      expect(s.calls.open + s.calls.ended.length + s.calls.positions.length + s.calls.resting.length).toBe(0);
+      expect(views[0]).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: NOW, balance: null });
+      expect(s.calls.positions.length + s.calls.resting.length).toBe(0);
     }
   });
 
@@ -691,7 +348,7 @@ describe('a part failing alone, and no account', () => {
 });
 
 describe('pushing', () => {
-  it('pushes the view at every completed read, changed or not, with that read\'s readAtMs', async () => {
+  it("pushes the view at every completed read, changed or not, with that read's readAtMs", async () => {
     const s = setup();
     const { views } = await first(s);
     expect(views).toHaveLength(1);
@@ -720,12 +377,12 @@ describe('pushing', () => {
     s.timers.fire(ACCOUNT_POLL_MS);
     await flush();
     expect(views).toHaveLength(2);
-    expect(views[1]!.elsewhere).toBeNull();
+    expect(views[1]!.orders).toBeNull();
     s.state.resting = [];
     s.timers.fire(ACCOUNT_POLL_MS);
     await flush();
     expect(views).toHaveLength(3);
-    expect(views[2]!.elsewhere).toEqual([]);
+    expect(views[2]!.orders).toEqual([]);
   });
 
   it('a throwing push is caught, logged, and does not stop the others or the loop', async () => {
@@ -996,7 +653,7 @@ describe('stop', () => {
     }
   });
 
-  it('clears the deadline timers, and a read still in flight starts no ledger part', async () => {
+  it('clears the deadline timers, and a read still in flight pushes nothing', async () => {
     const s = setup();
     let releaseResting: (() => void) | undefined;
     s.o.restingOrders = () => new Promise<KalshiOrder[]>((resolve) => (releaseResting = () => resolve([])));
@@ -1010,8 +667,6 @@ describe('stop', () => {
     expect(s.timers.pending(ACCOUNT_READ_DEADLINE_MS)).toBe(0);
     releaseResting!();
     await flush();
-    expect(s.calls.open).toBe(0);
-    expect(s.calls.ended).toEqual([]);
     expect(views).toHaveLength(0);
     expect(s.timers.pending(ACCOUNT_READ_DEADLINE_MS)).toBe(0);
     expect(s.logs).toEqual([]);
@@ -1028,7 +683,6 @@ describe('stop', () => {
     off();
     expect(s.timers.pending(ACCOUNT_READ_DEADLINE_MS)).toBe(0);
     await flush();
-    expect(s.calls.open).toBe(0);
     expect(views).toHaveLength(0);
     expect(s.logs).toEqual([]);
     // The loop isn't stuck: a new subscriber gets a read now that the old one has ended (the resting list is still pending, so it is null).
@@ -1036,8 +690,8 @@ describe('stop', () => {
     svc.subscribe((v) => later.push(v));
     await flush();
     expect(later).toHaveLength(1);
-    expect(later[0]!.elsewhere).toBeNull();
-    expect(later[0]!.orders).toEqual([]);
+    expect(later[0]!.orders).toBeNull();
+    expect(later[0]!.positions).toEqual([]);
   });
 
   it('a listener registration that throws is survived', async () => {
@@ -1054,7 +708,6 @@ describe('stop', () => {
 describe('the log', () => {
   it('writes fixed phrases once per failure streak, with no ticker, ID or key', async () => {
     const s = setup();
-    s.state.open = [committed({ orderKey: 'key-secret', ticker: SECRET, orderId: SECRET_ID })];
     s.state.positions = new Error(`failed for ${SECRET} ${SECRET_ID}`);
     s.state.resting = new Error(`failed for ${SECRET}`);
     await first(s);
@@ -1062,11 +715,10 @@ describe('the log', () => {
     await flush();
     s.timers.fire(ACCOUNT_POLL_MS);
     await flush();
-    expect(s.logs).toEqual(['account: the elsewhere could not be read (refused)', 'account: the positions could not be read (refused)']);
+    expect(s.logs).toEqual(['account: the orders could not be read (refused)', 'account: the positions could not be read (refused)']);
     for (const l of s.logs) {
       expect(l).not.toContain(SECRET);
       expect(l).not.toContain(SECRET_ID);
-      expect(l).not.toContain('key-secret');
     }
     // Recovered, then failing again: logged again.
     s.state.positions = [];
@@ -1142,7 +794,7 @@ describe('the minimum gap between reads', () => {
     expect(s.calls.positions).toHaveLength(2);
   });
 
-  it('the gap timer ends with the last subscriber, and a steady clock that can\'t be read keeps no gap', async () => {
+  it("the gap timer ends with the last subscriber, and a steady clock that can't be read keeps no gap", async () => {
     const s = setup();
     s.state.tickStep = 0;
     const svc = createAccountView(s.o);
@@ -1204,7 +856,7 @@ describe('a part still pending is not asked again', () => {
     expect(views[3]!.positions).toEqual([{ ticker: 'NEW', position: 2, marketExposure: 1_000_000 }]);
   });
 
-  it('is kept per part: another part that is pending alone doesn\'t stop the rest', async () => {
+  it("is kept per part: another part that is pending alone doesn't stop the rest", async () => {
     const s = setup();
     let restingStarted = 0;
     s.o.restingOrders = () => {
@@ -1222,13 +874,13 @@ describe('a part still pending is not asked again', () => {
     expect(restingStarted).toBe(1);
     expect(s.calls.positions).toHaveLength(2);
     expect(views).toHaveLength(2);
-    expect(views[1]!.elsewhere).toBeNull();
+    expect(views[1]!.orders).toBeNull();
     expect(views[1]!.positions).toEqual([]);
   });
 });
 
 describe('a failure line says why, in one of three fixed words', () => {
-  it('timed out: the part\'s deadline passed', async () => {
+  it("timed out: the part's deadline passed", async () => {
     const s = setup();
     s.o.positions = () => new Promise<MarketPosition[]>(() => undefined);
     const svc = createAccountView(s.o);
@@ -1241,65 +893,27 @@ describe('a failure line says why, in one of three fixed words', () => {
 
   it('refused: the part rejected, threw synchronously, or its shaping threw', async () => {
     const s = setup();
-    s.state.open = new Error(`failed for ${SECRET}`);
+    s.state.resting = new Error(`failed for ${SECRET}`);
     s.o.positions = () => {
       throw new Error('sync');
     };
     await first(s);
-    expect(s.logs).toEqual([
-      'account: the orders could not be read (refused)',
-      'account: the elsewhere could not be read (refused)',
-      'account: the positions could not be read (refused)',
-    ]);
+    expect(s.logs).toEqual(['account: the orders could not be read (refused)', 'account: the positions could not be read (refused)']);
     // A malformed element: the part answered a list, but shaping it threw.
     const t = setup();
     t.state.positions = [null as unknown as MarketPosition];
+    t.state.resting = [null as unknown as KalshiOrder];
     await first(t);
-    expect(t.logs).toEqual(['account: the positions could not be read (refused)']);
+    expect(t.logs).toEqual(['account: the orders could not be read (refused)', 'account: the positions could not be read (refused)']);
   });
 
-  it('not a list: the part answered something that isn\'t an array', async () => {
+  it("not a list: the part answered something that isn't an array", async () => {
     const s = setup();
     s.o.positions = () => Promise.resolve({} as unknown as MarketPosition[]);
-    s.o.ledger.endedOrdersSince = () => Promise.resolve(undefined as unknown as EndedOrder[]);
+    s.o.restingOrders = () => Promise.resolve(undefined as unknown as KalshiOrder[]);
     await first(s);
-    expect(s.logs).toEqual([
-      'account: the elsewhere could not be read (not a list)',
-      'account: the positions could not be read (not a list)',
-      'account: the ended orders could not be read (not a list)',
-    ]);
+    expect(s.logs).toEqual(['account: the orders could not be read (not a list)', 'account: the positions could not be read (not a list)']);
     for (const l of s.logs) expect(l).not.toContain(SECRET);
-  });
-
-  it('elsewhere says the reason of its first failed part: resting orders, then orders, then ended orders', async () => {
-    const notList = <T>(): Promise<T[]> => Promise.resolve(undefined as unknown as T[]);
-    // Resting orders timed out, orders and ended orders refused: timed out.
-    const a = setup();
-    a.o.restingOrders = () => new Promise<KalshiOrder[]>(() => undefined);
-    a.state.open = new Error('x');
-    a.state.endedRows = new Error('y');
-    createAccountView(a.o).subscribe(() => undefined);
-    await flush();
-    a.timers.fire(ACCOUNT_READ_DEADLINE_MS);
-    await flush();
-    expect(a.logs).toContain('account: the elsewhere could not be read (timed out)');
-    // Resting orders fine, orders refused, ended orders not a list: refused.
-    const b = setup();
-    b.state.open = new Error('x');
-    b.o.ledger.endedOrdersSince = () => notList<EndedOrder>();
-    await first(b);
-    expect(b.logs).toContain('account: the elsewhere could not be read (refused)');
-    expect(b.logs).toContain('account: the ended orders could not be read (not a list)');
-    // Resting orders and orders fine, ended orders not a list: not a list.
-    const c = setup();
-    c.o.ledger.endedOrdersSince = () => notList<EndedOrder>();
-    await first(c);
-    expect(c.logs).toContain('account: the elsewhere could not be read (not a list)');
-    // Everything read, its own shaping threw (a malformed resting order): refused.
-    const d = setup();
-    d.state.resting = [null as unknown as KalshiOrder];
-    await first(d);
-    expect(d.logs).toEqual(['account: the elsewhere could not be read (refused)']);
   });
 
   it('once per streak with its reason: a change of reason within the streak is not said again, and a recovery ends it', async () => {
@@ -1321,7 +935,7 @@ describe('a failure line says why, in one of three fixed words', () => {
 });
 
 describe('a pending part is quiet: null, no line, and the failure streak is left as it is', () => {
-  it('is null and logs nothing while its earlier read is out; the earlier read\'s streak carries on after it settles', async () => {
+  it("is null and logs nothing while its earlier read is out; the earlier read's streak carries on after it settles", async () => {
     const s = setup();
     let started = 0;
     let settle: ((e: Error) => void) | undefined;
@@ -1360,33 +974,26 @@ describe('a pending part is quiet: null, no line, and the failure streak is left
     expect(s.logs).toEqual(['account: the positions could not be read (timed out)']);
   });
 
-  it('elsewhere is quiet when any of its three parts is pending, whichever it is', async () => {
-    for (const hung of ['resting', 'open', 'endedRows'] as const) {
-      const s = setup();
-      const never = <T>(): Promise<T[]> => new Promise<T[]>(() => undefined);
-      if (hung === 'resting') s.o.restingOrders = () => never<KalshiOrder>();
-      if (hung === 'open') s.o.ledger.openOrders = () => never<CommittedOrder>();
-      if (hung === 'endedRows') s.o.ledger.endedOrdersSince = () => never<EndedOrder>();
-      const svc = createAccountView(s.o);
-      const views: AccountView[] = [];
-      svc.subscribe((v) => views.push(v));
-      await flush();
-      s.timers.fire(ACCOUNT_READ_DEADLINE_MS);
-      await flush();
-      expect(s.logs).toContain('account: the elsewhere could not be read (timed out)');
-      const before = [...s.logs];
-      // Another part fails in a later read while the first still hangs: elsewhere's reason is unchanged, and no new elsewhere line.
-      s.state.positions = new Error('down');
-      s.timers.fire(ACCOUNT_POLL_MS);
-      await flush();
-      const latest = views.at(-1)!;
-      expect(latest.elsewhere).toBeNull();
-      expect(latest.elsewhereCount).toBeNull();
-      expect(s.logs.filter((l) => l.startsWith('account: the elsewhere'))).toEqual(before.filter((l) => l.startsWith('account: the elsewhere')));
-    }
+  it("the orders are quiet while their earlier read is out: another part's failure changes nothing of theirs", async () => {
+    const s = setup();
+    s.o.restingOrders = () => new Promise<KalshiOrder[]>(() => undefined);
+    const svc = createAccountView(s.o);
+    const views: AccountView[] = [];
+    svc.subscribe((v) => views.push(v));
+    await flush();
+    s.timers.fire(ACCOUNT_READ_DEADLINE_MS);
+    await flush();
+    expect(s.logs).toEqual(['account: the orders could not be read (timed out)']);
+    s.state.positions = new Error('down');
+    s.timers.fire(ACCOUNT_POLL_MS);
+    await flush();
+    const latest = views.at(-1)!;
+    expect(latest.orders).toBeNull();
+    expect(latest.ordersCount).toBeNull();
+    expect(s.logs).toEqual(['account: the orders could not be read (timed out)', 'account: the positions could not be read (refused)']);
   });
 
-  it('a pending part\'s read is not asked again and the others are read as usual', async () => {
+  it("a pending part's read is not asked again and the other is read as usual", async () => {
     const s = setup();
     s.o.positions = () => new Promise<MarketPosition[]>(() => undefined);
     const svc = createAccountView(s.o);
@@ -1399,42 +1006,26 @@ describe('a pending part is quiet: null, no line, and the failure streak is left
     await flush();
     expect(views.at(-1)!.positions).toBeNull();
     expect(views.at(-1)!.orders).toEqual([]);
-    expect(views.at(-1)!.elsewhere).toEqual([]);
+    expect(s.calls.resting).toHaveLength(2);
     expect(s.logs).toEqual(['account: the positions could not be read (timed out)']);
   });
 });
 
 describe('a malformed element', () => {
-  it('nulls only its own list, and the others are shown', async () => {
-    const lists = ['positions', 'endedRows', 'resting'] as const;
-    for (const bad of lists) {
+  it('nulls only its own list, and the other is shown', async () => {
+    for (const bad of ['positions', 'resting'] as const) {
       const s = setup();
       s.state.positions = [position('P', 100)];
-      s.state.endedRows = [ended('executed', false)];
       s.state.resting = [kalshi()];
       (s.state[bad] as unknown[]).push(null);
       const { views } = await first(s);
       const v = views[0]!;
       expect(v.positions === null).toBe(bad === 'positions');
-      expect(v.ended === null).toBe(bad === 'endedRows');
-      // A malformed ended row can't be used to exclude improvedbroccoli's own orders: the elsewhere list fails closed with it.
-      expect(v.elsewhere === null).toBe(bad !== 'positions');
-      expect(v.elsewhereCount === null).toBe(bad !== 'positions');
-      expect(v.orders).toEqual([]);
+      expect(v.orders === null).toBe(bad === 'resting');
+      expect(v.ordersCount === null).toBe(bad === 'resting');
       expect(v.account).toBe(0);
+      expect(s.logs).toEqual([`account: the ${bad === 'positions' ? 'positions' : 'orders'} could not be read (refused)`]);
     }
-  });
-
-  it('a stored order that is malformed nulls the orders (and the list that needs the store to exclude), not the positions or ended', async () => {
-    const s = setup();
-    s.state.open = [null as unknown as CommittedOrder];
-    s.state.positions = [position('P', 100)];
-    const { views } = await first(s);
-    expect(views[0]!.orders).toBeNull();
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(views[0]!.positions).toHaveLength(1);
-    expect(views[0]!.ended).toEqual([]);
-    expect(s.logs).toContain('account: the orders could not be read (refused)');
   });
 });
 
@@ -1469,11 +1060,11 @@ describe('the "view could not be read" line', () => {
   });
 });
 
-describe('what is ready (the ledger and the read key)', () => {
-  /** A setup whose readiness the test moves; `fireReady` is what the core calls when the ledger or the keys become ready. */
-  function gated(initial: { ledger: boolean; readKey: boolean }) {
+describe('what is ready (the read key)', () => {
+  /** A setup whose readiness the test moves; `fireReady` is what the core calls when the keys change. */
+  function gated(readKey: boolean) {
     const s = setup();
-    const ready = { ...initial };
+    const ready = { readKey };
     const readyListeners = new Set<() => void>();
     s.o.ready = () => ({ ...ready });
     s.o.onReady = (l) => {
@@ -1482,18 +1073,16 @@ describe('what is ready (the ledger and the read key)', () => {
         readyListeners.delete(l);
       };
     };
-    s.state.open = [committed({ orderKey: 'a', ticker: 'M1' })];
-    s.state.endedRows = [ended('executed', false, { orderKey: 'e', ticker: 'M2' })];
     s.state.positions = [position('P', 100)];
     s.state.resting = [kalshi()];
     return { s, ready, readyListeners, fireReady: () => [...readyListeners].forEach((l) => l()) };
   }
 
-  it('nothing ready: the lists are null, nothing is asked, nothing is logged, and the view is still pushed', async () => {
-    const g = gated({ ledger: false, readKey: false });
+  it('not ready: the lists are null, nothing is asked, nothing is logged, and the view is still pushed', async () => {
+    const g = gated(false);
     const { views } = await first(g.s);
     expect(views).toHaveLength(1);
-    expect(views[0]).toMatchObject({ account: 0, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null });
+    expect(views[0]).toMatchObject({ account: 0, orders: null, ordersCount: null, positions: null });
     expect(g.s.logs).toEqual([]);
     expect(g.s.calls.order).toEqual([]);
     // Still not ready at the next poll: still no line.
@@ -1503,9 +1092,8 @@ describe('what is ready (the ledger and the read key)', () => {
   });
 
   it('an onReady after readiness reads again by the refresh path and fills the lists', async () => {
-    const g = gated({ ledger: false, readKey: false });
+    const g = gated(false);
     const { views } = await first(g.s);
-    g.ready.ledger = true;
     g.ready.readKey = true;
     g.fireReady();
     expect(g.s.calls.positions).toHaveLength(0); // not at once: the refresh timer first
@@ -1514,17 +1102,15 @@ describe('what is ready (the ledger and the read key)', () => {
     await flush();
     expect(views).toHaveLength(2);
     expect(views[1]!.orders).toHaveLength(1);
+    expect(views[1]!.ordersCount).toBe(1);
     expect(views[1]!.positions).toHaveLength(1);
-    expect(views[1]!.ended).toHaveLength(1);
-    expect(views[1]!.elsewhere).toHaveLength(1);
     expect(g.s.logs).toEqual([]);
   });
 
   it('an onReady keeps the minimum gap and one read at a time (it is a request like a feed change)', async () => {
-    const g = gated({ ledger: false, readKey: false });
+    const g = gated(false);
     g.s.state.tickStep = 0; // the steady clock stands still: the first read just started "now"
     await first(g.s);
-    g.ready.ledger = true;
     g.ready.readKey = true;
     g.fireReady();
     g.s.timers.fire(ACCOUNT_REFRESH_MS);
@@ -1538,11 +1124,10 @@ describe('what is ready (the ledger and the read key)', () => {
   });
 
   it('a failure once ready is logged once per streak, as before', async () => {
-    const g = gated({ ledger: false, readKey: false });
+    const g = gated(false);
     await first(g.s);
-    g.ready.ledger = true;
     g.ready.readKey = true;
-    g.s.state.open = new Error('down');
+    g.s.state.resting = new Error('down');
     g.s.state.positions = new Error('down');
     g.fireReady();
     g.s.timers.fire(ACCOUNT_REFRESH_MS);
@@ -1550,97 +1135,13 @@ describe('what is ready (the ledger and the read key)', () => {
     g.s.timers.fire(ACCOUNT_POLL_MS);
     await flush();
     expect(g.s.calls.positions).toHaveLength(2); // the refresh read and the poll's: the second one ran
-    expect(g.s.calls.open).toBe(2);
+    expect(g.s.calls.resting).toHaveLength(2);
     expect(g.s.logs.filter((l) => l === 'account: the orders could not be read (refused)')).toHaveLength(1);
     expect(g.s.logs.filter((l) => l === 'account: the positions could not be read (refused)')).toHaveLength(1);
-    expect(g.s.logs.filter((l) => l === 'account: the elsewhere could not be read (refused)')).toHaveLength(1);
-    expect(g.s.logs.filter((l) => l.startsWith('account: the ended orders could not be read'))).toHaveLength(0);
-  });
-
-  it('only the ledger ready: orders and ended are read, positions are null and quiet, and elsewhere (it needs both) too', async () => {
-    const g = gated({ ledger: true, readKey: false });
-    const { views } = await first(g.s);
-    expect(views[0]!.orders).toHaveLength(1);
-    expect(views[0]!.ended).toHaveLength(1);
-    expect(views[0]!.positions).toBeNull();
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(views[0]!.elsewhereCount).toBeNull();
-    expect(g.s.logs).toEqual([]);
-    expect(g.s.calls.positions).toEqual([]);
-    expect(g.s.calls.resting).toEqual([]);
-  });
-
-  it("only the read key ready: positions are read, the store's lists and elsewhere are null and quiet", async () => {
-    const g = gated({ ledger: false, readKey: true });
-    const { views } = await first(g.s);
-    expect(views[0]!.positions).toHaveLength(1);
-    expect(views[0]!.orders).toBeNull();
-    expect(views[0]!.ended).toBeNull();
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(g.s.logs).toEqual([]);
-    expect(g.s.calls.open).toBe(0);
-    expect(g.s.calls.ended).toEqual([]);
-  });
-
-  it('elsewhere failing for its own reason while only one prerequisite is ready stays quiet; once both are ready it is logged', async () => {
-    const g = gated({ ledger: true, readKey: false });
-    g.s.state.resting = new Error('down');
-    await first(g.s);
-    expect(g.s.logs).toEqual([]);
-    g.ready.readKey = true;
-    g.fireReady();
-    g.s.timers.fire(ACCOUNT_REFRESH_MS);
-    await flush();
-    expect(g.s.logs).toEqual(['account: the elsewhere could not be read (refused)']);
-  });
-
-  it("start-up: Kalshi's resting list times out while the ledger isn't ready (skipped, no line); once ready, its still-pending read is quiet, not a failure", async () => {
-    const g = gated({ ledger: false, readKey: true });
-    let started = 0;
-    let settle: ((e: Error) => void) | undefined;
-    g.s.o.restingOrders = () => {
-      started += 1;
-      if (started === 1) {
-        return new Promise<KalshiOrder[]>((_resolve, reject) => {
-          settle = reject;
-        });
-      }
-      return Promise.reject(new Error('down'));
-    };
-    const svc = createAccountView(g.s.o);
-    const views: AccountView[] = [];
-    svc.subscribe((v) => views.push(v));
-    await flush();
-    g.s.timers.fire(ACCOUNT_READ_DEADLINE_MS);
-    await flush();
-    expect(views).toHaveLength(1);
-    expect(views[0]!.positions).toHaveLength(1);
-    expect(views[0]!.elsewhere).toBeNull();
-    expect(g.s.logs).toEqual([]);
-    // The ledger becomes ready while the resting read is still pending: no "elsewhere could not be read" line, and elsewhere stays null.
-    g.ready.ledger = true;
-    g.fireReady();
-    g.s.timers.fire(ACCOUNT_REFRESH_MS);
-    await flush();
-    expect(started).toBe(1);
-    expect(views).toHaveLength(2);
-    expect(views.at(-1)!.orders).toHaveLength(1);
-    expect(views.at(-1)!.elsewhere).toBeNull();
-    expect(g.s.logs.filter((l) => l.startsWith('account: the elsewhere'))).toEqual([]);
-    expect(g.s.logs).toEqual([]);
-    // It settles; the next read asks again and fails: that is a new streak, one line.
-    settle!(new Error('late'));
-    await flush();
-    g.s.timers.fire(ACCOUNT_POLL_MS);
-    await flush();
-    g.s.timers.fire(ACCOUNT_POLL_MS);
-    await flush();
-    expect(started).toBe(3);
-    expect(g.s.logs).toEqual(['account: the elsewhere could not be read (refused)']);
   });
 
   it('a pending positions read is quiet after the read key went away and came back: the streak ended, and no new one starts', async () => {
-    const g = gated({ ledger: true, readKey: true });
+    const g = gated(true);
     let started = 0;
     g.s.o.positions = () => {
       started += 1;
@@ -1665,24 +1166,24 @@ describe('what is ready (the ledger and the read key)', () => {
   });
 
   it("the readiness is judged when each part's read is made", async () => {
-    const g = gated({ ledger: true, readKey: true });
+    const g = gated(true);
     let asked = 0;
     g.s.o.ready = () => {
       asked += 1;
-      return { ledger: true, readKey: true };
+      return { readKey: true };
     };
     await first(g.s);
-    expect(asked).toBe(4); // positions, resting orders, orders, ended orders
+    expect(asked).toBe(2); // orders, positions
   });
 
   it('stop() releases the onReady listener (and so does the last unsubscribe)', async () => {
-    const g = gated({ ledger: true, readKey: true });
+    const g = gated(true);
     const { svc } = await first(g.s);
     expect(g.readyListeners.size).toBe(1);
     svc.stop();
     expect(g.readyListeners.size).toBe(0);
 
-    const h = gated({ ledger: true, readKey: true });
+    const h = gated(true);
     const { stop } = await first(h.s);
     expect(h.readyListeners.size).toBe(1);
     stop();
@@ -1690,11 +1191,10 @@ describe('what is ready (the ledger and the read key)', () => {
   });
 
   it('an onReady after stop() asks for nothing', async () => {
-    const g = gated({ ledger: false, readKey: false });
+    const g = gated(false);
     const { svc } = await first(g.s);
     const listener = [...g.readyListeners][0]!;
     svc.stop();
-    g.ready.ledger = true;
     g.ready.readKey = true;
     listener();
     expect(g.s.timers.pending(ACCOUNT_REFRESH_MS)).toBe(0);
@@ -1703,12 +1203,12 @@ describe('what is ready (the ledger and the read key)', () => {
   });
 
   it('a ready() that throws counts as not ready: null lists, one fixed line once per streak, no failure streak for the parts', async () => {
-    const g = gated({ ledger: true, readKey: true });
+    const g = gated(true);
     g.s.o.ready = () => {
       throw new Error(`ready failed for ${SECRET}`);
     };
     const { views } = await first(g.s);
-    expect(views[0]).toMatchObject({ orders: null, elsewhere: null, positions: null, ended: null });
+    expect(views[0]).toMatchObject({ orders: null, ordersCount: null, positions: null });
     expect(g.s.logs).toEqual(['account: what is ready could not be read']);
     expect(g.s.calls.order).toEqual([]);
     // Several more reads: still the one line.
@@ -1718,8 +1218,8 @@ describe('what is ready (the ledger and the read key)', () => {
     await flush();
     expect(g.s.logs).toEqual(['account: what is ready could not be read']);
     // A good answer ends the streak; the first failure once ready is logged as today.
-    g.s.o.ready = () => ({ ledger: true, readKey: true });
-    g.s.state.open = new Error('down');
+    g.s.o.ready = () => ({ readKey: true });
+    g.s.state.resting = new Error('down');
     g.s.timers.fire(ACCOUNT_POLL_MS);
     await flush();
     expect(g.s.logs).toContain('account: the orders could not be read (refused)');
@@ -1735,11 +1235,11 @@ describe('what is ready (the ledger and the read key)', () => {
   });
 
   it('a malformed ready() answer is the same: not ready, one fixed line per streak', async () => {
-    for (const bad of [undefined, null, 'yes', { ledger: true }, { ledger: 'true', readKey: true }, { ledger: 1, readKey: 1 }]) {
-      const g = gated({ ledger: true, readKey: true });
+    for (const bad of [undefined, null, 'yes', {}, { readKey: 'true' }, { readKey: 1 }]) {
+      const g = gated(true);
       g.s.o.ready = (() => bad) as unknown as typeof g.s.o.ready;
       const { views } = await first(g.s);
-      expect(views[0]).toMatchObject({ orders: null, elsewhere: null, positions: null, ended: null });
+      expect(views[0]).toMatchObject({ orders: null, ordersCount: null, positions: null });
       g.s.timers.fire(ACCOUNT_POLL_MS);
       await flush();
       expect(g.s.logs).toEqual(['account: what is ready could not be read']);
@@ -1748,7 +1248,7 @@ describe('what is ready (the ledger and the read key)', () => {
   });
 
   it('a failure logged while ready, then a not-ready spell, then a failure again once ready, is logged again', async () => {
-    const g = gated({ ledger: true, readKey: true });
+    const g = gated(true);
     g.s.state.positions = new Error('down');
     await first(g.s);
     const line = 'account: the positions could not be read (refused)';
@@ -1766,43 +1266,8 @@ describe('what is ready (the ledger and the read key)', () => {
     expect(g.s.logs.filter((l) => l === line)).toHaveLength(2);
   });
 
-  it('readiness moving between the two stages of a read: a skipped read never feeds a list built from it', async () => {
-    // The read key goes away after positions' read started: resting is skipped, so elsewhere is null (not a list built from nothing).
-    const a = gated({ ledger: true, readKey: true });
-    a.s.o.ready = () => ({ ledger: true, readKey: !a.s.calls.order.includes('positions') });
-    const ra = await first(a.s);
-    expect(ra.views[0]!.positions).toHaveLength(1);
-    expect(ra.views[0]!.orders).toHaveLength(1);
-    expect(ra.views[0]!.elsewhere).toBeNull();
-    expect(ra.views[0]!.elsewhereCount).toBeNull();
-    expect(a.s.calls.resting).toEqual([]);
-    expect(a.s.logs).toEqual([]);
-
-    // The ledger is not ready at Kalshi's resting read and ready at the store's: every list is read, and elsewhere is right.
-    const b = gated({ ledger: true, readKey: true });
-    b.s.o.ready = () => ({ ledger: b.s.calls.order.includes('resting'), readKey: true });
-    const rb = await first(b.s);
-    expect(rb.views[0]!.orders).toHaveLength(1);
-    expect(rb.views[0]!.ended).toHaveLength(1);
-    expect(rb.views[0]!.elsewhere).toHaveLength(1);
-    expect(rb.views[0]!.elsewhereCount).toBe(1);
-    expect(b.s.logs).toEqual([]);
-
-    // The ledger goes away after the resting read: the store's reads are skipped, so elsewhere is null.
-    const c = gated({ ledger: true, readKey: true });
-    c.s.o.ready = () => ({ ledger: !c.s.calls.order.includes('resting'), readKey: true });
-    const rc = await first(c.s);
-    expect(rc.views[0]!.positions).toHaveLength(1);
-    expect(rc.views[0]!.orders).toBeNull();
-    expect(rc.views[0]!.ended).toBeNull();
-    expect(rc.views[0]!.elsewhere).toBeNull();
-    expect(rc.views[0]!.elsewhereCount).toBeNull();
-    expect(c.s.calls.open).toBe(0);
-    expect(c.s.logs).toEqual([]);
-  });
-
   it('onReady is registered again after the last unsubscribe and a new subscribe', async () => {
-    const g = gated({ ledger: true, readKey: true });
+    const g = gated(true);
     const { svc, stop } = await first(g.s);
     expect(g.readyListeners.size).toBe(1);
     stop();
@@ -1828,10 +1293,10 @@ describe('what is ready (the ledger and the read key)', () => {
 
   it('without ready and onReady nothing changes: every part is read and a failure is logged as before', async () => {
     const s = setup();
-    s.state.open = new Error('down');
+    s.state.resting = new Error('down');
     const { views } = await first(s);
     expect(views[0]!.orders).toBeNull();
     expect(views[0]!.positions).toEqual([]);
-    expect(s.logs).toEqual(['account: the orders could not be read (refused)', 'account: the elsewhere could not be read (refused)']);
+    expect(s.logs).toEqual(['account: the orders could not be read (refused)']);
   });
 });

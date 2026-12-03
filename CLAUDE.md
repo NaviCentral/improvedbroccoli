@@ -10,11 +10,13 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   (2026-11-30 to 12-02, through step 6-2a, commit 78c80f7; [docs/perps-gateway.md](docs/perps-gateway.md),
   [docs/perps-checks.md](docs/perps-checks.md)). improvedbroccoli placed, moved and cancelled orders in production under decisions 30 to 52.
   Those decisions bind nothing now.
-- **Decision 53** (2026-12-02): the owner reconsidered. The app becomes a chart with detection, and every order is the owner's, on Kalshi's
-  site. **The cut is done** (2026-12-02; [docs/plan.md](docs/plan.md), "The cut, in detail"; the record under decision 53): six
-  commits, about 143,000 lines out; the suite is 10,878 tests, Playwright 190. The app holds one key, the read key. **Open:** decision
-  165, the ledger's order half (unwired, compiling); the gate's last step, the packaged app started on tara by the owner. **Owed:** the
-  core's ledger wiring tests; a mutation script for the key library. **Next phase, at the owner's word:** the chart-first window.
+- **Decision 53** (2026-12-02): the owner reconsidered. The app is a chart with detection, and every order is the owner's, on Kalshi's
+  site. **The cut is done** (2026-12-02; the record under decision 53 in [docs/decisions.md](docs/decisions.md), with 165a: the
+  ledger's order half went too): seven commits, about 165,000 lines out; the suite is 8,719 tests, Playwright 190; the app holds one
+  key, the read key. One gate step is the owner's: the packaged app started on tara.
+- **The chart-first window is the current phase** (started by the owner on 2026-12-02; [docs/plan.md](docs/plan.md), "The chart-first
+  window, in detail"). **Next: step 0, the cut's debts (the ledger wiring tests, a mutation script for the key library), then step 1,
+  the chart-first perp tab.**
 - **The primary workstation is tara** (decisions 24 and 26); Kusanagi is a development PC.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 

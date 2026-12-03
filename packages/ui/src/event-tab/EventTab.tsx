@@ -171,7 +171,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   // own, so a push with the same lists draws nothing new; while the view is unavailable the last lists stay, faded.
   const accountView = account.view;
   const owner = useMemo(
-    () => (accountView ? { orders: accountView.orders, elsewhere: accountView.elsewhere, positions: accountView.positions } : null),
+    () => (accountView ? { orders: accountView.orders, positions: accountView.positions } : null),
     [accountView],
   );
 

@@ -1,7 +1,7 @@
 // The account panel (step 14's checkpoint, "the account-wide orders and positions panel") on the pinned Account tab, and its cut to one event in an
 // event tab's "This event" section, as a script against the fake core (KaDesk's decision 62). One test per behaviour; each sets up its own market.
 // The page's own words and roles; no sleeps (waiting assertions and `desk.flush()`). improvedbroccoli places no orders (decision 53): what the
-// panel lists is the account's positions and the orders placed on Kalshi's site, and it offers no Cancel.
+// panel lists is the account's positions and its resting orders (every order is the account's, decision 53), and it offers no Cancel.
 import type { Locator, Page } from '@playwright/test';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { accountTab, expect, stripTab, tabPart, test } from './fixtures';
@@ -13,7 +13,7 @@ const EVENT = 'KXFAKE-26NOV22';
 const OTHER = 'KXFAKEO-26NOV22-T60';
 const OTHER_EVENT = 'KXFAKEO-26NOV22';
 
-const ELSEWHERE = 'Orders placed elsewhere (cancel them on Kalshi’s site)';
+const ORDERS = 'Resting orders';
 
 /** The page, loaded on the Account tab (the first tab), with its account panel on screen. */
 async function load(page: Page, desk: FakeDesk): Promise<void> {
@@ -30,25 +30,25 @@ const group = (scope: Locator, title: string) => scope.getByRole('group', { name
 const positionRows = (scope: Locator): Locator => scope.getByRole('table', { name: 'Positions', exact: true }).locator('tbody tr');
 const byTicker = (scope: Locator, ticker: string): Locator => scope.locator(`[title="${ticker}"]`);
 
-test('an order added elsewhere shows under "Orders placed elsewhere" with no button, and goes when it is gone from Kalshi’s site', async ({ page, desk }) => {
+test('a resting order shows under "Resting orders" with no button, and goes when it is gone from Kalshi', async ({ page, desk }) => {
   desk.core.addMarket({ ticker: TICKER });
   await load(page, desk);
 
-  desk.core.account.addElsewhere({ ticker: TICKER, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
+  desk.core.account.addOrder({ orderId: 'o-1', ticker: TICKER, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
   await desk.flush();
 
-  const elsewhere = list(account(page), ELSEWHERE).getByRole('listitem');
-  await expect(elsewhere).toHaveCount(1);
-  await expect(byTicker(elsewhere, TICKER)).toBeVisible();
-  await expect(elsewhere).toContainText('Buy YES 40¢ × 1');
-  await expect(elsewhere.getByRole('button')).toHaveCount(0);
+  const orders = list(account(page), ORDERS).getByRole('listitem');
+  await expect(orders).toHaveCount(1);
+  await expect(byTicker(orders, TICKER)).toBeVisible();
+  await expect(orders).toContainText('Buy YES 40¢ × 1');
+  await expect(orders.getByRole('button')).toHaveCount(0);
   // No Cancel is offered anywhere in the panel: the order is cancelled on Kalshi's site.
   await expect(account(page).getByRole('button', { name: /^Cancel/ })).toHaveCount(0);
 
-  // Gone from Kalshi's site: gone from the list.
-  desk.core.account.removeElsewhere(TICKER, 4000);
+  // Gone from Kalshi: gone from the list.
+  desk.core.account.removeOrder('o-1');
   await desk.flush();
-  await expect(group(account(page), ELSEWHERE)).toContainText('None placed elsewhere.');
+  await expect(group(account(page), ORDERS)).toContainText('No resting orders.');
 });
 
 test('a position shows in the Positions table, and Open on it shows that market\'s event tab with the market selected', async ({ page, desk }) => {
@@ -80,16 +80,15 @@ test('a list that can’t be read says so, and the other lists are still shown',
   await load(page, desk);
 
   desk.core.account.setPosition(OTHER, 100, 420_000);
-  desk.core.account.addElsewhere({ ticker: TICKER, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
+  desk.core.account.addOrder({ orderId: 'o-1', ticker: TICKER, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
   desk.core.account.unreadable = { positions: true };
   desk.core.account.pushAccount();
   await desk.flush();
 
   await expect(group(account(page), 'Positions')).toContainText('can’t be read right now');
   await expect(positionRows(account(page))).toHaveCount(0);
-  // The others are still there.
-  await expect(list(account(page), ELSEWHERE).getByRole('listitem')).toHaveCount(1);
-  await expect(group(account(page), 'Ended today')).toContainText('None ended today.');
+  // The other is still there.
+  await expect(list(account(page), ORDERS).getByRole('listitem')).toHaveCount(1);
 
   // The list comes back: its rows are shown again.
   desk.core.account.unreadable = {};
@@ -105,10 +104,10 @@ test('"This event" in a tab lists that event\'s position only; the Account tab l
   const eventTicker = await openSingleMarket(page, desk, TICKER);
   expect(eventTicker).toBe(EVENT);
 
-  // This event's position, another event's position and an order placed elsewhere in the other event.
+  // This event's position, another event's position and a resting order in the other event.
   desk.core.account.setPosition(TICKER, 100, 420_000);
   desk.core.account.setPosition(OTHER, 200, 840_000);
-  desk.core.account.addElsewhere({ ticker: OTHER, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
+  desk.core.account.addOrder({ orderId: 'o-other', ticker: OTHER, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
   await desk.flush();
 
   const thisEvent = tabPart(page, EVENT, 'event');
@@ -117,17 +116,17 @@ test('"This event" in a tab lists that event\'s position only; the Account tab l
   // Named in words as on the Account tab (the owner, 2026-11-25), the ticker its title.
   await expect(byTicker(mine, TICKER)).toBeVisible();
   await expect(mine).toContainText(/YES 1(?!\d)/);
-  // Nothing of the other event is in it: not its position, not its order placed elsewhere.
+  // Nothing of the other event is in it: not its position, not its order.
   await expect(thisEvent.getByText(OTHER)).toHaveCount(0);
   await expect(byTicker(thisEvent, OTHER)).toHaveCount(0);
-  await expect(list(thisEvent, ELSEWHERE)).toHaveCount(0);
+  await expect(list(thisEvent, ORDERS)).toHaveCount(0);
 
   // The Account tab has both positions and the other event's order.
   await stripTab(page, 'Account').click();
   await expect(positionRows(account(page))).toHaveCount(2);
   await expect(byTicker(positionRows(account(page)), TICKER)).toBeVisible();
   await expect(byTicker(positionRows(account(page)), OTHER)).toBeVisible();
-  await expect(byTicker(list(account(page), ELSEWHERE), OTHER)).toBeVisible();
+  await expect(byTicker(list(account(page), ORDERS), OTHER)).toBeVisible();
 });
 
 // The figures lead the panel (Kenning's decision 53, item 9): Cash and Portfolio value, above the lists.

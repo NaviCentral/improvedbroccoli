@@ -1,8 +1,8 @@
 // The fake core's account half (KaDesk's decision 62): the account panel's messages, answered as the real core answers them, over a scenario a
-// test sets up (positions, the app's own orders the ledger holds, orders placed elsewhere, fills). Not shipped; synthetic data only. The reply
-// shapes are the real core's (packages/core/src/account/account-view.ts, data-channel.ts); the figures are simple stand-ins.
-import { ACCOUNT_ELSEWHERE_MAX, ACCOUNT_ENDED_MAX, ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import type { AccountEndedOrder, AccountOrder, AccountOtherOrder, AccountPosition, AccountView, CoreToUi, UiToCore } from '@improvedbroccoli/protocol';
+// test sets up (positions, the account's resting orders, the balance). Not shipped; synthetic data only. The reply shapes are the real
+// core's (packages/core/src/account/account-view.ts, data-channel.ts); the figures are simple stand-ins.
+import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
+import type { AccountOrder, AccountPosition, AccountView, CoreToUi, UiToCore } from '@improvedbroccoli/protocol';
 
 export interface FakeAccountOptions {
   /** A reply or push to the page. */
@@ -26,25 +26,20 @@ interface PositionRow {
   marketExposure: number | null;
 }
 
-type Ended = AccountEndedOrder & { orderKey: string };
-
 export class FakeAccount {
   /** The trading account; null: no account, every list in the account view is null. */
   account: number | null = 0;
   /** Those lists are null in the account view. */
-  unreadable: { orders?: boolean; elsewhere?: boolean; positions?: boolean; ended?: boolean } = {};
+  unreadable: { orders?: boolean; positions?: boolean } = {};
   /** When set, an account-subscribe is answered `error` with these words, and nothing is subscribed. */
   refuse: string | null = null;
   /** Kalshi's cash and portfolio value the account view carries (null, as the real core's before a balance read); a script sets it with `setBalance`. */
   balance: { cashMicro: number; portfolioMicro: number } | null = null;
 
   private readonly o: FakeAccountOptions;
-  /** The app's own open orders the ledger holds, oldest first. */
-  private readonly open: AccountOrder[] = [];
+  /** The account's resting orders, oldest first, as Kalshi holds them. */
+  private readonly orders: AccountOrder[] = [];
   private readonly positions = new Map<string, PositionRow>();
-  private readonly elsewhereOrders: AccountOtherOrder[] = [];
-  /** Newest first. */
-  private readonly endedOrders: Ended[] = [];
   private readonly accounts = new Set<number>();
   /** Set by `stop()`: nothing is subscribed, pushed or armed after it. */
   private stopped = false;
@@ -57,11 +52,6 @@ export class FakeAccount {
   /** An account subscription uses this id. */
   has(id: number): boolean {
     return this.accounts.has(id);
-  }
-
-  /** The app's open orders, oldest first. */
-  get openOrders(): ReadonlyArray<{ orderKey: string; ticker: string }> {
-    return this.open.map((c) => ({ orderKey: c.orderKey, ticker: c.ticker }));
   }
 
   /** The account panel's messages: answered, true. Anything else: false, nothing sent. */
@@ -105,47 +95,18 @@ export class FakeAccount {
     this.pushAccount();
   }
 
-  /** One of the app's own open orders, as the ledger holds it (its key must be new). */
+  /** A resting order of the account's, as Kalshi lists it (its id must be new). */
   addOrder(order: AccountOrder): void {
-    if (this.open.some((c) => c.orderKey === order.orderKey) || this.endedOrders.some((e) => e.orderKey === order.orderKey)) {
-      throw new Error(`the fake account already holds the order ${order.orderKey}`);
-    }
-    this.open.push({ ...order });
+    if (this.orders.some((c) => c.orderId === order.orderId)) throw new Error(`the fake account already holds the order ${order.orderId}`);
+    this.orders.push({ ...order });
     this.pushAccount();
   }
 
-  /** An order placed on Kalshi's site. */
-  addElsewhere(order: AccountOtherOrder): void {
-    this.elsewhereOrders.push({ ...order });
-    this.pushAccount();
-  }
-
-  /** Removes the oldest order placed elsewhere at that ticker and price. */
-  removeElsewhere(ticker: string, price: number): boolean {
-    const i = this.elsewhereOrders.findIndex((e) => e.ticker === ticker && e.price === price);
+  /** The order is gone from Kalshi (filled, cancelled, whichever); the position is moved with `setPosition`. */
+  removeOrder(orderId: string): boolean {
+    const i = this.orders.findIndex((c) => c.orderId === orderId);
     if (i < 0) return false;
-    this.elsewhereOrders.splice(i, 1);
-    this.pushAccount();
-    return true;
-  }
-
-  /** The app's open order executes: ended 'filled'; the position moves by its count in YES terms. */
-  fill(orderKey: string): boolean {
-    const c = this.take(orderKey, 'filled');
-    if (c === undefined) return false;
-    const was = this.positions.get(c.ticker);
-    const bid = (c.side === 'yes') === (c.action === 'buy');
-    const next = (was?.position ?? 0) + (bid ? c.count : -c.count);
-    if (next === 0) this.positions.delete(c.ticker);
-    else this.positions.set(c.ticker, { position: next, marketExposure: was?.marketExposure ?? null });
-    this.pushAccount();
-    return true;
-  }
-
-  /** The order ended by Kalshi or its site: ended 'canceled'. */
-  endOutside(orderKey: string): boolean {
-    const c = this.take(orderKey, 'canceled');
-    if (c === undefined) return false;
+    this.orders.splice(i, 1);
     this.pushAccount();
     return true;
   }
@@ -192,12 +153,11 @@ export class FakeAccount {
   private view(): AccountView {
     const readAtMs = this.o.now();
     const account = this.account;
-    if (account === null) {
-      return { account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs, balance: null };
-    }
+    if (account === null) return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: null };
     const u = this.unreadable;
-    const orders: AccountOrder[] | null = u.orders === true ? null : this.open.slice(0, ACCOUNT_ORDERS_MAX).map((c) => ({ ...c }));
-    const newestFirst = [...this.elsewhereOrders].reverse();
+    // Newest first, the first ACCOUNT_ORDERS_MAX; the count is of them all, as the real core's.
+    const newestFirst = [...this.orders].reverse();
+    const orders: AccountOrder[] | null = u.orders === true ? null : newestFirst.slice(0, ACCOUNT_ORDERS_MAX).map((c) => ({ ...c }));
     const positions: AccountPosition[] | null =
       u.positions === true
         ? null
@@ -205,37 +165,13 @@ export class FakeAccount {
             .map(([ticker, p]): AccountPosition => ({ ticker, position: p.position, marketExposure: p.marketExposure }))
             .sort((a, b) => (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0))
             .slice(0, ACCOUNT_POSITIONS_MAX);
-    const ended: AccountEndedOrder[] | null =
-      u.ended === true
-        ? null
-        : this.endedOrders.slice(0, ACCOUNT_ENDED_MAX).map((e) => ({
-            ticker: e.ticker,
-            side: e.side,
-            action: e.action,
-            price: e.price,
-            count: e.count,
-            how: e.how,
-            endedAtMs: e.endedAtMs,
-          }));
     return {
       account,
       orders,
-      elsewhere: u.elsewhere === true ? null : newestFirst.slice(0, ACCOUNT_ELSEWHERE_MAX).map((e) => ({ ...e })),
-      elsewhereCount: u.elsewhere === true ? null : newestFirst.length,
+      ordersCount: u.orders === true ? null : newestFirst.length,
       positions,
-      ended,
       readAtMs,
       balance: this.balance === null ? null : { ...this.balance, readAtMs },
     };
-  }
-
-  /** Removes an open order and records it as ended (newest first). */
-  private take(orderKey: string, how: AccountEndedOrder['how']): AccountOrder | undefined {
-    const i = this.open.findIndex((c) => c.orderKey === orderKey);
-    if (i < 0) return undefined;
-    const [c] = this.open.splice(i, 1);
-    if (c === undefined) return undefined;
-    this.endedOrders.unshift({ ticker: c.ticker, side: c.side, action: c.action, price: c.price, count: c.count, how, endedAtMs: this.o.now(), orderKey: c.orderKey });
-    return c;
   }
 }

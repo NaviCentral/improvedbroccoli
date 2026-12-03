@@ -48,18 +48,6 @@ function fakeStore(overrides: Record<string, (...args: unknown[]) => unknown> = 
     getRecordVersions: () => (store.calls.push('getRecordVersions'), []),
     latestRecordTimeMs: () => (store.calls.push('latestRecordTimeMs'), undefined),
     backUpDaily: () => (store.calls.push('backUpDaily'), 'not-due' as const),
-    commitOrder: () => (store.calls.push('commitOrder'), 'committed' as const),
-    addOrderStep: () => (store.calls.push('addOrderStep'), 'added' as const),
-    dayCost: () => (store.calls.push('dayCost'), 0),
-    latestLocalDate: () => (store.calls.push('latestLocalDate'), undefined),
-    openOrders: () => (store.calls.push('openOrders'), []),
-    endedOrdersSince: () => (store.calls.push('endedOrdersSince'), []),
-    getOrder: () => (store.calls.push('getOrder'), undefined),
-    orderSteps: () => (store.calls.push('orderSteps'), []),
-    orderKeyFor: () => (store.calls.push('orderKeyFor'), undefined),
-    addAudit: () => (store.calls.push('addAudit'), 'added' as const),
-    auditRows: () => (store.calls.push('auditRows'), []),
-    auditCount: () => (store.calls.push('auditCount'), 0),
     schemaVersion: () => 3,
     quickCheck: () => true,
     close: () => void store.closes++,
@@ -360,186 +348,17 @@ describe('startLedgerWorker', () => {
     expect(JSON.stringify(posts)).not.toMatch(/ENOSPC|C:|backed up/);
   });
 
-  const ORDER_CALLS: Array<[string, unknown[], unknown]> = [
-    ['commitOrder', [{ orderKey: 'k1', count: 100 }], 'committed'],
-    ['addOrderStep', [{ orderKey: 'k1', kind: 'accepted', orderId: 'o1' }], 'added'],
-    ['dayCost', ['2026-11-18', 3], 1_280_000],
-    ['latestLocalDate', [], '2026-11-18'],
-    ['openOrders', [], [{ orderKey: 'k1', state: 'committed' }]],
-    ['endedOrdersSince', [1_700_000_000_000, 100], [{ order: { orderKey: 'k1', state: 'canceled' }, cancelAsked: true }]],
-    ['getOrder', ['k1'], { orderKey: 'k1', state: 'accepted' }],
-    ['orderSteps', ['k1'], [{ kind: 'committed', atMs: 1 }]],
-    ['orderKeyFor', ['o1'], 'k1'],
-  ];
-
-  it.each(ORDER_CALLS)('serves %s (step 7a): the store gets the arguments as given with the store as this, and its answer comes back ok', (method, args, answer) => {
-    const { port, posts, send } = fakePort();
-    const seen: Array<{ self: unknown; args: unknown[] }> = [];
-    const store = fakeStore();
-    (store as unknown as Record<string, unknown>)[method] = function (this: unknown, ...a: unknown[]) {
-      seen.push({ self: this, args: a });
-      return answer;
-    };
-    startLedgerWorker(port, DATA, () => store);
-    send({ type: 'call', id: 11, method, args });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]!.self).toBe(store);
-    expect(seen[0]!.args).toEqual(args);
-    expect(posts.slice(1)).toEqual([{ type: 'result', id: 11, ok: true, value: answer }]);
-  });
-
-  it.each(ORDER_CALLS)('answers %s with an undefined result as ok too', (method, args) => {
-    const { port, posts, send } = fakePort();
-    startLedgerWorker(port, DATA, () => fakeStore({ [method]: () => undefined }));
-    send({ type: 'call', id: 3, method, args });
-    expect(posts.slice(1)).toEqual([{ type: 'result', id: 3, ok: true, value: undefined }]);
-  });
-
-  it.each([
-    'an order could not be read',
-    'the order key is taken by another order',
-    'the order is not awaiting a resend',
-    'the order is dated before the latest day committed',
-  ])(
-    'passes the store\'s order message %j through exactly, on every order call',
-    (message) => {
-      const { port, posts, send } = fakePort();
-      const throws = () => {
-        throw new Error(message);
-      };
-      const overrides = Object.fromEntries(ORDER_CALLS.map(([m]) => [m, throws]));
-      startLedgerWorker(port, DATA, () => fakeStore(overrides));
-      ORDER_CALLS.forEach(([method, args], i) => send({ type: 'call', id: i + 1, method, args }));
-      expect(posts.slice(1)).toEqual(ORDER_CALLS.map((_c, i) => ({ type: 'result', id: i + 1, ok: false, error: message })));
-    },
-  );
-
-  it('does not pass on an order message that merely contains one, or a thrown value that is not an Error, on the order calls', () => {
-    const { port, posts, send } = fakePort();
-    startLedgerWorker(port, DATA, () =>
-      fakeStore({
-        commitOrder: () => {
-          throw new Error('the order key is taken by another order: 1111 of C:\\data\\ledger.db');
-        },
-        addOrderStep: () => {
-          throw new Error('SQLITE: an order could not be read');
-        },
-        getOrder: () => {
-          throw 'an order could not be read';
-        },
-        openOrders: () => {
-          throw 'the order key is taken by another order';
-        },
-        orderSteps: () => {
-          throw new Error('SQLITE_IOERR: disk I/O error on C:\\data\\ledger.db');
-        },
-        dayCost: () => {
-          throw null;
-        },
-        latestLocalDate: () => {
-          throw undefined;
-        },
-        orderKeyFor: () => {
-          throw new Error('an order could not be read: o1 in C:\\data\\ledger.db');
-        },
-        endedOrdersSince: () => {
-          throw new Error('a request could not be read: 1111 in C:\\data\\ledger.db');
-        },
-      }),
-    );
-    ORDER_CALLS.forEach(([method, args], i) => send({ type: 'call', id: i + 1, method, args }));
-    expect(posts.slice(1)).toEqual(ORDER_CALLS.map((_c, i) => ({ type: 'result', id: i + 1, ok: false, error: 'the ledger could not write' })));
-    expect(JSON.stringify(posts)).not.toMatch(/1111|C:|SQLITE/);
-  });
-
-  const AUDIT_CALLS: Array<[string, unknown[], unknown]> = [
-    ['addAudit', [{ atMs: 1, source: 'core', kind: 'lock', outcome: 'locked' }], 'added'],
-    ['auditRows', [5, 20], [{ id: 6, atMs: 1 }]],
-    ['auditCount', [], 3],
-  ];
-
-  it.each(AUDIT_CALLS)('serves %s (step 9c-iii): the store gets the arguments as given with the store as this, and its answer comes back ok', (method, args, answer) => {
-    const { port, posts, send } = fakePort();
-    const seen: Array<{ self: unknown; args: unknown[] }> = [];
-    const store = fakeStore();
-    (store as unknown as Record<string, unknown>)[method] = function (this: unknown, ...a: unknown[]) {
-      seen.push({ self: this, args: a });
-      return answer;
-    };
-    startLedgerWorker(port, DATA, () => store);
-    send({ type: 'call', id: 11, method, args });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]!.self).toBe(store);
-    expect(seen[0]!.args).toEqual(args);
-    expect(posts.slice(1)).toEqual([{ type: 'result', id: 11, ok: true, value: answer }]);
-  });
-
-  it('passes the audit message "an audit row could not be read" through exactly, and not one that carries more text or is not an Error', () => {
-    const { port, posts, send } = fakePort();
-    const throwing = (m: unknown) => () => {
-      throw m;
-    };
-    startLedgerWorker(port, DATA, () =>
-      fakeStore({
-        addAudit: throwing(new Error('an audit row could not be read')),
-        auditRows: throwing(new Error('an audit row could not be read: id 7 in C:\\data\\ledger.db')),
-        auditCount: throwing('an audit row could not be read'),
-      }),
-    );
-    AUDIT_CALLS.forEach(([method, args], i) => send({ type: 'call', id: i + 1, method, args }));
-    expect(posts.slice(1)).toEqual([
-      { type: 'result', id: 1, ok: false, error: 'an audit row could not be read' },
-      { type: 'result', id: 2, ok: false, error: 'the ledger could not write' },
-      { type: 'result', id: 3, ok: false, error: 'the ledger could not write' },
-    ]);
-    expect(JSON.stringify(posts)).not.toMatch(/id 7|C:/);
-  });
-
-  it('passes the bad-argument phrase of endedOrdersSince through as itself (step 14)', () => {
-    const { port, posts, send } = fakePort();
-    startLedgerWorker(port, DATA, () =>
-      fakeStore({
-        endedOrdersSince: () => {
-          throw new Error('a request could not be read');
-        },
-      }),
-    );
-    send({ type: 'call', id: 1, method: 'endedOrdersSince', args: [-1, 10] });
-    expect(posts.slice(1)).toEqual([{ type: 'result', id: 1, ok: false, error: 'a request could not be read' }]);
-  });
-
-  it('does not pass on the resend and day refusals when they carry more text, differ in case, or are not Errors', () => {
-    const { port, posts, send } = fakePort();
-    const throwing = (m: unknown) => () => {
-      throw m;
-    };
-    startLedgerWorker(port, DATA, () =>
-      fakeStore({
-        commitOrder: throwing(new Error('the order is not awaiting a resend: k1 in C:\\data\\ledger.db')),
-        addOrderStep: throwing(new Error('The order is dated before the latest day committed')),
-        getOrder: throwing('the order is not awaiting a resend'),
-        openOrders: throwing('the order is dated before the latest day committed'),
-      }),
-    );
-    send({ type: 'call', id: 1, method: 'commitOrder', args: [{}] });
-    send({ type: 'call', id: 2, method: 'addOrderStep', args: ['k', {}] });
-    send({ type: 'call', id: 3, method: 'getOrder', args: ['k'] });
-    send({ type: 'call', id: 4, method: 'openOrders', args: [] });
-    expect(posts.slice(1)).toEqual([1, 2, 3, 4].map((id) => ({ type: 'result', id, ok: false, error: 'the ledger could not write' })));
-    expect(JSON.stringify(posts)).not.toMatch(/k1|C:/);
-  });
-
-  it('keeps the earlier permanent messages as they were, next to the order ones', () => {
+  it('passes each of the three permanent messages through as itself', () => {
     const { port, posts, send } = fakePort();
     const throwing = (m: string) => () => {
       throw new Error(m);
     };
     startLedgerWorker(port, DATA, () =>
-      fakeStore({ getFill: throwing('a fill could not be read'), commitOrder: throwing('a record could not be read'), getOrder: throwing('a request could not be read') }),
+      fakeStore({ getFill: throwing('a fill could not be read'), addRecord: throwing('a record could not be read'), fillsSince: throwing('a request could not be read') }),
     );
     send({ type: 'call', id: 1, method: 'getFill', args: ['t'] });
-    send({ type: 'call', id: 2, method: 'commitOrder', args: [{}] });
-    send({ type: 'call', id: 3, method: 'getOrder', args: ['k'] });
+    send({ type: 'call', id: 2, method: 'addRecord', args: [{}] });
+    send({ type: 'call', id: 3, method: 'fillsSince', args: [5] });
     expect(posts.slice(1)).toEqual([
       { type: 'result', id: 1, ok: false, error: 'a fill could not be read' },
       { type: 'result', id: 2, ok: false, error: 'a record could not be read' },

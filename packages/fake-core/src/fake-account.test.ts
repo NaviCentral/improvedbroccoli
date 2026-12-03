@@ -3,8 +3,8 @@ import type { AccountOrder, AccountView, CoreToUi, UiToCore } from '@improvedbro
 import { FAKE_ACCOUNT_POLL_MS, FakeAccount } from './fake-account';
 
 const T = 'KXFAKE-26DEC-T1';
-const KEY1 = 'fa4e0000-0000-4000-8000-000000000001';
-const KEY2 = 'fa4e0000-0000-4000-8000-000000000002';
+const ID1 = 'fa4e0000-0000-4000-8000-000000000001';
+const ID2 = 'fa4e0000-0000-4000-8000-000000000002';
 
 function setup() {
   const taken = new Set<number>();
@@ -44,21 +44,20 @@ function setup() {
   return { account, sent, send, ofType, last, timers, timerMs, fire, taken, advance: (ms: number) => (now += ms) };
 }
 
-const buy: AccountOrder = { orderKey: KEY1, ticker: T, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'accepted' };
-const other = { ticker: T, side: 'yes', action: 'buy', price: 3000, count: 500, state: 'resting' } as const;
+const buy: AccountOrder = { orderId: ID1, ticker: T, side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' };
 
 describe('subscriptions', () => {
   it('an account subscription gets a view at once, with the trading account and readAtMs', () => {
     const s = setup();
     expect(s.send({ type: 'account-subscribe', id: 3 })).toBe(true);
-    expect(s.last(3)).toEqual({ account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], readAtMs: 1_000_000, balance: null });
+    expect(s.last(3)).toEqual({ account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1_000_000, balance: null });
   });
 
   it('with no account every list is null', () => {
     const s = setup();
     s.account.account = null;
     s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3)).toEqual({ account: null, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs: 1_000_000, balance: null });
+    expect(s.last(3)).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: 1_000_000, balance: null });
   });
 
   it('messages that are not its own are not handled and send nothing', () => {
@@ -117,106 +116,37 @@ describe('subscriptions', () => {
   });
 });
 
-describe("the app's own orders, fills and ends", () => {
-  function withOrder() {
-    const s = setup();
-    s.account.addOrder(buy);
-    s.send({ type: 'account-subscribe', id: 3 });
-    s.sent.length = 0;
-    return s;
-  }
-
-  it("addOrder lists the order as the ledger's, in its own words, and pushes the view; a key held is refused", () => {
-    const s = setup();
-    s.send({ type: 'account-subscribe', id: 3 });
-    s.account.addOrder(buy);
-    expect(s.last(3).orders).toEqual([buy]);
-    expect(s.account.openOrders).toEqual([{ orderKey: KEY1, ticker: T }]);
-    expect(() => s.account.addOrder({ ...buy, price: 4100 })).toThrow(KEY1);
-    s.account.fill(KEY1);
-    expect(() => s.account.addOrder(buy)).toThrow(KEY1);
-  });
-
-  it('a fill ends the order filled and moves the position by its count in YES terms', () => {
-    const s = withOrder();
-    s.advance(500);
-    expect(s.account.fill(KEY1)).toBe(true);
-    expect(s.account.fill(KEY1)).toBe(false);
-    expect(s.account.openOrders).toEqual([]);
-    expect(s.last(3).orders).toEqual([]);
-    expect(s.last(3).positions).toEqual([{ ticker: T, position: 100, marketExposure: null }]);
-    expect(s.last(3).ended).toEqual([{ ticker: T, side: 'yes', action: 'buy', price: 4000, count: 100, how: 'filled', endedAtMs: 1_000_500 }]);
-  });
-
-  it('a filled ask (a NO buy, or a YES sell) moves the position down', () => {
-    const s = setup();
-    s.account.addOrder({ ...buy, side: 'no', price: 5200 });
-    s.account.addOrder({ ...buy, orderKey: KEY2, action: 'sell', count: 50 });
-    s.account.fill(KEY1);
-    s.account.fill(KEY2);
-    s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3).positions).toEqual([{ ticker: T, position: -150, marketExposure: null }]);
-  });
-
-  it('a fill that brings the position back to zero removes it, and keeps its exposure otherwise', () => {
-    const s = setup();
-    s.account.setPosition(T, -130, 55_000);
-    s.account.addOrder(buy);
-    s.account.addOrder({ ...buy, orderKey: KEY2, count: 30 });
-    s.account.fill(KEY2);
-    s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3).positions).toEqual([{ ticker: T, position: -100, marketExposure: 55_000 }]);
-    s.account.fill(KEY1);
-    expect(s.last(3).positions).toEqual([]);
-  });
-
-  it('endOutside ends the order canceled and moves no position', () => {
-    const s = withOrder();
-    expect(s.account.endOutside(KEY1)).toBe(true);
-    expect(s.account.endOutside('nope')).toBe(false);
-    expect(s.last(3)).toMatchObject({ orders: [], positions: [], ended: [{ how: 'canceled', price: 4000 }] });
-  });
-
-  it('ended orders are newest first', () => {
-    const s = setup();
-    s.account.addOrder(buy);
-    s.account.addOrder({ ...buy, orderKey: KEY2, price: 4100 });
-    s.account.endOutside(KEY1);
-    s.advance(10);
-    s.account.fill(KEY2);
-    s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3).ended?.map((e) => e.how)).toEqual(['filled', 'canceled']);
-  });
-});
-
-describe('elsewhere, positions and unreadable parts', () => {
-  it("an order placed elsewhere shows in the account view with Kalshi's word, without a key, and removeElsewhere takes it out", () => {
+describe('the account\'s orders, positions and unreadable parts', () => {
+  it('addOrder lists the order as Kalshi holds it and pushes the view; an id held is refused; removeOrder takes it out', () => {
     const s = setup();
     s.send({ type: 'account-subscribe', id: 3 });
     s.sent.length = 0;
-    s.account.addElsewhere(other);
-    expect(s.last(3)).toMatchObject({ elsewhere: [other], elsewhereCount: 1, orders: [] });
-    expect(s.account.removeElsewhere(T, 3000)).toBe(true);
-    expect(s.account.removeElsewhere(T, 3000)).toBe(false);
-    expect(s.last(3)).toMatchObject({ elsewhere: [], elsewhereCount: 0 });
+    s.account.addOrder(buy);
+    expect(s.last(3)).toMatchObject({ orders: [buy], ordersCount: 1 });
+    expect(() => s.account.addOrder({ ...buy, price: 4100 })).toThrow(ID1);
+    expect(s.account.removeOrder(ID1)).toBe(true);
+    expect(s.account.removeOrder(ID1)).toBe(false);
+    expect(s.last(3)).toMatchObject({ orders: [], ordersCount: 0, positions: [] });
     expect(s.ofType('account-state')).toHaveLength(2); // one push per change
+    s.account.addOrder(buy); // the id is free again
+    expect(s.last(3).orders).toEqual([buy]);
   });
 
   it('a scenario change with no subscription pushes nothing', () => {
     const s = setup();
-    s.account.addElsewhere(other);
+    s.account.addOrder(buy);
     s.account.setPosition(T, 100);
     expect(s.sent).toEqual([]);
   });
 
-  it('the account view lists the newest 50 elsewhere orders newest first and counts them all', () => {
+  it('the account view lists the newest 50 orders newest first and counts them all', () => {
     const s = setup();
-    for (let i = 1; i <= 60; i += 1) s.account.addElsewhere({ ...other, price: 1000 + i });
+    for (let i = 1; i <= 60; i += 1) s.account.addOrder({ ...buy, orderId: `${ID2}-${i}`, price: 1000 + i });
     s.send({ type: 'account-subscribe', id: 3 });
     const view = s.last(3);
-    expect(view.elsewhereCount).toBe(60);
-    expect(view.elsewhere).toHaveLength(50);
-    expect(view.elsewhere?.[0]?.price).toBe(1060);
+    expect(view.ordersCount).toBe(60);
+    expect(view.orders).toHaveLength(50);
+    expect(view.orders?.[0]?.price).toBe(1060);
   });
 
   it('positions are listed by ticker and a zero position removes one', () => {
@@ -235,18 +165,17 @@ describe('elsewhere, positions and unreadable parts', () => {
   it('unreadable parts are null in the account view', () => {
     const s = setup();
     s.account.setPosition(T, 100);
-    s.account.addElsewhere({ ...other });
     s.account.addOrder(buy);
-    s.account.unreadable = { orders: true, elsewhere: true, positions: true, ended: true };
+    s.account.unreadable = { orders: true, positions: true };
     s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3)).toEqual({ account: 0, orders: null, elsewhere: null, elsewhereCount: null, positions: null, ended: null, readAtMs: 1_000_000, balance: null });
+    expect(s.last(3)).toEqual({ account: 0, orders: null, ordersCount: null, positions: null, readAtMs: 1_000_000, balance: null });
   });
 
   it('each unreadable flag nulls only its own list', () => {
     const s = setup();
-    s.account.unreadable = { ended: true };
+    s.account.unreadable = { positions: true };
     s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3)).toMatchObject({ orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: null });
+    expect(s.last(3)).toMatchObject({ orders: [], ordersCount: 0, positions: null });
   });
 });
 
@@ -288,8 +217,9 @@ describe('the account poll', () => {
     s.account.setPosition(T, 100);
     s.account.pushAccount();
     expect(s.sent).toEqual([]);
-    expect(s.account.openOrders).toEqual([{ orderKey: KEY1, ticker: T }]);
     expect(s.account.has(3)).toBe(false);
+    s.send({ type: 'account-subscribe', id: 5 });
+    expect(s.last(5).orders).toEqual([buy]);
   });
 
   it('stop clears the timer, for good: a later subscribe, scenario call or poll arms nothing and pushes nothing', () => {
@@ -300,7 +230,7 @@ describe('the account poll', () => {
     s.sent.length = 0;
     s.send({ type: 'account-subscribe', id: 4 });
     s.account.setPosition(T, 100);
-    s.account.addElsewhere(other);
+    s.account.addOrder(buy);
     s.account.pushAccount();
     expect(s.sent).toEqual([]);
     expect(s.timers.size).toBe(0);

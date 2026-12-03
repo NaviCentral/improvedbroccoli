@@ -128,8 +128,6 @@ export const ledgerStub = (): LedgerServiceLike => ({
   fillsSince: () => undefined as never,
   marketFills: () => undefined as never,
   backUpDaily: () => undefined as never,
-  openOrders: () => undefined as never,
-  endedOrdersSince: () => undefined as never,
   earliestHeldMs: async () => undefined,
   fillMarkMs: async () => undefined,
   setFillMarkMs: async () => undefined,

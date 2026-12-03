@@ -1409,40 +1409,27 @@ export interface EventHistoryMarket {
 }
 
 /**
- * The read-only account panel (step 14, the owner's choices of 2026-11-21; read-only since decision 53): one list of the orders the ledger holds
- * as improvedbroccoli's and one of the orders placed elsewhere, every position, and today's ended orders. Everything is in the primary account only, in
- * $0.0001 price units, 0.01-contract counts and YES terms (`side` is `'yes'` and `price` the YES price: a bid is a buy, an ask a sell).
+ * The read-only account panel (step 14, the owner's choices of 2026-11-21; read-only since decision 53, which also made every order the
+ * account's, whatever placed it): the account's resting orders as Kalshi lists them, every position, and the balance. Everything is in the
+ * primary account only, in $0.0001 price units, 0.01-contract counts and YES terms (`side` is `'yes'` and `price` the YES price: a bid is a
+ * buy, an ask a sell). Nothing here places or cancels.
  */
-/**
- * An open order the ledger holds as improvedbroccoli's, in any market. Its `price` and `count` are where Kalshi lists the order resting (its YES price
- * and what rests, after a part fill) when Kalshi's resting list shows it, and else the committed ones.
- */
-export interface AccountOrder { orderKey: string; ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
-/** An order resting on Kalshi that the ledger doesn't hold as improvedbroccoli's (from Kalshi's own list of resting orders), with its market; no key. */
-export interface AccountOtherOrder { ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
+/** One of the account's resting orders, as Kalshi lists it, with its market. `orderId` is Kalshi's, the row's identity; `count` is what remains to fill. */
+export interface AccountOrder { orderId: string; ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; state: string }
 /** One market's position: signed 0.01-contract units (positive YES, negative NO); its cost basis without fees, $0.000001 units, null when absent. */
 export interface AccountPosition { ticker: string; position: number; marketExposure: number | null }
 /**
- * One of improvedbroccoli's orders that ended today (the PC's local date of its end): `filled` (executed), `canceled-by-improvedbroccoli` (a cancel improvedbroccoli asked
- * for and Kalshi confirmed, in a run before decision 53) or `canceled` (ended by Kalshi or on Kalshi's site). A refused order never reached Kalshi
- * and isn't listed. `count` is the count it was committed at; `endedAtMs` is when the store saw it end (Unix ms).
- */
-export interface AccountEndedOrder { ticker: string; side: 'yes' | 'no'; action: 'buy' | 'sell'; price: number; count: number; how: 'filled' | 'canceled-by-improvedbroccoli' | 'canceled'; endedAtMs: number }
-/**
  * The panel's whole view. Each list is null when it can't be read (no key, a read that failed), never an empty list in its place.
- * `elsewhereCount` counts every resting order placed elsewhere; `elsewhere` lists the newest `ACCOUNT_ELSEWHERE_MAX` of them.
+ * `ordersCount` counts every resting order of the account; `orders` lists the newest `ACCOUNT_ORDERS_MAX` of them.
  */
 export interface AccountView {
   /** The account read (0, the primary; decision 53); null while the core has none. */
   account: number | null;
-  /** improvedbroccoli's open orders, oldest commit first, at most `ACCOUNT_ORDERS_MAX`. */
+  /** The account's resting orders, newest created first, at most `ACCOUNT_ORDERS_MAX`. */
   orders: AccountOrder[] | null;
-  elsewhere: AccountOtherOrder[] | null;
-  elsewhereCount: number | null;
+  ordersCount: number | null;
   /** Every non-zero position, by ticker, at most `ACCOUNT_POSITIONS_MAX`. */
   positions: AccountPosition[] | null;
-  /** Today's ended orders, newest first, at most `ACCOUNT_ENDED_MAX`. */
-  ended: AccountEndedOrder[] | null;
   /** When the view was read (Unix ms). */
   readAtMs: number;
   /**
@@ -1452,10 +1439,8 @@ export interface AccountView {
    */
   balance: { cashMicro: number; portfolioMicro: number; readAtMs: number } | null;
 }
-export const ACCOUNT_ORDERS_MAX = 200;
-export const ACCOUNT_ELSEWHERE_MAX = 50;
+export const ACCOUNT_ORDERS_MAX = 50;
 export const ACCOUNT_POSITIONS_MAX = 500;
-export const ACCOUNT_ENDED_MAX = 100;
 
 export type CoreToUi =
   /**

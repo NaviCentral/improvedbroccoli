@@ -625,7 +625,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   useEffect(() => overlays(), [closeTs, overlays]);
 
   // The owner's orders and position: a line kept by its key is moved or relabelled, a new one is made, one that went is removed. An order
-  // is solid in its side's colour (dotted when placed elsewhere), the position dashed in the neutral grey.
+  // is solid in its side's colour, the position dashed in the neutral grey.
   useEffect(() => {
     const series = candles.current;
     if (!series) return;
@@ -635,7 +635,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     for (const l of shownOwner) {
       const base = l.tone === 'bid' ? c.bid : l.tone === 'ask' ? c.ask : c.textSecondary;
       const color = ownerStale ? withAlpha(base, STALE_ALPHA) : base;
-      const lineStyle = l.tone === 'position' ? LineStyle.Dashed : l.elsewhere ? LineStyle.Dotted : LineStyle.Solid;
+      const lineStyle = l.tone === 'position' ? LineStyle.Dashed : LineStyle.Solid;
       const options = { price: l.price, color, lineWidth: 1 as const, lineStyle, axisLabelVisible: true, title: l.title };
       keep.add(l.key);
       const line = held.get(l.key);

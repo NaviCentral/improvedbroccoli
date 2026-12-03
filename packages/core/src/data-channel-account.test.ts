@@ -8,7 +8,7 @@ import { sent, dropped, failures, services, useChannelFixture } from './data-cha
 
 useChannelFixture();
 
-const VIEW: AccountView = { account: 0, orders: [], elsewhere: [], elsewhereCount: 0, positions: [], ended: [], balance: null, readAtMs: 1_000 };
+const VIEW: AccountView = { account: 0, orders: [], ordersCount: 0, positions: [], balance: null, readAtMs: 1_000 };
 
 /** An account view service that records every subscription's push and whether it was ended. */
 function fakeAccount() {

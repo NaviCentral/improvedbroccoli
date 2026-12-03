@@ -6,24 +6,20 @@
  * fixed text except a market's ticker, which is shown only when it has the form of a ticker (letters, digits, dots, hyphens, underscores),
  * so nothing else the core might send can ride along. An entry that is not a whole order or position is skipped, never thrown on.
  *
- * Given `eventMarkets` (the page's "This event"), the model keeps only the entries of those markets: the orders, the orders placed
- * elsewhere, the positions and today's ended orders. `accountStakes` says what that slice holds at stake (a resting order, an order whose
- * outcome is unknown), for the tab's rule against replacing a tab with something at stake.
+ * Every order is the account's (decision 53): the core lists the newest resting orders and counts them all. Given `eventMarkets` (the
+ * page's "This event"), the model keeps only the entries of those markets: the orders and the positions. `accountStakes` says what that
+ * slice holds at stake (a resting order), for the tab's rule against replacing a tab with something at stake.
  */
 import type { AccountView } from '@improvedbroccoli/protocol';
 import { centsText, clockText, contractsText, dollarsDown, dollarsUp } from '../money-text';
 
 export const NOT_READABLE = 'can’t be read right now';
 
-export const ORDERS_TITLE = 'improvedbroccoli’s orders';
-export const ELSEWHERE_TITLE = 'Orders placed elsewhere (cancel them on Kalshi’s site)';
+export const ORDERS_TITLE = 'Resting orders';
 export const POSITIONS_TITLE = 'Positions';
-export const ENDED_TITLE = 'Ended today';
 
-const ORDERS_NONE = 'No open orders from improvedbroccoli.';
-const ELSEWHERE_NONE = 'None placed elsewhere.';
+const ORDERS_NONE = 'No resting orders.';
 const POSITIONS_NONE = 'No positions.';
-const ENDED_NONE = 'None ended today.';
 
 const TICKER_FORM = /^[A-Z0-9][A-Z0-9._-]{0,99}$/;
 const ORDER_STATE = /^[a-z][a-z _-]{0,29}$/;
@@ -31,19 +27,13 @@ const ORDER_STATE = /^[a-z][a-z _-]{0,29}$/;
 const MAX_PRICE = 9999;
 
 export interface OrderRow {
-  /** The order's key, the row's identity. */
+  /** Kalshi's order id, the row's identity. */
   key: string;
   /** The market's ticker, or "unknown market". */
   market: string;
   /** "Buy YES 45¢ × 2". */
   order: string;
   /** "resting", "open" when the core's word isn't a plain lower-case word. */
-  state: string;
-}
-
-export interface ElsewhereRow {
-  market: string;
-  order: string;
   state: string;
 }
 
@@ -63,15 +53,6 @@ export interface PositionRow {
   costMicro: number | null;
 }
 
-export interface EndedRow {
-  /** The local "HH:MM" the order ended, or "time unknown". */
-  time: string;
-  market: string;
-  order: string;
-  /** "Filled", "Cancelled by improvedbroccoli" or "Cancelled". */
-  how: string;
-}
-
 /** A list's rows, or why there are none: `note` is "can't be read right now" for an unreadable list and the short "none" line for an empty one. */
 export interface Section<T> {
   title: string;
@@ -84,13 +65,11 @@ export interface AccountModel {
   known: boolean;
   /** "As of HH:MM" for the view's read, or null. */
   asOf: string | null;
-  orders: Section<OrderRow>;
-  elsewhere: Section<ElsewhereRow> & {
-    /** "3 more" when more rest than are listed; else null. */
+  orders: Section<OrderRow> & {
+    /** "3 more" when more rest than are listed ("3 more not listed" cut to an event: they might be the event's); else null. */
     more: string | null;
   };
   positions: Section<PositionRow>;
-  ended: Section<EndedRow>;
   /** Kalshi's cash and portfolio value as dollars ("—" when the core has no good read), and when the read was made (Unix ms, null when none). */
   balance: { cash: string; portfolio: string; readAtMs: number | null };
 }
@@ -136,37 +115,24 @@ const keepOf = (eventMarkets: readonly string[] | undefined): Keep => {
   return (t) => typeof t === 'string' && set.has(t);
 };
 
-function ordersSection(list: unknown, keep: Keep): Section<OrderRow> {
-  if (!Array.isArray(list)) return { title: ORDERS_TITLE, rows: [], note: NOT_READABLE };
+function ordersSection(list: unknown, total: unknown, keep: Keep, sliced: boolean): AccountModel['orders'] {
+  if (!Array.isArray(list)) return { title: ORDERS_TITLE, rows: [], note: NOT_READABLE, more: null };
   const rows: OrderRow[] = [];
-  for (const entry of list) {
-    const e = rec(entry);
-    if (e === null || !keep(e.ticker)) continue;
-    const order = orderText(e.side, e.action, e.price, e.count);
-    // An entry with no key is not a whole order, so it is skipped.
-    if (order === null || typeof e.orderKey !== 'string' || e.orderKey === '') continue;
-    rows.push({ key: e.orderKey, market: marketText(e.ticker), order, state: stateText(e.state) });
-  }
-  return { title: ORDERS_TITLE, rows, note: rows.length === 0 ? ORDERS_NONE : null };
-}
-
-function elsewhereSection(list: unknown, total: unknown, keep: Keep, sliced: boolean): AccountModel['elsewhere'] {
-  if (!Array.isArray(list)) return { title: ELSEWHERE_TITLE, rows: [], note: NOT_READABLE, more: null };
-  const rows: ElsewhereRow[] = [];
   let listed = 0;
   for (const entry of list) {
     const e = rec(entry);
     if (e === null) continue;
     const order = orderText(e.side, e.action, e.price, e.count);
-    if (order === null) continue;
+    // An entry with no id is not a whole order, so it is skipped.
+    if (order === null || typeof e.orderId !== 'string' || e.orderId === '') continue;
     listed += 1;
-    if (keep(e.ticker)) rows.push({ market: marketText(e.ticker), order, state: stateText(e.state) });
+    if (keep(e.ticker)) rows.push({ key: e.orderId, market: marketText(e.ticker), order, state: stateText(e.state) });
   }
   const n = isInt(total) && total > 0 ? total : 0;
   // Cut to an event, the orders the core did not list might be the event's: they are said, not hidden.
   const left = n - (sliced ? listed : rows.length);
   const more = left > 0 ? (sliced ? `${left} more not listed` : `${left} more`) : null;
-  return { title: ELSEWHERE_TITLE, rows, note: rows.length === 0 && more === null ? ELSEWHERE_NONE : null, more };
+  return { title: ORDERS_TITLE, rows, note: rows.length === 0 && more === null ? ORDERS_NONE : null, more };
 }
 
 /** "YES 3" for a positive position, "NO 2" for a negative one, whole and fractional contracts as they are; null for a flat or unreadable entry. */
@@ -198,21 +164,6 @@ function positionsSection(list: unknown, keep: Keep): Section<PositionRow> {
   return { title: POSITIONS_TITLE, rows, note: rows.length === 0 ? POSITIONS_NONE : null };
 }
 
-const HOW: Readonly<Record<string, string>> = { filled: 'Filled', 'canceled-by-improvedbroccoli': 'Cancelled by improvedbroccoli', canceled: 'Cancelled' };
-
-function endedSection(list: unknown, keep: Keep): Section<EndedRow> {
-  if (!Array.isArray(list)) return { title: ENDED_TITLE, rows: [], note: NOT_READABLE };
-  const rows: EndedRow[] = [];
-  for (const entry of list) {
-    const e = rec(entry);
-    if (e === null || !keep(e.ticker)) continue;
-    const order = orderText(e.side, e.action, e.price, e.count);
-    if (order === null || typeof e.how !== 'string' || !Object.hasOwn(HOW, e.how)) continue;
-    rows.push({ time: clockText(e.endedAtMs) ?? 'time unknown', market: marketText(e.ticker), order, how: HOW[e.how] as string });
-  }
-  return { title: ENDED_TITLE, rows, note: rows.length === 0 ? ENDED_NONE : null };
-}
-
 /**
  * The whole panel's rows and texts from the core's view; with `eventMarkets`, only those markets' entries. No view yet (`undefined`) is
  * "not known yet": every list reads as not read, none as empty.
@@ -223,10 +174,8 @@ export function accountModel(view: AccountView | undefined, eventMarkets?: reado
     return {
       known: false,
       asOf: null,
-      orders: { title: ORDERS_TITLE, rows: [], note: null },
-      elsewhere: { title: ELSEWHERE_TITLE, rows: [], note: null, more: null },
+      orders: { title: ORDERS_TITLE, rows: [], note: null, more: null },
       positions: { title: POSITIONS_TITLE, rows: [], note: null },
-      ended: { title: ENDED_TITLE, rows: [], note: null },
       balance: { cash: '—', portfolio: '—', readAtMs: null },
     };
   }
@@ -236,10 +185,8 @@ export function accountModel(view: AccountView | undefined, eventMarkets?: reado
   return {
     known: true,
     asOf: clock === null ? null : `As of ${clock}`,
-    orders: ordersSection(v.orders, keep),
-    elsewhere: elsewhereSection(v.elsewhere, v.elsewhereCount, keep, sliced),
+    orders: ordersSection(v.orders, v.ordersCount, keep, sliced),
     positions: positionsSection(v.positions, keep),
-    ended: endedSection(v.ended, keep),
     balance: balanceOf(v.balance),
   };
 }
@@ -252,29 +199,18 @@ function balanceOf(b: unknown): AccountModel['balance'] {
 }
 
 export const RESTING_ORDER_STAKE = 'a resting order';
-export const UNKNOWN_ORDER_STAKE = 'an order whose outcome is unknown';
-/** The core's count of orders placed elsewhere is more than it listed: some of the unlisted may rest in the event. */
-export const ELSEWHERE_ORDERS_STAKE = 'orders placed elsewhere';
+/** The core's count of resting orders is more than it listed: some of the unlisted may rest in the event. */
+export const UNLISTED_ORDERS_STAKE = 'resting orders not listed';
 
 /**
- * What the event's markets hold at stake in this view: `orders` is "a resting order" when improvedbroccoli has an open order there (or one placed
- * elsewhere rests there; "orders placed elsewhere" when more were placed elsewhere than the core listed, so some might), `unknown` "an order whose outcome is unknown" when one of improvedbroccoli's orders is in the `unknown` state. A part is
- * `null` when there is none, and `undefined` when it can't be told (no view yet, or the list can't be read), so a stake already
- * reported is kept, never dropped on a failed read.
+ * What the event's markets hold at stake in this view: "a resting order" when one rests there ("resting orders not listed" when more rest
+ * than the core listed, so some might). `null` when there is none, and `undefined` when it can't be told (no view yet, or the list can't
+ * be read), so a stake already reported is kept, never dropped on a failed read.
  */
-export function accountStakes(
-  view: AccountView | undefined,
-  eventMarkets: readonly string[],
-): { orders: string | null | undefined; unknown: string | null | undefined } {
+export function accountStakes(view: AccountView | undefined, eventMarkets: readonly string[]): string | null | undefined {
   const v = rec(view);
-  if (v === null) return { orders: undefined, unknown: undefined };
+  if (v === null || !Array.isArray(v.orders)) return undefined;
   const keep = keepOf(eventMarkets);
-  const mine = Array.isArray(v.orders) ? v.orders.map(rec).filter((e) => e !== null && keep(e.ticker)) : undefined;
-  const others = Array.isArray(v.elsewhere) ? v.elsewhere.map(rec).filter((e) => e !== null && keep(e.ticker)) : undefined;
-  const unknown = mine === undefined ? undefined : mine.some((e) => e?.state === 'unknown') ? UNKNOWN_ORDER_STAKE : null;
-  if (mine === undefined) return { orders: undefined, unknown };
-  const resting = mine.some((e) => e?.state !== 'unknown') || (others?.length ?? 0) > 0;
-  // An unreadable "elsewhere" list can't clear a stake, only a readable one can.
-  const unlisted = Array.isArray(v.elsewhere) && isInt(v.elsewhereCount) && v.elsewhereCount > v.elsewhere.length;
-  return { orders: resting ? RESTING_ORDER_STAKE : unlisted ? ELSEWHERE_ORDERS_STAKE : others === undefined ? undefined : null, unknown };
+  if (v.orders.map(rec).some((e) => e !== null && keep(e.ticker))) return RESTING_ORDER_STAKE;
+  return isInt(v.ordersCount) && v.ordersCount > v.orders.length ? UNLISTED_ORDERS_STAKE : null;
 }

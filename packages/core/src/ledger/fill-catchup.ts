@@ -57,7 +57,7 @@
  */
 import type { PrivateFill } from '../live/private-messages';
 import type { FillReader, FillsQuery, FillsRead, RestFill } from '../kalshi/orders';
-import { pcLocalMidnight } from './order-reconciler';
+import { pcLocalMidnight } from './local-date';
 import { RECORDS_START_MIN_TS, RECORDS_START_MS } from './records-start';
 import type { LedgerFillInput } from './types';
 

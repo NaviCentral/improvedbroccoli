@@ -61,45 +61,41 @@ start. Each phase has a gate and no time box.
 | **The import** (2026-11-29) and **the cut-over** (2026-11-30): history, in [import.md](import.md) and [cutover.md](cutover.md) | Passed |
 | **The perps money path** (2026-11-30 to 12-02, through step 6-2a; history, in [perps-gateway.md](perps-gateway.md) and [perps-checks.md](perps-checks.md)) | Ended by decision 53 |
 | **The cut** (decision 53; started and done 2026-12-02, apart from the owner's packaged start; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on tara and shows a chart |
-| **The chart-first window** | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen |
+| **The chart-first window** (started by the owner on 2026-12-02; in detail below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen |
 | **Detection** | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact |
 | **Parity**, one slice at a time | The owner tries each slice and approves |
 | **The server** (decision 16, its data half): a local server on a Windows 11 x64 box, thin clients on any OS | From a client on another PC, through the box: the chart with its detections, live |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
 
-### The cut, in detail (started by the owner on 2026-12-02)
+### The cut (done 2026-12-02)
 
-What it proves: the tree holds no order code, and what remains works. One slice per package, each its own commit, each green
-(typecheck, the full suite, Playwright against the fake core), in this order (164a). Each slice reports what it deleted and what it
-left unused; the owner's blanket approval for 159 to 164 is each commit's `Owner-approved` line. The owner's word: aggressive; what the
-cut leaves awkward is refactored, not stubbed.
+Seven commits (the record under decision 53 in [decisions.md](decisions.md), with 165a): the perps path, the event order path end to
+end, the desktop app's kill switch and trading key, the key library down to one key, the scaffolding, and the ledger's order half. About
+165,000 lines went; the suite is 8,700 tests, Playwright 190. One gate step is the owner's: the packaged app started on tara.
 
-1. **Perps:** `packages/core/src/perps/**` (the gateway, the closer, the keeper, the start-up, the bare-position check, the side, the
-   limits, the subaccount transfer, the account check), the margin order client (`kalshi/orders-margin.ts` and the write side of
-   `margin-client.ts`), the perps side of `core-control.ts` and the data channel, the perps ticket (`ui/perp/PerpsTicket*`,
-   `perps-ticket-*`), their tests, replay harness parts and mutation scripts (`mutate-perps-*`, `mutate-core-perps`). Kept: the signed
-   margin reads (`kalshi/margin-account.ts`: positions, exit triggers), the margin feed's private side, perp bars and the perp chart.
-2. **The event order path in the core:** `gateway/**`, `order-group/**`, `kill-switch/**`, `ticket/**`, the account panel's Cancel,
-   `kalshi/orders*.ts`, the priority writer, the trading keys, the trading lock, the error alarm, the sweep, their parts of
-   `core-control.ts`, `core-main.ts` and the data channel (which then carry only reads, stores, the feed and settings).
-3. **Main:** the kill switch, the order groups and their files, the state file, the hotkey, the tray's kill-switch parts, the raw recorder
-   of group calls, the trading key's setup in the key service and the key panel's trading-key actions, the funding manager (161a).
-4. **The UI:** the ticket, one-click orders, the chart's order handles, the ladder's orders, the event tab's ticket, the kill switch,
-   the order-groups, trading-lock and caps markers, the request client, the account panel's Cancel. Kept: the position and fill lines.
-5. **The protocol and the fake core:** the order intents, replies and simulated fills; their Playwright specs.
-6. **The scaffolding:** the mutation scripts of the cut code, `guarded-paths.txt` reduced to the keys, the stores, the recorder, the ledger,
-   the packaged protections and the checks; the money path's docs marked as history at their top; [parity.md](parity.md) with its order
-   sections marked as not built; `docs/open-items.md` pruned.
+### The chart-first window, in detail (started by the owner on 2026-12-02)
 
-*Done 2026-12-02, in six commits (the record under decision 53 in [decisions.md](decisions.md)): slices 1 to 3 as above with the UI, the
-protocol and the fake core taken with each path, a slice 3b for the key library, and slice 6. Of the gate, one step is the owner's: the
-packaged app started on tara.*
+What it proves: the owner trades on Kalshi's site with improvedbroccoli's chart beside it. A chart fills the window; the symbol and the
+timeframes sit in a top bar; a narrow side panel holds the favorites, the account's positions and resting orders (read-only) and the
+detections to come; the panel pops out to the second screen while the chart stays. Each step is its own commit, with Playwright against
+the fake core and the batched review; the layout's state (which panel sections are open, their sizes, whether the panel is popped out)
+is a pure model with its own tests, saved with the workspace.
 
-Then the owner starts the chart-first window.
+0. **Debts from the cut:** behaviour tests of the core's ledger wiring (they went with the order tests), and a mutation script for the
+   key library (a guarded path without one).
+1. **The chart-first perp tab:** the chart fills the tab; the header's figures (last, the marks, the index, funding, leverage, open
+   interest) move into a top bar with the symbol and the timeframes; the book becomes a side-panel section.
+2. **The chart-first event tab:** Candles fill the tab; Outcomes (the ladder, the grid or the one-row table, where a market is picked),
+   the Book and This event become side-panel sections.
+3. **The side panel across tabs:** the favorites, the account (positions and resting orders, the tab's market first), and a Detections
+   section that says nothing is enabled until the detection phase; the search moves into the top bar; a fresh start opens a perps chart
+   (the saved workspace wins when there is one).
+4. **The pop-out:** the side panel in a second window (Electron, the same page in its panel mode, named so main can raise it; its own
+   port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
+5. **The gate** (the table above), tried by the owner.
 
-**The ledger's order half** (`order-tracker`, `audit-writer`, `order-steps`, `order-events`, `order-cost`, the committed-order types,
-the account view's "own vs elsewhere" split) is unwired and compiling, pending the owner's decision 165: cut it, keep the ledger whole
-until the chart phase, or cut the ledger and the track record. The fills, lots, P&L, records and exports stay in every case.
+Decisions this phase raises are put to the owner as they come (the tabs kept, the pop-out's shape, the first start's chart); each is
+recorded in the log when expensive to reverse.
 
 ## What the owner does by hand
 

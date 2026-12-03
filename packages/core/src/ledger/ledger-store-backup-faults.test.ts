@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTempDir } from '../test-support/temp-dir';
 import { LedgerStore } from './ledger-store';
-import type { LedgerFillInput, LedgerRecordInput, OrderCommitInput } from './types';
+import type { LedgerFillInput, LedgerRecordInput } from './types';
 
 const ctl = vi.hoisted(() => {
   const fresh = () => ({
@@ -171,33 +171,17 @@ function rec(over: Partial<LedgerRecordInput> = {}): LedgerRecordInput {
   return { kind: 'deposit', key: 'dep-1', receivedAtMs: 1_800_000_001_000, raw: '{"id":"dep-1","status":"pending"}', ...over };
 }
 
-/** The order's time: on its date, 2026-11-18 (a commit's date must be within a day of its time's UTC date). */
-const ORDER_AT = Date.UTC(2026, 10, 18, 12, 0, 3);
-
-/** A committed order (a lower-case UUID key, as improvedbroccoli makes them). */
-function order(over: Partial<OrderCommitInput> = {}): OrderCommitInput {
-  return {
-    orderKey: '3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13',
-    source: 'improvedbroccoli',
-    subaccount: 0,
-    ticker: 'KXTEST-1',
-    eventTicker: 'KXTEST',
-    bookSide: 'bid',
-    yesPrice: 5000,
-    count: 100,
-    immediateClose: false,
-    maxCost: 500_000,
-    maxFee: 17_500,
-    localDate: '2026-11-18',
-    atMs: ORDER_AT,
-    ...over,
-  };
+/** A row of the legacy `order_events` (decision 53), written straight into the file: nothing in the store writes it any more. */
+function putLegacyOrderRow(store: LedgerStore): void {
+  (store as unknown as { db: DatabaseSync }).db
+    .prepare("INSERT INTO order_events (order_key, environment, kind, at_ms) VALUES ('3f2b8c1e-9d4a-4e7b-8a61-5c0d2e9f7a13', 'production', 'committed', ?)")
+    .run(Date.UTC(2026, 10, 18, 12, 0, 3));
 }
 
-/** A store holding fills, a conflict, an extra, records and a committed order. */
+/** A store holding fills, a conflict, an extra, records and a legacy order row. */
 function fullStore(): LedgerStore {
   const store = open();
-  expect(store.commitOrder(order())).toBe('committed');
+  putLegacyOrderRow(store);
   expect(store.addFill(fill('t-1'))).toBe('added');
   expect(store.addFill(fill('t-2'))).toBe('added');
   expect(store.addFill(fill('t-1', { yesPrice: 5100 }))).toBe('conflict');
@@ -488,7 +472,6 @@ describe('the migration backup check', () => {
     opened.push(store);
     disarm();
     expect(version()).toBe('5');
-    expect(store.auditCount()).toBe(0);
     expect(readdirSync(BACKUPS())).toHaveLength(1);
   });
 

@@ -32,9 +32,9 @@
  * beside it, which reads only when the owner starts it. The Records section's requests are answered from the ledger and the backfill
  * (`ledger/records-requests.ts`); the page's fills in a market from the ledger's market read of the primary account. All of them stop in the
  * shutdown's synchronous step, ahead of the ledger's stop.
- * The account view (`account/account-view.ts`; step 14) is built once in a real run, when the ledger, the order reads and the REST client exist: it reads
+ * The account view (`account/account-view.ts`; step 14) is built once in a real run, when the order reads and the REST client exist: it reads
  * the primary account's positions and Kalshi's resting orders with the read key, hears the private feed's fills and order updates, and is told when the
- * ledger is ready and when the keys change. It is handed to the data channel and stops in the shutdown's synchronous step.
+ * keys change. It is handed to the data channel and stops in the shutdown's synchronous step.
  * The window's subscription messages (KaDesk's decision 66) are told to `live.recordPage` by every data channel's `onPageSubscription`, as the JSON text
  * of the message the channel took in; the private recorder writes it as a `page` line (nothing in a simulated run).
  * The event service (the grid's live events, `events/event-live.ts`) is built right after the live module, from its hub, the owner's probabilities, the
@@ -167,8 +167,6 @@ export type LedgerServiceLike = Pick<
   | 'fillMarkMs'
   | 'setFillMarkMs'
   | 'backUpDaily'
-  | 'openOrders'
-  | 'endedOrdersSince'
   | 'getFill'
   | 'stats'
 > &
@@ -550,7 +548,7 @@ export function startCore(deps: CoreDeps): void {
   let accountViewBuilt = false;
   let accountViewStopped = false;
   const ordersChangedListeners = new Set<() => void>();
-  // The view's `onReady` listeners: told when the ledger says it is ready (again) and after each `keys` message, so its first read waits for both.
+  // The view's `onReady` listeners: told after each `keys` message, so its first read waits for the read key.
   const accountReadyListeners = new Set<() => void>();
   /** Tells each account-view readiness listener, each in its own try so one throw stops none of the others. Never throws. */
   const notifyAccountReady = (): void => {
@@ -769,10 +767,7 @@ export function startCore(deps: CoreDeps): void {
 
   /** The ledger's lines (and the account-records reader's): fixed phrases starting `ledger: `, to main. */
   const ledgerLog = (line: string): void => {
-    const said = line.startsWith('ledger: ') ? line : `ledger: ${line}`;
-    tellMain(said);
-    // The ledger says it is ready (or ready again) once its worker is up: the account view's first read waits for that.
-    if (said === 'ledger: ready' || said === 'ledger: ready again') notifyAccountReady();
+    tellMain(line.startsWith('ledger: ') ? line : `ledger: ${line}`);
   };
 
   /**
@@ -900,20 +895,18 @@ export function startCore(deps: CoreDeps): void {
   }
 
   /**
-   * Builds the account view once (step 14; account/account-view.ts), in a real run only, when the ledger, the order reads and the REST client exist (called at each place one of
-   * them may come last). It only reads: the primary account's positions and Kalshi's resting orders with the read key, the ledger's orders, and the event views' balance read.
+   * Builds the account view once (step 14; account/account-view.ts), in a real run only, when the order reads and the REST client exist (called at each place one of
+   * them may come last). It only reads: the primary account's positions and Kalshi's resting orders with the read key, and the event views' balance read.
    * A build that throws is one fixed line to main and the core goes on without it (the channel answers its own words); it is not tried again. Never throws.
    */
   function startAccountView(): void {
     if (accountViewBuilt || accountViewStopped || shuttingDown || runSynthetic) return;
-    const target = ledger;
     const client = orders;
     const rest = restClient;
-    if (target === undefined || client === undefined || rest === undefined) return;
+    if (client === undefined || rest === undefined) return;
     accountViewBuilt = true;
     try {
       accountView = (deps.createAccountView ?? createAccountView)({
-        ledger: target,
         // The primary account (decision 53).
         account: () => PRIMARY_ACCOUNT,
         // The panel's positions read runs every 10 s whatever the user does: background priority, so the owner's own reads go first.
@@ -923,17 +916,9 @@ export function startCore(deps: CoreDeps): void {
           return rest.positionsAll(auth, account, Priority.Background);
         },
         restingOrders: (account) => readAccountResting(client, account),
-        // What is ready now, asked at each use: the ledger, and the read key present.
-        ready: () => {
-          let ledgerReady = false;
-          try {
-            ledgerReady = target.isReady() === true;
-          } catch {
-            ledgerReady = false;
-          }
-          return { ledger: ledgerReady, readKey: accountKeys?.read() !== undefined };
-        },
-        // Told when the ledger is ready (again) and after the keys change; the release takes the listener out.
+        // What is ready now, asked at each use: the read key present.
+        ready: () => ({ readKey: accountKeys?.read() !== undefined }),
+        // Told after the keys change; the release takes the listener out.
         onReady: (listener) => {
           accountReadyListeners.add(listener);
           return () => {

@@ -8,8 +8,9 @@ describe('the toolbar summary', () => {
     expect(summaryWords(0)).toBe('orders 0');
   });
 
-  it('counts improvedbroccoli’s open orders and those placed elsewhere, and nothing when the orders aren’t read', () => {
-    expect(openOrders([{}, {}], 3)).toBe(5);
+  it('counts the account’s resting orders (the core’s count when more rest than it listed), and nothing when the orders aren’t read', () => {
+    expect(openOrders([{}, {}], 5)).toBe(5);
+    expect(openOrders([{}, {}], 2)).toBe(2);
     expect(openOrders([], 0)).toBe(0);
     expect(openOrders([{}], undefined)).toBe(1);
     expect(openOrders([{}], -2)).toBe(1);

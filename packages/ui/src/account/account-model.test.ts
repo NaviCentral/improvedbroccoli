@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountView } from '@improvedbroccoli/protocol';
-import {
-  ELSEWHERE_TITLE,
-  ENDED_TITLE,
-  NOT_READABLE,
-  ORDERS_TITLE,
-  POSITIONS_TITLE,
-  accountModel,
-  accountStakes,
-  ageText,
-} from './account-model';
+import { NOT_READABLE, ORDERS_TITLE, POSITIONS_TITLE, accountModel, accountStakes, ageText } from './account-model';
 
 const T1 = 'KXTEST-26NOV21-B1';
 const T2 = 'KXOTHER-26DEC01-T5.5';
@@ -18,24 +9,26 @@ const at = (h: number, m: number): number => new Date(2026, 10, 21, h, m).getTim
 const view = (over: Partial<AccountView> = {}): AccountView => ({
   account: 0,
   orders: [],
-  elsewhere: [],
-  elsewhereCount: 0,
+  ordersCount: 0,
   positions: [],
-  ended: [],
   readAtMs: at(9, 5),
   balance: null,
   ...over,
 });
+
+const order = (ticker: string, over: Record<string, unknown> = {}) =>
+  ({ orderId: `id-${ticker}`, ticker, side: 'yes', action: 'buy', price: 4500, count: 200, state: 'resting', ...over }) as never;
 
 describe('the account model before a view', () => {
   it('is not known, and says nothing about any list', () => {
     const m = accountModel(undefined);
     expect(m.known).toBe(false);
     expect(m.asOf).toBeNull();
-    for (const s of [m.orders, m.elsewhere, m.positions, m.ended]) {
+    for (const s of [m.orders, m.positions]) {
       expect(s.rows).toEqual([]);
       expect(s.note).toBeNull();
     }
+    expect(m.orders.more).toBeNull();
   });
 
   it('treats a non-object as no view', () => {
@@ -44,11 +37,10 @@ describe('the account model before a view', () => {
 });
 
 describe('the account model: titles and the read time', () => {
-  it('uses the four titles', () => {
+  it('uses the two titles', () => {
     const m = accountModel(view());
-    expect([m.orders.title, m.elsewhere.title, m.positions.title, m.ended.title]).toEqual([ORDERS_TITLE, ELSEWHERE_TITLE, POSITIONS_TITLE, ENDED_TITLE]);
-    expect(ELSEWHERE_TITLE).toBe('Orders placed elsewhere (cancel them on Kalshi’s site)');
-    expect(ENDED_TITLE).toBe('Ended today');
+    expect([m.orders.title, m.positions.title]).toEqual([ORDERS_TITLE, POSITIONS_TITLE]);
+    expect(ORDERS_TITLE).toBe('Resting orders');
   });
 
   it('shows the read time as local HH:MM, zero-padded', () => {
@@ -64,34 +56,30 @@ describe('the account model: titles and the read time', () => {
 
 describe('null lists read "can\'t be read right now", empty lists say none', () => {
   it('marks each null list alone, and leaves the others', () => {
-    const m = accountModel(view({ orders: null, positions: [{ ticker: T1, position: 300, marketExposure: 1_000_000 }] }));
+    const m = accountModel(view({ orders: null, ordersCount: null, positions: [{ ticker: T1, position: 300, marketExposure: 1_000_000 }] }));
     expect(m.orders.note).toBe(NOT_READABLE);
     expect(NOT_READABLE).toBe('can’t be read right now');
     expect(m.orders.rows).toEqual([]);
-    expect(m.elsewhere.note).toBe('None placed elsewhere.');
+    expect(m.orders.more).toBeNull();
     expect(m.positions.note).toBeNull();
     expect(m.positions.rows).toHaveLength(1);
-    expect(m.ended.note).toBe('None ended today.');
   });
 
   it('marks every list unreadable when every list is null', () => {
-    const m = accountModel(view({ account: null as unknown as number, orders: null, elsewhere: null, positions: null, ended: null }));
-    expect([m.orders.note, m.elsewhere.note, m.positions.note, m.ended.note]).toEqual([NOT_READABLE, NOT_READABLE, NOT_READABLE, NOT_READABLE]);
-    expect(m.elsewhere.more).toBeNull();
+    const m = accountModel(view({ account: null as unknown as number, orders: null, ordersCount: null, positions: null }));
+    expect([m.orders.note, m.positions.note]).toEqual([NOT_READABLE, NOT_READABLE]);
   });
 
   it('gives each empty list its short none line', () => {
     const m = accountModel(view());
-    expect(m.orders.note).toBe('No open orders from improvedbroccoli.');
-    expect(m.elsewhere.note).toBe('None placed elsewhere.');
+    expect(m.orders.note).toBe('No resting orders.');
     expect(m.positions.note).toBe('No positions.');
-    expect(m.ended.note).toBe('None ended today.');
   });
 });
 
-describe('improvedbroccoli’s orders', () => {
-  it('shows the market, "Buy YES 45¢ × 2", the state and the key', () => {
-    const m = accountModel(view({ orders: [{ orderKey: 'k1', ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 200, state: 'resting' }] }));
+describe('the resting orders', () => {
+  it('shows the market, "Buy YES 45¢ × 2", the state and the order id as the key', () => {
+    const m = accountModel(view({ orders: [order(T1, { orderId: 'k1' })], ordersCount: 1 }));
     expect(m.orders.note).toBeNull();
     expect(m.orders.rows).toEqual([{ key: 'k1', market: T1, order: 'Buy YES 45¢ × 2', state: 'resting' }]);
   });
@@ -100,87 +88,64 @@ describe('improvedbroccoli’s orders', () => {
     const m = accountModel(
       view({
         orders: [
-          { orderKey: 'a', ticker: T1, side: 'no', action: 'sell', price: 2550, count: 150, state: 'resting' },
-          { orderKey: 'b', ticker: T1, side: 'yes', action: 'buy', price: 1, count: 1, state: 'resting' },
-          { orderKey: 'c', ticker: T1, side: 'yes', action: 'buy', price: 9999, count: 1_000_000, state: 'resting' },
+          order(T1, { orderId: 'a', side: 'no', action: 'sell', price: 2550, count: 150 }),
+          order(T1, { orderId: 'b', price: 1, count: 1 }),
+          order(T1, { orderId: 'c', price: 9999, count: 1_000_000 }),
         ],
+        ordersCount: 3,
       }),
     );
     expect(m.orders.rows.map((r) => r.order)).toEqual(['Sell NO 25.5¢ × 1.5', 'Buy YES 0.01¢ × 0.01', 'Buy YES 99.99¢ × 10000']);
   });
 
   it('keeps the core’s order', () => {
-    const m = accountModel(
-      view({
-        orders: [
-          { orderKey: 'z', ticker: T2, side: 'yes', action: 'buy', price: 1000, count: 100, state: 'resting' },
-          { orderKey: 'a', ticker: T1, side: 'yes', action: 'buy', price: 1000, count: 100, state: 'resting' },
-        ],
-      }),
-    );
+    const m = accountModel(view({ orders: [order(T2, { orderId: 'z' }), order(T1, { orderId: 'a' })], ordersCount: 2 }));
     expect(m.orders.rows.map((r) => r.key)).toEqual(['z', 'a']);
   });
 
   it('shows "open" for a state that is not a plain lower-case word, and "unknown market" for a ticker that is not one', () => {
-    const m = accountModel(view({ orders: [{ orderKey: 'k', ticker: 'bad ticker!', side: 'yes', action: 'buy', price: 1000, count: 100, state: 'Re$ting' }] }));
+    const m = accountModel(view({ orders: [order('bad ticker!', { state: 'Re$ting' })], ordersCount: 1 }));
     expect(m.orders.rows[0]).toMatchObject({ market: 'unknown market', state: 'open' });
   });
 
-  it('skips an entry with no key or that is not a whole order, never throwing', () => {
+  it('skips an entry with no id or that is not a whole order, never throwing', () => {
     const bad = [
-      { orderKey: '', ticker: T1, side: 'yes', action: 'buy', price: 1000, count: 100, state: 'resting' },
+      order(T1, { orderId: '' }),
       { ticker: T1, side: 'yes', action: 'buy', price: 1000, count: 100, state: 'resting' },
-      { orderKey: 'x', ticker: T1, side: 'maybe', action: 'buy', price: 1000, count: 100, state: 'resting' },
-      { orderKey: 'x', ticker: T1, side: 'yes', action: 'hold', price: 1000, count: 100, state: 'resting' },
-      { orderKey: 'x', ticker: T1, side: 'yes', action: 'buy', price: 0, count: 100, state: 'resting' },
-      { orderKey: 'x', ticker: T1, side: 'yes', action: 'buy', price: 10_000, count: 100, state: 'resting' },
-      { orderKey: 'x', ticker: T1, side: 'yes', action: 'buy', price: 12.5, count: 100, state: 'resting' },
-      { orderKey: 'x', ticker: T1, side: 'yes', action: 'buy', price: 1000, count: -1, state: 'resting' },
-      { orderKey: 'x', ticker: T1, side: 'yes', action: 'buy', price: 1000, count: 'two', state: 'resting' },
+      order(T1, { side: 'maybe' }),
+      order(T1, { action: 'hold' }),
+      order(T1, { price: 0 }),
+      order(T1, { price: 10_000 }),
+      order(T1, { price: 12.5 }),
+      order(T1, { count: -1 }),
+      order(T1, { count: 'two' }),
       null,
       'text',
     ] as unknown as AccountView['orders'];
-    const m = accountModel(view({ orders: bad }));
+    const m = accountModel(view({ orders: bad, ordersCount: 0 }));
     expect(m.orders.rows).toEqual([]);
-    expect(m.orders.note).toBe('No open orders from improvedbroccoli.');
-  });
-});
-
-describe('orders placed elsewhere', () => {
-  const other = (over: Record<string, unknown> = {}) => ({ ticker: T1, side: 'yes', action: 'buy', price: 3000, count: 500, state: 'resting', ...over }) as never;
-
-  it('lists them without a key', () => {
-    const m = accountModel(view({ elsewhere: [other(), other({ ticker: T2, side: 'no', action: 'sell' })], elsewhereCount: 2 }));
-    expect(m.elsewhere.note).toBeNull();
-    expect(m.elsewhere.more).toBeNull();
-    expect(m.elsewhere.rows).toEqual([
-      { market: T1, order: 'Buy YES 30¢ × 5', state: 'resting' },
-      { market: T2, order: 'Sell NO 30¢ × 5', state: 'resting' },
-    ]);
+    expect(m.orders.note).toBe('No resting orders.');
   });
 
-  it('says "N more" when the count is over the list', () => {
-    const m = accountModel(view({ elsewhere: [other()], elsewhereCount: 53 }));
-    expect(m.elsewhere.more).toBe('52 more');
-    expect(m.elsewhere.note).toBeNull();
-  });
-
-  it('says N more with none listed, and not "none"', () => {
-    const m = accountModel(view({ elsewhere: [], elsewhereCount: 3 }));
-    expect(m.elsewhere.more).toBe('3 more');
-    expect(m.elsewhere.note).toBeNull();
+  it('says "N more" when the count is over the list, with none listed too, and not "none"', () => {
+    const m = accountModel(view({ orders: [order(T1)], ordersCount: 53 }));
+    expect(m.orders.more).toBe('52 more');
+    expect(m.orders.note).toBeNull();
+    const none = accountModel(view({ orders: [], ordersCount: 3 }));
+    expect(none.orders.more).toBe('3 more');
+    expect(none.orders.note).toBeNull();
   });
 
   it('says no more when the count equals the list or is unreadable', () => {
-    expect(accountModel(view({ elsewhere: [other()], elsewhereCount: 1 })).elsewhere.more).toBeNull();
-    expect(accountModel(view({ elsewhere: [other()], elsewhereCount: Number.NaN })).elsewhere.more).toBeNull();
-    expect(accountModel(view({ elsewhere: [other()], elsewhereCount: -4 })).elsewhere.more).toBeNull();
+    expect(accountModel(view({ orders: [order(T1)], ordersCount: 1 })).orders.more).toBeNull();
+    expect(accountModel(view({ orders: [order(T1)], ordersCount: Number.NaN })).orders.more).toBeNull();
+    expect(accountModel(view({ orders: [order(T1)], ordersCount: -4 })).orders.more).toBeNull();
   });
 
-  it('skips an entry that is not a whole order', () => {
-    const m = accountModel(view({ elsewhere: [other({ price: 0 }), other()], elsewhereCount: 2 }));
-    expect(m.elsewhere.rows).toHaveLength(1);
-    expect(m.elsewhere.more).toBe('1 more');
+  it('counts a skipped entry as not listed', () => {
+    const m = accountModel(view({ orders: [order(T1, { price: 0 }), order(T1)], ordersCount: 2 }));
+    expect(m.orders.rows).toHaveLength(1);
+    expect(m.orders.more).toBe('1 more');
   });
 });
 
@@ -265,114 +230,57 @@ describe('positions', () => {
   });
 });
 
-describe('ended today', () => {
-  const ended = (over: Record<string, unknown> = {}) => ({ ticker: T1, side: 'yes', action: 'buy', price: 4500, count: 200, how: 'filled', endedAtMs: at(14, 7), ...over }) as never;
-
-  it('shows the local time, the market, the order and how it ended', () => {
-    const m = accountModel(
-      view({
-        ended: [
-          ended(),
-          ended({ how: 'canceled-by-improvedbroccoli', endedAtMs: at(9, 30), ticker: T2, side: 'no', action: 'sell' }),
-          ended({ how: 'canceled', endedAtMs: at(0, 1) }),
-        ],
-      }),
-    );
-    expect(m.ended.note).toBeNull();
-    expect(m.ended.rows).toEqual([
-      { time: '14:07', market: T1, order: 'Buy YES 45¢ × 2', how: 'Filled' },
-      { time: '09:30', market: T2, order: 'Sell NO 45¢ × 2', how: 'Cancelled by improvedbroccoli' },
-      { time: '00:01', market: T1, order: 'Buy YES 45¢ × 2', how: 'Cancelled' },
-    ]);
-  });
-
-  it('says "time unknown" for an end time that is not a time', () => {
-    expect(accountModel(view({ ended: [ended({ endedAtMs: 0 })] })).ended.rows[0]?.time).toBe('time unknown');
-  });
-
-  it('skips an entry with an unknown way of ending or that is not a whole order', () => {
-    const m = accountModel(view({ ended: [ended({ how: 'refused' }), ended({ how: 'toString' }), ended({ price: 0 })] }));
-    expect(m.ended.rows).toEqual([]);
-    expect(m.ended.note).toBe('None ended today.');
-  });
-});
-
 describe('the account model cut to an event (This event)', () => {
-  const order = (ticker: string, state = 'resting', orderKey = `k-${ticker}`) => ({ orderKey, ticker, side: 'yes' as const, action: 'buy' as const, price: 4500, count: 200, state });
-  const other = (ticker: string) => ({ ticker, side: 'yes' as const, action: 'buy' as const, price: 1000, count: 100, state: 'resting' });
-  const ended = (ticker: string) => ({ ticker, side: 'yes' as const, action: 'buy' as const, price: 4500, count: 100, how: 'filled' as const, endedAtMs: at(9, 0) });
   const full = view({
     orders: [order(T1), order(T2)],
-    elsewhere: [other(T1), other(T2)],
-    elsewhereCount: 2,
+    ordersCount: 2,
     positions: [
       { ticker: T1, position: 300, marketExposure: 1_000_000 },
       { ticker: T2, position: -100, marketExposure: 500_000 },
     ],
-    ended: [ended(T1), ended(T2)],
   });
 
-  it('keeps only the event’s orders, positions and ended orders', () => {
+  it('keeps only the event’s orders and positions', () => {
     const m = accountModel(full, [T1]);
     expect(m.orders.rows.map((r) => r.market)).toEqual([T1]);
-    expect(m.elsewhere.rows.map((r) => r.market)).toEqual([T1]);
+    expect(m.orders.more).toBeNull(); // every order listed: the other event's is not "more"
     expect(m.positions.rows.map((r) => r.ticker)).toEqual([T1]);
-    expect(m.ended.rows.map((r) => r.market)).toEqual([T1]);
     expect(accountModel(full).orders.rows).toHaveLength(2); // no event: everything, as before
   });
 
   it('says none for an event with nothing, and reads an empty market list as nothing', () => {
     const m = accountModel(full, ['KXNONE-26NOV21-X']);
-    expect(m.orders.note).toBe('No open orders from improvedbroccoli.');
+    expect(m.orders.note).toBe('No resting orders.');
     expect(m.positions.note).toBe('No positions.');
-    expect(accountModel(full, []).ended.rows).toEqual([]);
+    expect(accountModel(full, []).orders.rows).toEqual([]);
   });
 
-  it('still says that unlisted orders placed elsewhere might be the event’s', () => {
-    expect(accountModel(view({ elsewhere: [other(T2)], elsewhereCount: 5 }), [T1]).elsewhere.more).toBe('4 more not listed');
-    expect(accountModel(view({ elsewhere: [other(T2)], elsewhereCount: 1 }), [T1]).elsewhere.more).toBeNull();
+  it('still says that unlisted orders might be the event’s', () => {
+    expect(accountModel(view({ orders: [order(T2)], ordersCount: 5 }), [T1]).orders.more).toBe('4 more not listed');
+    expect(accountModel(view({ orders: [order(T2)], ordersCount: 1 }), [T1]).orders.more).toBeNull();
   });
 
   it('keeps an unreadable list as not readable, and not known before a view', () => {
-    expect(accountModel(view({ orders: null }), [T1]).orders.note).toBe(NOT_READABLE);
+    expect(accountModel(view({ orders: null, ordersCount: null }), [T1]).orders.note).toBe(NOT_READABLE);
     expect(accountModel(undefined, [T1]).known).toBe(false);
   });
 });
 
 describe('what the event holds at stake', () => {
-  const o = (ticker: string, state: string) => ({ orderKey: `k-${ticker}-${state}`, ticker, side: 'yes' as const, action: 'buy' as const, price: 4500, count: 200, state });
-  const other = { ticker: T1, side: 'yes' as const, action: 'buy' as const, price: 1000, count: 100, state: 'resting' };
-
-  it('is a resting order for an open order of the event, and nothing for another event’s', () => {
-    expect(accountStakes(view({ orders: [o(T1, 'accepted')] }), [T1])).toEqual({ orders: 'a resting order', unknown: null });
-    expect(accountStakes(view({ orders: [o(T2, 'accepted')] }), [T1])).toEqual({ orders: null, unknown: null });
-    expect(accountStakes(view({ orders: [o(T1, 'cancel-asked')] }), [T1]).orders).toBe('a resting order');
+  it('is a resting order for an order of the event, and nothing for another event’s', () => {
+    expect(accountStakes(view({ orders: [order(T1, { state: 'accepted' })], ordersCount: 1 }), [T1])).toBe('a resting order');
+    expect(accountStakes(view({ orders: [order(T2)], ordersCount: 1 }), [T1])).toBeNull();
   });
 
-  it('counts an order placed elsewhere in the event as resting', () => {
-    expect(accountStakes(view({ elsewhere: [other], elsewhereCount: 1 }), [T1]).orders).toBe('a resting order');
-  });
-
-  it('says orders placed elsewhere (possibly held here) when more were placed than the core listed', () => {
-    expect(accountStakes(view({ elsewhere: [], elsewhereCount: 3 }), [T1]).orders).toBe('orders placed elsewhere');
-    expect(accountStakes(view({ elsewhere: [{ ...other, ticker: T2 }], elsewhereCount: 60 }), [T1]).orders).toBe('orders placed elsewhere');
-    // All of them listed, none in the event: nothing; a listed one in the event is a resting order.
-    expect(accountStakes(view({ elsewhere: [{ ...other, ticker: T2 }], elsewhereCount: 1 }), [T1]).orders).toBeNull();
-    expect(accountStakes(view({ elsewhere: [other], elsewhereCount: 60 }), [T1]).orders).toBe('a resting order');
-  });
-
-  it('is an unknown outcome for an order in the unknown state, apart from the resting stake', () => {
-    expect(accountStakes(view({ orders: [o(T1, 'unknown')] }), [T1])).toEqual({ orders: null, unknown: 'an order whose outcome is unknown' });
-    expect(accountStakes(view({ orders: [o(T1, 'unknown'), o(T1, 'accepted')] }), [T1])).toEqual({
-      orders: 'a resting order',
-      unknown: 'an order whose outcome is unknown',
-    });
+  it('says resting orders not listed (possibly held here) when more rest than the core listed', () => {
+    expect(accountStakes(view({ orders: [], ordersCount: 3 }), [T1])).toBe('resting orders not listed');
+    expect(accountStakes(view({ orders: [order(T2)], ordersCount: 60 }), [T1])).toBe('resting orders not listed');
+    // A listed one in the event is a resting order, whatever the count.
+    expect(accountStakes(view({ orders: [order(T1)], ordersCount: 60 }), [T1])).toBe('a resting order');
   });
 
   it('says nothing when it can’t be told, so a stake is never dropped on a failed read', () => {
-    expect(accountStakes(undefined, [T1])).toEqual({ orders: undefined, unknown: undefined });
-    expect(accountStakes(view({ orders: null }), [T1])).toEqual({ orders: undefined, unknown: undefined });
-    expect(accountStakes(view({ orders: [], elsewhere: null }), [T1])).toEqual({ orders: undefined, unknown: null });
-    expect(accountStakes(view({ orders: [o(T1, 'accepted')], elsewhere: null }), [T1]).orders).toBe('a resting order');
+    expect(accountStakes(undefined, [T1])).toBeUndefined();
+    expect(accountStakes(view({ orders: null, ordersCount: null }), [T1])).toBeUndefined();
   });
 });
