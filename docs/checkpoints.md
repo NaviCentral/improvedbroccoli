@@ -16,8 +16,9 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 - On the Account tab the panel isn't there and the tab takes the width.
 
 **To try:**
-1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `TOYCOIN` and pick the perp: its tab opens as a chart under a top bar,
-   and the panel at the right shows Book.
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `SYNCOIN` and pick the perp (the simulated Kalshi's three perps are
+   KXSYNCOINPERP, KXSYNSHAREPERP and the inactive KXSYNFXPERP; `TOYCOIN` is Playwright's fake core's, not the simulated Kalshi's): its tab
+   opens as a chart under a top bar, and the panel at the right shows Book.
 2. Click an interval chip in the top bar: the chart redraws at that interval; the Bid/Ask chip hides and shows the quote lines.
 3. Fold Book by its heading; collapse the panel by the chevron; drag the panel's left edge. Quit and start again: the panel is as you
    left it.
