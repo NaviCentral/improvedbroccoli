@@ -259,7 +259,7 @@ describe('cancelling a request', () => {
 });
 
 describe('account state subscriptions', () => {
-  const VIEW = { account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null };
+  const VIEW = { account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null, perpPositions: null, perpEquity: null };
   const viewPush = (id: number) => ({ type: 'account-state', id, state: VIEW });
   const accountSetup = () => {
     const s = setup();

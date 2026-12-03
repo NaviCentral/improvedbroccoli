@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
 import type { AccountView } from '@improvedbroccoli/protocol';
+import type { PerpPosition, PerpSubaccountBalance } from '../kalshi/margin-account';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
 import {
@@ -329,7 +330,7 @@ describe('a part failing alone, and no account', () => {
       const s = setup();
       s.state.account = bad as number | undefined;
       const { views } = await first(s);
-      expect(views[0]).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: NOW, balance: null });
+      expect(views[0]).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: NOW, balance: null, perpPositions: null, perpEquity: null });
       expect(s.calls.positions.length + s.calls.resting.length).toBe(0);
     }
   });
@@ -1298,5 +1299,91 @@ describe('what is ready (the read key)', () => {
     expect(views[0]!.orders).toBeNull();
     expect(views[0]!.positions).toEqual([]);
     expect(s.logs).toEqual(['account: the orders could not be read (refused)']);
+  });
+});
+
+describe('the perps account (the chart-first window, step 3b)', () => {
+  const perp = (ticker: string, subaccount: number, p: number): PerpPosition => ({
+    subaccount,
+    subaccountType: 'cross',
+    ticker,
+    position: p,
+    entryPrice: 9_501_200,
+    unrealizedPnl: -1_250_000,
+    marginUsed: null,
+    fees: 0,
+    roe: null,
+    isPortfolio: false,
+  });
+  const sub = (subaccount: number, accountEquity: number): PerpSubaccountBalance => ({
+    subaccount,
+    subaccountType: 'cross',
+    positionValue: 0,
+    accountEquity,
+    maintenanceMargin: 0,
+    initialMargin: 0,
+    restingOrdersMargin: 0,
+    availableBalance: 0,
+  });
+  const withPerps = (s: Setup, positions: PerpPosition[] | Error, balances: PerpSubaccountBalance[] | Error): { positions: number; balances: number } => {
+    const asked = { positions: 0, balances: 0 };
+    s.o.perps = () => ({
+      positions: () => {
+        asked.positions += 1;
+        return positions instanceof Error ? Promise.reject(positions) : Promise.resolve(positions);
+      },
+      balances: () => {
+        asked.balances += 1;
+        return balances instanceof Error ? Promise.reject(balances) : Promise.resolve(balances);
+      },
+    });
+    return asked;
+  };
+
+  it('carries every open position, by ticker then subaccount, without the flat ones, and the equity summed over the subaccounts', async () => {
+    const s = setup();
+    withPerps(s, [perp('KXETHPERP', 0, 100), perp('KXBTCPERP', 70, -5), perp('KXBTCPERP', 0, 5), perp('KXSOLPERP', 0, 0)], [sub(0, 1_000_000_000), sub(70, 250_500_000)]);
+    const { views } = await first(s);
+    expect(views[0]!.perpPositions).toEqual([
+      { ticker: 'KXBTCPERP', subaccount: 0, position: 5, entryPrice: 9_501_200, unrealizedPnl: -1_250_000 },
+      { ticker: 'KXBTCPERP', subaccount: 70, position: -5, entryPrice: 9_501_200, unrealizedPnl: -1_250_000 },
+      { ticker: 'KXETHPERP', subaccount: 0, position: 100, entryPrice: 9_501_200, unrealizedPnl: -1_250_000 },
+    ]);
+    expect(views[0]!.perpEquity).toBe(1_250_500_000);
+    expect(s.logs).toEqual([]);
+  });
+
+  it('with no perps reads (none given, none yet, or a throw) both are null and nothing is logged; with no read key nothing is asked', async () => {
+    for (const perps of [undefined, () => undefined, () => { throw new Error('x'); }]) {
+      const s = setup();
+      s.o.perps = perps;
+      const { views } = await first(s);
+      expect(views[0]).toMatchObject({ perpPositions: null, perpEquity: null, orders: [], positions: [] });
+      expect(s.logs).toEqual([]);
+    }
+    const s = setup();
+    const asked = withPerps(s, [perp('KXBTCPERP', 0, 5)], [sub(0, 1)]);
+    s.o.ready = () => ({ readKey: false });
+    const { views } = await first(s);
+    expect(views[0]).toMatchObject({ perpPositions: null, perpEquity: null });
+    expect(asked).toEqual({ positions: 0, balances: 0 });
+    expect(s.logs).toEqual([]);
+  });
+
+  it('each perps read fails alone, with its own fixed line once per streak; the rest of the view is shown', async () => {
+    const s = setup();
+    s.state.positions = [position('KXOTHER-1', 300)];
+    withPerps(s, new Error(SECRET), [sub(0, 7)]);
+    const { views } = await first(s);
+    expect(views[0]).toMatchObject({ perpPositions: null, perpEquity: 7, positions: [{ ticker: 'KXOTHER-1', position: 300 }] });
+    s.timers.fire(ACCOUNT_POLL_MS);
+    await flush();
+    expect(s.logs).toEqual(['account: the perps positions could not be read (refused)']);
+
+    const b = setup();
+    withPerps(b, [perp('KXBTCPERP', 0, 5)], new Error(SECRET));
+    const got = await first(b);
+    expect(got.views[0]).toMatchObject({ perpPositions: [{ ticker: 'KXBTCPERP', position: 5 }], perpEquity: null });
+    expect(b.logs).toEqual(['account: the perps balance could not be read (refused)']);
   });
 });

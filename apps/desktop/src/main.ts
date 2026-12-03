@@ -33,6 +33,7 @@ import { createRecordsFile, nodeRecordsFileFs, registerRecordsFileHandlers } fro
 import { createLedgerExport, nodeLedgerExportFs, registerLedgerExportHandlers, writeXlsxWithLibrary } from './ledger-export';
 import { createLogFile, improvedbroccoliLogDir, teeConsole } from './log-file';
 import { createAlerter, registerAlertHandler } from './alert';
+import { nodeRemoveFile, removeLegacyOrderFiles } from './legacy-order-files';
 import { showEditMenu } from './edit-menu';
 import { createPauseState, PAUSE_BROADCAST_CHANNEL, registerPauseHandlers } from './pause-state';
 import type { KeyService } from './key-service';
@@ -514,6 +515,8 @@ function run(): void {
       // The keys are then unavailable, but the window and the core still start.
       console.log('[main] the key service could not start; keys are unavailable this run');
     }
+    // The order path's files from before decision 53 (legacy-order-files.ts): deleted at each start, a best effort that never holds the start up.
+    void removeLegacyOrderFiles(app.getPath('userData'), nodeRemoveFile, (line) => console.log(`[main] ${line}`));
     if (typeof MAIN_WINDOW_VITE_DEV_SERVER_URL !== 'string') registerAppProtocol();
     createWindow();
     supervisor.start();

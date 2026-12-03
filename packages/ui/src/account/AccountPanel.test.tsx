@@ -25,7 +25,10 @@ const FULL: AccountView = {
   ],
   readAtMs: at(10, 15),
   balance: { cashMicro: 120_500_000, portfolioMicro: 15_250_000, readAtMs: at(10, 15) },
+  perpPositions: [],
+  perpEquity: 40_000_000,
 };
+const PERP = 'KXBTCPERP';
 
 const noActions: AccountActions = { onOpen: () => {} };
 
@@ -137,12 +140,15 @@ describe('the account panel renders each section', () => {
 });
 
 describe('the figures and the positions table (the Account tab)', () => {
-  it('leads with cash and portfolio value, and says how old the read is', () => {
+  it('leads with cash, portfolio value and the perps equity, and says how old the read is', () => {
     const out = html({ now: at(10, 15) + 12_000 });
     expect(out.indexOf('data-testid="balance"')).toBeLessThan(out.indexOf('Resting orders'));
     expect(out).toContain('>$120.50<');
     expect(out).toContain('>$15.25<');
+    expect(out).toContain('>Perps equity<');
+    expect(out).toContain('>$40.00<');
     expect(out).toContain('>read 12 s ago<');
+    expect(out).not.toContain('balance-line');
     expect(html({ model: accountModel({ ...FULL, balance: null }) })).toContain('>—<');
   });
 
@@ -179,6 +185,42 @@ describe('the figures and the positions table (the Account tab)', () => {
     expect(html({ quotes, live: true })).not.toContain('position-totals'); // the Account tab has no total row
     // Not live (the account or the feed): the cost alone, never a value marked at an old bid.
     expect(totals(html({ compact: true, model: oneHeld, quotes, live: false }))).toMatch(/^(?!.*\$1\.32).*\$1\.24.*—.*—/);
+  });
+
+  it('shows the side panel one balance line at the top, the perps equity "—" on its own when unreadable, and none before the first view', () => {
+    const line = (out: string): string => /<div data-testid="balance-line"[^>]*>(.*?)<\/div>/.exec(out)?.[1] ?? '';
+    const out = html({ compact: true });
+    expect(line(out)).toBe('Cash $120.50 · Portfolio $15.25 · Perps $40.00');
+    expect(out.indexOf('balance-line')).toBeLessThan(out.indexOf('Resting orders'));
+    expect(line(html({ compact: true, model: accountModel({ ...FULL, perpEquity: null }) }))).toBe('Cash $120.50 · Portfolio $15.25 · Perps —');
+    expect(html({ compact: true, model: accountModel(undefined) })).not.toContain('balance-line');
+  });
+});
+
+describe('the perps positions', () => {
+  const withPerp = accountModel({ ...FULL, perpPositions: [{ ticker: PERP, subaccount: 0, position: -5, entryPrice: 9_501_200, unrealizedPnl: 1_209_999 }] });
+
+  it('shows each in a table: the market, short or long, the entry per contract and the P&L in its colour', () => {
+    const out = html({ model: withPerp });
+    expect(out).toContain('<table aria-label="Perps"');
+    const row = /<table aria-label="Perps".*?<tbody>(.*?)<\/tbody>/.exec(out)?.[1] ?? '';
+    expect(row).toContain(`>${PERP}<`);
+    expect(row).toContain('>Short 0.05<');
+    expect(row).toContain('>$9.5012<');
+    expect(row).toMatch(/<span class="[^"]+">\+\$1\.20<\/span>/);
+    expect(html({ compact: true, model: withPerp })).toContain('<table aria-label="Perps"');
+    expect(html()).toContain('No perps positions.');
+  });
+
+  it('opens a perps position in its perp tab, and offers no Open without the action', () => {
+    const onOpen = vi.fn();
+    const onOpenPerp = vi.fn();
+    const opens = buttonsOf({ model: withPerp, actions: { onOpen, onOpenPerp } }).filter((b) => b.label === `Open ${PERP}`);
+    expect(opens).toHaveLength(1);
+    opens[0]?.click();
+    expect(onOpenPerp).toHaveBeenCalledWith(PERP);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(buttonsOf({ model: withPerp }).filter((b) => b.label === `Open ${PERP}`)).toEqual([]);
   });
 });
 

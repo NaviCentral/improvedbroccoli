@@ -331,6 +331,17 @@ what the page does.
     An "If YES" column (the owner's ask, 2026-11-25) shows each market's P&L if it resolves YES (YES shares pay $1 each, NO shares
     nothing, less the cost), the grid's "P&L if it wins"; its total is that figure with one market held and blank with several, since
     only one market of an event can win.
+  - **The perps account** (the chart-first window's step 3b; the owner's answer of 2026-12-02 to finding that no perps position showed
+    anywhere): the account view also carries Kalshi's margin account, every subaccount's (`GET /margin/positions` and `GET /margin/balance`,
+    signed with the read key, read with the rest every 10 s and again after a perps fill or order update). A **Perps** group follows
+    Positions on the Account tab and in the Account section: the perp (its ticker), Long or Short and the contracts, the entry per contract
+    and Kalshi's own unrealised P&L (before fees; no marking of the page's own), with Open bringing that perp's tab. The balance: the
+    Account tab adds a third figure, **Perps equity** (Kalshi's `account_equity` summed over the subaccounts; unverified: that it is the
+    figure Kalshi's site calls the perps balance), and the Account section opens with one line, Cash, Portfolio and Perps. On the
+    perp's own chart each position is a dashed line at its entry (the up colour for a long, the down colour for a short), titled with
+    the side and the contracts and labelled on the price axis, and the same in words at the plot's top left ("Long 0.05 at 95,012.00",
+    the entry as the underlying's price), so it reads while the entry is off the visible range. The simulated Kalshi has no margin
+    account: the perps group reads only in production (and against the fake core's scenario).
   - **The headline** (the top bar's first part) shows the event's title once, Kalshi's sub-title only when it has words the title lacks,
     then the close and status as muted facts; the Outcomes section doesn't repeat the title.
   - **Sizes of resting depth** (the Outcomes table's bid and ask sizes, the book's levels) are whole contracts rounded down, "<1" under

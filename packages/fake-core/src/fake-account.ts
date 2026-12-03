@@ -1,8 +1,8 @@
 // The fake core's account half (KaDesk's decision 62): the account panel's messages, answered as the real core answers them, over a scenario a
-// test sets up (positions, the account's resting orders, the balance). Not shipped; synthetic data only. The reply shapes are the real
+// test sets up (positions, the account's resting orders, the balance, the perps account's positions and equity). Not shipped; synthetic data only. The reply shapes are the real
 // core's (packages/core/src/account/account-view.ts, data-channel.ts); the figures are simple stand-ins.
 import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import type { AccountOrder, AccountPosition, AccountView, CoreToUi, UiToCore } from '@improvedbroccoli/protocol';
+import type { AccountOrder, AccountPerpPosition, AccountPosition, AccountView, CoreToUi, UiToCore } from '@improvedbroccoli/protocol';
 
 export interface FakeAccountOptions {
   /** A reply or push to the page. */
@@ -30,16 +30,20 @@ export class FakeAccount {
   /** The trading account; null: no account, every list in the account view is null. */
   account: number | null = 0;
   /** Those lists are null in the account view. */
-  unreadable: { orders?: boolean; positions?: boolean } = {};
+  unreadable: { orders?: boolean; positions?: boolean; perpPositions?: boolean } = {};
   /** When set, an account-subscribe is answered `error` with these words, and nothing is subscribed. */
   refuse: string | null = null;
   /** Kalshi's cash and portfolio value the account view carries (null, as the real core's before a balance read); a script sets it with `setBalance`. */
   balance: { cashMicro: number; portfolioMicro: number } | null = null;
+  /** The perps account's equity the account view carries ($0.000001 units; null, none read); a script sets it with `setPerpEquity`. */
+  perpEquity: number | null = null;
 
   private readonly o: FakeAccountOptions;
   /** The account's resting orders, oldest first, as Kalshi holds them. */
   private readonly orders: AccountOrder[] = [];
   private readonly positions = new Map<string, PositionRow>();
+  /** The perps account's open positions, by ticker and subaccount. */
+  private readonly perpPositions = new Map<string, AccountPerpPosition>();
   private readonly accounts = new Set<number>();
   /** Set by `stop()`: nothing is subscribed, pushed or armed after it. */
   private stopped = false;
@@ -92,6 +96,20 @@ export class FakeAccount {
   /** Sets the balance the account view carries (null: none read) and pushes the view now; its read time is the view's. */
   setBalance(balance: { cashMicro: number; portfolioMicro: number } | null): void {
     this.balance = balance === null ? null : { ...balance };
+    this.pushAccount();
+  }
+
+  /** Sets a perps position (signed, 0.01-contract units; entry and P&L in $0.000001 units) in a subaccount (default the primary); 0 removes it. */
+  setPerpPosition(ticker: string, position: number, entryPrice: number, unrealizedPnl = 0, subaccount = 0): void {
+    const key = `${ticker} ${subaccount}`;
+    if (position === 0) this.perpPositions.delete(key);
+    else this.perpPositions.set(key, { ticker, subaccount, position, entryPrice, unrealizedPnl });
+    this.pushAccount();
+  }
+
+  /** Sets the perps account's equity the view carries (null: none read) and pushes the view now. */
+  setPerpEquity(equity: number | null): void {
+    this.perpEquity = equity;
     this.pushAccount();
   }
 
@@ -153,7 +171,7 @@ export class FakeAccount {
   private view(): AccountView {
     const readAtMs = this.o.now();
     const account = this.account;
-    if (account === null) return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: null };
+    if (account === null) return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: null, perpPositions: null, perpEquity: null };
     const u = this.unreadable;
     // Newest first, the first ACCOUNT_ORDERS_MAX; the count is of them all, as the real core's.
     const newestFirst = [...this.orders].reverse();
@@ -172,6 +190,14 @@ export class FakeAccount {
       positions,
       readAtMs,
       balance: this.balance === null ? null : { ...this.balance, readAtMs },
+      perpPositions:
+        u.perpPositions === true
+          ? null
+          : [...this.perpPositions.values()]
+              .map((p) => ({ ...p }))
+              .sort((a, b) => (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : a.subaccount - b.subaccount))
+              .slice(0, ACCOUNT_POSITIONS_MAX),
+      perpEquity: this.perpEquity,
     };
   }
 }

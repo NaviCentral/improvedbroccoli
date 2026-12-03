@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountView } from '@improvedbroccoli/protocol';
-import { NOT_READABLE, ORDERS_TITLE, POSITIONS_TITLE, accountModel, accountStakes, ageText, marketsFirst } from './account-model';
+import { NOT_READABLE, ORDERS_TITLE, PERPS_TITLE, POSITIONS_TITLE, accountModel, accountStakes, ageText, marketsFirst } from './account-model';
 
 const T1 = 'KXTEST-26NOV21-B1';
 const T2 = 'KXOTHER-26DEC01-T5.5';
+const P1 = 'KXBTCPERP';
 const at = (h: number, m: number): number => new Date(2026, 10, 21, h, m).getTime();
 
 const view = (over: Partial<AccountView> = {}): AccountView => ({
@@ -13,18 +14,23 @@ const view = (over: Partial<AccountView> = {}): AccountView => ({
   positions: [],
   readAtMs: at(9, 5),
   balance: null,
+  perpPositions: [],
+  perpEquity: null,
   ...over,
 });
 
 const order = (ticker: string, over: Record<string, unknown> = {}) =>
   ({ orderId: `id-${ticker}`, ticker, side: 'yes', action: 'buy', price: 4500, count: 200, state: 'resting', ...over }) as never;
 
+const perp = (ticker: string, over: Record<string, unknown> = {}) =>
+  ({ ticker, subaccount: 0, position: 5, entryPrice: 9_501_200, unrealizedPnl: 1_209_999, ...over }) as never;
+
 describe('the account model before a view', () => {
   it('is not known, and says nothing about any list', () => {
     const m = accountModel(undefined);
     expect(m.known).toBe(false);
     expect(m.asOf).toBeNull();
-    for (const s of [m.orders, m.positions]) {
+    for (const s of [m.orders, m.positions, m.perps]) {
       expect(s.rows).toEqual([]);
       expect(s.note).toBeNull();
     }
@@ -37,10 +43,11 @@ describe('the account model before a view', () => {
 });
 
 describe('the account model: titles and the read time', () => {
-  it('uses the two titles', () => {
+  it('uses the three titles', () => {
     const m = accountModel(view());
-    expect([m.orders.title, m.positions.title]).toEqual([ORDERS_TITLE, POSITIONS_TITLE]);
+    expect([m.orders.title, m.positions.title, m.perps.title]).toEqual([ORDERS_TITLE, POSITIONS_TITLE, PERPS_TITLE]);
     expect(ORDERS_TITLE).toBe('Resting orders');
+    expect(PERPS_TITLE).toBe('Perps');
   });
 
   it('shows the read time as local HH:MM, zero-padded', () => {
@@ -66,14 +73,15 @@ describe('null lists read "can\'t be read right now", empty lists say none', () 
   });
 
   it('marks every list unreadable when every list is null', () => {
-    const m = accountModel(view({ account: null as unknown as number, orders: null, ordersCount: null, positions: null }));
-    expect([m.orders.note, m.positions.note]).toEqual([NOT_READABLE, NOT_READABLE]);
+    const m = accountModel(view({ account: null as unknown as number, orders: null, ordersCount: null, positions: null, perpPositions: null }));
+    expect([m.orders.note, m.positions.note, m.perps.note]).toEqual([NOT_READABLE, NOT_READABLE, NOT_READABLE]);
   });
 
   it('gives each empty list its short none line', () => {
     const m = accountModel(view());
     expect(m.orders.note).toBe('No resting orders.');
     expect(m.positions.note).toBe('No positions.');
+    expect(m.perps.note).toBe('No perps positions.');
   });
 });
 
@@ -152,9 +160,15 @@ describe('the resting orders', () => {
 describe('the figures', () => {
   it('shows cash and portfolio value rounded down, and "—" for both without a good read', () => {
     const m = accountModel(view({ balance: { cashMicro: 120_509_999, portfolioMicro: 3_999_999, readAtMs: at(9, 5) } }));
-    expect(m.balance).toEqual({ cash: '$120.50', portfolio: '$3.99', readAtMs: at(9, 5) });
-    expect(accountModel(view()).balance).toEqual({ cash: '—', portfolio: '—', readAtMs: null });
+    expect(m.balance).toEqual({ cash: '$120.50', portfolio: '$3.99', perpEquity: '—', readAtMs: at(9, 5) });
+    expect(accountModel(view()).balance).toEqual({ cash: '—', portfolio: '—', perpEquity: '—', readAtMs: null });
     expect(accountModel(undefined).balance.cash).toBe('—');
+  });
+
+  it('shows the perps equity rounded down, on its own: known while the balance is not, and "—" when unreadable', () => {
+    expect(accountModel(view({ perpEquity: 1_250_759_999 })).balance).toEqual({ cash: '—', portfolio: '—', perpEquity: '$1,250.75', readAtMs: null });
+    expect(accountModel(view({ perpEquity: null })).balance.perpEquity).toBe('—');
+    expect(accountModel(undefined).balance.perpEquity).toBe('—');
   });
 
   it('says how old the read is', () => {
@@ -230,6 +244,46 @@ describe('positions', () => {
   });
 });
 
+describe('perps positions', () => {
+  it('shows a long and a short: the contracts held, the entry per contract exactly, and the P&L signed to the cent', () => {
+    const m = accountModel(
+      view({
+        perpPositions: [
+          perp(P1, { subaccount: 0, position: 5, entryPrice: 9_501_200, unrealizedPnl: 1_209_999 }),
+          perp(P1, { subaccount: 3, position: -200, entryPrice: 95_012_000_000, unrealizedPnl: -350_001 }),
+        ],
+      }),
+    );
+    expect(m.perps.note).toBeNull();
+    expect(m.perps.rows).toEqual([
+      { key: `${P1}/0`, ticker: P1, market: P1, held: 'Long 0.05', entry: '$9.5012', pnl: '+$1.20', subaccount: 0 },
+      { key: `${P1}/3`, ticker: P1, market: P1, held: 'Short 2', entry: '$95,012.00', pnl: '−$0.36', subaccount: 3 },
+    ]);
+  });
+
+  it('offers no Open for a market that is not a ticker', () => {
+    const m = accountModel(view({ perpPositions: [perp('not a ticker', { position: 150 })] }));
+    expect(m.perps.rows[0]).toMatchObject({ ticker: null, market: 'unknown market', held: 'Long 1.5' });
+  });
+
+  it('skips an entry that is not a whole position, never throwing', () => {
+    const bad = [
+      perp(P1, { position: 0 }),
+      perp(P1, { position: 1.5 }),
+      perp(P1, { entryPrice: -1 }),
+      perp(P1, { entryPrice: null }),
+      perp(P1, { unrealizedPnl: Number.NaN }),
+      perp(P1, { subaccount: 4096 }),
+      perp(P1, { subaccount: -1 }),
+      null,
+      'text',
+    ] as unknown as AccountView['perpPositions'];
+    const m = accountModel(view({ perpPositions: bad }));
+    expect(m.perps.rows).toEqual([]);
+    expect(m.perps.note).toBe('No perps positions.');
+  });
+});
+
 describe('what the event holds at stake', () => {
   it('is a resting order for an order of the event, and nothing for another event’s', () => {
     expect(accountStakes(view({ orders: [order(T1, { state: 'accepted' })], ordersCount: 1 }), [T1])).toBe('a resting order');
@@ -277,6 +331,13 @@ describe("the active tab's markets first (the side panel's Account section)", ()
     expect(f.orders.rows.map((r) => r.key)).toEqual(['c', 'a', 'b', 'd', 'e']);
     expect(f.positions.rows.map((r) => r.market)).toEqual([T3, T1, 'unknown market', T2]);
     expect(marketsFirst(m, ['KXNONE-1']).positions.rows.map((r) => r.market)).toEqual([T3, T1, 'unknown market', T2]);
+  });
+
+  it("leads the perps positions with the tab's perp, and keeps them when it is already first", () => {
+    const P2 = 'KXETHPERP';
+    const withPerps = accountModel(view({ perpPositions: [perp(P1, { subaccount: 0 }), perp(P2, { subaccount: 0 }), perp(P2, { subaccount: 2 })] }));
+    expect(marketsFirst(withPerps, [P2]).perps.rows.map((r) => r.key)).toEqual([`${P2}/0`, `${P2}/2`, `${P1}/0`]);
+    expect(marketsFirst(withPerps, [P1])).toBe(withPerps);
   });
 
   it('never leads with a row whose market is not a ticker', () => {

@@ -5,6 +5,35 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: your perps position and balance (the chart-first window, step 3b)
+
+**What changed:**
+- **The app now reads your perps account.** Before this, nothing asked Kalshi for it, so a perps position showed nowhere. Every 10 s, and
+  right after a perps fill or order update, it reads your open perps positions and the perps balance, across all your subaccounts.
+- **The Account section** (side panel) opens with one line: Cash, Portfolio and Perps. A **Perps** table follows Positions: the perp,
+  Long or Short and the contracts, the entry per contract and Kalshi's unrealised P&L (before fees), with Open bringing that perp's tab.
+  The Account tab shows the same table and a third figure, **Perps equity**.
+- **On the perp's chart** each position is a dashed line at its entry (green for a long, red for a short), titled on the line and
+  labelled on the price axis, and the same in words at the plot's top left ("Long 0.05 at 95,012.00"), so you see it even when the entry
+  is off screen.
+- **The three leftover order files** in `%APPDATA%\improvedbroccoli` (`latch-production.json`, `order-groups-production.json`,
+  `production-orders.json`) are deleted at start.
+
+**To try** (production only: the simulated Kalshi has no perps account):
+1. Run `pnpm start` in a fresh PowerShell window, so the simulated setting isn't still set. Open your BTC perpetual (search `BTC`).
+2. The chart shows a dashed line at your entry, and at the top left "Long … at …" (or Short) with your contracts and entry.
+3. The side panel's Account section opens with "Cash … · Portfolio … · Perps …", and its Perps table lists the position with its
+   entry and P&L. Compare the P&L with Kalshi's site (it is Kalshi's own figure, read every 10 s).
+4. Compare "Perps" with the balance Kalshi's site shows for your perps account. It is Kalshi's `account_equity` summed over your
+   subaccounts; whether that is the same figure the site calls your balance is unverified. Tell me if it differs.
+5. Click the Account tab: "Perps equity" is the third figure, and the Perps table's Open brings the perp's tab back.
+6. In `%APPDATA%\improvedbroccoli`, the three files above are gone; the log for today
+   (`%LOCALAPPDATA%\improvedbroccoli\logs\improvedbroccoli-2026-12-02.log`) has the line "the order files from before decision 53 are
+   removed from this computer" once.
+
+**Not done:** the perps account's resting orders aren't read (only its positions and balance); no pop-out yet (step 4); the event grid is
+wide for the panel (a question for the owner).
+
 ### 2026-12-02: the side panel on every tab; a fresh start on a perps chart (the chart-first window, step 3)
 
 **What changed:**

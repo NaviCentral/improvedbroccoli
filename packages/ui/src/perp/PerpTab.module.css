@@ -125,16 +125,31 @@
 }
 
 /*
- * A line over the chart: loading, or the bars could not be read. Above the chart's own canvases, which the library stacks at z-index 1 and 2:
- * without its own z-index this line painted under them and was never seen.
+ * The lines over the plot's top left, one under another: loading or the bars could not be read, then the owner's position, a line per
+ * subaccount in its side's colour (the crosshair's legend is at the top right). Above the chart's own canvases, which the library stacks
+ * at z-index 1 and 2: without its own z-index this painted under them and was never seen.
  */
-.status {
+.corner {
   position: absolute;
   top: 8px;
   left: 10px;
   z-index: 4;
-  color: var(--improvedbroccoli-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   pointer-events: none;
+}
+
+.status {
+  color: var(--improvedbroccoli-text-secondary);
+}
+
+.long {
+  color: var(--improvedbroccoli-up-text);
+}
+
+.short {
+  color: var(--improvedbroccoli-down-text);
 }
 
 /* The crosshair's price as the underlying's and per contract, at the plot's top right. */

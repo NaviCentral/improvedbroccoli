@@ -17,7 +17,7 @@
  * The tab places no orders (decision 53): the chart shows the owner's position, fills and resting orders from the read-only account view,
  * and the owner trades on Kalshi's own site.
  */
-import type { AccountPosition, AccountView, ChartInterval, EventGridMarket, EventLiveView } from '@improvedbroccoli/protocol';
+import type { AccountPosition, ChartInterval, EventGridMarket, EventLiveView } from '@improvedbroccoli/protocol';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
 import { CandleChart } from '../chart/CandleChart';
@@ -30,7 +30,7 @@ import { showBook } from '../order-book-model';
 import { useTimeZone } from '../settings';
 import { reportCloseTs, reportTabMarkets } from '../alerts/alerts-store';
 import { reportStake, reportSummary, reportTabName } from '../shell/tab-registry';
-import { sharedAccountClient } from '../shell/shared-account';
+import { useSharedAccount } from '../shell/shared-account';
 import { PanelSection } from '../shell/side-panel';
 import { accountStakes } from '../account/account-model';
 import { useLiveMarket } from '../use-live-market';
@@ -56,26 +56,6 @@ export interface EventTabProps {
   starred: boolean;
   /** The header's star was clicked: star or unstar the event (the caller passes the event's title). */
   onToggleStar(title: string): void;
-}
-
-/** What the tab knows of the account: the last view read, and whether the subscription is answering now. */
-interface HeldAccount {
-  view: AccountView | undefined;
-  available: boolean;
-}
-
-/** The shared account view for this tab: the last view stays through a lost connection or a silence, flagged unavailable. */
-function useAccountView(): HeldAccount {
-  const [held, setHeld] = useState<HeldAccount>({ view: undefined, available: false });
-  useEffect(
-    () =>
-      sharedAccountClient.state((e) => {
-        if (e.kind === 'state') setHeld({ view: e.state, available: true });
-        else setHeld((h) => (h.available ? { ...h, available: false } : h));
-      }),
-    [],
-  );
-  return held;
 }
 
 /** The page's clock in milliseconds, renewed every `everyMs` while `on` (a hidden tab holds it still). */
@@ -131,7 +111,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const best = marketBest(market, feedLive, now);
 
   // The account: positions in this event's markets give the tab's contracts and P&L (Kenning's decision 46) and its stakes (below).
-  const account = useAccountView();
+  const account = useSharedAccount();
   // The same list while the markets are the same (every push makes a new `markets`), so what takes it as a prop isn't redrawn for nothing.
   const tickerKey = markets.map((m) => m.ticker).join(' ');
   const tickers = useMemo(() => (tickerKey === '' ? [] : tickerKey.split(' ')), [tickerKey]);

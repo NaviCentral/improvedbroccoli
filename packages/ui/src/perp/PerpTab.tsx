@@ -4,15 +4,19 @@
  * is a section of the shell's side panel (`PanelSection`, shown while this tab is active); the tab keeps owning its data. Read-only: no
  * order path. It reads through `PerpTabData` while it is shown, by polling (the margin feed's signed handshake is unverified, so the
  * feed waits): the market and its funding estimate every 5 s, the book every 2 s, and the chart its bars once, the latest every 30 s and
- * older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds.
+ * older ones on scroll (`PerpChart`). A hidden tab reads nothing and keeps what it holds. The owner's open position in this perp, a
+ * line on the chart per subaccount (`perp-position-lines.ts`), follows the page's shared account view (`useSharedAccount`), which the
+ * tab only reads.
  */
 import type { ChartInterval, PerpBar, PerpBookView } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Pending, PerpMarketReply } from '../data';
 import { useTimeZone } from '../settings';
+import { useSharedAccount } from '../shell/shared-account';
 import { PanelSection } from '../shell/side-panel';
 import { BOOK_POLL_MS, perpBook } from './perp-book-model';
 import { MARKET_POLL_MS, perpHeader, perpMarketNote } from './perp-header';
+import { perpPositionLines } from './perp-position-lines';
 import { perpPriceSpec } from './perp-price';
 import { PerpBook } from './PerpBook';
 import { PerpChart } from './PerpChart';
@@ -79,12 +83,14 @@ export function PerpTab({ ticker, interval, onInterval, shown, data, onTitle }: 
   const header = perpHeader(view, market.value?.funding ?? null, spec, nowMs, zone);
   const bookNote = book.failed && !missing ? "couldn't read the book" : null;
   const getCandles = useCallback((t: string, iv: ChartInterval, fromTs: number, toTs: number) => data.getCandles(t, iv, fromTs, toTs), [data]);
+  const account = useSharedAccount();
+  const positions = useMemo(() => perpPositionLines(account.view, ticker, spec), [account.view, ticker, spec]);
 
   return (
     <div className={s.tab} data-testid="perp-tab">
       <PerpTopBar model={{ ...header, ticker: header.ticker || ticker }} note={marketNote} interval={interval} onInterval={onInterval} />
       <section className={`${s.section} ${s.chartArea}`}>
-        <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} />
+        <PerpChart ticker={ticker} interval={interval} spec={spec} shown={shown} missing={missing} getCandles={getCandles} positions={positions} />
       </section>
       <PanelSection id="book" title="Book" size={3}>
         <PerpBook model={perpBook(book.value, spec, missing)} note={bookNote} />

@@ -1,9 +1,9 @@
 /**
  * The margin (perps) account's signed reads (the perps phase's step 3; decision 32; docs/kalshi-facts.md, "Perpetuals: orders, exit
  * triggers and the account"): whether margin is on for the account, its perps API tier, its fee rates, its balance per subaccount and
- * its positions; and, for the perps gateway's limits (step 5a; decisions 30 and 35), its fills, its funding payments, its risk (each
- * position's mark and estimated liquidation price), and the margin exchange's status (a public read, unsigned). Read-only: no order,
- * no transfer. Guarded: all of it feeds the perps gateway's limits.
+ * its positions; and, as the perps gateway's limits read them before decision 53 cut the gateway, its fills, its funding payments, its
+ * risk (each position's mark and estimated liquidation price), and the margin exchange's status (a public read, unsigned). Read-only: no
+ * order, no transfer. The account view reads the positions and the balance (the chart-first window's step 3b).
  *
  * - **The day's fills** (`fillsSince`): every page from `min_ts` on, never a `max_ts`. Kalshi's spec calls both a "Unix timestamp"
  *   with no unit (seconds elsewhere in perps, unverified here): were it milliseconds, a `max_ts` in seconds would answer no fill at

@@ -1442,8 +1442,15 @@ export interface AccountOrder { orderId: string; ticker: string; side: 'yes' | '
 /** One market's position: signed 0.01-contract units (positive YES, negative NO); its cost basis without fees, $0.000001 units, null when absent. */
 export interface AccountPosition { ticker: string; position: number; marketExposure: number | null }
 /**
+ * One open perps position (the chart-first window's step 3b; Kalshi's `GET /margin/positions`, every subaccount's, a market's isolated one
+ * included): `position` in signed 0.01-contract units (positive long, negative short); `entryPrice` (the weighted average entry, per contract)
+ * and `unrealizedPnl` (Kalshi's mark to market, before fees) in $0.000001 units. Read-only, as the rest of the view.
+ */
+export interface AccountPerpPosition { ticker: string; subaccount: number; position: number; entryPrice: number; unrealizedPnl: number }
+/**
  * The panel's whole view. Each list is null when it can't be read (no key, a read that failed), never an empty list in its place.
- * `ordersCount` counts every resting order of the account; `orders` lists the newest `ACCOUNT_ORDERS_MAX` of them.
+ * `ordersCount` counts every resting order of the account; `orders` lists the newest `ACCOUNT_ORDERS_MAX` of them. The perps account
+ * (`perpPositions`, `perpEquity`) is Kalshi's margin account, every subaccount's, read beside the rest.
  */
 export interface AccountView {
   /** The account read (0, the primary; decision 53); null while the core has none. */
@@ -1461,6 +1468,10 @@ export interface AccountView {
    * read fails: never a stale figure standing in.
    */
   balance: { cashMicro: number; portfolioMicro: number; readAtMs: number } | null;
+  /** The perps account's open positions, by ticker then subaccount, at most `ACCOUNT_POSITIONS_MAX`; null as the lists above. */
+  perpPositions: AccountPerpPosition[] | null;
+  /** The perps account's equity: Kalshi's `account_equity` summed over every subaccount (`GET /margin/balance`), $0.000001 units; null as the lists above. */
+  perpEquity: number | null;
 }
 export const ACCOUNT_ORDERS_MAX = 50;
 export const ACCOUNT_POSITIONS_MAX = 500;

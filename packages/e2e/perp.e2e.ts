@@ -11,7 +11,7 @@ import type { PerpBar } from '@improvedbroccoli/protocol';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView, FAKE_COIN_PERP, FAKE_FX_PERP } from '@improvedbroccoli/fake-core';
 import type { Locator, Page } from '@playwright/test';
-import { eventTab, expect, openEvent, test } from './fixtures';
+import { accountTab, eventTab, expect, openEvent, panelAccount, test } from './fixtures';
 
 /** A new perp tab's interval, and the bars its first read asks for (the event chart's `lookback`: 400 of them). */
 const DEFAULT_INTERVAL = 15;
@@ -417,4 +417,34 @@ test('a perp tab survives a reload of the saved workspace next to an event tab, 
   await stripPerp(page, FAKE_COIN_PERP).click();
   await expect(perpTab(page)).toBeVisible();
   await drawn(chart(page));
+});
+
+test("the owner's perps position is on its chart and in the Account section with the perps equity, and Open on the Account tab brings its tab", async ({ page, desk }) => {
+  // A long in the primary account and a short in a market's isolated subaccount; the fake perp is 0.001 TOYCOIN a contract, so a contract's
+  // $59.51234 is 59,512.34 for the coin.
+  desk.core.account.setPerpPosition(FAKE_COIN_PERP, 5, 59_512_340, -1_250_000);
+  desk.core.account.setPerpPosition(FAKE_COIN_PERP, -200, 60_000_000, 3_000_000, 70);
+  desk.core.account.setPerpEquity(512_340_000);
+  await openPerp(page, desk);
+  await drawn(chart(page));
+  await expect(chart(page).getByTestId('perp-position')).toHaveText(['Long 0.05 at 59,512.34', 'Short 2 at 60,000.00']);
+
+  const perps = panelAccount(page).getByRole('table', { name: 'Perps', exact: true }).locator('tbody tr');
+  await expect(perps).toHaveCount(2);
+  await expect(perps.nth(0)).toContainText('Long 0.05');
+  await expect(perps.nth(0)).toContainText('$59.51234');
+  await expect(perps.nth(0)).toContainText('−$1.25');
+  await expect(perps.nth(1)).toContainText('Short 2');
+  await expect(perps.nth(1)).toContainText('+$3.00');
+  await expect(panelAccount(page).getByTestId('balance-line')).toHaveText('Cash — · Portfolio — · Perps $512.34');
+
+  // Flat again: the line and its words go.
+  desk.core.account.setPerpPosition(FAKE_COIN_PERP, 0, 0, 0, 70);
+  await expect(chart(page).getByTestId('perp-position')).toHaveText(['Long 0.05 at 59,512.34']);
+
+  await page.getByTestId('tab-account').click();
+  await expect(accountTab(page).getByText('Perps equity')).toBeVisible();
+  await accountTab(page).getByRole('table', { name: 'Perps', exact: true }).getByRole('button', { name: `Open ${FAKE_COIN_PERP}` }).click();
+  await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
+  await expect(perpTab(page)).toBeVisible();
 });

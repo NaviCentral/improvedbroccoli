@@ -1,6 +1,6 @@
 /**
- * The pinned Account tab (docs/screen.md rule 6, Kenning's decision 46): every position and order (the account panel in full, on the shared
- * account client), the track record (as it was, Kenning's decision 46 point 3), and the status section as App showed it: the "improvedbroccoli" heading,
+ * The pinned Account tab (docs/screen.md rule 6, Kenning's decision 46): every position and order, the perps account's positions included
+ * (the account panel in full, on the shared account client), the track record (as it was, Kenning's decision 46 point 3), and the status section as App showed it: the "improvedbroccoli" heading,
  * the Core and Data channel rows and the key panel, kept to a narrow column (Kenning's decision 53, item 9: the status line shows them too) so the
  * account gets the width. The packaged check finds those by their labels and the heading's text. The tab stays mounted while another is
  * shown, so it tells the panel when it is in view: names and live bids are asked for only then.
@@ -25,6 +25,8 @@ const TONE_COLOR: Record<Tone, string> = { ok: 'var(--improvedbroccoli-success-t
 export interface AccountTabProps {
   /** The account's Open: the shell opens (or shows) the market's event tab. */
   onOpen: (ticker: string) => void;
+  /** A perps position's Open: the shell opens (or shows) the perp's tab. */
+  onOpenPerp?: (ticker: string) => void;
   /** What App's status section was given. */
   keys: KeysApi | undefined;
   keyStatus: KeyStatus | null;
@@ -62,7 +64,7 @@ export function AccountTab(props: AccountTabProps) {
         <div data-section="account" className={zoomClass(`${s.section} ${s.own}`, zoom.zoomed, 'Account')}>
           <ZoomButton name="Account" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
           <div className={s.scroll}>
-            <AccountPanel client={sharedAccountClient} onOpen={props.onOpen} watch={{ client: liveClient, feedLive: feed?.state === 'live', inView }} />
+            <AccountPanel client={sharedAccountClient} onOpen={props.onOpen} onOpenPerp={props.onOpenPerp} watch={{ client: liveClient, feedLive: feed?.state === 'live', inView }} />
           </div>
         </div>
         <div data-section="track-record" className={zoomClass(`${s.section} ${s.view}`, zoom.zoomed, 'Track record')}>

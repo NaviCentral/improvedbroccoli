@@ -92,6 +92,10 @@ is a pure model with its own tests, saved with the workspace.
    tab's own sections and on every tab (the Account section not on the Account tab, which is the account); a fresh start opens the first
    open perp Kalshi lists (a `perp-list` read; the saved workspace wins when there is one). The search stays in the window's toolbar,
    already the top bar above the tabs: one per tab would only repeat it.
+   **3b. The perps account** (the owner's "all as recommended", 2026-12-02, on finding that the cut left the perps account unread): the
+   account view reads the perps positions and balance beside the rest; they show in the Account section (with one balance line) and on
+   the Account tab, and each position is a line at its entry on its perp's chart, which the gate's "sees their Kalshi position on it"
+   needs. With it, main deletes the order path's leftover files at each start.
 4. **The pop-out:** the side panel in a second window (Electron, the same page in its panel mode, named so main can raise it; its own
    port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
 5. **The gate** (the table above), tried by the owner.

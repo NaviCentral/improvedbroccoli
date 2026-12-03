@@ -3,7 +3,7 @@ import type { AccountView } from '@improvedbroccoli/protocol';
 import { createAlertStore } from './alerts-store';
 
 const view = (over: Partial<AccountView>): AccountView => ({
-  account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null, ...over,
+  account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null, perpPositions: null, perpEquity: null, ...over,
 });
 const held = (ticker: string, position: number) => ({ ticker, position, marketExposure: null });
 

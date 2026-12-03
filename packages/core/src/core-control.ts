@@ -33,8 +33,9 @@
  * (`ledger/records-requests.ts`); the page's fills in a market from the ledger's market read of the primary account. All of them stop in the
  * shutdown's synchronous step, ahead of the ledger's stop.
  * The account view (`account/account-view.ts`; step 14) is built once in a real run, when the order reads and the REST client exist: it reads
- * the primary account's positions and Kalshi's resting orders with the read key, hears the private feed's fills and order updates, and is told when the
- * keys change. It is handed to the data channel and stops in the shutdown's synchronous step.
+ * the primary account's positions and Kalshi's resting orders with the read key, and the perps account's positions and balance once the perp reads are
+ * built, hears both private feeds' fills and order updates, and is told when the keys change. It is handed to the data channel and stops in the
+ * shutdown's synchronous step.
  * The window's subscription messages (KaDesk's decision 66) are told to `live.recordPage` by every data channel's `onPageSubscription`, as the JSON text
  * of the message the channel took in; the private recorder writes it as a `page` line (nothing in a simulated run).
  * The event service (the grid's live events, `events/event-live.ts`) is built right after the live module, from its hub, the owner's probabilities, the
@@ -46,8 +47,9 @@
  * The event ladder's reads (`events/ladder-reads.ts`) are built once, with the core (they hold no timers), and given to the data channel: each goes to
  * Kalshi through the REST client, looked up at each call, at the interactive priority. Before the client exists a read rejects with a fixed line and the
  * channel answers its own words. A cancel or the channel's close stops a read.
- * The perp reads (`perp-service.ts`; read only) have a REST client and a bucket of their own, built once after a good `init`; the margin private feed
- * (`live/private-margin-feed.ts`) is built beside them in a real run, given the read key held, and logs fixed phrases only.
+ * The perp reads (`perp-service.ts`; read only) have a REST client and a bucket of their own, built once after a good `init`; the perps account's
+ * reads (`kalshi/margin-account.ts`, for the account view) and the margin private feed (`live/private-margin-feed.ts`) are built beside them in a real
+ * run, the feed given the read key held; it logs fixed phrases only.
  * The track record (docs/track-record.md, "Wiring it into the core"): the snapshot tracking (`track/snapshot-wiring.ts`) is started once a run, after
  * a good `init` and before a shutdown, when the storage's writer has first reported ready and the event service exists (whichever comes last). It is
  * given the pricing's reads and the series listing through the REST client (looked up at each call, always at the background priority), the event
@@ -70,6 +72,7 @@ import { createLadderReads } from './events/ladder-reads';
 import { startHeartbeat } from './heartbeat';
 import { ClockOffset, measuring } from './kalshi/clock-offset';
 import type { KalshiPublicClient, ReadAuth } from './kalshi/client';
+import { createMarginAccount, type MarginAccount } from './kalshi/margin-account';
 import { createMarginClient } from './kalshi/margin-client';
 import { createOrderClient, type KalshiOrder, type OrderClient, type OrderFetch } from './kalshi/orders';
 import { Priority, TokenBucket } from './kalshi/rate-limiter';
@@ -439,8 +442,11 @@ export function startCore(deps: CoreDeps): void {
   // Settled once the perp reads are built, or the shutdown begins: a `perp-list` (the fresh start's) that came before them waits for it.
   let settlePerps!: () => void;
   const perpsSettled = new Promise<void>((resolve) => (settlePerps = resolve));
+  // The perps account's signed reads on the perps client (the account view's perps positions and balance; the chart-first window's step 3b). Real runs only, as
+  // the account view: built with the perp reads.
+  let marginAccount: MarginAccount | undefined;
   // The margin private feed: the account's perps fills, orders and order groups. Real runs only (the simulated Kalshi has no margin feed). It logs
-  // fixed phrases only: its state, and that a fill, an order update or an order group update came.
+  // fixed phrases only: its state, and that a fill, an order update or an order group update came; a fill or an order update reads the account view again.
   let marginFeed: MarginPrivateFeed | undefined;
   /** Gives the margin feed the read key held now (none: it stops and waits). Never throws. */
   const marginFeedKeys = (): void => {
@@ -899,7 +905,8 @@ export function startCore(deps: CoreDeps): void {
 
   /**
    * Builds the account view once (step 14; account/account-view.ts), in a real run only, when the order reads and the REST client exist (called at each place one of
-   * them may come last). It only reads: the primary account's positions and Kalshi's resting orders with the read key, and the event views' balance read.
+   * them may come last). It only reads: the primary account's positions and Kalshi's resting orders with the read key, the event views' balance read, and the
+   * perps account's positions and balance (every subaccount's, with the read key) once the perp reads are built.
    * A build that throws is one fixed line to main and the core goes on without it (the channel answers its own words); it is not tried again. Never throws.
    */
   function startAccountView(): void {
@@ -946,6 +953,17 @@ export function startCore(deps: CoreDeps): void {
             const release = accountBalanceRelease;
             accountBalanceRelease = undefined;
             release?.();
+          };
+        },
+        // The perps account (the chart-first window's step 3b): every subaccount's positions and balance, signed with the read key held at each read, at
+        // background priority as the positions read; none until the perp reads are built.
+        perps: () => {
+          const margin = shuttingDown ? undefined : marginAccount;
+          const auth = accountKeys?.read();
+          if (margin === undefined || auth === undefined) return undefined;
+          return {
+            positions: () => margin.positions(auth, {}, { priority: Priority.Background }),
+            balances: async () => (await margin.balance(auth, {}, { priority: Priority.Background })).subaccounts,
           };
         },
         log: (line) => tellMain(line),
@@ -1090,17 +1108,22 @@ export function startCore(deps: CoreDeps): void {
             log('events: the account reads could not be told of a fill');
           }
         }
-        if (accountViewStopped) return;
-        for (const listener of [...ordersChangedListeners]) {
-          try {
-            listener();
-          } catch {
-            // the view never throws; a listener that does harms no one else
-          }
-        }
+        tellOrdersChanged();
       });
     } catch {
       tellMain('account: could not listen to the private feed for fills');
+    }
+  }
+
+  /** Tells the account view's listeners that a fill or an order update came (the view is read again), from either private feed. Never throws. */
+  function tellOrdersChanged(): void {
+    if (accountViewStopped) return;
+    for (const listener of [...ordersChangedListeners]) {
+      try {
+        listener();
+      } catch {
+        // the view never throws; a listener that does harms no one else
+      }
     }
   }
 
@@ -1212,8 +1235,13 @@ export function startCore(deps: CoreDeps): void {
         perpService = createPerpService({ client: marginClient, log });
         void perpService.refreshList();
         settlePerps();
-        // Never in a simulated run: it would open a production connection with the owner's read key.
-        if (!synthetic) startMarginFeed();
+        // Never in a simulated run: the feed would open a production connection with the owner's read key, and the simulated Kalshi has no margin account.
+        if (!synthetic) {
+          marginAccount = createMarginAccount(rest.client);
+          // The account view read before the perps account could be: it reads again now, so its perps parts don't wait for the next poll.
+          notifyAccountReady();
+          startMarginFeed();
+        }
       } catch {
         log('the perp reads could not be set up');
       }
@@ -1226,8 +1254,14 @@ export function startCore(deps: CoreDeps): void {
           signNow: () => kalshiClock.signNow(),
           log: (line) => log(`perps feed: ${safeText(line, 200)}`),
           onState: (state, detail) => log(`perps feed ${state}: ${safeText(detail, 200)}`),
-          onFill: () => log('perps feed: a fill'),
-          onOrder: () => log('perps feed: an order update'),
+          onFill: () => {
+            log('perps feed: a fill');
+            tellOrdersChanged();
+          },
+          onOrder: () => {
+            log('perps feed: an order update');
+            tellOrdersChanged();
+          },
           onGroup: () => log('perps feed: an order group update'),
           onMissed: ({ why }) => log(`perps feed: a message may have been missed (${why})`),
         });

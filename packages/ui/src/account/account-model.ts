@@ -6,25 +6,34 @@
  * fixed text except a market's ticker, which is shown only when it has the form of a ticker (letters, digits, dots, hyphens, underscores),
  * so nothing else the core might send can ride along. An entry that is not a whole order or position is skipped, never thrown on.
  *
+ * The perps account is shown too (the chart-first window's step 3b): Kalshi's margin account, every subaccount's positions (long or short,
+ * the entry price per contract and the P&L Kalshi marks them at) and its equity, beside the event account's cash and portfolio value.
+ *
  * Every order is the account's (decision 53): the core lists the newest resting orders and counts them all. `accountStakes` says what
  * an event's markets hold at stake (a resting order), for the tab's rule against replacing a tab with something at stake. `marketsFirst`
  * puts the active tab's markets' rows first, for the side panel's Account section.
  */
 import type { AccountView } from '@improvedbroccoli/protocol';
+import { pnlText } from '../event-tab/tab-pnl';
 import { centsText, clockText, contractsText, dollarsDown, dollarsUp } from '../money-text';
+import { decimalsOf } from '../perp/perp-price';
 
 export const NOT_READABLE = 'can’t be read right now';
 
 export const ORDERS_TITLE = 'Resting orders';
 export const POSITIONS_TITLE = 'Positions';
+export const PERPS_TITLE = 'Perps';
 
 const ORDERS_NONE = 'No resting orders.';
 const POSITIONS_NONE = 'No positions.';
+const PERPS_NONE = 'No perps positions.';
 
 const TICKER_FORM = /^[A-Z0-9][A-Z0-9._-]{0,99}$/;
 const ORDER_STATE = /^[a-z][a-z _-]{0,29}$/;
 /** The highest price a side can have, in $0.0001 (99.99¢). */
 const MAX_PRICE = 9999;
+/** The highest subaccount number Kalshi gives (0 is the primary). */
+const MAX_SUBACCOUNT = 4095;
 
 export interface OrderRow {
   /** Kalshi's order id, the row's identity. */
@@ -53,6 +62,23 @@ export interface PositionRow {
   costMicro: number | null;
 }
 
+export interface PerpRow {
+  /** The ticker and the subaccount, the row's identity. */
+  key: string;
+  /** The ticker Open hands the perp tab; null when it is not a ticker (no Open then). */
+  ticker: string | null;
+  /** The ticker, or "unknown market". */
+  market: string;
+  /** "Long 0.05", "Short 2", "Long 1.5". */
+  held: string;
+  /** The average entry price per contract in dollars, exactly: "$9.5012", "$95,012.00". */
+  entry: string;
+  /** Kalshi's unrealised P&L before fees, signed to the cent: "+$1.20", "−$0.35". */
+  pnl: string;
+  /** The subaccount that holds it (0 is the primary). */
+  subaccount: number;
+}
+
 /** A list's rows, or why there are none: `note` is "can't be read right now" for an unreadable list and the short "none" line for an empty one. */
 export interface Section<T> {
   title: string;
@@ -70,8 +96,12 @@ export interface AccountModel {
     more: string | null;
   };
   positions: Section<PositionRow>;
-  /** Kalshi's cash and portfolio value as dollars ("—" when the core has no good read), and when the read was made (Unix ms, null when none). */
-  balance: { cash: string; portfolio: string; readAtMs: number | null };
+  perps: Section<PerpRow>;
+  /**
+   * Kalshi's cash and portfolio value as dollars ("—" when the core has no good read), and when the read was made (Unix ms, null when
+   * none); the perps account's equity as dollars, "—" on its own when it has no good read.
+   */
+  balance: { cash: string; portfolio: string; perpEquity: string; readAtMs: number | null };
 }
 
 /** How old a read is, in words: "read just now", "read 12 s ago", "read 3 min ago", "read 2 h ago"; null when there was no read. */
@@ -152,6 +182,36 @@ function positionsSection(list: unknown): Section<PositionRow> {
   return { title: POSITIONS_TITLE, rows, note: rows.length === 0 ? POSITIONS_NONE : null };
 }
 
+/** "Long 0.05" for a positive position, "Short 2" for a negative one; null for a flat or unreadable entry. */
+function heldText(position: unknown): string | null {
+  if (!isInt(position) || position === 0) return null;
+  return `${position > 0 ? 'Long' : 'Short'} ${contractsText(Math.abs(position))}`;
+}
+
+/** $0.000001 units (not negative) as dollars exactly: the decimals the amount needs, at least 2, thousands grouped ("$9.5012", "$95,012.00"). */
+function exactDollars(micros: number): string {
+  const frac = micros % 1_000_000;
+  const whole = String((micros - frac) / 1_000_000).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `$${whole}.${String(frac).padStart(6, '0').slice(0, Math.max(2, decimalsOf(frac)))}`;
+}
+
+function perpsSection(list: unknown): Section<PerpRow> {
+  if (!Array.isArray(list)) return { title: PERPS_TITLE, rows: [], note: NOT_READABLE };
+  const rows: PerpRow[] = [];
+  list.forEach((entry, i) => {
+    const e = rec(entry);
+    if (e === null) return;
+    const held = heldText(e.position);
+    const { entryPrice, unrealizedPnl, subaccount } = e;
+    if (held === null || !isInt(entryPrice) || entryPrice < 0 || !isInt(unrealizedPnl)) return;
+    if (!isInt(subaccount) || subaccount < 0 || subaccount > MAX_SUBACCOUNT) return;
+    const ticker = tickerOf(e.ticker);
+    // A ticker never holds "?" or "/", so the key of a row whose market isn't a ticker (its place in the list) can't meet another's.
+    rows.push({ key: `${ticker ?? `?${i}`}/${subaccount}`, ticker, market: marketText(e.ticker), held, entry: exactDollars(entryPrice), pnl: pnlText(unrealizedPnl), subaccount });
+  });
+  return { title: PERPS_TITLE, rows, note: rows.length === 0 ? PERPS_NONE : null };
+}
+
 /**
  * The whole panel's rows and texts from the core's view. No view yet (`undefined`) is "not known yet": every list reads as not read, none
  * as empty.
@@ -164,7 +224,8 @@ export function accountModel(view: AccountView | undefined): AccountModel {
       asOf: null,
       orders: { title: ORDERS_TITLE, rows: [], note: null, more: null },
       positions: { title: POSITIONS_TITLE, rows: [], note: null },
-      balance: { cash: '—', portfolio: '—', readAtMs: null },
+      perps: { title: PERPS_TITLE, rows: [], note: null },
+      balance: { cash: '—', portfolio: '—', perpEquity: '—', readAtMs: null },
     };
   }
   const clock = clockText(v.readAtMs);
@@ -173,7 +234,8 @@ export function accountModel(view: AccountView | undefined): AccountModel {
     asOf: clock === null ? null : `As of ${clock}`,
     orders: ordersSection(v.orders, v.ordersCount),
     positions: positionsSection(v.positions),
-    balance: balanceOf(v.balance),
+    perps: perpsSection(v.perpPositions),
+    balance: { ...balanceOf(v.balance), perpEquity: isInt(v.perpEquity) ? dollarsDown(v.perpEquity) : '—' },
   };
 }
 
@@ -187,7 +249,7 @@ function leadWith<T extends { market: string }>(rows: T[], first: ReadonlySet<st
 
 /**
  * The model with the rows of `first`'s markets (the side panel's Account section: the active tab's markets) before the others, in the
- * resting orders and the positions alike, each group in the order it had. Only the order changes: no row is added or dropped, and a row
+ * resting orders, the positions and the perps positions alike, each group in the order it had. Only the order changes: no row is added or dropped, and a row
  * whose market isn't a ticker ("unknown market") is never among the first. The same model when nothing moves.
  */
 export function marketsFirst(model: AccountModel, first: readonly string[] | undefined): AccountModel {
@@ -195,12 +257,13 @@ export function marketsFirst(model: AccountModel, first: readonly string[] | und
   const set = new Set(first);
   const orders = leadWith(model.orders.rows, set);
   const positions = leadWith(model.positions.rows, set);
-  if (orders === model.orders.rows && positions === model.positions.rows) return model;
-  return { ...model, orders: { ...model.orders, rows: orders }, positions: { ...model.positions, rows: positions } };
+  const perps = leadWith(model.perps.rows, set);
+  if (orders === model.orders.rows && positions === model.positions.rows && perps === model.perps.rows) return model;
+  return { ...model, orders: { ...model.orders, rows: orders }, positions: { ...model.positions, rows: positions }, perps: { ...model.perps, rows: perps } };
 }
 
 /** Cash and portfolio value, each rounded down (never more than there is); both "—" without a whole good read. */
-function balanceOf(b: unknown): AccountModel['balance'] {
+function balanceOf(b: unknown): Omit<AccountModel['balance'], 'perpEquity'> {
   const x = rec(b);
   if (x === null || !isInt(x.cashMicro) || !isInt(x.portfolioMicro)) return { cash: '—', portfolio: '—', readAtMs: null };
   return { cash: dollarsDown(x.cashMicro), portfolio: dollarsDown(x.portfolioMicro), readAtMs: isInt(x.readAtMs) ? x.readAtMs : null };

@@ -2,18 +2,21 @@
  * The account-wide orders and positions panel (step 14), read-only: the window places and cancels nothing (decision 53).
  *
  * It shows, in the trading account: the resting orders in every market (every order is the account's, decision 53) and every position
- * (each with Open, which makes the ticker box watch that market). The window shows only what the core sent: every text comes from
- * `account-model`. The panel keeps no money arithmetic of its own. Nothing here logs.
+ * (each with Open, which makes the ticker box watch that market). Below them, the perps account (the chart-first window's step 3b: Kalshi's
+ * margin account, every subaccount): each perps position long or short, its entry price per contract and the P&L Kalshi marks it at, each
+ * with Open, which opens its perp tab. The window shows only what the core sent: every text comes from `account-model`. The panel keeps no
+ * money arithmetic of its own. Nothing here logs.
  *
  * On the page it is also the side panel's Account section (decision 54; the chart-first window's step 3, which replaced the event tab's
- * "This event"): the whole account, `compact` (no figures, no read-time line and no heading of its own: the section's heading names it),
- * with the active tab's markets first (`first`, `marketsFirst`), valued as the Account tab's panel is (`watch`). The account state comes
- * from the one shared subscription. A tab's stakes (a resting order among them) are the tab's to report, from the view it holds: this panel
- * is the page's, not a tab's, and unmounts while the side panel is collapsed.
+ * "This event"): the whole account, `compact` (no figures, no read-time line and no heading of its own: the section's heading names it; one
+ * small line of the cash, the portfolio value and the perps equity instead), with the active tab's markets first (`first`, `marketsFirst`),
+ * valued as the Account tab's panel is (`watch`). The account state comes from the one shared subscription. A tab's stakes (a resting order
+ * among them) are the tab's to report, from the view it holds: this panel is the page's, not a tab's, and unmounts while the side panel is
+ * collapsed.
  *
- * On the Account tab (not compact) it leads with the figures (Kalshi's cash and portfolio value, with the read's age), names each market in
- * words (the ticker stays in the element's title), and shows the positions as a table with the bid, value and P&L (`position-marks`: the
- * event tab's marking, "—" unless the feed is live).
+ * On the Account tab (not compact) it leads with the figures (Kalshi's cash and portfolio value, with the balance read's age, and the perps
+ * equity), names each market in words (the ticker stays in the element's title), and shows the positions as a table with the bid, value
+ * and P&L (`position-marks`: the event tab's marking, "—" unless the feed is live). A perps position's P&L is Kalshi's own mark, as read.
  *
  * Compact, it shows the same positions table with an "If YES" column and a total row (the owner's ask, 2026-11-25, first for the event
  * tab's "This event"): the lines' own figures summed (`positionTotals`).
@@ -58,6 +61,8 @@ function Group<T>({ section, children }: { section: Section<T>; children?: React
 export interface AccountActions {
   /** Opens a position's market; without it a position has no Open button. */
   onOpen?(ticker: string): void;
+  /** Opens a perps position's market in its perp tab; without it a perps position has no Open button. */
+  onOpenPerp?(ticker: string): void;
 }
 
 export interface AccountPanelViewProps {
@@ -65,7 +70,7 @@ export interface AccountPanelViewProps {
   /** The core's account state is available now (false greys the last view). */
   available: boolean;
   actions: AccountActions;
-  /** The side panel's Account section: no heading of its own (the section's names it), no figures or read-time line; a total row. */
+  /** The side panel's Account section: no heading of its own (the section's names it) or read-time line, one balance line; a total row. */
   compact?: boolean;
   /** Markets' names in words by ticker (the Account tab's); a market without one shows its ticker. */
   names?: ReadonlyMap<string, string>;
@@ -105,7 +110,13 @@ export function AccountPanelView({ model, available, actions, compact = false, n
         <div data-testid="balance" style={{ display: 'flex', gap: 32, alignItems: 'flex-end', flexWrap: 'wrap', opacity: greyed ? 0.45 : 1 }}>
           <Figure label="Cash" text={model.balance.cash} />
           <Figure label="Portfolio value" text={model.balance.portfolio} />
+          <Figure label="Perps equity" text={model.balance.perpEquity} />
           {age !== null ? <span style={small}>{age}</span> : null}
+        </div>
+      ) : null}
+      {compact && model.known ? (
+        <div data-testid="balance-line" style={{ ...small, fontVariantNumeric: 'tabular-nums', opacity: greyed ? 0.45 : 1 }}>
+          {`Cash ${model.balance.cash} · Portfolio ${model.balance.portfolio} · Perps ${model.balance.perpEquity}`}
         </div>
       ) : null}
       {greyed ? (
@@ -215,6 +226,37 @@ export function AccountPanelView({ model, available, actions, compact = false, n
               </>
             ) : null}
           </Group>
+
+          <Group section={model.perps}>
+            {model.perps.rows.length > 0 ? (
+              <table aria-label={model.perps.title} style={{ borderCollapse: 'collapse', fontSize: 14, width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={thStyle}>Market</th>
+                    <th scope="col" style={thStyle}>Held</th>
+                    <th scope="col" style={{ ...thStyle, textAlign: 'right' }}>Entry</th>
+                    <th scope="col" style={{ ...thStyle, textAlign: 'right' }} title="Kalshi's mark to market, before fees">
+                      P&amp;L
+                    </th>
+                    <th scope="col" style={thStyle} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.perps.rows.map((p) => (
+                    <tr key={p.key}>
+                      <td style={cellStyle} title={titleOf(p.market)}>{nameOf(p.market)}</td>
+                      <td style={cellStyle}>{p.held}</td>
+                      <td style={numStyle}>{p.entry}</td>
+                      <td style={numStyle}><Signed text={p.pnl} /></td>
+                      <td style={cellStyle}>
+                        {p.ticker !== null && actions.onOpenPerp !== undefined ? <OpenButton ticker={p.ticker} onOpen={actions.onOpenPerp} /> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+          </Group>
         </div>
       )}
     </section>
@@ -238,7 +280,9 @@ export interface AccountPanelProps {
   client: AccountClient;
   /** Makes the ticker box watch this market (on the page: selects it in the tab); without it no position has an Open button. */
   onOpen?: (ticker: string) => void;
-  /** The side panel's Account section: no heading, figures or read-time line; a total row. */
+  /** Opens this perp's market in its perp tab; without it no perps position has an Open button. */
+  onOpenPerp?: (ticker: string) => void;
+  /** The side panel's Account section: no heading or read-time line, one balance line; a total row. */
   compact?: boolean;
   /** These markets' rows lead (the side panel's Account section: the active tab's markets), each group in the order it had. */
   first?: readonly string[];
@@ -263,7 +307,7 @@ export function startAccountPanel(client: AccountClient, onHeld: (h: HeldAccount
 }
 
 /** The panel: subscribes to the core's account view while it is on screen. */
-export function AccountPanel({ client, onOpen, compact, first, watch }: AccountPanelProps) {
+export function AccountPanel({ client, onOpen, onOpenPerp, compact, first, watch }: AccountPanelProps) {
   const [held, setHeld] = useState<HeldAccount>({ view: undefined, available: true });
 
   useEffect(() => startAccountPanel(client, setHeld), [client]);
@@ -283,7 +327,7 @@ export function AccountPanel({ client, onOpen, compact, first, watch }: AccountP
     <AccountPanelView
       model={marketsFirst(accountModel(held.view), first)}
       available={held.available}
-      actions={{ onOpen }}
+      actions={{ onOpen, onOpenPerp }}
       compact={compact}
       names={extras.names}
       quotes={extras.quotes}

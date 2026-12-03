@@ -72,7 +72,7 @@ import { useWorkspace } from './use-workspace';
 
 export interface PageShellProps {
   /** What the Account tab shows of the window's status (the key panel, the core and the channel); the shell adds the Open. */
-  account: Omit<AccountTabProps, 'onOpen'>;
+  account: Omit<AccountTabProps, 'onOpen' | 'onOpenPerp'>;
   /** The feed says LIVE: the field's results are greyed when it doesn't. */
   feedLive: boolean;
 }
@@ -111,7 +111,7 @@ function tabMarkets(tab: Tab | undefined): string[] {
  * tab's markets first; positions valued as the Account tab's panel values them (names and live bids, asked for only while the section is
  * on screen: open, not folded, the panel not collapsed). It reads the tab registry, so the event tab's markets come as the tab reports them.
  */
-function AccountSection({ tab, onOpen }: { tab: Tab | undefined; onOpen(ticker: string): void }) {
+function AccountSection({ tab, onOpen, onOpenPerp }: { tab: Tab | undefined; onOpen(ticker: string): void; onOpenPerp(ticker: string): void }) {
   useTabRegistry();
   const root = useRef<HTMLDivElement>(null);
   const inView = useInView(root);
@@ -121,7 +121,14 @@ function AccountSection({ tab, onOpen }: { tab: Tab | undefined; onOpen(ticker: 
   const first = useMemo(() => (key === '' ? [] : key.split(' ')), [key]);
   return (
     <div ref={root} className={s.panelBody} data-testid="panel-account">
-      <AccountPanel client={sharedAccountClient} onOpen={onOpen} compact first={first} watch={{ client: liveClient, feedLive: feed?.state === 'live', inView }} />
+      <AccountPanel
+        client={sharedAccountClient}
+        onOpen={onOpen}
+        onOpenPerp={onOpenPerp}
+        compact
+        first={first}
+        watch={{ client: liveClient, feedLive: feed?.state === 'live', inView }}
+      />
     </div>
   );
 }
@@ -502,7 +509,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
                   <div key={t.id} className={s.pane} hidden={!active} data-tab-id={t.id} data-tab-active={active ? '' : undefined}>
                     <PanelTabScope tabId={t.id}>
                       {t.kind === 'account' ? (
-                        <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} />
+                        <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} onOpenPerp={(ticker) => openPerp(ticker, false)} />
                       ) : t.kind === 'perp' ? (
                         <PerpTab
                           ticker={t.perpTicker as string}
@@ -534,7 +541,7 @@ export function PageShell({ account, feedLive }: PageShellProps) {
           </div>
           {/* The page's own sections, on every tab after the tab's own, in this order (the registry keeps the order they register in). */}
           <PanelSection shared except={ACCOUNT_TAB_ID} id="account" title="Account" size={2}>
-            <AccountSection tab={activeTab} onOpen={(ticker) => openMarket(ticker, false)} />
+            <AccountSection tab={activeTab} onOpen={(ticker) => openMarket(ticker, false)} onOpenPerp={(ticker) => openPerp(ticker, false)} />
           </PanelSection>
           <PanelSection shared id="favorites" title="Favorites" size={2}>
             <div className={s.panelFlush} data-testid="panel-favorites">

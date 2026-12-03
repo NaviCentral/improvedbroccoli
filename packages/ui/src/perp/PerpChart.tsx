@@ -5,8 +5,11 @@
  * range; an empty side a gap), shown or hidden by the Bid/Ask chip with every other chart (`chart/chart-quotes.ts`), the six
  * intervals (chosen in the tab's top bar, `PerpTopBar`, which also holds the chip), each New York day's first bar as a vertical line
  * below 1d (lesson 4, the event chart's `VerticalLines`), and a line over the plot giving the crosshair's price as the underlying's and
- * per contract. The price axis is the
- * library's own fit of the visible bars (a perp's price has no 0 to 100% to clamp to). What is drawn is worked out in `perp-chart-model.ts`.
+ * per contract. The owner's open position (`perp-position-lines.ts`, read-only: no order path) is a dashed price line per subaccount at
+ * its entry, in the up colour for a long and the down colour for a short, titled on the plot and labelled on the axis, and the same line
+ * in words at the plot's top left, so it reads while the entry is off the visible range. The price axis is the library's own fit of the
+ * visible bars (a perp's price has no 0 to 100% to clamp to; a position's entry has no say in it). What is drawn is worked out in
+ * `perp-chart-model.ts`.
  *
  * The bars are read for the ticker and interval once the market's spec is known (`getCandles`), then the latest candles every 30 s while
  * the tab is shown, merged in (lesson 1) and drawn again from the read's first slot, so a bar Kalshi served late is drawn; after a hide
@@ -19,7 +22,7 @@
  * credit is in docs/import.md).
  */
 import type { ChartInterval, PerpBar } from '@improvedbroccoli/protocol';
-import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Pending } from '../data';
 import { useTimeZone } from '../settings';
@@ -32,6 +35,7 @@ import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS,
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
 import { answeredPerpHistory, CANDLES_POLL_MS, latestWindow, mergePerpBars, redrawFrom, toPerpPoints, type Redraw } from './perp-chart-model';
+import type { PositionLine } from './perp-position-lines';
 import { crosshairText, formatNumber, type PerpPriceSpec } from './perp-price';
 import s from './PerpTab.module.css';
 
@@ -47,6 +51,8 @@ export interface PerpChartProps {
   /** The market read said there is no such perp: the chart says so instead of loading. */
   missing?: boolean;
   getCandles: GetPerpCandles;
+  /** The owner's open position in this perp, a line per subaccount. */
+  positions: PositionLine[];
 }
 
 const candleOf = (p: ChartPoint) => (p.candle ? { time: p.time as UTCTimestamp, ...p.candle } : { time: p.time as UTCTimestamp });
@@ -62,7 +68,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -77,6 +83,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   const volume = useRef<ISeriesApi<'Histogram'> | undefined>(undefined);
   const quoteLines = useRef<Record<QuoteSide, ISeriesApi<'Line'>> | undefined>(undefined);
   const dayLines = useRef<VerticalLines | undefined>(undefined);
+  const positionLines = useRef<IPriceLine[]>([]);
   const size = useRef({ w: 0, h: 0 });
   const needsFit = useRef(false);
   const fitToken = useRef(0);
@@ -93,8 +100,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     quietSec: 0,
   });
   const older = useRef<{ cancel?: () => void; retry?: ReturnType<typeof setTimeout> }>({});
-  const now = useRef({ ticker, interval, spec, shown, getCandles, quotesShown });
-  now.current = { ticker, interval, spec, shown, getCandles, quotesShown };
+  const now = useRef({ ticker, interval, spec, shown, getCandles, quotesShown, positions });
+  now.current = { ticker, interval, spec, shown, getCandles, quotesShown, positions };
 
   const applyTheme = useCallback(() => {
     const chart = chartRef.current;
@@ -109,6 +116,17 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     candles.current?.applyOptions({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
     quoteLines.current?.bid.applyOptions({ color: c.bid });
     quoteLines.current?.ask.applyOptions({ color: c.ask });
+  }, []);
+
+  /** The position's lines drawn afresh on the candles: the held ones removed, the current ones made in the theme's colours. */
+  const drawPositions = useCallback(() => {
+    const series = candles.current;
+    if (!series) return;
+    for (const line of positionLines.current) series.removePriceLine(line);
+    const c = canvasColors();
+    positionLines.current = now.current.positions.map((l) =>
+      series.createPriceLine({ price: l.price, color: l.side === 'long' ? c.up : c.down, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.title }),
+    );
   }, []);
 
   const fit = useCallback((refits: number) => {
@@ -279,6 +297,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     quoteLines.current = { bid: bidSeries, ask: askSeries };
     dayLines.current = verticals;
     applyTheme();
+    drawPositions();
 
     const measure = () => {
       const w = el.clientWidth;
@@ -329,9 +348,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       resetHistory('');
       chart.remove();
       chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = undefined as never;
+      positionLines.current = []; // they went with the chart
       data.current = { ...data.current, key: '', points: [], bars: null, fit: NOT_FITTED };
     };
-  }, [applyTheme, fit, checkHistory, resetHistory]);
+  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory]);
 
   // The theme, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
@@ -437,6 +457,11 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     };
   }, [ticker, interval, shown, specKey, show, build, startOver]);
 
+  // The position's lines, drawn again when they change (a new list of the same lines draws nothing) or with the theme; a new chart draws
+  // them as it is built.
+  const positionsKey = JSON.stringify(positions.map((l) => [l.key, l.price, l.title, l.side]));
+  useEffect(() => drawPositions(), [positionsKey, themeVersion, drawPositions]);
+
   // The Bid/Ask chip: the lines shown or hidden (they hold their points either way).
   useEffect(() => {
     quoteLines.current?.bid.applyOptions({ visible: quotesShown });
@@ -453,8 +478,15 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       <div className={s.plot}>
         <div ref={host} className={s.host} />
         {legend !== '' && <div className={s.legend}>{legend}</div>}
-        {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}
-        {status === 'failed' && <div className={s.status}>couldn't read the bars</div>}
+        <div className={s.corner}>
+          {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}
+          {status === 'failed' && <div className={s.status}>couldn't read the bars</div>}
+          {positions.map((l) => (
+            <div key={l.key} className={l.side === 'long' ? s.long : s.short} data-testid="perp-position">
+              {l.label}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

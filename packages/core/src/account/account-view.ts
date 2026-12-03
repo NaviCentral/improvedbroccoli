@@ -8,15 +8,18 @@
  * - **positions:** every non-zero position, by ticker, at most `ACCOUNT_POSITIONS_MAX`.
  * - **balance:** Kalshi's cash and portfolio value from the core's one balance read (`balance()`, given by the wiring; asked at each read), with when it was read: null for no
  *   good read, no key or a failed read. It is not a part of the read above: nothing is asked of Kalshi here, and it has no deadline or log line.
+ * - **the perps account** (the chart-first window's step 3b; Kalshi's margin account, every subaccount's, `perps()`, asked at each read): two more
+ *   parts, `perps positions` (every non-zero position, by ticker then subaccount, at most `ACCOUNT_POSITIONS_MAX`) and `perps balance` (each
+ *   subaccount's `account_equity`, summed). While `perps()` gives no reads (the core's perps client isn't built) both are skipped, as with no read key.
  *
- * A part whose prerequisite isn't ready when its read is made (`ready()`, which throwing counts as not ready: both parts need the read key) is
+ * A part whose prerequisite isn't ready when its read is made (`ready()`, which throwing counts as not ready: every part needs the read key) is
  * null without being asked, logged or counted as a failure, so its first failure once the prerequisite is ready is logged as usual; `onReady`
  * asks for a read as an order change does.
  *
  * Each part fails alone: its list is null (and `ordersCount` with `orders`) and the other is shown; shaping a list is guarded on its own, so a
  * malformed element nulls only that list. A part whose earlier read hasn't settled (its deadline passed) isn't asked again: its list stays null
  * until that read settles, and the late answer is never used. Such a pending part is quiet like a skipped one (null, no line), but it neither
- * starts nor ends a failure streak: the earlier read's own outcome decides. Each part has a 12 s deadline (`ACCOUNT_READ_DEADLINE_MS`; the two
+ * starts nor ends a failure streak: the earlier read's own outcome decides. Each part has a 12 s deadline (`ACCOUNT_READ_DEADLINE_MS`; the
  * parts run alongside, so a read takes 12 s at most, inside the window's 30 s silence watchdog); `stop()` and the last unsubscribe end the
  * deadlines. With no account every list is null and `account` is null. A read runs at subscribe, every `ACCOUNT_POLL_MS` while anyone is
  * subscribed, and `ACCOUNT_REFRESH_MS` and `ACCOUNT_LATE_REFRESH_MS` after an order change (coalesced); never two at once (a request while one
@@ -28,9 +31,16 @@
  * that isn't an array). A change of reason within a streak isn't said again.
  */
 import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import type { AccountOrder, AccountPosition, AccountView } from '@improvedbroccoli/protocol';
+import type { AccountOrder, AccountPerpPosition, AccountPosition, AccountView } from '@improvedbroccoli/protocol';
+import type { PerpPosition, PerpSubaccountBalance } from '../kalshi/margin-account';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
+
+/** The perps account's two reads, every subaccount's; each rejects when unreadable. */
+export interface PerpsAccountReads {
+  positions(): Promise<PerpPosition[]>;
+  balances(): Promise<PerpSubaccountBalance[]>;
+}
 
 export interface AccountViewOptions {
   /** The trading account, asked at each read. Undefined (or a throw, or anything but an integer 0 to 63): no account, every list null. */
@@ -52,6 +62,8 @@ export interface AccountViewOptions {
   balance?: () => NonNullable<AccountView['balance']> | null;
   /** Holds the balance reads while anyone is subscribed (from the first subscribe to the last unsubscribe or `stop`), so the figures stay current; returns the release. */
   watchBalance?: () => () => void;
+  /** The perps account's reads, asked at each read: undefined (or a throw, or no function) while there are none, when its parts are skipped. */
+  perps?: () => PerpsAccountReads | undefined;
   now?: () => number;
   /** A clock that doesn't jump (milliseconds), for the gap between reads. Default `performance.now`. */
   tick?: () => number;
@@ -276,17 +288,42 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     }
   };
 
+  /** The perps account's reads now, or undefined when there are none (or `perps` throws). */
+  const perpsNow = (): PerpsAccountReads | undefined => {
+    try {
+      return o.perps?.();
+    } catch {
+      return undefined;
+    }
+  };
+
+  const SKIPPED: Promise<PartResult<never>> = Promise.resolve({ kind: 'skipped' });
+
+  /** The positions by ticker, then by subaccount. */
+  const perpOrder = (a: AccountPerpPosition, b: AccountPerpPosition): number => tickerOrder(a, b) || a.subaccount - b.subaccount;
+
+  /** The subaccounts' equity summed; a sum that isn't a safe integer throws (so the figure is null, never a wrong one). */
+  const equityOf = (list: PerpSubaccountBalance[]): number => {
+    let sum = 0;
+    for (const b of list) sum += b.accountEquity;
+    if (!Number.isSafeInteger(sum)) throw new RangeError('perps equity');
+    return sum;
+  };
+
   /** One read of the whole view. Never rejects, bar a clock that throws (the caller catches). */
   const readView = async (): Promise<AccountView> => {
     const readAtMs = now();
     const account = accountNow();
     if (account === undefined) {
-      return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: balanceNow() };
+      return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: balanceNow(), perpPositions: null, perpEquity: null };
     }
-    // The two parts run alongside.
-    const [restingResult, positionsResult] = await Promise.all([
+    const perps = perpsNow();
+    // The parts run alongside.
+    const [restingResult, positionsResult, perpPositionsResult, perpBalanceResult] = await Promise.all([
       part('orders', () => o.restingOrders(account)),
       part('positions', () => o.positions(account)),
+      perps === undefined ? SKIPPED : part('perps positions', () => perps.positions()),
+      perps === undefined ? SKIPPED : part('perps balance', () => perps.balances()),
     ]);
     const resting = restingResult.kind === 'ok' ? restingResult.list : undefined;
     const positions = positionsResult.kind === 'ok' ? positionsResult.list : undefined;
@@ -323,9 +360,23 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
       else if (r.kind === 'failed') note(name, r.why);
       else if (r.kind === 'ok') note(name, shaped ? undefined : 'refused');
     };
+    const perpPositions =
+      perpPositionsResult.kind !== 'ok'
+        ? null
+        : shape(() =>
+            perpPositionsResult.list
+              .filter((p) => p.position !== 0)
+              .map((p): AccountPerpPosition => ({ ticker: p.ticker, subaccount: p.subaccount, position: p.position, entryPrice: p.entryPrice, unrealizedPnl: p.unrealizedPnl }))
+              .sort(perpOrder)
+              .slice(0, ACCOUNT_POSITIONS_MAX),
+          );
+    const perpEquity = perpBalanceResult.kind !== 'ok' ? null : shape(() => equityOf(perpBalanceResult.list));
+
     noteOne('orders', restingResult, orders !== null);
     noteOne('positions', positionsResult, positionList !== null);
-    return { account, orders, ordersCount, positions: positionList, readAtMs, balance: balanceNow() };
+    noteOne('perps positions', perpPositionsResult, perpPositions !== null);
+    noteOne('perps balance', perpBalanceResult, perpEquity !== null);
+    return { account, orders, ordersCount, positions: positionList, readAtMs, balance: balanceNow(), perpPositions, perpEquity };
   };
 
   let lastView: AccountView | undefined;
