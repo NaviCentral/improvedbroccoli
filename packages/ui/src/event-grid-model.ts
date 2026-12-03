@@ -458,7 +458,10 @@ export function selectedRow(markets: readonly EventGridMarket[], selected: strin
 
 // ---- The panel's state line -------------------------------------------------------------------------------------------------
 
-export type GridStateLine = { kind: 'none' } | { kind: 'reading' } | { kind: 'failed' } | { kind: 'not-found' };
+export type GridStateLine = { kind: 'none' } | { kind: 'reading' } | { kind: 'refused'; text: string } | { kind: 'failed' } | { kind: 'not-found' };
+
+/** What a refused event says, with the core's words: the tab asks again by itself (`use-event-live.ts`). */
+export const refusedWords = (text: string): string => `This event couldn't be read (${text}); improvedbroccoli asks again.`;
 
 /** What the panel draws for the state: the state line, and whether the header and the rows show, the "if none of these" row, and whether the empty-event note shows. */
 export interface GridDraw {
@@ -476,8 +479,8 @@ export interface GridDraw {
  * flag or rows under a warning that the event is gone. Any other state draws whatever the view holds; the "if none of these" row only
  * when the view is `ready` (not while it is reading or has failed).
  */
-export function gridDraw(view: EventLiveView | undefined): GridDraw {
-  const line = stateLine(view);
+export function gridDraw(view: EventLiveView | undefined, error = ''): GridDraw {
+  const line = stateLine(view, error);
   if (!view || view.state === 'not-found') return { line, header: false, rows: false, noneRow: null, emptyNote: false };
   const ready = view.state === 'ready';
   return {
@@ -489,8 +492,12 @@ export function gridDraw(view: EventLiveView | undefined): GridDraw {
   };
 }
 
-/** What the body says above (or instead of) the rows: the event is being read, it couldn't be read, Kalshi has no such event, or nothing. */
-export function stateLine(view: EventLiveView | undefined): GridStateLine {
+/**
+ * What the body says above (or instead of) the rows: the event is being read, the core refused it (`error`, its words, while no view is
+ * held), it couldn't be read, Kalshi has no such event, or nothing.
+ */
+export function stateLine(view: EventLiveView | undefined, error = ''): GridStateLine {
+  if (!view && error !== '') return { kind: 'refused', text: error };
   if (!view || view.state === 'reading') return { kind: 'reading' };
   if (view.state === 'failed') return { kind: 'failed' };
   if (view.state === 'not-found') return { kind: 'not-found' };

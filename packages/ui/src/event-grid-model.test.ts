@@ -39,6 +39,7 @@ import {
   rowCells,
   rowCellsKey,
   selectedRow,
+  refusedWords,
   stateLine,
   statusSortKey,
   statusText,
@@ -634,6 +635,10 @@ describe('which event and market a pick or a selection shows', () => {
 describe('the state line', () => {
   it('says the event is being read, that it failed or is not found, and nothing once ready', () => {
     expect(stateLine(undefined)).toEqual({ kind: 'reading' });
+    // The core's refusal, with its words, while no view is held; a view, once held, says what it says.
+    expect(stateLine(undefined, 'live data is not available')).toEqual({ kind: 'refused', text: 'live data is not available' });
+    expect(stateLine(view({ state: 'failed' }), 'live data is not available')).toEqual({ kind: 'failed' });
+    expect(refusedWords('live data is not available')).toBe("This event couldn't be read (live data is not available); improvedbroccoli asks again.");
     expect(stateLine(view({ state: 'reading' }))).toEqual({ kind: 'reading' });
     expect(stateLine(view({ state: 'failed' }))).toEqual({ kind: 'failed' });
     expect(stateLine(view({ state: 'not-found', markets: [] }))).toEqual({ kind: 'not-found' });

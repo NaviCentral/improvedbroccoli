@@ -6,7 +6,7 @@
  */
 import { IconSettings } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
-import type { AccountView, SeriesRef } from '@improvedbroccoli/protocol';
+import type { SeriesRef } from '@improvedbroccoli/protocol';
 import { AlertsButton } from '../alerts/AlertsButton';
 import { Button } from '../controls/Button';
 import { liveClient } from '../channel';
@@ -14,23 +14,9 @@ import type { Timers } from '../data-port';
 import { EMPTY_STATE, MarketSearch, isStale, statusLine, type PickerRow, type SearchState } from '../market-search';
 import { StatusWord } from '../theme/semantic';
 import { HistoryButton, type HistoryButtonProps } from './HistoryButton';
-import { sharedAccountClient } from './shared-account';
+import { useSharedAccount } from './shared-account';
 import { eventRowWords, openOrders, summaryWords } from './toolbar-model';
 import s from './Toolbar.module.css';
-
-/** The newest account view from the shared subscription (null until one arrives, and again while the account is unavailable). */
-function useAccountView(): AccountView | null {
-  const [view, setView] = useState<AccountView | null>(null);
-  useEffect(
-    () =>
-      sharedAccountClient.state((e) => {
-        if (e.kind === 'state') setView(e.state);
-        else setView(null);
-      }),
-    [],
-  );
-  return view;
-}
 
 const realTimers: Timers = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -258,8 +244,9 @@ export interface ToolbarProps {
 }
 
 export function Toolbar({ hint, onPick, onSeries, onPerp, ready, fieldRef, note, onOpenSettings, feedLive, history }: ToolbarProps) {
-  const view = useAccountView();
-  const words = summaryWords(openOrders(view));
+  // The summary counts only while the account answers: a view held through an outage is not shown as now.
+  const account = useSharedAccount();
+  const words = summaryWords(openOrders(account.available ? account.view : null));
   return (
     <div className={s.toolbar} role="toolbar" aria-label="Page toolbar" data-testid="page-toolbar">
       <HistoryButton {...history} disabled={!ready} />

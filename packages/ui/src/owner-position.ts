@@ -13,6 +13,8 @@ import { contractsText } from './money-text';
 export interface OutcomesTab {
   /** The tab's own live view of its event; undefined while it is being read. */
   view: EventLiveView | undefined;
+  /** The core's words for its refusal of the event; empty while it holds the event. */
+  error: string;
   /** The tab's selected market, highlighted. */
   selected: string | null;
   onSelect(ticker: string): void;

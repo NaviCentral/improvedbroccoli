@@ -42,6 +42,7 @@ import {
   GRID_FEATURES,
   gridData,
   gridDraw,
+  refusedWords,
   gridRowId,
   headText,
   holdOrder,
@@ -672,7 +673,7 @@ export function EventGridPanel({ tab }: { tab: OutcomesTab }) {
 
   // What to draw: an event Kalshi no longer has shows only its line, not the earlier read's markets (`gridDraw`). A tab with no view
   // yet is being read, which the state line says.
-  const draw = gridDraw(view);
+  const draw = gridDraw(view, tab.error);
   const markets = draw.rows && view ? view.markets : NO_MARKETS;
   // A new array per basis, so a switch of "Value against" re-sorts at once (TanStack only looks at the data's identity).
   const tableData = useMemo(() => gridData(markets), [markets, basis]);
@@ -1000,8 +1001,9 @@ export function EventGridPanel({ tab }: { tab: OutcomesTab }) {
       )}
       <div data-testid="event-grid-body" className={`${table.table} ${s.body}`}>
         {line.kind !== 'none' && (
-          <div data-testid="event-state" data-state={line.kind} className={`${s.note} ${line.kind === 'failed' || line.kind === 'not-found' ? text.warning : text.secondary}`}>
+          <div data-testid="event-state" data-state={line.kind} className={`${s.note} ${line.kind === 'reading' ? text.secondary : text.warning}`}>
             {line.kind === 'reading' && 'Reading the event…'}
+            {line.kind === 'refused' && refusedWords(line.text)}
             {line.kind === 'failed' && "Couldn't read the event from Kalshi; improvedbroccoli is trying again."}
             {line.kind === 'not-found' && 'Event not found: Kalshi has no such event.'}
           </div>

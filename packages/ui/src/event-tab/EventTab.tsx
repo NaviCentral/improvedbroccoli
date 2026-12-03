@@ -23,6 +23,7 @@ import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
 import { CandleChart } from '../chart/CandleChart';
 import { marketBest } from '../chart/market-best';
 import { EventGridPanel } from '../EventGridPanel';
+import { refusedWords } from '../event-grid-model';
 import { LadderPanel } from '../LadderPanel';
 import { liveView } from '../live-market-state';
 import { OrderBook } from '../OrderBook';
@@ -75,7 +76,7 @@ function useClock(everyMs: number, on: boolean): number {
 const NO_MARKETS: EventGridMarket[] = [];
 
 export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
-  const { view, state } = useTabEvent(eventTicker);
+  const { view, state, error } = useTabEvent(eventTicker);
   const zone = useTimeZone();
   const now = useClock(5000, active);
   const feed = useSyncExternalStore(subscribeChannel, feedSnapshot, feedSnapshot);
@@ -186,7 +187,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const headline = [head.title || eventTicker, head.subtitle, head.closes, head.status].filter((p): p is string => !!p);
   const single = markets.length === 1 ? markets[0] : undefined;
 
-  const tabMode = { view, selected, onSelect: select };
+  const tabMode = { view, error, selected, onSelect: select };
   const outcomes = (): ReactElement => {
     if (kind === 'ladder') return <LadderPanel tab={tabMode} />;
     if (kind === 'grid') return <EventGridPanel tab={tabMode} />;
@@ -202,7 +203,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
       );
     return (
       <div className={s.note} data-testid="outcomes-note">
-        {state === 'failed' ? "This event couldn't be read; improvedbroccoli asks again." : 'reading…'}
+        {error !== '' ? refusedWords(error) : state === 'failed' ? "This event couldn't be read; improvedbroccoli asks again." : 'reading…'}
       </div>
     );
   };

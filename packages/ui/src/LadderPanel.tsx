@@ -11,7 +11,7 @@ import table from './controls/table.module.css';
 import text from './controls/text.module.css';
 import { cacheHeld, cacheLanded, cacheLastRead, type LadderCache } from './ladder-cache';
 import { isCancelled, onCoreReset, type Pending } from './data';
-import { bookSums, gridDraw, gridRowId, selectedRow } from './event-grid-model';
+import { bookSums, gridDraw, gridRowId, refusedWords, selectedRow } from './event-grid-model';
 import { DistributionView } from './DistributionView';
 import { FollowToggle } from './FollowToggle';
 import {
@@ -198,7 +198,7 @@ export function LadderPanel({ tab }: { tab: OutcomesTab }) {
 
   // What to draw: as in the grid, an event Kalshi no longer has shows only its line. A tab with no view yet is being read, which the
   // state line says.
-  const draw = gridDraw(view);
+  const draw = gridDraw(view, tab.error);
   const rows = useMemo(() => (draw.rows && view ? orderMarkets(view.markets) : NO_MARKETS), [draw.rows, view]);
   const highlighted = selectedRow(rows, tab.selected ?? undefined);
 
@@ -210,8 +210,9 @@ export function LadderPanel({ tab }: { tab: OutcomesTab }) {
     <div className={s.panel}>
       <div className={s.scroll}>
         {line.kind !== 'none' && (
-          <div data-testid="ladder-state" data-state={line.kind} className={`${s.note} ${line.kind === 'failed' || line.kind === 'not-found' ? text.warning : text.secondary}`}>
+          <div data-testid="ladder-state" data-state={line.kind} className={`${s.note} ${line.kind === 'reading' ? text.secondary : text.warning}`}>
             {line.kind === 'reading' && 'Reading the event…'}
+            {line.kind === 'refused' && refusedWords(line.text)}
             {line.kind === 'failed' && "Couldn't read the event from Kalshi; improvedbroccoli is trying again."}
             {line.kind === 'not-found' && 'Event not found: Kalshi has no such event.'}
           </div>

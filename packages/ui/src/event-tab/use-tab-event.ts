@@ -12,7 +12,8 @@ export function tabEventState(eventTicker: string | null, live: EventLiveState):
   return state === 'ready' ? 'live' : state === 'failed' || state === 'not-found' ? 'failed' : 'reading';
 }
 
-export function useTabEvent(eventTicker: string | null): { view: EventLiveView | undefined; state: TabEventState } {
+/** The view, the tab's state, and the core's words for a refusal (empty while it holds the event). */
+export function useTabEvent(eventTicker: string | null): { view: EventLiveView | undefined; state: TabEventState; error: string } {
   const live = useEventLive(eventTicker ?? undefined, false);
-  return { view: live.view, state: tabEventState(eventTicker, live) };
+  return { view: live.view, state: tabEventState(eventTicker, live), error: live.error };
 }

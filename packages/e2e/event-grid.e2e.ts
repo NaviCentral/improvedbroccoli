@@ -113,7 +113,7 @@ test('a refused subscription says the event could not be read and is asked again
   desk.core.refuseEvents = 'live data is not available';
   await open(page, desk);
 
-  await expect(tabPart(page, EVENT, 'outcomes').getByTestId('outcomes-note')).toHaveText("This event couldn't be read; improvedbroccoli asks again.");
+  await expect(tabPart(page, EVENT, 'outcomes').getByTestId('outcomes-note')).toHaveText("This event couldn't be read (live data is not available); improvedbroccoli asks again.");
   await expect(row(page, M_A)).toHaveCount(0);
   await desk.flush();
   // A refusal holds nothing in the fake core.
