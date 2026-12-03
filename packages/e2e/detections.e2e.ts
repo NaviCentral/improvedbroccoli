@@ -6,7 +6,8 @@
  * - **Manual (Show):** every hit of the detector in the chart's bars is marked; switching Auto on announces nothing from that history.
  * - **Automatic (Auto):** with the tab hidden, the bars go on being read, and a pattern is announced when its bar closes: in the
  *   Detections section's list and as a quiet alert; a click on it brings the tab forward with the hit marked. A pattern later bars prove
- *   (a double top, by its close under the valley) is announced when that bar closes, and marked at the bar where it formed.
+ *   (a double top, by its close under the valley) is announced when that bar closes, and marked at the bar where it formed. A bar is
+ *   judged closed only by a read asked 3 s or more after its end, so what a read just after the end brings is never announced.
  *
  * The marks are on the canvas: what is asserted is the chart's list of them in words (`chart-marks`, for screen readers). Synthetic data
  * only; no sleeps (the page's clock is Playwright's).
@@ -41,9 +42,12 @@ const switchOf = (page: Page, kind: string, name: 'on' | 'interrupt' | 'shown'):
 const marks = (page: Page): Locator => page.locator('[data-tab-active] [data-testid="chart-marks"] li');
 const alertsButton = (page: Page) => page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ });
 
-/** Loads the page on the clock at `nowMs`, opens the coin perp and shows its 1-minute bars. */
+/**
+ * Loads the page on the clock 5 s after `nowMs`, opens the coin perp and shows its 1-minute bars: past the grace after a bar's end before
+ * a read judges it closed (perp-chart-model.ts's `CLOSE_GRACE_SEC`, 3 s), so the first read has the bar ending at `nowMs` closed.
+ */
 async function openCoinAt1m(page: Page, desk: FakeDesk, nowMs: number): Promise<void> {
-  await page.clock.install({ time: nowMs });
+  await page.clock.install({ time: nowMs + 5_000 });
   await page.goto('/');
   await desk.flush();
   await openEvent(page, FAKE_COIN_PERP.replace(/^KX/, '').replace(/PERP$/, ''), FAKE_COIN_PERP);
@@ -118,4 +122,31 @@ test('Show marks the swings; Auto announces a double top when the close under it
   await hit.click();
   await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
   await expect(marks(page)).toHaveText(['Swing Low', 'Swing High', 'Higher Low', 'Higher High', 'Higher Low', 'Equal High', 'Double Top']);
+});
+
+test('Auto judges a bar closed only by a read asked 3 s after its end: the bar a read 1 s after brings, as it formed, is never announced', async ({ page, desk }) => {
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  // Bar 144 forms from `nowMs`, served as the bearish engulfing (marked by hand) while it forms.
+  const bars = recordingBars(nowMs, 143);
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, bars);
+  await openCoinAt1m(page, desk, nowMs);
+  await switchOf(page, 'engulfing', 'on').click();
+  await switchOf(page, 'doji', 'on').click();
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.detectors).toEqual([{ kind: 'engulfing', on: true }, { kind: 'doji', on: true }]);
+  await stripTab(page, 'Account').click();
+  await desk.flush();
+
+  // A second after the bar's end, the hidden tab's read brings it still as the engulfing: within the grace, it isn't judged.
+  const candleReads = () => desk.core.perps.reads.filter((r) => r.kind === 'candles').length;
+  const before = candleReads();
+  await page.clock.pauseAt(nowMs + MINUTE + 1_000);
+  await expect.poll(candleReads).toBe(before + 1);
+  await desk.flush();
+
+  // The bar as it closed: a doji. The next read, 30 s on, judges it: the doji is announced, the engulfing never was.
+  const open = bars[144]!.price!.open;
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, bars.map((b, i) => (i === 144 ? { ...b, price: { open, high: open + 1000, low: open - 1000, close: open } } : b)));
+  await page.clock.fastForward(30_000);
+  await expect(detections(page).getByTestId('announced-1')).toContainText('Doji');
+  await expect(detections(page).getByTestId('announced-2')).toHaveCount(0);
 });

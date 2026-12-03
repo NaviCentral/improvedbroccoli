@@ -44,7 +44,7 @@ import { useQuotesShown } from '../chart/chart-quotes';
 import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
-import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, latestWindow, mergePerpBars, redrawFrom, toPerpPoints, type Redraw } from './perp-chart-model';
+import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, latestWindow, mergePerpBars, redrawFrom, toPerpPoints, type Redraw } from './perp-chart-model';
 import type { PositionLine } from './perp-position-lines';
 import { crosshairText, formatNumber, type PerpPriceSpec } from './perp-price';
 import s from './PerpTab.module.css';
@@ -106,7 +106,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
 
   /**
    * `quietSec`: how long the empty history replies in a row just before what is held covered (`answeredPerpHistory`). `askedSec`: when the
-   * read that brought the newest bars held was asked (Unix seconds), the time the detectors judge which bars have closed by.
+   * read that brought the newest bars held was asked (Unix seconds), which the detectors judge the bars closed by, less a grace (`closedAsOf`).
    */
   const data = useRef<{ key: string; bars: PerpBar[] | null; points: ChartPoint[]; fromTs: number; toTs: number; fit: FitState; history: HistoryState; quietSec: number; askedSec: number }>({
     key: '',
@@ -199,7 +199,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     dayLines.current?.set(breaks);
     const sides = ['bid', 'ask'] as const;
     drawIndicators(next);
-    drawDetections(next, held.askedSec);
+    drawDetections(next, closedAsOf(held.askedSec));
     if (from === null) {
       candles.current?.setData(next.map(candleOf) as never);
       volume.current?.setData(next.map(volumeOf) as never);

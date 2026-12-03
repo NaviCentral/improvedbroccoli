@@ -12,9 +12,9 @@ const COIN = 'KXSYNCOINPERP';
 const SHARE = 'KXSYNSHAREPERP';
 const FX = 'KXSYNFXPERP';
 
-/** A margin client over the simulated Kalshi's HTTP face, recording every call it makes. */
-function setup() {
-  const k = new SyntheticKalshi({ now: () => NOW });
+/** A margin client over the simulated Kalshi's HTTP face, recording every call it makes, its clock at `now`. */
+function setup(now = NOW) {
+  const k = new SyntheticKalshi({ now: () => now });
   const client = new KalshiPublicClient({ environment: 'production', fetch: k.fetch, baseUrl: SYNTHETIC_BASE_URL, maxRetries: 0, limiter: { acquire: async () => undefined } });
   const calls: { path: string; query: Record<string, unknown>; priority: unknown; auth: unknown; opts: unknown }[] = [];
   const http: MarginHttp = {
@@ -137,6 +137,19 @@ describe("the simulated Kalshi's perps, read through the margin client", () => {
     expect(past.slice(0, -1)).toEqual([...toNow]);
     expect([past.at(-1)!.startMs, past.at(-1)!.endMs]).toEqual([hour * 1000, (hour + 3600) * 1000]);
     expect(past.at(-1)!.price.close).toBe((await margin.market(COIN)).settlementMark!.price);
+  });
+
+  it("serves the equity perp's hour and day in progress only once it has opened in them (14:30 UTC)", async () => {
+    const utc = (h: number, m: number) => Date.UTC(2026, 10, 25, h, m) / 1000; // the Wednesday
+    const lastEnds = async (now: number) => {
+      const { margin } = setup(now);
+      const hours = await margin.candles(SHARE, { periodMinutes: 60, startTs: now - DAY, endTs: now + 3600 });
+      const days = await margin.candles(SHARE, { periodMinutes: 1440, startTs: now - 3 * DAY, endTs: now + DAY });
+      return [hours.at(-1)!.endMs / 1000, days.at(-1)!.endMs / 1000];
+    };
+    // Before the open: the hours end at Tuesday's close, the days at Wednesday's Eastern midnight (05:00 UTC).
+    expect(await lastEnds(utc(14, 10))).toEqual([utc(21, 0) - DAY, utc(5, 0)]);
+    expect(await lastEnds(utc(14, 40))).toEqual([utc(15, 0), utc(5, 0) + DAY]);
   });
 
   it('lists the perps by status and reads their markets', async () => {

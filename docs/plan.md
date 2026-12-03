@@ -125,8 +125,8 @@ pure, with its own tests (the testing table below).
    the swing points are TradingView's pivots (its built-in "Pivot points high low", 10 bars either side, its Pine source read that day;
    how Pine breaks a tie of equal highs is unconfirmed: the first is taken); double tops and heads and shoulders follow Bulkowski's
    identification guidelines (thepatternsite.com), his percentages for daily stocks read as 1 and 3 ATRs, since TradingView's own chart
-   patterns aren't open source; a hand-marked recording of 480 one-minute bars (16 swing highs, 16 swing lows, one of each pattern and
-   four look-alikes), served as `KXSYNSWINGPERP`.
+   patterns aren't open source; a hand-marked recording of 720 one-minute bars (21 swing highs, 21 swing lows, two turns too short to be
+   swings, one of each pattern and a look-alike of each), served as `KXSYNSWINGPERP`.
 5. **Support and resistance** from swing points, and their breaks.
 6. **Trendlines and channels,** and their breaks.
 7. **Divergences** between price and RSI or MACD.

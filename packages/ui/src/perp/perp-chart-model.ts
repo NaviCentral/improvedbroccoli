@@ -22,6 +22,8 @@
  *   (`chart-history.ts`'s `reloadWindow`). They reach now, as the first read does, so the candle in progress comes with them: Kalshi
  *   serves it, its trades so far, to a read whose end reaches past its period's end (docs/kalshi-facts.md), and the core's read does
  *   (`perp-bars.ts`'s `perpCandleRange`). It is read every 5 s while the tab is shown, every 30 s while a hidden tab's detector is on.
+ * - **Closed, for the detectors** (`closedAsOf`): a bar ended by the time the read that brought it was asked, less a grace for the
+ *   clocks' difference and late trades, however late the answer comes.
  * - **What is put in the series again** (`redrawFrom`): the tail, the slots of the latest candles' window, or everything when the
  *   market's numbers changed.
  *
@@ -39,6 +41,15 @@ export const CANDLES_POLL_MS = 5_000;
 export const CANDLES_HIDDEN_POLL_MS = 30_000;
 /** The latest candles' read covers this many bars back from now (the bar in progress, the one just closed, and room for a late one). */
 export const LATEST_BARS = 3;
+/**
+ * How long after a bar's end a read must have been asked for the detectors to judge the bar closed (171a: a hit is never taken back). The
+ * PC's clock and Kalshi's differ a little, and a trade at the end may land late, so a read asked just after the end can bring the bar as it
+ * stood before it (whether Kalshi's perp candles change after their end is unverified). It costs at most one more read.
+ */
+export const CLOSE_GRACE_SEC = 3;
+
+/** The time the detectors judge the held bars closed by: when the read that brought the newest of them was asked, less the grace. */
+export const closedAsOf = (askedSec: number): number => askedSec - CLOSE_GRACE_SEC;
 
 type Candle = NonNullable<ChartPoint['candle']>;
 

@@ -81,6 +81,14 @@ export function nextSlot(slot: number, interval: ChartInterval): number {
   return interval === 1440 ? slot + DAY : barEnd(slot, interval);
 }
 
+/**
+ * When the bar in `slot` ends (Unix seconds): for 1d the New York midnight that ends the slot's date, 4 or 5 hours after the next slot's
+ * time; otherwise its bar's end, which on a clock-change day is an hour off for a bucket of two hours or more (`barEnd`).
+ */
+export function slotEnd(slot: number, interval: ChartInterval): number {
+  return interval === 1440 ? nextEasternMidnight(slot + HALF_DAY) : barEnd(slot, interval);
+}
+
 /** A price in $0.0001 units, or null: a $0 (or less) or $1 (or more) is a placeholder or an empty side, not a price. */
 function tradePrice(p: number | null | undefined): number | null {
   return typeof p === 'number' && Number.isFinite(p) && p > 0 && p < 10_000 ? p : null;

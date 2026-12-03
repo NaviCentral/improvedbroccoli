@@ -14,7 +14,7 @@
  */
 import { DETECTORS, detectorDef, type Bar, type DetectorDef, type Hit } from '@improvedbroccoli/detect';
 import type { ChartInterval, WorkspaceDetector } from '@improvedbroccoli/protocol';
-import type { ChartPoint } from './bar-grid';
+import { slotEnd, type ChartPoint } from './bar-grid';
 import { barsOf } from './indicator-model';
 
 export type SwitchName = 'on' | 'interrupt' | 'shown';
@@ -49,9 +49,15 @@ export function runningDetectors(list: readonly WorkspaceDetector[]): DetectorDe
 /** Whether the tab has a detector on, so its bars must keep coming while it is hidden (169a). */
 export const watching = (list: readonly WorkspaceDetector[]): boolean => list.some((d) => d.on === true && detectorDef(d.kind) !== undefined);
 
-/** The closed bars among the chart's points: those with a candle whose period ended by `nowSec`. */
+/**
+ * The closed bars among the chart's points: those with a candle whose period ended by `nowSec` (`slotEnd`: a daily point's time is its
+ * date at 00:00 UTC, hours before its New York day ends). The points ascend, so only the newest few can be open.
+ */
 export function closedBars(points: readonly ChartPoint[], interval: ChartInterval, nowSec: number): Bar[] {
-  return barsOf(points).filter((b) => b.time + interval * 60 <= nowSec);
+  const bars = barsOf(points);
+  let n = bars.length;
+  while (n > 0 && slotEnd(bars[n - 1]!.time, interval) > nowSec) n--;
+  return n === bars.length ? bars : bars.slice(0, n);
 }
 
 /** A hit and the detector that found it. */
@@ -111,7 +117,7 @@ export function detectionStep(s: DetectionState, i: DetectionInput): { state: De
   const hits = detectAll(bars, i.detectors);
   const period = i.interval * 60;
   const fresh = i.announce
-    ? freshHits(hits, base.after).filter((h) => switchesOf(i.detectors, h.kind).on && !base.announced.has(hitKey(h)) && h.knownAt + 2 * period > i.readSec)
+    ? freshHits(hits, base.after).filter((h) => switchesOf(i.detectors, h.kind).on && !base.announced.has(hitKey(h)) && slotEnd(h.knownAt, i.interval) + period > i.readSec)
     : [];
   const after = last ? Math.max(base.after ?? -Infinity, last.time) : base.after;
   const announced = fresh.length > 0 ? new Set([...base.announced, ...fresh.map(hitKey)]) : base.announced;

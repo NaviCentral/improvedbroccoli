@@ -281,7 +281,7 @@ interface PerpSpec {
 
 /**
  * One crypto perp (around the clock, funding every 8 hours), one equity perp (weekday hours, gaps and no-ask periods), an inactive one
- * with an empty book, and two recordings replayed: the candlestick patterns' (3-hour cycles) and swing structure's (8-hour cycles).
+ * with an empty book, and two recordings replayed: the candlestick patterns' (3-hour cycles) and swing structure's (12-hour cycles).
  */
 export const SYNTHETIC_PERPS: readonly PerpSpec[] = [
   {
@@ -371,6 +371,15 @@ function perpOpen(s: PerpSpec, ts: number): boolean {
   return weekday(ts) >= 1 && weekday(ts) <= 5 && sod >= s.hours.open && sod < s.hours.close;
 }
 
+/** Whether the market was open at some moment in `[from, to)`: on a weekday, within its hours that day. */
+function openDuring(s: PerpSpec, hours: { open: number; close: number }, from: number, to: number): boolean {
+  for (let day = Math.floor(from / DAY) * DAY; day < to; day += DAY) {
+    const start = Math.max(from, day + hours.open);
+    if (start < Math.min(to, day + hours.close) && perpOpen(s, start)) return true;
+  }
+  return false;
+}
+
 function perpSchedule(s: PerpSpec, now: number): Raw | null {
   if (!s.hours) return null;
   if (perpOpen(s, now)) return { is_open: true, next_close_ts: Math.floor(now / DAY) * DAY + s.hours.close, next_open_ts: null };
@@ -432,6 +441,7 @@ function perpCandle(s: PerpSpec, end: number, period: number, now: number): Raw 
   const through = Math.min(end, now);
   if (s.recording) return recordingCandle(s.recording, end, period, through);
   if (s.hours && (period < DAY ? !perpOpen(s, end - 1) : weekday(end - 12 * HOUR) === 0 || weekday(end - 12 * HOUR) === 6)) return null;
+  if (s.hours && through < end && !openDuring(s, s.hours, end - period, through)) return null; // in progress, not yet opened in it
   const seed = hashString(s.ticker) ^ 0xca2d;
   const n = Math.min(period / MINUTE, 6);
   // The path's points on the period's grid, those passed; a candle in progress ends on the price now.

@@ -1,12 +1,13 @@
 /**
- * The hand-marked recording for swing structure (`recording.ts`): 480 one-minute bars, eight hours, in legs up and down, with each swing
- * point labelled, a double top and bottom, a head and shoulders and an inverse one, and look-alikes of them.
+ * The hand-marked recording for swing structure (`recording.ts`): 720 one-minute bars, twelve hours, in legs up and down, with each swing
+ * point labelled, a double top and bottom, a head and shoulders and an inverse one, a look-alike of each, and turns too short to be swings.
  *
  * How it is built: each bar moves its close by 1 from the open (the close before), its shadows half a point either side, so every true
- * range is 2 and the 14-bar ATR is 2 throughout: the swing rules' 1 ATR is 2 and their 3 ATRs 6. Every leg is at least 10 bars, so each
- * turn is a swing point, at the leg's last bar (the next bar's high, or low, equals it, and the first of equals is the swing), known 10
- * bars later; no other bar is one. A top's high is its close plus a half, a bottom's low its close less a half. No two swings in a row
- * differ by exactly 2, the edge of "alike". The series ends at its first open, 100, so the simulated Kalshi's cycles join.
+ * range is 2 and the 14-bar ATR is 2 throughout: the swing rules' 1 ATR is 2 and their 3 ATRs 6. Every leg but the two short ones is at
+ * least 10 bars, so each of their turns is a swing point, at the leg's last bar (the next bar's high, or low, equals it, and the first of
+ * equals is the swing), known 10 bars later; no other bar is one. A top's high is its close plus a half, a bottom's low its close less a
+ * half. No two swings in a row differ by exactly 2, the edge of "alike". The series ends at its first open, 100, so the simulated Kalshi's
+ * cycles join, and no pattern forms across the join.
  */
 import type { Bar } from '../bar';
 import type { Recording } from './recording';
@@ -84,10 +85,31 @@ function build(): Recording {
   miss(uneven, 'Head and Shoulders', 'its shoulders 3 apart, more than 1 ATR (2), though the neckline breaks');
   miss(pit, 'Double Bottom', 'two equal lows (the armpits) under a deep peak, but the fall into the first came from a swing high under that peak, and no close goes over it');
 
-  // ---- Back to the start ----
   swing(leg(16, -1), 'Lower Low'); // 435: 99.5
-  swing(leg(22, 1), 'Higher High'); // 457: 122.5
-  leg(22, -1); // 479: 100, the last bar; no swing in the recording
+
+  // ---- Turns too short to be swings ----
+  const short = leg(6, 1); // 441: 106.5, but the high at 448 (107.5) is over it within the 10 bars after
+  const dip = leg(3, -1); // 444: 102.5, but the low at 434 (100.5) is under it within the 10 bars before
+  miss(short, 'Lower High', 'a turn after 6 bars up, outrun 7 bars after it');
+  miss(dip, 'Higher Low', 'a dip of 3 bars, with a lower low 10 bars before it');
+
+  // ---- An inverse head and shoulders with its shoulders 3 apart, over 1 ATR: the first upside down ----
+  swing(leg(10, 1), 'Lower High'); // 454: 113.5, the fall into it starts over both armpits
+  swing(leg(16, -1), 'Lower Low'); // 470: 96.5, the left shoulder
+  swing(leg(10, 1), 'Lower High'); // 480: 107.5, the left armpit
+  swing(leg(17, -1), 'Lower Low'); // 497: 89.5, the head
+  const lowPit = swing(leg(17, 1), 'Equal High'); // 514: 107.5, the right armpit: the neckline is flat
+  const unevenLow = swing(leg(13, -1), 'Higher Low'); // 527: 93.5, the right shoulder, 3 under the left; the close at 541 (108) breaks the neckline
+  miss(unevenLow, 'Inverse Head and Shoulders', 'its shoulders 3 apart, more than 1 ATR (2), though the neckline breaks');
+  miss(lowPit, 'Double Top', 'two equal highs (the armpits) over a deep low, but the rise into the first came from a swing low over that low, and no close goes under it');
+
+  // ---- Back to the start, in long legs ----
+  swing(leg(26, 1), 'Higher High'); // 553: 120.5
+  swing(leg(31, -1), 'Lower Low'); // 584: 88.5
+  swing(leg(37, 1), 'Higher High'); // 621: 126.5
+  swing(leg(28, -1), 'Higher Low'); // 649: 97.5
+  swing(leg(36, 1), 'Higher High'); // 685: 134.5
+  leg(34, -1); // 719: 100, the last bar; no swing in the recording
 
   return { name: 'Swing structure', interval: 1, bars, marks, nearMisses };
 }

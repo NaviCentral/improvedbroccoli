@@ -35,6 +35,19 @@ describe("a tab's detectors on its chart", () => {
     expect(closedBars([...points.slice(0, 2), { time: last + 600, volume: 0 }], 1, last + 1000).length).toBe(2); // a blank slot is no bar
   });
 
+  it('judge a 1d bar closed when its New York day ends, and a 4h bar when its own bucket does, five hours on the fall back', () => {
+    const at = (time: number): ChartPoint[] => [{ time, candle: { open: 1, high: 1, low: 1, close: 1 }, volume: 1 }];
+    const hour = 3600;
+    // Wednesday 2026-11-25's daily point is that date at 00:00 UTC; its day ends at New York's midnight, 05:00 UTC on the 26th.
+    const day = Date.UTC(2026, 10, 25) / 1000;
+    expect(closedBars(at(day), 1440, day + 29 * hour - 1)).toEqual([]);
+    expect(closedBars(at(day), 1440, day + 29 * hour)).toHaveLength(1);
+    // 2026-11-01 is 25 hours long in New York: its last 4-hour bucket opens at 19:00 EST (00:00 UTC on the 2nd) and ends at midnight.
+    const lastBucket = Date.UTC(2026, 10, 2) / 1000;
+    expect(closedBars(at(lastBucket), 240, lastBucket + 5 * hour - 1)).toEqual([]);
+    expect(closedBars(at(lastBucket), 240, lastBucket + 5 * hour)).toHaveLength(1);
+  });
+
   it("announce only hits known after the last bar read; the chart's first read is history", () => {
     const list = [{ kind: 'engulfing', on: true as const }];
     const hits = detectAll(bars, list);

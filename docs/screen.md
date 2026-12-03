@@ -494,8 +494,9 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
 - **Reads:** REST, polled only while the tab is shown, one read at a time, the last value kept through a failed read: the market
   every 5 s, the book every 2 s, the latest candles every 5 s. The candles' reads reach now, so the last candle is the one in progress,
   with its trades so far (Kalshi serves it to a read whose end reaches past its period's end: [kalshi-facts.md](kalshi-facts.md),
-  "Perpetuals"). A hidden tab with a detector on reads its candles every 30 s (169a); its detectors judge only the bars closed when
-  the read was asked, so a slow answer doesn't pass a bar in progress off as its close. The core reads perps in
+  "Perpetuals"). A hidden tab with a detector on reads its candles every 30 s (169a); its detectors judge only the bars closed 3 s
+  before the read was asked, so a slow answer, a clock a little ahead of Kalshi's or a late trade doesn't pass a bar in progress off as its
+  close. The core reads perps in
   a bucket of its own at 200 tokens a second, half of Kalshi's Basic perps budget. The margin feed isn't used: its signed
   handshake is unverified ([kalshi-facts.md](kalshi-facts.md), "Perpetuals").
 
@@ -550,8 +551,8 @@ The detection phase's steps 3 and 4 (decision 55, 2026-12-03). The math is the d
     on the swing points, his percentages read as multiples of the 14-bar ATR. Tops (or shoulders) alike within 1 ATR, a valley (or the
     head over its armpits) at least 3 ATRs deep, a rise into a top (a fall into a bottom), and a close through the valley (or the
     neckline, or the right armpit where the neckline slopes away) within the pattern's width. Marked at the last peak.
-- **Closed bars only, and nothing taken back** (171a): a detector reads the bars whose period has ended; an event chart's forming bar is
-  never judged. A candlestick pattern is known when its last bar closes. A swing point is known 10 bars after it, a double top or a
+- **Closed bars only, and nothing taken back** (171a): a detector reads the bars whose period has ended (a 1d bar's at its New York
+  midnight, a 4h bar's at its own end on a clock-change day); an event chart's forming bar is never judged. A candlestick pattern is known when its last bar closes. A swing point is known 10 bars after it, a double top or a
   head and shoulders at its confirming close: each is announced then, and marked at the bar where it formed.
 - **Each tab's switches** (170b), in the side panel's Detections section, a row per detector under its family: **Auto** announces each
   hit as it becomes known; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
@@ -566,7 +567,7 @@ The detection phase's steps 3 and 4 (decision 55, 2026-12-03). The math is the d
   is set to Alert. A click on the line brings its tab forward and scrolls its chart to the bar. A closed tab's lines go with it. In the
   pop-out, the main window posts the list, and a click there is asked of the main window.
 - **The simulated Kalshi's recorded perps:** `KXSYNPATTERNPERP` replays the detection package's hand-marked candlestick recording, 180
-  one-minute bars in a cycle, and `KXSYNSWINGPERP` its swing structure recording, 480 bars (eight hours), each from UTC midnight's grid:
+  one-minute bars in a cycle, and `KXSYNSWINGPERP` its swing structure recording, 720 bars (twelve hours), each from UTC midnight's grid:
   each cycle's bars close one a minute, and the cycles before are history.
 
 ## The chart's lessons

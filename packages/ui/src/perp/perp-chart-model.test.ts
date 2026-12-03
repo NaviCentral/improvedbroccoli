@@ -2,7 +2,8 @@ import type { PerpBar, PerpBarOhlc } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { askedHistory, startHistory } from '../chart/chart-history';
 import { quoteLine } from '../chart/quote-lines';
-import { answeredPerpHistory, latestWindow, mergePerpBars, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints } from './perp-chart-model';
+import { closedBars } from '../chart/detection-model';
+import { answeredPerpHistory, closedAsOf, latestWindow, mergePerpBars, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints } from './perp-chart-model';
 import { perpPriceSpec } from './perp-price';
 
 const BTC = perpPriceSpec({ contractSize: 100, underlyingMultiplier: 1_000_000, tickSize: 100 })!;
@@ -100,5 +101,12 @@ describe('the perp chart points', () => {
     }
     expect(quiet + 24_000).toBe(QUIET_HISTORY_END_SEC);
     expect(answeredPerpHistory(asked(17), w(17), [], quiet)).toEqual({ state: { ...asked(17), pending: null, done: true }, merge: false, quietSec: QUIET_HISTORY_END_SEC });
+  });
+
+  it('lets the detectors judge a bar closed only by a read asked 3 s or more after its end, however late the answer (171a)', () => {
+    const points = toPerpPoints([bar(T0, flat(5_960_000), null, null), bar(T0 + 60, flat(5_961_000), null, null)], 1, BTC, T0, T0 + 120);
+    // The second bar ends at T0 + 120: a read asked 2 s after brings it as Kalshi may still have had it; one asked 3 s after, as it closed.
+    expect(closedBars(points, 1, closedAsOf(T0 + 122)).map((b) => b.time)).toEqual([T0]);
+    expect(closedBars(points, 1, closedAsOf(T0 + 123)).map((b) => b.time)).toEqual([T0, T0 + 60]);
   });
 });

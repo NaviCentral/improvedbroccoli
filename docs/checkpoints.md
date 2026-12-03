@@ -5,6 +5,34 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: the batched review of the forming candle and swing structure
+
+**What changed:**
+- **A perp chart's detectors wait 3 s past a bar's end.** They judge a bar closed only by a read asked at least 3 s after it ends, in case
+  the PC's clock runs a little ahead of Kalshi's or a last trade lands late. A read asked just after the close could otherwise bring the
+  bar as it stood before, and a hit on it would be announced for good (171a). An announcement now comes 3 to 8 s after its bar's close
+  with the tab shown, up to 33 s with it hidden.
+- **A 1d bar counts as closed at its New York midnight.** Before, it counted as closed from 00:00 UTC, 4 or 5 hours early, so a hit on
+  the day in progress could be announced. On the fall-back day, the last 4h bar is 5 hours long and now counts as closed at its own end.
+  This holds on event charts too.
+- **The swing recording is 720 bars, in twelve-hour cycles.** It adds an inverse head and shoulders with its shoulders too far apart,
+  and two turns too short to be swings, so every pattern has a look-alike that finds nothing.
+- **The simulated equity perp serves no candle in progress before it opens.**
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Open **KXSYNPATTERNPERP** at **1m**, turn **Auto** on for **Engulfing**, keep the
+   tab in view and watch the clock. Each engulfing is announced 3 to 8 s after its bar's minute ends, never on the minute. The cycles
+   are three hours from 00:00 UTC; the bearish engulfing closes 2:25 into each.
+2. Open **KXSYNSWINGPERP** at **1m** with **Show** on for all three swing detectors. At 7:21 and 7:24 into a cycle (cycles start at
+   00:00 and 12:00 UTC, 17:00 and 05:00 MST), the two short turns get no label. At 8:47 the inverse head and shoulders gets no IHS.
+3. Optional, on a weekday before 14:30 UTC (07:30 MST): open **KXSYNSHAREPERP** at **1h**. Its last candle is the previous weekday's last
+   hour (20:00 to 21:00 UTC); the hour in progress appears only after the open.
+
+**Not done:**
+- The event chart has no grace: it judges its bars when it draws them, and the core re-reads the newest finished event bar itself.
+- In the first hour of the fall-back day (next on 2027-11-07, 04:00 to 05:00 UTC), the simulated Kalshi fails a recorded perp's daily
+  read that reaches the next midnight. The app's reads stop short of it.
+
 ### 2026-12-03: swing structure (the detection phase, step 4)
 
 **What changed:**
@@ -21,17 +49,18 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
   - the valley, or the head above its armpits, must be at least 3 ATRs deep;
   - price must have risen into a top, or fallen into a bottom;
   - the break must come within the pattern's own width.
-- **A second recorded perp, `KXSYNSWINGPERP`,** replays a hand-built series of 480 one-minute bars in eight-hour cycles.
+- **A second recorded perp, `KXSYNSWINGPERP`,** replays a hand-built series of 720 one-minute bars in twelve-hour cycles.
 
 **To try:**
 1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `SYNSWING`, open **KXSYNSWINGPERP** and set the interval to **1m**.
 2. Turn **Show** on for **Swing highs and lows**. Every turn of the zigzag gets a label: HH, LH or EH above the highs, HL, LL or EL
    below the lows. The newest turn shows up only 10 bars after it.
-3. Turn **Show** on for the other two. Cycles start at 00:00, 08:00 and 16:00 UTC (17:00, 01:00 and 09:00 MST). In each cycle:
+3. Turn **Show** on for the other two. Cycles start at 00:00 and 12:00 UTC (17:00 and 05:00 MST). In each cycle:
    - DT lands at 1:16 into it;
    - HS at 3:10;
    - DB at 3:52;
-   - IHS at 5:18.
+   - IHS at 5:18;
+   - nothing at 8:47, where an inverse head and shoulders has its shoulders too far apart.
 4. Turn **Auto** on for Double Top and Bottom, then switch to the Account tab. About 1:28 into a cycle, the Detections list announces
    "Double Top" (the close that breaks its valley). Click it: the tab comes forward, scrolled to the second top.
 5. On a real perp (production), turn **Show** on for Swing highs and lows at 5m. The labels should sit where TradingView's "Pivot

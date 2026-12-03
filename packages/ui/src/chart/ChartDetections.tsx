@@ -27,10 +27,11 @@ export interface ChartDetections {
   /** The chart goes. */
   detach(): void;
   /**
-   * The chart's points changed. `askedSec`, when the read that brought the newest of them was asked (Unix seconds; now when not given),
-   * is the time a bar has closed by: a read asked before a bar's close brings the bar as it was then, however late it is answered.
+   * The chart's points changed. `closedBySec` (Unix seconds; now when not given) is the time the bars are judged closed by: a read asked
+   * before a bar's close brings the bar as it was then, however late it is answered, so the perp chart gives the time its read was asked
+   * (less a grace, `closedAsOf`).
    */
-  draw(points: readonly ChartPoint[], askedSec?: number): void;
+  draw(points: readonly ChartPoint[], closedBySec?: number): void;
   /** The marks in words, for the chart to render (not seen). */
   marksList: ReactNode;
 }
@@ -119,8 +120,8 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
     markers.current = undefined;
   }, []);
   const draw = useCallback(
-    (points: readonly ChartPoint[], askedSec = Date.now() / 1000) => {
-      read.current = { points, readSec: askedSec };
+    (points: readonly ChartPoint[], closedBySec = Date.now() / 1000) => {
+      read.current = { points, readSec: closedBySec };
       run(true);
     },
     [run],

@@ -56,8 +56,8 @@ describe('the hand-marked recording', () => {
     for (const n of nearMisses) expect(all.filter((h) => h.time === bars[n.index]!.time && h.pattern.name === n.pattern), n.why).toEqual([]);
   });
 
-  it('closes the cycle where it opened, eight hours long, with an ATR of 2 throughout', () => {
-    expect([bars.length, bars[0]!.open, bars.at(-1)!.close]).toEqual([480, 100, 100]);
+  it('closes the cycle where it opened, twelve hours long, with an ATR of 2 throughout', () => {
+    expect([bars.length, bars[0]!.open, bars.at(-1)!.close]).toEqual([720, 100, 100]);
     expect(bars.every((b, i) => b.high - b.low === 2 && (i === 0 || b.open === bars[i - 1]!.close))).toBe(true);
   });
 });
@@ -137,7 +137,7 @@ const HEADS: Case[] = [
   { why: 'a head 7 over equal shoulders, 18 over a flat neckline, after a rise, broken 11 bars after the right shoulder', bars: legs([12, -1], [14, 1], [10, -1], [17, 1], [17, -1], [10, 1], [12, -1]), hit: { index: 79, from: 25, known: 90 } },
   // The armpits 91.5 then 95.5: at 85 the close (98) is under the rising neckline (98.17), though over the right armpit.
   { why: 'its neckline sloping up, broken under it', bars: legs([12, -1], [14, 1], [10, -1], [17, 1], [13, -1], [6, 1], [3, -1], [10, 0], [16, -1]), hit: { index: 71, from: 25, known: 85 } },
-  // The armpits 95.5 then 91.5: the close (91) at 92 is the first under the right armpit, though over the falling neckline (88.7).
+  // The armpits 95.5 then 91.5: the close (91) at 92 is the first under the right armpit, though over the falling neckline (87.4).
   { why: 'its neckline sloping down, broken under the right armpit', bars: legs([12, -1], [14, 1], [6, -1], [13, 1], [17, -1], [10, 1], [3, -1], [10, 0], [16, -1]), hit: { index: 71, from: 25, known: 92 } },
   { why: 'its head 1 over its shoulders, not over 1 ATR', bars: legs([12, -1], [14, 1], [10, -1], [11, 1], [11, -1], [10, 1], [12, -1]) },
   { why: 'its shoulders 3 apart, over 1 ATR', bars: legs([12, -1], [14, 1], [10, -1], [17, 1], [17, -1], [13, 1], [15, -1]) },

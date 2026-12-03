@@ -81,7 +81,10 @@ export interface MarginClient {
   market(ticker: string, opts?: MarginReadOptions): Promise<PerpMarket>;
   /** The book, each side best first; `depth` keeps that many levels a side (0 or omitted: all). */
   orderbook(ticker: string, q?: { depth?: number }, opts?: MarginReadOptions): Promise<PerpBook>;
-  /** Candles ending in `[startTs, endTs]`, ascending, read in calls of at most 5,000 candles each. The period in progress isn't served. */
+  /**
+   * Candles ending in `[startTs, endTs]`, ascending, read in calls of at most 5,000 candles each. The candle in progress, its trades so far,
+   * is served when `endTs` reaches past its period's end (docs/kalshi-facts.md).
+   */
   candles(ticker: string, q: PerpCandleQuery, opts?: MarginReadOptions): Promise<CountedList<PerpCandle>>;
   /** One page of trades, newest first; `cursor` null on the last page. */
   tradesPage(q: PerpTradeQuery, opts?: MarginReadOptions): Promise<Page<PerpTrade>>;
