@@ -10,7 +10,7 @@
  */
 import { IconEye, IconEyeOff, IconSettings, IconX } from '@tabler/icons-react';
 import type { WorkspaceIndicator } from '@improvedbroccoli/protocol';
-import type { IChartApi, MouseEventParams, PriceFormat, Time } from 'lightweight-charts';
+import type { AutoscaleInfo, IChartApi, MouseEventParams, PriceFormat, Time } from 'lightweight-charts';
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '../controls/Icon';
 import type { ChartPoint } from './bar-grid';
@@ -54,15 +54,17 @@ export interface ChartIndicators {
 
 export function useChartIndicators(opts: {
   indicators: readonly WorkspaceIndicator[];
-  /** The price scale's format, for an indicator over the price. */
+  /** The price scale's format, for the values that are prices. */
   priceFormat: () => PriceFormat;
+  /** How an indicator over the price takes part in the price axis's range (the library's own when absent). */
+  priceAutoscale?: (base: () => AutoscaleInfo | null) => AutoscaleInfo | null;
   /** A price as the chart writes it, for the legend. */
   priceText: (v: number) => string;
   actions: IndicatorActions;
 }): ChartIndicators {
   const shown = useMemo(() => shownIndicators(opts.indicators), [opts.indicators]);
-  const now = useRef({ shown, priceFormat: opts.priceFormat, priceText: opts.priceText });
-  now.current = { shown, priceFormat: opts.priceFormat, priceText: opts.priceText };
+  const now = useRef({ shown, priceFormat: opts.priceFormat, priceText: opts.priceText, priceAutoscale: opts.priceAutoscale });
+  now.current = { shown, priceFormat: opts.priceFormat, priceText: opts.priceText, priceAutoscale: opts.priceAutoscale };
   const layer = useRef<IndicatorLayer | undefined>(undefined);
   const crossTime = useRef<number | null>(null);
   const store = useRef<{ state: LegendState; listeners: Set<() => void> }>({ state: EMPTY, listeners: new Set() });
@@ -85,7 +87,10 @@ export function useChartIndicators(opts: {
 
   const attach = useCallback(
     (chart: IChartApi) => {
-      const l = new IndicatorLayer(chart, () => now.current.priceFormat());
+      const l = new IndicatorLayer(chart, {
+        priceFormat: () => now.current.priceFormat(),
+        ...(now.current.priceAutoscale ? { priceAutoscale: (base: () => AutoscaleInfo | null) => now.current.priceAutoscale!(base) } : {}),
+      });
       layer.current = l;
       l.set(now.current.shown);
       chart.subscribeCrosshairMove((p: MouseEventParams<Time>) => {

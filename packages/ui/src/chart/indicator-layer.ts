@@ -6,15 +6,30 @@
  *
  * `set` takes the tab's indicators as the model shows them: an indicator gone, or moved to another pane, loses its series; a new one gets
  * them; one kept has its colours and visibility applied. `draw` computes every indicator over the chart's points and gives each series its
- * whole line (a few thousand points at most, at each update: the chart's own data rate). The lines last drawn answer the legend
- * (`lines`).
+ * whole line (a few thousand points at most, at each update: the chart's own data rate); a histogram's bars take their colour by their
+ * sign. The lines last drawn answer the legend (`lines`). Values that are prices (over the price, MACD, ATR) are written in the chart's
+ * price format, plain ones (RSI) with two decimals; an indicator's levels (RSI's 70, 50 and 30) are dashed lines across its pane.
  */
-import { HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type PriceFormat, type UTCTimestamp } from 'lightweight-charts';
+import { HistogramSeries, LineSeries, LineStyle, type AutoscaleInfo, type IChartApi, type ISeriesApi, type PriceFormat, type UTCTimestamp } from 'lightweight-charts';
 import type { ChartPoint } from './bar-grid';
-import { barsOf, outputLines, type LinePoint, type ShownIndicator } from './indicator-model';
+import { barsOf, outputLines, pricedValues, valueColor, type LinePoint, type ShownIndicator } from './indicator-model';
 
 /** A pane of its own is this share of the price pane's height (the library weighs the price pane 2 by default, so it is a share of that). */
 const PANE_SHARE = 1 / 3;
+/** A plain value's format: two decimals. */
+const PLAIN_FORMAT: PriceFormat = { type: 'price', precision: 2, minMove: 0.01 };
+/** The levels' grey (TradingView's). */
+const LEVEL_COLOR = '#787b86';
+
+export interface IndicatorLayerOptions {
+  /** The price scale's format, for the values that are prices (their axis labels read as the candles'). */
+  priceFormat(): PriceFormat;
+  /**
+   * How an indicator over the price takes part in the price axis's range (the library's own when absent): the event chart's 0–100% axis
+   * keeps its range whatever an indicator does.
+   */
+  priceAutoscale?: (base: () => AutoscaleInfo | null) => AutoscaleInfo | null;
+}
 
 type IndicatorSeries = ISeriesApi<'Line'> | ISeriesApi<'Histogram'>;
 
@@ -28,11 +43,14 @@ export class IndicatorLayer {
   private drawn = new Map<number, Record<string, LinePoint[]>>();
   private points: readonly ChartPoint[] = [];
 
-  /** `priceFormat`: the price scale's format, for an indicator over the price (its axis label reads as the candles'). */
   constructor(
     private readonly chart: IChartApi,
-    private readonly priceFormat: () => PriceFormat,
+    private readonly opts: IndicatorLayerOptions,
   ) {}
+
+  private formatOf(ind: ShownIndicator): PriceFormat {
+    return pricedValues(ind) ? this.opts.priceFormat() : PLAIN_FORMAT;
+  }
 
   /** The tab's indicators now, in the model's order; their lines are drawn again over the points last given. */
   set(list: readonly ShownIndicator[]): void {
@@ -53,10 +71,13 @@ export class IndicatorLayer {
       }
       const series = new Map<string, IndicatorSeries>();
       const isNewPane = ind.pane > 0 && ind.pane >= this.chart.panes().length;
+      const autoscale = ind.pane === 0 && this.opts.priceAutoscale ? { autoscaleInfoProvider: this.opts.priceAutoscale } : {};
       for (const o of ind.def.outputs) {
-        const common = { color: ind.colors[o.key], visible: !ind.hidden, lastValueVisible: true, priceLineVisible: false, ...(ind.pane === 0 ? { priceFormat: this.priceFormat() } : {}) };
+        const common = { color: ind.colors[o.key], visible: !ind.hidden, lastValueVisible: true, priceLineVisible: false, priceFormat: this.formatOf(ind), ...autoscale };
         series.set(o.key, o.style === 'histogram' ? this.chart.addSeries(HistogramSeries, common, ind.pane) : this.chart.addSeries(LineSeries, { ...common, lineWidth: 1, crosshairMarkerVisible: false }, ind.pane));
       }
+      const first = series.get(ind.def.outputs[0]!.key);
+      for (const price of ind.def.levels ?? []) first?.createPriceLine({ price, color: LEVEL_COLOR, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
       const panes = this.chart.panes();
       if (isNewPane) panes[ind.pane]?.setStretchFactor((panes[0]?.getStretchFactor() ?? 1) * PANE_SHARE);
       this.held.set(ind.id, { ind, series });
@@ -64,9 +85,9 @@ export class IndicatorLayer {
     this.draw(this.points);
   }
 
-  /** The price scale's format changed (a perp's decimals): the indicators over the price take it. */
+  /** The price scale's format changed (a perp's decimals): the indicators whose values are prices take it. */
   formatChanged(): void {
-    for (const h of this.held.values()) if (h.ind.pane === 0) for (const s of h.series.values()) s.applyOptions({ priceFormat: this.priceFormat() });
+    for (const h of this.held.values()) if (pricedValues(h.ind)) for (const s of h.series.values()) s.applyOptions({ priceFormat: this.opts.priceFormat() });
   }
 
   /** Every indicator's lines over `points` (the chart's, as it shows them). */
@@ -78,7 +99,12 @@ export class IndicatorLayer {
     for (const [id, h] of this.held) {
       const lines = outputLines(h.ind, bars);
       this.drawn.set(id, lines);
-      for (const [key, s] of h.series) s.setData((lines[key] ?? []).map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+      for (const o of h.ind.def.outputs) {
+        const line = lines[o.key] ?? [];
+        const s = h.series.get(o.key);
+        if (o.style === 'histogram') s?.setData(line.map((p) => ({ time: p.time as UTCTimestamp, value: p.value, color: valueColor(h.ind, o, p.value) })));
+        else s?.setData(line.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+      }
     }
   }
 

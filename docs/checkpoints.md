@@ -5,6 +5,29 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: EMA, Bollinger bands, RSI, MACD and ATR (the detection phase, step 2)
+
+**What changed:**
+- **The Indicators dialog lists six:** SMA, EMA and Bollinger bands over the price; RSI, MACD and ATR each in a pane of its own below
+  it, a third of the price pane's height, in the order added. TradingView's defaults: EMA 9, BB 20 and 2, RSI 14 (with dashed lines at
+  70, 50 and 30), MACD 12, 26 and 9 (its histogram green at or above zero, red below), ATR 14.
+- **Each pane's legend** sits at its pane's top left, with the same buttons. Remove a pane's indicator and the panes below move up.
+- **The values are checked against StockCharts' published worked examples** (EMA, Bollinger bands, RSI, ATR) to nine decimal places.
+- On an event tab in 0–100% mode, an indicator never stretches the axis past 0 or 100.
+
+**To try:**
+1. `pnpm start`, open BTC's perp at 5m.
+2. Indicators: add **Relative Strength Index**, **MACD** and **Bollinger Bands** in one go, then Close. The bands wrap the candles; RSI and
+   MACD each get a pane below, RSI's with its 70, 50 and 30 lines.
+3. Compare with TradingView's BTC chart at the same interval: RSI 14 and MACD 12, 26 and 9 should read the same at the same bar (the
+   prices are Kalshi's, so small differences follow the prices; the shapes should match).
+4. Hover RSI's legend line and remove it: MACD's pane moves up.
+5. **One check for the EMA, on TradingView itself:** on any symbol, add EMA 9 and scroll to the very first bar of its history. If the line
+   starts on the 9th bar, TradingView starts it as improvedbroccoli does (from the average of the first 9); if it starts on the first
+   bar, it starts from the first close: tell me and I'll switch (only the first few dozen bars of a history differ).
+
+**Not done:** detectors (step 3). Bollinger bands have no fill between the bands yet.
+
 ### 2026-12-03: indicators on the chart (the detection phase, step 1)
 
 **What changed:**

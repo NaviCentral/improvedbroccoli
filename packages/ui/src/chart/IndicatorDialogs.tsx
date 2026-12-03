@@ -13,7 +13,7 @@ import { MAX_TAB_INDICATORS, type WorkspaceIndicator } from '@improvedbroccoli/p
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, ColorPicker, DialogShell, TextInput } from '../controls';
 import type { IndicatorActions } from './ChartIndicators';
-import { addIndicator, canAdd, matchingKinds, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens } from './indicator-model';
+import { addIndicator, canAdd, colorSlots, matchingKinds, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens } from './indicator-model';
 import s from './IndicatorDialogs.module.css';
 
 type Open = { kind: 'add' } | { kind: 'settings'; id: number } | null;
@@ -177,10 +177,10 @@ function SettingsDialog({ indicator, def, onApply, onClose }: { indicator: Works
             {v === null && <span className={s.problem}>{spec.integer ? `A whole number from ${spec.min} to ${spec.max}` : `A number from ${spec.min} to ${spec.max}`}</span>}
           </label>
         ))}
-        {def.outputs.map((o) => (
-          <div key={o.key} className={s.row}>
-            <span className={s.name}>{o.label}</span>
-            <ColorPicker label={`${o.label} colour`} testId={`indicator-color-${o.key}`} value={colors[o.key] ?? o.color} onChange={(c) => setColors({ ...colors, [o.key]: c })} />
+        {colorSlots(def).map((c) => (
+          <div key={c.key} className={s.row}>
+            <span className={s.name}>{c.label}</span>
+            <ColorPicker label={`${c.label} colour`} testId={`indicator-color-${c.key}`} value={colors[c.key] ?? c.color} onChange={(v) => setColors({ ...colors, [c.key]: v })} />
           </div>
         ))}
         <button type="submit" hidden />

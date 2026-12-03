@@ -500,16 +500,24 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   and not clickable again until the dialog is opened again (repeated clicks had stacked identical copies), so a second of the same kind
   (an SMA 9 beside an SMA 50) is a new opening, then its settings. A tab holds at most 10. An
   event tab's indicators are its market chart's: while the candles area shows All outcomes, the button is off and `/` does nothing.
-- **Where it draws:** over the price, on the price's scale and in its format (SMA), or in a pane of its own below the price, a third of
-  the price's height (the oscillators, from step 2), the panes in the order added. It is worked out over the bars the chart shows (a slot
-  with no trade is no bar), the forming one included, in the view shown (an event's YES or NO; a perp's underlying price).
+- **Where it draws:** over the price, on the price's scale and in its format (SMA, EMA, Bollinger bands), or in a pane of its own below
+  the price, a third of the price pane's height (RSI, MACD, ATR), the panes in the order added; a pane removed, those below it move up. It
+  is worked out over the bars the chart shows (a slot with no trade is no bar), the forming one included, in the view shown (an event's
+  YES or NO; a perp's underlying price). An indicator over the price takes part in the fitted axis, as TradingView's do, but never
+  stretches an event's 0–100% axis. Values that are prices (the averages, the bands, MACD, ATR) are written as the chart writes a price;
+  RSI's with two decimals, with dashed lines at 70, 50 and 30. MACD's histogram is in one colour at or above zero and another below.
 - **The legend:** a line per indicator at the top left of its pane: its name and inputs ("SMA 20"), then each output's value in its colour
   at the crosshair's bar, or at the last bar when the crosshair is off the chart. Under the pointer or the focus, the line's buttons hide
   or show it (a hidden one keeps its line, greyed, and its pane), open its settings, or remove it.
 - **Its settings:** a dialog with its inputs (a value outside an input's bounds is refused, OK greyed, with the bounds said) and each
-  output's colour (the colour control); OK applies both. A colour left at the catalog's default isn't saved, so it follows the default.
-- **The first indicator** is the simple moving average (TradingView's "Moving Average Simple", length 9 by default); step 2 adds the EMA,
-  Bollinger bands, RSI, MACD and ATR.
+  colour (each output's, and MACD's histogram below zero; the colour control); OK applies both. A colour left at the catalog's default
+  isn't saved, so it follows the default.
+- **The indicators** (step 2), TradingView's definitions and defaults, over the closes: Moving Average Simple (SMA 9), Moving Average
+  Exponential (EMA 9, started from the simple average of its first 9 bars: StockCharts' start, the owner's choice of 2026-12-03; that
+  TradingView's built-in starts the same is unverified, and only the first lengths of a history would differ), Bollinger Bands (20 bars,
+  2 deviations; the population's deviation), Relative Strength Index (RSI 14, Wilder's averages), MACD (12, 26 and 9: the line, its
+  signal and their histogram) and Average True Range (ATR 14, Wilder's average of the true range). Each is tested against StockCharts
+  ChartSchool's worked spreadsheets, and MACD against one worked by hand (`packages/detect/src/reference.test.ts`).
 
 ## The chart's lessons
 

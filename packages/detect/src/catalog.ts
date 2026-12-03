@@ -6,11 +6,18 @@
  *
  * A saved indicator names its kind and its inputs (the workspace's `WorkspaceIndicator`); `paramsOf` reads its inputs leniently, an input
  * missing or out of its bounds taking its default, so an indicator saved by an earlier version still draws.
+ *
+ * The defaults are TradingView's built-in indicators': SMA and EMA 9; Bollinger bands 20 and 2; RSI 14 with its 70, 50 and 30 lines; MACD
+ * 12, 26 and 9; ATR 14 (the step 1 research of 2026-12-03 found MACD's 12, 26 and 9 stated by StockCharts and not on TradingView's page:
+ * unverified there). The colours are TradingView's where known (the MA and MACD blue, the signal's orange, RSI's purple), else the
+ * app's own.
  */
-import { sma } from './average';
+import { ema, sma } from './average';
 import type { Bar, Series } from './bar';
+import { macd, rsi } from './momentum';
+import { atr, bollinger } from './volatility';
 
-export type IndicatorKind = 'sma';
+export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr';
 
 /** An input: a whole number (a length) or a decimal (a multiplier), within its bounds. */
 export interface ParamSpec {
@@ -28,6 +35,8 @@ export interface OutputSpec {
   label: string;
   style: 'line' | 'histogram';
   color: string;
+  /** A histogram's colour for its bars below zero (its own colour is for those at zero and above); none for a line. */
+  belowColor?: string;
 }
 
 export interface IndicatorDef {
@@ -38,6 +47,10 @@ export interface IndicatorDef {
   short: string;
   /** Over the price (on its scale), or in a pane of its own below the price. */
   place: 'price' | 'pane';
+  /** Its values are prices (written as the chart writes a price: an average, a band, MACD, ATR) or plain numbers (RSI). */
+  units: 'price' | 'plain';
+  /** Levels drawn across its pane (RSI's 70, 50 and 30); none for most. */
+  levels?: readonly number[];
   params: readonly ParamSpec[];
   outputs: readonly OutputSpec[];
   /** Each output's series over `bars`, by the output's key, given inputs `paramsOf` has read. */
@@ -46,8 +59,12 @@ export interface IndicatorDef {
 
 const closes = (bars: readonly Bar[]): number[] => bars.map((b) => b.close);
 
+
 /** The longest length an input may take: more bars than a chart reads in one go is a line that never starts. */
 const MAX_LENGTH = 1000;
+
+/** A whole-number length input. */
+const length = (fallback: number, label = 'Length', key = 'length'): ParamSpec => ({ key, label, min: 1, max: MAX_LENGTH, default: fallback, integer: true });
 
 export const INDICATORS: readonly IndicatorDef[] = [
   {
@@ -55,9 +72,70 @@ export const INDICATORS: readonly IndicatorDef[] = [
     name: 'Moving Average Simple',
     short: 'SMA',
     place: 'price',
-    params: [{ key: 'length', label: 'Length', min: 1, max: MAX_LENGTH, default: 9, integer: true }],
+    units: 'price',
+    params: [length(9)],
     outputs: [{ key: 'ma', label: 'MA', style: 'line', color: '#2962ff' }],
     compute: (bars, p) => ({ ma: sma(closes(bars), p.length!) }),
+  },
+  {
+    kind: 'ema',
+    name: 'Moving Average Exponential',
+    short: 'EMA',
+    place: 'price',
+    units: 'price',
+    params: [length(9)],
+    outputs: [{ key: 'ma', label: 'EMA', style: 'line', color: '#2962ff' }],
+    compute: (bars, p) => ({ ma: ema(closes(bars), p.length!) }),
+  },
+  {
+    kind: 'bb',
+    name: 'Bollinger Bands',
+    short: 'BB',
+    place: 'price',
+    units: 'price',
+    params: [length(20), { key: 'mult', label: 'StdDev', min: 0.001, max: 50, default: 2, integer: false }],
+    outputs: [
+      { key: 'basis', label: 'Basis', style: 'line', color: '#ff6d00' },
+      { key: 'upper', label: 'Upper', style: 'line', color: '#2962ff' },
+      { key: 'lower', label: 'Lower', style: 'line', color: '#2962ff' },
+    ],
+    compute: (bars, p) => bollinger(closes(bars), p.length!, p.mult!),
+  },
+  {
+    kind: 'rsi',
+    name: 'Relative Strength Index',
+    short: 'RSI',
+    place: 'pane',
+    units: 'plain',
+    levels: [70, 50, 30],
+    params: [length(14)],
+    outputs: [{ key: 'rsi', label: 'RSI', style: 'line', color: '#7e57c2' }],
+    compute: (bars, p) => ({ rsi: rsi(closes(bars), p.length!) }),
+  },
+  {
+    kind: 'macd',
+    name: 'MACD',
+    short: 'MACD',
+    place: 'pane',
+    units: 'price',
+    params: [length(12, 'Fast length', 'fast'), length(26, 'Slow length', 'slow'), length(9, 'Signal smoothing', 'signal')],
+    // The histogram first, so the lines are drawn over it.
+    outputs: [
+      { key: 'histogram', label: 'Histogram', style: 'histogram', color: '#26a69a', belowColor: '#ff5252' },
+      { key: 'macd', label: 'MACD', style: 'line', color: '#2962ff' },
+      { key: 'signal', label: 'Signal', style: 'line', color: '#ff6d00' },
+    ],
+    compute: (bars, p) => macd(closes(bars), p.fast!, p.slow!, p.signal!),
+  },
+  {
+    kind: 'atr',
+    name: 'Average True Range',
+    short: 'ATR',
+    place: 'pane',
+    units: 'price',
+    params: [length(14)],
+    outputs: [{ key: 'atr', label: 'ATR', style: 'line', color: '#b71c1c' }],
+    compute: (bars, p) => ({ atr: atr(bars, p.length!) }),
   },
 ];
 

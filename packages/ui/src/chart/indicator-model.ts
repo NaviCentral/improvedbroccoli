@@ -26,6 +26,24 @@ export interface ShownIndicator {
   pane: number;
 }
 
+/** A colour an indicator draws in: an output's, or a histogram's below zero (keyed `<output>Below`), with its default. */
+export interface ColorSlot {
+  key: string;
+  label: string;
+  color: string;
+}
+
+/** Every colour of an indicator, in its outputs' order, each histogram's below-zero colour after its own. */
+export function colorSlots(def: IndicatorDef): ColorSlot[] {
+  return def.outputs.flatMap((o) => [
+    { key: o.key, label: o.label, color: o.color },
+    ...(o.belowColor !== undefined ? [{ key: `${o.key}Below`, label: `${o.label} below zero`, color: o.belowColor }] : []),
+  ]);
+}
+
+/** Whether an indicator's values are written as the chart writes a price: over the price, or a price-valued one in its pane (MACD, ATR). */
+export const pricedValues = (ind: Pick<ShownIndicator, 'def' | 'pane'>): boolean => ind.pane === 0 || ind.def.units === 'price';
+
 /** The saved list as the chart draws it: the kinds the catalog has, in order, with their panes. */
 export function shownIndicators(list: readonly WorkspaceIndicator[]): ShownIndicator[] {
   const out: ShownIndicator[] = [];
@@ -34,7 +52,7 @@ export function shownIndicators(list: readonly WorkspaceIndicator[]): ShownIndic
     const def = indicatorDef(saved.kind);
     if (!def) continue;
     const colors: Record<string, string> = {};
-    for (const o of def.outputs) colors[o.key] = saved.colors !== undefined && Object.hasOwn(saved.colors, o.key) ? saved.colors[o.key]! : o.color;
+    for (const c of colorSlots(def)) colors[c.key] = saved.colors !== undefined && Object.hasOwn(saved.colors, c.key) ? saved.colors[c.key]! : c.color;
     out.push({ id: saved.id, def, params: paramsOf(def, saved.params), hidden: saved.hidden === true, colors, pane: def.place === 'price' ? 0 : ++panes });
   }
   return out;
@@ -120,7 +138,7 @@ export function setSettings(list: readonly WorkspaceIndicator[], id: number, par
     if (i.id !== id) return i;
     const def = indicatorDef(i.kind);
     if (!def) return i;
-    const own = Object.fromEntries(def.outputs.filter((o) => Object.hasOwn(colors, o.key) && colors[o.key] !== o.color).map((o) => [o.key, colors[o.key]!]));
+    const own = Object.fromEntries(colorSlots(def).filter((c) => Object.hasOwn(colors, c.key) && colors[c.key] !== c.color).map((c) => [c.key, colors[c.key]!]));
     const { colors: _was, ...rest } = i;
     return { ...rest, params: paramsOf(def, params), ...(Object.keys(own).length > 0 ? { colors: own } : {}) };
   });
@@ -160,22 +178,28 @@ export interface LegendRow {
   values: { key: string; text: string; color: string }[];
 }
 
-/** A value in a pane of its own: two decimals, as TradingView shows an oscillator's. */
-const paneValueText = (v: number): string => v.toFixed(2);
+/** A plain value (RSI's): two decimals, as TradingView shows an oscillator's. */
+const plainText = (v: number): string => v.toFixed(2);
+
+/** The colour a value is drawn in: its output's, or for a histogram's bar below zero its below-zero colour. */
+export function valueColor(ind: Pick<ShownIndicator, 'colors'>, output: { key: string; belowColor?: string }, v: number): string {
+  return output.belowColor !== undefined && v < 0 ? ind.colors[`${output.key}Below`]! : ind.colors[output.key]!;
+}
 
 /**
- * The legend's lines, in the indicators' order: each output's value at `time` (the crosshair's bar; the last bar when null), in the price's
- * format over the price (`priceText`) and with two decimals in a pane.
+ * The legend's lines, in the indicators' order: each output's value at `time` (the crosshair's bar; the last bar when null) in its colour
+ * (a histogram's below zero in its below-zero colour), written as a price where the values are prices (`priceText`) and with two decimals
+ * where they are plain (RSI).
  */
 export function legendRows(shown: readonly ShownIndicator[], linesOf: (id: number) => Record<string, readonly LinePoint[]>, time: number | null, priceText: (v: number) => string): LegendRow[] {
   return shown.map((ind) => {
     const lines = linesOf(ind.id);
-    const text = ind.pane === 0 ? priceText : paneValueText;
+    const text = pricedValues(ind) ? priceText : plainText;
     const values = ind.hidden
       ? []
       : ind.def.outputs.map((o) => {
           const v = valueAt(lines[o.key] ?? [], time);
-          return { key: o.key, text: v === null ? '' : text(v), color: ind.colors[o.key]! };
+          return { key: o.key, text: v === null ? '' : text(v), color: valueColor(ind, o, v ?? 0) };
         });
     return { id: ind.id, name: legendName(ind), pane: ind.pane, hidden: ind.hidden, values };
   });

@@ -101,7 +101,9 @@ pure, with its own tests (the testing table below).
    its test. **In** (2026-12-03; the owner approved the store for the phase's commits that copy a tab's new fields).
 2. **The first indicators,** each against reference values: SMA, EMA, Bollinger bands, RSI, MACD and ATR (volume is drawn already). With
    them, the first panes: a test of a pane indicator removed before another and of the panes' legends in place (step 1's review), and
-   an event chart's 0–100% axis kept when an indicator over its price runs outside it.
+   an event chart's 0–100% axis kept when an indicator over its price runs outside it. **In** (2026-12-03): StockCharts ChartSchool's
+   spreadsheets for EMA, Bollinger bands, RSI and ATR, and a MACD worked by hand; the EMA starts from the simple average of its first
+   bars (the owner's "as recommended"; unverified against TradingView's built-in).
 3. **The detector frame and both modes, with candlestick patterns.** A detector takes the closed bars (and the indicators it needs) and
    returns hits, each with the bar it marks, the bar it was known at, its direction and a label; every detector has the replay test (bar
    by bar, the same hits as over the history). **Automatic:** a tab's switched-on detectors run on its bars as they close, on every open

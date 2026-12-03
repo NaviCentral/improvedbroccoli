@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from './bar-grid';
 import { indicatorDef } from '@improvedbroccoli/detect';
-import { addIndicator, barsOf, canAdd, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt } from './indicator-model';
+import { addIndicator, barsOf, canAdd, colorSlots, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt, valueColor } from './indicator-model';
 
 const sma = (id: number, length: number, more: Partial<WorkspaceIndicator> = {}): WorkspaceIndicator => ({ id, kind: 'sma', params: { length }, ...more });
 const point = (time: number, close?: number): ChartPoint => (close === undefined ? { time, volume: 0 } : { time, candle: { open: close, high: close, low: close, close }, volume: 2 });
@@ -97,5 +97,41 @@ describe("the indicators' dialogs", () => {
     expect(slashOpens(key('/', { ctrlKey: true }), { tagName: 'DIV' })).toBe(false);
     for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) expect(slashOpens(key('/'), { tagName })).toBe(false);
     expect(slashOpens(key('/'), { tagName: 'DIV', isContentEditable: true })).toBe(false);
+  });
+});
+
+describe('indicators in panes (step 2)', () => {
+  const ind = (id: number, kind: string, more: Partial<WorkspaceIndicator> = {}): WorkspaceIndicator => ({ id, kind, params: {}, ...more });
+
+  it('number the panes in the list order, the price ones staying on the price, and a removal renumbers the later ones', () => {
+    const list = [ind(1, 'rsi'), ind(2, 'sma'), ind(3, 'macd'), ind(4, 'atr'), ind(5, 'bb')];
+    expect(shownIndicators(list).map((s) => [s.def.kind, s.pane])).toEqual([['rsi', 1], ['sma', 0], ['macd', 2], ['atr', 3], ['bb', 0]]);
+    expect(shownIndicators(removeIndicator(list, 1)).map((s) => [s.def.kind, s.pane])).toEqual([['sma', 0], ['macd', 1], ['atr', 2], ['bb', 0]]);
+  });
+
+  it("write RSI's values plainly and MACD's and ATR's as prices; a histogram's bar below zero in its own colour", () => {
+    const shown = shownIndicators([ind(1, 'rsi'), ind(2, 'macd', { colors: { histogramBelow: '#123456' } })]);
+    const lines: Record<number, Record<string, { time: number; value: number }[]>> = {
+      1: { rsi: [{ time: 60, value: 70.5321 }] },
+      2: { histogram: [{ time: 60, value: -1.5 }], macd: [{ time: 60, value: 2 }], signal: [{ time: 60, value: 3.5 }] },
+    };
+    const price = (v: number) => `p${v}`;
+    const rows = legendRows(shown, (id) => lines[id] ?? {}, null, price);
+    expect(rows[0]!.values).toEqual([{ key: 'rsi', text: '70.53', color: '#7e57c2' }]);
+    expect(rows[0]!.name).toBe('RSI 14');
+    expect(rows[1]!.name).toBe('MACD 12 26 9');
+    expect(rows[1]!.values).toEqual([
+      { key: 'histogram', text: 'p-1.5', color: '#123456' },
+      { key: 'macd', text: 'p2', color: '#2962ff' },
+      { key: 'signal', text: 'p3.5', color: '#ff6d00' },
+    ]);
+  });
+
+  it("list every colour, a histogram's below-zero one after its own, and save only those off their defaults", () => {
+    const macdDef = indicatorDef('macd')!;
+    expect(colorSlots(macdDef).map((c) => c.key)).toEqual(['histogram', 'histogramBelow', 'macd', 'signal']);
+    const set = setSettings([ind(1, 'macd')], 1, { fast: 5, slow: 35, signal: 5 }, { histogram: '#26a69a', histogramBelow: '#000000', macd: '#2962ff', signal: '#ff6d00' });
+    expect(set[0]).toEqual({ id: 1, kind: 'macd', params: { fast: 5, slow: 35, signal: 5 }, colors: { histogramBelow: '#000000' } });
+    expect(valueColor(shownIndicators(set)[0]!, macdDef.outputs[0]!, 0)).toBe('#26a69a');
   });
 });

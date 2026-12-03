@@ -156,3 +156,44 @@ test("an event tab's chart takes an indicator as a perp's does", async ({ page, 
   await expect(candles.getByTestId('indicator-value-1-ma')).toHaveText(/^\d+(\.\d+)?%$/);
   await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 1, kind: 'sma', params: { length: 9 } }]);
 });
+
+// The panes (step 2, and step 1's review): RSI and MACD each in a pane of their own below the price, in the order added, each legend at
+// its pane's top; RSI removed, its pane goes and MACD's moves up, its legend with it.
+test('RSI and MACD each take a pane below the price, their legends at their panes; removing the first moves the second up', async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, INTERVAL, bars());
+  await openPerp(page, desk, FAKE_COIN_PERP);
+  await tabInView(page).getByTestId('perp-indicators').click();
+  const dialog = page.getByTestId('indicators-dialog');
+  await dialog.getByTestId('indicator-add-rsi').click();
+  await dialog.getByTestId('indicator-add-macd').click();
+  await dialog.getByTestId('indicators-close').click();
+  await offChart(page);
+  await expect(legend(page)).toHaveAttribute('data-panes', '3');
+  await expect(legend(page)).toHaveAttribute('data-series', '4'); // RSI's line; MACD's histogram, line and signal
+  const paneLegend = (n: number) => tabInView(page).getByTestId(`indicator-pane-legend-${n}`);
+  await expect(paneLegend(1)).toContainText('RSI 14');
+  await expect(paneLegend(2)).toContainText('MACD 12 26 9');
+  // Flat closes and one rise: every change a gain, so RSI is 100.
+  await expect(row(page, 1).getByTestId('indicator-value-1-rsi')).toHaveText('100.00');
+  await expect(row(page, 2).getByTestId('indicator-value-2-macd')).toHaveText(/^\d+\.\d{2}$/);
+
+  // Where each legend sits in the plot: the price pane weighs 2 and each of the others a third of that, so RSI's pane starts at about
+  // three fifths of the plot's height and MACD's at about four fifths.
+  const plot = (await tabInView(page).getByTestId('perp-chart').boundingBox())!;
+  const share = async (n: number) => ((await paneLegend(n).boundingBox())!.y - plot.y) / plot.height;
+  await expect.poll(() => share(1)).toBeGreaterThan(0.5);
+  expect(await share(1)).toBeLessThan(0.68);
+  await expect.poll(() => share(2)).toBeGreaterThan(0.72);
+  expect(await share(2)).toBeLessThan(0.88);
+
+  await row(page, 1).hover();
+  await row(page, 1).getByTestId('indicator-remove-1').click();
+  await offChart(page);
+  await expect(legend(page)).toHaveAttribute('data-panes', '2');
+  await expect(paneLegend(1)).toContainText('MACD 12 26 9');
+  await expect(paneLegend(2)).toHaveCount(0);
+  // MACD's pane now starts at about three quarters of the plot.
+  await expect.poll(() => share(1)).toBeGreaterThan(0.65);
+  expect(await share(1)).toBeLessThan(0.82);
+  await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 2, kind: 'macd', params: { fast: 12, slow: 26, signal: 9 } }]);
+});

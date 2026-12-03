@@ -250,7 +250,14 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   /** What the effects read without being run again for it. */
   const now = useRef({ ticker, interval, view, closeTs, openTs, live, scaleMode, quotesShown });
   now.current = { ticker, interval, view, closeTs, openTs, live, scaleMode, quotesShown };
-  const ind = useChartIndicators({ indicators, priceFormat: () => percentFormat, priceText: formatScalePercent, actions: indicatorActions });
+  // An indicator over the price takes part in the fitted axis, as TradingView's do, but never stretches the 0–100% one (step 1's review).
+  const ind = useChartIndicators({
+    indicators,
+    priceFormat: () => percentFormat,
+    priceText: formatScalePercent,
+    priceAutoscale: (base) => (now.current.scaleMode === 'full' ? null : base()),
+    actions: indicatorActions,
+  });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized } = ind;
 
   /** The theme's colours on the chart and its series. */

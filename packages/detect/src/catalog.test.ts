@@ -15,12 +15,16 @@ describe('the indicator catalog', () => {
         expect(p.default).toBeLessThanOrEqual(p.max);
         if (p.integer) expect(Number.isInteger(p.default)).toBe(true);
       }
-      for (const o of d.outputs) expect(o.color).toMatch(/^#[0-9a-f]{6}$/);
+      for (const o of d.outputs) {
+        expect(o.color).toMatch(/^#[0-9a-f]{6}$/);
+        if (o.belowColor !== undefined) expect(o.style === 'histogram' && /^#[0-9a-f]{6}$/.test(o.belowColor)).toBe(true);
+      }
     }
   });
 
   it('finds an indicator by its kind, and none for a kind it does not have', () => {
     expect(indicatorDef('sma')?.short).toBe('SMA');
+    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr']);
     expect(indicatorDef('nope')).toBeUndefined();
     expect(indicatorDef('constructor')).toBeUndefined();
   });
