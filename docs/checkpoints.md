@@ -5,6 +5,33 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: the side panel on every tab; a fresh start on a perps chart (the chart-first window, step 3)
+
+**What changed:**
+- **The panel is on every tab.** After the tab's own sections come Account (your positions and resting orders, the tab's markets
+  first), Favorites (out of the toolbar's star dropdown, which is gone) and Detections ("No detectors yet."). On the Account tab the
+  panel holds Favorites and Detections only.
+- **This event is gone from the event tab:** the Account section shows the same rows, the event's first.
+- **Sections share the panel's height by weight:** Outcomes and a perp's Book get the most, Detections only its line; fold one and the
+  others take its room.
+- **A first start with no saved workspace opens a perps chart** (the first open perp Kalshi lists). With a workspace saved, nothing
+  changes.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Open "Synthetic busy index close" (search `busy`): the panel shows Outcomes,
+   Book, Account, Favorites, Detections. Star the event in its top bar: it appears in Favorites.
+2. Open SYNCOIN (search `SYNCOIN`): Book, Account, Favorites, Detections. Click the Account tab: Favorites and Detections only.
+3. Fold Outcomes on the event tab: the sections below grow into its room.
+4. The fresh start, on the simulated run's data only (your production data is in another folder and isn't touched): quit, then set the
+   simulated workspace aside with `Rename-Item "$env:APPDATA\improvedbroccoli\data-synthetic\production" production.keep` (renaming the
+   file alone won't do: the store keeps backups and treats a missing file as damage, not a first start). Start it simulated again: the
+   window opens on KXSYNCOINPERP's chart. To put it back: quit, `Remove-Item -Recurse "$env:APPDATA\improvedbroccoli\data-synthetic\production"`,
+   then `Rename-Item "$env:APPDATA\improvedbroccoli\data-synthetic\production.keep" production`.
+5. On tara, in production: your positions and resting orders are in the Account section on a perp or event tab.
+
+**Not done:** no pop-out yet (step 4); the event grid is wide for the panel (it scrolls sideways at 340 px; its columns are a question
+for the owner).
+
 ### 2026-12-02: the event tab chart-first (the chart-first window, step 2; the batched review of steps 1 and 2)
 
 **What changed:**

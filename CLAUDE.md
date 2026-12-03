@@ -16,8 +16,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   key, the read key. One gate step is the owner's: the packaged app started on tara.
 - **The chart-first window is the current phase** (started by the owner on 2026-12-02; [docs/plan.md](docs/plan.md), "The chart-first
   window, in detail"). Steps 0 to 2 are in (the cut's debts; the side panel and the perp tab chart-first, 5d1468e; the event tab
-  chart-first, e463f9f, with the batched review of steps 1 and 2 applied). **Next: step 3, the side panel across tabs** (favorites, the
-  account, a Detections section; the search in the top bar; a fresh start on a perps chart).
+  chart-first, e463f9f, with the batched review of steps 1 and 2 applied; the side panel across tabs and a fresh start on a perps chart,
+  7c9b6df). **Next: step 4, the pop-out** (the side panel in a second window), then the gate.
 - **The primary workstation is tara** (decisions 24 and 26); Kusanagi is a development PC.
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
