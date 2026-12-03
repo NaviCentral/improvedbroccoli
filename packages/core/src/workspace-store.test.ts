@@ -36,6 +36,19 @@ describe('the workspace', () => {
     expect((await open().get()).workspace).toEqual(w);
   });
 
+  it("keeps each tab's indicators (decision 55, 170b) across a restart, and hands out copies of its own", async () => {
+    const w = ws([tab(1, { indicators: [{ id: 1, kind: 'sma', params: { length: 20 }, hidden: true, colors: { ma: '#ff0000' } }] }), { kind: 'perp', ticker: 'KXBTCPERP', interval: 15, indicators: [{ id: 2, kind: 'sma', params: { length: 9 } }] }], 0);
+    const store = open();
+    expect((await store.save(w)).workspace).toEqual(w);
+    // What a caller is handed is its own, down to an indicator's inputs and colours.
+    const handed = (await store.get()).workspace!;
+    handed.tabs[0]!.indicators![0]!.params.length = 99;
+    handed.tabs[0]!.indicators![0]!.colors!.ma = '#000000';
+    handed.tabs[1]!.indicators!.push({ id: 3, kind: 'sma', params: {} });
+    expect((await store.get()).workspace).toEqual(w);
+    expect((await open().get()).workspace).toEqual(w);
+  });
+
   it('keeps at most 10 tabs: 10 are kept, 11 are refused and the file is not changed', async () => {
     const ten = ws(Array.from({ length: 10 }, (_, i) => tab(i)), 9);
     await open().save(ten);

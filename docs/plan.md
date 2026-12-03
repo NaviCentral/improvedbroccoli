@@ -97,8 +97,8 @@ pure, with its own tests (the testing table below).
    needs; a bar-by-bar stepper would have had no use the whole series hasn't). One indicator layer for both charts: overlays on the
    price and panes below it (Lightweight Charts' panes). The Indicators dialog (`/`) and a legend line per indicator (hide, settings,
    remove). Each tab's set is saved with the workspace (its store, `workspace-store.ts`, is a guarded path: its copy of a tab's new
-   fields is its own commit, for the owner); a new tab starts with the set of the tab viewed last. The first indicator, the SMA, is
-   its test. **In** (2026-12-03); the store's copy waits for the owner's approval.
+   fields is its own commit); a new tab starts with the set of the tab viewed last. The first indicator, the SMA, is
+   its test. **In** (2026-12-03; the owner approved the store for the phase's commits that copy a tab's new fields).
 2. **The first indicators,** each against reference values: SMA, EMA, Bollinger bands, RSI, MACD and ATR (volume is drawn already). With
    them, the first panes: a test of a pane indicator removed before another and of the panes' legends in place (step 1's review), and
    an event chart's 0–100% axis kept when an indicator over its price runs outside it.

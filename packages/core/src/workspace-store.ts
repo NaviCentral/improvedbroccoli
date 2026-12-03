@@ -37,7 +37,11 @@ const copyWorkspace = (w: Workspace | null): Workspace | null =>
   w
     ? {
         version: 1,
-        tabs: w.tabs.map((t) => ({ ...t })),
+        // Each tab, with its own copies of its indicators' inputs and colours (decision 55, 170b) when it has any.
+        tabs: w.tabs.map((t) => ({
+          ...t,
+          ...(t.indicators ? { indicators: t.indicators.map((i) => ({ ...i, params: { ...i.params }, ...(i.colors ? { colors: { ...i.colors } } : {}) })) } : {}),
+        })),
         active: w.active,
         // The search history and the favorites (Kenning's decision 58), when the workspace has them.
         ...(w.history ? { history: w.history.map((e) => ({ ...e })) } : {}),
