@@ -115,7 +115,11 @@ pure, with its own tests (the testing table below).
    their current Pine sources; a hand-marked recording of 180 one-minute bars (11 patterns, 5 look-alikes); the switches Auto, Alert and
    Show per detector, kept with the tab; the simulated Kalshi's `KXSYNPATTERNPERP` replaying the recording in three-hour cycles. Then, as
    the owner chose (2026-12-03, "1. as recommended"): a perp chart's forming candle, read with the read's end past the period in progress
-   (docs/kalshi-facts.md: Kalshi returns it then) and its latest candles every 5 s while the tab is in view.
+   (docs/kalshi-facts.md: Kalshi returns it then) and its latest candles every 5 s while the tab is in view. Not started. It touches the
+   page's perp reads (`perp/PerpChart.tsx`, `perp-chart-model.ts`), the core's perp candles (`perp-service.ts`, `perp-bars.ts`: 5m and
+   15m built from 1-minute candles, the minute in progress included), and the two simulated Kalshis, which serve no candle in progress
+   yet (`core/src/kalshi/synthetic.ts`'s margin route; `fake-core/src/fake-perps.ts`): they should, as Kalshi does. Detection is unchanged:
+   it reads closed bars only (`detection-model.ts`, `closedBars`, judged at the read's time).
 4. **Swing structure:** swing highs and lows, higher highs and lows, double tops and bottoms, head and shoulders.
 5. **Support and resistance** from swing points, and their breaks.
 6. **Trendlines and channels,** and their breaks.
