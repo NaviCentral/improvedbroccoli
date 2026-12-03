@@ -1,5 +1,7 @@
 # The cut-over: the run sheet
 
+*History (decision 53, 2026-12-02). This describes the cut-over of the order path, at which improvedbroccoli placed, moved and cancelled its first production orders, with fluffyfiesta's and Kenning's cut-overs before it as history. improvedbroccoli built that order path and cut it on 2026-12-02 when it stopped placing orders (docs/decisions.md, decision 53; docs/plan.md, "The cut"). Nothing in it is in the code now, apart from the key setup, which makes the read key from the one-off full-access key and deletes that key (step 8's check, decision 29), the read-only account panel and the chart. It is kept as the record of what was built and checked.*
+
 improvedbroccoli's own run sheet comes first, and in it a bare decision number is improvedbroccoli's. fluffyfiesta's cut-over and
 Kenning's follow as history, under the note that marks them.
 

@@ -1,5 +1,7 @@
 # The perps phase's production checks
 
+*History (decision 53, 2026-12-02). This describes the production checks of the perps money path (the margin reads, an order with no switch and a press with no latch, the first perps orders, the app's subaccount and Kalshi's cross stop), run on code that improvedbroccoli built and cut on 2026-12-02 when it stopped placing orders (docs/decisions.md, decision 53; docs/plan.md, "The cut"). Nothing in it is in the code now, apart from check R's signed margin account reads (`kalshi/margin-account.ts`) and the margin private feed; the facts the checks found about Kalshi stand. It is kept as the record of what was built and checked.*
+
 The run sheets of the perps money path's production checks ([plan.md](plan.md), "The perps money path, in detail"; decision 32), newest
 last. Each is approved by the owner with its exact orders and worst case before it runs (CLAUDE.md, "Production only"), and is recorded
 under its own heading as results and log evidence only: the owner's balances, positions, fills and fee rates are account data and stay

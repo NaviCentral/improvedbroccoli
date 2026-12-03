@@ -1,5 +1,7 @@
 # The perps gateway (the perps phase's step 5d)
 
+*History (decision 53, 2026-12-02). This describes the perps gateway, the closer, the margin group keeper, the start-up, the app's perps subaccount and the small perps ticket that improvedbroccoli built and cut on 2026-12-02 when it stopped placing orders (docs/decisions.md, decision 53; docs/plan.md, "The cut"). Nothing in it is in the code now, apart from the signed margin account reads (`kalshi/margin-account.ts`, kept for the chart's account overlays and called by nothing yet) and the margin private feed; the perp chart's public reads (`kalshi/margin-client.ts`, `perp-service.ts`, `perp-bars.ts`) were never part of it. It is kept as the record of what was built and checked.*
+
 The perps gateway sends every perps order the app places: entries (a take or a resting post-only order) and adds, each with its
 stop, and reduce-only closes (decision 34). Its rules are decisions 30 and 33 to 44; its limits are the pure functions of
 `packages/core/src/perps/limits.ts` (step 5b); its order client is `packages/core/src/kalshi/orders-margin.ts` (step 4) and its reads

@@ -5,6 +5,34 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: the cut (decision 53): a chart that places no orders
+
+**What changed:**
+- **improvedbroccoli places no orders.** The owner trades on Kalshi's own site. Everything that placed, previewed, amended, cancelled,
+  grouped or killed an order, moved money or held a key that could is gone: the event ticket, the perps ticket, one-click and the chart's
+  order handles, the ladder's and grid's order clicks, the account panel's Cancel, the kill switch (button, hotkey, tray, STOPPING
+  marker), the order groups, the trading lock, the caps lift, the funding manager, the gateways, the trading key and the money key, the
+  perps subaccount. Roughly 143,000 lines went in six commits (d94e43e, 62998a5, 0357464, fdd29a6 and this one, after 257bebb).
+- **What stays:** the event tab (Outcomes, Candles, Book, This event), the perp tab (chart, header, book), the chart with its candles,
+  bid and ask history, the live best bid and ask across it, and the owner's position and fill lines read from the account; the
+  read-only account panel; the ledger's fills, records and exports; the track record; the pause marker; the keys chip and the read key's
+  setup and removal; the alerts for fills, positions, a stale feed, closing events and favorites.
+- **The app holds one key, the read key.** On a computer set up before (tara), the first start removes the old trading key's files and
+  logs one line; a new "Set up the read key" offers to delete the old keys on Kalshi.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`: the window opens on the Account tab; the status line is the feed, the pause,
+   `KEYS: PUBLIC DATA ONLY` and `SIMULATED KALSHI`. No KILL SWITCH button, no ONE-CLICK, LOCKED or CAPS marker anywhere.
+2. Open an event: the tab has Outcomes, Candles, Book and This event, and no Ticket. Clicking a ladder or grid price does nothing.
+3. Open a perp: the chart, the header and the book, and no ticket under the book.
+4. The Account tab: the keys panel says "Set up the read key" and shows no trading key; the account panel lists orders and positions with
+   no Cancel button.
+5. On tara, in production (`pnpm start`): the first start's log holds one line `the saved keys from before decision 53 included a
+   trading key; it is removed from this computer`, and the keys chip reads `KEYS: READ-ONLY`. The owner's positions show on the chart.
+
+**Not done:** the ledger's order half (decision 165, the owner's); the core's ledger wiring lost its behaviour tests with the order
+tests (a file is owed); no mutation script covers the key library; the chart-first window and detection are the next phases.
+
 ### 2026-12-02: a perps position held with Kalshi's stop (step 5f-3)
 
 **What changed:**

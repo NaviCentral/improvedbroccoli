@@ -1,5 +1,7 @@
 # Removing the latch and the production-orders switch (the perps phase's step 5c)
 
+*History (decision 53, 2026-12-02). This describes the removal of the kill switch's latch and the production-orders switch, step 5c of the perps money path that improvedbroccoli built and cut on 2026-12-02 when it stopped placing orders (docs/decisions.md, decision 53; docs/plan.md, "The cut"). Nothing in it is in the code now: the kill switch itself went with the cut. It is kept as the record of what was built and checked.*
+
 The working map for decisions 41 and 43: what each file does with the kill switch's latch, its re-arm and the production-orders switch,
 and what changes. Made on 2026-11-30 from a read of the tree at `591c114`; line numbers drift, so the files and what they hold are the
 guide. Two commits, each reviewed at xhigh, with its production check put to the owner first:

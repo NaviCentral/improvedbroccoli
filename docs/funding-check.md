@@ -4,6 +4,8 @@
 
 *Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo), except the one-off full-access key's "decision 20", which is KaDesk's D20.*
 
+*improvedbroccoli's own carried copy of the shard funding is gone too: cut on 2026-12-02 when it stopped placing orders (improvedbroccoli's decision 53; docs/plan.md, "The cut").*
+
 *Note, 2026-11-27, for a run of this sheet again (the run below stays as it was):* a saved on now carries across restarts
 (fluffyfiesta's decision 15 (cut 6)), so F1's "Production orders start off" holds only when the setting was saved off, and after the
 restarts in F3a and F4 it may already be on. And at each start funding moves no cash until the check for a group tripped while closed

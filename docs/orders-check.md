@@ -2,6 +2,8 @@
 
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
 
+*improvedbroccoli's own carried copy of the orders from the chart and the ticket is gone too: cut on 2026-12-02 when it stopped placing orders (improvedbroccoli's decision 53; docs/plan.md, "The cut").*
+
 The run sheet for the production checks of decision 15's cuts 1, 6, 3 with 2, and 4 ([decisions.md](decisions.md), decisions 15 and 26 to
 29; [plan.md](plan.md), step 7), run now at the owner's word (decision 29 point 5). Each check is approved by the owner with its exact orders
 and worst case before it runs, and the owner runs it in the app on this PC. The move by amend and the orders from the chart get a second run

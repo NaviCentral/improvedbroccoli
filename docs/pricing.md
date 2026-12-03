@@ -2,7 +2,7 @@
 
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
 
-This file states the rules for every number that says what a market is worth: fair probabilities, expected value (EV), Kelly size, fees as they enter those figures, and the event grid and ladder that show them. The page's screen layout is in Kenning's plan, "The screen"; the live data they read is in [market-data.md](market-data.md); the order ticket and the gateway are in [order-entry.md](order-entry.md).
+This file states the rules for every number that says what a market is worth: fair probabilities, expected value (EV), Kelly size, fees as they enter those figures, and the event grid and ladder that show them. The page's screen layout is in Kenning's plan, "The screen"; the live data they read is in [market-data.md](market-data.md); the order ticket and the gateway, cut by decision 53 (2026-12-02), are history in [order-entry.md](order-entry.md).
 
 **The code.** The core's side is `packages/core/src/pricing` (fair probabilities, fees, EV, Kelly), `value` and `events` (the event service). The screen's side is in `packages/ui`: the grid and ladder parts. All of it is imported from KaDesk with its tests and keeps its rules.
 
@@ -67,7 +67,7 @@ The owner's own probabilities are data per market, not settings. Value against M
 
 **What it is.** EV after taker fees for buying YES or NO now, against the chosen basis: fair (proven events only) or Mine (any $1 market). It needs a market that pays $1, a known fee and a usable price.
 
-**What pays $1.** A market is priced only when it passes the core's $1 test: a binary market with a notional of $1, a strike type and settlement bounds of the known kinds, and a custom strike that is a known target shape. A market that fails says so (a fraction, or which field couldn't be read) and gets no fair value, EV, Kelly, arbitrage flag or the ticket's payout figures. Its prices, book and chart still show. In the grid a market that doesn't pay $1 is marked **FRACTION** or **PAYOUT ?**.
+**What pays $1.** A market is priced only when it passes the core's $1 test: a binary market with a notional of $1, a strike type and settlement bounds of the known kinds, and a custom strike that is a known target shape. A market that fails says so (a fraction, or which field couldn't be read) and gets no fair value, EV, Kelly or arbitrage flag. Its prices, book and chart still show. In the grid a market that doesn't pay $1 is marked **FRACTION** or **PAYOUT ?**.
 
 ### Expected value for one market
 
@@ -178,9 +178,9 @@ Against fair it needs a proven event; against Mine, any $1 market.
 
 ### Clicks
 
-- **A row click** selects its market: the chart, the book and the ticket follow it.
-- **A plain click on a Bid or an Ask** fills the ticket with an order that rests there ([order-entry.md](order-entry.md)): a bid buys that side at the bid, an ask the other side at the matching price. The cell's hover says so. A double click on the cell opens nothing, and the click still selects the row.
-- **A Shift+click on a price cell** fills and places nothing, armed or not (decision 22): it used to add a payoff leg, never an order.
+- **A row click** selects its market: the chart and the book follow it.
+- **A click on a Bid or an Ask** selects the row and nothing more. The ticket it filled ([order-entry.md](order-entry.md), history) went with decision 53 (2026-12-02): the owner trades on Kalshi's site. A double click on the cell opens nothing.
+- **A Shift+click on a price cell** does no more than a click (decision 22: it used to add a payoff leg, never an order).
 
 ## The ladder
 
@@ -214,8 +214,8 @@ The same rule holds in the core's bars and the screen's live point. This mid is 
 
 ### Clicks
 
-- **A click on a bid or an ask** (the YES or NO bid or ask that has a price) fills the ticket with an order that rests there ([order-entry.md](order-entry.md)): a bid buys that side at the bid, an ask the other side at the matching price. It still selects the row.
-- **A Shift+click on a price cell** fills and places nothing, armed or not (decision 22): it used to add a payoff leg, never an order.
+- **A click on a bid or an ask** selects the row and nothing more; the ticket it filled ([order-entry.md](order-entry.md), history) went with decision 53 (2026-12-02).
+- **A Shift+click on a price cell** does no more than a click (decision 22: it used to add a payoff leg, never an order).
 - **A row click** selects that market. A double click on a price cell opens nothing.
 
 ### Reads

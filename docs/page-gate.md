@@ -4,6 +4,8 @@
 
 *Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo).*
 
+*improvedbroccoli's own carried copy of the ladder's take order and the ticket is gone too: cut on 2026-12-02 when it stopped placing orders (improvedbroccoli's decision 53; docs/plan.md, "The cut").*
+
 **For the owner's approval (decisions 25 and 26),** with its exact orders and worst-case cost. It is the page phase's gate in production
 (Kenning's plan, "The page phase, in detail"): a trade from an event tab's ladder, made with the take order at 1 contract, with
 candles on screen and a second tab showing its mark. The packaged set's half of the gate (under 5 minutes) runs before it, against the

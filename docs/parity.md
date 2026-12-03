@@ -2,7 +2,8 @@
 
 *Written 2026-11-29 at the owner's request: "do a preliminary check of the tradingview features/option/interface and analyze how it
 would be implemented in improvedbroccoli". Nothing here is decided. The parity slices come in the order the owner sets ([plan.md](plan.md),
-"Phases"), after the perps money path, the server and the chart-first window (decision 13). The decisions this map raises are at its end.*
+"Phases"), after the cut (decision 53, 2026-12-02: the app places no orders; the owner trades on Kalshi's own site). The decisions this map
+raises are at its end; those about orders are struck.*
 
 **Sources.**
 - TradingView's features page and help center, read 2026-11-29: chart types, drawings, the long and short position tools, the order
@@ -13,19 +14,28 @@ would be implemented in improvedbroccoli". Nothing here is decided. The parity s
 
 Anything not checked against a source is marked *unverified*.
 
-## What improvedbroccoli has today
+## What improvedbroccoli has after the cut (decision 53, 2026-12-02)
 
 - **Two charts on Lightweight Charts 5.3.0:** the event chart and the perp chart ([screen.md](screen.md), "The candle chart" and "The
   perp tab").
 - **Intervals** 1m, 5m, 15m, 1h, 4h and 1d. Kalshi serves 1-minute, hourly and daily bars, and the core builds the rest.
 - **On the chart:** candles, volume, each bar's closing bid and ask as lines, New York day breaks, and history that loads as the chart
   is scrolled back.
-- **Orders from the chart, events only:** a click places or fills the ticket, a drag moves an order, ✕ cancels, and Close closes; the
-  One-click chip arms them. The owner's orders and position are drawn as lines.
+- **The account on the chart, read-only:** the owner's resting orders and position are drawn as lines, and the live best bid and ask
+  across the chart. The orders from the chart (a click, a drag, ✕, Close and the One-click chip) went with decision 53.
 - **The perp tab:** a header with the last price, the settlement and liquidation marks, the index, funding, leverage and open interest;
   a book; prices in the underlying's terms. It reads over REST, with candles every 30 s, and doesn't use the margin feed.
 - **Not built:** a chart-type menu, indicators, drawing tools, chart settings, templates, layouts, compare, price alerts and replay. The
-  alerts that exist are the app's own (fills, refusals, trips, stale feeds).
+  alerts that exist are the app's own (fills, positions, stale feeds, closing events, favorites).
+
+## Detection
+
+The plan's goal 2 ([plan.md](plan.md), "Goals and non-goals") is detection beyond moving averages: indicators as overlays and panes,
+candlestick patterns, swing structure, support and resistance and their breaks, trendlines and channels and their breaks, divergences,
+and volatility squeezes and range breakouts, in two modes: automatic, where each new bar runs the enabled detectors and a hit is marked on
+the chart and announced as it happens, and manual, where the owner picks a detector and every hit in the visible range is marked. The
+indicator and drawing sections below are its building blocks: one pure package of detector math, used by the page to draw and by the core
+to announce, so a hit is announced on exactly what the chart shows. Nothing a detector finds becomes an order (decision 53).
 
 ## What Lightweight Charts gives, and what it leaves
 
@@ -114,7 +124,7 @@ perps money path phase; sub-minute intervals, tick charts, footprint and taker f
 
 Each area gives what TradingView has, what improvedbroccoli would build, where the logic lives, and a rough size (small, medium or
 large). Every pure module here gets unit tests against reference values and a batched review. Anything that turns a chart action into an
-order is money path, with fresh-eyes review at xhigh, mutation tests and production checks (plan.md, "Testing and process").
+order was money path; since decision 53 nothing turns a chart action into an order (plan.md, "Testing and process").
 
 ### 1. Chart types
 
@@ -166,6 +176,9 @@ order is money path, with fresh-eyes review at xhigh, mutation tests and product
 
 ### 4. The long and short position tools
 
+**Not built** (decision 53, 2026-12-02): the owner trades on Kalshi's site, and the chart shows the account read-only. What follows is the
+map as it stood before the cut.
+
 - **TradingView:** the tool "shows the profit and loss (PnL) and estimates risk and closing account balance when the price reaches
   your profit target or stop loss levels". It shows the quantity, the target and the stop (as price, % or ticks) and the risk to reward,
   from inputs that include the account size, the risk, the leverage and the entry. An alert can cover its entry, stop and target.
@@ -181,6 +194,9 @@ order is money path, with fresh-eyes review at xhigh, mutation tests and product
   money path phase, not a parity slice.
 
 ### 5. Chart trading
+
+**Not built** (decision 53, 2026-12-02): nothing in the app places, moves or cancels an order; the owner trades on Kalshi's site. What
+follows is the map as it stood before the cut (the events' chart trading it names as "already" went with the cut).
 
 - **TradingView:**
   - "Order creation on the chart", "Effortless brackets management", "Future orders preview before execution" and "Orders modification
@@ -251,8 +267,8 @@ order is money path, with fresh-eyes review at xhigh, mutation tests and product
 ### 11. The keyboard and the look
 
 - **TradingView:** its shortcuts: `/` for indicators, Alt+H for a horizontal line, Alt+T for a trend line, Ctrl+Z to undo.
-- **improvedbroccoli:** adds them to the carried keys as each slice lands. The kill switch's hotkey stays the only global key. The
-  dark theme exists.
+- **improvedbroccoli:** adds them to the carried keys as each slice lands. There is no global key (the kill switch's hotkey went with
+  decision 53). The dark theme exists.
 
 ### 12. News
 
@@ -266,7 +282,7 @@ order is money path, with fresh-eyes review at xhigh, mutation tests and product
 - Pine Script and any scripting; strategies and backtesting.
 - Any language model's analysis or summaries of the news (decision 23).
 - Ideas, chats, publishing and shared links.
-- Broker integration: improvedbroccoli talks to Kalshi itself.
+- Broker integration and orders of any kind (decision 53): improvedbroccoli reads Kalshi's data, and the owner trades on Kalshi's site.
 - Email and webhook alerts (the data boundary).
 - TradingView's cloud sync. The box gives one shared state within the owner's network.
 
@@ -274,11 +290,11 @@ order is money path, with fresh-eyes review at xhigh, mutation tests and product
 
 - **Pure modules, with unit tests against reference values:** chart types, indicators, drawings and layouts. The components only draw
   what they return (CLAUDE.md, "Logic stays out of the views").
-- **The money path:** the position tool's intent, perps chart trading, and the stop and target drags, all in the perps money path phase.
+- **No money path** (decision 53): the position tool's intent, chart trading and the stop and target drags aren't built.
 - **New dependencies need the owner.** Indicator math and drawing primitives can be improvedbroccoli's own: the tests are needed either
   way, and the official plugins are new (first released 2026-09-16) and cover little of the drawing set.
-- **The lesson.** KVoo built 22 slices of shell and never traded. Each slice here should be one the owner uses while trading perps, in
-  the order of what they use most.
+- **The lesson.** KVoo built 22 slices of shell and never traded. Each slice here should be one the owner uses while trading on Kalshi's
+  site with the chart beside it, in the order of what they use most.
 
 ## A suggested order for the parity slices (the owner's to set)
 
@@ -293,14 +309,14 @@ After the chart-first window:
 
 ## Decisions this map raises
 
-Put to the owner on 2026-11-29; none is decided yet.
+Put to the owner on 2026-11-29. Decision 53 (2026-12-02) struck the order ones.
 
-1. **The perps order from the chart takes the shape of TradingView's long and short position tools** (entry, stop and target, drawn,
-   then placed with a Kalshi-held bracket), in the perps money path phase.
+1. ~~**The perps order from the chart takes the shape of TradingView's long and short position tools** (entry, stop and target, drawn,
+   then placed with a Kalshi-held bracket), in the perps money path phase.~~ Struck by decision 53: no order of any kind.
 2. **What "Customization stays global" means for parity:** one global set of chart settings (colours, grid, crosshair, scale), while
    each chart's content (instrument, interval, indicators, drawings) is its own, and layouts and indicator templates are named sets of
    content. Per-chart settings dialogs and chart templates aren't built.
-3. **The indicator math is one package, shared by the page and the core.**
+3. **The indicator math is one package, shared by the page and the core** (the detection's, "Detection" above).
 4. **No new chart dependencies for now:** improvedbroccoli's own indicator math and drawing primitives, and none of the official plugins.
 5. **The order of the parity slices,** as suggested above or otherwise. *Indicators first was decided on 2026-11-30 (decision 20); the
    rest of the order is still open.*

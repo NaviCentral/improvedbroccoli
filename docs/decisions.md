@@ -871,3 +871,25 @@ order actions and the gate, each slice with a fresh review, mutations and a prod
       core; main; the UI; the protocol and the fake core; the mutation scripts, `guarded-paths.txt` and the docs marked as history. The
       owner's "all as recommended" for 159 to 164 is the `Owner-approved` line of every slice (cited as "decision 53, 164a"), and each
       slice's deletions are reported as it lands. Why: a 50,000-line cut in one commit can't be reviewed; per package it can.
+
+    **The cut's record** (2026-12-02; the owner: "commit and push slice 1, then start slice 2"):
+    - **Slice 1** (d94e43e): the perps order path; 79 files, 26,142 lines out.
+    - **Slice 2** (62998a5): the event order path in the core, the protocol's ticket messages, the UI's ticket, chart order actions,
+      ladder and grid clicks, the account panel's Cancel, the fake core's ticket half; the plan's slices 2, 4 and 5 taken together so
+      each end of a message went at once; 271 files, 90,606 lines out. The chart's "market now" lines (the live best bid and ask) had
+      gone with the click-to-order code and were restored as a display feature (`chart/market-lines.ts`, `chart/market-best.ts`).
+    - **Slice 3a** (0357464): the desktop app's kill switch, hotkey, tray, order groups, trading lock, caps lift, audit and trading key;
+      the main-core protocol down to six messages; the markers; 126 files, 23,681 lines out. **Slice 3b** (fdd29a6): the key library
+      holds one key, with `cleanLegacy()` for a computer set up before (tara); a fresh-eyes review at high effort found nothing blocking
+      and four should-fixes, applied. Its notes: a `remove()` within the first milliseconds of a legacy start could race the clean-up's
+      rewrite (not worth code); a leftover trading.enc that survives is reported at every start; the owner's keys.json keeps nothing of
+      the trading key after the first start.
+    - **Slice 6** (this record's commit): the guarded list reduced (163a), the money path's docs marked as history, the screen, desktop,
+      parity and setup docs for what remains, the open items pruned, the checkpoint.
+    - **Left for the owner:** decision 165 (the ledger's order half, unwired and compiling: `order-tracker`, `audit-writer`,
+      `order-steps`, `order-events`, `order-cost`, the committed-order types, the account view's "own vs elsewhere" split, and the write
+      outcome types kept in `kalshi/orders.ts` for them); the gate's last step, the packaged app started on tara; the old trading key on
+      Kalshi (a new read-key setup offers to delete it). **Owed:** behaviour tests of the core's ledger wiring (they went with
+      `core-control-orders.test.ts`); a mutation script for the key library (a guarded path without one, as before the cut).
+    - **Judgment calls the agents made, kept:** the account the app reads is the primary (0), since no key names a subaccount; the
+      `shutdown` message carries no reason (both served the sweep's wait); the 'closing' alert (an event closing with a stake) stays.

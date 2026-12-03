@@ -4,6 +4,8 @@
 
 *Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo).*
 
+*improvedbroccoli's own carried copy of the gateway and the resting orders this checked is gone too: cut on 2026-12-02 when it stopped placing orders (improvedbroccoli's decision 53; docs/plan.md, "The cut").*
+
 **For the owner's approval (decisions 25, 26 and 69),** with its exact orders and worst-case cost. It is the production check of
 decision 69 ([order-entry.md](order-entry.md), "Price bands" and "As built (Kenning's decision 69)"): a resting order at or behind the best price
 on its side goes with no band, and one improving on it outside the band asks a native confirmation. It runs only in the app on this

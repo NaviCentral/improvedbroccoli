@@ -2,6 +2,8 @@
 
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3), unchanged, as history. Where this record doesn't say otherwise, "fluffyfiesta" is the app that ran it, and a bare decision number is fluffyfiesta's (its log is in fluffyfiesta's repo).*
 
+*The order path the import brought in (the gateway, the ticket, the kill switch, the order groups, the caps and the shard funding) is gone from improvedbroccoli too: cut on 2026-12-02 when it stopped placing orders (improvedbroccoli's decision 53; docs/plan.md, "The cut").*
+
 fluffyfiesta's import of Kenning comes first. Kenning's record of its own import, of KaDesk, follows as history, under its
 own heading.
 

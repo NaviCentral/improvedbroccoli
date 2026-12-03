@@ -11,7 +11,7 @@ What to install and do on the primary workstation to develop, check and run impr
 - **Friday,** the second PC, is no longer used: it ran Kenning's research service, which improvedbroccoli cuts (fluffyfiesta's decision 7).
 - **improvedbroccoli's data folder** is `%APPDATA%\improvedbroccoli`. It holds the settings, the recorded market data, the ledger, the owner's own files and the keys. It is not in the repo, and Claude never reads it in bulk (the data boundary in CLAUDE.md).
 - **Claude Code's memory** (`%USERPROFILE%\.claude\projects\...\memory`) is per folder and per PC. What Claude needs in every session is in CLAUDE.md and these docs.
-- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set them up again. The move to the next workstation (decision 24) copies nothing: improvedbroccoli has no keys, ledger or owner's files of its own yet.
+- **If the PC changes,** the ledger, the raw recordings and the owner's own files (with their backups) can't be rebuilt from Kalshi: copy them with the app closed. Keys don't travel; set the read key up again. The move to tara (decision 24) copied nothing: improvedbroccoli had no keys, ledger or owner's files of its own then.
 - **Files that aren't in git.** `.claude/settings.local.json` holds this PC's own Claude Code permissions.
 
 ## Tools
@@ -106,11 +106,11 @@ node node_modules/electron/install.js
 
 ## Keys
 
-- **improvedbroccoli's keys are made at the cut-over.** The owner types a one-off full-access key, and improvedbroccoli makes its own two keys on Kalshi: "improvedbroccoli read" and "improvedbroccoli trading". Nothing is made before then.
+- **improvedbroccoli holds one key, the read key** (decision 53, 2026-12-02; 160a). The owner types a one-off full-access key into "Set up the read key", and improvedbroccoli makes one key on Kalshi, "improvedbroccoli read", then deletes the one-off key (decision 29). It makes no key that can trade or move money.
 - **Keys are never kept in files.** No key goes in the repo, in a script, in an environment variable or in a doc. The app stores its keys encrypted with Electron's `safeStorage`, which on Windows ties them to the Windows account on this PC. A copied key folder can't be decrypted elsewhere.
-- **Rotation deletes only those two names,** "improvedbroccoli read" and "improvedbroccoli trading".
+- **Rotation deletes only that one name,** "improvedbroccoli read", and, on a computer set up before decision 53, the old "improvedbroccoli trading" after the owner confirms. The old key files (`trading.enc`, `perps.json`) go by themselves at the app's next start ([desktop.md](desktop.md), "Keys").
 - **Claude never reads keys.** It also doesn't read or upload the data folder's database, recordings or logs in bulk.
-- **If this PC is retired,** delete its keys on Kalshi's API keys page.
+- **If this PC is retired,** delete its keys on Kalshi's API keys page; nothing in the app does it for another PC.
 - **Kalshi's production API only,** even in development (Kenning's decision 24). Kalshi's demo environment isn't used and its code is removed (Kenning's decision 28), so there are no demo keys. Tests and CI use the simulated Kalshi.
 
 ## Running
@@ -141,4 +141,4 @@ Otherwise Electron runs as plain Node. A script that starts Electron for you may
 
 **During a packaged run,** leave the mouse and keyboard alone, don't lock the screen, and run no agents. Some steps make real clicks and key presses. The PC mustn't go to sleep, and if you're connected by Remote Desktop, a minimised or disconnected window makes the real-click steps fail.
 
-**Every check that places a real order** runs only in the app on the primary workstation, uses 1 contract or a far post-only order, and has the owner's go each time (Kenning's decisions 25 and 26).
+**No check places an order** since decision 53 (2026-12-02): the app places none. (History: every check that placed a real order ran only in the app on the primary workstation, with 1 contract or a far post-only order, and had the owner's go each time, Kenning's decisions 25 and 26.)

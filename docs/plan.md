@@ -60,7 +60,7 @@ start. Each phase has a gate and no time box.
 |---|---|
 | **The import** (2026-11-29) and **the cut-over** (2026-11-30): history, in [import.md](import.md) and [cutover.md](cutover.md) | Passed |
 | **The perps money path** (2026-11-30 to 12-02, through step 6-2a; history, in [perps-gateway.md](perps-gateway.md) and [perps-checks.md](perps-checks.md)) | Ended by decision 53 |
-| **The cut** (decision 53; started by the owner on 2026-12-02; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on tara and shows a chart |
+| **The cut** (decision 53; started and done 2026-12-02, apart from the owner's packaged start; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on tara and shows a chart |
 | **The chart-first window** | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen |
 | **Detection** | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact |
 | **Parity**, one slice at a time | The owner tries each slice and approves |
@@ -91,10 +91,15 @@ cut leaves awkward is refactored, not stubbed.
    the packaged protections and the checks; the money path's docs marked as history at their top; [parity.md](parity.md) with its order
    sections marked as not built; `docs/open-items.md` pruned.
 
-Then the gate above, and the owner starts the chart-first window.
+*Done 2026-12-02, in six commits (the record under decision 53 in [decisions.md](decisions.md)): slices 1 to 3 as above with the UI, the
+protocol and the fake core taken with each path, a slice 3b for the key library, and slice 6. Of the gate, one step is the owner's: the
+packaged app started on tara.*
 
-**The ledger and the track record** (read-only records of the account) stay through the cut and are judged at the chart-first window's
-start: kept as an account panel if the owner wants the P&L beside the chart, otherwise cut then.
+Then the owner starts the chart-first window.
+
+**The ledger's order half** (`order-tracker`, `audit-writer`, `order-steps`, `order-events`, `order-cost`, the committed-order types,
+the account view's "own vs elsewhere" split) is unwired and compiling, pending the owner's decision 165: cut it, keep the ledger whole
+until the chart phase, or cut the ledger and the track record. The fills, lots, P&L, records and exports stay in every case.
 
 ## What the owner does by hand
 

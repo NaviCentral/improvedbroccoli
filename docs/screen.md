@@ -3,9 +3,11 @@
 *Carried from fluffyfiesta at improvedbroccoli's fork (decision 3). "improvedbroccoli" replaces fluffyfiesta's name where this describes the app, and fluffyfiesta's decisions are cited as such. The dated events before 2026-11-29 it records (the owner's checkpoints, the production checks and runs) were fluffyfiesta's.*
 
 improvedbroccoli's screen is one page per event. This doc holds its rules. It was built in Kenning's page phase (to 2026-12-06): one tab per event
-holding KaDesk's sections (the event grid or the ladder, the order book, the ticket, the payoff cards and risk graph (cut by decision 19), the account panel and
+holding KaDesk's sections (the event grid or the ladder, the order book, the ticket (cut by decision 53), the payoff cards and risk graph (cut by decision 19), the account panel and
 the market picker) and a new candle chart, laid out by the page itself: nothing on it can be moved, docked or added. What was built, and
-where it differs from the rules below, is under As built.
+where it differs from the rules below, is under As built. **Since decision 53 (2026-12-02) the app places no orders:** the ticket, the one-click
+and chart order handles, the ladder's and grid's order clicks, the account panel's Cancel, the kill switch and its markers are gone, and the
+page shows the account read-only; the owner trades on Kalshi's own site. Where a rule below named them, the rule says what remains.
 
 **Kenning's seed's page,** which the tabs replaced, was a fixed grid of seven sections always on screen, each view with its own market search,
 and nothing about the page saved across a restart (Kenning's decision 41).
@@ -32,47 +34,33 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 ## The page
 
 ```
-┌ [Event or market…  ↵ replaces tab]      orders 3 · day $4.10 of $10 · alerts 2       ⚙ ┐
+┌ [Event or market…  ↵ replaces tab]                    orders 3 · alerts 2            ⚙ ┐
 ├ [Account] [KXHIGHNY-26NOV23 +2 +$1.30 ●] [KXBTCD-… −1 −$0.40] [KXFED-… ⚠]          ▾ ─┤
 │ NYC high temp, Nov 23 · closes in 6h 12m · open                                         │
 ├──────────────────────────────────┬───────────────────────────────────────────────────────┤
 │ Outcomes (ladder or grid)        │ Candles: 58–59° YES      1m 5m 15m 1h 4h 1d   YES/NO  │
 │ bid · ask · fair · EV · Kelly ·  │                                                       │
 │ position · P&L if it wins        ├───────────────────────────┬───────────────────────────┤
-│                                  │ Book                      │ Ticket                    │
-│                                  ├───────────────────────────┤                           │
-│                                  │ This event: orders,       │                           │
-│                                  │ fills                     │                           │
+│                                  │ Book                      │ This event: orders,       │
+│                                  │                           │ positions, fills          │
+│                                  │                           │                           │
 ├──────────────────────────────────┴───────────────────────────┴───────────────────────────┤
-│ LIVE  TRADING                                                                KILL SWITCH │
+│ LIVE  KEYS: READ-ONLY                                                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **The top row is the toolbar,** then the tab strip; **the bottom row is the status line** (Kenning's decision 50): the live feed at the far left, the other markers after it, the KILL SWITCH at the far right. *(Until Kenning's decision 50 the top row was the status band.)* The order groups' chips, G0, G2 and G3 (Kenning's decision 62; [stopping.md](stopping.md), "The status markers"), sit next to the pause marker.
-  Two of the markers are widgets (Kenning's decision 55): TRADING / LOCKED and CAPS (always shown; CAPS LIFTED until
-  HH:MM while lifted). A click sets what each shows: the safe direction at once (lock, restore), the other after the page's
-  confirmation, Cancel first (unlock, lift for 24 hours); one that can't act now ([stopping.md](stopping.md)) can't be clicked,
-  and a refusal says why beside it. The tray keeps the kill switch ("Kill switch: cancel everything now"), its state, the hotkey, Show and Quit.
-  The kill switch has no LATCHED band and no Re-arm (decisions 41 and 43, 67a): while a press runs, a red STOPPING chip, whose tooltip says
-  what the press waits for (the groups' triggers, the cancels, the groups' resets) and that new orders, closes included, are refused until it
-  ends; after it, a note of what the last press did ("Kill switch at HH:MM: improvedbroccoli's resting orders cancelled; N order group(s)
-  reset", or that an order group tripped). A press a trip began also puts a trip alert in the alerts list. A state the page can't get from
-  main shows KILL SWITCH STATUS UNKNOWN ([stopping.md](stopping.md), "The status markers").
-- **Clicking an outcome row** selects that market: the chart, the book and the ticket follow it.
+- **The top row is the toolbar,** then the tab strip; **the bottom row is the status line** (Kenning's decision 50): the live feed at the far left, the other markers after it: the pause marker (Kalshi's exchange status), the keys chip (KEYS: READ-ONLY, KEYS: PUBLIC DATA ONLY, KEYS UNAVAILABLE or KEY STATUS UNKNOWN) and, in a simulated run, SIMULATED KALSHI. *(Until Kenning's decision 50 the top row was the status band.)* The KILL SWITCH button and its STOPPING chip and note, the order groups' chips (Kenning's decision 62), the TRADING / LOCKED and CAPS widgets (Kenning's decision 55), the ONE-CLICK marker and the tray: removed by decision 53 (2026-12-02).
+- **Clicking an outcome row** selects that market: the chart and the book follow it.
 - **There are no sub-tabs** and no panels to add.
 - **Where each section comes from.**
   - Outcomes: KaDesk's ladder or event grid, by the event's type (next section).
   - Candles: written new (see The candle chart).
-  - Book and Ticket: KaDesk's order book and ticket, one pair per tab (rule 5).
+  - Book: KaDesk's order book, one per tab (rule 5). The ticket that sat beside it went with decision 53.
   - This event: the account panel's orders and fills, cut to the event on the tab, with the Account tab's positions table and
     a total row (the owner's ask, 2026-11-25).
   - The pinned Account tab: the account panel in full, with every position and order.
 - **Sections are not panels.** A section is fixed in its place on every tab of a type and has no title-bar menu, no drag and no close.
-- **The ticket runs down both lower rows,** beside the book and then This event (the owner's note, 2026-11-29). In one row, its summary,
-  Take, orders and Close ran past its height at 1920×1000 and needed a scroll, while This event's table used half of two columns' width. At
-  1920×1000 the ticket now shows whole, with a position and resting orders, and This event fits its one column (`window-scroll.e2e.ts`). In
-  a smaller window, 1264×761, the ticket still scrolls, less than before, and This event's positions table is a little wider than its column
-  and scrolls sideways.
+- **The ticket is gone** (decision 53, 2026-12-02): the lower rows hold the Book and This event. *(History: from 2026-11-29 the ticket ran down both lower rows beside them, since in one row its summary, Take, orders and Close ran past its height at 1920×1000.)*
 
 ## Event types
 
@@ -91,28 +79,26 @@ These are Kenning's decision 2's twelve rules.
 1. **A tab is an event.** Picking a market opens its event with that market selected.
 2. **An event that's already open** gets its own tab brought forward, never a duplicate.
    - The field then shows "↵ goes to open tab".
-   - This departs from the UI research's "duplicates possible but not the default",
-     because two tabs on one event would mean two tickets for one market.
+   - This departs from the UI research's "duplicates possible but not the default" (history: with the ticket, two tabs on one event
+     would have meant two tickets for one market).
 3. **The field always shows what Enter will do:** "↵ replaces tab", "↵ new tab" or "↵ goes to open tab".
    - Ctrl+Enter, or a Ctrl+click or middle-click on a search result, does the opposite of the mode for one pick.
    - Rule 4 wins over the override.
    - The default is Replace.
 4. **A tab with something at stake is never replaced.** Something is at stake when the tab holds any of these:
-   - a typed ticket;
-   - a resting order;
    - a position;
-   - an order whose outcome is unknown.
+   - a resting order of the account's (the owner's, placed on Kalshi's site).
 
-   A pick then opens a new tab, and the field says "↵ new tab (this tab has an order)" before Enter.
-5. **Each tab has its own ticket,** bound to the tab's selected market.
-   - A click on a ladder or grid price fills it on the same page; with One-click armed, it places at once instead (fluffyfiesta's decision 29 point 2).
-   - A ticket never carries a price or size to another market.
-   - KaDesk's single pending fill was written for one shared Market panel, so it's reworked per tab. That's a guarded change (Kenning's
-     fluffyfiesta's decision 7). Its click guard went in step 6 (fluffyfiesta's decision 15 cut 5).
-   - Hidden tabs stay mounted, so their drafts and their feeds survive.
+   A pick then opens a new tab, and the field says "↵ new tab (this tab has an order)" before Enter. A typed ticket and an order
+   whose outcome is unknown were stakes too, until decision 53 removed the ticket.
+5. **Each tab holds its own sections,** bound to the tab's selected market: the Outcomes, the Candles, the Book and This event.
+   - The ticket each tab had (KaDesk's single pending fill reworked per tab, a guarded change under Kenning's decision 7; its click guard
+     went in step 6, fluffyfiesta's decision 15 cut 5), and the ladder's and grid's order clicks, went with decision 53 (2026-12-02): a
+     click on a ladder or grid price selects the row and fills nothing.
+   - Hidden tabs stay mounted, so their feeds survive.
 6. **Account-wide state sits outside the tabs:**
-   - the status band: PRODUCTION (or SIMULATED in tests), the kill switch, the trading lock, the caps and the feed (now the status line at the bottom, without PRODUCTION: Kenning's decision 50);
-   - the toolbar's summary: open orders, the day's cost against its cap, and the alerts;
+   - the status band: PRODUCTION (or SIMULATED in tests), the feed, the pause and the keys chip (now the status line at the bottom, without PRODUCTION: Kenning's decision 50; the kill switch, the trading lock and the caps went with decision 53);
+   - the toolbar's summary: the account's open orders and the alerts (the day's cost against its cap went with decision 53);
    - a pinned Account tab with every position and order;
    - the settings dialog.
 7. **The tab strip is the overview.**
@@ -128,29 +114,26 @@ These are Kenning's decision 2's twelve rules.
    This is the UI research's persistent row per watched event, carried on the tab strip rather than a strip of its own. There is no
    separate watchlist of prices: the favorites (Kenning's decision 58) list starred events with their status only.
 8. **Alerts.**
-   - **What raises one:** a fill, a refusal, a tripped order group, a feed going stale, an event closing within 15 minutes while something
-     is at stake, or a favorite's status changing (Kenning's decision 58).
-   - **What interrupts** (a sound and a taskbar flash): fills, refusals, trips and stale feeds. The rest are quiet marks.
+   - **What raises one:** a fill, a feed going stale, an event closing within 15 minutes while something is at stake, or a favorite's
+     status changing (Kenning's decision 58). A refusal and a tripped order group raised one until decision 53.
+   - **What interrupts** (a sound and a taskbar flash): fills and stale feeds. The rest are quiet marks.
 9. **The layout is fixed and the same on every tab of a type.** Rows never re-sort on live prices.
-10. **Closing a tab never cancels anything.**
+10. **Closing a tab never cancels anything,** and since decision 53 nothing of the app's could: the owner's orders are on Kalshi's site.
     - With something at stake, it asks once, naming it ("1 resting order and a position stay on Kalshi").
-    - Ctrl+Shift+T reopens the tab, but a typed ticket isn't restored, and its ticket's Post-only starts off.
+    - Ctrl+Shift+T reopens the tab.
 11. **The keyboard:**
     - Ctrl+L focuses the field. Enter picks; Ctrl+Enter, or a Ctrl+click or middle-click on a result, does the opposite of the mode.
     - Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous tab in order, as browsers do.
     - Ctrl+1 is the pinned Account tab, Ctrl+2 to 8 the event tabs in order, and Ctrl+9 the last. Ctrl+W closes, and Ctrl+Shift+T reopens.
-    - The ticket takes its fields in a fixed order: side, price, contracts, Post-only, Send (the Post-only checkbox sits just before
-      Send: fluffyfiesta's decision 15, cut 4).
-    - Delete cancels the selected order in the event's list. The kill switch's hotkey stops everything.
-    - Keys that place orders work only once the owner turns them on.
+    - The ticket's field order, Delete for the selected order, the kill switch's hotkey and the keys that placed orders: removed by
+      decision 53 (2026-12-02).
 12. **Confirmations.**
-    - **One always asks** (Kenning's five less the Close's "Close now / Keep", as KaDesk's was: fluffyfiesta's decision 15, cut 1, sends a Close at
-      the first press; less placing a package and quitting while one works, since there are no packages: decision 11; and less re-arming
-      the kill switch, since nothing latches: decisions 41 and 43):
-      - closing a tab with something at stake (rule 10).
-    - **No order asks** (fluffyfiesta's decision 15, cut 2): a check that fires refuses the order and names why; no box asks to let an
-      order through. The status line's widgets still ask in the page before their other direction (unlock, lift).
-    - **The ticket's cost** always comes from the core, and reads "unavailable" rather than showing a default, as KaDesk's already does.
+    - **One always asks** in the page: closing a tab with something at stake (rule 10). Kenning's others went before: the Close's "Close
+      now / Keep" (fluffyfiesta's decision 15, cut 1), placing a package and quitting while one works (decision 11), re-arming the kill
+      switch (decisions 41 and 43), and the status line's widgets' unlock and lift (decision 53).
+    - **The native boxes** are the key setup's (deleting the old keys on Kalshi, the quit gate while a setup runs) and the key removal's
+      ([desktop.md](desktop.md), "Keys").
+    - **No order asks,** since there are no orders (decision 53; before it, fluffyfiesta's decision 15 cut 2 had a check refuse rather than ask).
 
 ## Settings
 
@@ -163,9 +146,9 @@ Kept few and global so per-tab customization can't creep back.
   - the bankroll for Kelly;
   - the replace/new default;
   - alert sounds;
-  - keys, and the caps' 24-hour lift.
-- **Per tab, saved with it:** the selected market, the YES or NO view, and the chart's interval. The ticket's Post-only toggle is per
-  tab too, but never saved: it starts off in each new tab and at each start (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decision 26 point 4).
+  - the keys.
+- **Per tab, saved with it:** the selected market, the YES or NO view, and the chart's interval. (The ticket's Post-only toggle went with
+  decision 53.)
 - **Per market, the owner's data rather than settings:** Mine probabilities, and followed series (series whose track record is recorded).
 - **Cut from what KaDesk carries:** the ladder's own probability-history chart, which the page's candle chart replaces (the chart itself now shows in the Candles section's All outcomes), and per-panel
   memory of "Value against".
@@ -183,37 +166,12 @@ what the page does.
   - `alerts/`, `settings/` and `chart/` (the candle chart).
   - The workspace (the open tabs in order, each with its selected market, view and interval) is saved by the core
     (`workspace-load`, `workspace-save`), and flushed when the app quits.
-- **Hidden tabs stay mounted** (`display: none`) and are told `active: false`, so their drafts and feeds survive (rule 5). A tab's stakes
-  (rule 4) are reported by its parts to the tab registry, each part in its own slot: the ticket's typed ticket and its order of unknown
-  outcome, the tab's position, and This event's resting orders and orders of unknown outcome.
-- **The ticket is per tab** (rule 5): a ladder or grid click fills that tab's ticket only, or, with One-click armed, places at that row's
-  market with the count its own ticket reported; the second click of a double click is ignored. The 900 ms click guard is gone (fluffyfiesta's decision 15
-  cut 5, step 6; [order-entry.md](order-entry.md), "As built (step 6): orders from the chart"). The ladder and the grid show YES prices and
-  read a click in YES terms, whatever the tab's view (open-items.md has the NO view's mapping).
-- **The Post-only toggle** (fluffyfiesta's decision 15 cut 4, fluffyfiesta's decisions 26 point 4 and 28 point 4; [order-entry.md](order-entry.md), "`post_only` and
-  orders that fill at once") is a checkbox labelled "Post-only" just before Send, so the keyboard goes side, price, contracts, Post-only,
-  Send. It belongs to the tab's ticket (its `TicketController`): off in each new tab and at each start, kept across a market switch
-  inside the tab, never written to the workspace save or local storage, and not restored when Ctrl+Shift+T reopens a tab. Send sends
-  the toggle as it is at the click. For a price that crosses the book:
-  - **Post-only off:** the summary adds a line, not a warning, "This order would fill at once, all or part, at your price or better,
-    paying the taker's fee; any part not filled rests at your price.", and Send stays on.
-  - **Post-only on:** the warning "This order would fill at once, and post-only is on, so it would be refused. Turn post-only off or
-    change the price." shows, and Send is off. If the core refuses it anyway (the book moved), the place reads "Not placed: the order would
-    fill at once and post-only is on. Turn post-only off or change the price."
-
-  A placed order reads "Placed: it rests on the book until it fills or you cancel it." with post-only on, and "Placed: any part that
-  did not fill at once rests until it fills or you cancel it." with it off. A Send held after an unknown outcome stays held whichever
-  way the toggle is flipped. Until cut 4 Send placed only post-only orders, and a crossing price always turned it off.
-- **The take order** (Kenning's decision 46; [order-entry.md](order-entry.md), "As built (the take order)") is the Take button beside Send,
-  and one press sends it (fluffyfiesta's decision 15, cut 1): there is no "Take now / Keep" step. A take goes as a limit 3 steps of the market's own
-  grid through the best opposite price (fluffyfiesta's decisions 26 point 3 and 28 point 1), and the button names both prices: "Take: buy YES at 50¢,
-  at most 53¢" ("at least" for a sell). While Take is on, what the take would do shows under the button before the press: its side,
-  count and the limit it pays at most (or gets at least), the core's cost and fee priced at that limit ("Cost: up to $0.53 for 1
-  contract", "Fee: up to $0.00"), and "Fills now or not at all. Nothing is left resting."; a Take that is off shows only why. After a
-  fill the result states the limit ("at 53¢ or better"), never the price the window showed. A resting order shows no band line.
-  The Close is one press too: its button reads "Close the whole position" ("Closing…" while it is out), with no "Close now / Keep". A
-  double press sends one take or one Close, and after an outcome that is unknown the button is held until a state shows another
-  position or 10 seconds pass (never resent blind). There is no take on a ladder or grid click and no key for it.
+- **Hidden tabs stay mounted** (`display: none`) and are told `active: false`, so their feeds survive (rule 5). A tab's stakes
+  (rule 4) are reported by its parts to the tab registry, each part in its own slot: the tab's position and This event's resting orders
+  (the ticket's two slots went with decision 53).
+- **The ticket per tab, its Post-only toggle, the take order and the Close** (fluffyfiesta's decision 15 cuts 1, 4 and 5, fluffyfiesta's
+  decisions 26 and 28, Kenning's decision 46), **the ladder's and grid's order clicks and One-click:** removed by decision 53 (2026-12-02).
+  The ladder and the grid still show YES prices, and a click selects the row (open-items.md has the NO view's mapping).
 - **A tab's label** names the event in words, shortened (no "?" and no year; a daily high's or low's title as "High temp New York City,
   Nov 25"), then the selected market's own label ("· 49° to 50°"; a row clicked changes it), and the ticker until the words are known
   (Kenning's decision 53). The full title, the label and the market's ticker are in its tooltip, and its accessible name starts with the ticker. When
@@ -221,7 +179,7 @@ what the page does.
   its market's ticker, its event's ticker or its title. The label shows its contracts (each side's when it holds YES in one market and NO in
   another, as "YES 2 · NO 2") and its P&L marked at the price it could close at now (Kenning's decision 46: a YES held at the YES bid, a NO at the NO
   bid, less its cost). The P&L is "—" with no bid, or while the account, the feed or the event isn't live. A gain rounds down and a loss up.
-- **The toolbar's summary** counts improvedbroccoli's open orders and those placed elsewhere, and the day's cost (rounded up) against its cap.
+- **The toolbar's summary** counts the account's open orders (the owner's, on Kalshi's site, and any older ones the ledger holds as improvedbroccoli's).
 - **Colour** (the owner's scheme, 2026-11-25; `theme/semantic.tsx` and the tokens): a gain or a loss in the up/down colours (green
   and red, or the colour-blind pair) wherever a P&L or a money result is shown; YES as a side in blue and NO in purple; status words by
   meaning (open green; paused, waiting and settling amber; closed, settled and cancelled grey; errors red); figures, prices and names
@@ -282,8 +240,8 @@ what the page does.
   backfill…)"), with its step and counts on a line below, polled each second while it runs, and Cancel. "Export the ledger…": the whole ledger to
   CSV, Excel or both, in a folder the owner picks, named yyyy-mm-dd by default ([ledger.md](ledger.md), "As built (the ledger
   export, Kenning's decision 66)"). The records phase's other parts join it there.
-- **Settings** (⚙): Value against, the bankroll and Kelly fraction, the replace/new default, alert sounds, the grid's columns, the keys
-  and the caps' lift. The fair-probability method is shown, not set: the core keeps it per event, chosen in the event's outcomes (Kenning's decision 46, amended a
+- **Settings** (⚙): Value against, the bankroll and Kelly fraction, the replace/new default, alert sounds, the grid's columns and the keys
+  (the caps' line went with decision 53). The fair-probability method is shown, not set: the core keeps it per event, chosen in the event's outcomes (Kenning's decision 46, amended a
   third time).
 - **The refinement (Kenning's decision 53, 2026-11-24):**
   - **Right-click in a text box** shows Cut, Copy, Paste and Select all, each enabled only when it can act there; on text selected
@@ -291,7 +249,7 @@ what the page does.
     permission is asked for and no text passes through improvedbroccoli's code.
   - **A section can be zoomed** (Kenning's decision 56): the ⤢ button at the right of its heading, or a double-click on the heading, lifts the same
     section (not a copy: everything in it keeps working and keeps its state) to the middle of its tab, 5% from each edge, over a dimmed
-    backdrop that covers the tab only, so the toolbar, the tab strip and the status line (the kill switch) stay clear. The ✕ button, the
+    backdrop that covers the tab only, so the toolbar, the tab strip and the status line stay clear. The ✕ button, the
     double-click, Escape (unless a dialog, menu or list is open on screen) or a click on the backdrop brings it back. One section per tab;
     the zoom belongs to its tab. The Account tab's sections scroll inside themselves, so their button stays in place.
   - **The toolbar's results lead with events:** one row per event (its title shortened as its tab shortens it, its ticker, its status),
@@ -303,12 +261,12 @@ what the page does.
     the title too cost about a quarter second a search on the real catalog: the owner's choice, 2026-11-24).
   - **The Account tab leads with the figures:** Cash and Portfolio value (Kalshi's balance, from the core's one balance read of the
     primary account across its shards, rounded down, with the read's age; "—" without a good read: the core reads the balance while the
-    Account tab or an event tab is open, and a figure over the read interval and a minute old shows "—"), then the funding line.
+    Account tab or an event tab is open, and a figure over the read interval and a minute old shows "—"); the funding line went with decision 53.
     Positions are a table: the market in words (its ticker in the title), the
     side held and contracts, the cost, the bid on the held side, the value and the unrealised P&L, by the event tab's own marking
     (Kenning's decisions 46 and 54: a YES at the YES bid, a NO at the NO bid, less the cost; "—" unless the account, the feed and the market are
     live; a gain rounds down and a loss up). Quotes are watched only while the tab is in view, for the first 40 positions. Orders are
-    named the same way; Cancel is unchanged. The status column is a compact block.
+    named the same way; there is no Cancel (decision 53: the owner cancels on Kalshi's site). The status column is a compact block.
   - **This event shows the same table, cut to the event** (the owner's ask, 2026-11-25): its orders and positions named by the
     markets' labels, the positions valued from the tab's own quotes (no second subscription) and marked only while the account, the
     feed and the event are live, as the tab's label is; a total row sums the lines' cost, value and P&L, each "—" when any line's is,
@@ -348,41 +306,27 @@ Kenning's decisions 3 and 4.
     note); a gap stays only for an empty side in a bar (lesson 3: never a line at 0 or 100%, never a quote carried over an empty book)
     and before the first bar. That a missing bar means an unchanged quote is an inference, unverified against Kalshi's docs. The NO view
     mirrors them (NO's bid is 100% less YES's ask). Rules in `chart/bar-grid.ts` and `chart/quote-lines.ts`;
-  - **the owner's resting orders and position** (orders from the chart, 2026-11-27; orders are placed, moved and cancelled from the chart
-    since step 6, below), as price lines for the selected market, from the account view the event tab already holds. Each resting
-    order is a solid line at its price in the view's terms, 2 px thick for improvedbroccoli's own (so it is easy to find and grab; the owner's
-    note on the gate's run, 2026-11-29) and 1 px for one placed elsewhere, as the candles are (a YES buy is a bid and a YES sell an ask; a NO buy
+  - **the owner's resting orders and position** (2026-11-27; read-only since decision 53, 2026-12-02: the chart shows them and moves none),
+    as price lines for the selected market, from the account view the event tab already holds. Each resting
+    order is a solid line at its price in the view's terms, 2 px thick for one the ledger holds as improvedbroccoli's own and 1 px for one
+    placed elsewhere, as the candles are (a YES buy is a bid and a YES sell an ask; a NO buy
     at p is a YES ask at 100% less p, a NO sell a YES bid there; the NO view mirrors them), in the bid or the ask line's colour
     (`--improvedbroccoli-bid`, `--improvedbroccoli-ask`), labelled beside the line with its side and count ("Bid 1", "Ask 2.5") and on the price
     axis with its price. Orders of one side at one price are one line with their counts summed, improvedbroccoli's apart from those placed
-    elsewhere. An order placed elsewhere (the owner's, but improvedbroccoli can't move or cancel it) is dotted and labelled "· elsewhere"
+    elsewhere. An order placed elsewhere (the owner's, on Kalshi's site) is dotted and labelled "· elsewhere"
     ("Ask 2 · elsewhere"). The position is a dashed line in the secondary text's grey (`--improvedbroccoli-text-secondary`) at its average
     price (its cost over its size), labelled in its own side's terms ("Position 2 NO @ 30¢"), so a NO position on the YES view (at 70%)
     still reads as bought at 30¢. Nothing is drawn for what has no readable price: a flat position or one with no known cost, or a price
     or an average not strictly between 0 and 100%. The lines are always shown (not under the Bid/Ask chip), outside the axis's fit, and
     faded to 45% opacity while the account view is unavailable (its last lists kept, as This event greys them); a visually hidden list repeats each line
-    in words ("Bid 1 at 25%") for screen readers and tests. An own order shows at the price and count Kalshi's resting list gives it, so
-    a moved order is drawn where it rests (the account view's, step 6). Rules in `chart/owner-lines.ts`;
-  - **orders from the chart** (step 6, 2026-11-28; fluffyfiesta's decision 29 point 2; the rules are [order-entry.md](order-entry.md), "As built (step 6):
-    orders from the chart", in `ticket/chart-intent.ts`):
-    - **a click** (a press and release within 3 px, no pan or zoom between, not on an axis) at or below the bid buys YES there, at or above
-      the ask buys NO at 100% less, rounded to whole cents away from the market; inside the spread, or with no sound book, it is refused.
-      Unarmed it fills the ticket and sends nothing (the chart says so); armed it places, previewed first. The market it is judged against,
-      the live book's best bid and ask now, is drawn across the chart as two dashed lines with their prices on the axis (`market-lines.ts`),
-      since the bid and ask lines are their history;
-    - **the handles** (`chart/order-handles.ts`): each line of own orders has a ✕ box at the pane's left edge (the library draws each price
-      line's label at the right edge, over anything there), which cancels the line's own orders, armed or not; the position line has a
-      Close box there while armed; lines placed elsewhere have none;
-    - **the drag,** armed only: a press within 8 px of a line of one own order drags it, a dashed ghost line showing the snapped price,
-      and the release moves the order by amend. Armed, a press within 8 px of any line is never a click, so it never places a new order
-      beside a line. The cursor shows what a press would do (`hoverCursor`): up and down arrows within reach of a line a drag may move
-      (one own order, the account view fresh), not-allowed within reach of one it may not (the position, an order placed elsewhere, a line
-      merging several orders, any while the account view is stale) and where two boxes overlap, and a hand over a box. At 4 px the line was hard to grab, and a missed grab was a click (the owner's note on the gate's run, 2026-11-29). Escape, a lost pointer, the window's blur, a disarm or a change of market or view abort it, and pan and zoom
-      are restored on every exit;
-    - **the One-click chip** in the chart's toolbar (`chart/OneClickChip.tsx`) arms and disarms One-click, for the whole window and the
-      session, never saved; while armed, a red ONE-CLICK marker shows in the status line beside the keys chip, and a click on it disarms
-      ([stopping.md](stopping.md), "The status markers"). Any stop disarms it and blocks arming;
-    - **a refusal** shows as a short note on the chart.
+    in words ("Bid 1 at 25%") for screen readers and tests. An order shows at the price and count Kalshi's resting list gives it, so
+    one moved on Kalshi's site is drawn where it rests. Rules in `chart/owner-lines.ts`;
+  - **the market now** (`chart/market-lines.ts`, with its best worked out in `chart/market-best.ts`; kept at the cut): the live book's
+    best bid and ask drawn across the chart as two dashed lines with their prices on the axis, since the bid and ask lines are their
+    history;
+  - **orders from the chart** (step 6, 2026-11-28; fluffyfiesta's decision 29 point 2): removed by decision 53 (2026-12-02). The click
+    that placed or filled the ticket, the ✕ and Close handles, the drag that moved an order, the One-click chip and its marker, and the
+    refusal note are gone; the chart shows the account read-only, and the owner trades on Kalshi's site.
   - **history on scroll** (the chart phase): once the owner has scrolled or zoomed (a range change during a press on the chart or
     within 500 ms of a wheel: a plain click or a drag on the price axis doesn't count), a view within 20 bars of the oldest bar held
     asks for the 400 bars before it and merges them in place, one read at a time, until the market's open (a quiet window counts as
@@ -405,7 +349,8 @@ Kenning's decisions 3 and 4.
 
 ## The perp tab
 
-The chart phase (2026-11-27), read-only: a Kalshi perpetual on a chart, its header and its book. Nothing in it places an order.
+The chart phase (2026-11-27), read-only: a Kalshi perpetual on a chart, its header and its book. Nothing in it places an order (the small
+perps ticket of 5e-3 went with decision 53, 2026-12-02).
 
 - **Opened from the toolbar's search.** Perps come after the event groups, so an event search keeps its first rows and Enter's
   default: a row has the perp's title in bold, its ticker faint, "perp · <asset class>" on the right, and its status word when it
@@ -499,26 +444,22 @@ messages as the real one. The names below are improvedbroccoli's.*
   fixed port, started by Playwright's `webServer`). Nothing in the window's code changes for the tests.
 - **A shim stands in for the preload** (`packages/fake-core/src/page-shim.ts`). Playwright adds it as an init script, so it runs before
   the page's own script.
-  - It gives the page `window.improvedbroccoli` (the core's environment and state, and the caps' lift only when a test sets one).
+  - It gives the page `window.improvedbroccoli` (the core's environment and state).
   - It hands the page a message port the way the preload does.
-  - The page's other APIs (the keys, the kill switch, the trading lock, the pause) are absent unless a test
-    configures them (`deskOptions`: each with its state, and the keys' and the kill switch's answers).
-  - A test then changes them (`desk.setKeys`, `setKillSwitch`, `setTradingLock`, `setPause`) and reads which
-    actions the page took (`desk.bridgeCalls()`: the names only, never a key ID).
+  - The page's other APIs (the keys and the pause) are absent unless a test configures them (`deskOptions`: each with its state, and
+    the keys' answers).
+  - A test then changes them (`desk.setKeys`, `setPause`) and reads which actions the page took (`desk.bridgeCalls()`: the names only,
+    never a key ID).
   - Each can also be `'unknown'`: present, with no state until a test sets one, as when main hasn't answered (the page's fail-closed
     branches).
-  - The desk runs a press itself, as main does: its steps (triggers, cancels, then resets, each `killSwitchStepMs` long), the sweep
-    of the fake's resting orders, and the end with `done`; a test can hold it at a step (`killSwitchHoldAt`, `holdKillSwitchAt`), let it end
-    (`releaseKillSwitch`), press as the tray or the hotkey would (`pressKillSwitch`), trip a group (`tripOrderGroup`) and read the state
-    (`killSwitchState`). `quit` is always there, as in the app.
-- **The fake core runs in the test's Node process** (`packages/fake-core/src/`: `fake-core.ts`, `fake-trading.ts`, `fake-checks.ts` and
+  - The kill switch's, the trading lock's, the caps' and the order groups' bindings and the desk's press went with decision 53. `quit`
+    is always there, as in the app.
+- **The fake core runs in the test's Node process** (`packages/fake-core/src/`: `fake-core.ts`, `fake-account.ts` (the read-only account's scenario) and
   one file per view). The shim relays the port's messages to it through three Playwright bindings. Its replies go back in order through
   `page.evaluate` (`desk.ts`).
 - **It speaks the real core's messages:**
   - the settings, search, one market and live pushes;
-  - the ticket's state (pushed at once and every 5 s), its preview and place (judged as the ticket service and the gateway judge
-    them: the per-order and day's caps, the market's status and price grid, the live book, a take's slippage limit, the crossing test as the place's post-only says; a resting order has no band), and its cancel (Close and
-    put-back: Close is refused `not-in-fake-core`, and a put-back answers that nothing waits to be put back);
+  - the account panel's view, pushed at once and every 10 s (the ticket's state, preview and place went with decision 53);
   - the account panel's view, pushed at once and every 10 s;
   - the event grid's: an event's live view (pushed at once, the test's view or, when it has set none, the empty `reading` view, as the
     real core does; pushed at every change; refused with the real core's words when the test says), the value refresh, the owner's
@@ -531,18 +472,15 @@ messages as the real one. The names below are improvedbroccoli's.*
   - a shared limit of 100 live and event subscriptions, refused as `TOO_MANY_LIVE`, as the real channel does; a subscribe for
     an id in use is dropped without an answer;
   - anything else is answered `not in the fake core`.
-  - As the real core, a ticket's first state says `position: null` (not read yet) and the next one has the position; after a change
-    the ticket's and the account's states come 300 ms later (the desk's `refreshMs`; 0 pushes at once).
+  - As the real core, after a change the account's state comes 300 ms later (the desk's `refreshMs`; 0 pushes at once).
   - The cross-check (below) keeps its replies' shapes in step with the real core's.
 - **Where it differs from the real core, knowingly:**
   - one read again after a change, not the real core's two (300 ms and 2 s);
-  - the ticket's fee is a stand-in, 0 unless a test sets one; the caps' lift isn't judged (the band shows, the caps don't lift);
-  - the preview's payoff is always a value; the real core withholds it for a market that doesn't settle the usual way;
-  - the page's keys, kill switch, trading lock and pause APIs are absent unless configured, and their actions
-    change no state by themselves (a test sets the state that follows);
+  - the page's keys and pause APIs are absent unless configured, and their actions change no state by themselves (a test sets the
+    state that follows);
   - a search reply is never `filling`, and its hits have no sub-title;
   - the keys' progress lines never come, and their actions answer at once;
-  - a reload of the page starts the shim again from its configured values, where main keeps the kill switch's state and the lock across a reload;
+  - a reload of the page starts the shim again from its configured values;
   - an event's view is the test's (`eventView` builds a ready one with no pricing: the coverage unproven, the probability and every
     value figure withheld; `emptyEventView` builds the `reading`, `failed` and `not-found` ones); the owner's probabilities and method
     are recorded but change no view;
@@ -553,9 +491,9 @@ messages as the real one. The names below are improvedbroccoli's.*
   - every answer comes at once, so a cancel never meets one in flight.
 - **A test scripts the fake core directly:**
   - markets and quotes;
-  - positions, and orders placed elsewhere;
+  - positions, orders placed elsewhere, and an order of the app's as the ledger holds it (`addOrder`);
   - a fill, or an order ended outside improvedbroccoli;
-  - the next place's or cancel's answer, a preview, a list that can't be read;
+  - a list that can't be read;
   - a silent core, a new port (the core restarted), and the core's state;
   - an event's view (`core.events.set` and `clear`, with `eventView`, `emptyEventView` and `eventMarket` to build one), a refused event
     subscription (`refuseEvents`), the value refresh's answer and the owner's file's state;
@@ -579,11 +517,8 @@ must agree too (a result's kind, an order's terms, the lists' lengths), the case
 side.
 
 - **The files, by what they cover:**
-  - `cross-ticket.test.ts`: the replay harness's real core playing a place and a place with its cancel: the ticket's first state, an ok
-    preview and one over the per-order cap, the place's and the cancel's results, a place refused `per-order-cap`, and the state after
-    each;
-  - `cross-account.test.ts`: the account view after the subscribe (an order placed elsewhere, a position and its cost basis), after a
-    place and after its cancel (the ended order's terms and `how`);
+  - `cross-ticket.test.ts` and `cross-account.test.ts` went with decision 53 (the ticket's and the account view's order half);
+    `cross-page.test.ts` and `cross-perps.test.ts` are the page's and the perp tab's;
   - `cross-channel.test.ts`: the real `DataChannel` on the stores' synthetic catalog and the real live hub: the settings, a search, a
     known and an unknown market, an invalid message, the feed on attach, and a live subscription's first push;
   - `cross-event.test.ts`: the real event service and the fake core on the same event: the first push before a read answers
@@ -598,12 +533,11 @@ side.
     horizons, unreadable rows (`skipped`), more than the 5,000 cap (`truncated`), outcomes that fail (`failed`) or stop at their page
     cap (`partial`), no event settled yet, a snapshot stored twice, and the refusals, whose words are compared.
 - **A difference is the fake core's to fix.** The first run found five (the market's series and event, a fresh live subscription's
-  empty quote, the ticket's first position, the 300 ms re-read), all fixed.
+  empty quote, the ticket's first position (history), the 300 ms re-read), all fixed.
 - **Not compared yet:** a cancel Kalshi didn't confirm, a fill, the unreadable lists, a withheld ticket payout, and the second item of any
   list (two non-empty lists compare their first items; an empty list matches any). The Playwright scripts lean on the fake core for
   those.
-- **The cross-check in improvedbroccoli.** Rule 5's per-tab ticket is a guarded change (Kenning's decision 7). Any ticket message that changes shape for it
-  changes its cross-check case in the same change, since the ticket's messages are money path (Kenning's decision 21).
+- **History.** Rule 5's per-tab ticket was a guarded change (Kenning's decision 7), its messages money path (Kenning's decision 21), until decision 53 removed the ticket.
 
 ### The scripts
 
@@ -612,15 +546,14 @@ The scripts are `*.e2e.ts` files in `packages/e2e`. They find each seed section 
 scripts are not carried; improvedbroccoli's page replaces them with scripts for the tabs (the last entry below).
 
 - `smoke.e2e.ts`: the window connects and shows the band and the account panel.
-- `account-panel.e2e.ts`: the figures above the lists, an order placed through the ticket, one placed elsewhere, Cancel and its note,
-  Ended today, a fill and Open, a list that can't be read, a cancel Kalshi didn't confirm.
-- `ticket.e2e.ts`: the preview's figures, Send, a refused place, the per-order cap, a cancel, a fill, the caps' lift band, and the
-  Post-only toggle (off at first, a crossing price sent without it, ticked a crossing price held back, kept across a market switch, off
-  in a new tab).
+- `account-panel.e2e.ts`: the figures above the lists, an order placed elsewhere, Ended today, a fill and Open, a list that can't be
+  read (the ticket's order, Cancel and its note went with decision 53).
+- `ticket.e2e.ts`, `ladder-trade.e2e.ts` and `chart-orders.e2e.ts` (and `ticket-fill-guard.e2e.ts` before them, fluffyfiesta's decision 15
+  cut 5): gone with decision 53.
 - `channel.e2e.ts`: a silent core (the panel greys after 30 s, on Playwright's clock), a new port, the core restarting, a refused
   subscription and its retry.
 - `book.e2e.ts`: the levels in YES and NO terms, a push, an empty side, placeholder levels, a book resyncing, unreliable, crossed or
-  unavailable, no book yet, the feed not live (Send off), an unknown and a silent ticker, the live statuses. It reads rows by
+  unavailable, no book yet, the feed not live, an unknown and a silent ticker, the live statuses. It reads rows by
   OrderBook.tsx's test ids.
 - `picker.e2e.ts`: the rows grouped by event, the count line above them; words, a ticker and an event's ticker; a pick by click and by the keyboard; no hits; every word must match; empty
   and one-character text; Escape; the 30-row limit; the debounce (one search for fast typing).
@@ -633,28 +566,20 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
   (what is held, and what it pays if that market wins, less its cost).
 - `window-scroll.e2e.ts`: the page fits at 1920×1000 and at 1264×761, with a long ladder: the window never scrolls, the status line stays
   at the bottom and every part lies inside the window above it (Kenning's decision 50).
-- `ladder-trade.e2e.ts`: a plain click on a ladder or event grid price cell fills the ticket on that market (the cell's hover
-  words, `data-fills`, the price kept when the book moves, nothing placed); the four ladder cells' mapping (a bid buys that side at the
-  bid, an ask the other side); Send after a click places exactly the order the click set; the grid's bid and ask; a one-sided book's
-  cell filling nothing; a click on another market giving a fresh form, and a click on the same market's other side keeping the count.
-- `chart-orders.e2e.ts`: orders from the chart (step 6), with One-click armed and not, against the fake core.
-  `ticket-fill-guard.e2e.ts` went with the 900 ms click guard (fluffyfiesta's decision 15 cut 5).
 - `track-record.e2e.ts`: a pick reads the series' record once, and with no snapshots the section asks to follow the series (the
   follow toggle sends the change and the record isn't read again); a ready record shows its settled events at the smallest horizon
   with the figures, and the other horizon shows its own; Refresh reads again and shows what changed, and a refused refresh keeps the
   record with a note; a refused first read says so in the core's words; outcomes not read, and partly read.
-- `markers.e2e.ts`: the kill switch's states (STOPPING and its tooltip, the note after a press, the unknown state) and its press (taken or refused); the trading lock;
-  the exchange and trading pauses.
+- `markers.e2e.ts`: the pause marker's states (the exchange and trading pauses); the kill switch's, the trip's, the lock's and the
+  groups' tests went with decision 53.
 - **Scripts for the tabs (Kenning's page phase):** one script per page section (Kenning's decision 21), on the main path and the one failure that
-  matters. Where an order could be touched, they are thorough: a tab with something at stake is never replaced (rule 4), a ticket per
-  tab (rule 5), closing a tab cancels nothing (rule 10) and the confirmations that always ask (rule 12). Every one runs at 1920×1000.
+  matters: a tab with something at stake is never replaced (rule 4), closing a tab asks once with something at stake (rule 10), and
+  the sections per tab (rule 5). Every one runs at 1920×1000.
 
 Notes on writing them:
 
-- `page.clock` moves only the page's timers. The fake core's ticket poll (5 s), account poll (10 s) and refresh (300 ms) run on Node's
-  real clock, so a `fastForward` never makes the fake core poll.
-- A field that follows the book (the ticket's price) is typed in one step, not with `fill()`: `fill()` selects, then types, and a
-  followed price landing between the two gives "4742" (the page is right: no keystroke had come yet).
+- `page.clock` moves only the page's timers. The fake core's account poll (10 s) and refresh (300 ms) run on Node's real clock, so a
+  `fastForward` never makes the fake core poll.
 - Key statuses, key IDs and outcomes in the scripts are made up: they go into the init script and the evaluates, so into a failed
   run's trace and report.
 - The dev server's page runs in React's StrictMode, which mounts the sections twice at load: a script counts what the page sent from

@@ -4,6 +4,8 @@
 
 *Kenning's record, carried into fluffyfiesta as history on 2026-11-27. "Kenning" here is the app before its rename to fluffyfiesta, and a bare decision number is Kenning's (D1 to D71, in Kenning's repo).*
 
+*improvedbroccoli's own carried copy of the take order and the ticket that sent it is gone too: cut on 2026-12-02 when it stopped placing orders (improvedbroccoli's decision 53; docs/plan.md, "The cut").*
+
 *Note (2026-11-27): the second press is gone (fluffyfiesta's decision 15, cut 1). One press of Take or Close sends the order, with no `Take now`, `Close now` or question, and the take's cost, fee and at-once band show under the buttons before the press. The steps below are left as they ran; a run of them again skips the second press.*
 
 **For the owner's approval (decisions 25, 26 and 46),** with its exact orders and worst-case cost. It is the production check of the take
