@@ -1,4 +1,4 @@
-// The Outcomes section of an event tab when the event is a grid (packages/ui/src/EventGridPanel.tsx in tab mode, docs/pricing.md and
+// The Outcomes section of an event tab when the event is a grid (packages/ui/src/EventGridPanel.tsx, docs/pricing.md and
 // docs/screen.md, "Event types"), against the fake core (KaDesk's decision 62): an event opened through the toolbar field gets its tab, whose
 // Outcomes section shows the grid with the market picked selected, its default columns fitting the side panel, a refused subscription and
 // its retry, a live change, the owner's probability ("Mine"), the owner's position and "P&L if it wins" (both chosen in Settings first),
@@ -63,7 +63,6 @@ test('opening a market of the event gives it a tab: the grid shows each market w
   await expect(row(page, M_B)).toContainText('Beta');
   await expect(cell(page, M_B, 'bid')).toHaveText('21%');
   await expect(cell(page, M_B, 'ask')).toHaveText('25%');
-  await expect(outcomes(page).getByTestId('event-title')).toHaveCount(0); // the tab's header gives the title once
   await expect(tabPart(page, EVENT, 'header')).toContainText(`Fake event ${EVENT}`);
 
   // The market picked is the tab's selected one; the grid is the only place the event is read for it.

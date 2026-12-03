@@ -7,7 +7,7 @@ import { GRID_COLUMN_INFO, type GridColumnId } from './event-grid-model';
 import { shownColumns } from './settings/settings-model';
 import type { ValueBasis } from './value-model';
 
-/** The tab's two columns after the grid's own: the owner's position, and "P&L if it wins" (`owner-position.ts`). */
+/** The owner's two columns after the grid's own: the owner's position, and "P&L if it wins" (`owner-position.ts`). */
 export type OwnerColumnId = 'ownerPosition' | 'ownerIfWins';
 
 /** A column the settings dialog offers: the grid's own, or one of the owner's two. */
@@ -20,7 +20,7 @@ export interface ColumnChoice {
   note: string;
 }
 
-/** The owner's two columns, shown only in an event's tab. */
+/** The owner's two columns. */
 export const OWNER_COLUMN_INFO: readonly (ColumnChoice & { id: OwnerColumnId })[] = [
   { id: 'ownerPosition', head: 'Position', note: 'What you hold in this market: YES or NO, and how many contracts' },
   { id: 'ownerIfWins', head: 'P&L if it wins', note: "What your position pays if this market wins (resolves YES), less what it cost; a NO position pays nothing then" },
@@ -56,10 +56,10 @@ const TRACKS: Record<ColumnChoiceId, { track: string; min: number }> = {
 
 const ALL_IDS: readonly ColumnChoiceId[] = COLUMN_CHOICES.map((c) => c.id);
 
-/** The columns to show, in the grid's order, for the saved list; the owner's two only in a tab. */
-export function visibleColumns(saved: readonly string[] | null, inTab: boolean): ColumnChoiceId[] {
+/** The columns to show, in the grid's order, for the saved list. */
+export function visibleColumns(saved: readonly string[] | null): ColumnChoiceId[] {
   const shown = shownColumns(saved, ALL_IDS);
-  return ALL_IDS.filter((id) => shown.has(id) && (inTab || !isOwnerColumn(id)));
+  return ALL_IDS.filter((id) => shown.has(id));
 }
 
 /** The rows' `grid-template-columns` and minimum width for the shown columns. */

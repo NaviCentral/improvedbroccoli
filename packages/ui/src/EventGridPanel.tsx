@@ -1,12 +1,13 @@
 /**
- * The event grid: a row for every market of an event, with the YES book's best prices and sizes, the last trade, volume, open
- * interest, weight of money and net taker flow, live from one event subscription that records nothing. The header has the book % (the
- * overround check) and the arbitrage flag, which shows only on an event proven to cover every outcome; any other event keeps an "if
- * none of these" row. Which columns show is a global setting (`grid-columns.ts`): Outcome, Bid, Ask and Last unless the owner chose
- * others in Settings.
+ * The event grid, an event tab's Outcomes section (`event-tab/EventTab.tsx`, for events that are neither a ladder nor one market): a
+ * row for every market of the event, with the YES book's best prices and sizes, the last trade, volume, open interest, weight of money
+ * and net taker flow. The header has the book % (the overround check) and the arbitrage flag, which shows only on an event proven to
+ * cover every outcome; any other event keeps an "if none of these" row. Which columns show is a global setting (`grid-columns.ts`):
+ * Outcome, Bid, Ask and Last unless the owner chose others in Settings, the owner's position and "P&L if it wins" among them.
  *
- * The event and the selected market are the grid's own: a market picked in its search box opens that market's event with the market
- * selected, and a click on a row selects that market. The logic is in `event-grid-model.ts`; TanStack Table sorts the rows.
+ * The event and the selected market are the tab's (`OutcomesTab`): the grid draws the tab's live view, which the tab subscribes to,
+ * highlights the tab's selected market and tells the tab of a row click. Its price cells are display only: the window places no orders
+ * (decision 53). The logic is in `event-grid-model.ts`; TanStack Table sorts the rows.
  *
  * The owner's own probabilities are the "Mine" column, typed into the rows and saved by the core. The sum and the scaling to 100%
  * (bracket events), the ladder's order check (threshold events) and the method menu are in `owner-probabilities-model.ts`. What the
@@ -26,18 +27,15 @@ import { IconArrowDown, IconArrowUp, IconInfoCircle } from '@tabler/icons-react'
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { gridTracks, isOwnerColumn, OWNER_COLUMN_INFO, valueBasisOf, visibleColumns, type ColumnChoiceId } from './grid-columns';
 import { appSettings, useAppSettings } from './app-settings';
-import { liveClient } from './channel';
 import { Badge, Button, Icon, Select, TextInput, useCloseOnWindowBlur } from './controls';
 import table from './controls/table.module.css';
 import text from './controls/text.module.css';
-import toolbar from './controls/toolbar.module.css';
-import { getMarket, isCancelled, onCoreReset, refreshValue, setFairMethod, setOwnerProbabilities } from './data';
+import { isCancelled, onCoreReset, refreshValue, setFairMethod, setOwnerProbabilities } from './data';
 import { RequestFailed } from './request-client';
 import {
   arbitrageDisplay,
   bookSums,
   canRefresh,
-  chooseMarket,
   columnNote,
   GRID_COLUMN_INFO,
   GRID_COLUMNS_BY_BASIS,
@@ -60,11 +58,9 @@ import {
   type GridColumnId,
   type GridColumnInfo,
   type GridRowCells,
-  type GridSource,
   type RefreshResult,
   type RefreshStates,
 } from './event-grid-model';
-import { MarketPicker } from './MarketPicker';
 import {
   activityTotals,
   blurSaves,
@@ -95,7 +91,6 @@ import {
   withActivity,
 } from './owner-probabilities-model';
 import { ownerCellsKey, ownerPositionCells, type OutcomesTab, type OwnerPositionCells } from './owner-position';
-import { useEventLive } from './use-event-live';
 import { useOwnerPositions } from './use-owner-positions';
 import {
   bankrollPart,
@@ -126,9 +121,6 @@ const isUnconfirmed = (err: unknown): boolean => err instanceof RequestFailed &&
 
 /** What the panel says when it can't tell whether a save reached the core. */
 const NOT_CONFIRMED = "Not confirmed: improvedbroccoli didn't hear back; the cell shows what improvedbroccoli holds.";
-
-/** The core's words for a refused event read, then that improvedbroccoli asks again (`useEventLive` asks again every 5 seconds). */
-const refusalLine = (message: string): string => `${message}${/[.!?]$/.test(message) ? '' : '.'} improvedbroccoli is trying again.`;
 
 const INFO_BY_ID = new Map<string, GridColumnInfo>(GRID_COLUMN_INFO.map((c) => [c.id, c]));
 
@@ -414,7 +406,7 @@ interface RowProps {
   mineFlag: boolean;
   selected: boolean;
   columns: readonly ColumnChoiceId[];
-  /** The owner's two cells, while either of their columns shows (in a tab only); `ownerKey` is `ownerCellsKey(owner)`. */
+  /** The owner's two cells, while either of their columns shows; `ownerKey` is `ownerCellsKey(owner)`. */
   owner: OwnerPositionCells | null;
   ownerKey: string;
   onSelect: (ticker: string) => void;
@@ -522,9 +514,6 @@ const GridRow = memo(
 const OWNER_NOTE_IDS: Record<OwnerNoteKind, string> = { loading: 'event-owner-loading', failed: 'event-owner-failed', notice: 'event-owner-notice' };
 
 interface HeaderProps {
-  eventTicker: string;
-  /** In an event tab the page's header already gives the title, so this one does not repeat it. */
-  inTab: boolean;
   view: EventLiveView;
   /** The method the menu shows: the one just chosen while its save is out, else the pushed one. */
   method: FairMethod;
@@ -544,8 +533,9 @@ interface HeaderProps {
 const partClass = (p: AccountPart): string | undefined => (p.tone === 'warning' ? text.warning : p.tone === 'secondary' ? text.secondary : undefined);
 
 /**
- * The header above the rows: the event's title (outside a tab only; a tab's header already shows it), the book % and the arbitrage flag (or a quiet word saying why there is none), then,
- * on a bracket event, the menu of the method that removes the margin, and what is wrong with the owner's probabilities file.
+ * The header above the rows: the event's ticker (the tab's own header gives its title), the book % and the arbitrage flag (or a quiet
+ * word saying why there is none), then, on a bracket event, the menu of the method that removes the margin, and what is wrong with the
+ * owner's probabilities file.
  */
 function GridHeader(props: HeaderProps) {
   const { view } = props;
@@ -560,14 +550,7 @@ function GridHeader(props: HeaderProps) {
   const refresh = refreshButton(props.refreshOut);
   return (
     <div className={s.header}>
-      <div className={s.titleLine}>
-        {!props.inTab && (
-          <span data-testid="event-title" className={`${s.title} ${text.strong}`} title={view.subTitle ?? undefined}>
-            {view.title ?? props.eventTicker}
-          </span>
-        )}
-        <span className={text.secondary}>{props.eventTicker}</span>
-      </div>
+      <div className={`${s.tickerLine} ${text.secondary}`}>{view.eventTicker}</div>
       <div className={s.factsLine}>
         <span data-testid="event-book-sums" className={s.sums} title={sums.note}>
           <span className={text.heading}>Book %</span>
@@ -658,13 +641,7 @@ function GridHeader(props: HeaderProps) {
   );
 }
 
-/**
- * With `tab` the grid is one tab's Outcomes section: no picker and no subscription of its own (the tab's view is drawn), the tab's
- * selected market highlighted, a row click told to the tab, and two more columns to choose in Settings (off by default), the owner's
- * position and "P&L if it wins". Without it the grid is its own window panel, as before. Its price cells are display only: the window places no orders (decision 53).
- */
-export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
-  const [own, setOwn] = useState<GridSource>({ event: undefined, selected: undefined });
+export function EventGridPanel({ tab }: { tab: OutcomesTab }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   // Which probabilities the value columns are worked against, and which columns show: the global settings (docs/screen.md, "Settings").
   const appSettingsView = useAppSettings().settings;
@@ -672,61 +649,23 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
   const setBasis = useCallback((next: ValueBasis): void => {
     void appSettings.save({ ...appSettings.getSnapshot().settings, valueAgainst: next });
   }, []);
-  const inTab = tab !== undefined;
-  const shownIds = useMemo(() => visibleColumns(appSettingsView.gridColumns, inTab), [appSettingsView.gridColumns, inTab]);
+  const shownIds = useMemo(() => visibleColumns(appSettingsView.gridColumns), [appSettingsView.gridColumns]);
   const tracks = gridTracks(shownIds);
   // The owner's positions are read only while one of their two columns shows.
   const ownerShown = shownIds.some(isOwnerColumn);
-  const live = useEventLive(tab ? undefined : own.event);
-  const view = tab ? tab.view : live.view;
-  const error = tab ? '' : live.error;
-  const eventTicker = tab ? view?.eventTicker : own.event;
+  const view = tab.view;
+  const eventTicker = view?.eventTicker;
   const positions = useOwnerPositions(ownerShown);
   // The tab's callback is read at the click, so the rows aren't drawn again when the tab hands over a new function.
   const tabNow = useRef(tab);
   tabNow.current = tab;
 
-  // A click on a row selects that market in this event (in a tab, the tab's choice).
-  const select = useCallback(
-    (ticker: string) => {
-      if (tabNow.current) tabNow.current.onSelect(ticker);
-      else if (eventTicker) setOwn(chooseMarket(eventTicker, ticker));
-    },
-    [eventTicker],
-  );
+  // A click on a row selects that market in the tab.
+  const select = useCallback((ticker: string) => tabNow.current.onSelect(ticker), []);
 
-  // A market picked in the search box opens its event, with that market selected. Its event comes from the catalog's record of it.
-  const [pickNote, setPickNote] = useState('');
-  const [pickerKey, setPickerKey] = useState(0);
-  const lookup = useRef<(() => void) | undefined>(undefined);
-  useEffect(() => () => lookup.current?.(), []);
-  const pick = (ticker: string) => {
-    lookup.current?.();
-    setPickNote('Opening its event…');
-    const pending = getMarket(ticker, false);
-    lookup.current = pending.cancel;
-    pending.promise.then(
-      ({ market }) => {
-        lookup.current = undefined;
-        setPickerKey((k) => k + 1); // empty again, ready for the next
-        if (!market.eventTicker) {
-          setPickNote('improvedbroccoli has no event for this market.');
-          return;
-        }
-        setPickNote('');
-        setOwn(chooseMarket(market.eventTicker, market.ticker));
-      },
-      (err: unknown) => {
-        if (isCancelled(err)) return;
-        lookup.current = undefined;
-        setPickNote(err instanceof Error ? err.message : 'could not open the event');
-      },
-    );
-  };
-
-  // What to draw: an event Kalshi no longer has shows only its line and the picker, not the earlier read's markets (`gridDraw`).
-  // A tab with no view yet is being read, which the state line says (an undefined event would say "pick").
-  const draw = gridDraw(tab ? (eventTicker ?? tab.tabId) : eventTicker, view, error);
+  // What to draw: an event Kalshi no longer has shows only its line, not the earlier read's markets (`gridDraw`). A tab with no view
+  // yet is being read, which the state line says.
+  const draw = gridDraw(view);
   const markets = draw.rows && view ? view.markets : NO_MARKETS;
   // A new array per basis, so a switch of "Value against" re-sorts at once (TanStack only looks at the data's identity).
   const tableData = useMemo(() => gridData(markets), [markets, basis]);
@@ -740,7 +679,7 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
     enableMultiSort: false,
   });
   const headers = grid.getHeaderGroups()[0]?.headers ?? [];
-  const highlighted = selectedRow(markets, tab ? (tab.selected ?? undefined) : own.selected);
+  const highlighted = selectedRow(markets, tab.selected ?? undefined);
   const line = draw.line;
   const none = draw.noneRow;
 
@@ -1038,16 +977,8 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
 
   return (
     <div className={s.panel}>
-      {!tab && (
-        <div className={toolbar.toolbar}>
-          <MarketPicker key={pickerKey} client={liveClient} onPick={pick} />
-          {pickNote && <span className={toolbar.note}>{pickNote}</span>}
-        </div>
-      )}
       {draw.header && view && (
         <GridHeader
-          eventTicker={eventTicker!}
-          inTab={tab !== undefined}
           view={view}
           method={shownMethod ?? view.owner.method}
           methodLock={methodLock}
@@ -1061,12 +992,10 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
       )}
       <div data-testid="event-grid-body" className={`${table.table} ${s.body}`}>
         {line.kind !== 'none' && (
-          <div data-testid="event-state" data-state={line.kind} className={`${s.note} ${line.kind === 'error' || line.kind === 'failed' || line.kind === 'not-found' ? text.warning : text.secondary}`}>
-            {line.kind === 'pick' && 'Search for a market above to open its event.'}
+          <div data-testid="event-state" data-state={line.kind} className={`${s.note} ${line.kind === 'failed' || line.kind === 'not-found' ? text.warning : text.secondary}`}>
             {line.kind === 'reading' && 'Reading the event…'}
             {line.kind === 'failed' && "Couldn't read the event from Kalshi; improvedbroccoli is trying again."}
             {line.kind === 'not-found' && 'Event not found: Kalshi has no such event.'}
-            {line.kind === 'error' && refusalLine(line.message)}
           </div>
         )}
         {markets.length > 0 && (

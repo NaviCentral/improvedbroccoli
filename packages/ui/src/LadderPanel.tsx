@@ -198,7 +198,7 @@ export function LadderPanel({ tab }: { tab: OutcomesTab }) {
 
   // What to draw: as in the grid, an event Kalshi no longer has shows only its line. A tab with no view yet is being read, which the
   // state line says.
-  const draw = gridDraw(eventTicker ?? tab.tabId, view, '');
+  const draw = gridDraw(view);
   const rows = useMemo(() => (draw.rows && view ? orderMarkets(view.markets) : NO_MARKETS), [draw.rows, view]);
   const highlighted = selectedRow(rows, tab.selected ?? undefined);
 

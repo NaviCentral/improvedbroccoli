@@ -1,8 +1,7 @@
 /*
- * The event grid (EventGridPanel.tsx): the search box in the toolbar, the event's header (its title, the book % and the
- * arbitrage flag), then a row for every market as a table whose columns line up under their headings. The shared styles (controls/)
- * give the toolbar, the rows, the cells and the text roles; this file gives the panel's frame, the header and the table's grid. Nothing
- * here moves or flashes.
+ * The event grid (EventGridPanel.tsx): the event's header (its ticker, the book % and the arbitrage flag), then a row for every
+ * market as a table whose columns line up under their headings. The shared styles (controls/) give the rows, the cells and the text
+ * roles; this file gives the panel's frame, the header and the table's grid. Nothing here moves or flashes.
  */
 .panel {
   display: flex;
@@ -13,7 +12,7 @@
   font-size: var(--improvedbroccoli-text-size-small);
 }
 
-/* The event's title on one line, and its book % and arbitrage flag on the next. */
+/* The event's ticker on one line, and its book % and arbitrage flag on the next. */
 .header {
   display: flex;
   flex-direction: column;
@@ -22,7 +21,7 @@
   border-bottom: 1px solid var(--improvedbroccoli-border);
 }
 
-.titleLine,
+.tickerLine,
 .factsLine {
   display: flex;
   align-items: baseline;
@@ -36,12 +35,6 @@
   align-items: center;
   row-gap: 4px;
   column-gap: 16px;
-}
-
-.title {
-  overflow: hidden;
-  font-size: var(--improvedbroccoli-text-size);
-  text-overflow: ellipsis;
 }
 
 .sums {

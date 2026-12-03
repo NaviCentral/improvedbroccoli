@@ -618,8 +618,8 @@ describe('the value columns', () => {
   });
 });
 
-describe('which event and market the grid shows', () => {
-  it('chooses an event and the market selected in it', () => {
+describe('which event and market a pick or a selection shows', () => {
+  it("chooses an event and the market picked in it (the track record's search box)", () => {
     expect(chooseMarket('KXE-1', 'KXE-1-A')).toEqual({ event: 'KXE-1', selected: 'KXE-1-A' });
   });
 
@@ -632,45 +632,35 @@ describe('which event and market the grid shows', () => {
 });
 
 describe('the state line', () => {
-  it('asks for an event, says it is reading, that it failed, or an error, and nothing once ready', () => {
-    expect(stateLine(undefined, undefined, '')).toEqual({ kind: 'pick' });
-    expect(stateLine('KXE-1', undefined, '')).toEqual({ kind: 'reading' });
-    expect(stateLine('KXE-1', view({ state: 'reading' }), '')).toEqual({ kind: 'reading' });
-    expect(stateLine('KXE-1', view({ state: 'failed' }), '')).toEqual({ kind: 'failed' });
-    expect(stateLine('KXE-1', view({ state: 'not-found', markets: [] }), '')).toEqual({ kind: 'not-found' });
-    expect(stateLine('KXE-1', undefined, 'too many subscriptions')).toEqual({ kind: 'error', message: 'too many subscriptions' });
-    expect(stateLine('KXE-1', view(), '')).toEqual({ kind: 'none' });
+  it('says the event is being read, that it failed or is not found, and nothing once ready', () => {
+    expect(stateLine(undefined)).toEqual({ kind: 'reading' });
+    expect(stateLine(view({ state: 'reading' }))).toEqual({ kind: 'reading' });
+    expect(stateLine(view({ state: 'failed' }))).toEqual({ kind: 'failed' });
+    expect(stateLine(view({ state: 'not-found', markets: [] }))).toEqual({ kind: 'not-found' });
+    expect(stateLine(view())).toEqual({ kind: 'none' });
   });
 });
 
 describe('what the panel draws', () => {
   it('draws only the state line for an event Kalshi no longer has, though the view still holds its earlier markets', () => {
     const gone = view({ state: 'not-found', markets: [market('A'), market('B')], coverage: { kind: 'not-proven', reason: 'no-tail' } });
-    expect(gridDraw('KXE-1', gone, '')).toEqual({ line: { kind: 'not-found' }, header: false, rows: false, noneRow: null, emptyNote: false });
-  });
-
-  it('draws no earlier rows for a not-found view even when an error takes the state line first', () => {
-    const gone = view({ state: 'not-found', markets: [market('A'), market('B')], coverage: { kind: 'not-proven', reason: 'no-tail' } });
-    const d = gridDraw('KXE-1', gone, 'some error');
-    expect(d.line).toEqual({ kind: 'error', message: 'some error' });
-    expect(d).toMatchObject({ header: false, rows: false, noneRow: null, emptyNote: false });
+    expect(gridDraw(gone)).toEqual({ line: { kind: 'not-found' }, header: false, rows: false, noneRow: null, emptyNote: false });
   });
 
   it('draws the header, the rows and the "if none of these" row of a ready event that has them', () => {
-    const d = gridDraw('KXE-1', view({ coverage: { kind: 'not-proven', reason: 'no-tail' } }), '');
+    const d = gridDraw(view({ coverage: { kind: 'not-proven', reason: 'no-tail' } }));
     expect(d.header).toBe(true);
     expect(d.rows).toBe(true);
     expect(d.noneRow?.reason).toBe('no-tail');
     expect(d.emptyNote).toBe(false);
-    expect(gridDraw('KXE-1', view(), '').noneRow).toBeNull();
+    expect(gridDraw(view()).noneRow).toBeNull();
   });
 
   it('keeps the earlier markets of an event that failed to read, notes an empty one, and draws nothing before a view', () => {
-    expect(gridDraw('KXE-1', view({ state: 'failed' }), '')).toMatchObject({ header: true, rows: true, noneRow: null });
-    expect(gridDraw('KXE-1', view({ state: 'failed', markets: [] }), '')).toMatchObject({ header: false, rows: false });
-    expect(gridDraw('KXE-1', view({ markets: [] }), '')).toMatchObject({ rows: false, emptyNote: true });
-    expect(gridDraw('KXE-1', undefined, '')).toMatchObject({ header: false, rows: false, noneRow: null, emptyNote: false });
-    expect(gridDraw(undefined, undefined, '').line).toEqual({ kind: 'pick' });
+    expect(gridDraw(view({ state: 'failed' }))).toMatchObject({ header: true, rows: true, noneRow: null });
+    expect(gridDraw(view({ state: 'failed', markets: [] }))).toMatchObject({ header: false, rows: false });
+    expect(gridDraw(view({ markets: [] }))).toMatchObject({ rows: false, emptyNote: true });
+    expect(gridDraw(undefined)).toEqual({ line: { kind: 'reading' }, header: false, rows: false, noneRow: null, emptyNote: false });
   });
 });
 

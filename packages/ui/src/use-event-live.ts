@@ -1,9 +1,9 @@
 /**
- * The live view of an event, shared by the event grid and, later, the ladder: one `event-subscribe` for as long as the panel shows the
- * event (docs/desktop.md, "The page's event subscriptions").
+ * The live view of an event, for an event tab (`event-tab/use-tab-event.ts`, whose sections share it) and the track record: one
+ * `event-subscribe` for as long as the event is shown (docs/desktop.md, "The page's event subscriptions").
  *
  * A different event starts clean, and so does a lost port: the request client tells `reset` (what was pushed is old) and sends the
- * subscription again on the next port. A refusal shows the core's words and is asked again every `EVENT_RETRY_MS` on a fresh
+ * subscription again on the next port. A refusal gives the core's words (`error`) and is asked again every `EVENT_RETRY_MS` on a fresh
  * subscription while the panel shows the event: before the core's `init` its channel has no event service, and at `init` the core
  * builds its channel again on the same port, so nothing else would send the subscription again. An unsubscribe for the refused id is
  * harmless: the core holds nothing for it.

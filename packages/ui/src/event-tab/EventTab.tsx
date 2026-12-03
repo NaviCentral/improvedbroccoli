@@ -184,7 +184,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const headline = [head.title || eventTicker, head.subtitle, head.closes, head.status].filter((p): p is string => !!p);
   const single = markets.length === 1 ? markets[0] : undefined;
 
-  const tabMode = { tabId, view, selected, onSelect: select, quoteSide: side };
+  const tabMode = { view, selected, onSelect: select };
   const outcomes = (): ReactElement => {
     if (kind === 'ladder') return <LadderPanel tab={tabMode} />;
     if (kind === 'grid') return <EventGridPanel tab={tabMode} />;

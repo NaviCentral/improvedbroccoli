@@ -1,6 +1,6 @@
 /**
- * The owner's positions by market, from the page's one shared account view (shell/shared-account.ts), for the ladder's and the grid's
- * tab mode. `enabled` false subscribes to nothing. Null while the view isn't read (before the first push, after a reset, or while it is
+ * The owner's positions by market, from the page's one shared account view (shell/shared-account.ts), for the ladder and the grid of
+ * an event tab. `enabled` false subscribes to nothing. Null while the view isn't read (before the first push, after a reset, or while it is
  * unavailable): the columns then show the dash rather than a position that may be old.
  */
 import type { AccountPosition } from '@improvedbroccoli/protocol';

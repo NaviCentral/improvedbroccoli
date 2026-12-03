@@ -173,8 +173,8 @@ Against fair it needs a proven event; against Mine, any $1 market.
 - **The header** shows the book % and the arbitrage flag (above).
 - **"If none of these"** is a row of its own, once the view is ready, when the event isn't proven to cover every outcome (with the reason in plain words), and also when it is proven but the arbitrage is withheld as not proven.
 - **Sorting** (TanStack Table): numbers largest first, names naturally, a blank last either way. The row order holds while a Mine cell is being edited.
-- **States:** reading, failed, not found (only its line, none of the old rows), the core's refusal, or the view. **Refresh** is tracked per event, one request at a time; its failure note clears once a later push shows both reads good, read after the note.
-- **A refusal** shows the core's words and "improvedbroccoli is trying again", and the view is asked again every 5 seconds.
+- **States:** reading, failed, not found (only its line, none of the old rows), or the view. **Refresh** is tracked per event, one request at a time; its failure note clears once a later push shows both reads good, read after the note.
+- **The event is the tab's:** the grid draws its event tab's live view and has no search or subscription of its own. A refusal by the core is the tab's: before the event's class is known its Outcomes section says the event couldn't be read, a grid already shown says it is reading the event, and the tab asks again every 5 seconds.
 
 ### Clicks
 

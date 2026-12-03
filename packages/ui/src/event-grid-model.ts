@@ -1,6 +1,6 @@
 /**
  * The event grid's logic: what each column shows, the header's book % and arbitrage flag, the "if none of these" row, the sorting
- * set up on TanStack Table, and which event and market a choice shows. No React here, so it is tested in Node;
+ * set up on TanStack Table, which market is highlighted and what the panel draws for its view's state. No React here, so it is tested in Node;
  * `EventGridPanel.tsx` draws it.
  *
  * Prices arrive in $0.0001 units and are shown as improvedbroccoli shows them everywhere (`priceText`: 4100 is "41%", the same number as cents);
@@ -440,13 +440,13 @@ export function holdOrder<T extends { id: string }>(rows: readonly T[], held: re
 
 // ---- Which event, and which market -------------------------------------------------------------------------------------------
 
-/** What the grid shows: an event, and the market selected in it. */
+/** What the track record's search box opens (`TrackRecordPanel.tsx`): an event, and the market picked in it. */
 export interface GridSource {
   event: string | undefined;
   selected: string | undefined;
 }
 
-/** What choosing a market does: a row clicked, or a market picked in the search box (with its event, from the `market` reply). It is the view's own event and selection. */
+/** What picking a market in the track record's search box does (with its event, from the `market` reply). */
 export function chooseMarket(eventTicker: string, ticker: string): GridSource {
   return { event: eventTicker, selected: ticker };
 }
@@ -458,7 +458,7 @@ export function selectedRow(markets: readonly EventGridMarket[], selected: strin
 
 // ---- The panel's state line -------------------------------------------------------------------------------------------------
 
-export type GridStateLine = { kind: 'none' } | { kind: 'pick' } | { kind: 'reading' } | { kind: 'failed' } | { kind: 'not-found' } | { kind: 'error'; message: string };
+export type GridStateLine = { kind: 'none' } | { kind: 'reading' } | { kind: 'failed' } | { kind: 'not-found' };
 
 /** What the panel draws for the state: the state line, and whether the header and the rows show, the "if none of these" row, and whether the empty-event note shows. */
 export interface GridDraw {
@@ -471,28 +471,26 @@ export interface GridDraw {
 }
 
 /**
- * An event Kalshi no longer has keeps its earlier read's markets in the view, so that is not drawn: the `not-found` state shows only
- * its line and the market picker, never the old title, sums, flag or rows under a warning that the event is gone. That holds when the
- * view says `not-found` as well as when the line does (an error line comes first in `stateLine`). Any other state draws whatever the
- * view holds; the "if none of these" row only when the view is `ready` (not while it is reading or has failed).
+ * What the grid and the ladder draw for their tab's view (undefined while the tab reads its event). An event Kalshi no longer has
+ * keeps its earlier read's markets in the view, so that is not drawn: the `not-found` state shows only its line, never the old sums,
+ * flag or rows under a warning that the event is gone. Any other state draws whatever the view holds; the "if none of these" row only
+ * when the view is `ready` (not while it is reading or has failed).
  */
-export function gridDraw(event: string | undefined, view: EventLiveView | undefined, error: string): GridDraw {
-  const line = stateLine(event, view, error);
-  if (line.kind === 'not-found' || !view || view.state === 'not-found') return { line, header: false, rows: false, noneRow: null, emptyNote: false };
+export function gridDraw(view: EventLiveView | undefined): GridDraw {
+  const line = stateLine(view);
+  if (!view || view.state === 'not-found') return { line, header: false, rows: false, noneRow: null, emptyNote: false };
   const ready = view.state === 'ready';
   return {
     line,
-    header: event !== undefined && (ready || view.markets.length > 0),
+    header: ready || view.markets.length > 0,
     rows: view.markets.length > 0,
     noneRow: ready ? noneOfTheseRow(view.coverage, view.arbitrage) : null,
     emptyNote: ready && view.markets.length === 0,
   };
 }
 
-/** What the body says above (or instead of) the rows: pick an event, it is being read, it couldn't be read, Kalshi has no such event, or nothing. */
-export function stateLine(event: string | undefined, view: EventLiveView | undefined, error: string): GridStateLine {
-  if (!event) return { kind: 'pick' };
-  if (error) return { kind: 'error', message: error };
+/** What the body says above (or instead of) the rows: the event is being read, it couldn't be read, Kalshi has no such event, or nothing. */
+export function stateLine(view: EventLiveView | undefined): GridStateLine {
   if (!view || view.state === 'reading') return { kind: 'reading' };
   if (view.state === 'failed') return { kind: 'failed' };
   if (view.state === 'not-found') return { kind: 'not-found' };

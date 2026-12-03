@@ -16,7 +16,7 @@ const realTimers: Timers = {
  * catalog's last-synced status, greyed while the feed is not LIVE (`feedLive` false), like the other panels' values; rows for older text
  * are greyed too. A combobox: the field owns a listbox and points at its highlighted option.
  *
- * The page's toolbar has its own search (shell/Toolbar.tsx); this is the flat picker the panels use.
+ * The page's toolbar has its own search (shell/Toolbar.tsx); this is the flat picker of the track record's section (TrackRecordPanel.tsx).
  */
 export function MarketPicker({
   client,

@@ -9,9 +9,8 @@ import type { AccountPosition, EventLiveView } from '@improvedbroccoli/protocol'
 import { moneyText, NONE } from './event-grid-model';
 import { contractsText } from './money-text';
 
-/** What the ladder and the grid take to run as a tab of the page (instead of holding their own event and picker). */
+/** What the ladder and the grid take from their event tab: its event's view and its selected market. */
 export interface OutcomesTab {
-  tabId: string;
   /** The tab's own live view of its event; undefined while it is being read. */
   view: EventLiveView | undefined;
   /** The tab's selected market, highlighted. */
