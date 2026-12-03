@@ -33,8 +33,8 @@
  * (`ledger/records-requests.ts`); the page's fills in a market from the ledger's market read of the primary account. All of them stop in the
  * shutdown's synchronous step, ahead of the ledger's stop.
  * The account view (`account/account-view.ts`; step 14) is built once in a real run, when the order reads and the REST client exist: it reads
- * the primary account's positions and Kalshi's resting orders with the read key, and the perps account's positions and balance once the perp reads are
- * built, hears both private feeds' fills and order updates, and is told when the keys change. It is handed to the data channel and stops in the
+ * the primary account's positions and Kalshi's resting orders with the read key, and the perps account's positions, resting orders and balance once the
+ * perp reads are built, hears both private feeds' fills and order updates, and is told when the keys change. It is handed to the data channel and stops in the
  * shutdown's synchronous step.
  * The window's subscription messages (KaDesk's decision 66) are told to `live.recordPage` by every data channel's `onPageSubscription`, as the JSON text
  * of the message the channel took in; the private recorder writes it as a `page` line (nothing in a simulated run).
@@ -906,7 +906,7 @@ export function startCore(deps: CoreDeps): void {
   /**
    * Builds the account view once (step 14; account/account-view.ts), in a real run only, when the order reads and the REST client exist (called at each place one of
    * them may come last). It only reads: the primary account's positions and Kalshi's resting orders with the read key, the event views' balance read, and the
-   * perps account's positions and balance (every subaccount's, with the read key) once the perp reads are built.
+   * perps account's positions, resting orders and balance (every subaccount's, with the read key) once the perp reads are built.
    * A build that throws is one fixed line to main and the core goes on without it (the channel answers its own words); it is not tried again. Never throws.
    */
   function startAccountView(): void {
@@ -955,16 +955,13 @@ export function startCore(deps: CoreDeps): void {
             release?.();
           };
         },
-        // The perps account (the chart-first window's step 3b): every subaccount's positions and balance, signed with the read key held at each read, at
-        // background priority as the positions read; none until the perp reads are built.
+        // The perps account (the chart-first window's step 3b): every subaccount's positions, resting orders and balance, signed with the read key held at
+        // each read (the margin account reads at background priority, as the positions read); none until the perp reads are built.
         perps: () => {
           const margin = shuttingDown ? undefined : marginAccount;
           const auth = accountKeys?.read();
           if (margin === undefined || auth === undefined) return undefined;
-          return {
-            positions: () => margin.positions(auth, {}, { priority: Priority.Background }),
-            balances: async () => (await margin.balance(auth, {}, { priority: Priority.Background })).subaccounts,
-          };
+          return { positions: () => margin.positions(auth), restingOrders: () => margin.restingOrders(auth), balances: () => margin.balances(auth) };
         },
         log: (line) => tellMain(line),
       });

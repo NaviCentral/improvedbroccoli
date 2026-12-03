@@ -50,14 +50,14 @@ describe('subscriptions', () => {
   it('an account subscription gets a view at once, with the trading account and readAtMs', () => {
     const s = setup();
     expect(s.send({ type: 'account-subscribe', id: 3 })).toBe(true);
-    expect(s.last(3)).toEqual({ account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1_000_000, balance: null, perpPositions: [], perpEquity: null });
+    expect(s.last(3)).toEqual({ account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1_000_000, balance: null, perpPositions: [], perpOrders: [], perpOrdersCount: 0, perpEquity: null });
   });
 
   it('with no account every list is null', () => {
     const s = setup();
     s.account.account = null;
     s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3)).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: 1_000_000, balance: null, perpPositions: null, perpEquity: null });
+    expect(s.last(3)).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: 1_000_000, balance: null, perpPositions: null, perpOrders: null, perpOrdersCount: null, perpEquity: null });
   });
 
   it('messages that are not its own are not handled and send nothing', () => {
@@ -167,9 +167,10 @@ describe('the account\'s orders, positions and unreadable parts', () => {
     s.account.setPosition(T, 100);
     s.account.addOrder(buy);
     s.account.setPerpPosition('KXTOYCOINPERP', 5, 1_000_000);
-    s.account.unreadable = { orders: true, positions: true, perpPositions: true };
+    s.account.addPerpOrder({ orderId: 'p-1', ticker: 'KXTOYCOINPERP', action: 'buy', price: 1_000_000, count: 5 });
+    s.account.unreadable = { orders: true, positions: true, perpPositions: true, perpOrders: true };
     s.send({ type: 'account-subscribe', id: 3 });
-    expect(s.last(3)).toEqual({ account: 0, orders: null, ordersCount: null, positions: null, readAtMs: 1_000_000, balance: null, perpPositions: null, perpEquity: null });
+    expect(s.last(3)).toEqual({ account: 0, orders: null, ordersCount: null, positions: null, readAtMs: 1_000_000, balance: null, perpPositions: null, perpOrders: null, perpOrdersCount: null, perpEquity: null });
   });
 
   it('the perps positions, by ticker then subaccount, and the perps equity; a flat position is removed', () => {
@@ -189,6 +190,11 @@ describe('the account\'s orders, positions and unreadable parts', () => {
     });
     s.account.setPerpPosition('KXAPERP', 0, 0);
     expect(s.last(3)).toMatchObject({ perpPositions: [{ ticker: 'KXTOYCOINPERP', subaccount: 0 }, { ticker: 'KXTOYCOINPERP', subaccount: 70 }] });
+    s.account.addPerpOrder({ orderId: 'p-1', ticker: 'KXTOYCOINPERP', action: 'buy', price: 1_000_000, count: 5 });
+    s.account.addPerpOrder({ orderId: 'p-2', ticker: 'KXTOYCOINPERP', action: 'sell', price: 2_000_000, count: 100 });
+    expect(s.last(3)).toMatchObject({ perpOrders: [{ orderId: 'p-2' }, { orderId: 'p-1' }], perpOrdersCount: 2 });
+    expect(s.account.removePerpOrder('p-2')).toBe(true);
+    expect(s.last(3)).toMatchObject({ perpOrders: [{ orderId: 'p-1' }], perpOrdersCount: 1 });
   });
 
   it('each unreadable flag nulls only its own list', () => {

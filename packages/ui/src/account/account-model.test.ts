@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountView } from '@improvedbroccoli/protocol';
-import { NOT_READABLE, ORDERS_TITLE, PERPS_TITLE, POSITIONS_TITLE, accountModel, accountStakes, ageText, marketsFirst } from './account-model';
+import type { AccountPerpOrder, AccountView } from '@improvedbroccoli/protocol';
+import { NOT_READABLE, ORDERS_TITLE, PERP_ORDERS_NOT_READABLE, PERPS_TITLE, POSITIONS_TITLE, accountModel, accountStakes, ageText, marketsFirst } from './account-model';
 
 const T1 = 'KXTEST-26NOV21-B1';
 const T2 = 'KXOTHER-26DEC01-T5.5';
@@ -15,6 +15,8 @@ const view = (over: Partial<AccountView> = {}): AccountView => ({
   readAtMs: at(9, 5),
   balance: null,
   perpPositions: [],
+  perpOrders: [],
+  perpOrdersCount: 0,
   perpEquity: null,
   ...over,
 });
@@ -154,6 +156,34 @@ describe('the resting orders', () => {
     const m = accountModel(view({ orders: [order(T1, { price: 0 }), order(T1)], ordersCount: 2 }));
     expect(m.orders.rows).toHaveLength(1);
     expect(m.orders.more).toBe('1 more');
+  });
+
+  it("lists the perps account's resting orders after the event account's, in words, with both lists' unlisted counted", () => {
+    const perp = (orderId: string, over: Partial<AccountPerpOrder> = {}): AccountPerpOrder => ({ orderId, ticker: 'KXBTCPERP', action: 'buy', price: 9_400_000, count: 5, ...over });
+    const m = accountModel(
+      view({
+        orders: [order(T1, { orderId: 'k1' })],
+        ordersCount: 2,
+        perpOrders: [perp('p1'), perp('p2', { action: 'sell', price: 95_012_500_000, count: 200 }), perp('bad', { price: 0 })],
+        perpOrdersCount: 4,
+      }),
+    );
+    expect(m.orders.rows.map((r) => [r.key, r.market, r.order, r.state])).toEqual([
+      ['k1', T1, expect.stringMatching(/^Buy YES/), 'resting'],
+      ['perp p1', 'KXBTCPERP', 'Buy 0.05 at $9.40', 'resting'],
+      ['perp p2', 'KXBTCPERP', 'Sell 2 at $95,012.50', 'resting'],
+    ]);
+    expect(m.orders.more).toBe('3 more');
+    expect(m.orders.note).toBeNull();
+  });
+
+  it('says which list can’t be read: the event account’s (the perps rows still shown), or only the perps account’s', () => {
+    const p1: AccountPerpOrder = { orderId: 'p1', ticker: 'KXBTCPERP', action: 'buy', price: 9_400_000, count: 5 };
+    const events = accountModel(view({ orders: null, ordersCount: null, perpOrders: [p1], perpOrdersCount: 1 }));
+    expect([events.orders.note, events.orders.rows.length]).toEqual([NOT_READABLE, 1]);
+    const perps = accountModel(view({ perpOrders: null, perpOrdersCount: null }));
+    expect([perps.orders.note, perps.orders.rows.length]).toEqual([PERP_ORDERS_NOT_READABLE, 0]);
+    expect(accountModel(view()).orders.note).toBe('No resting orders.');
   });
 });
 

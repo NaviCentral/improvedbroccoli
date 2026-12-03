@@ -1,8 +1,8 @@
 // The fake core's account half (KaDesk's decision 62): the account panel's messages, answered as the real core answers them, over a scenario a
-// test sets up (positions, the account's resting orders, the balance, the perps account's positions and equity). Not shipped; synthetic data only. The reply shapes are the real
+// test sets up (positions, the account's resting orders, the balance, the perps account's positions, resting orders and equity). Not shipped; synthetic data only. The reply shapes are the real
 // core's (packages/core/src/account/account-view.ts, data-channel.ts); the figures are simple stand-ins.
 import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import type { AccountOrder, AccountPerpPosition, AccountPosition, AccountView, CoreToUi, UiToCore } from '@improvedbroccoli/protocol';
+import type { AccountOrder, AccountPerpOrder, AccountPerpPosition, AccountPosition, AccountView, CoreToUi, UiToCore } from '@improvedbroccoli/protocol';
 
 export interface FakeAccountOptions {
   /** A reply or push to the page. */
@@ -30,7 +30,7 @@ export class FakeAccount {
   /** The trading account; null: no account, every list in the account view is null. */
   account: number | null = 0;
   /** Those lists are null in the account view. */
-  unreadable: { orders?: boolean; positions?: boolean; perpPositions?: boolean } = {};
+  unreadable: { orders?: boolean; positions?: boolean; perpPositions?: boolean; perpOrders?: boolean } = {};
   /** When set, an account-subscribe is answered `error` with these words, and nothing is subscribed. */
   refuse: string | null = null;
   /** Kalshi's cash and portfolio value the account view carries (null, as the real core's before a balance read); a script sets it with `setBalance`. */
@@ -44,6 +44,8 @@ export class FakeAccount {
   private readonly positions = new Map<string, PositionRow>();
   /** The perps account's open positions, by ticker and subaccount. */
   private readonly perpPositions = new Map<string, AccountPerpPosition>();
+  /** The perps account's resting orders, oldest first. */
+  private readonly perpOrders: AccountPerpOrder[] = [];
   private readonly accounts = new Set<number>();
   /** Set by `stop()`: nothing is subscribed, pushed or armed after it. */
   private stopped = false;
@@ -105,6 +107,21 @@ export class FakeAccount {
     if (position === 0) this.perpPositions.delete(key);
     else this.perpPositions.set(key, { ticker, subaccount, position, entryPrice, unrealizedPnl });
     this.pushAccount();
+  }
+
+  /** A resting perps order (its id must be new); `removePerpOrder` takes it away. */
+  addPerpOrder(order: AccountPerpOrder): void {
+    if (this.perpOrders.some((c) => c.orderId === order.orderId)) throw new Error(`the fake account already holds the perps order ${order.orderId}`);
+    this.perpOrders.push({ ...order });
+    this.pushAccount();
+  }
+
+  removePerpOrder(orderId: string): boolean {
+    const i = this.perpOrders.findIndex((c) => c.orderId === orderId);
+    if (i < 0) return false;
+    this.perpOrders.splice(i, 1);
+    this.pushAccount();
+    return true;
   }
 
   /** Sets the perps account's equity the view carries (null: none read) and pushes the view now. */
@@ -171,7 +188,7 @@ export class FakeAccount {
   private view(): AccountView {
     const readAtMs = this.o.now();
     const account = this.account;
-    if (account === null) return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: null, perpPositions: null, perpEquity: null };
+    if (account === null) return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: null, perpPositions: null, perpOrders: null, perpOrdersCount: null, perpEquity: null };
     const u = this.unreadable;
     // Newest first, the first ACCOUNT_ORDERS_MAX; the count is of them all, as the real core's.
     const newestFirst = [...this.orders].reverse();
@@ -197,6 +214,8 @@ export class FakeAccount {
               .map((p) => ({ ...p }))
               .sort((a, b) => (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : a.subaccount - b.subaccount))
               .slice(0, ACCOUNT_POSITIONS_MAX),
+      perpOrders: u.perpOrders === true ? null : [...this.perpOrders].reverse().slice(0, ACCOUNT_ORDERS_MAX).map((c) => ({ ...c })),
+      perpOrdersCount: u.perpOrders === true ? null : this.perpOrders.length,
       perpEquity: this.perpEquity,
     };
   }

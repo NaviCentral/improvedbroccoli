@@ -419,12 +419,13 @@ test('a perp tab survives a reload of the saved workspace next to an event tab, 
   await drawn(chart(page));
 });
 
-test("the owner's perps position is on its chart and in the Account section with the perps equity, and Open on the Account tab brings its tab", async ({ page, desk }) => {
+test("the owner's perps position is on its chart and in the Account section with the perps equity and a resting perps order, and Open on the Account tab brings its tab", async ({ page, desk }) => {
   // A long in the primary account and a short in a market's isolated subaccount; the fake perp is 0.001 TOYCOIN a contract, so a contract's
   // $59.51234 is 59,512.34 for the coin.
   desk.core.account.setPerpPosition(FAKE_COIN_PERP, 5, 59_512_340, -1_250_000);
   desk.core.account.setPerpPosition(FAKE_COIN_PERP, -200, 60_000_000, 3_000_000, 70);
   desk.core.account.setPerpEquity(512_340_000);
+  desk.core.account.addPerpOrder({ orderId: 'p-1', ticker: FAKE_COIN_PERP, action: 'buy', price: 58_000_000, count: 5 });
   await openPerp(page, desk);
   await drawn(chart(page));
   await expect(chart(page).getByTestId('perp-position')).toHaveText(['Long 0.05 at 59,512.34', 'Short 2 at 60,000.00']);
@@ -437,6 +438,9 @@ test("the owner's perps position is on its chart and in the Account section with
   await expect(perps.nth(1)).toContainText('Short 2');
   await expect(perps.nth(1)).toContainText('+$3.00');
   await expect(panelAccount(page).getByTestId('balance-line')).toHaveText('Cash — · Portfolio — · Perps $512.34');
+  // The resting perps order, in the one resting orders list, and in the toolbar's count.
+  await expect(panelAccount(page).getByRole('list', { name: 'Resting orders', exact: true }).getByRole('listitem')).toHaveText([/Buy 0\.05 at \$58\.00/]);
+  await expect(page.getByTestId('toolbar-summary')).toHaveText('orders 1');
 
   // Flat again: the line and its words go.
   desk.core.account.setPerpPosition(FAKE_COIN_PERP, 0, 0, 0, 70);

@@ -167,7 +167,8 @@ These are Kenning's decision 2's twelve rules.
 Kept few and global so per-tab customization can't creep back.
 
 - **Global, in ⚙:**
-  - the grid's columns;
+  - the grid's columns: Outcome, Bid, Ask and Last by default (the owner, 2026-12-02: the grid lives in the side panel), and every other
+    column a tick away, the owner's Position and "P&L if it wins" included; "Back to the default columns" puts the four back;
   - "Value against": fair, or Mine (the owner's own probabilities);
   - the fair-probability method;
   - the bankroll for Kelly;
@@ -332,12 +333,16 @@ what the page does.
     nothing, less the cost), the grid's "P&L if it wins"; its total is that figure with one market held and blank with several, since
     only one market of an event can win.
   - **The perps account** (the chart-first window's step 3b; the owner's answer of 2026-12-02 to finding that no perps position showed
-    anywhere): the account view also carries Kalshi's margin account, every subaccount's (`GET /margin/positions` and `GET /margin/balance`,
-    signed with the read key, read with the rest every 10 s and again after a perps fill or order update). A **Perps** group follows
+    anywhere): the account view also carries Kalshi's margin account, every subaccount's (`GET /margin/positions`, `GET /margin/orders?status=resting`
+    and `GET /margin/balance`, signed with the read key, read with the rest every 10 s and again after a perps fill or order update). Its
+    resting orders join the one **Resting orders** list after the event account's ("Buy 0.05 at $9.40": what rests and the price per
+    contract), counted in its "more" and in the toolbar's "orders N" (a "—" there while either account's orders aren't read; the list says
+    "the perps orders can't be read right now" when only theirs can't be). A **Perps** group follows
     Positions on the Account tab and in the Account section: the perp (its ticker), Long or Short and the contracts, the entry per contract
     and Kalshi's own unrealised P&L (before fees; no marking of the page's own), with Open bringing that perp's tab. The balance: the
-    Account tab adds a third figure, **Perps equity** (Kalshi's `account_equity` summed over the subaccounts; unverified: that it is the
-    figure Kalshi's site calls the perps balance), and the Account section opens with one line, Cash, Portfolio and Perps. On the
+    Account tab adds a third figure, **Perps equity** (Kalshi's `account_equity` summed over the subaccounts: the figure Kalshi's site shows
+    as the perps balance, as the owner compared them in production, 2026-12-02), and the Account section opens with one line, Cash,
+    Portfolio and Perps. On the
     perp's own chart each position is a dashed line at its entry (the up colour for a long, the down colour for a short), titled with
     the side and the contracts and labelled on the price axis, and the same in words at the plot's top left ("Long 0.05 at 95,012.00",
     the entry as the underlying's price), so it reads while the entry is off the visible range. The simulated Kalshi has no margin
@@ -345,8 +350,10 @@ what the page does.
   - **The headline** (the top bar's first part) shows the event's title once, Kalshi's sub-title only when it has words the title lacks,
     then the close and status as muted facts; the Outcomes section doesn't repeat the title.
   - **Sizes of resting depth** (the Outcomes table's bid and ask sizes, the book's levels) are whole contracts rounded down, "<1" under
-    one, with the exact size in the book cell's title; a position or an order keeps its exact size. The Outcomes table's 13 columns fit
-    the section without scrolling sideways.
+    one, with the exact size in the book cell's title; a position or an order keeps its exact size. The Outcomes table shows Outcome,
+    Bid, Ask and Last by default, which fit the side panel without scrolling sideways; the rest (19 columns in all, the owner's Position
+    and "P&L if it wins" among them) are chosen in Settings, and the table scrolls sideways when the chosen ones need more than the
+    panel's width.
   - **The book** fills its section and shows as many levels a side as fit (3 to 20), asks on the spread and bids hanging from it.
   - **The distribution** fills the Outcomes section (in the side panel) under the table. Its heading names what the plot shows, with a key for the median's
     line and the expected range's band, so no label sits in the plot: "Market-implied (fair, power method) · median: … · expected range:
@@ -634,8 +641,8 @@ scripts are not carried; improvedbroccoli's page replaces them with scripts for 
   and one-character text; Escape; the 30-row limit; the debounce (one search for fast typing).
 - `bands.e2e.ts`: no environment marker and the feed first in the status line, the simulated marker, the keys band for each capability (a problem keeps the words and turns the
   border amber; a production status in a simulated window is unknown), the feed band for each state.
-- `event-grid.e2e.ts`: picking an event shows its rows; a refusal and the retry; a live change; a Mine value saved in tenths of a
-  percent; the event's positions in the side panel's Account section with bid, value, P&L, If YES and the total row.
+- `event-grid.e2e.ts`: picking an event shows its rows; the default four columns fit the side panel without scrolling sideways; a
+  refusal and the retry; a live change; a Mine value saved in tenths of a percent; the two owner columns, once chosen; the event's positions in the side panel's Account section with bid, value, P&L, If YES and the total row.
 - `ladder.e2e.ts`: opening a market gives its event a tab with a row per market in strike order and both sides (the NO side 100% less
   the YES side); the market opened is the selected row, and a row click moves the selection and the candles; the two owner columns
   (what is held, and what it pays if that market wins, less its cost).

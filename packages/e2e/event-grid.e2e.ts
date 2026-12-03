@@ -1,8 +1,8 @@
 // The Outcomes section of an event tab when the event is a grid (packages/ui/src/EventGridPanel.tsx in tab mode, docs/pricing.md and
 // docs/screen.md, "Event types"), against the fake core (KaDesk's decision 62): an event opened through the toolbar field gets its tab, whose
-// Outcomes section shows the grid with the market picked selected, a refused subscription and its retry, a live change, the owner's
-// probability ("Mine"), the owner's position and "P&L if it wins", and an event of one market in its one-row table. Synthetic tickers
-// only; no sleeps (waiting assertions and `desk.flush()`).
+// Outcomes section shows the grid with the market picked selected, its default columns fitting the side panel, a refused subscription and
+// its retry, a live change, the owner's probability ("Mine"), the owner's position and "P&L if it wins" (both chosen in Settings first),
+// and an event of one market in its one-row table. Synthetic tickers only; no sleeps (waiting assertions and `desk.flush()`).
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { eventView } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
@@ -29,6 +29,11 @@ function setUpEvent(desk: FakeDesk, bidA = 4700): void {
       { ticker: M_B, label: 'Beta', yesBid: 2100, yesAsk: 2500 },
     ]),
   );
+}
+
+/** Saves a choice of columns in the fake core before the page loads (as ticking them in Settings would): the default four and `extra`. */
+function chooseColumns(desk: FakeDesk, ...extra: string[]): void {
+  desk.core.settings = { ...desk.core.settings, gridColumns: ['outcome', 'bid', 'ask', 'last', ...extra] };
 }
 
 const eventSubscribes = (desk: FakeDesk) => desk.core.received.filter((m) => m.type === 'event-subscribe' && (m as { eventTicker?: unknown }).eventTicker === EVENT);
@@ -67,6 +72,16 @@ test('opening a market of the event gives it a tab: the grid shows each market w
   await expect.poll(() => candlesFor(desk, M_A).length).toBeGreaterThan(0);
   await desk.flush();
   expect(eventSubscribes(desk)).toHaveLength(1);
+});
+
+test('by default the grid shows the outcome, the bid, the ask and the last price, and fits the side panel without scrolling sideways', async ({ page, desk }) => {
+  setUpEvent(desk);
+  await open(page, desk);
+
+  await expect(cell(page, M_A, 'bid')).toHaveText('47%');
+  await expect(outcomes(page).getByTestId('event-head')).toHaveText(['Outcome', 'Bid', 'Ask', 'Last']);
+  const body = outcomes(page).getByTestId('event-grid-body');
+  await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
 
 test('a click on another row selects that market: the highlight and the candles follow, and nothing is subscribed again', async ({ page, desk }) => {
@@ -128,6 +143,7 @@ test('a new view from the core changes the rows at once', async ({ page, desk })
 
 test('a probability typed in the Mine cell is saved by the core in tenths of a percent', async ({ page, desk }) => {
   setUpEvent(desk);
+  chooseColumns(desk, 'mine');
   await open(page, desk);
 
   const mine = row(page, M_A).getByTestId('event-mine-input');
@@ -144,11 +160,12 @@ test('a probability typed in the Mine cell is saved by the core in tenths of a p
   await expect(row(page, M_B).getByTestId('event-mine-input')).toHaveValue('');
 });
 
-test('the grid\'s two owner columns show what is held in each market and what it pays if that market wins, less its cost', async ({ page, desk }) => {
+test('the grid\'s two owner columns, once chosen, show what is held in each market and what it pays if that market wins, less its cost', async ({ page, desk }) => {
   setUpEvent(desk);
   // 3 contracts of YES that cost $1.20 pay $3.00 if A wins: +$1.80. 1 contract of NO that cost $0.49 pays nothing if B wins: −$0.49.
   desk.core.account.setPosition(M_A, 300, 1_200_000);
   desk.core.account.setPosition(M_B, -100, 490_000);
+  chooseColumns(desk, 'ownerPosition', 'ownerIfWins');
   await open(page, desk);
 
   await expect(outcomes(page).locator('[data-testid="event-head"][data-column="ownerPosition"]')).toHaveText('Position');

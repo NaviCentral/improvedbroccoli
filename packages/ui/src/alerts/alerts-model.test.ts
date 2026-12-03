@@ -3,7 +3,7 @@ import type { AccountView } from '@improvedbroccoli/protocol';
 import { CLOSING_WITHIN_MS, HISTORY_MAX, NO_BASELINE, closingSoon, diffAccount, feedStale, interrupts, marksFrom, pushHistory, type Alert, type AlertKind } from './alerts-model';
 
 const view = (over: Partial<AccountView>): AccountView => ({
-  account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null, perpPositions: null, perpEquity: null, ...over,
+  account: 0, orders: [], ordersCount: 0, positions: [], readAtMs: 1, balance: null, perpPositions: null, perpOrders: null, perpOrdersCount: null, perpEquity: null, ...over,
 });
 
 describe('what interrupts (rule 8)', () => {

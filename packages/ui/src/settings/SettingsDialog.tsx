@@ -6,13 +6,13 @@ import { SETTINGS_LIMITS, type AppSettings } from '@improvedbroccoli/protocol';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { appSettings, useAppSettings } from '../app-settings';
 import { Button, Checkbox, DialogShell, Select, TextInput } from '../controls';
-import { GRID_COLUMN_INFO } from '../event-grid-model';
+import { COLUMN_CHOICES } from '../grid-columns';
 import { METHOD_LABELS } from '../owner-probabilities-model';
 import { VALUE_BASIS_OPTIONS, type ValueBasis } from '../value-model';
 import { bankrollText, kellyText, parseBankroll, parseKelly, shownColumns, toggledColumns } from './settings-model';
 import s from './SettingsDialog.module.css';
 
-const ALL_COLUMNS: readonly string[] = GRID_COLUMN_INFO.map((c) => c.id);
+const ALL_COLUMNS: readonly string[] = COLUMN_CHOICES.map((c) => c.id);
 const REPLACE_OPTIONS = [
   { value: 'replace' as const, label: 'Replace the tab in view' },
   { value: 'new' as const, label: 'Open a new tab' },
@@ -119,7 +119,7 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
         </Field>
         <Field name="Grid columns">
           <div className={s.columns} data-testid="settings-grid-columns">
-            {GRID_COLUMN_INFO.map((c) => (
+            {COLUMN_CHOICES.map((c) => (
               <Checkbox
                 key={c.id}
                 testId={`settings-column-${c.id}`}
@@ -131,8 +131,9 @@ function SettingsBox({ onClose, onShowAccountTab }: { onClose: () => void; onSho
               />
             ))}
           </div>
+          <span className={s.note}>The grid shows Outcome, Bid, Ask and Last unless you choose others.</span>
           <Button small disabled={waiting || settings.gridColumns === null} data-testid="settings-columns-reset" onClick={() => void save({ gridColumns: null })}>
-            Show every column
+            Back to the default columns
           </Button>
         </Field>
         <Field name="Keys">

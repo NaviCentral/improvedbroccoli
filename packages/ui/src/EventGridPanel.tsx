@@ -2,7 +2,8 @@
  * The event grid: a row for every market of an event, with the YES book's best prices and sizes, the last trade, volume, open
  * interest, weight of money and net taker flow, live from one event subscription that records nothing. The header has the book % (the
  * overround check) and the arbitrage flag, which shows only on an event proven to cover every outcome; any other event keeps an "if
- * none of these" row.
+ * none of these" row. Which columns show is a global setting (`grid-columns.ts`): Outcome, Bid, Ask and Last unless the owner chose
+ * others in Settings.
  *
  * The event and the selected market are the grid's own: a market picked in its search box opens that market's event with the market
  * selected, and a click on a row selects that market. The logic is in `event-grid-model.ts`; TanStack Table sorts the rows.
@@ -23,7 +24,7 @@ import type { EventGridMarket, EventLiveView, FairMethod, OwnerProbability } fro
 import { useTable, type SortingState } from '@tanstack/react-table';
 import { IconArrowDown, IconArrowUp, IconInfoCircle } from '@tabler/icons-react';
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react';
-import { gridTracks, valueBasisOf, visibleColumns } from './grid-columns';
+import { gridTracks, isOwnerColumn, OWNER_COLUMN_INFO, valueBasisOf, visibleColumns, type ColumnChoiceId } from './grid-columns';
 import { appSettings, useAppSettings } from './app-settings';
 import { liveClient } from './channel';
 import { Badge, Button, Icon, Select, TextInput, useCloseOnWindowBlur } from './controls';
@@ -113,12 +114,6 @@ import s from './EventGridPanel.module.css';
 const NO_MARKETS: EventGridMarket[] = [];
 const NO_FLAGS: ReadonlySet<string> = new Set();
 const NO_CONFIRMED: ConfirmedValues = new Map();
-
-/** The two columns a tab adds after the grid's own: the owner's position, and "P&L if it wins" (`owner-position.ts`). */
-const OWNER_HEADS = [
-  { id: 'ownerPosition', head: 'Position', note: 'What you hold in this market: YES or NO, and how many contracts' },
-  { id: 'ownerIfWins', head: 'P&L if it wins', note: "What your position pays if this market wins (resolves YES), less what it cost; a NO position pays nothing then" },
-] as const;
 
 /** A request's failure in words: the core's own message. */
 const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : 'the request failed');
@@ -418,8 +413,8 @@ interface RowProps {
   /** The ladder's order check marks the row. */
   mineFlag: boolean;
   selected: boolean;
-  columns: readonly GridColumnId[];
-  /** The owner's two cells, in a tab only; `ownerKey` is `ownerCellsKey(owner)`. */
+  columns: readonly ColumnChoiceId[];
+  /** The owner's two cells, while either of their columns shows (in a tab only); `ownerKey` is `ownerCellsKey(owner)`. */
   owner: OwnerPositionCells | null;
   ownerKey: string;
   onSelect: (ticker: string) => void;
@@ -440,10 +435,23 @@ const GridRow = memo(
         data-status={props.status}
         data-payout={props.payout}
         data-mine-flag={props.mineFlag ? '' : undefined}
-        className={`${table.row} ${s.columns} ${props.owner ? s.withOwner : ''} ${s.row}`}
+        className={`${table.row} ${s.columns} ${s.row}`}
         onClick={() => props.onSelect(props.ticker)}
       >
         {props.columns.map((id) => {
+          if (isOwnerColumn(id)) {
+            const owner = props.owner;
+            if (!owner) return null;
+            return id === 'ownerPosition' ? (
+              <span key={id} data-column={id} className={`${table.cell} ${table.num}`} title={owner.title}>
+                <SideWords text={owner.position} />
+              </span>
+            ) : (
+              <span key={id} data-column={id} className={`${table.cell} ${table.num} ${owner.tone === 'up' ? table.up : owner.tone === 'down' ? table.down : ''}`} title={owner.title}>
+                {owner.ifWins}
+              </span>
+            );
+          }
           const col = INFO_BY_ID.get(id)!;
           if (id === 'outcome') {
             return (
@@ -504,16 +512,6 @@ const GridRow = memo(
             </span>
           );
         })}
-        {props.owner && (
-          <>
-            <span data-column="ownerPosition" className={`${table.cell} ${table.num}`} title={props.owner.title}>
-              <SideWords text={props.owner.position} />
-            </span>
-            <span data-column="ownerIfWins" className={`${table.cell} ${table.num} ${props.owner.tone === 'up' ? table.up : props.owner.tone === 'down' ? table.down : ''}`} title={props.owner.title}>
-              {props.owner.ifWins}
-            </span>
-          </>
-        )}
       </div>
     );
   },
@@ -662,8 +660,8 @@ function GridHeader(props: HeaderProps) {
 
 /**
  * With `tab` the grid is one tab's Outcomes section: no picker and no subscription of its own (the tab's view is drawn), the tab's
- * selected market highlighted, a row click told to the tab, and two more columns, the owner's position and "P&L if it wins". Without it
- * the grid is its own window panel, as before. Its price cells are display only: the window places no orders (decision 53).
+ * selected market highlighted, a row click told to the tab, and two more columns to choose in Settings (off by default), the owner's
+ * position and "P&L if it wins". Without it the grid is its own window panel, as before. Its price cells are display only: the window places no orders (decision 53).
  */
 export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
   const [own, setOwn] = useState<GridSource>({ event: undefined, selected: undefined });
@@ -674,13 +672,16 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
   const setBasis = useCallback((next: ValueBasis): void => {
     void appSettings.save({ ...appSettings.getSnapshot().settings, valueAgainst: next });
   }, []);
-  const shownIds = useMemo(() => visibleColumns(appSettingsView.gridColumns), [appSettingsView.gridColumns]);
-  const tracks = gridTracks(shownIds, tab !== undefined);
+  const inTab = tab !== undefined;
+  const shownIds = useMemo(() => visibleColumns(appSettingsView.gridColumns, inTab), [appSettingsView.gridColumns, inTab]);
+  const tracks = gridTracks(shownIds);
+  // The owner's positions are read only while one of their two columns shows.
+  const ownerShown = shownIds.some(isOwnerColumn);
   const live = useEventLive(tab ? undefined : own.event);
   const view = tab ? tab.view : live.view;
   const error = tab ? '' : live.error;
   const eventTicker = tab ? view?.eventTicker : own.event;
-  const positions = useOwnerPositions(tab !== undefined);
+  const positions = useOwnerPositions(ownerShown);
   // The tab's callback is read at the click, so the rows aren't drawn again when the tab hands over a new function.
   const tabNow = useRef(tab);
   tabNow.current = tab;
@@ -1024,8 +1025,11 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
   const notCounted = excludedNote(excluded);
   // The sum line and the ladder note are about the owner's values, which the core sends only once the file is read; before that they
   // would read like "nothing typed" (the header says the file couldn't be read). A problem of a save still shows.
-  const showSum = ownerReady && view?.mutuallyExclusive === true;
-  const showBreak = ownerReady && !!breakNote;
+  // The sum of the owner's probabilities and the ladder's order check are the Mine column's: hidden with it (as it is by default), they
+  // would take the side panel's room for figures not on screen.
+  const mineShown = shownIds.includes('mine');
+  const showSum = mineShown && ownerReady && view?.mutuallyExclusive === true;
+  const showBreak = mineShown && ownerReady && !!breakNote;
   const shownProblem = problem && problem.event === eventTicker ? problem.text : '';
   const methodLock = !ownerReady ? (owner?.state === 'loading' ? 'Available once your probabilities are read.' : "Available once your probabilities can be read; the method shown is the default until then.") : eventTicker && methodOut.includes(eventTicker) ? 'The method change is being saved.' : null;
   const shownMethod = methodHeld && methodHeld.value.event === eventTicker ? methodHeld.value.method : undefined;
@@ -1066,8 +1070,8 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
           </div>
         )}
         {markets.length > 0 && (
-          <div className={s.rows} style={{ minWidth: tracks.minWidth, ['--grid-tracks' as string]: tracks.template }}>
-            <div className={`${s.columns} ${tab ? s.withOwner : ''} ${s.headRow}`}>
+          <div style={{ minWidth: tracks.minWidth, ['--grid-tracks' as string]: tracks.template }}>
+            <div className={`${s.columns} ${s.headRow}`}>
               {headers.filter((header) => shownIds.includes(header.column.id as GridColumnId)).map((header) => {
                 const info = INFO_BY_ID.get(header.column.id)!;
                 const sorted = header.column.getIsSorted();
@@ -1087,16 +1091,15 @@ export function EventGridPanel({ tab }: { tab?: OutcomesTab } = {}) {
                   </span>
                 );
               })}
-              {tab &&
-                OWNER_HEADS.map((h) => (
-                  <span key={h.id} data-testid="event-head" data-column={h.id} className={`${table.head} ${table.num}`} title={h.note}>
-                    {h.head}
-                  </span>
-                ))}
+              {OWNER_COLUMN_INFO.filter((h) => shownIds.includes(h.id)).map((h) => (
+                <span key={h.id} data-testid="event-head" data-column={h.id} className={`${table.head} ${table.num}`} title={h.note}>
+                  {h.head}
+                </span>
+              ))}
             </div>
             {shownRows.map((row) => {
               const cells = rowCells(row.original, basis);
-              const ownerCells = tab ? ownerPositionCells(positions, row.original.ticker) : null;
+              const ownerCells = ownerShown ? ownerPositionCells(positions, row.original.ticker) : null;
               return (
                 <GridRow
                   key={row.id}

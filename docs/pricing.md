@@ -162,7 +162,7 @@ Against fair it needs a proven event; against Mine, any $1 market.
 
 ### A row (`event-grid-model.ts`)
 
-- **Columns, in order:** Outcome, Bid size, Bid, Ask, Ask size, Last, Fair (headed "Ref." for a threshold ladder), Mine, then the four value columns (Buy, EV/ct, EV %, Kelly, worked on the chosen basis), Volume, Open int., WoM and Flow, with Status last. The set of columns shown is a global setting.
+- **Columns, in order:** Outcome, Bid size, Bid, Ask, Ask size, Last, Fair (headed "Ref." for a threshold ladder), Mine, then the four value columns (Buy, EV/ct, EV %, Kelly, worked on the chosen basis), Volume, Open int., WoM and Flow, with Status last, and in an event's tab the owner's Position and "P&L if it wins" after it. The set of columns shown is a global setting: Outcome, Bid, Ask and Last by default (the owner, 2026-12-02), the rest ticked in Settings.
 - **Volume and open interest** in whole contracts, "<1" under one contract, "12.35M" and "1.23B" above a million and a billion; the exact value is in the hover.
 - **Flow** is the net taker flow over a 15-minute window, signed; its heading shows how long it has run when that is shorter ("40s", "4m"). **WoM** is the YES bids' share of the top 5 levels of each side, as a whole percent.
 - **Status** is blank while the market is open; otherwise the result comes first ("yes · settled"), and the column sorts by its words, then the result.

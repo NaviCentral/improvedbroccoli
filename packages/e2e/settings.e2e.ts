@@ -52,9 +52,14 @@ test('the gear opens the dialog, with the settings as the core holds them', asyn
   await expect(page.getByTestId('settings-value-against')).toContainText('Fair');
   await expect(page.getByTestId('settings-replace-default')).toContainText('Replace the tab in view');
   await expect(dialog(page).getByRole('checkbox', { name: 'Sound and flash the taskbar for stale feeds' })).toBeChecked();
-  // Every grid column is on, and the outcome column cannot be turned off.
-  await expect(page.getByTestId('settings-grid-columns').getByRole('checkbox', { checked: false })).toHaveCount(0);
-  await expect(page.getByTestId('settings-grid-columns').getByRole('checkbox', { name: 'Outcome' })).toBeDisabled();
+  // The default four grid columns are on and the rest are off, the owner's two included; the outcome column cannot be turned off.
+  const columns = page.getByTestId('settings-grid-columns');
+  await expect(columns.getByRole('checkbox', { checked: true })).toHaveCount(4);
+  for (const name of ['Outcome', 'Bid', 'Ask', 'Last']) await expect(columns.getByRole('checkbox', { name, exact: true })).toBeChecked();
+  await expect(columns.getByRole('checkbox', { name: 'Position', exact: true })).not.toBeChecked();
+  await expect(columns.getByRole('checkbox', { name: 'P&L if it wins', exact: true })).not.toBeChecked();
+  await expect(columns.getByRole('checkbox', { name: 'Outcome', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('settings-columns-reset')).toBeDisabled();
 });
 
 test('Close and Escape close the dialog', async ({ page, desk }) => {
@@ -88,13 +93,10 @@ test('each change is sent to the core as the whole new settings', async ({ page,
   await page.getByTestId('settings-alert-sounds').click();
   await expect.poll(() => saves(desk).at(-1)?.alertSounds).toBe(false);
 
-  // A column ticked off is saved as the list of the others (the outcome always stays); "Show every column" puts back the default (null).
+  // A column ticked off is saved as the list of the others shown (the outcome always stays); "Back to the default columns" puts back
+  // the default (null).
   await page.getByTestId('settings-column-bid').click();
-  await expect.poll(() => saves(desk).at(-1)?.gridColumns).not.toBeNull();
-  const columns = saves(desk).at(-1)?.gridColumns ?? [];
-  expect(columns).toContain('outcome');
-  expect(columns).not.toContain('bid');
-  expect(columns).toContain('ask');
+  await expect.poll(() => saves(desk).at(-1)?.gridColumns).toEqual(['outcome', 'ask', 'last']);
 });
 
 test('a bankroll that is not dollars is not sent, and says so', async ({ page, desk }) => {
@@ -137,17 +139,24 @@ test("the grid's columns follow the setting", async ({ page, desk }) => {
   const heads = (column: string) => tabPart(page, EVENT, 'outcomes').locator(`[data-testid="event-head"][data-column="${column}"]`);
   await expect(heads('bid')).toBeVisible();
   await expect(heads('ask')).toBeVisible();
+  await expect(heads('volume')).toHaveCount(0); // off by default
 
+  // Bid off and Volume on; each tick is saved before the next (a tick saves the list as the dialog last had it).
   await openGear(page);
   await page.getByTestId('settings-column-bid').click();
+  await expect(dialog(page).getByRole('checkbox', { name: 'Bid', exact: true })).not.toBeChecked();
+  await page.getByTestId('settings-column-volume').click();
+  await expect(dialog(page).getByRole('checkbox', { name: 'Volume', exact: true })).toBeChecked();
   await page.getByTestId('settings-close').click();
   await expect(heads('bid')).toHaveCount(0);
   await expect(heads('ask')).toBeVisible();
+  await expect(heads('volume')).toBeVisible();
 
   await openGear(page);
   await page.getByTestId('settings-columns-reset').click();
   await page.getByTestId('settings-close').click();
   await expect(heads('bid')).toBeVisible();
+  await expect(heads('volume')).toHaveCount(0);
 });
 
 test('"Value against" in the dialog and in the grid are one setting', async ({ page, desk }) => {

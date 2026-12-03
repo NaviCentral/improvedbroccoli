@@ -1,12 +1,23 @@
 /** The toolbar's words: what its summary says (docs/screen.md, rule 6). Pure, so a test can read them. */
+import type { AccountView } from '@improvedbroccoli/protocol';
 import { pnlText } from '../event-tab/tab-pnl';
 
 const NONE = '—';
 
-/** The resting orders the toolbar counts: the core's count of the account's (which may be more than it listed), else the list's length; null when the orders aren't read. */
-export function openOrders(orders: readonly unknown[] | null | undefined, ordersCount: unknown): number | null {
+/** One list's resting orders: the core's count (which may be more than it listed), else the list's length; null when the list isn't read. */
+function countOf(orders: unknown, ordersCount: unknown): number | null {
   if (!Array.isArray(orders)) return null;
   return typeof ordersCount === 'number' && Number.isSafeInteger(ordersCount) && ordersCount > orders.length ? ordersCount : orders.length;
+}
+
+/**
+ * The resting orders the toolbar counts: the event account's and the perps account's (the chart-first window's step 3b); null when either
+ * isn't read, so a part never passes for the whole.
+ */
+export function openOrders(view: Pick<AccountView, 'orders' | 'ordersCount' | 'perpOrders' | 'perpOrdersCount'> | null | undefined): number | null {
+  const events = countOf(view?.orders, view?.ordersCount);
+  const perps = countOf(view?.perpOrders, view?.perpOrdersCount);
+  return events === null || perps === null ? null : events + perps;
 }
 
 /** "orders 3": '—' while the account view doesn't hold the orders (not read yet). */

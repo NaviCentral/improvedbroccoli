@@ -259,7 +259,7 @@ export interface ToolbarProps {
 
 export function Toolbar({ hint, onPick, onSeries, onPerp, ready, fieldRef, note, onOpenSettings, feedLive, history }: ToolbarProps) {
   const view = useAccountView();
-  const words = summaryWords(openOrders(view?.orders, view?.ordersCount));
+  const words = summaryWords(openOrders(view));
   return (
     <div className={s.toolbar} role="toolbar" aria-label="Page toolbar" data-testid="page-toolbar">
       <HistoryButton {...history} disabled={!ready} />

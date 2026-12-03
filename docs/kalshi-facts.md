@@ -790,7 +790,10 @@ the margin WebSocket pages, the order-group and API-key pages and the changelog.
   docs: `perps_openapi.yaml`]
 - **The account:** `GET /margin/positions` (`position` signed, `entry_price`, `unrealized_pnl`, `margin_used`, `fees`; its `subaccount`
   query left out returns every subaccount's, isolated ones included, and `0` only the primary's cross positions, read 2026-12-01); `GET
-  /margin/balance` per subaccount (`available_balance` only with `compute_available_balance=true`, which costs 50 tokens, not 5); `GET
+  /margin/balance` per subaccount (`available_balance` only with `compute_available_balance=true`, which costs 50 tokens, not 5; each
+  subaccount's `account_equity`, summed, is the perps balance Kalshi's site shows, as the owner compared them in production on
+  2026-12-02); `GET /margin/orders` (`status=resting`; a `MarginOrder` has no status or subaccount of its own: what rests is
+  `remaining_count`; read 2026-12-02); `GET
   /margin/risk` (`estimated_liquidation_price`, `position_leverage`, `account_leverage`); `GET /margin/enabled`. A liquidation is an order
   with `order_reason` `liquidation`; a fired exit trigger's is `take_profit_stop_loss`. **Unverified: whether a loss can exceed an isolated
   position's margin.** The docs say nothing of an insurance fund, auto-deleveraging or socialized loss. [docs: `perps_openapi.yaml`, margin.md]

@@ -95,7 +95,9 @@ is a pure model with its own tests, saved with the workspace.
    **3b. The perps account** (the owner's "all as recommended", 2026-12-02, on finding that the cut left the perps account unread): the
    account view reads the perps positions and balance beside the rest; they show in the Account section (with one balance line) and on
    the Account tab, and each position is a line at its entry on its perp's chart, which the gate's "sees their Kalshi position on it"
-   needs. With it, main deletes the order path's leftover files at each start.
+   needs. With it, main deletes the order path's leftover files at each start. Its follow-ups (the owner's "all as recommended", the same
+   day): the perps account's resting orders in the one Resting orders list; the perps reads nothing used, cut; the event grid's default
+   columns Outcome, Bid, Ask and Last, the rest chosen in Settings, so it fits the side panel.
 4. **The pop-out:** the side panel in a second window (Electron, the same page in its panel mode, named so main can raise it; its own
    port to the core), the main window keeping the chart; closing the pop-out docks the panel back; both windows follow one workspace.
 5. **The gate** (the table above), tried by the owner.

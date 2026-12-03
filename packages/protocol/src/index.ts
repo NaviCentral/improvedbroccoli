@@ -1447,10 +1447,12 @@ export interface AccountPosition { ticker: string; position: number; marketExpos
  * and `unrealizedPnl` (Kalshi's mark to market, before fees) in $0.000001 units. Read-only, as the rest of the view.
  */
 export interface AccountPerpPosition { ticker: string; subaccount: number; position: number; entryPrice: number; unrealizedPnl: number }
+/** One resting perps order (Kalshi's `GET /margin/orders?status=resting`, every subaccount's): `price` per contract in $0.000001 units, `count` what rests in 0.01-contract units. */
+export interface AccountPerpOrder { orderId: string; ticker: string; action: 'buy' | 'sell'; price: number; count: number }
 /**
  * The panel's whole view. Each list is null when it can't be read (no key, a read that failed), never an empty list in its place.
  * `ordersCount` counts every resting order of the account; `orders` lists the newest `ACCOUNT_ORDERS_MAX` of them. The perps account
- * (`perpPositions`, `perpEquity`) is Kalshi's margin account, every subaccount's, read beside the rest.
+ * (`perpPositions`, `perpOrders`, `perpEquity`) is Kalshi's margin account, every subaccount's, read beside the rest.
  */
 export interface AccountView {
   /** The account read (0, the primary; decision 53); null while the core has none. */
@@ -1470,6 +1472,9 @@ export interface AccountView {
   balance: { cashMicro: number; portfolioMicro: number; readAtMs: number } | null;
   /** The perps account's open positions, by ticker then subaccount, at most `ACCOUNT_POSITIONS_MAX`; null as the lists above. */
   perpPositions: AccountPerpPosition[] | null;
+  /** The perps account's resting orders, newest created first, at most `ACCOUNT_ORDERS_MAX`; `perpOrdersCount` counts them all; null as the lists above. */
+  perpOrders: AccountPerpOrder[] | null;
+  perpOrdersCount: number | null;
   /** The perps account's equity: Kalshi's `account_equity` summed over every subaccount (`GET /margin/balance`), $0.000001 units; null as the lists above. */
   perpEquity: number | null;
 }

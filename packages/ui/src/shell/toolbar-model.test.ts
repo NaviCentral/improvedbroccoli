@@ -8,14 +8,17 @@ describe('the toolbar summary', () => {
     expect(summaryWords(0)).toBe('orders 0');
   });
 
-  it('counts the account’s resting orders (the core’s count when more rest than it listed), and nothing when the orders aren’t read', () => {
-    expect(openOrders([{}, {}], 5)).toBe(5);
-    expect(openOrders([{}, {}], 2)).toBe(2);
-    expect(openOrders([], 0)).toBe(0);
-    expect(openOrders([{}], undefined)).toBe(1);
-    expect(openOrders([{}], -2)).toBe(1);
-    expect(openOrders(null, 4)).toBeNull();
-    expect(openOrders(undefined, 4)).toBeNull();
+  it('counts the resting orders of both accounts (the core’s count when more rest than it listed), and nothing when either isn’t read', () => {
+    const view = (orders: unknown[] | null, ordersCount: number | null, perpOrders: unknown[] | null = [], perpOrdersCount: number | null = 0) =>
+      ({ orders, ordersCount, perpOrders, perpOrdersCount }) as Parameters<typeof openOrders>[0];
+    expect(openOrders(view([{}, {}], 5))).toBe(5);
+    expect(openOrders(view([{}, {}], 2))).toBe(2);
+    expect(openOrders(view([], 0))).toBe(0);
+    expect(openOrders(view([{}], -2))).toBe(1);
+    expect(openOrders(view([{}], 1, [{}, {}], 7))).toBe(8);
+    expect(openOrders(view(null, 4))).toBeNull();
+    expect(openOrders(view([{}], 1, null, null))).toBeNull();
+    expect(openOrders(undefined)).toBeNull();
   });
 
   it('shows — for what isn’t known, never a zero', () => {

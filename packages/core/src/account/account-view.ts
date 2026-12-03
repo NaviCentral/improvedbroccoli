@@ -8,9 +8,10 @@
  * - **positions:** every non-zero position, by ticker, at most `ACCOUNT_POSITIONS_MAX`.
  * - **balance:** Kalshi's cash and portfolio value from the core's one balance read (`balance()`, given by the wiring; asked at each read), with when it was read: null for no
  *   good read, no key or a failed read. It is not a part of the read above: nothing is asked of Kalshi here, and it has no deadline or log line.
- * - **the perps account** (the chart-first window's step 3b; Kalshi's margin account, every subaccount's, `perps()`, asked at each read): two more
- *   parts, `perps positions` (every non-zero position, by ticker then subaccount, at most `ACCOUNT_POSITIONS_MAX`) and `perps balance` (each
- *   subaccount's `account_equity`, summed). While `perps()` gives no reads (the core's perps client isn't built) both are skipped, as with no read key.
+ * - **the perps account** (the chart-first window's step 3b; Kalshi's margin account, every subaccount's, `perps()`, asked at each read): three more
+ *   parts, `perps positions` (every non-zero position, by ticker then subaccount, at most `ACCOUNT_POSITIONS_MAX`), `perps orders` (the resting
+ *   orders with something left to fill, newest created first, the first `ACCOUNT_ORDERS_MAX`, all counted) and `perps balance` (each subaccount's
+ *   `account_equity`, summed). While `perps()` gives no reads (the core's perps client isn't built) they are skipped, as with no read key.
  *
  * A part whose prerequisite isn't ready when its read is made (`ready()`, which throwing counts as not ready: every part needs the read key) is
  * null without being asked, logged or counted as a failure, so its first failure once the prerequisite is ready is logged as usual; `onReady`
@@ -31,14 +32,15 @@
  * that isn't an array). A change of reason within a streak isn't said again.
  */
 import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
-import type { AccountOrder, AccountPerpPosition, AccountPosition, AccountView } from '@improvedbroccoli/protocol';
-import type { PerpPosition, PerpSubaccountBalance } from '../kalshi/margin-account';
+import type { AccountOrder, AccountPerpOrder, AccountPerpPosition, AccountPosition, AccountView } from '@improvedbroccoli/protocol';
+import type { PerpPosition, PerpRestingOrder, PerpSubaccountBalance } from '../kalshi/margin-account';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
 
-/** The perps account's two reads, every subaccount's; each rejects when unreadable. */
+/** The perps account's reads, every subaccount's; each rejects when unreadable. */
 export interface PerpsAccountReads {
   positions(): Promise<PerpPosition[]>;
+  restingOrders(): Promise<PerpRestingOrder[]>;
   balances(): Promise<PerpSubaccountBalance[]>;
 }
 
@@ -299,6 +301,9 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
 
   const SKIPPED: Promise<PartResult<never>> = Promise.resolve({ kind: 'skipped' });
 
+  /** A resting perps order as the view carries it: a bid buys, an ask sells; `count` is what rests. */
+  const toPerpOrder = (k: PerpRestingOrder): AccountPerpOrder => ({ orderId: k.orderId, ticker: k.ticker, action: k.side === 'bid' ? 'buy' : 'sell', price: k.price, count: k.remainingCount });
+
   /** The positions by ticker, then by subaccount. */
   const perpOrder = (a: AccountPerpPosition, b: AccountPerpPosition): number => tickerOrder(a, b) || a.subaccount - b.subaccount;
 
@@ -315,14 +320,15 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
     const readAtMs = now();
     const account = accountNow();
     if (account === undefined) {
-      return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: balanceNow(), perpPositions: null, perpEquity: null };
+      return { account: null, orders: null, ordersCount: null, positions: null, readAtMs, balance: balanceNow(), perpPositions: null, perpOrders: null, perpOrdersCount: null, perpEquity: null };
     }
     const perps = perpsNow();
     // The parts run alongside.
-    const [restingResult, positionsResult, perpPositionsResult, perpBalanceResult] = await Promise.all([
+    const [restingResult, positionsResult, perpPositionsResult, perpOrdersResult, perpBalanceResult] = await Promise.all([
       part('orders', () => o.restingOrders(account)),
       part('positions', () => o.positions(account)),
       perps === undefined ? SKIPPED : part('perps positions', () => perps.positions()),
+      perps === undefined ? SKIPPED : part('perps orders', () => perps.restingOrders()),
       perps === undefined ? SKIPPED : part('perps balance', () => perps.balances()),
     ]);
     const resting = restingResult.kind === 'ok' ? restingResult.list : undefined;
@@ -370,13 +376,34 @@ export function createAccountView(o: AccountViewOptions): AccountViewService {
               .sort(perpOrder)
               .slice(0, ACCOUNT_POSITIONS_MAX),
           );
+    const perpFound =
+      perpOrdersResult.kind !== 'ok'
+        ? null
+        : shape(() => {
+            const newestFirst = perpOrdersResult.list
+              .filter((k) => k.remainingCount > 0)
+              .sort((a, b) => (b.createdMs ?? Number.NEGATIVE_INFINITY) - (a.createdMs ?? Number.NEGATIVE_INFINITY));
+            return { count: newestFirst.length, list: newestFirst.slice(0, ACCOUNT_ORDERS_MAX).map(toPerpOrder) };
+          });
     const perpEquity = perpBalanceResult.kind !== 'ok' ? null : shape(() => equityOf(perpBalanceResult.list));
 
     noteOne('orders', restingResult, orders !== null);
     noteOne('positions', positionsResult, positionList !== null);
     noteOne('perps positions', perpPositionsResult, perpPositions !== null);
+    noteOne('perps orders', perpOrdersResult, perpFound !== null);
     noteOne('perps balance', perpBalanceResult, perpEquity !== null);
-    return { account, orders, ordersCount, positions: positionList, readAtMs, balance: balanceNow(), perpPositions, perpEquity };
+    return {
+      account,
+      orders,
+      ordersCount,
+      positions: positionList,
+      readAtMs,
+      balance: balanceNow(),
+      perpPositions,
+      perpOrders: perpFound === null ? null : perpFound.list,
+      perpOrdersCount: perpFound === null ? null : perpFound.count,
+      perpEquity,
+    };
   };
 
   let lastView: AccountView | undefined;

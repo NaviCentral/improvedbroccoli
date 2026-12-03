@@ -32,17 +32,22 @@ export function parseKelly(text: string): { ok: true; value: number } | { ok: fa
   return value >= min && value <= max ? { ok: true, value } : bad;
 }
 
-/** The columns shown for a saved list: null is all of them. The outcome column is always on. */
+/** The grid's columns when nothing is saved (the owner, 2026-12-02): the grid lives in the side panel, so it starts narrow. The rest are a tick away. */
+export const DEFAULT_GRID_COLUMNS: readonly string[] = ['outcome', 'bid', 'ask', 'last'];
+
+/** The columns shown for a saved list, in the order of `all`: null is the default set. The outcome column is always on. */
 export function shownColumns(saved: readonly string[] | null, all: readonly string[]): ReadonlySet<string> {
-  return new Set(saved === null ? all : all.filter((id) => id === 'outcome' || saved.includes(id)));
+  const chosen = saved ?? DEFAULT_GRID_COLUMNS;
+  return new Set(all.filter((id) => id === 'outcome' || chosen.includes(id)));
 }
 
-/** The list to save after one column is ticked or cleared: null when every column is on again. */
+/** The list to save after one column is ticked or cleared: null when the default set is on again. */
 export function toggledColumns(saved: readonly string[] | null, all: readonly string[], id: string, on: boolean): string[] | null {
   const next = new Set(shownColumns(saved, all));
   if (on) next.add(id);
   else next.delete(id);
   next.add('outcome');
   const list = all.filter((c) => next.has(c));
-  return list.length === all.length ? null : list;
+  const byDefault = [...shownColumns(null, all)];
+  return list.length === byDefault.length && list.every((c, i) => c === byDefault[i]) ? null : list;
 }

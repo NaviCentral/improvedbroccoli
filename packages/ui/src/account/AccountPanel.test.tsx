@@ -26,6 +26,8 @@ const FULL: AccountView = {
   readAtMs: at(10, 15),
   balance: { cashMicro: 120_500_000, portfolioMicro: 15_250_000, readAtMs: at(10, 15) },
   perpPositions: [],
+  perpOrders: [],
+  perpOrdersCount: 0,
   perpEquity: 40_000_000,
 };
 const PERP = 'KXBTCPERP';

@@ -5,6 +5,30 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-02: your resting perps orders; the grid's four columns (the chart-first window, step 3b's follow-ups)
+
+**What changed:**
+- **Your resting perps orders** join the Account section's "Resting orders" list, after the event orders, as "Buy 0.05 at $9.40" (what
+  rests, and the price per contract). The toolbar's "orders N" counts them too.
+- **The event grid** (an event tab's Outcomes, in the side panel) shows Outcome, Bid, Ask and Last, so it fits the panel without
+  scrolling sideways. Every other column (Fair, Mine, the value columns, Volume, your Position and "P&L if it wins", and the rest) is a
+  tick in Settings, and "Back to the default columns" returns to the four. The Mine sum line hides while the Mine column does.
+- **The perps reads the old trading limits used** (fills, funding history, risk, fee rates, the API tier) are gone from the code.
+
+**To try:**
+1. On tara, in production (`pnpm start` in a fresh PowerShell window). If you have a resting perps order on Kalshi, it shows in the
+   Account section's "Resting orders" with its size and price, and the toolbar's count includes it. With none, place nothing: the list
+   reads as before.
+2. Open an event (simulated is fine: `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, search `busy`): Outcomes shows four
+   columns and no sideways scroll bar.
+3. Settings (the gear): the column list has Outcome, Bid, Ask and Last ticked. Tick Volume: the grid gains it. "Back to the default
+   columns" takes it away again.
+
+**Known:** if you had already chosen your own columns in Settings, your list is kept, and the tab's Position and "P&L if it wins" (always
+shown before) are now off in it: tick them once if you want them. "Back to the default columns" gives the four.
+
+**Not done:** no pop-out yet (step 4).
+
 ### 2026-12-02: your perps position and balance (the chart-first window, step 3b)
 
 **What changed:**

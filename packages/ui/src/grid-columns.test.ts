@@ -1,27 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { GRID_COLUMN_INFO } from './event-grid-model';
-import { gridTracks, valueBasisOf, visibleColumns } from './grid-columns';
+import { COLUMN_CHOICES, gridTracks, valueBasisOf, visibleColumns } from './grid-columns';
+
+const EVERY = COLUMN_CHOICES.map((c) => c.id);
 
 describe('the grid\'s columns from the settings', () => {
-  it('null shows every column, in the grid\'s order', () => {
-    expect(visibleColumns(null)).toEqual(GRID_COLUMN_INFO.map((c) => c.id));
+  it('null shows the default four, in a tab too', () => {
+    expect(visibleColumns(null, false)).toEqual(['outcome', 'bid', 'ask', 'last']);
+    expect(visibleColumns(null, true)).toEqual(['outcome', 'bid', 'ask', 'last']);
   });
 
-  it('a saved list shows its columns and always the outcome', () => {
-    expect(visibleColumns(['bid', 'ask', 'mine'])).toEqual(['outcome', 'bid', 'ask', 'mine']);
-    expect(visibleColumns([])).toEqual(['outcome']);
+  it('a saved list shows its columns in the grid\'s order, always the outcome, and the owner\'s two only in a tab', () => {
+    expect(visibleColumns(['mine', 'bid', 'ask'], false)).toEqual(['outcome', 'bid', 'ask', 'mine']);
+    expect(visibleColumns([], false)).toEqual(['outcome']);
+    expect(visibleColumns(['ownerIfWins', 'bid', 'ownerPosition'], true)).toEqual(['outcome', 'bid', 'ownerPosition', 'ownerIfWins']);
+    expect(visibleColumns(['ownerIfWins', 'bid', 'ownerPosition'], false)).toEqual(['outcome', 'bid']);
   });
 
-  it('every column shown gives the stylesheet\'s own template and minimum width', () => {
-    const t = gridTracks(visibleColumns(null), false);
-    expect(t.minWidth).toBe(1324);
-    expect(t.template).toBe('minmax(96px, 1fr) 68px 56px 56px 68px 56px 72px 76px 72px 76px 68px minmax(200px, 240px) 72px 76px 52px 76px minmax(84px, 132px)');
+  it('the default four fit the side panel', () => {
+    expect(gridTracks(visibleColumns(null, true))).toEqual({ template: 'minmax(96px, 1fr) 56px 56px 56px', minWidth: 264 });
   });
 
-  it('a hidden column leaves no track, and a tab adds its two after the rest', () => {
-    const cols = visibleColumns(['bid', 'ask']);
-    expect(gridTracks(cols, false)).toEqual({ template: 'minmax(96px, 1fr) 56px 56px', minWidth: 208 });
-    expect(gridTracks(cols, true)).toEqual({ template: 'minmax(96px, 1fr) 56px 56px 84px 96px', minWidth: 388 });
+  it('every column chosen gives each its track, the owner\'s two last', () => {
+    const t = gridTracks(visibleColumns(EVERY, true));
+    expect(t.minWidth).toBe(1504);
+    expect(t.template).toBe('minmax(96px, 1fr) 68px 56px 56px 68px 56px 72px 76px 72px 76px 68px minmax(200px, 240px) 72px 76px 52px 76px minmax(84px, 132px) 84px 96px');
+  });
+
+  it('a hidden column leaves no track', () => {
+    expect(gridTracks(visibleColumns(['bid', 'ask'], true))).toEqual({ template: 'minmax(96px, 1fr) 56px 56px', minWidth: 208 });
+    expect(gridTracks(visibleColumns(['bid', 'ownerIfWins'], true))).toEqual({ template: 'minmax(96px, 1fr) 56px 96px', minWidth: 248 });
   });
 
   it('the value basis is the setting\'s, Fair for anything else', () => {

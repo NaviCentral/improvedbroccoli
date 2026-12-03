@@ -7,7 +7,8 @@
  * so nothing else the core might send can ride along. An entry that is not a whole order or position is skipped, never thrown on.
  *
  * The perps account is shown too (the chart-first window's step 3b): Kalshi's margin account, every subaccount's positions (long or short,
- * the entry price per contract and the P&L Kalshi marks them at) and its equity, beside the event account's cash and portfolio value.
+ * the entry price per contract and the P&L Kalshi marks them at), its resting orders (in the one "Resting orders" list, after the event
+ * account's: "Buy 0.05 at $9.40", what rests and the price per contract) and its equity, beside the event account's cash and portfolio value.
  *
  * Every order is the account's (decision 53): the core lists the newest resting orders and counts them all. `accountStakes` says what
  * an event's markets hold at stake (a resting order), for the tab's rule against replacing a tab with something at stake. `marketsFirst`
@@ -25,6 +26,8 @@ export const POSITIONS_TITLE = 'Positions';
 export const PERPS_TITLE = 'Perps';
 
 const ORDERS_NONE = 'No resting orders.';
+/** The resting orders' note when the event account's are read and the perps account's aren't. */
+export const PERP_ORDERS_NOT_READABLE = 'the perps orders can’t be read right now';
 const POSITIONS_NONE = 'No positions.';
 const PERPS_NONE = 'No perps positions.';
 
@@ -136,21 +139,53 @@ const stateText = (s: unknown): string => (typeof s === 'string' && ORDER_STATE.
 
 const rec = (o: unknown): Record<string, unknown> | null => (typeof o === 'object' && o !== null ? (o as Record<string, unknown>) : null);
 
-function ordersSection(list: unknown, total: unknown): AccountModel['orders'] {
-  if (!Array.isArray(list)) return { title: ORDERS_TITLE, rows: [], note: NOT_READABLE, more: null };
+/** "Buy 0.05 at $9.40": what rests and the price per contract, exactly; null for an entry that is not a whole perps order. */
+function perpOrderText(action: unknown, price: unknown, count: unknown): string | null {
+  if (action !== 'buy' && action !== 'sell') return null;
+  if (!isInt(price) || price <= 0 || !isInt(count) || count <= 0) return null;
+  return `${action === 'buy' ? 'Buy' : 'Sell'} ${contractsText(count)} at ${exactDollars(price)}`;
+}
+
+/** How many of a list's `total` aren't shown (0 when the total is no more than the rows shown): a skipped entry counts as not shown. */
+const unlisted = (shown: number, total: unknown): number => (isInt(total) && total > shown ? total - shown : 0);
+
+/**
+ * The one "Resting orders" list: the event account's, then the perps account's (each newest first, as the core lists them), with how many
+ * more rest than are listed. Its note: "can't be read right now" when the event account's can't be (the perps account's rows still
+ * shown), "the perps orders can't be read right now" when only theirs can't be, else "No resting orders." when there are none.
+ */
+function ordersSection(v: Record<string, unknown>): AccountModel['orders'] {
   const rows: OrderRow[] = [];
-  for (const entry of list) {
-    const e = rec(entry);
-    if (e === null) continue;
-    const order = orderText(e.side, e.action, e.price, e.count);
-    // An entry with no id is not a whole order, so it is skipped.
-    if (order === null || typeof e.orderId !== 'string' || e.orderId === '') continue;
-    rows.push({ key: e.orderId, market: marketText(e.ticker), order, state: stateText(e.state) });
+  let left = 0;
+  const events = Array.isArray(v.orders) ? v.orders : null;
+  const perps = Array.isArray(v.perpOrders) ? v.perpOrders : null;
+  if (events !== null) {
+    const before = rows.length;
+    for (const entry of events) {
+      const e = rec(entry);
+      if (e === null) continue;
+      const order = orderText(e.side, e.action, e.price, e.count);
+      // An entry with no id is not a whole order, so it is skipped.
+      if (order === null || typeof e.orderId !== 'string' || e.orderId === '') continue;
+      rows.push({ key: e.orderId, market: marketText(e.ticker), order, state: stateText(e.state) });
+    }
+    left += unlisted(rows.length - before, v.ordersCount);
   }
-  const n = isInt(total) && total > 0 ? total : 0;
-  const left = n - rows.length;
+  if (perps !== null) {
+    const before = rows.length;
+    for (const entry of perps) {
+      const e = rec(entry);
+      if (e === null) continue;
+      const order = perpOrderText(e.action, e.price, e.count);
+      if (order === null || typeof e.orderId !== 'string' || e.orderId === '') continue;
+      // Kalshi's margin order has no status of its own: every one read is resting. The key keeps it apart from an event order's.
+      rows.push({ key: `perp ${e.orderId}`, market: marketText(e.ticker), order, state: 'resting' });
+    }
+    left += unlisted(rows.length - before, v.perpOrdersCount);
+  }
   const more = left > 0 ? `${left} more` : null;
-  return { title: ORDERS_TITLE, rows, note: rows.length === 0 && more === null ? ORDERS_NONE : null, more };
+  const note = events === null ? NOT_READABLE : perps === null ? PERP_ORDERS_NOT_READABLE : rows.length === 0 && more === null ? ORDERS_NONE : null;
+  return { title: ORDERS_TITLE, rows, note, more };
 }
 
 /** "YES 3" for a positive position, "NO 2" for a negative one, whole and fractional contracts as they are; null for a flat or unreadable entry. */
@@ -232,7 +267,7 @@ export function accountModel(view: AccountView | undefined): AccountModel {
   return {
     known: true,
     asOf: clock === null ? null : `As of ${clock}`,
-    orders: ordersSection(v.orders, v.ordersCount),
+    orders: ordersSection(v),
     positions: positionsSection(v.positions),
     perps: perpsSection(v.perpPositions),
     balance: { ...balanceOf(v.balance), perpEquity: isInt(v.perpEquity) ? dollarsDown(v.perpEquity) : '—' },

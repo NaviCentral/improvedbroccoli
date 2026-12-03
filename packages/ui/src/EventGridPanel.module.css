@@ -61,33 +61,21 @@
   gap: 6px;
 }
 
-/* The rows scroll both ways: across only when the panel is narrower than the columns need (about 1,320 px with the value columns). At
-   1,920 px the whole grid fits. A grid at 0.70 (980 px) shows the columns through Kelly (964 px) and scrolls across to volume, open
-   interest, weight of money, flow and the status. */
+/* The rows scroll both ways: across only when the chosen columns need more than the panel's width. The default four (the outcome,
+   the bid, the ask and the last price) fit the side panel. */
 .body {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
 
-/* The columns' own minimums added up: 96 + 68 + 56 + 56 + 68 + 56 + 72 + 76 + (72 + 76 + 68 + 200 for the value columns) + 72 + 76 + 52 + 76
-   + 84 = 1,324 (when every column shows; `grid-columns.ts` adds up the shown ones and sets this with `--grid-tracks`). Keep them in step, or the last column is cut off at the edge instead of the table scrolling. */
-.rows {
-  min-width: 1324px;
-}
-
-/* The columns: the outcome; the bid's size, the bid, the ask and the ask's size; last; the fair (or reference) probability; the
-   owner's own; the value columns (the side to buy, its expected value per contract and in percent, and its Kelly size); volume; open interest; weight of money; net taker flow; and the status. The outcome and the status give way (each cuts its text short with an ellipsis) so the status stays in
-   view; the Kelly column flexes between its minimum and maximum (`minmax`), and the rest are fixed. */
+/* The columns shown, as `grid-columns.ts` lays them out: it sets their tracks (`--grid-tracks`) and the rows' minimum width (their
+   minimums added up), so a hidden column leaves no gap and the last one is never cut off at the edge. The outcome and the status give
+   way (each cuts its text short with an ellipsis), the Kelly column flexes between its minimum and maximum, and the rest are fixed. */
 .columns {
   display: grid;
-  grid-template-columns: var(--grid-tracks, minmax(96px, 1fr) 68px 56px 56px 68px 56px 72px 76px 72px 76px 68px minmax(200px, 240px) 72px 76px 52px 76px minmax(84px, 132px));
+  grid-template-columns: var(--grid-tracks);
   align-items: center;
-}
-
-/* In a tab, two more columns after the status: the owner's position, and "P&L if it wins". */
-.withOwner {
-  grid-template-columns: var(--grid-tracks, minmax(96px, 1fr) 68px 56px 56px 68px 56px 72px 76px 72px 76px 68px minmax(200px, 240px) 72px 76px 52px 76px minmax(84px, 132px) 84px 96px);
 }
 
 /* The headings stay at the top of the table as it scrolls. Each fills the row's height, so the line under them is one line. */

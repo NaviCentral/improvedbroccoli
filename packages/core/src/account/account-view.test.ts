@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ORDERS_MAX, ACCOUNT_POSITIONS_MAX } from '@improvedbroccoli/protocol';
 import type { AccountView } from '@improvedbroccoli/protocol';
-import type { PerpPosition, PerpSubaccountBalance } from '../kalshi/margin-account';
+import type { PerpPosition, PerpRestingOrder, PerpSubaccountBalance } from '../kalshi/margin-account';
 import type { KalshiOrder } from '../kalshi/orders';
 import type { MarketPosition } from '../kalshi/types';
 import {
@@ -330,7 +330,7 @@ describe('a part failing alone, and no account', () => {
       const s = setup();
       s.state.account = bad as number | undefined;
       const { views } = await first(s);
-      expect(views[0]).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: NOW, balance: null, perpPositions: null, perpEquity: null });
+      expect(views[0]).toEqual({ account: null, orders: null, ordersCount: null, positions: null, readAtMs: NOW, balance: null, perpPositions: null, perpOrders: null, perpOrdersCount: null, perpEquity: null });
       expect(s.calls.positions.length + s.calls.resting.length).toBe(0);
     }
   });
@@ -1303,38 +1303,36 @@ describe('what is ready (the read key)', () => {
 });
 
 describe('the perps account (the chart-first window, step 3b)', () => {
-  const perp = (ticker: string, subaccount: number, p: number): PerpPosition => ({
-    subaccount,
-    subaccountType: 'cross',
-    ticker,
-    position: p,
-    entryPrice: 9_501_200,
-    unrealizedPnl: -1_250_000,
-    marginUsed: null,
-    fees: 0,
-    roe: null,
-    isPortfolio: false,
+  const perp = (ticker: string, subaccount: number, p: number): PerpPosition => ({ subaccount, ticker, position: p, entryPrice: 9_501_200, unrealizedPnl: -1_250_000 });
+  const sub = (subaccount: number, accountEquity: number): PerpSubaccountBalance => ({ subaccount, accountEquity });
+  const resting = (orderId: string, createdMs: number | null, remainingCount = 500, side: 'bid' | 'ask' = 'bid'): PerpRestingOrder => ({
+    orderId,
+    ticker: 'KXBTCPERP',
+    side,
+    price: 9_400_000,
+    remainingCount,
+    createdMs,
   });
-  const sub = (subaccount: number, accountEquity: number): PerpSubaccountBalance => ({
-    subaccount,
-    subaccountType: 'cross',
-    positionValue: 0,
-    accountEquity,
-    maintenanceMargin: 0,
-    initialMargin: 0,
-    restingOrdersMargin: 0,
-    availableBalance: 0,
-  });
-  const withPerps = (s: Setup, positions: PerpPosition[] | Error, balances: PerpSubaccountBalance[] | Error): { positions: number; balances: number } => {
-    const asked = { positions: 0, balances: 0 };
+  const withPerps = (
+    s: Setup,
+    positions: PerpPosition[] | Error,
+    balances: PerpSubaccountBalance[] | Error,
+    orders: PerpRestingOrder[] | Error = [],
+  ): { positions: number; balances: number; orders: number } => {
+    const asked = { positions: 0, balances: 0, orders: 0 };
+    const answer = <T>(v: T | Error): Promise<T> => (v instanceof Error ? Promise.reject(v) : Promise.resolve(v));
     s.o.perps = () => ({
       positions: () => {
         asked.positions += 1;
-        return positions instanceof Error ? Promise.reject(positions) : Promise.resolve(positions);
+        return answer(positions);
+      },
+      restingOrders: () => {
+        asked.orders += 1;
+        return answer(orders);
       },
       balances: () => {
         asked.balances += 1;
-        return balances instanceof Error ? Promise.reject(balances) : Promise.resolve(balances);
+        return answer(balances);
       },
     });
     return asked;
@@ -1358,15 +1356,15 @@ describe('the perps account (the chart-first window, step 3b)', () => {
       const s = setup();
       s.o.perps = perps;
       const { views } = await first(s);
-      expect(views[0]).toMatchObject({ perpPositions: null, perpEquity: null, orders: [], positions: [] });
+      expect(views[0]).toMatchObject({ perpPositions: null, perpOrders: null, perpOrdersCount: null, perpEquity: null, orders: [], positions: [] });
       expect(s.logs).toEqual([]);
     }
     const s = setup();
     const asked = withPerps(s, [perp('KXBTCPERP', 0, 5)], [sub(0, 1)]);
     s.o.ready = () => ({ readKey: false });
     const { views } = await first(s);
-    expect(views[0]).toMatchObject({ perpPositions: null, perpEquity: null });
-    expect(asked).toEqual({ positions: 0, balances: 0 });
+    expect(views[0]).toMatchObject({ perpPositions: null, perpOrders: null, perpEquity: null });
+    expect(asked).toEqual({ positions: 0, balances: 0, orders: 0 });
     expect(s.logs).toEqual([]);
   });
 
@@ -1385,5 +1383,24 @@ describe('the perps account (the chart-first window, step 3b)', () => {
     const got = await first(b);
     expect(got.views[0]).toMatchObject({ perpPositions: [{ ticker: 'KXBTCPERP', position: 5 }], perpEquity: null });
     expect(b.logs).toEqual(['account: the perps balance could not be read (refused)']);
+  });
+  it('carries the resting perps orders with something left, newest first (an order with no time last), the first ACCOUNT_ORDERS_MAX, all counted', async () => {
+    const s = setup();
+    const many = Array.from({ length: ACCOUNT_ORDERS_MAX + 2 }, (_, i) => resting(`m-${i}`, NOW - 100_000 - i));
+    withPerps(s, [], [], [resting('old', NOW - 9_000, 500, 'ask'), resting('none', null), resting('done', NOW, 0), resting('new', NOW - 1_000), ...many]);
+    const { views } = await first(s);
+    const v = views[0]!;
+    expect(v.perpOrdersCount).toBe(ACCOUNT_ORDERS_MAX + 5);
+    expect(v.perpOrders).toHaveLength(ACCOUNT_ORDERS_MAX);
+    expect(v.perpOrders!.slice(0, 2)).toEqual([
+      { orderId: 'new', ticker: 'KXBTCPERP', action: 'buy', price: 9_400_000, count: 500 },
+      { orderId: 'old', ticker: 'KXBTCPERP', action: 'sell', price: 9_400_000, count: 500 },
+    ]);
+    expect(v.perpOrders!.some((o) => o.orderId === 'done' || o.orderId === 'none')).toBe(false);
+
+    const f = setup();
+    withPerps(f, [], [], new Error(SECRET));
+    expect((await first(f)).views[0]).toMatchObject({ perpOrders: null, perpOrdersCount: null, perpPositions: [] });
+    expect(f.logs).toEqual(['account: the perps orders could not be read (refused)']);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bankrollText, kellyText, parseBankroll, parseKelly, toggledColumns } from './settings-model';
+import { bankrollText, DEFAULT_GRID_COLUMNS, kellyText, parseBankroll, parseKelly, shownColumns, toggledColumns } from './settings-model';
 
 describe('the settings dialog\'s typing', () => {
   it('reads a bankroll in dollars, empty as Kalshi\'s portfolio value, and refuses what the core would', () => {
@@ -18,10 +18,20 @@ describe('the settings dialog\'s typing', () => {
     expect(kellyText(0.25)).toBe('25');
   });
 
-  it('clearing a column saves a list, ticking the last one back saves null, and the outcome stays', () => {
-    const all = ['outcome', 'bid', 'ask'];
-    expect(toggledColumns(null, all, 'bid', false)).toEqual(['outcome', 'ask']);
-    expect(toggledColumns(['outcome', 'ask'], all, 'bid', true)).toBeNull();
+  it('nothing saved shows the default four, and the outcome is always on', () => {
+    const all = ['outcome', 'bid', 'ask', 'last', 'volume', 'ownerPosition'];
+    expect([...shownColumns(null, all)]).toEqual(['outcome', 'bid', 'ask', 'last']);
+    expect([...shownColumns(['volume'], all)]).toEqual(['outcome', 'volume']);
+  });
+
+  it('a column ticked or cleared saves a list that keeps the others, ticking back to the default four saves null, and the outcome stays', () => {
+    const all = ['outcome', 'bid', 'ask', 'last', 'volume', 'ownerPosition'];
+    expect(DEFAULT_GRID_COLUMNS).toEqual(['outcome', 'bid', 'ask', 'last']);
+    expect(toggledColumns(null, all, 'volume', true)).toEqual(['outcome', 'bid', 'ask', 'last', 'volume']);
+    expect(toggledColumns(['outcome', 'bid', 'ask', 'last', 'volume'], all, 'ownerPosition', true)).toEqual(['outcome', 'bid', 'ask', 'last', 'volume', 'ownerPosition']);
+    expect(toggledColumns(null, all, 'bid', false)).toEqual(['outcome', 'ask', 'last']);
+    expect(toggledColumns(['outcome', 'ask', 'last'], all, 'bid', true)).toBeNull();
+    expect(toggledColumns(['outcome', 'bid', 'ask', 'last', 'volume'], all, 'volume', false)).toBeNull();
     expect(toggledColumns(null, all, 'outcome', false)).toBeNull();
   });
 });

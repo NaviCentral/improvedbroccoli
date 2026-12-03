@@ -15,6 +15,8 @@ const viewOf = (perpPositions: AccountPerpPosition[] | null): AccountView => ({
   readAtMs: 0,
   balance: null,
   perpPositions,
+  perpOrders: [],
+  perpOrdersCount: 0,
   perpEquity: null,
 });
 
