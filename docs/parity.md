@@ -118,7 +118,9 @@ perps money path phase; sub-minute intervals, tick charts, footprint and taker f
 - **A rolling 60 minutes rather than a dump at the hour.** A dump would leave a sub-minute chart 60 minutes deep at :59 and empty at
   :01.
 - **Hand a minute over to Kalshi's candle only once Kalshi serves it,** since Kalshi never serves the period in progress. Compare the
-  minute built from trades with Kalshi's at the seam: a missed trade shows as a difference, and the chart shouldn't jump.
+  minute built from trades with Kalshi's at the seam: a missed trade shows as a difference, and the chart shouldn't jump. (Note,
+  2026-12-03: Kalshi does serve the candle in progress, its trades so far, to a read past its period's end; the handover is once the
+  minute has ended. Decision 18 carries the same note.)
 - **After the handover the chart gains the bid and ask OHLC,** which Kalshi's candles carry and trades don't, and loses the ticks.
 
 ## TradingView, area by area, and how improvedbroccoli would build it

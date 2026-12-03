@@ -191,6 +191,10 @@ The owner, 2026-11-30, in this repo's chat, answering the four points put to the
     Why: the owner, 1a to 4a. Kalshi never serves the bar in progress, so a live perps chart needs live trades first, and past the hour
     Kalshi's candles serve.
 
+    (Note, 2026-12-03, the owner's "add 1.": Kalshi does serve a perp's candle in progress, with its trades so far, to a read whose
+    `end_ts` reaches past its period's end ([kalshi-facts.md](kalshi-facts.md), "Perpetuals", verified in production that day). The
+    perp chart reads it every 5 s. The decision stands; only its reason's fact changed.)
+
 ## The Strategy section cut, indicators first, and the recorders' retention (2026-11-30)
 
 The owner, 2026-11-30, in this repo's chat, on the four options put to them: "1-4 as recommended".
@@ -938,6 +942,9 @@ The owner, 2026-12-03, "start the detection phase", then on the six points put t
     - **A hit is decided on closed bars, and none is taken back** (171a). A pattern that needs later bars to prove it (a swing point) is
       announced when it is proven and marked at the bar where it formed; the bar still forming is never judged. Why: a replay bar by bar
       then marks exactly what a run over the history marks (the gate's test), and a perp has no forming bar anyway (Kalshi serves none).
+      (Note, 2026-12-03, the owner's "add 1.": Kalshi does serve a perp's candle in progress to a read whose `end_ts` reaches past its
+      period's end ([kalshi-facts.md](kalshi-facts.md), "Perpetuals"), and the perp chart shows it. The decision stands: the forming bar
+      is still never judged, and a bar is closed as of the time the read that brought it was asked.)
     - **What the tests are checked against** (172a). Indicators follow TradingView's definitions (Wilder's smoothing for RSI and ATR,
       for instance) and are tested against published worked examples, each cited in its test. Detectors are tested on synthetic bar
       series in the repo, their hits marked by hand as each series is built and before its detector, with patterns and near-misses;
