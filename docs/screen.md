@@ -36,31 +36,45 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 ```
 ┌ [Event or market…  ↵ replaces tab]                    orders 3 · alerts 2            ⚙ ┐
 ├ [Account] [KXHIGHNY-26NOV23 +2 +$1.30 ●] [KXBTCD-… −1 −$0.40] [KXFED-… ⚠]          ▾ ─┤
-│ NYC high temp, Nov 23 · closes in 6h 12m · open                                         │
-├──────────────────────────────────┬───────────────────────────────────────────────────────┤
-│ Outcomes (ladder or grid)        │ Candles: 58–59° YES      1m 5m 15m 1h 4h 1d   YES/NO  │
-│ bid · ask · fair · EV · Kelly ·  │                                                       │
-│ position · P&L if it wins        ├───────────────────────────┬───────────────────────────┤
-│                                  │ Book                      │ This event: orders,       │
-│                                  │                           │ positions, fills          │
-│                                  │                           │                           │
-├──────────────────────────────────┴───────────────────────────┴───────────────────────────┤
+│ NYC high temp, Nov 23 ★ · closes in 6h 12m · open │ 1m 5m 15m 1h 4h 1d │ YES NO │ Bid/Ask │ Fit 0–100% │ This market All outcomes │
+├─────────────────────────────────────────────────────────────────────────┬────────────────┤
+│                                                                         │ ▾ Outcomes     │
+│                                                                         │ (ladder, grid  │
+│   the chart of the selected market (or all the outcomes)                │  or one row)   │
+│                                                                         ├────────────────┤
+│                                                                         │ ▾ Book         │
+│                                                                         ├────────────────┤
+│                                                                         │ ▾ This event   │
+├─────────────────────────────────────────────────────────────────────────┴────────────────┤
 │ LIVE  KEYS: READ-ONLY                                                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **The top row is the toolbar,** then the tab strip; **the bottom row is the status line** (Kenning's decision 50): the live feed at the far left, the other markers after it: the pause marker (Kalshi's exchange status), the keys chip (KEYS: READ-ONLY, KEYS: PUBLIC DATA ONLY, KEYS UNAVAILABLE or KEY STATUS UNKNOWN) and, in a simulated run, SIMULATED KALSHI. *(Until Kenning's decision 50 the top row was the status band.)* The KILL SWITCH button and its STOPPING chip and note, the order groups' chips (Kenning's decision 62), the TRADING / LOCKED and CAPS widgets (Kenning's decision 55), the ONE-CLICK marker and the tray: removed by decision 53 (2026-12-02).
+- **A tab is chart-first** (decision 54, the chart-first window's step 2, 2026-12-02): a top bar across the tab and the chart filling the
+  rest of it. The event tab's top bar holds the headline (the title with the favorite star, Kalshi's sub-title when it adds words, the
+  close and the status), then the chart's controls: the interval chips, the YES/NO view, the Bid/Ask chip, the price axis's Fit / 0–100%
+  and, for an event of more than one market, Show: "This market" or "All outcomes". The chart carries no controls of its own.
+- **The side panel** (decision 54) is a column at the right of the tab host holding what left the tabs, as sections the active tab
+  provides, in its order: an event tab's are Outcomes, Book and This event; a perp tab's is Book. Each section folds shut by its heading;
+  the panel collapses to a thin strip of the sections' titles and its width is dragged at its left edge (or stepped with the arrow keys on
+  the separator); the choice is the window's, kept with the workspace. The tab keeps owning the data its sections show: a hidden tab's
+  sections leave the panel and read nothing.
 - **Clicking an outcome row** selects that market: the chart and the book follow it.
 - **There are no sub-tabs** and no panels to add.
 - **Where each section comes from.**
-  - Outcomes: KaDesk's ladder or event grid, by the event's type (next section).
-  - Candles: written new (see The candle chart).
-  - Book: KaDesk's order book, one per tab (rule 5). The ticket that sat beside it went with decision 53.
-  - This event: the account panel's orders and fills, cut to the event on the tab, with the Account tab's positions table and
+  - Outcomes (the side panel): KaDesk's ladder or event grid, by the event's type (next section).
+  - The chart (the tab): written new (see The candle chart).
+  - Book (the side panel): KaDesk's order book, one per tab (rule 5). The ticket that sat beside it went with decision 53.
+  - This event (the side panel): the account panel's orders and fills, cut to the event on the tab, with the Account tab's positions table and
     a total row (the owner's ask, 2026-11-25).
   - The pinned Account tab: the account panel in full, with every position and order.
-- **Sections are not panels.** A section is fixed in its place on every tab of a type and has no title-bar menu, no drag and no close.
-- **The ticket is gone** (decision 53, 2026-12-02): the lower rows hold the Book and This event. *(History: from 2026-11-29 the ticket ran down both lower rows beside them, since in one row its summary, Take, orders and Close ran past its height at 1920×1000.)*
+- **Sections are not panels.** A section is fixed in its place on every tab of a type and has no title-bar menu, no drag and no close; the
+  side panel's sections fold, and that is all.
+- **History of the layout.** Until the chart-first window (decision 54, 2026-12-02) an event tab was a fixed grid of four sections: Outcomes
+  down the left, Candles over Book and This event on the right, each with a heading and a zoom button. The ticket went first (decision 53,
+  2026-12-02; from 2026-11-29 it ran down both lower rows beside the Book and This event, since in one row its summary, Take, orders and
+  Close ran past its height at 1920×1000).
 
 ## Event types
 
@@ -91,7 +105,8 @@ These are Kenning's decision 2's twelve rules.
 
    A pick then opens a new tab, and the field says "↵ new tab (this tab has an order)" before Enter. A typed ticket and an order
    whose outcome is unknown were stakes too, until decision 53 removed the ticket.
-5. **Each tab holds its own sections,** bound to the tab's selected market: the Outcomes, the Candles, the Book and This event.
+5. **Each tab holds its own sections,** bound to the tab's selected market: the chart in the tab, and the Outcomes, the Book and This
+   event in the side panel while the tab is active (decision 54).
    - The ticket each tab had (KaDesk's single pending fill reworked per tab, a guarded change under Kenning's decision 7; its click guard
      went in step 6, fluffyfiesta's decision 15 cut 5), and the ladder's and grid's order clicks, went with decision 53 (2026-12-02): a
      click on a ladder or grid price selects the row and fills nothing.
@@ -150,7 +165,7 @@ Kept few and global so per-tab customization can't creep back.
 - **Per tab, saved with it:** the selected market, the YES or NO view, and the chart's interval. (The ticket's Post-only toggle went with
   decision 53.)
 - **Per market, the owner's data rather than settings:** Mine probabilities, and followed series (series whose track record is recorded).
-- **Cut from what KaDesk carries:** the ladder's own probability-history chart, which the page's candle chart replaces (the chart itself now shows in the Candles section's All outcomes), and per-panel
+- **Cut from what KaDesk carries:** the ladder's own probability-history chart, which the page's candle chart replaces (the chart itself now shows in the chart area's All outcomes), and per-panel
   memory of "Value against".
 - **What survives a restart** is a small workspace: the open tabs in order, each with its state above.
 
@@ -160,8 +175,9 @@ Built in Kenning's page phase, 2026-11-23, in `packages/ui/src`. Where this diff
 what the page does.
 
 - **Where it lives.**
-  - `shell/`: the page (PageShell), the toolbar, the tab strip, the keyboard, the workspace and the tab registry.
-  - `event-tab/`: an event's tab, its P&L and the one-row table of a single market.
+  - `shell/`: the page (PageShell), the toolbar, the tab strip, the side panel (`side-panel.tsx`, its model and its registry), the
+    keyboard, the workspace and the tab registry.
+  - `event-tab/`: an event's tab (`EventTab.tsx`), its top bar (`EventTopBar.tsx`), its P&L and the one-row table of a single market.
   - `account-tab/`: the pinned Account tab.
   - `alerts/`, `settings/` and `chart/` (the candle chart).
   - The workspace (the open tabs in order, each with its selected market, view and interval) is saved by the core
@@ -169,6 +185,15 @@ what the page does.
 - **Hidden tabs stay mounted** (`display: none`) and are told `active: false`, so their feeds survive (rule 5). A tab's stakes
   (rule 4) are reported by its parts to the tab registry, each part in its own slot: the tab's position and This event's resting orders
   (the ticket's two slots went with decision 53).
+- **The event tab's sections** (decision 54, 2026-12-02): the tab is a grid of two rows, the top bar (`EventTopBar.tsx`, found by the
+  `tab-header` test id; the headline and its star, then the interval chips, the YES/NO view, the Bid/Ask chip, Fit / 0–100% and Show)
+  and the chart area, which shows the selected market's candle chart or, at Show's "All outcomes", the outcomes chart. Outcomes, Book and
+  This event are rendered by the tab as `PanelSection`s (ids `outcomes`, `book`, `event`, in that order) and appear in the side panel
+  while the tab is active; inside each, a wrapper keeps the section's old test id (`tab-outcomes`, `tab-book`, `tab-event`) and name. The
+  ladder, the grid, the one-row table, the order book and This event's account panel are the tab's own, fed as before (hidden tabs read
+  nothing); the panel's section content unmounts while the tab is hidden and mounts again when it comes back, so the tab's stakes (rule 4:
+  its position and its resting orders) are reported by the tab itself from the account view it holds, never from inside a section. The
+  event tab has no zoom.
 - **The ticket per tab, its Post-only toggle, the take order and the Close** (fluffyfiesta's decision 15 cuts 1, 4 and 5, fluffyfiesta's
   decisions 26 and 28, Kenning's decision 46), **the ladder's and grid's order clicks and One-click:** removed by decision 53 (2026-12-02).
   The ladder and the grid still show YES prices, and a click selects the row (open-items.md has the NO view's mapping).
@@ -247,11 +272,12 @@ what the page does.
   - **Right-click in a text box** shows Cut, Copy, Paste and Select all, each enabled only when it can act there; on text selected
     elsewhere, Copy alone; nowhere else a menu. They are Electron's own edit roles (`apps/desktop/src/edit-menu.ts`), so no clipboard
     permission is asked for and no text passes through improvedbroccoli's code.
-  - **A section can be zoomed** (Kenning's decision 56): the ⤢ button at the right of its heading, or a double-click on the heading, lifts the same
+  - **A section of the Account tab can be zoomed** (Kenning's decision 56): the ⤢ button at the right of its heading, or a double-click on the heading, lifts the same
     section (not a copy: everything in it keeps working and keeps its state) to the middle of its tab, 5% from each edge, over a dimmed
     backdrop that covers the tab only, so the toolbar, the tab strip and the status line stay clear. The ✕ button, the
     double-click, Escape (unless a dialog, menu or list is open on screen) or a click on the backdrop brings it back. One section per tab;
-    the zoom belongs to its tab. The Account tab's sections scroll inside themselves, so their button stays in place.
+    the zoom belongs to its tab. The Account tab's sections scroll inside themselves, so their button stays in place. The event tab's
+    sections zoomed too until the chart-first window (decision 54, 2026-12-02): its chart fills the tab, and the rest is the side panel's.
   - **The toolbar's results lead with events:** one row per event (its title shortened as its tab shortens it, its ticker, its status),
     the events ordered by their busiest market, the event's markets beneath it in words (each with its ticker, small). Picking an event
     row opens the event on its busiest matching market, or, when the event's tab is already open, goes to it and keeps its selected
@@ -275,13 +301,13 @@ what the page does.
     An "If YES" column (the owner's ask, 2026-11-25) shows each market's P&L if it resolves YES (YES shares pay $1 each, NO shares
     nothing, less the cost), the grid's "P&L if it wins"; its total is that figure with one market held and blank with several, since
     only one market of an event can win.
-  - **The header** shows the event's title once, Kalshi's sub-title only when it has words the title lacks, then the close and status
-    as muted facts; the Outcomes heading doesn't repeat the title.
+  - **The headline** (the top bar's first part) shows the event's title once, Kalshi's sub-title only when it has words the title lacks,
+    then the close and status as muted facts; the Outcomes section doesn't repeat the title.
   - **Sizes of resting depth** (the Outcomes table's bid and ask sizes, the book's levels) are whole contracts rounded down, "<1" under
     one, with the exact size in the book cell's title; a position or an order keeps its exact size. The Outcomes table's 13 columns fit
     the section without scrolling sideways.
   - **The book** fills its section and shows as many levels a side as fit (3 to 20), asks on the spread and bids hanging from it.
-  - **The distribution** fills the Outcomes section under the table. Its heading names what the plot shows, with a key for the median's
+  - **The distribution** fills the Outcomes section (in the side panel) under the table. Its heading names what the plot shows, with a key for the median's
     line and the expected range's band, so no label sits in the plot: "Market-implied (fair, power method) · median: … · expected range:
     … to … · mean, or why there is none (the open-ended outcomes hold X%)"; the expected range is the middle 68%, as its hover says.
 - **Not done:** the subscription limits that would raise the 10-tab cap.
@@ -294,7 +320,9 @@ Kenning's decisions 3 and 4.
 - **Fixed options:**
   - intervals 1m, 5m, 15m, 1h, 4h and 1d;
   - the YES or NO view, its price axis fitted to the visible bars and the live price (10% room each side, at least 4 points, within
-    0–100%), or the whole 0–100% at the toolbar's Fit / 0–100% toggle, one choice for every chart, kept in local storage (Kenning's decision 53);
+    0–100%), or the whole 0–100% at the top bar's Fit / 0–100% toggle, one choice for every chart, kept in local storage (Kenning's decision 53).
+    The chart's controls (the intervals, the view, the Bid/Ask chip and the axis toggle) sit in the tab's top bar since the chart-first
+    window (decision 54, 2026-12-02); the chart itself is the plot alone;
   - volume;
   - the owner's fills as markers (from the first read's range; older fills need a ranged read, not built);
   - the close time, as a vertical line;
@@ -334,7 +362,7 @@ Kenning's decisions 3 and 4.
     what is held ends before the reload's 400 bars start (a long hide): then it starts again, so no unread stretch is drawn as quiet.
     Rules in `chart/chart-history.ts`.
 
-  **All outcomes** (the chart phase): the Candles heading's chips choose "This market" (the default) or "All outcomes", which draws
+  **All outcomes** (the chart phase): the top bar's Show chips choose "This market" (the default) or "All outcomes", which draws
   each market's mid over time (stacked areas for a bracket event, one line per market for a threshold event) from the event-history
   read, its slots following the candle chart's interval (1-minute slots for 1m to 15m, hourly for 1h to 1d). A single-market event
   offers no choice. Rules in `event-tab/outcomes-chart-model.ts`.

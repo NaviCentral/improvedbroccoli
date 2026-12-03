@@ -1,6 +1,6 @@
 /**
  * The page fits: the window never scrolls (App.tsx, shell/PageShell.tsx). The toolbar and the strip are a fixed header, the status line a
- * fixed row at the bottom (Kenning's decision 50), and the tab in view shares the rest of the height in a grid, each section scrolling inside itself. Found by the
+ * fixed row at the bottom (Kenning's decision 50), and the tab in view and the side panel (decision 54) share the rest of the height, each section scrolling inside itself. Found by the
  * packaged set's part B (2026-11-22), when a page taller than a 761 px window let a scroll into view lift the bands out of sight. The
  * page's two sizes: the owner's 1920 x 1000 inner area (docs/screen.md, "The inner size") and the 1264 x 761 window part B found.
  * Synthetic values only.
@@ -14,7 +14,9 @@ const SERIES = 'KXFAKEFIT';
 const EVENT = `${SERIES}-26NOV22`;
 /** A long ladder: forty strikes, more rows than any section's height holds. */
 const STRIKES = 40;
-const PARTS: TabPart[] = ['header', 'outcomes', 'candles', 'book', 'event'];
+/** The event tab's own parts (the top bar and the candles) and the parts the side panel holds (decision 54): Outcomes, Book and This event. */
+const TAB_PARTS: TabPart[] = ['header', 'candles'];
+const PANEL_PARTS: TabPart[] = ['outcomes', 'book', 'event'];
 
 const ticker = (i: number) => `${EVENT}-M${String(i).padStart(2, '0')}`;
 
@@ -74,17 +76,20 @@ for (const size of [
   test.describe(`at ${size.width} x ${size.height}`, () => {
     test.use({ viewport: size });
 
-    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its five parts lie inside the window above it', async ({ page, desk }) => {
+    test('an event tab with a long ladder is no taller than the window, a scroll into view leaves the status line in place, and its parts, the side panel and its three sections lie inside the window above it', async ({ page, desk }) => {
       setUpLongEvent(desk);
       await page.goto('/');
       await openEvent(page, EVENT);
       await expect(tabPart(page, EVENT, 'outcomes').getByTestId('ladder-row')).not.toHaveCount(0);
       await desk.flush();
 
+      // The panel is part of the window: a scroll into view inside its sections must not scroll the window either.
       await expectFits(page, [
         ['the tab strip', page.getByTestId('tab-strip')],
         ['the toolbar', page.getByTestId('page-toolbar')],
-        ...PARTS.map((part): [string, Locator] => [`the ${part} part`, tabPart(page, EVENT, part)]),
+        ...TAB_PARTS.map((part): [string, Locator] => [`the ${part} part`, tabPart(page, EVENT, part)]),
+        ['the side panel', page.getByTestId('side-panel')],
+        ...PANEL_PARTS.map((part): [string, Locator] => [`the ${part} section of the panel`, tabPart(page, EVENT, part)]),
       ]);
     });
 

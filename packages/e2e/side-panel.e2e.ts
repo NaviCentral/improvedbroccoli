@@ -7,7 +7,8 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
-import { expect, openEvent, stripTab, test } from './fixtures';
+import { expect, openEvent, stripTab, tabPart, test } from './fixtures';
+import { openSingleMarket } from './trade-setup';
 
 const DEFAULT_WIDTH = 340;
 
@@ -119,4 +120,28 @@ test('a drag of the left edge sets the width within 280 to 520, saved with the w
   await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
   await expect(handle(page)).toHaveAttribute('aria-valuenow', '504');
   expect(await widthOf(panel(page))).toBe(504);
+});
+
+// The event tab's sections (decision 54, the chart-first window): Outcomes, Book and This event are the panel's, in that order, each
+// keeping its old test id inside; a fold of one leaves the others.
+test('with an event tab open the panel shows Outcomes, Book and This event in that order; folding Book keeps Outcomes and This event', async ({ page, desk }) => {
+  const ticker = 'KXFAKE-26NOV22-P10';
+  const eventTicker = await openSingleMarket(page, desk, ticker, { yesBid: 4200, yesAsk: 4600 });
+  const sectionIds = () => panel(page).locator('section[data-section-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-section-id')));
+  await expect(panel(page)).toBeVisible();
+  await expect.poll(sectionIds).toEqual(['outcomes', 'book', 'event']);
+  // Each section's body is the tab's old part, by its test id and label (the section and its wrapper may both be regions of that name, so
+  // the sections are told apart by their ids, not their roles).
+  await expect(section(page, 'outcomes').getByTestId('tab-outcomes')).toHaveAttribute('aria-label', 'Outcomes');
+  await expect(section(page, 'book').getByTestId('tab-book')).toHaveAttribute('aria-label', 'Book');
+  await expect(section(page, 'event').getByTestId('tab-event')).toHaveAttribute('aria-label', 'This event');
+  await expect(tabPart(page, eventTicker, 'outcomes').getByTestId(`outcome-row-${ticker}`)).toHaveAttribute('data-selected', 'true');
+
+  const fold = section(page, 'book').getByRole('button', { name: 'Book' });
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(section(page, 'book').locator(`[id="${await fold.getAttribute('aria-controls')}"]`)).toBeHidden();
+  await expect(tabPart(page, eventTicker, 'outcomes')).toBeVisible();
+  await expect(tabPart(page, eventTicker, 'event')).toBeVisible();
+  await expect.poll(sectionIds).toEqual(['outcomes', 'book', 'event']);
 });

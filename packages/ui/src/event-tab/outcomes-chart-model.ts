@@ -58,12 +58,6 @@ export function outcomesKey(source: Pick<EventLiveView, 'eventTicker' | 'seriesT
   return `${source.eventTicker}|${source.seriesTicker}|${periodMinutes}`;
 }
 
-/** The section's heading: the selected market's name over its candles; over the outcomes, the slot size drawn, as the candle chart names its intervals. */
-export function candlesHeading(show: CandlesChoice, selectedName: string | null, periodMinutes: EventHistoryPeriod): string {
-  if (show === 'outcomes') return `Candles · All outcomes · ${periodMinutes === 1 ? '1m' : '1h'}`;
-  return selectedName ? `Candles · ${selectedName}` : 'Candles';
-}
-
 /** What a history read's state comes to under the chart: failed (nothing to draw), stale (a refresh failed over a held answer), incomplete (Kalshi's answer has gaps). */
 export function historyNotes(history: { value: { incomplete: boolean } | undefined; error: string }): { failed: boolean; stale: boolean; incomplete: boolean } {
   return {

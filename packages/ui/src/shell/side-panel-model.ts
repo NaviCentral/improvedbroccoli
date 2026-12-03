@@ -2,7 +2,8 @@
  * The side panel's state (decision 54; docs/plan.md, "The chart-first window, in detail"), as a pure model: whether the panel is folded to
  * its strip, its width in pixels (clamped to the panel's bounds), and the sections folded shut, by id. No React, no I/O: the page keeps a
  * `SidePanelState` in its workspace state and saves `toSaved`, which is absent for the defaults, so a file from before the panel reads the
- * same. `fromSaved` is lenient: a field that isn't usable is its default, never a refused state.
+ * same. `fromSaved` is lenient: a field that isn't usable is its default, never a refused state. The folds are keyed by section id across
+ * tabs, not per tab: folding Book on a perp tab folds it on the event tabs too (the window's choice, not each tab's).
  */
 import { MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_DEFAULT_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_SECTION_ID, type WorkspacePanel } from '@improvedbroccoli/protocol';
 

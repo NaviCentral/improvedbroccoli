@@ -1,4 +1,5 @@
-/* The candle chart: a toolbar of intervals, the Bid/Ask chip, the YES/NO view and the price axis's choice over the chart, on the panel's black. */
+/* The candle chart: the plot alone, on the panel's black (its intervals, the YES/NO view, the Bid/Ask chip and the price axis's choice are
+   the event tab's top bar's since the chart-first window, decision 54). */
 .root {
   display: flex;
   flex-direction: column;

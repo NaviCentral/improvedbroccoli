@@ -35,9 +35,9 @@ const TabScopeContext = createContext<string | null>(null);
 const noSubscribe = (): (() => void) => () => undefined;
 const zero = (): number => 0;
 
-/** Re-renders the caller whenever the registry changes; harmless with no registry. */
+/** Re-renders the caller whenever the registry changes; harmless with no registry. The registry's pair is bound, so the subscription is kept. */
 function useRegistry(registry: PanelRegistry<HTMLElement> | null): void {
-  useSyncExternalStore(registry ? (fn) => registry.subscribe(fn) : noSubscribe, registry ? () => registry.snapshot() : zero, zero);
+  useSyncExternalStore(registry ? registry.subscribe : noSubscribe, registry ? registry.snapshot : zero, zero);
 }
 
 /** The page's provider: the one registry, and the tab in view. Wraps the tab host and the panel. */
@@ -93,6 +93,8 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
   const latest = useRef(state);
   latest.current = state;
   const drag = useRef<{ x: number; width: number } | null>(null);
+  // Every hook comes before the early return below: a tab with no sections renders nothing, and the hook count must not change with it.
+  const sectionsId = useId();
   const sections = registry.sectionsOf(activeTabId);
   if (sections.length === 0) return null;
 
@@ -154,6 +156,7 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
           small
           aria-label={collapsed ? 'Expand side panel' : 'Collapse side panel'}
           aria-expanded={!collapsed}
+          aria-controls={sectionsId}
           title={collapsed ? 'Expand the side panel' : 'Collapse the side panel'}
           data-testid="side-panel-toggle"
           onClick={() => onChange(toggleCollapsed(latest.current))}
@@ -170,7 +173,7 @@ export function SidePanel({ registry, activeTabId, state, onChange }: SidePanelP
           ))}
         </div>
       ) : (
-        <div className={s.sections}>
+        <div id={sectionsId} className={s.sections}>
           {sections.map((e) => (
             <Section key={e.id} tabId={e.tabId} id={e.id} title={e.title} open={isSectionOpen(state, e.id)} registry={registry} onToggle={() => onChange(toggleSection(latest.current, e.id))} />
           ))}

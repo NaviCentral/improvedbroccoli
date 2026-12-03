@@ -1,7 +1,7 @@
 import { MAX_EVENT_HISTORY_SLOTS, type ChartInterval } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { eventView, market } from '../test-support/event-view';
-import { candlesHeading, candlesShow, coreRestarted, historyNotes, NO_RESTART, offersOutcomes, outcomesKey, outcomesPeriod, outcomesRange, outcomesSource, viewArrived } from './outcomes-chart-model';
+import { candlesShow, coreRestarted, historyNotes, NO_RESTART, offersOutcomes, outcomesKey, outcomesPeriod, outcomesRange, outcomesSource, viewArrived } from './outcomes-chart-model';
 
 const NOW = 1_800_000_030; // 30 seconds past a minute (1_800_000_000 is a whole minute, not a whole hour)
 const HOUR = 3600;
@@ -21,12 +21,6 @@ describe('the Candles section\'s choice', () => {
     expect(candlesShow('outcomes', 0)).toBe('market');
   });
 
-  it('names the selected market over its candles, and the slot size over the outcomes', () => {
-    expect(candlesHeading('market', 'Mid', 1)).toBe('Candles · Mid');
-    expect(candlesHeading('market', null, 60)).toBe('Candles');
-    expect(candlesHeading('outcomes', 'Mid', 1)).toBe('Candles · All outcomes · 1m');
-    expect(candlesHeading('outcomes', null, 60)).toBe('Candles · All outcomes · 1h');
-  });
 });
 
 describe('the outcomes chart\'s slots follow the candle chart\'s interval', () => {

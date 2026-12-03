@@ -76,6 +76,8 @@ const fillsFor = (desk: FakeDesk, ticker: string): Fills[] => desk.core.received
 
 const section = (page: Page) => tabPart(page, EVENT, 'candles');
 const chart = (page: Page) => section(page).getByTestId('candle-chart');
+/** The tab's top bar (decision 54): the interval chips, the YES/NO switch and the Bid/Ask chip are its, as the perp tab's are its header's. */
+const header = (page: Page) => tabPart(page, EVENT, 'header');
 const row = (page: Page, ticker: string) => tabPart(page, EVENT, 'outcomes').locator(`[data-testid="event-row"][data-ticker="${ticker}"]`);
 
 /** The page's own keys for the price axis choice and the Bid/Ask choice (chart-scale.ts and chart-quotes.ts). */
@@ -151,11 +153,11 @@ test('opening a market draws its candles, named for it, and a click on another m
   setUpBars(desk);
   await open(page, desk);
 
-  await expect(section(page).getByRole('heading', { name: 'Candles · Alpha' })).toBeVisible();
-  // The tab starts on the YES view at the default interval.
-  await expect(pressed(chart(page), 'chart-interval-15m')).toHaveAttribute('aria-pressed', 'true');
-  await expect(pressed(chart(page), 'chart-view-yes')).toHaveAttribute('aria-pressed', 'true');
-  await expect(pressed(chart(page), 'chart-view-no')).toHaveAttribute('aria-pressed', 'false');
+  // The tab starts on the YES view at the default interval (the candles have no heading of their own since decision 54: the selection is the row's).
+  await expect(row(page, M_A)).toHaveAttribute('data-selected', '');
+  await expect(pressed(header(page), 'chart-interval-15m')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pressed(header(page), 'chart-view-yes')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pressed(header(page), 'chart-view-no')).toHaveAttribute('aria-pressed', 'false');
 
   const first = await drawn(chart(page));
   await expect(chart(page).getByText('loading')).toHaveCount(0);
@@ -169,9 +171,9 @@ test('opening a market draws its candles, named for it, and a click on another m
   expect(asked[0]!.toTs - asked[0]!.fromTs).toBe(LOOKBACK_BARS * DEFAULT_INTERVAL * 60);
   expect(candlesFor(desk, M_B)).toHaveLength(0);
 
-  // The grid's row for Beta selects it: the heading names it, the chart reads its bars and draws them at 60 to 62%: the upper half.
+  // The grid's row for Beta selects it: the row is the selected one, the chart reads its bars and draws them at 60 to 62%: the upper half.
   await row(page, M_B).getByText('Beta', { exact: true }).click();
-  await expect(section(page).getByRole('heading', { name: 'Candles · Beta' })).toBeVisible();
+  await expect(row(page, M_B)).toHaveAttribute('data-selected', '');
   await expect.poll(async () => (await paint(chart(page))).middle).toBeLessThan(0.45);
   await desk.flush();
   expect(candlesFor(desk, M_B).length).toBeGreaterThanOrEqual(1);
@@ -190,7 +192,6 @@ test('a tab with no market selected says so, reads no bars and draws nothing, un
 
   await expect(row(page, M_A)).toBeVisible();
   await expect(chart(page).getByText('no market selected')).toBeVisible();
-  await expect(section(page).getByRole('heading', { name: 'Candles', exact: true })).toBeVisible();
   expect((await paint(chart(page))).colourful).toBe(0);
   await desk.flush();
   expect(desk.core.received.filter((m) => m.type === 'candles')).toHaveLength(0);
@@ -198,7 +199,7 @@ test('a tab with no market selected says so, reads no bars and draws nothing, un
   await row(page, M_A).getByText('Alpha', { exact: true }).click();
   await expect(chart(page).getByText('no market selected')).toHaveCount(0);
   await drawn(chart(page));
-  await expect(section(page).getByRole('heading', { name: 'Candles · Alpha' })).toBeVisible();
+  await expect(row(page, M_A)).toHaveAttribute('data-selected', '');
   expect(candlesFor(desk, M_A).length).toBeGreaterThanOrEqual(1);
 });
 
@@ -208,9 +209,9 @@ test('an interval switch reads that interval\'s bars and redraws, and the interv
   await open(page, desk);
   const before = await drawn(chart(page));
 
-  await pressed(chart(page), 'chart-interval-1h').click();
-  await expect(pressed(chart(page), 'chart-interval-1h')).toHaveAttribute('aria-pressed', 'true');
-  await expect(pressed(chart(page), 'chart-interval-15m')).toHaveAttribute('aria-pressed', 'false');
+  await pressed(header(page), 'chart-interval-1h').click();
+  await expect(pressed(header(page), 'chart-interval-1h')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pressed(header(page), 'chart-interval-15m')).toHaveAttribute('aria-pressed', 'false');
   // The fake core answers an hour with its own synthetic bars: the picture is another one, still with candles.
   await expect.poll(async () => (await paint(chart(page))).hash).not.toBe(before.hash);
   await drawn(chart(page));
@@ -233,9 +234,9 @@ test('the YES/NO switch redraws every candle at 100% less its price, from the ba
   const readBefore = candlesFor(desk, M_A).length;
 
   // The same candles at 68 to 70%: the upper half of the scale, every one of them, so the middle of the coloured pixels moves up with them.
-  await pressed(chart(page), 'chart-view-no').click();
-  await expect(pressed(chart(page), 'chart-view-no')).toHaveAttribute('aria-pressed', 'true');
-  await expect(pressed(chart(page), 'chart-view-yes')).toHaveAttribute('aria-pressed', 'false');
+  await pressed(header(page), 'chart-view-no').click();
+  await expect(pressed(header(page), 'chart-view-no')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pressed(header(page), 'chart-view-yes')).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(async () => (await paint(chart(page))).middle).toBeLessThan(0.4);
   const no = await paint(chart(page));
   expect(no.hash).not.toBe(yes.hash);
@@ -244,7 +245,7 @@ test('the YES/NO switch redraws every candle at 100% less its price, from the ba
   expect(candlesFor(desk, M_A)).toHaveLength(readBefore);
   await expect.poll(() => desk.core.pageData.saved?.tabs.find((t) => t.eventTicker === EVENT)?.view).toBe('no');
 
-  await pressed(chart(page), 'chart-view-yes').click();
+  await pressed(header(page), 'chart-view-yes').click();
   await expect.poll(async () => (await paint(chart(page))).middle).toBeGreaterThan(0.45);
 });
 
@@ -312,7 +313,7 @@ test('the chart draws each bar\'s closing bid and ask as lines, with a gap for a
   expect((await band(chart(page), atPercent(44), 0.55, 0.7)).ask).toBe(0); // the gap
   expect((await band(chart(page), atPercent(100))).ask).toBe(0); // never the placeholder
 
-  await pressed(chart(page), 'chart-view-no').click();
+  await pressed(header(page), 'chart-view-no').click();
   await expect.poll(async () => (await band(chart(page), atPercent(80))).ask, { message: 'the NO ask is drawn' }).toBeGreaterThan(50);
   expect((await band(chart(page), atPercent(56), 0.3, 0.45)).bid).toBeGreaterThan(20);
   expect((await band(chart(page), atPercent(56), 0.55, 0.7)).bid).toBe(0);
@@ -327,7 +328,7 @@ test('the bid and ask lines are drawn over the candles, and the Bid/Ask chip hid
   desk.core.pageData.setCandles(M_A, DEFAULT_INTERVAL, flatBars(300, DEFAULT_INTERVAL, A_OPEN, A_CLOSE).map((b) => ({ ...b, bid: side(3100), ask: side(4400) })));
   await open(page, desk);
   await drawn(chart(page));
-  const quotes = pressed(chart(page), 'chart-quotes');
+  const quotes = pressed(header(page), 'chart-quotes');
   await expect(quotes).toHaveAttribute('aria-pressed', 'true');
   await expect(quotes).toHaveText('Bid/Ask');
   await expect.poll(async () => (await band(chart(page), atPercent(44), 0.3, 0.95)).ask, { message: 'the ask is drawn' }).toBeGreaterThan(50);
@@ -382,7 +383,7 @@ test('a refused read of the bars says so in the chart, and the chart draws once 
   expect((await paint(chart(page))).colourful).toBeLessThan(100);
   desk.core.pageData.failCandles = null;
 
-  await pressed(chart(page), 'chart-interval-1h').click();
+  await pressed(header(page), 'chart-interval-1h').click();
   await expect(chart(page).getByText("couldn't read the bars")).toHaveCount(0);
   await drawn(chart(page));
 });
@@ -394,7 +395,7 @@ test('a read of the bars that fails while the chart is live is tried again by it
   await drawn(chart(page));
   // Live already, so nothing else reads again: the next read fails (as the core answers while its storage isn't up at a start).
   desk.core.pageData.failCandlesNext = 'the request failed';
-  await pressed(chart(page), 'chart-interval-1h').click();
+  await pressed(header(page), 'chart-interval-1h').click();
   await expect(chart(page).getByText("couldn't read the bars")).toBeVisible();
   // No other click: the chart reads again after its first wait (2 s) and draws.
   await expect(chart(page).getByText("couldn't read the bars")).toHaveCount(0, { timeout: 6_000 });
@@ -405,14 +406,14 @@ test('the price axis fits its own range by default, 0–100% is one click away, 
   setUpEvent(desk);
   setUpBars(desk);
   await open(page, desk, M_A, 'fit');
-  await expect(pressed(chart(page), 'chart-scale-fit')).toHaveAttribute('aria-pressed', 'true');
-  await expect(pressed(chart(page), 'chart-scale-full')).toHaveAttribute('aria-pressed', 'false');
+  await expect(pressed(header(page), 'chart-scale-fit')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pressed(header(page), 'chart-scale-full')).toHaveAttribute('aria-pressed', 'false');
   // A's candles are at 30 to 32%: fitted, they sit in the middle of the axis; on 0 to 100% they sit in its lower half.
   await drawn(chart(page));
   await expect.poll(async () => (await paint(chart(page))).middle).toBeLessThan(0.5);
 
-  await pressed(chart(page), 'chart-scale-full').click();
-  await expect(pressed(chart(page), 'chart-scale-full')).toHaveAttribute('aria-pressed', 'true');
+  await pressed(header(page), 'chart-scale-full').click();
+  await expect(pressed(header(page), 'chart-scale-full')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await paint(chart(page))).middle).toBeGreaterThan(0.5);
   expect(await page.evaluate((key) => window.localStorage.getItem(key), SCALE_KEY)).toBe('full');
 });
@@ -514,7 +515,7 @@ test('the market now, the live best bid and ask, is drawn across the chart, and 
   await expect.poll(async () => (await band(chart(page), atPercent(28), 0.05, 0.6)).bidColumns, { message: 'the bid now is drawn' }).toBeGreaterThan(100);
   await expect.poll(async () => (await band(chart(page), atPercent(34), 0.05, 0.6)).askColumns, { message: 'the ask now is drawn' }).toBeGreaterThan(100);
 
-  await pressed(chart(page), 'chart-view-no').click();
+  await pressed(header(page), 'chart-view-no').click();
   await expect.poll(async () => (await band(chart(page), atPercent(66), 0.05, 0.6)).bidColumns, { message: 'the NO bid now is drawn' }).toBeGreaterThan(100);
   await expect.poll(async () => (await band(chart(page), atPercent(72), 0.05, 0.6)).askColumns, { message: 'the NO ask now is drawn' }).toBeGreaterThan(100);
   expect((await band(chart(page), atPercent(28), 0.05, 0.6)).bid).toBe(0);
@@ -544,7 +545,7 @@ test('the owner\'s resting orders and position are drawn as labelled lines that 
   await expect(words).toHaveText(['Position 1 NO @ 30¢ at 70%', 'Bid 1 at 25%']);
   await expect.poll(async () => (await band(chart(page), atPercent(60), 0.05, 0.6)).ask, { message: 'the ask line is removed' }).toBe(0);
 
-  await pressed(chart(page), 'chart-view-no').click();
+  await pressed(header(page), 'chart-view-no').click();
   await expect(words).toHaveText(['Ask 1 at 75%', 'Position 1 NO @ 30¢ at 30%']);
   await expect.poll(async () => (await band(chart(page), atPercent(75), 0.05, 0.6)).ask, { message: 'the order is a NO ask' }).toBeGreaterThan(20);
   expect((await band(chart(page), atPercent(25), 0.05, 0.6)).bid).toBe(0);

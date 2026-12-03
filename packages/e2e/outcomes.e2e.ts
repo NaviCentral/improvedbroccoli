@@ -49,6 +49,8 @@ function setUpEvent(desk: FakeDesk): void {
 }
 
 const candles = (page: Page) => tabPart(page, EVENT, 'candles');
+/** The tab's top bar (decision 54): the Show group and the interval chips are its. */
+const header = (page: Page) => tabPart(page, EVENT, 'header');
 const outcomesChart = (page: Page) => candles(page).getByTestId('outcomes-chart');
 const historyReads = (desk: FakeDesk) =>
   desk.core.received.filter((m) => m.type === 'event-history') as { type: 'event-history'; seriesTicker: string; eventTicker: string; periodMinutes: number }[];
@@ -60,17 +62,16 @@ test('the Candles section shows all the outcomes from the event history at the c
   await openEvent(page, EVENT, M_MID);
   await expect(eventTab(page, EVENT)).toBeVisible();
 
-  // The market's candles first (the tab's interval is 15m), and nothing read for the outcomes until they are asked for.
-  await expect(candles(page).getByRole('heading', { name: 'Candles · Mid' })).toBeVisible();
-  await expect(candles(page).getByTestId('candles-show-market')).toHaveAttribute('aria-pressed', 'true');
+  // The market's candles first (the tab's interval is 15m), and nothing read for the outcomes until they are asked for. (The candles have no
+  // heading of their own since decision 54; the choice is the Show group's pressed chip, the period the reads' `periodMinutes`.)
+  await expect(header(page).getByTestId('candles-show-market')).toHaveAttribute('aria-pressed', 'true');
   await expect(candles(page).getByTestId('candle-chart')).toBeVisible();
   await desk.flush();
   expect(historyReads(desk)).toHaveLength(0);
 
   // All outcomes: the event's chart, one series per market in strike order, the stack's total the live mids' sum; 1-minute slots for 15m.
-  await candles(page).getByTestId('candles-show-outcomes').click();
-  await expect(candles(page).getByTestId('candles-show-outcomes')).toHaveAttribute('aria-pressed', 'true');
-  await expect(candles(page).getByRole('heading', { name: 'Candles · All outcomes · 1m' })).toBeVisible();
+  await header(page).getByTestId('candles-show-outcomes').click();
+  await expect(header(page).getByTestId('candles-show-outcomes')).toHaveAttribute('aria-pressed', 'true');
   await expect(outcomesChart(page).getByRole('listitem')).toHaveText(['Low', 'Mid', 'High', 'total 100%']);
   await expect(outcomesChart(page).getByText('loading')).toHaveCount(0);
   await expect(outcomesChart(page).getByText('no history')).toHaveCount(0);
@@ -81,13 +82,12 @@ test('the Candles section shows all the outcomes from the event history at the c
   for (const m of minuteReads) expect([m.seriesTicker, m.eventTicker, m.periodMinutes]).toEqual([SERIES, EVENT, 1]);
 
   // Back to the market, at 1h: then All outcomes reads hourly slots.
-  await candles(page).getByTestId('candles-show-market').click();
+  await header(page).getByTestId('candles-show-market').click();
   await expect(candles(page).getByTestId('candle-chart')).toBeVisible();
   await expect(outcomesChart(page)).toHaveCount(0);
-  await candles(page).getByTestId('chart-interval-1h').click();
-  await expect(candles(page).getByTestId('chart-interval-1h')).toHaveAttribute('aria-pressed', 'true');
-  await candles(page).getByTestId('candles-show-outcomes').click();
-  await expect(candles(page).getByRole('heading', { name: 'Candles · All outcomes · 1h' })).toBeVisible();
+  await header(page).getByTestId('chart-interval-1h').click();
+  await expect(header(page).getByTestId('chart-interval-1h')).toHaveAttribute('aria-pressed', 'true');
+  await header(page).getByTestId('candles-show-outcomes').click();
   await expect(outcomesChart(page).getByRole('listitem')).toHaveText(['Low', 'Mid', 'High', 'total 100%']);
   await desk.flush();
   const hourlyReads = historyReads(desk).slice(minuteReads.length);
@@ -105,10 +105,10 @@ test('a single-market event offers no choice: its Candles section is the market\
   await openEvent(page, single, market);
 
   const section = tabPart(page, single, 'candles');
-  await expect(section.getByRole('heading', { name: 'Candles · Solo' })).toBeVisible();
+  const bar = tabPart(page, single, 'header');
   await expect(section.getByTestId('candle-chart')).toBeVisible();
-  await expect(section.getByTestId('candles-show-outcomes')).toHaveCount(0);
-  await expect(section.getByTestId('candles-show-market')).toHaveCount(0);
+  await expect(bar.getByTestId('candles-show-outcomes')).toHaveCount(0);
+  await expect(bar.getByTestId('candles-show-market')).toHaveCount(0);
   await desk.flush();
   expect(historyReads(desk)).toHaveLength(0);
 });

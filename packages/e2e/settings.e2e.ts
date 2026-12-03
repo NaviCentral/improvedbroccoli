@@ -155,7 +155,7 @@ test('"Value against" in the dialog and in the grid are one setting', async ({ p
   await page.goto('/');
   await desk.flush();
   await openEvent(page, EVENT);
-  const inGrid = eventTab(page, EVENT).getByTestId('event-value-basis');
+  const inGrid = tabPart(page, EVENT, 'outcomes').getByTestId('event-value-basis'); // the grid is the side panel's Outcomes
   await expect(inGrid).toContainText('Fair');
 
   await openGear(page);

@@ -5,9 +5,9 @@
  * (each with Open, which makes the ticker box watch that market). The window shows only what the core sent: every text comes from
  * `account-model`. The panel keeps no money arithmetic of its own. Nothing here logs.
  *
- * On the page it is also "This event": `eventMarkets` cuts it to one event's markets, `compact` drops the account-wide lines (the figures
- * and the read time), and `tabId` makes it tell the tab registry whether the event holds a resting order (a stake that stops the tab being
- * replaced). The account state then comes from the one shared subscription.
+ * On the page it is also "This event": `eventMarkets` cuts it to one event's markets and `compact` drops the account-wide lines (the figures
+ * and the read time). The account state then comes from the one shared subscription. The event's stakes (a resting order among them) are
+ * the event tab's to report, from the view it holds: this panel unmounts with the side panel while the tab is hidden.
  *
  * On the Account tab (not compact) it leads with the figures (Kalshi's cash and portfolio value, with the read's age), names each market in
  * words (the ticker stays in the element's title), and shows the positions as a table with the bid, value and P&L (`position-marks`: the
@@ -20,8 +20,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AccountView } from '@improvedbroccoli/protocol';
 import type { AccountStateEvent } from '../request-client';
 import type { AccountClient } from './account-client';
-import { reportStake } from '../shell/tab-registry';
-import { accountModel, accountStakes, ageText, type AccountModel, type Section } from './account-model';
+import { accountModel, ageText, type AccountModel, type Section } from './account-model';
 import { MAX_LIVE_POSITIONS, useAccountExtras, type ExtrasSource } from './account-extras';
 import { ifWinsText, ifWinsTotal, NO_MARK, positionMarks, positionTotals, type BidQuote } from './position-marks';
 import { StatusWord, SideWords, Signed } from '../theme/semantic';
@@ -241,8 +240,6 @@ export interface AccountPanelProps {
   eventMarkets?: string[];
   /** The page's "This event" cut: no figures or read-time line. */
   compact?: boolean;
-  /** The tab this is the "This event" of: it reports the event's resting orders as the tab's stake. */
-  tabId?: string;
   /** The Account tab's: look up the markets' names and value the positions from the live feed (only while `inView`). */
   watch?: ExtrasSource;
   /**
@@ -270,18 +267,10 @@ export function startAccountPanel(client: AccountClient, onHeld: (h: HeldAccount
 }
 
 /** The panel: subscribes to the core's account view while it is on screen. */
-export function AccountPanel({ client, onOpen, eventMarkets, compact, tabId, watch, marks }: AccountPanelProps) {
+export function AccountPanel({ client, onOpen, eventMarkets, compact, watch, marks }: AccountPanelProps) {
   const [held, setHeld] = useState<HeldAccount>({ view: undefined, available: true });
 
   useEffect(() => startAccountPanel(client, setHeld), [client]);
-
-  // What the event holds at stake goes to the tab's registry; when it can't be told now (no view, an unreadable list) the last word keeps.
-  const marketsKey = eventMarkets === undefined ? null : eventMarkets.join('\u0000');
-  useEffect(() => {
-    if (tabId === undefined || marketsKey === null) return;
-    const stake = accountStakes(held.view, marketsKey === '' ? [] : marketsKey.split('\u0000'));
-    if (stake !== undefined) reportStake(tabId, 'orders', stake);
-  }, [tabId, marketsKey, held.view]);
 
   // The names and bids (the Account tab's): asked for only while it is in view; the clock moves the balance's age.
   const extras = useAccountExtras(held.view, watch);

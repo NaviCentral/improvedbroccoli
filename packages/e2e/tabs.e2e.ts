@@ -39,7 +39,7 @@ test('an open event goes to its tab with the picked market selected, in the stri
   await expect(tabOf(page, 1)).toContainText(market(1).replace('-A', '-B')); // its accessible name starts with the picked market's ticker
   await expect(page.getByTestId(`tab-${event(1)}`)).toContainText('High temp Tabville, Nov 22 · Outcome B'); // the label is in words: the event, then the market's own label
   await expect(page.getByTestId(`tab-${event(1)}`)).toHaveAttribute('title', `Highest temperature in Tabville on Nov 22, 2026? · Outcome B · ${market(1).replace('-A', '-B')}`);
-  await expect(tabPart(page, event(1), 'candles')).toContainText('Outcome B');
+  await expect(tabPart(page, event(1), 'outcomes').locator('[data-testid="event-row"][data-selected]')).toContainText('Outcome B'); // the selected row (the candles have no heading since decision 54)
 });
 
 test('an event that is already open comes forward and is never duplicated', async ({ page, desk }) => {
@@ -149,6 +149,31 @@ test('closing a tab with something at stake asks once, naming it', async ({ page
   await expect(stripTab(page, 'Account')).toHaveAttribute('aria-selected', 'true');
 });
 
+test('a resting order placed in a hidden tab\'s market is its stake too: closing that tab asks, naming the order', async ({ page, desk }) => {
+  // The tab's sections (This event among them) unmount while it is hidden (decision 54): the stake is the tab's own report, from the
+  // account view it keeps holding, so a hidden tab is never closed without the question (rule 10).
+  setUpEvents(desk, 2);
+  await page.goto('/');
+  await openAll(page, 2);
+  await expect(tabOf(page, 1)).toHaveAttribute('aria-selected', 'false'); // hidden behind tab 2
+
+  desk.core.account.addOrder({ orderId: 'o-hidden', ticker: market(1), side: 'yes', action: 'buy', price: 4000, count: 100, state: 'resting' });
+  await desk.flush();
+
+  await page.getByRole('button', { name: `Close ${event(1)}` }).click();
+  const dialog = page.getByRole('alertdialog', { name: `Close ${event(1)}?` });
+  await expect(dialog).toContainText(`${event(1)} has a resting order`);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(tabOf(page, 1)).toBeVisible();
+
+  // Gone from Kalshi: the stake goes with it, still with the tab hidden, and the close is plain.
+  desk.core.account.removeOrder('o-hidden');
+  await desk.flush();
+  await page.getByRole('button', { name: `Close ${event(1)}` }).click();
+  await expect(tabOf(page, 1)).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
 test('Ctrl+1 goes to the Account tab, Ctrl+2 and up to the event tabs in order, Ctrl+9 to the last, and Ctrl+Tab steps through them', async ({ page, desk }) => {
   setUpEvents(desk, 3);
   await page.goto('/');
@@ -179,5 +204,5 @@ test('the open tabs, the market selected in each and the one in view are restore
   await page.reload();
   await expect(tabOf(page, 1)).toHaveAttribute('aria-selected', 'true');
   await expect(tabOf(page, 2)).toBeVisible();
-  await expect(tabPart(page, event(1), 'candles')).toContainText('Outcome B');
+  await expect(tabPart(page, event(1), 'outcomes').locator('[data-testid="event-row"][data-selected]')).toContainText('Outcome B'); // the selected row (the candles have no heading since decision 54)
 });

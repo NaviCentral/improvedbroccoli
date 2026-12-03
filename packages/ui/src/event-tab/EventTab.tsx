@@ -1,24 +1,24 @@
 /**
- * One event's tab (docs/screen.md, "The page"): the event's header line, then a fixed grid of sections for a 1920×1000 inner area:
- * Outcomes (the ladder, the grid or a one-row table, by the event's class) down the left, then Candles and Book (of the selected
- * market) and This event. Each section scrolls inside itself. A hidden tab (`active: false`) stays mounted but its
- * chart holds no live bars and its book none, so a hidden tab costs the core nothing it can avoid; the event
- * view and the account view stay, because the tab's contracts and P&L (the tab strip's) come from them.
+ * One event's tab (docs/screen.md, "The page"; decision 54), chart-first: a top bar across the tab (`EventTopBar.tsx`: the event's
+ * headline and star, then the chart's controls) and the chart of the selected market filling the rest of the tab, or all the outcomes
+ * together when the top bar's Show says so. Outcomes (the ladder, the grid or a one-row table, by the event's class), Book (of the
+ * selected market) and This event are sections of the shell's side panel (`PanelSection`), shown while this tab is active; the tab keeps
+ * owning their data, and a hidden tab's sections unmount their content, so nothing the page relies on is reported from inside them. A
+ * hidden tab (`active: false`) stays mounted but its chart holds no live bars and its book none, so a hidden tab costs the core nothing it
+ * can avoid; the event view and the account view stay, because the tab's contracts, P&L (the tab strip's) and stakes come from them.
  *
  * The tab reports to the page (shell/tab-registry.ts): its summary (`tabPnl`, marked stale while its prices or the account can't be
- * trusted) and, while it holds a position, that stake. The selected market, the YES or NO view and the chart interval belong to the
- * workspace (`onTabState`); the tab derives everything else. The Candles section's choice between the selected market's candles and all
- * the outcomes together (`outcomes-chart-model.ts`) is the tab's view only, not saved with it.
+ * trusted) and its stakes, a position held and a resting order in its markets (both from the account view the tab holds, so they stay
+ * current while the tab is hidden). The selected market, the YES or NO view and the chart interval belong to the
+ * workspace (`onTabState`); the tab derives everything else. The choice between the selected market's candles and all the outcomes
+ * together (`outcomes-chart-model.ts`) is the tab's view only, not saved with it.
  *
  * The tab places no orders (decision 53): the chart shows the owner's position, fills and resting orders from the read-only account view,
  * and the owner trades on Kalshi's own site.
  */
-import { IconStar, IconStarFilled } from '@tabler/icons-react';
 import type { AccountPosition, AccountView, ChartInterval, EventGridMarket, EventLiveView } from '@improvedbroccoli/protocol';
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
-import { Button } from '../controls/Button';
-import { Icon } from '../controls/Icon';
 import { CandleChart } from '../chart/CandleChart';
 import { marketBest } from '../chart/market-best';
 import { EventGridPanel } from '../EventGridPanel';
@@ -30,14 +30,15 @@ import { useTimeZone } from '../settings';
 import { reportCloseTs, reportTabMarkets } from '../alerts/alerts-store';
 import { reportStake, reportSummary, reportTabName } from '../shell/tab-registry';
 import { sharedAccountClient } from '../shell/shared-account';
+import { PanelSection } from '../shell/side-panel';
+import { accountStakes } from '../account/account-model';
 import { AccountPanel } from '../account/AccountPanel';
-import { useSectionZoom, zoomClass, ZoomBackdrop, ZoomButton } from '../section-zoom';
-import { StatusWord } from '../theme/semantic';
 import { useLiveMarket } from '../use-live-market';
 import { classifyEvent, stickyClass, type OutcomesKind } from './classify';
 import { eventHeader } from './event-header';
+import { EventTopBar } from './EventTopBar';
 import { OutcomesChart } from './OutcomesChart';
-import { candlesHeading, candlesShow, offersOutcomes, outcomesPeriod, outcomesSource, type CandlesChoice } from './outcomes-chart-model';
+import { candlesShow, offersOutcomes, outcomesSource, type CandlesChoice } from './outcomes-chart-model';
 import { SingleOutcome } from './SingleOutcome';
 import { tabPnl, valuedMarkets } from './tab-pnl';
 import { useTabEvent } from './use-tab-event';
@@ -94,8 +95,6 @@ const NO_MARKETS: EventGridMarket[] = [];
 export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, active, onTabState, starred, onToggleStar }: EventTabProps) {
   const { view, state } = useTabEvent(eventTicker);
   const zone = useTimeZone();
-  const root = useRef<HTMLDivElement>(null);
-  const zoom = useSectionZoom(root);
   const now = useClock(5000, active);
   const feed = useSyncExternalStore(subscribeChannel, feedSnapshot, feedSnapshot);
   // The feed marker also needs the core's state (App.tsx holds it); the feed's own word is what this tab can see, and the core
@@ -131,7 +130,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const book = liveView(market, feedLive, now);
   const best = marketBest(market, feedLive, now);
 
-  // The account: positions in this event's markets give the tab's contracts and P&L (Kenning's decision 46) and its position stake.
+  // The account: positions in this event's markets give the tab's contracts and P&L (Kenning's decision 46) and its stakes (below).
   const account = useAccountView();
   // The same list while the markets are the same (every push makes a new `markets`), so what takes it as a prop isn't redrawn for nothing.
   const tickerKey = markets.map((m) => m.ticker).join(' ');
@@ -179,6 +178,14 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   useEffect(() => {
     if (positions !== null && marketsKnown) reportStake(tabId, 'position', holds ? 'a position' : null);
   }, [tabId, holds, positions, marketsKnown]);
+  // The resting orders in the event's markets are the tab's other stake (rules 4 and 10), reported here from the account view the tab
+  // holds whether or not it is shown: This event's panel in the side panel unmounts while the tab is hidden, so it can't keep the stake
+  // current. When the view can't tell (no view yet, an unreadable list) the last word keeps.
+  useEffect(() => {
+    if (!marketsKnown) return;
+    const stake = accountStakes(accountView, tickers);
+    if (stake !== undefined) reportStake(tabId, 'orders', stake);
+  }, [tabId, marketsKnown, accountView, tickers]);
 
   // The alerts learn which markets are this tab's, and when the event closes: the earliest open market's close, as the header says (the
   // markets give seconds, the alerts take milliseconds).
@@ -193,7 +200,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
     if (marketsKnown) reportCloseTs(tabId, closeSec === null ? null : closeSec * 1000);
   }, [tabId, marketsKnown, closeSec]);
 
-  // The Candles section: the selected market's candles, or every outcome together, from the last ready view of this event.
+  // The candles area: the selected market's candles, or every outcome together, from the last ready view of this event.
   const [candlesChoice, setCandlesChoice] = useState<CandlesChoice>('market');
   const heldSource = useRef<EventLiveView | undefined>(undefined);
   const source = outcomesSource(view, heldSource.current, eventTicker);
@@ -202,7 +209,6 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   }, [source]);
   const outcomeCount = source?.markets.length ?? 0;
   const candles = candlesShow(candlesChoice, outcomeCount);
-  const candlesTitle = candlesHeading(candles, selectedRow ? selectedRow.label || selectedRow.ticker : null, outcomesPeriod(interval));
 
   const head = eventHeader(view, now, zone);
   const headline = [head.title || eventTicker, head.subtitle, head.closes, head.status].filter((p): p is string => !!p);
@@ -230,50 +236,20 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   };
 
   return (
-    <div className={s.tab} data-testid={`event-tab-${eventTicker}`} data-tab-id={tabId} ref={root}>
-      <ZoomBackdrop zoomed={zoom.zoomed} onClose={zoom.close} />
-      <div className={s.header} data-testid="tab-header">
-        {headline.map((part, i) => (
-          <Fragment key={i}>
-            <span className={i === 0 ? s.title : s.fact}>{i > 0 && i === headline.length - 1 && part === head.status ? <StatusWord word={part} /> : part}</span>
-            {i === 0 && (
-              <button
-                type="button"
-                className={`${s.star} ${starred ? s.starred : ''}`}
-                aria-pressed={starred}
-                aria-label="Favorite"
-                title={starred ? 'Remove from favorites' : 'Add to favorites'}
-                data-testid="tab-star"
-                onClick={() => onToggleStar(head.title || '')}
-              >
-                <Icon icon={starred ? IconStarFilled : IconStar} size={16} />
-              </button>
-            )}
-          </Fragment>
-        ))}
-      </div>
+    <div className={s.tab} data-testid={`event-tab-${eventTicker}`} data-tab-id={tabId}>
+      <EventTopBar
+        headline={headline}
+        status={head.status}
+        starred={starred}
+        onToggleStar={() => onToggleStar(head.title || '')}
+        interval={interval}
+        onInterval={(i) => onTabState({ interval: i })}
+        view={side}
+        onView={(v) => onTabState({ view: v })}
+        show={{ offered: offersOutcomes(outcomeCount), choice: candles, onChoice: setCandlesChoice }}
+      />
 
-      <section className={zoomClass(`${s.section} ${s.outcomes}`, zoom.zoomed, 'Outcomes')} data-testid="tab-outcomes" aria-label="Outcomes">
-        <h2 className={s.heading} onDoubleClick={() => zoom.toggle('Outcomes')}>Outcomes</h2>
-        <ZoomButton name="Outcomes" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
-        <div className={s.bodyFlush}>{outcomes()}</div>
-      </section>
-
-      <section className={zoomClass(`${s.section} ${s.candles}`, zoom.zoomed, 'Candles')} data-testid="tab-candles" aria-label="Candles">
-        <div className={s.headingBar} onDoubleClick={() => zoom.toggle('Candles')}>
-          <h2 className={s.headingWords}>{candlesTitle}</h2>
-          {offersOutcomes(outcomeCount) && (
-            <div className={s.choices} role="group" aria-label="Show" onDoubleClick={(e) => e.stopPropagation()}>
-              <Button variant="chip" small className={s.choice} pressed={candles === 'market'} data-testid="candles-show-market" onClick={() => setCandlesChoice('market')}>
-                This market
-              </Button>
-              <Button variant="chip" small className={s.choice} pressed={candles === 'outcomes'} data-testid="candles-show-outcomes" onClick={() => setCandlesChoice('outcomes')}>
-                All outcomes
-              </Button>
-            </div>
-          )}
-        </div>
-        <ZoomButton name="Candles" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
+      <section className={`${s.section} ${s.candles}`} data-testid="tab-candles" aria-label="Candles">
         <div className={s.bodyFlush}>
           {/* Kept mounted while the outcomes are shown, with no live bars, so the market's view comes back as it was left. */}
           <div className={s.candlesBody} hidden={candles === 'outcomes'}>
@@ -287,18 +263,21 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
               owner={owner}
               ownerStale={!account.available}
               market={best}
-              onInterval={(i) => onTabState({ interval: i })}
-              onView={(v) => onTabState({ view: v })}
             />
           </div>
           {candles === 'outcomes' && source && <OutcomesChart source={source} interval={interval} active={active} />}
         </div>
       </section>
 
-      <section className={zoomClass(`${s.section} ${s.book}`, zoom.zoomed, 'Book')} data-testid="tab-book" aria-label="Book">
-        <h2 className={s.heading} onDoubleClick={() => zoom.toggle('Book')}>Book</h2>
-        <ZoomButton name="Book" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
-        <div className={s.body}>
+      {/* The side panel's sections, in this order; each wrapper keeps the section's old test id and name, so it is found in the panel. */}
+      <PanelSection id="outcomes" title="Outcomes">
+        <div className={s.panelFlush} data-testid="tab-outcomes" aria-label="Outcomes">
+          {outcomes()}
+        </div>
+      </PanelSection>
+
+      <PanelSection id="book" title="Book">
+        <div className={s.panelBody} data-testid="tab-book" aria-label="Book">
           {!selected ? (
             <div className={s.note}>Select an outcome.</div>
           ) : showBook(market) ? (
@@ -309,21 +288,19 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
             </div>
           )}
         </div>
-      </section>
+      </PanelSection>
 
-      <section className={zoomClass(`${s.section} ${s.event}`, zoom.zoomed, 'This event')} data-testid="tab-event" aria-label="This event">
-        <h2 className={s.heading} onDoubleClick={() => zoom.toggle('This event')}>This event</h2>
-        <ZoomButton name="This event" zoomed={zoom.zoomed} onToggle={zoom.toggle} />
-        <div className={s.body}>
+      <PanelSection id="event" title="This event">
+        <div className={s.panelBody} data-testid="tab-event" aria-label="This event">
           {marketsKnown ? (
-            <AccountPanel client={sharedAccountClient} onOpen={select} eventMarkets={tickers} compact tabId={tabId} marks={eventMarks} />
+            <AccountPanel client={sharedAccountClient} onOpen={select} eventMarkets={tickers} compact marks={eventMarks} />
           ) : (
             <div className={s.note} data-testid="event-note">
               Reading the event…
             </div>
           )}
         </div>
-      </section>
+      </PanelSection>
     </div>
   );
 }

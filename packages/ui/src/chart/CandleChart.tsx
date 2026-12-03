@@ -4,8 +4,10 @@
  * below 1d, each Eastern day's first bar as vertical lines. Each bar's closing bid and ask are two lines over the candles, on their
  * scale and grid, in colours the candles never use (the theme's bid and ask, the owner's choice of 2026-11-27, as they were hard to see
  * under the candles in the up and down colours), with no label or price line of their own and no say in the fitted axis; a quiet slot
- * carries them on and an empty side is a gap (`quote-lines.ts`). The toolbar's Bid/Ask chip shows or hides them, one choice for every
- * chart (`chart-quotes.ts`). What is drawn from the bars is worked out in `bar-grid.ts`, and the chart's own
+ * carries them on and an empty side is a gap (`quote-lines.ts`). The tab's top bar's Bid/Ask chip shows or hides them, one choice for every
+ * chart (`chart-quotes.ts`). The chart carries no controls of its own since the chart-first window (decision 54): the intervals, the YES or
+ * NO view, the Bid/Ask chip and the price axis's Fit / 0–100% (`ScaleChips`, exported here) are the event tab's top bar's, and the tab
+ * owns the interval and the view. What is drawn from the bars is worked out in `bar-grid.ts`, and the chart's own
  * decisions (the fit's timing, the markers, where a time sits) in `candle-model.ts`. The owner's resting orders and position (`owner`,
  * the event tab's account view) are price lines on the candle series (`owner-lines.ts`): read-only overlays (decision 53), always shown
  * (not the Bid/Ask chip's), labelled beside the line and on the price axis, moved or relabelled in place as they change, faded while the
@@ -48,14 +50,13 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { liveClient } from '../channel';
 import { Button } from '../controls';
-import { toneClass } from '../theme/semantic';
 import toolbar from '../controls/toolbar.module.css';
 import { getCandles, getOwnerFills } from '../data';
 import { useTimeZone } from '../settings';
 import { canvasColors, useThemeVersion, withAlpha } from '../theme/theme';
 import { formatCrosshair, formatTick, type TimeZoneSetting } from '../time-format';
 import { dayBreaks, mergeLive, slotTime, toChartPoints, type ChartPoint } from './bar-grid';
-import { appliedRangeOff, fillMarkers, FIT_WAIT_MS, REST_RETRY_MS, fitRange, fitStep, formatScalePercent, formatScaleTicks, INTERVALS, logicalOf, lookback, MAX_REFITS, NOT_FITTED, RIGHT_OFFSET_BARS, tailFrom, type FitEvent, type FitState } from './candle-model';
+import { appliedRangeOff, fillMarkers, FIT_WAIT_MS, REST_RETRY_MS, fitRange, fitStep, formatScalePercent, formatScaleTicks, logicalOf, lookback, MAX_REFITS, NOT_FITTED, RIGHT_OFFSET_BARS, tailFrom, type FitEvent, type FitState } from './candle-model';
 import { answeredHistory, armHistory, askedHistory, failedHistory, mergeBars, olderWindow, ownersMove, prependedCount, reloadWindow, startHistory, type HistoryState } from './chart-history';
 import { useLiveBars } from './chart-live';
 import { quoteLine, quotePointAt, type QuotePoint, type QuoteSide } from './quote-lines';
@@ -63,7 +64,6 @@ import { setScaleMode, useScaleMode, type ScaleMode } from './chart-scale';
 import { useQuotesShown } from './chart-quotes';
 import { ownerLines, type OwnerOrders } from './owner-lines';
 import { marketLines } from './market-lines';
-import { QuotesChip } from './QuotesChip';
 import s from './CandleChart.module.css';
 
 export interface CandleChartProps {
@@ -85,8 +85,6 @@ export interface CandleChartProps {
    * with their prices on the axis (`market-lines.ts`), since the bid and ask lines are their history. Absent: no such lines.
    */
   market?: { yesBid: number | null; yesAsk: number | null };
-  onInterval(i: ChartInterval): void;
-  onView(v: 'yes' | 'no'): void;
 }
 
 /** How often the owner's fills are read again while the chart is live (there is no push for them). */
@@ -108,6 +106,23 @@ const SCALES: readonly { value: ScaleMode; label: string }[] = [
   { value: 'fit', label: 'Fit' },
   { value: 'full', label: '0–100%' },
 ];
+
+/**
+ * The price axis's Fit / 0–100% chips (`chart-scale.ts`: one choice for every chart, kept in local storage), for a tab's top bar: the
+ * chart itself carries no controls since the chart-first window (decision 54); the event tab's top bar shows these.
+ */
+export function ScaleChips() {
+  const scaleMode = useScaleMode();
+  return (
+    <div className={toolbar.group} role="group" aria-label="Price axis">
+      {SCALES.map((m) => (
+        <Button key={m.value} variant="chip" small pressed={m.value === scaleMode} data-testid={`chart-scale-${m.value}`} onClick={() => setScaleMode(m.value)}>
+          {m.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 export interface VLine {
   logical: number;
@@ -177,7 +192,7 @@ const PRICE_AXIS_MIN_PX = 64;
 /** The owner's lines faded while the account view is not available, as the This event panel greys its last view (0.45). */
 const STALE_ALPHA = 0.45;
 
-export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, onInterval, onView, market }: CandleChartProps) {
+export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market }: CandleChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -703,34 +718,6 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
 
   return (
     <div className={s.root} data-testid="candle-chart">
-      <div className={toolbar.toolbar}>
-        <div className={toolbar.group} role="group" aria-label="Interval">
-          {INTERVALS.map((i) => (
-            <Button key={i.value} variant="chip" small pressed={i.value === interval} data-testid={`chart-interval-${i.label}`} onClick={() => onInterval(i.value)}>
-              {i.label}
-            </Button>
-          ))}
-        </div>
-        <div className={toolbar.divider} />
-        <QuotesChip testId="chart-quotes" />
-        <div className={toolbar.divider} />
-        <div className={toolbar.group} role="group" aria-label="View">
-          <Button variant="chip" small pressed={view === 'yes'} data-testid="chart-view-yes" onClick={() => onView('yes')}>
-            <span className={toneClass('yes')}>YES</span>
-          </Button>
-          <Button variant="chip" small pressed={view === 'no'} data-testid="chart-view-no" onClick={() => onView('no')}>
-            <span className={toneClass('no')}>NO</span>
-          </Button>
-        </div>
-        <div className={toolbar.divider} />
-        <div className={toolbar.group} role="group" aria-label="Price axis">
-          {SCALES.map((m) => (
-            <Button key={m.value} variant="chip" small pressed={m.value === scaleMode} data-testid={`chart-scale-${m.value}`} onClick={() => setScaleMode(m.value)}>
-              {m.label}
-            </Button>
-          ))}
-        </div>
-      </div>
       <div className={s.plot}>
         <div ref={host} className={s.host} />
         {statusText !== null && <div className={s.status}>{statusText}</div>}

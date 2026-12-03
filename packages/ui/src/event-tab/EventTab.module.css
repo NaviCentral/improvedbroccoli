@@ -1,12 +1,10 @@
-/* An event tab: the header line, then a fixed grid of sections (docs/screen.md, "The page"), laid out for a 1920×1000 inner area. The
-   tab fills the area the shell gives it and never grows past it; each section scrolls inside itself, so nothing makes the window scroll.
-   The rows are fractions, so the grid fits whatever height the toolbar, the tab strip and the status line leave.
+/* An event tab, chart-first (docs/screen.md, "The page"; decision 54): the top bar across the top, the chart filling the rest of the tab.
+   Outcomes, Book and This event are the side panel's (shell/SidePanel.module.css). The tab fills the area the shell gives it and never
+   grows past it; each area scrolls inside itself, so nothing makes the window scroll. The lower row is a fraction, so the chart takes
+   whatever height the toolbar, the tab strip and the status line leave. As the perp tab (perp/PerpTab.module.css).
 
-     outcomes | candles
-     outcomes | book | this event
-
-   The chart takes the upper row's two right columns, the book and This event share the lower one (the ticket that stood beside them went
-   with decision 53). Outcomes runs down the whole left column since the Strategy section below it was cut (decision 19).  */
+     topbar
+     candles  */
 .tab {
   width: 100%;
   height: 100%;
@@ -19,22 +17,24 @@
   background: var(--improvedbroccoli-bg-gap);
   color: var(--improvedbroccoli-text);
   font-size: var(--improvedbroccoli-text-size-small);
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
-    'header header header'
-    'outcomes candles candles'
-    'outcomes book event';
+    'topbar'
+    'candles';
 }
 
+/* The top bar (EventTopBar.tsx): the headline and its star, then the chart's chips (the toolbar's group and divider,
+   controls/toolbar.module.css), one line when the tab is wide and wrapping when it is not; as the perp tab's top bar. */
 .header {
-  grid-area: header;
+  grid-area: topbar;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 16px;
+  align-items: center;
+  gap: 2px 8px;
   min-width: 0;
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 2px 10px;
   background: var(--improvedbroccoli-bg);
   white-space: nowrap;
   overflow: hidden;
@@ -59,7 +59,7 @@
   box-sizing: border-box;
   height: calc(var(--improvedbroccoli-text-size) * 1.2); /* the title's line height: the 16px icon fits and the header stays as tall */
   min-width: 16px;
-  margin: 0 0 0 -10px; /* closer to the title than the header's gap */
+  margin: 0 0 0 -4px; /* closer to the title than the top bar's gap */
   padding: 0;
   border: 0;
   border-radius: 2px;
@@ -82,7 +82,8 @@
   color: var(--improvedbroccoli-warning);
 }
 
-/* A section: a small heading over a body. Never grows past its grid area (min-height and min-width 0). */
+/* The candles area: a body with no heading (the chart's controls are the top bar's). Never grows past its grid area (min-height and
+   min-width 0). */
 .section {
   display: flex;
   flex-direction: column;
@@ -91,60 +92,6 @@
   overflow: hidden;
   box-sizing: border-box;
   background: var(--improvedbroccoli-bg);
-}
-
-.heading {
-  flex: none;
-  margin: 0;
-  padding: 4px 32px 4px 8px; /* the right end is the zoom button's (section-zoom.tsx) */
-  border-bottom: 1px solid var(--improvedbroccoli-border);
-  color: var(--improvedbroccoli-text-heading);
-  font-size: var(--improvedbroccoli-text-size-heading);
-  font-weight: normal;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-/* A heading with a choice on its line (the Candles section's): the heading's look as a row, its words in the h2 and the chips after them.
-   The chips reach 2px into the heading's padding top and bottom, so the heading stays as tall as its neighbours'. */
-.headingBar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 4px 32px 4px 8px; /* as `.heading`: the right end is the zoom button's */
-  border-bottom: 1px solid var(--improvedbroccoli-border);
-  color: var(--improvedbroccoli-text-heading);
-  font-size: var(--improvedbroccoli-text-size-heading);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.headingWords {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font: inherit;
-  text-overflow: ellipsis;
-}
-
-.choices {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-}
-
-/* Doubled, to beat the chip's own one-class rules whatever order the stylesheets load in. */
-.choice.choice {
-  height: 17px;
-  margin: -2px 0;
-  padding: 0 6px;
-  font-size: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
 }
 
 /* The candle chart while the outcomes are shown: kept mounted (it holds no live bars then) so the market's view comes back as it was. */
@@ -171,35 +118,30 @@
   padding: 2px 10px 4px;
 }
 
-/* The body scrolls on its own, with padding. */
-.body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 8px 10px;
-}
-
-/* A body that is itself a panel (the ladder, the chart): it fills the section and scrolls inside itself. */
+/* A body that is itself a panel (the chart): it fills the section and scrolls inside itself. */
 .bodyFlush {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
 
-.outcomes {
-  grid-area: outcomes;
-}
-
 .candles {
   grid-area: candles;
 }
 
-.book {
-  grid-area: book;
+/* A side panel section's content (Book, This event): fills the panel's body, whatever height the panel gives it (the body scrolls),
+   with padding; the wrapper carries the section's old test id and name. */
+.panelBody {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8px 10px;
 }
 
-.event {
-  grid-area: event;
+/* A side panel section's content that is itself a panel (Outcomes: the ladder, the grid or the one-row table): fills the panel's body. */
+.panelFlush {
+  width: 100%;
+  height: 100%;
 }
 
 .note {

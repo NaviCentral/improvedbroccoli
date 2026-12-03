@@ -39,6 +39,9 @@ function setUpEvent(desk: FakeDesk): void {
 
 const eventSubscribes = (desk: FakeDesk) => desk.core.received.filter((m) => m.type === 'event-subscribe' && (m as { eventTicker?: unknown }).eventTicker === EVENT);
 
+/** The candles asked of the core for `ticker`: the chart follows the selection (the candles have no heading of their own since decision 54). */
+const candlesFor = (desk: FakeDesk, ticker: string) => desk.core.received.filter((m) => m.type === 'candles' && (m as { ticker?: unknown }).ticker === ticker);
+
 const outcomes = (page: Page) => tabPart(page, EVENT, 'outcomes');
 const rows = (page: Page) => outcomes(page).getByTestId('ladder-row');
 const row = (page: Page, ticker: string) => outcomes(page).locator(`[data-testid="ladder-row"][data-ticker="${ticker}"]`);
@@ -84,12 +87,12 @@ test('the market opened is the selected row, and a click on another row moves th
   await open(page, desk, M_MID);
 
   await expect(row(page, M_MID)).toHaveAttribute('data-selected', '');
-  await expect(tabPart(page, EVENT, 'candles').getByRole('heading', { name: 'Candles · Mid' })).toBeVisible();
+  await expect.poll(() => candlesFor(desk, M_MID).length).toBeGreaterThan(0);
 
   await row(page, M_HIGH).getByText('High', { exact: true }).click();
   await expect(row(page, M_HIGH)).toHaveAttribute('data-selected', '');
   await expect(row(page, M_MID)).not.toHaveAttribute('data-selected');
-  await expect(tabPart(page, EVENT, 'candles').getByRole('heading', { name: 'Candles · High' })).toBeVisible();
+  await expect.poll(() => candlesFor(desk, M_HIGH).length).toBeGreaterThan(0);
   await desk.flush();
   expect(eventSubscribes(desk)).toHaveLength(1);
 });

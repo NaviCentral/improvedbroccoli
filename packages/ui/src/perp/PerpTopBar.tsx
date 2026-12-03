@@ -1,6 +1,6 @@
 /**
  * The perp tab's top bar (docs/plan.md, "The chart-first window, in detail", step 1; decision 54): across the top of the tab, the title
- * and the ticker, the interval chips and the Bid/Ask chip (the chart's controls, as the event chart's toolbar has them), then the
+ * and the ticker, the interval chips and the Bid/Ask chip (the chart's controls, as the event tab's top bar has them), then the
  * figures `perp-header.ts` returns in one wrapping row, each a label and a value, and the market read's note. The chart below it fills
  * the rest of the tab; the book is the side panel's.
  */

@@ -53,17 +53,16 @@ export class PanelRegistry<Slot = Element> {
     return this.entries.filter((e) => e.tabId === tabId);
   }
 
-  subscribe(fn: () => void): () => void {
+  /** Bound, so `useSyncExternalStore` is handed the same function each render and keeps one subscription. */
+  readonly subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => {
       this.listeners.delete(fn);
     };
-  }
+  };
 
-  /** Changes whenever anything above does: the snapshot `useSyncExternalStore` compares. */
-  snapshot(): number {
-    return this.version;
-  }
+  /** Changes whenever anything above does: the snapshot `useSyncExternalStore` compares. Bound, as `subscribe` is. */
+  readonly snapshot = (): number => this.version;
 
   private bump(): void {
     this.version += 1;

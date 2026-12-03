@@ -33,6 +33,9 @@ function setUpEvent(desk: FakeDesk, bidA = 4700): void {
 
 const eventSubscribes = (desk: FakeDesk) => desk.core.received.filter((m) => m.type === 'event-subscribe' && (m as { eventTicker?: unknown }).eventTicker === EVENT);
 
+/** The candles asked of the core for `ticker`: the chart follows the selection (the candles have no heading of their own since decision 54). */
+const candlesFor = (desk: FakeDesk, ticker: string) => desk.core.received.filter((m) => m.type === 'candles' && (m as { ticker?: unknown }).ticker === ticker);
+
 const outcomes = (page: Page) => tabPart(page, EVENT, 'outcomes');
 const row = (page: Page, ticker: string) => outcomes(page).locator(`[data-testid="event-row"][data-ticker="${ticker}"]`);
 const cell = (page: Page, ticker: string, column: string) => row(page, ticker).locator(`[data-column="${column}"]`);
@@ -61,7 +64,7 @@ test('opening a market of the event gives it a tab: the grid shows each market w
   // The market picked is the tab's selected one; the grid is the only place the event is read for it.
   await expect(row(page, M_A)).toHaveAttribute('data-selected', '');
   await expect(row(page, M_B)).not.toHaveAttribute('data-selected');
-  await expect(tabPart(page, EVENT, 'candles').getByRole('heading', { name: 'Candles · Alpha' })).toBeVisible();
+  await expect.poll(() => candlesFor(desk, M_A).length).toBeGreaterThan(0);
   await desk.flush();
   expect(eventSubscribes(desk)).toHaveLength(1);
 });
@@ -74,7 +77,7 @@ test('a click on another row selects that market: the highlight and the candles 
   await row(page, M_B).getByText('Beta', { exact: true }).click();
   await expect(row(page, M_B)).toHaveAttribute('data-selected', '');
   await expect(row(page, M_A)).not.toHaveAttribute('data-selected');
-  await expect(tabPart(page, EVENT, 'candles').getByRole('heading', { name: 'Candles · Beta' })).toBeVisible();
+  await expect.poll(() => candlesFor(desk, M_B).length).toBeGreaterThan(0);
   await desk.flush();
   expect(eventSubscribes(desk)).toHaveLength(1);
 });
