@@ -130,9 +130,10 @@ pure, with its own tests (the testing table below).
    swings, one of each pattern and a look-alike of each); `KXSYNSWINGPERP` loops a 188-minute drill of the four patterns, from the app's
    start (172a's note).
 5. **Support and resistance** from swing points, and their breaks. **In** (2026-12-03, the owner's "move on to the next segment"):
-   improvedbroccoli's own rule on step 4's swing points, as TradingView has no built-in to follow: the resistance is the latest swing
-   high known and the support the latest swing low, each until the next swing of its side is known; a break is the first close beyond
-   it, and a level breaks once. A shown detector draws its levels as lines (the detector frame's `lines`). A hand-marked recording of
+   improvedbroccoli's own rule on step 4's swing points (no TradingView built-in of horizontal levels was found; its "Auto
+   Trendlines", lines between Zig Zag pivots, is step 6's reference): the resistance is the latest swing high known and the support
+   the latest swing low, each until the next swing of its side is known; a break is the first close beyond it, and a level breaks
+   once. A shown detector draws its levels as lines (the detector frame's `lines`). A hand-marked recording of
    209 one-minute bars (two breaks of each side, levels replaced before they broke, and eight look-alikes); `KXSYNSWINGPERP`'s drill
    breaks each side three times a loop.
 6. **Trendlines and channels,** and their breaks.

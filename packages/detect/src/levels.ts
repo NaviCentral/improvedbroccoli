@@ -1,7 +1,9 @@
 /**
  * Support and resistance (decision 55; docs/plan.md, "The detection phase, in detail", step 5): the levels of the swing points, and their
- * breaks. improvedbroccoli's own rule, on step 4's swing points (`swings.ts`: TradingView's pivots, 10 bars either side), as TradingView
- * has no built-in support and resistance from swings to follow:
+ * breaks. improvedbroccoli's own rule, on step 4's swing points (`swings.ts`: TradingView's pivots, 10 bars either side). TradingView's
+ * built-in "Auto Trendlines" draws support and resistance lines between Zig Zag pivots, ranked by their touches (its Help Center page,
+ * read 2026-12-03), and is step 6's reference; no TradingView built-in of horizontal levels from swings was found (unverified that none
+ * exists), so a break here is the textbook one, the first close beyond the level:
  *
  * - **Resistance** is the high of the latest swing high known: from the bar after the one that proves the swing (10 bars after it) until
  *   it breaks or the next swing high is known, whichever comes first. **Support** is the low of the latest swing low known, the same way.

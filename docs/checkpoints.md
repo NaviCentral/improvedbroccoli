@@ -14,7 +14,8 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
     is a **Support Break** (SB, a down arrow over the bar).
   - A close exactly at the level, or a wick through it that closes back inside, is no break. Each level breaks once. A level replaced
     by a newer swing before it broke is gone.
-  - The rule is improvedbroccoli's own: TradingView has no built-in support and resistance from swings to match.
+  - The rule is improvedbroccoli's own. TradingView has a built-in "Auto Trendlines" (sloped support and resistance lines between
+    Zig Zag pivots), which step 6 follows, but no built-in of horizontal levels from swings was found to match.
 - **With Show on, the levels are drawn as lines:** each from its swing to where it broke, where the next swing replaced it, or the
   latest closed bar. Resistance is in the down colour (red), support in the up colour (green).
 - **KXSYNSWINGPERP's drill breaks each side three times a loop.**

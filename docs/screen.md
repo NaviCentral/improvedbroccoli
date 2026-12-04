@@ -551,8 +551,8 @@ The detection phase's steps 3 to 5 (decision 55, 2026-12-03). The math is the de
     on the swing points, his percentages read as multiples of the 14-bar ATR. Tops (or shoulders) alike within 1 ATR, a valley (or the
     head over its armpits) at least 3 ATRs deep, a rise into a top (a fall into a bottom), and a close through the valley (or the
     neckline, or the right armpit where the neckline slopes away) within the pattern's width. Marked at the last peak.
-- **Support and resistance** (step 5), one detector, **Swing levels**, by improvedbroccoli's own rule (TradingView has no built-in to
-  follow): the resistance is the latest swing high known, the support the latest swing low known, each from the bar after the swing is
+- **Support and resistance** (step 5), one detector, **Swing levels**, by improvedbroccoli's own rule (no TradingView built-in of
+  horizontal levels was found): the resistance is the latest swing high known, the support the latest swing low known, each from the bar after the swing is
   known until the next swing of its side is. The first close above the resistance is a **Resistance Break** (RB, bullish), the first
   close below the support a **Support Break** (SB, bearish), marked at that bar. A close equal to the level or a wick through it is no
   break, a level breaks once, and a level replaced before it broke is gone.
