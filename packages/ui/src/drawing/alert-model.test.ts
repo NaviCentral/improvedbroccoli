@@ -12,16 +12,17 @@ const rect: Drawing = { id: 'x', kind: 'rectangle', points: [at(600, 120), at(12
 const channel: Drawing = { id: 'c', kind: 'parallelChannel', points: [at(600, 100), at(1200, 160), at(900, 140)] }; // base at 900: 130, +10
 
 describe("where an alert's line or area is at a time", () => {
-  it('a price and a horizontal line always; a horizontal ray from its anchor; a trend line between its anchors; a ray from its first anchor its way', () => {
+  it('a price and a horizontal line always; a horizontal ray from its anchor; a trend line from its first anchor, on past its second; a ray from its first anchor its way, one drawn back read on to the right too', () => {
     expect([lineAt({ price: 42 }, 0), lineAt(hline, 0), lineAt(hray, 599), lineAt(hray, 600)]).toEqual([42, 100, null, 100]);
-    expect([lineAt(trend, 599), lineAt(trend, 900), lineAt(trend, 1200), lineAt(trend, 1201)]).toEqual([null, 130, 160, null]);
-    expect([lineAt(rayBack, 1201), lineAt(rayBack, 900), lineAt(rayBack, 0)]).toEqual([null, 130, 220]);
+    expect([lineAt(trend, 599), lineAt(trend, 900), lineAt(trend, 1200), lineAt(trend, 1800)]).toEqual([null, 130, 160, 220]);
+    expect([lineAt(rayBack, 1800), lineAt(rayBack, 900), lineAt(rayBack, 0)]).toEqual([40, 130, 220]);
+    expect([lineAt({ ...rayBack, points: [at(600, 100), at(1200, 160)] }, 599), lineAt({ ...rayBack, points: [at(600, 100), at(1200, 160)] }, 1800)]).toEqual([null, 220]);
     expect([lineAt(rect, 900), lineAt({ ...hline, kind: 'verticalLine' }, 600)]).toEqual([null, null]);
   });
 
-  it("a rectangle's prices within its span; a channel's between its lines within its base's span; nothing outside", () => {
-    expect([areaAt(rect, 900), areaAt(rect, 1201)]).toEqual([{ low: 100, high: 120 }, null]);
-    expect([areaAt(channel, 900), areaAt(channel, 600), areaAt(channel, 599), areaAt(hline, 900)]).toEqual([{ low: 130, high: 140 }, { low: 100, high: 110 }, null, null]);
+  it("a rectangle's prices within its span only; a channel's between its lines from its base's first anchor, on past its second; nothing outside", () => {
+    expect([areaAt(rect, 900), areaAt(rect, 1201), areaAt(rect, 599)]).toEqual([{ low: 100, high: 120 }, null, null]);
+    expect([areaAt(channel, 900), areaAt(channel, 600), areaAt(channel, 1800), areaAt(channel, 599), areaAt(hline, 900)]).toEqual([{ low: 130, high: 140 }, { low: 100, high: 110 }, { low: 220, high: 230 }, null, null]);
   });
 });
 
@@ -33,10 +34,12 @@ describe('the conditions', () => {
     expect([meets('crossingUp', trend, at(850, 124), at(950, 134)), meets('crossingUp', trend, at(850, 124), at(950, 136))]).toEqual([false, true]);
     // A move into a horizontal ray's time from before it isn't a crossing: there was no line to be below.
     expect(meets('crossingUp', hray, at(540, 90), at(600, 110))).toBe(false);
+    // A trend line drawn over past bars alerts on its break past its second anchor: 190 at 1500 and 196 at 1560.
+    expect([meets('crossingDown', trend, at(1500, 200), at(1560, 190)), meets('crossingDown', trend, at(1500, 200), at(1560, 197))]).toEqual([true, false]);
   });
 
   it('greater than and less than: the price beyond the line now, wherever it was; nothing where the line is not', () => {
-    expect([meets('greaterThan', { price: 50 }, at(0, 60), at(60, 51)), meets('greaterThan', { price: 50 }, at(0, 60), at(60, 50)), meets('lessThan', trend, at(0, 0), at(900, 129)), meets('lessThan', trend, at(0, 0), at(1300, 0))]).toEqual([true, false, true, false]);
+    expect([meets('greaterThan', { price: 50 }, at(0, 60), at(60, 51)), meets('greaterThan', { price: 50 }, at(0, 60), at(60, 50)), meets('lessThan', trend, at(0, 0), at(900, 129)), meets('lessThan', trend, at(0, 0), at(500, 0))]).toEqual([true, false, true, false]);
   });
 
   it("entering and exiting: outside (or no area) at the last reading and inside now, or the other way; edges count as inside", () => {
@@ -135,11 +138,11 @@ describe("the chart's readings, a stop, an alert that can't fire, a restart", ()
     expect(stoppedAfter([once, perBar], [perBar])).toBeNull();
   });
 
-  it("a drawing's end: a trend line's, a rectangle's and a channel's span's, a ray's drawn back in time; none for one that goes on; an alert on an ended one can't fire", () => {
-    expect([endsAt(trend), endsAt(rect), endsAt(channel), endsAt(rayBack), endsAt({ ...rayBack, points: [at(600, 100), at(1200, 160)] }), endsAt(hline), endsAt(hray)]).toEqual([1200, 1200, 1200, 1200, null, null, null]);
+  it("a drawing's end for an alert: a rectangle's span's only, every line and a channel going on; an alert on an ended one can't fire", () => {
+    expect([endsAt(rect), endsAt(trend), endsAt(channel), endsAt(rayBack), endsAt(hline), endsAt(hray)]).toEqual([1200, null, null, null, null, null]);
     const on = (drawing: string): DrawingAlert => ({ id: 'a1', drawing, condition: 'crossing', trigger: 'perBar' });
     const all = [trend, hline, rect];
-    expect([canFire(on('t'), all, 1200), canFire(on('t'), all, 1260), canFire(on('t'), all, null), canFire(on('h'), all, 99_999), canFire(on('x'), all, 1260)]).toEqual([true, false, true, true, false]);
+    expect([canFire(on('x'), all, 1200), canFire(on('x'), all, 1260), canFire(on('x'), all, null), canFire(on('t'), all, 99_999), canFire(on('h'), all, 99_999)]).toEqual([true, false, true, true, true]);
     expect([canFire(on('gone'), all, null), canFire({ id: 'a2', price: 1, condition: 'crossing', trigger: 'once', stopped: true }, all, null), canFire({ id: 'a3', price: 1, condition: 'crossing', trigger: 'once' }, all, 99_999)]).toEqual([false, false, true]);
   });
 

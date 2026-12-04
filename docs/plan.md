@@ -98,74 +98,24 @@ Each slice ends at its gate: the owner tries it and approves. This plan details 
 a few), with Playwright against the fake core and the batched review; the drawings' geometry and the alerts' conditions are pure, with
 their own tests (the testing table below).
 
-**Slice 1: drawing tools, with alerts** (176a to 179a).
+**Slice 1: drawing tools, with alerts** (176a to 179a; done 2026-12-04). In six steps:
+- **the drawing frame:** a pure model (`packages/ui/src/drawing/`) and one series primitive on both charts; the tools' column down the
+  chart's left edge; each instrument's drawings kept by the core in `drawings-store.ts`, a guarded path, with 24 mutation entries;
+- **editing:** select, drag, Delete, undo and redo;
+- **the rest of the first set:** the horizontal ray, the ray, the vertical line, the parallel channel, the Fibonacci retracement (the
+  classic seven levels, TradingView's default set unverified), the rectangle, text and the measure;
+- **magnet, lock and hide;**
+- **alerts on drawings and prices:** TradingView's conditions and triggers, kept with the drawings, run in the page on every open tab,
+  a hidden tab reading on for them. One set in an event market's NO view has its price and way turned over. The dialog starts
+  interrupting. A trend line, a ray drawn back or a channel is read on to the right past its last point (the owner's choice at the
+  gate); a rectangle only within its span;
+- **the gate,** passed by the owner on 2026-12-04 ("gate run is fine").
 
-1. **The drawing frame, with the horizontal line and the trend line.** Pure drawing models in the chart's time and price (a perp's in
-   the underlying's terms): each drawing's anchors, its geometry at the chart's scales, its hit test and its handles
-   (`packages/ui/src/drawing/`, no React). One series primitive draws them on both charts, as the detectors' lines are drawn
-   (`chart/DetectorLines.ts`). A toolbar down the chart's left edge, as TradingView's: the cursor, the horizontal line (Alt+H) and the
-   trend line (Alt+T); a tool draws with one click (the horizontal line) or two (the trend line), then goes back to the cursor. A
-   drawing belongs to its instrument (177a): it shows on every tab and at every interval showing the instrument. The core keeps each
-   instrument's drawings in a store of their own (`drawings-store.ts`, a guarded path: each of its commits approved by the owner, with
-   fresh-eyes review at high effort and mutation tests), read with the chart and written at each change, the message checked where it
-   enters the core (decision 48). **In** (2026-12-04): an event market's drawings kept in its YES view's terms; a horizontal line's
-   price on the price axis; the chart's clicks the page's own, since Lightweight Charts 5.3.0 drops a quick second click 5 px or
-   more from the first; the store tells the page, as the workspace's does, when its file was damaged or gone and a backup was used
-   (or none could be), until a save; the store's 18 mutation entries (`tools/mutation/mutate-drawings-store.py`) all caught. The owner
-   approved this commit, and the slice's later commits to the store in advance (decision 57's note).
-2. **Editing:** a click selects a drawing (its handles show); a drag moves it, or one of its anchors; Delete (or the selected
-   drawing's ✕) removes it; Ctrl+Z and Ctrl+Y undo and redo the tab's drawing changes. **In** (2026-12-04): the remove button is the
-   bin at the foot of the tools' column, as TradingView's; the chart's scrolling is off for a drag (`handleScroll.pressedMouseMove`);
-   the pointer over a drawing a move cursor (the library's primitive hit test); the undo back to when the chart started showing the
-   instrument, up to 100 changes.
-3. **The rest of the first set:** the horizontal ray, the ray, the vertical line, the rectangle, the parallel channel, the Fibonacci
-   retracement (TradingView's default levels), text, and a measure (the price and time between two points, not kept). **In**
-   (2026-12-04; text and the measure last): text placed by a click, its words asked in a dialog and again at a double-click; the
-   measure's box in the up or down colour with the change, its percent, the bars and the time, gone at the next click; TradingView's keys from its shortcut list (Alt+J, Alt+V, Alt+F); the channel in three clicks,
-   its parallel through the third at an offset in price (its help page: level 1 "in relation to level 0 using price"), its middle
-   dashed and its inside filled; the Fibonacci levels the classic seven, 1 at the first point and 0 at the second, since TradingView's
-   help page names no default set (unverified); a rectangle's and a channel's inside takes the pointer too.
-4. **Magnet, lock and hide:** the magnet puts an anchor on the nearest bar's open, high, low or close; a locked drawing doesn't move;
-   all drawings hide, and show again. **In** (2026-12-04): the magnet TradingView's strong one (always on the nearest price), for
-   anchors placed or dragged by themselves; a drawing dragged whole keeps its shape; a lock kept with the drawing (`locked`), its words
-   not editable, its removal allowed; hiding by the eye or Ctrl+Alt+H (TradingView's), a drawing tool picked showing them again; the
-   magnet and the hiding one switch each for every chart, kept in the page's storage.
-5. **Alerts** (178a, 179a): on a drawing (from its toolbar) or on a price (from the chart's price scale), with TradingView's conditions
-   that fit (crossing, crossing up, crossing down, greater than and less than a line; entering and exiting a channel or a rectangle),
-   each once only or once per bar, on the bar's close or as it happens. They run in the page, on every open tab showing the instrument,
-   a hidden tab reading on while it holds an alert, as it does with a detector on (169a), and are delivered as a detection is: a line
-   in the side panel and a quiet alert, or an interrupting one where set (173a). Kept per instrument with the drawings. An Alerts list
-   in the side panel: each alert, its state, edit and remove. The conditions are a pure module, tested on reference bars. **The
-   keeping is in** (2026-12-04, its first half): an alert is on a drawing (by its id) or a price, with a condition its target takes
-   (a line's for a price, a line or a ray; entering or exiting for a channel or a rectangle; none for the vertical line, the
-   Fibonacci retracement or text), TradingView's triggers (only once, once per bar, once per bar close) and its interrupt; the core
-   keeps each instrument's alerts with its drawings, checked against them (`parseAlerts`), an instrument with alerts only kept; the
-   page saves them with every change, a removed drawing's going with it (an undo brings the drawing back, not its alerts). The store's
-   mutation entries, 24, all caught; its review at high effort found nothing blocking (its test gap closed, `stopped` taken only on an
-   only-once alert). For the layouts slice: two charts of one instrument would each save their whole lists, so a stale one could
-   restore what the other changed; one tab shows an instrument today, so it can't happen yet. **The rest is in** (2026-12-04): the
-   bell and the alert dialog (on the drawing selected when it takes alerts, else on a price), the tab's Alerts section (edit,
-   remove), the alerts stepped at each reading of the chart (`alert-model.ts`: a line's value at a time, an area's span, the
-   conditions, the triggers; the first reading only where the price is), delivered as a quiet or an interrupting alert on the tab,
-   an only-once one stopped and saved, and a hidden tab reading on while its instrument has a live alert (`alert-watch.ts`). Not
-   in the popped-out panel: its Alerts section is the chart's, and the pop-out draws none; a copy of its own there would be a second
-   view of the instrument's lists, which the store's review warned of (to settle with the layouts slice's, or at the owner's ask).
-   **The batched review of steps 4 and 5** (2026-12-04): its blocking finding fixed (an alert set in an event market's NO view kept
-   its price turned over to the YES view's terms but not its way, so crossing up, crossing down, greater than and less than fired
-   the other way: the dialog's answer is now taken in the view it was asked in, its way turned over too, and every alert is said in
-   the view's terms, `viewedCondition`, `alertAnswer`, `alertWords`), with its others: hiding lets the selection go on every chart,
-   not only the one hidden from; an alert on a drawing whose span ends before the latest bar is said not to fire (in the dialog and
-   the list) and keeps no hidden tab reading (`canFire`), since whether TradingView reads such a line on past its end is unverified;
-   an edited alert, or a new one on a removed one's id, restarts its once-per-bar (`restarted`); Remove takes the list as held, so it
-   never undoes a stop just made; the watch isn't set for a new instrument on the last one's alerts. The readings and the stops moved
-   to the pure module (`readingsOf`, `stoppedAfter`), tested; a Playwright test pins a hidden tab's alert firing.
-   **The batched review of steps 1 to 3** (2026-12-04): its blocking finding fixed (a text's dialog left open while the event tab's
-   market changed, from the popped-out panel, saved to the other market: the dialog now closes with the instrument, and its answer
-   counts only on the instrument it was asked on and only for a text), with its three others (the drawing under way read from the
-   page's own pointer moves, not the library's crosshair point, which is measured in whichever pane the pointer is over; the chart's
-   scrolling given back however a drag ends; a drag only past 5 px) and its tests (a drawing made in the NO view, the measure's bars).
-6. **The slice's gate:** the owner draws on a perp's chart and sees each drawing at every interval and after a restart, edits it, sets
-   an alert on it and on a price, and sees each fire.
+Left for later: the popped-out panel has no Alerts section; an undo brings a drawing back without its alerts; two charts of one
+instrument (the layouts slice) will need their lists kept in step. What the screen is now is [screen.md](screen.md) ("The drawings");
+the steps' checks are in [checkpoints.md](checkpoints.md).
+
+**Slice 2: the rest of the indicators, with alerts on indicators** (175a): next, its steps to be proposed to the owner.
 
 ## What the owner does by hand
 

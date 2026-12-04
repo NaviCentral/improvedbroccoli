@@ -5,10 +5,11 @@
  * the prices the chart reads, in the drawings' terms (an event market's YES view's).
  *
  * - **A line's value at a time:** a price's, and a horizontal line's, at any time; a horizontal ray's from its anchor on; a trend
- *   line's between its anchors only (TradingView's draws no farther: whether its alert reads the line extended is unverified); a ray's
- *   from its first anchor on, in the direction of its second.
- * - **An area at a time:** a rectangle's prices within its span; a parallel channel's between its two lines, within its base line's
- *   span; none outside.
+ *   line's from its earlier anchor on, read on to the right past its later one (the owner, 2026-12-04, at slice 1's gate: a line drawn
+ *   over past bars alerts on its break; whether TradingView's alert reads it so is unverified); a ray's from its first anchor on, in
+ *   the direction of its second, and one drawn back in time read on to the right past its first anchor too, as a trend line is.
+ * - **An area at a time:** a parallel channel's between its two lines, from its base line's earlier anchor on (read on to the right as
+ *   a trend line is); a rectangle's prices within its span only; none outside.
  * - **The conditions** (TradingView's): crossing, the price from one side of the line at the last reading to the other side or onto it
  *   now (up or down, or either); greater than or less than, the price beyond the line now; entering or exiting, the price outside the
  *   area (or the area not there) at the last reading and inside now, or the other way.
@@ -20,9 +21,8 @@
  * - **An event market's NO view:** the alerts are kept in the YES view's terms, as the drawings are, so a price is turned over
  *   (`shownPrice`) and so is a condition with a way (`viewedCondition`: NO up is YES down, NO greater is YES less); one set in the NO
  *   view means what it said there, and reads in each view in that view's terms.
- * - **An alert that can't fire:** one on a trend line, a ray drawn back in time, a rectangle or a channel whose span ends before the
- *   latest bar (`canFire`); its line isn't there to cross. It is said so in the dialog and the list, and a hidden tab doesn't read on
- *   for it.
+ * - **An alert that can't fire:** one on a rectangle whose span ends before the latest bar (`canFire`); its area isn't there to
+ *   enter or leave. It is said so in the dialog and the list, and a hidden tab doesn't read on for it.
  */
 import { MAX_ALERTS, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from '../chart/bar-grid';
@@ -50,9 +50,10 @@ export function lineAt(target: Drawing | { price: number }, time: number): numbe
     case 'horizontalRay':
       return time >= a.time ? a.price : null;
     case 'trendLine':
-      return b && time >= Math.min(a.time, b.time) && time <= Math.max(a.time, b.time) ? along(a, b, time) : null;
+      return b && time >= Math.min(a.time, b.time) ? along(a, b, time) : null;
     case 'ray':
-      return b && (b.time >= a.time ? time >= a.time : time <= a.time) ? along(a, b, time) : null;
+      // Drawn back in time, it is there at every time: back along its way, and on to the right past its first anchor.
+      return b && (b.time < a.time || time >= a.time) ? along(a, b, time) : null;
     default:
       return null;
   }
@@ -61,8 +62,8 @@ export function lineAt(target: Drawing | { price: number }, time: number): numbe
 /** The prices an alert's area spans at a time (a rectangle's, a channel's), or null where it isn't (or isn't an area). */
 export function areaAt(d: Drawing, time: number): { low: number; high: number } | null {
   const [a, b] = d.points;
-  if (!a || !b || time < Math.min(a.time, b.time) || time > Math.max(a.time, b.time)) return null;
-  if (d.kind === 'rectangle') return { low: Math.min(a.price, b.price), high: Math.max(a.price, b.price) };
+  if (!a || !b || time < Math.min(a.time, b.time)) return null;
+  if (d.kind === 'rectangle') return time > Math.max(a.time, b.time) ? null : { low: Math.min(a.price, b.price), high: Math.max(a.price, b.price) };
   if (d.kind !== 'parallelChannel') return null;
   const base = along(a, b, time);
   const other = base + channelOffset(d.points);
@@ -166,12 +167,10 @@ export function stoppedAfter(list: readonly DrawingAlert[], fired: readonly Draw
   return once.size === 0 ? null : list.map((a) => (once.has(a.id) ? { ...a, stopped: true as const } : a));
 }
 
-/** The last time a drawing's line or area is there (its span's end), or null where it goes on (a horizontal line or ray, a ray forward). */
+/** The last time a drawing's area is there for an alert (a rectangle's span's end), or null where it goes on (every line, and a channel). */
 export function endsAt(d: Drawing): number | null {
   const [a, b] = d.points;
-  if (!a || !b) return null;
-  if (d.kind === 'ray') return b.time >= a.time ? null : a.time;
-  return d.kind === 'trendLine' || d.kind === 'rectangle' || d.kind === 'parallelChannel' ? Math.max(a.time, b.time) : null;
+  return d.kind === 'rectangle' && a && b ? Math.max(a.time, b.time) : null;
 }
 
 /** Whether a drawing ends before the latest bar (`latestSec`, its time; null: none read yet), so an alert on it can't fire. */

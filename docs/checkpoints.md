@@ -5,7 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
-### 2026-12-04: parity slice 1's gate (step 6): drawing tools, with alerts
+### 2026-12-04: an alert on a trend line follows it past its end (your choice at slice 1's gate)
+
+**What changed:**
+- **An alert on a trend line, a ray drawn back in time or a parallel channel follows the line on to the right past its last point.**
+  So a line drawn through two past lows alerts when the price breaks it later. Before, such an alert said "can't fire". A rectangle's
+  alert still holds only within its span, and says "can't fire" once the span has passed.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and open **KXSYNBREAKPERP** at 1m.
+2. Draw a trend line through two recent bars, both clicks left of the last bar, just under the price. Select it and click the bell:
+   the dialog has no "can't fire" note. Choose **Crossing down**, and click OK.
+3. When the price falls through the line's continuation: a sound and an entry in the toolbar's alerts.
+
+**Not done:**
+- The line drawn on the chart still stops at its second point; only the alert reads past it. TradingView's "extend" setting comes with
+  drawing settings, later.
+
+### 2026-12-04: parity slice 1's gate (step 6): drawing tools, with alerts; passed on 2026-12-04
 
 **What changed:**
 - **Slice 1's steps 1 to 5 are in:**
@@ -65,8 +82,8 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 **Not done:**
 - **The popped-out side panel has no Alerts section.** The list is the chart's; the alerts still run in the main window.
 - **An undo brings back a drawing without its alerts.**
-- **An alert on an ended drawing can't fire.** That is a trend line, a ray drawn back in time, a rectangle or a channel whose span
-  ends before the latest bar. The dialog and the list say so. Whether TradingView reads such a line on past its end is unverified.
+- **An alert on a rectangle whose span has passed can't fire.** The dialog and the list say so. (Trend lines, rays drawn back and
+  channels follow their line on to the right since your choice at the gate, the entry above.)
 - **The Fibonacci levels are the classic seven.** TradingView's help names no default set (unverified).
 - **A text's words are typed in a dialog,** not on the chart.
 - **Alerts run only while the app runs,** with a tab showing their instrument. There is no expiry and no message of your own.

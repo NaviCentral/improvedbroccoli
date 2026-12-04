@@ -646,9 +646,11 @@ The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages
   bar close) and Interrupt (a sound, and a taskbar flash while the window isn't in front; ticked to start with) or quiet (only in the
   toolbar's alerts and the tab's mark). On an event market's NO view, an alert means what it says there:
   it is kept in the YES view's terms, its price and its way turned over (NO crossing up is YES crossing down), and reads in each view
-  in that view's terms. The tab's **Alerts** section in the side panel lists the instrument's, each with its condition and target (its prices as
-  the axis shows them) over its trigger and state ("fired: stopped" for an only-once one that fired; "can't fire" for one on a trend line, a ray drawn back, a
-  rectangle or a channel whose span ends before the latest bar, which the dialog says too, since its line isn't there to cross), to
+  in that view's terms. An alert on a trend line, a ray drawn back in time or a parallel channel reads its line on to the right past
+  its last point, so a line drawn over past bars alerts on its break (the owner, 2026-12-04, at slice 1's gate; whether TradingView's
+  alerts do is unverified); a rectangle's only within its span. The tab's **Alerts** section in the side panel lists the instrument's, each with its condition and target (its prices as
+  the axis shows them) over its trigger and state ("fired: stopped" for an only-once one that fired; "can't fire" for one on a rectangle whose span ends before
+  the latest bar, which the dialog says too, since its area isn't there to enter or leave), to
   edit (which restarts it) or remove. They run in the page at each reading of the chart (a perp's latest candles every 5 s in view, 30 s
   hidden; an event market's live bars), the last closed bar judged as detections judge it; one that fires is an alert on its tab, in
   the toolbar's alerts. A hidden tab keeps reading while its instrument has one that can still fire (not stopped, and not ended). At most 50 an instrument; a
