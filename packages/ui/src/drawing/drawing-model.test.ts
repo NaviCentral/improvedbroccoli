@@ -1,7 +1,7 @@
 import type { Drawing } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { logicalOf, timeAtLogical } from '../chart/candle-model';
-import { click, drawingWords, nextId, segmentOf, shownPrice, toolForKey, type Scales } from './drawing-model';
+import { click, dragged, drawingWords, editKey, hitTest, MAX_UNDO, nextId, NO_HISTORY, recorded, redone, segmentOf, shownPrice, toolForKey, undone, type Scales } from './drawing-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const key = (k: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
@@ -66,5 +66,52 @@ describe("a click's time on the chart (timeAtLogical, logicalOf's other way)", (
 
   it('goes back to the same index through logicalOf, inside the points and either side of them', () => {
     for (const l of [-3, 0, 1, 2, 2.5, 3, 7]) expect(logicalOf(pts, timeAtLogical(pts, l, 60)!, 60), String(l)).toBe(l);
+  });
+});
+
+describe('editing (step 2)', () => {
+  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800 };
+  const hline: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 125)] }; // y 375 across
+  const trend: Drawing = { id: 't', kind: 'trendLine', points: [at(1000, 100), at(3000, 300)] }; // (100, 400) to (300, 200)
+
+  it("takes the drawing the pointer is on within 6 px, a trend line's anchor before its line, the last drawn first; none farther off", () => {
+    expect(hitTest([hline, trend], s, 400, 380)).toEqual({ id: 'h', anchor: null });
+    expect(hitTest([hline, trend], s, 104, 402)).toEqual({ id: 't', anchor: 0 });
+    expect(hitTest([hline, trend], s, 297, 204)).toEqual({ id: 't', anchor: 1 }); // 5 px from the anchor
+    expect(hitTest([hline, trend], s, 200, 304)).toEqual({ id: 't', anchor: null }); // the line's middle, 2.8 px off
+    expect(hitTest([hline, trend], s, 200, 310)).toBeNull(); // 7 px off the line
+    expect(hitTest([hline, trend], s, 320, 180)).toBeNull(); // past the trend line's end
+    const crossing: Drawing = { id: 'c', kind: 'horizontalLine', points: [at(0, 200)] }; // y 300, through the trend line's middle
+    expect(hitTest([trend, crossing], s, 200, 300)).toEqual({ id: 'c', anchor: null });
+    expect(hitTest([crossing, trend], s, 200, 300)).toEqual({ id: 't', anchor: null });
+  });
+
+  it('a drag by the line moves every anchor as the pointer moved; by an anchor, that anchor goes to the pointer', () => {
+    expect(dragged(trend, null, at(2000, 200), at(2600, 230))).toEqual({ ...trend, points: [at(1600, 130), at(3600, 330)] });
+    expect(dragged(trend, 1, at(3000, 300), at(3600, 280))).toEqual({ ...trend, points: [at(1000, 100), at(3600, 280)] });
+    expect(dragged(hline, null, at(900, 125), at(1500, 140.5))).toEqual({ ...hline, points: [at(1200, 140.5)] });
+  });
+
+  it('undoes and redoes changes in order; a new change drops what was undone; at most 100 are kept', () => {
+    const [a, b, c]: Drawing[][] = [[], [hline], [hline, trend]];
+    if (!a || !b || !c) throw new Error('three lists');
+    let h = recorded(recorded(NO_HISTORY, a), b); // a, then b, now c
+    const u1 = undone(h, c)!;
+    expect(u1.drawings).toBe(b);
+    const u2 = undone(u1.history, u1.drawings)!;
+    expect([u2.drawings, undone(u2.history, u2.drawings)]).toEqual([a, null]);
+    const r1 = redone(u2.history, u2.drawings)!;
+    expect(r1.drawings).toBe(b);
+    h = recorded(r1.history, r1.drawings); // a change after an undo: c can no longer be redone
+    expect(redone(h, [trend])).toBeNull();
+    let many = NO_HISTORY;
+    for (let i = 0; i < MAX_UNDO + 5; i++) many = recorded(many, [{ ...hline, id: `d${i}` }]);
+    expect([many.past.length, many.past[0]![0]!.id]).toEqual([MAX_UNDO, 'd5']);
+  });
+
+  it('Delete or Backspace removes, Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes; nothing in a field or with Alt', () => {
+    const k = (key: string, m: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...m });
+    expect([editKey(k('Delete'), null), editKey(k('Backspace'), null), editKey(k('z', { ctrlKey: true }), null), editKey(k('Y', { ctrlKey: true }), null), editKey(k('Z', { ctrlKey: true, shiftKey: true }), null)]).toEqual(['remove', 'remove', 'undo', 'redo', 'redo']);
+    expect([editKey(k('Delete'), { tagName: 'INPUT' }), editKey(k('z', { ctrlKey: true, altKey: true }), null), editKey(k('z'), null), editKey(k('Delete', { ctrlKey: true }), null)]).toEqual([null, null, null, null]);
   });
 });

@@ -19,6 +19,11 @@
   border-right: 1px solid var(--improvedbroccoli-border);
 }
 
+/* Remove sits at the column's foot, as TradingView's bin. */
+.gap {
+  flex: 1;
+}
+
 /* The drawings in words: for a screen reader, not the eye. */
 .srOnly {
   position: absolute;

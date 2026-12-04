@@ -29,8 +29,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   [docs/plan.md](docs/plan.md), "The parity phase, in detail"). The slices in the owner's order: drawing tools with alerts, then the
   rest of the indicators, chart types, layouts, and compare with the perps watchlist and screener. A drawing belongs to its
   instrument, kept by the core in a guarded store of its own; alerts run in the page, as detection does. Slice 1's step 1 is in
-  (2026-12-04): the tools' column with the horizontal line and the trend line, each instrument's drawings in `drawings.json`. Next:
-  step 2, editing (select, move, delete, undo and redo).
+  (2026-12-04): the tools' column with the horizontal line and the trend line, each instrument's drawings in `drawings.json`. Step 2,
+  editing, is in (2026-12-04): select, drag a drawing or an anchor, Delete, undo and redo. Next: step 3, the rest of the first set.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

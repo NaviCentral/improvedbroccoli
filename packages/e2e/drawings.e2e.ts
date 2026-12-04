@@ -110,3 +110,76 @@ test("the core's notice that the drawings came from a backup shows in the chart'
   await expect(drawings(page)).toHaveCount(1);
   await expect(chart).not.toContainText('drawings from a backup');
 });
+
+/** A drag on the chart's plot from one place to another (shares of its width and height). */
+async function dragFrom(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+  const box = (await active(page).getByTestId('perp-chart').boundingBox())!;
+  await page.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 6 });
+  await page.mouse.up();
+}
+
+test('edits with the cursor: a click selects a drawing, a drag moves it or an anchor, Delete removes it, Ctrl+Z and Ctrl+Y undo and redo', async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, risingBars(Date.now()));
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+  const saved = () => desk.core.pageData.drawings.get(FAKE_COIN_PERP)?.map((d) => d.points.map((p) => p.price));
+
+  // A horizontal line at 40% down; a click on it elsewhere along it selects it, and Remove can be used.
+  await page.keyboard.press('Alt+h');
+  await clickAt(page, 0.6, 0.4);
+  await expect(drawings(page)).toHaveCount(1);
+  const placed = (await drawings(page).first().textContent())!;
+  await expect(drawings(page).first()).not.toHaveAttribute('data-selected');
+  await expect(active(page).getByTestId('drawing-remove')).toBeDisabled();
+  await clickAt(page, 0.3, 0.4);
+  await expect(drawings(page).first()).toHaveAttribute('data-selected', '');
+  await expect(active(page).getByTestId('drawing-remove')).toBeEnabled();
+
+  // Dragged down and right by its line: a lower price and a later time, saved, the drawing under the pointer where it was let go.
+  const time = Number(await drawings(page).first().getAttribute('data-from'));
+  await dragFrom(page, [0.3, 0.4], [0.4, 0.55]);
+  await expect(drawings(page).first()).not.toHaveText(placed);
+  expect(Number(await drawings(page).first().getAttribute('data-from'))).toBeGreaterThan(time);
+  const moved = (await drawings(page).first().textContent())!;
+  expect(Number(moved.split(' ').pop())).toBeLessThan(Number(placed.split(' ').pop()));
+  await expect.poll(saved).toHaveLength(1);
+  await expect.poll(() => saved()?.[0]?.[0]).toBeCloseTo(Number(moved.split(' ').pop()), 3);
+  await page.keyboard.press('Escape');
+  await expect(drawings(page).first()).not.toHaveAttribute('data-selected');
+  await clickAt(page, 0.2, 0.55);
+  await expect(drawings(page).first()).toHaveAttribute('data-selected', '');
+
+  // Ctrl+Z puts it back where it was placed, Ctrl+Y moves it again; each saved.
+  await page.keyboard.press('Control+z');
+  await expect(drawings(page).first()).toHaveText(placed);
+  await page.keyboard.press('Control+y');
+  await expect(drawings(page).first()).toHaveText(moved);
+
+  // Delete removes it (the core drops the coin's list), and Ctrl+Z brings it back.
+  await page.keyboard.press('Delete');
+  await expect(drawings(page)).toHaveCount(0);
+  await expect.poll(saved).toBeUndefined();
+  await page.keyboard.press('Control+z');
+  await expect(drawings(page)).toHaveText([moved]);
+  await expect.poll(saved).toHaveLength(1);
+
+  // A trend line's second anchor dragged right: that anchor moves, the first stays.
+  await page.keyboard.press('Alt+t');
+  await clickAt(page, 0.3, 0.75);
+  await clickAt(page, 0.7, 0.25);
+  const trend = drawings(page).nth(1);
+  await expect(trend).toHaveText(/^Trend line/);
+  const [from, to] = [await trend.getAttribute('data-from'), Number(await trend.getAttribute('data-to'))];
+  await dragFrom(page, [0.7, 0.25], [0.8, 0.25]);
+  await expect(trend).toHaveAttribute('data-from', from!);
+  await expect.poll(async () => Number(await trend.getAttribute('data-to'))).toBeGreaterThan(to);
+  await expect(trend).toHaveAttribute('data-selected', '');
+  // The chart didn't scroll with the drag: the first anchor is still where it was placed, and a click there takes the line.
+  await page.keyboard.press('Escape');
+  await expect(trend).not.toHaveAttribute('data-selected');
+  await clickAt(page, 0.3, 0.75);
+  await expect(trend).toHaveAttribute('data-selected', '');
+});

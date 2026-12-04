@@ -1,7 +1,7 @@
 /**
- * A chart's drawings (decision 57, 177a; docs/plan.md, "The parity phase, in detail", slice 1, step 1): the hook the event chart and the
- * perp chart share, beside the indicators' and the detectors'. It reads the instrument's drawings from the core when the chart shows it
- * (`getDrawings`), saves them whole at each change (`saveDrawings`), and draws them on the candles (`DrawingLayer`).
+ * A chart's drawings (decision 57, 177a; docs/plan.md, "The parity phase, in detail", slice 1, steps 1 and 2): the hook the event chart
+ * and the perp chart share, beside the indicators' and the detectors'. It reads the instrument's drawings from the core when the chart
+ * shows it (`getDrawings`), saves them whole at each change (`saveDrawings`), and draws them on the candles (`DrawingLayer`).
  *
  * - **The tools:** a column down the chart's left edge, as TradingView's: the cursor, the horizontal line and the trend line, also Alt+H
  *   and Alt+T while the tab is the one in view (TradingView's keys); Escape gives up a tool or the drawing under way. A drawing done, the
@@ -12,20 +12,26 @@
  *   Lightweight Charts 5.3.0 holds a second click within its double-click time and, when it is 5 px or more from the first, reports
  *   neither click nor double click, so a trend line's second anchor placed quickly was lost. Until the instrument's drawings have
  *   been read, a click draws nothing, so a save never writes over drawings not yet seen.
- * - **What the eye doesn't see:** the drawings in words, in a list a screen reader reads (`chart-drawings`), as the detections' marks are.
+ * - **Editing** (step 2), with the cursor in hand: a press on a drawing selects it (its handles show; a click off any drawing, or
+ *   Escape, lets it go) and a drag moves it, or the anchor it was taken by (`hitTest`, `dragged`), the chart not scrolling meanwhile
+ *   (its `handleScroll.pressedMouseMove` off for the drag); the drag is saved at its release. Delete or Backspace, or the column's
+ *   Remove, removes the drawing selected. Ctrl+Z undoes the instrument's last change, Ctrl+Y or Ctrl+Shift+Z redoes it, back to when
+ *   the chart started showing it (`History`). The keys work while the tab is the one in view.
+ * - **What the eye doesn't see:** the drawings in words, in a list a screen reader reads (`chart-drawings`), as the detections' marks are,
+ *   the selected one marked.
  * - **The corner's line** (`note`): the drawings couldn't be read or saved (with the core's words); the core read them from a backup or
  *   started with none, its file damaged or gone (until a drawing is saved, which puts a file back); or an instrument already has the
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
 import { MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingPoint } from '@improvedbroccoli/protocol';
-import { IconLine, IconMinus, IconPointer } from '@tabler/icons-react';
+import { IconLine, IconMinus, IconPointer, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, Logical, MouseEventParams, SeriesType, Time } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timeAtLogical } from '../chart/candle-model';
 import { Button, Icon } from '../controls';
 import { getDrawings, isCancelled, saveDrawings } from '../data';
 import { canvasColors } from '../theme/theme';
-import { click, drawingWords, nextId, shownPrice, toolForKey, TOOLS, type DrawingTool, type Placing } from './drawing-model';
+import { click, dragged, drawingWords, editKey, nextId, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
 import s from './ChartDrawings.module.css';
 
@@ -34,7 +40,7 @@ export interface ChartDrawingsOptions {
   ticker: string | null;
   interval: ChartInterval;
   view: 'yes' | 'no';
-  /** The tab is the one in view in the main window, with no dialog open: Alt+H, Alt+T and Escape are its to take. */
+  /** The tab is the one in view in the main window, with no dialog open: the drawing keys are its to take. */
   keys: boolean;
   /** Changes with the theme, so the drawings take its colours. */
   themeVersion: number;
@@ -61,6 +67,15 @@ const NOTICES = { 'restored-from-backup': 'drawings from a backup: the latest ma
 /** A press and its release this far apart (px, across and down) or more are a drag, not a click (the library's own double-click distance). */
 const CLICK_SLOP_PX = 5;
 
+/** A drag under way: the drawing taken, by its line (`anchor` null) or an anchor, the pointer's place when taken, and the list before. */
+interface Drag {
+  id: string;
+  anchor: number | null;
+  from: DrawingPoint;
+  before: readonly Drawing[];
+  moved: boolean;
+}
+
 export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   const now = useRef(opts);
   now.current = opts;
@@ -72,16 +87,41 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   const hover = useRef<DrawingPoint | null>(null);
   /** The instrument's drawings, as read or last changed, and the instrument they are (null until read). */
   const held = useRef<{ ticker: string | null; drawings: readonly Drawing[] }>({ ticker: null, drawings: [] });
+  const history = useRef<History>(NO_HISTORY);
+  const drag = useRef<Drag | null>(null);
   const [drawings, setDrawings] = useState<readonly Drawing[]>([]);
   const toolRef = useRef<DrawingTool>('cursor');
   const [tool, setToolState] = useState<DrawingTool>('cursor');
+  const selectedRef = useRef<string | null>(null);
+  const [selected, setSelectedState] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const paint = useCallback(() => {
     const o = now.current;
     const c = canvasColors();
-    layer.current?.set({ drawings: held.current.drawings, placing: placing.current, hover: hover.current, points: points.current, stepSec: o.interval * 60, view: o.view, colour: c.accent, labelText: c.textStrong });
+    layer.current?.set({
+      drawings: held.current.drawings,
+      placing: placing.current,
+      hover: hover.current,
+      points: points.current,
+      stepSec: o.interval * 60,
+      view: o.view,
+      colour: c.accent,
+      labelText: c.textStrong,
+      background: c.bg,
+      selected: selectedRef.current,
+      editable: toolRef.current === 'cursor',
+    });
   }, []);
+
+  const select = useCallback(
+    (id: string | null) => {
+      selectedRef.current = id;
+      setSelectedState(id);
+      paint();
+    },
+    [paint],
+  );
 
   const setTool = useCallback(
     (t: DrawingTool) => {
@@ -89,19 +129,34 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       setToolState(t);
       placing.current = null;
       hover.current = null;
+      if (t !== 'cursor') selectedRef.current = null;
+      setSelectedState(selectedRef.current);
       paint();
     },
     [paint],
   );
 
-  /** Keeps the instrument's drawings whole: drawn at once, then saved; a refusal is told in the corner with the core's words. */
-  const commit = useCallback(
+  /** Holds the instrument's drawings as `next`, drawn at once (the selection let go if its drawing is gone). */
+  const hold = useCallback(
     (next: readonly Drawing[]) => {
+      held.current = { ticker: held.current.ticker, drawings: next };
+      setDrawings(next);
+      if (selectedRef.current !== null && !next.some((d) => d.id === selectedRef.current)) select(null);
+      else paint();
+    },
+    [paint, select],
+  );
+
+  /**
+   * Keeps the instrument's drawings whole: drawn at once, then saved, the list before undoable (`before`; none for an undo or redo,
+   * whose history is already set); a refusal is told in the corner with the core's words.
+   */
+  const commit = useCallback(
+    (next: readonly Drawing[], before: readonly Drawing[] | null) => {
       const ticker = held.current.ticker;
       if (ticker === null) return;
-      held.current = { ticker, drawings: next };
-      setDrawings(next);
-      paint();
+      if (before !== null) history.current = recorded(history.current, before);
+      hold(next);
       saveDrawings(ticker, next).promise.then(
         () => setNote(null),
         (err: unknown) => {
@@ -109,7 +164,28 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         },
       );
     },
-    [paint],
+    [hold],
+  );
+
+  const remove = useCallback(() => {
+    const id = selectedRef.current;
+    const list = held.current.drawings;
+    if (id === null || !list.some((d) => d.id === id)) return;
+    commit(
+      list.filter((d) => d.id !== id),
+      list,
+    );
+  }, [commit]);
+
+  const step = useCallback(
+    (way: 'undo' | 'redo') => {
+      if (held.current.ticker === null || drag.current) return;
+      const r = (way === 'undo' ? undone : redone)(history.current, held.current.drawings);
+      if (!r) return;
+      history.current = r.history;
+      commit(r.drawings, null);
+    },
+    [commit],
   );
 
   /**
@@ -129,11 +205,15 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     return { time: Math.round(time), price: shownPrice(price, o.view) };
   }, []);
 
-  /** A click at a point of the price pane: an anchor for the tool in hand. */
+  /** A click at a point of the price pane: an anchor for the tool in hand; with the cursor, a click off any drawing lets the selection go. */
   const onClick = useCallback(
     (x: number, y: number) => {
       const t = toolRef.current;
-      if (t === 'cursor' || held.current.ticker === null || held.current.ticker !== now.current.ticker) return;
+      if (t === 'cursor') {
+        if (!layer.current?.hit(x, y)) select(null);
+        return;
+      }
+      if (held.current.ticker === null || held.current.ticker !== now.current.ticker) return;
       const at = pointAt(x, y);
       if (!at) return;
       const r = click(placing.current, t, at);
@@ -142,11 +222,12 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         paint();
         return;
       }
-      if (held.current.drawings.length >= MAX_DRAWINGS) setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
-      else commit([...held.current.drawings, { id: nextId(held.current.drawings), ...r.done }]);
+      const list = held.current.drawings;
+      if (list.length >= MAX_DRAWINGS) setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
+      else commit([...list, { id: nextId(list), ...r.done }], list);
       setTool('cursor');
     },
-    [pointAt, paint, commit, setTool],
+    [pointAt, paint, commit, setTool, select],
   );
 
   const onMove = useCallback(
@@ -158,17 +239,16 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     [pointAt, paint],
   );
 
-  /** The press a release is measured from, and the way to stop listening to the chart's element. */
-  const pressed = useRef<{ x: number; y: number } | null>(null);
-  const unlisten = useRef<(() => void) | null>(null);
-
-  // The instrument's drawings, read when the chart shows it; another instrument starts with none and the cursor.
+  // The instrument's drawings, read when the chart shows it; another instrument starts with none, the cursor and no history.
   useEffect(() => {
     const ticker = opts.ticker;
     held.current = { ticker: null, drawings: [] };
+    history.current = NO_HISTORY;
+    drag.current = null;
     setDrawings([]);
     setNote(null);
     setTool('cursor');
+    select(null);
     if (ticker === null) return undefined;
     const read = getDrawings(ticker);
     read.promise.then(
@@ -183,29 +263,43 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       },
     );
     return () => read.cancel();
-  }, [opts.ticker, paint, setTool]);
+  }, [opts.ticker, paint, setTool, select]);
 
-  // Alt+H and Alt+T pick a tool, and Escape gives one up, while the tab is the one in view.
+  // The keys, while the tab is the one in view: Alt+H and Alt+T pick a tool, Escape gives one up or lets the selection go, Delete
+  // removes the drawing selected, Ctrl+Z and Ctrl+Y undo and redo.
   useEffect(() => {
     if (!opts.keys) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
-        if (toolRef.current === 'cursor') return;
+        if (toolRef.current !== 'cursor') setTool('cursor');
+        else if (selectedRef.current !== null) select(null);
+        else return;
         e.preventDefault();
-        setTool('cursor');
         return;
       }
+      if (now.current.ticker === null) return;
       const t = toolForKey(e, e.target);
-      if (t === null || now.current.ticker === null) return;
+      if (t !== null) {
+        e.preventDefault();
+        setTool(t);
+        return;
+      }
+      const k = editKey(e, e.target);
+      if (k === null || (k === 'remove' && selectedRef.current === null)) return;
       e.preventDefault();
-      setTool(t);
+      if (k === 'remove') remove();
+      else step(k);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [opts.keys, setTool]);
+  }, [opts.keys, setTool, select, remove, step]);
 
   useEffect(() => paint(), [opts.themeVersion, opts.view, opts.interval, paint]);
+
+  /** The press a release is measured from, and the way to stop listening to the chart's element. */
+  const pressed = useRef<{ x: number; y: number } | null>(null);
+  const unlisten = useRef<(() => void) | null>(null);
 
   const attach = useCallback(
     (chart: IChartApi, series: ISeriesApi<SeriesType>) => {
@@ -215,29 +309,62 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       series.attachPrimitive(layer.current);
       chart.subscribeCrosshairMove(onMove);
       const el = chart.chartElement();
+      /** A pointer's place on the price pane, px from its top left: the chart's first row, right of the left price scale (none is shown) and left of the right one; null off it. */
+      const onPane = (e: PointerEvent): { x: number; y: number } | null => {
+        const box = el.getBoundingClientRect();
+        const x = e.clientX - box.left - chart.priceScale('left').width();
+        const y = e.clientY - box.top;
+        return x < 0 || x >= chart.timeScale().width() || y < 0 || y >= (chart.panes()[0]?.getHeight() ?? 0) ? null : { x, y };
+      };
+      const dragMove = (e: PointerEvent) => {
+        const d = drag.current;
+        const p = onPane(e);
+        const to = p ? pointAt(p.x, p.y) : null;
+        const taken = d?.before.find((x) => x.id === d.id);
+        if (!d || !to || !taken) return;
+        d.moved = d.moved || to.time !== d.from.time || to.price !== d.from.price;
+        hold(held.current.drawings.map((x) => (x.id === d.id ? dragged(taken, d.anchor, d.from, to) : x)));
+      };
+      const dragEnd = () => {
+        window.removeEventListener('pointermove', dragMove);
+        window.removeEventListener('pointerup', dragEnd);
+        const d = drag.current;
+        if (!d) return;
+        drag.current = null;
+        chart.applyOptions({ handleScroll: { pressedMouseMove: true } });
+        if (d.moved) commit(held.current.drawings, d.before);
+      };
       const down = (e: PointerEvent) => {
         pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+        if (e.button !== 0 || toolRef.current !== 'cursor' || held.current.ticker === null || held.current.ticker !== now.current.ticker) return;
+        const p = onPane(e);
+        const hit = p ? layer.current?.hit(p.x, p.y) : null;
+        const from = p ? pointAt(p.x, p.y) : null;
+        if (!hit || !from) return;
+        // Taken: selected, and dragged until the release, the chart not scrolling meanwhile.
+        select(hit.id);
+        drag.current = { id: hit.id, anchor: hit.anchor, from, before: held.current.drawings, moved: false };
+        chart.applyOptions({ handleScroll: { pressedMouseMove: false } });
+        window.addEventListener('pointermove', dragMove);
+        window.addEventListener('pointerup', dragEnd);
       };
       const up = (e: PointerEvent) => {
         const from = pressed.current;
         pressed.current = null;
         if (!from || e.button !== 0 || Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) >= CLICK_SLOP_PX) return;
-        // The price pane is the chart's first row, right of the left price scale (none is shown) and left of the right one.
-        const box = el.getBoundingClientRect();
-        const x = e.clientX - box.left - chart.priceScale('left').width();
-        const y = e.clientY - box.top;
-        if (x < 0 || x >= chart.timeScale().width() || y < 0 || y >= (chart.panes()[0]?.getHeight() ?? 0)) return;
-        onClick(x, y);
+        const p = onPane(e);
+        if (p) onClick(p.x, p.y);
       };
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
       unlisten.current = () => {
         el.removeEventListener('pointerdown', down);
         el.removeEventListener('pointerup', up);
+        dragEnd();
       };
       paint();
     },
-    [onClick, onMove, paint],
+    [onClick, onMove, pointAt, hold, commit, select, paint],
   );
   const detach = useCallback(() => {
     chartRef.current?.unsubscribeCrosshairMove(onMove);
@@ -273,6 +400,10 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
           <Icon icon={ICONS[t.tool]} size={16} />
         </Button>
       ))}
+      <div className={s.gap} />
+      <Button variant="chip" small disabled={selected === null} title="Remove the drawing selected (Delete)" aria-label="Remove drawing" data-testid="drawing-remove" onClick={remove}>
+        <Icon icon={IconTrash} size={16} />
+      </Button>
     </div>
   );
   const wordsList = (
@@ -280,7 +411,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       {drawings.map((d) => {
         const w = drawingWords(d, opts.view);
         return (
-          <li key={d.id} data-from={w.from} data-to={w.to}>
+          <li key={d.id} data-from={w.from} data-to={w.to} data-selected={d.id === selected ? '' : undefined}>
             {w.text}
           </li>
         );

@@ -5,6 +5,29 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 1, step 2, editing the drawings
+
+**What changed:**
+- **With the cursor in hand, a drawing can be taken:** the pointer over it turns into a move cursor, and a click selects it. Its
+  handles show: a square at each end of a trend line, one on a horizontal line.
+- **A drag moves it:** by its line, the whole drawing; by a trend line's end, just that end. The chart doesn't scroll while you drag
+  a drawing. Letting go saves it.
+- **Delete** (or Backspace, or the bin at the foot of the tools) removes the drawing selected.
+- **Ctrl+Z undoes** the last change to the instrument's drawings (added, moved or removed), **Ctrl+Y** (or Ctrl+Shift+Z) redoes it.
+- A click off any drawing, or Escape, lets the selection go.
+
+**To try:**
+1. `pnpm start`, open a perp, and draw a horizontal line and a trend line (Alt+H, Alt+T).
+2. Hover the trend line: the pointer becomes a move cursor. Click it: squares at both ends.
+3. Drag the line: it moves whole, and the chart stays still. Drag one end: only that end moves.
+4. Press **Ctrl+Z**: the end goes back. **Ctrl+Y**: it moves again.
+5. Press **Delete**: the trend line goes. **Ctrl+Z** brings it back.
+6. Restart the app: the drawings are as you left them.
+
+**Not done:**
+- Undo covers only the changes since the chart started showing the instrument; a restart starts afresh.
+- The rest of the first set (rays, the vertical line, the rectangle, the channel, Fibonacci, text, the measure) is step 3.
+
 ### 2026-12-04: parity slice 1, step 1, the first drawing tools
 
 **What changed:**

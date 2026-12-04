@@ -633,6 +633,11 @@ The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages
   within its double-click time 5 px or more from the first, and a trend line's second anchor was lost.
 - **On the chart:** each drawing a 2 px line in the accent colour, a horizontal line across the plot with its price on the price axis,
   a trend line from anchor to anchor; and in a list a screen reader reads (`chart-drawings`).
+- **Editing** (step 2), with the cursor in hand: the pointer over a drawing is a move cursor; a press selects it (its handles show: a
+  square at each of a trend line's anchors, one on a horizontal line), and a drag moves it by its line or a trend line's anchor to the
+  pointer, the chart not scrolling meanwhile; a click off any drawing, or Escape, lets it go. Delete or Backspace, or the bin at the
+  foot of the tools' column, removes the drawing selected. Ctrl+Z undoes the instrument's last change (a drawing added, moved or
+  removed) and Ctrl+Y or Ctrl+Shift+Z redoes it, up to 100, back to when the chart started showing the instrument.
 - **Kept by the core** in `drawings.json`, with the workspace's safety (whole writes, backups, a damaged file set aside): each
   instrument's list saved whole after each change, at most 200 drawings an instrument and 200 instruments with drawings. The chart's
   corner says so when a read or a save fails (with the core's words), when the core read the drawings from a backup or started with

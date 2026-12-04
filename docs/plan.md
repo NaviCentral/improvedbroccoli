@@ -114,7 +114,10 @@ their own tests (the testing table below).
    (or none could be), until a save; the store's 18 mutation entries (`tools/mutation/mutate-drawings-store.py`) all caught. The owner
    approved this commit, and the slice's later commits to the store in advance (decision 57's note).
 2. **Editing:** a click selects a drawing (its handles show); a drag moves it, or one of its anchors; Delete (or the selected
-   drawing's ✕) removes it; Ctrl+Z and Ctrl+Y undo and redo the tab's drawing changes.
+   drawing's ✕) removes it; Ctrl+Z and Ctrl+Y undo and redo the tab's drawing changes. **In** (2026-12-04): the remove button is the
+   bin at the foot of the tools' column, as TradingView's; the chart's scrolling is off for a drag (`handleScroll.pressedMouseMove`);
+   the pointer over a drawing a move cursor (the library's primitive hit test); the undo back to when the chart started showing the
+   instrument, up to 100 changes.
 3. **The rest of the first set:** the horizontal ray, the ray, the vertical line, the rectangle, the parallel channel, the Fibonacci
    retracement (TradingView's default levels), text, and a measure (the price and time between two points, not kept).
 4. **Magnet, lock and hide:** the magnet puts an anchor on the nearest bar's open, high, low or close; a locked drawing doesn't move;
