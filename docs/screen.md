@@ -647,7 +647,8 @@ The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages
   And in a list a screen reader reads (`chart-drawings`).
 - **Editing** (step 2), with the cursor in hand: the pointer over a drawing is a move cursor; a press selects it (its handles show: a
   square at each anchor), and a drag moves it by its line (or a rectangle's or a channel's inside), or one of its anchors to the
-  pointer (a drawing of two or more), the chart not scrolling meanwhile; a click off any drawing, or Escape, lets it go. Delete or Backspace, or the bin at the
+  pointer (a drawing of two or more), once the pointer has gone 5 px (so a click to select doesn't nudge it), the chart not
+  scrolling meanwhile; a click off any drawing, or Escape, lets it go. Delete or Backspace, or the bin at the
   foot of the tools' column, removes the drawing selected. Ctrl+Z undoes the instrument's last change (a drawing added, moved or
   removed) and Ctrl+Y or Ctrl+Shift+Z redoes it, up to 100, back to when the chart started showing the instrument.
 - **Kept by the core** in `drawings.json`, with the workspace's safety (whole writes, backups, a damaged file set aside): each

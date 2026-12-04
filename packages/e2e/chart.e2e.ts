@@ -569,4 +569,14 @@ test("a horizontal line drawn on a market's chart is kept in the YES view's term
   await header(page).getByTestId('chart-view-no').click();
   await expect(item).toHaveText(words(100 - kept));
   expect(desk.core.pageData.drawings.get(M_A)![0]!.points[0]!.price).toBe(kept);
+
+  // One drawn in the NO view is kept in the YES view's terms too: at 100 less the price it was drawn at.
+  await chart(page).getByTestId('drawing-tool-horizontalLine').click();
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.6);
+  await expect(item).toHaveCount(2);
+  await expect.poll(() => desk.core.pageData.drawings.get(M_A)?.length).toBe(2);
+  const keptNo = desk.core.pageData.drawings.get(M_A)![1]!.points[0]!.price;
+  const shownNo = Number((await item.nth(1).textContent())!.split(' ').pop());
+  expect(shownNo).toBeLessThan(50); // low on the NO view's scale
+  expect(keptNo).toBeCloseTo(100 - shownNo, 3);
 });

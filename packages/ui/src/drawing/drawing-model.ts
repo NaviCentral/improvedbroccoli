@@ -4,7 +4,8 @@
  * line on the pane, and its words; and the editing (step 2): what the pointer is on, a drawing dragged, the undo and redo, the keys. A drawing belongs to its instrument, so every tab and interval showing the instrument shows it; its
  * anchors are times and prices, and the chart places them on whatever bars it shows (`candle-model.ts`'s `logicalOf`). No React, no I/O.
  */
-import { DRAWING_ANCHORS, type Drawing, type DrawingKind, type DrawingPoint } from '@improvedbroccoli/protocol';
+import { DRAWING_ANCHORS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type Drawing, type DrawingKind, type DrawingPoint } from '@improvedbroccoli/protocol';
+import { logicalOf } from '../chart/candle-model';
 
 /** The cursor, the measure (a ruler, never kept), or a kind being drawn. */
 export type DrawingTool = 'cursor' | 'measure' | DrawingKind;
@@ -362,4 +363,60 @@ export function editKey(e: { key: string; altKey: boolean; ctrlKey: boolean; met
   if (ctrl && k === 'z') return e.shiftKey ? 'redo' : 'undo';
   if (ctrl && !e.shiftKey && k === 'y') return 'redo';
   return null;
+}
+
+// ---- The hook's decisions, kept pure (the batched review of steps 1 to 3) ----------------------------------------------------------
+
+/** A press and its release this far apart (px, across and down) or more are a drag, not a click (the library's own double-click distance). */
+export const CLICK_SLOP_PX = 5;
+
+/** Whether the pointer has gone from `a` to `b` far enough to be a drag. */
+export const movedPast = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => Math.abs(b.x - a.x) + Math.abs(b.y - a.y) >= CLICK_SLOP_PX;
+
+/**
+ * A pointer's place on the price pane, px from its top left, from its place in the window (`client`), the chart's box, the left price
+ * scale's width and the price pane's size: the pane is the chart's first row, right of the left scale and left of the right one; null
+ * off it (on a scale, the time axis or another pane).
+ */
+export function paneSpot(client: { x: number; y: number }, box: { left: number; top: number }, leftScale: number, pane: { width: number; height: number }): { x: number; y: number } | null {
+  const [x, y] = [client.x - box.left - leftScale, client.y - box.top];
+  return x < 0 || x >= pane.width || y < 0 || y >= pane.height ? null : { x, y };
+}
+
+/** The bars from one time to another on the chart's points, whole (the measure's count); 0 with no points. */
+export function barsBetween(points: readonly { time: number }[], from: number, to: number, stepSec: number): number {
+  const [a, b] = [logicalOf(points, from, stepSec), logicalOf(points, to, stepSec)];
+  return a === null || b === null ? 0 : Math.round(b - a);
+}
+
+/** Where a drawing's handles go: at its anchors; a horizontal line's in the pane's middle when its anchor's time is off the pane. */
+export function handlesOf(d: Pick<Drawing, 'kind' | 'points'>, s: Scales): { x: number; y: number }[] {
+  return d.points.flatMap((p) => {
+    const [x, y] = [s.x(p.time), s.y(p.price)];
+    if (x === null || y === null) return [];
+    return [{ x: d.kind === 'horizontalLine' && (x < 0 || x > s.width) ? s.width / 2 : x, y }];
+  });
+}
+
+/** A text's words as kept: one line, control characters made spaces, the ends trimmed, at most MAX_DRAWING_TEXT. */
+export const textOf = (typed: string): string =>
+  typed
+    .replace(/[ --]/g, ' ')
+    .trim()
+    .slice(0, MAX_DRAWING_TEXT);
+
+/** The text's dialog: for a new text, its place; for a text's words asked again, its id and words; either way, the instrument it was asked on. */
+export type Asking = { ticker: string; at: DrawingPoint; id: null } | { ticker: string; id: string; words: string };
+
+/**
+ * The instrument's drawings after the text's dialog is answered with `typed`: a new text added, or the text's words changed; `full`
+ * when a new text would pass MAX_DRAWINGS; null for nothing (no words, the instrument no longer the one it was asked on, or the text
+ * gone or no longer a text).
+ */
+export function textAnswer(list: readonly Drawing[], asking: Asking, typed: string, ticker: string | null): Drawing[] | 'full' | null {
+  const text = textOf(typed);
+  if (text === '' || ticker !== asking.ticker) return null;
+  if (asking.id === null) return list.length >= MAX_DRAWINGS ? 'full' : [...list, { id: nextId(list), kind: 'text', points: [asking.at], text }];
+  const mine = (d: Drawing) => d.id === asking.id && d.kind === 'text';
+  return list.some(mine) ? list.map((d) => (mine(d) ? { ...d, text } : d)) : null;
 }

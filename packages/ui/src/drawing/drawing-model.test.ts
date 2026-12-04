@@ -1,7 +1,8 @@
 import type { Drawing } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { logicalOf, timeAtLogical } from '../chart/candle-model';
-import { channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, hitTest, MAX_UNDO, measureOf, nextId, NO_HISTORY, recorded, redone, shapeOf, shownPrice, spanWords, TEXT_PX, toolForKey, undone, type Scales } from './drawing-model';
+import { MAX_DRAWINGS } from '@improvedbroccoli/protocol';
+import { barsBetween, channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, handlesOf, hitTest, MAX_UNDO, measureOf, movedPast, nextId, NO_HISTORY, paneSpot, recorded, redone, shapeOf, shownPrice, spanWords, TEXT_PX, textAnswer, textOf, toolForKey, undone, type Asking, type Scales } from './drawing-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const key = (k: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
@@ -192,5 +193,44 @@ describe('text and the measure (step 3)', () => {
 
   it('says a time span in minutes, hours and minutes, or days and hours', () => {
     expect([spanWords(45 * 60), spanWords(-45 * 60), spanWords(3 * 3600), spanWords(3 * 3600 + 20 * 60), spanWords(2 * 86_400), spanWords(2 * 86_400 + 4 * 3600)]).toEqual(['45m', '45m', '3h', '3h 20m', '2d', '2d 4h']);
+  });
+});
+
+describe("the hook's decisions (the batched review of steps 1 to 3)", () => {
+  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: String, textWidth: (t) => t.length * 7 };
+
+  it('a press becomes a drag at 5 px across and down; a point is on the price pane only inside it, right of the left scale', () => {
+    expect([movedPast({ x: 0, y: 0 }, { x: 2, y: 2 }), movedPast({ x: 0, y: 0 }, { x: 3, y: 2 }), movedPast({ x: 10, y: 10 }, { x: 5, y: 10 })]).toEqual([false, true, true]);
+    const box = { left: 100, top: 50 };
+    const pane = { width: 600, height: 400 };
+    expect(paneSpot({ x: 150, y: 60 }, box, 0, pane)).toEqual({ x: 50, y: 10 });
+    expect(paneSpot({ x: 150, y: 60 }, box, 30, pane)).toEqual({ x: 20, y: 10 });
+    expect([paneSpot({ x: 95, y: 60 }, box, 0, pane), paneSpot({ x: 700, y: 60 }, box, 0, pane), paneSpot({ x: 150, y: 450 }, box, 0, pane)]).toEqual([null, null, null]); // left of it, on the price scale, in a pane below
+  });
+
+  it("counts the bars between two times on the chart's points, either way, a gap counted as its slots", () => {
+    const pts = [0, 60, 120, 300].map((time) => ({ time }));
+    expect([barsBetween(pts, 0, 120, 60), barsBetween(pts, 120, 0, 60), barsBetween(pts, 60, 360, 60), barsBetween([], 0, 60, 60)]).toEqual([2, -2, 3, 0]);
+  });
+
+  it("puts the handles at the anchors, a horizontal line's in the pane's middle when its anchor's time is off the pane", () => {
+    expect(handlesOf({ kind: 'trendLine', points: [at(1000, 100), at(3000, 300)] }, s)).toEqual([{ x: 100, y: 400 }, { x: 300, y: 200 }]);
+    expect(handlesOf({ kind: 'horizontalLine', points: [at(20_000, 100)] }, s)).toEqual([{ x: 400, y: 400 }]);
+    expect(handlesOf({ kind: 'horizontalRay', points: [at(20_000, 100)] }, s)).toEqual([{ x: 2000, y: 400 }]);
+  });
+
+  it("keeps a text's words as one line, control characters made spaces, the ends trimmed, at most 200", () => {
+    expect([textOf('  Support  '), textOf('two' + String.fromCharCode(10) + 'lines'), textOf(String.fromCharCode(9)), textOf('x'.repeat(250)).length]).toEqual(['Support', 'two lines', '', 200]);
+  });
+
+  it("answers the text's dialog: a new text added, a text's words changed; nothing for no words, another instrument, or a drawing not a text", () => {
+    const line: Drawing = { id: 'd1', kind: 'horizontalLine', points: [at(0, 1)] };
+    const words: Drawing = { id: 'd2', kind: 'text', points: [at(0, 2)], text: 'Old' };
+    const fresh: Asking = { ticker: 'KXA', at: at(60, 3), id: null };
+    expect(textAnswer([line], fresh, ' New ', 'KXA')).toEqual([line, { id: 'd2', kind: 'text', points: [at(60, 3)], text: 'New' }]);
+    expect(textAnswer([line, words], { ticker: 'KXA', id: 'd2', words: 'Old' }, 'New', 'KXA')).toEqual([line, { ...words, text: 'New' }]);
+    expect([textAnswer([line], fresh, '   ', 'KXA'), textAnswer([line], fresh, 'New', 'KXB'), textAnswer([line, words], { ticker: 'KXA', id: 'd1', words: '' }, 'New', 'KXA'), textAnswer([line], { ticker: 'KXA', id: 'd9', words: '' }, 'New', 'KXA')]).toEqual([null, null, null, null]);
+    const full = Array.from({ length: MAX_DRAWINGS }, (_, i): Drawing => ({ ...line, id: `d${i + 1}` }));
+    expect(textAnswer(full, fresh, 'New', 'KXA')).toBe('full');
   });
 });

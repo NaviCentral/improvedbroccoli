@@ -15,13 +15,17 @@
  *   been read, a click draws nothing, so a save never writes over drawings not yet seen.
  * - **Text** (step 3): a click places it and a dialog asks for its words (OK keeps the text, Cancel or no words drops it); a double-click
  *   on a text asks again, and its new words are a change like any other (undoable). Its words are one line, control characters made
- *   spaces, at most MAX_DRAWING_TEXT.
+ *   spaces, at most MAX_DRAWING_TEXT (`textOf`). The dialog closes when the chart shows another instrument, and its answer counts only
+ *   on the instrument it was asked on, and only for a text (`textAnswer`), so it never lands on another market's drawing.
  * - **The measure** (step 3, TradingView's ruler): two clicks, the box between them shown with the price's change and its percent, and
  *   the bars and time between (`measureOf`), following the pointer after the first; never kept. It stays until the next click on the
  *   chart, Escape or another tool.
  * - **Editing** (step 2), with the cursor in hand: a press on a drawing selects it (its handles show; a click off any drawing, or
- *   Escape, lets it go) and a drag moves it, or the anchor it was taken by (`hitTest`, `dragged`), the chart not scrolling meanwhile
- *   (its `handleScroll.pressedMouseMove` off for the drag); the drag is saved at its release. Delete or Backspace, or the column's
+ *   Escape, lets it go) and a drag, once the pointer has gone CLICK_SLOP_PX, moves it or the anchor it was taken by (`hitTest`,
+ *   `dragged`), the chart not scrolling meanwhile (its `handleScroll.pressedMouseMove` off for the drag, and on again however the drag
+ *   ends: a release, a cancelled pointer, another instrument); the drag is saved at its release.
+ * - **The pointer's place** is the page's own (`paneSpot`), for the drawing under way and the measure as for clicks: the library's
+ *   crosshair point is measured in whichever pane the pointer is over, so over an indicator's pane it would be read as a price. Delete or Backspace, or the column's
  *   Remove, removes the drawing selected. Ctrl+Z undoes the instrument's last change, Ctrl+Y or Ctrl+Shift+Z redoes it, back to when
  *   the chart started showing it (`History`). The keys work while the tab is the one in view.
  * - **What the eye doesn't see:** the drawings in words, in a list a screen reader reads (`chart-drawings`), as the detections' marks are,
@@ -32,13 +36,13 @@
  */
 import { MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingPoint } from '@improvedbroccoli/protocol';
 import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconLayoutRows, IconLetterT, IconLine, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
-import type { IChartApi, ISeriesApi, Logical, MouseEventParams, SeriesType, Time } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { logicalOf, timeAtLogical } from '../chart/candle-model';
+import { timeAtLogical } from '../chart/candle-model';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
 import { getDrawings, isCancelled, saveDrawings } from '../data';
 import { canvasColors } from '../theme/theme';
-import { click, dragged, drawingWords, editKey, measureWords, nextId, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
+import { barsBetween, click, dragged, drawingWords, editKey, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
 import s from './ChartDrawings.module.css';
 
@@ -68,9 +72,6 @@ export interface ChartDrawings {
   dialog: ReactNode;
 }
 
-/** A text's words as kept: one line, control characters made spaces, the ends trimmed. */
-const textOf = (typed: string): string => typed.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim();
-
 const ICONS = {
   cursor: IconPointer,
   trendLine: IconLine,
@@ -88,14 +89,16 @@ const ICONS = {
 const reasonOf = (err: unknown): string => (err instanceof Error && err.message !== '' ? `: ${err.message}` : '');
 /** The corner's words for the core's notice. */
 const NOTICES = { 'restored-from-backup': 'drawings from a backup: the latest may be missing', 'started-empty': "the saved drawings couldn't be read" } as const;
-/** A press and its release this far apart (px, across and down) or more are a drag, not a click (the library's own double-click distance). */
-const CLICK_SLOP_PX = 5;
 
-/** A drag under way: the drawing taken, by its line (`anchor` null) or an anchor, the pointer's place when taken, and the list before. */
+/**
+ * A drag under way: the drawing taken, by its line (`anchor` null) or an anchor, the pointer's place when taken (on the chart, and in
+ * the window: it moves the drawing only once it has gone CLICK_SLOP_PX from there), and the list before.
+ */
 interface Drag {
   id: string;
   anchor: number | null;
   from: DrawingPoint;
+  press: { x: number; y: number };
   before: readonly Drawing[];
   moved: boolean;
 }
@@ -122,7 +125,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   /** The measure: its first point, and its second once placed (until then the pointer's). */
   const measure = useRef<{ a: DrawingPoint; b: DrawingPoint | null } | null>(null);
   /** The text's dialog: a new text's place, or the text whose words are asked again. */
-  const [asking, setAsking] = useState<{ at: DrawingPoint; id: null } | { id: string; words: string } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
   const askingRef = useRef(asking);
   askingRef.current = asking;
   /** The measure shown, in words (for a screen reader), once both its points are placed. */
@@ -230,12 +233,12 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
    * The anchor at a point of the price pane (px from its top left): the bar's time there (or the slot's, past the last bar) and the price
    * at its height, in the YES view's terms; null off the pane or its scales.
    */
-  const pointAt = useCallback((x: number, y: number, logical?: Logical | null): DrawingPoint | null => {
+  const pointAt = useCallback((x: number, y: number): DrawingPoint | null => {
     const chart = chartRef.current;
     const series = seriesRef.current;
     const o = now.current;
     if (!chart || !series) return null;
-    const l = logical ?? chart.timeScale().coordinateToLogical(x);
+    const l = chart.timeScale().coordinateToLogical(x);
     if (l === null) return null;
     const time = timeAtLogical(points.current, Math.round(l), o.interval * 60);
     const price = series.coordinateToPrice(y);
@@ -269,10 +272,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
           setTool('cursor'); // the measure stays shown, with the cursor in hand, until the next click
           measure.current = { a: first, b: at };
           const o = now.current;
-          const [la, lb] = [logicalOf(points.current, first.time, o.interval * 60), logicalOf(points.current, at.time, o.interval * 60)];
           const series = seriesRef.current;
-          if (series && la !== null && lb !== null) {
-            const w = measureWords(first, at, Math.round(lb - la), { shown: (p) => shownPrice(p, o.view), format: (v) => series.priceFormatter().format(v) });
+          if (series) {
+            const w = measureWords(first, at, barsBetween(points.current, first.time, at.time, o.interval * 60), { shown: (p) => shownPrice(p, o.view), format: (v) => series.priceFormatter().format(v) });
             setMeasured(`Measure: ${w.change}, ${w.span}`);
           }
         }
@@ -287,28 +289,33 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       }
       const list = held.current.drawings;
       if (list.length >= MAX_DRAWINGS) setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
-      else if (r.done.kind === 'text') setAsking({ at: r.done.points[0]!, id: null });
+      else if (r.done.kind === 'text') setAsking({ ticker: held.current.ticker, at: r.done.points[0]!, id: null });
       else commit([...list, { id: nextId(list), ...r.done }], list);
       setTool('cursor');
     },
     [pointAt, paint, commit, setTool, select],
   );
 
+  /** The pointer over the price pane (null off it): where the drawing under way, or the measure being placed, reaches to. */
   const onMove = useCallback(
-    (param: MouseEventParams<Time>) => {
+    (p: { x: number; y: number } | null) => {
       if (!placing.current && !(measure.current && measure.current.b === null)) return;
-      hover.current = param.point ? pointAt(param.point.x, param.point.y, param.logical) : null;
+      hover.current = p ? pointAt(p.x, p.y) : null;
       paint();
     },
     [pointAt, paint],
   );
+
+  /** Ends a drag under way at once, saving nothing, and gives the chart its scrolling back (set by `attach`). */
+  const dropDrag = useRef<() => void>(() => undefined);
 
   // The instrument's drawings, read when the chart shows it; another instrument starts with none, the cursor and no history.
   useEffect(() => {
     const ticker = opts.ticker;
     held.current = { ticker: null, drawings: [] };
     history.current = NO_HISTORY;
-    drag.current = null;
+    dropDrag.current();
+    setAsking(null);
     setDrawings([]);
     setNote(null);
     setTool('cursor');
@@ -372,32 +379,34 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       seriesRef.current = series;
       layer.current = new DrawingLayer();
       series.attachPrimitive(layer.current);
-      chart.subscribeCrosshairMove(onMove);
       const el = chart.chartElement();
-      /** A pointer's place on the price pane, px from its top left: the chart's first row, right of the left price scale (none is shown) and left of the right one; null off it. */
-      const onPane = (e: PointerEvent): { x: number; y: number } | null => {
-        const box = el.getBoundingClientRect();
-        const x = e.clientX - box.left - chart.priceScale('left').width();
-        const y = e.clientY - box.top;
-        return x < 0 || x >= chart.timeScale().width() || y < 0 || y >= (chart.panes()[0]?.getHeight() ?? 0) ? null : { x, y };
-      };
+      /** A pointer's place on the price pane, px from its top left (`paneSpot`); null off it. */
+      const onPane = (e: MouseEvent): { x: number; y: number } | null =>
+        paneSpot({ x: e.clientX, y: e.clientY }, el.getBoundingClientRect(), chart.priceScale('left').width(), { width: chart.timeScale().width(), height: chart.panes()[0]?.getHeight() ?? 0 });
+      const hoverMove = (e: PointerEvent) => onMove(onPane(e));
       const dragMove = (e: PointerEvent) => {
         const d = drag.current;
+        if (!d || (!d.moved && !movedPast(d.press, { x: e.clientX, y: e.clientY }))) return;
         const p = onPane(e);
         const to = p ? pointAt(p.x, p.y) : null;
-        const taken = d?.before.find((x) => x.id === d.id);
-        if (!d || !to || !taken) return;
-        d.moved = d.moved || to.time !== d.from.time || to.price !== d.from.price;
+        const taken = d.before.find((x) => x.id === d.id);
+        if (!to || !taken) return;
+        d.moved = true;
         hold(held.current.drawings.map((x) => (x.id === d.id ? dragged(taken, d.anchor, d.from, to) : x)));
       };
+      /** The drag's end: the chart scrolls again (whatever ended it), and a drawing moved is saved. */
       const dragEnd = () => {
         window.removeEventListener('pointermove', dragMove);
         window.removeEventListener('pointerup', dragEnd);
-        const d = drag.current;
-        if (!d) return;
-        drag.current = null;
+        window.removeEventListener('pointercancel', dragEnd);
         chart.applyOptions({ handleScroll: { pressedMouseMove: true } });
-        if (d.moved) commit(held.current.drawings, d.before);
+        const d = drag.current;
+        drag.current = null;
+        if (d?.moved) commit(held.current.drawings, d.before);
+      };
+      dropDrag.current = () => {
+        drag.current = null;
+        dragEnd();
       };
       const down = (e: PointerEvent) => {
         pressed.current = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
@@ -408,46 +417,50 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         if (!hit || !from) return;
         // Taken: selected, and dragged until the release, the chart not scrolling meanwhile.
         select(hit.id);
-        drag.current = { id: hit.id, anchor: hit.anchor, from, before: held.current.drawings, moved: false };
+        drag.current = { id: hit.id, anchor: hit.anchor, from, press: { x: e.clientX, y: e.clientY }, before: held.current.drawings, moved: false };
         chart.applyOptions({ handleScroll: { pressedMouseMove: false } });
         window.addEventListener('pointermove', dragMove);
         window.addEventListener('pointerup', dragEnd);
+        window.addEventListener('pointercancel', dragEnd);
       };
       const up = (e: PointerEvent) => {
         const from = pressed.current;
         pressed.current = null;
-        if (!from || e.button !== 0 || Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) >= CLICK_SLOP_PX) return;
+        if (!from || e.button !== 0 || movedPast(from, { x: e.clientX, y: e.clientY })) return;
         const p = onPane(e);
         if (p) onClick(p.x, p.y);
       };
       // A double-click on a text, with the cursor in hand, asks for its words again.
       const twice = (e: MouseEvent) => {
-        const p = toolRef.current === 'cursor' ? onPane(e as PointerEvent) : null;
+        const p = toolRef.current === 'cursor' ? onPane(e) : null;
         const hit = p ? layer.current?.hit(p.x, p.y) : null;
         const text = hit ? held.current.drawings.find((d) => d.id === hit.id && d.kind === 'text') : undefined;
-        if (text) setAsking({ id: text.id, words: text.text ?? '' });
+        const ticker = held.current.ticker;
+        if (text && ticker !== null) setAsking({ ticker, id: text.id, words: text.text ?? '' });
       };
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
+      el.addEventListener('pointermove', hoverMove);
       el.addEventListener('dblclick', twice);
       unlisten.current = () => {
         el.removeEventListener('pointerdown', down);
         el.removeEventListener('pointerup', up);
+        el.removeEventListener('pointermove', hoverMove);
         el.removeEventListener('dblclick', twice);
-        dragEnd();
+        dropDrag.current();
+        dropDrag.current = () => undefined;
       };
       paint();
     },
     [onClick, onMove, pointAt, hold, commit, select, paint],
   );
   const detach = useCallback(() => {
-    chartRef.current?.unsubscribeCrosshairMove(onMove);
     unlisten.current?.();
     unlisten.current = null;
     chartRef.current = undefined;
     seriesRef.current = undefined;
     layer.current = undefined;
-  }, [onMove]);
+  }, []);
   const draw = useCallback(
     (next: readonly { time: number }[]) => {
       points.current = next;
@@ -499,22 +512,15 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     </ul>
     </>
   );
-  /** The words typed for the text asked about: a new text added, or the text's words changed; no words, nothing. */
+  /** The words typed for the text asked about (`textAnswer`): a new text added, or the text's words changed; otherwise nothing. */
   const answer = (typed: string) => {
     const a = asking;
     setAsking(null);
-    const text = textOf(typed).slice(0, MAX_DRAWING_TEXT);
+    if (!a) return;
     const list = held.current.drawings;
-    if (!a || text === '' || held.current.ticker === null) return;
-    if (a.id === null) {
-      if (list.length >= MAX_DRAWINGS) setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
-      else commit([...list, { id: nextId(list), kind: 'text', points: [a.at], text }], list);
-    } else if (list.some((d) => d.id === a.id)) {
-      commit(
-        list.map((d) => (d.id === a.id ? { ...d, text } : d)),
-        list,
-      );
-    }
+    const next = textAnswer(list, a, typed, held.current.ticker);
+    if (next === 'full') setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
+    else if (next !== null) commit(next, list);
   };
   const dialog = asking ? <TextDialog initial={asking.id === null ? '' : asking.words} onOk={answer} onCancel={() => setAsking(null)} /> : null;
   return { attach, detach, draw, toolbar, wordsList, note, dialog };

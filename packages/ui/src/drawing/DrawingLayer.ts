@@ -10,7 +10,7 @@
 import type { Drawing, DrawingPoint } from '@improvedbroccoli/protocol';
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, ISeriesPrimitiveAxisView, Logical, PrimitiveHoveredItem, SeriesAttachedParameter, SeriesType, Time } from 'lightweight-charts';
 import { logicalOf } from '../chart/candle-model';
-import { hitTest, measureOf, shapeOf, shownPrice, type Hit, type Placing, type Scales, type Shape } from './drawing-model';
+import { barsBetween, handlesOf, hitTest, measureOf, shapeOf, shownPrice, type Hit, type Placing, type Scales, type Shape } from './drawing-model';
 
 /** What the layer draws: the drawings, the one under way with the crosshair's point, and how the chart lays out time and price. */
 export interface DrawingScene {
@@ -119,13 +119,6 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
     };
   }
 
-  /** The bars from one time to another on the chart's points (whole, as the measure counts them). */
-  private barsBetween(from: number, to: number): number {
-    const { points, stepSec } = this.scene;
-    const [a, b] = [logicalOf(points, from, stepSec), logicalOf(points, to, stepSec)];
-    return a === null || b === null ? 0 : Math.round(b - a);
-  }
-
   private draw(target: Parameters<IPrimitivePaneRenderer['draw']>[0]): void {
     const { drawings, placing, hover, colour, measure } = this.scene;
     if (drawings.length === 0 && placing === null && measure === null) return;
@@ -166,7 +159,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
       for (const d of drawings) paint(shapeOf(d, s), false);
       if (placing && hover) paint(shapeOf({ kind: placing.kind, points: [...placing.points, hover] }, s), true);
       const m = this.scene.measure;
-      const ruler = m ? measureOf(m.a, m.b, this.barsBetween(m.a.time, m.b.time), s) : null;
+      const ruler = m ? measureOf(m.a, m.b, barsBetween(this.scene.points, m.a.time, m.b.time, this.scene.stepSec), s) : null;
       if (ruler) {
         context.strokeStyle = context.fillStyle = ruler.up ? this.scene.up : this.scene.down;
         paint(ruler.shape, false);
@@ -174,15 +167,9 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
       }
       const chosen = drawings.find((d) => d.id === this.scene.selected);
       if (chosen && shapeOf(chosen, s)) {
-        const handles = chosen.points.flatMap((p) => {
-          const [x, y] = [s.x(p.time), s.y(p.price)];
-          if (x === null || y === null) return [];
-          // A horizontal line's handle stays on the pane when its anchor's time is off it.
-          return [[chosen.kind === 'horizontalLine' && (x < 0 || x > mediaSize.width) ? mediaSize.width / 2 : x, y] as const];
-        });
         context.lineWidth = 1.5;
         context.fillStyle = this.scene.background;
-        for (const [x, y] of handles) {
+        for (const { x, y } of handlesOf(chosen, s)) {
           context.fillRect(x - HANDLE_PX / 2, y - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
           context.strokeRect(x - HANDLE_PX / 2, y - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
         }

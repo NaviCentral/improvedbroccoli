@@ -5,6 +5,25 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: the batched review of slice 1's steps 1 to 3
+
+**What changed:**
+- **A text's dialog closes when the chart's market changes,** and its words go only to the market it was opened on. Before, with
+  the side panel popped out, picking another outcome while the dialog was open could put the words on the other market's drawing.
+- **The dashed line of a drawing under way, and the measure's box, stay on the price pane:** moving over an indicator's pane below no
+  longer makes them jump.
+- **A click to select a drawing no longer nudges it:** a drag starts once the pointer has moved 5 px.
+- **The chart always scrolls again after a drag,** however the drag ends.
+
+**To try:**
+1. `pnpm start`, open a perp, add RSI from Indicators.
+2. Press Alt+T, click once on the price, then move the pointer down over the RSI pane: the dashed line stops following there rather
+   than jumping to a wrong price.
+3. Click a drawing to select it, without moving: it stays exactly where it was (Ctrl+Z has nothing to undo).
+
+**Not done:**
+- Magnet, lock and hide are step 4, next.
+
 ### 2026-12-04: parity slice 1, step 3 done, text and the measure
 
 **What changed:**

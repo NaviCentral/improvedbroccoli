@@ -265,7 +265,12 @@ test("text: a click places it and asks for its words, a double-click asks again;
   await tool(page, 'measure').click();
   await clickAt(page, 0.3, 0.7);
   await clickAt(page, 0.6, 0.4);
-  await expect(active(page).getByTestId('chart-measure')).toHaveText(/^Measure: \+[\d.,]+ \(\+[\d.]+%\), \d+ bars, \d+(m|h)/);
+  const measured = active(page).getByTestId('chart-measure');
+  await expect(measured).toHaveText(/^Measure: \+[\d.,]+ \(\+[\d.]+%\), \d+ bars, \d+(m|h)/);
+  // On 1-minute bars with none missing, its bars are its minutes.
+  const [, bars, h, m] = /(\d+) bars, (?:(\d+)h ?)?(?:(\d+)m)?/.exec((await measured.textContent())!)!;
+  expect(Number(bars)).toBeGreaterThan(0);
+  expect(Number(bars)).toBe(Number(h ?? 0) * 60 + Number(m ?? 0));
   await expect(tool(page, 'cursor')).toHaveAttribute('aria-pressed', 'true');
   await clickAt(page, 0.5, 0.9);
   await expect(active(page).getByTestId('chart-measure')).toHaveCount(0);

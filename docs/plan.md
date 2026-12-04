@@ -133,6 +133,11 @@ their own tests (the testing table below).
    a hidden tab reading on while it holds an alert, as it does with a detector on (169a), and are delivered as a detection is: a line
    in the side panel and a quiet alert, or an interrupting one where set (173a). Kept per instrument with the drawings. An Alerts list
    in the side panel: each alert, its state, edit and remove. The conditions are a pure module, tested on reference bars.
+   **The batched review of steps 1 to 3** (2026-12-04): its blocking finding fixed (a text's dialog left open while the event tab's
+   market changed, from the popped-out panel, saved to the other market: the dialog now closes with the instrument, and its answer
+   counts only on the instrument it was asked on and only for a text), with its three others (the drawing under way read from the
+   page's own pointer moves, not the library's crosshair point, which is measured in whichever pane the pointer is over; the chart's
+   scrolling given back however a drag ends; a drag only past 5 px) and its tests (a drawing made in the NO view, the measure's bars).
 6. **The slice's gate:** the owner draws on a perp's chart and sees each drawing at every interval and after a restart, edits it, sets
    an alert on it and on a price, and sees each fire.
 
