@@ -265,7 +265,7 @@ export function drawingWords(d: Drawing, view: 'yes' | 'no'): { text: string; fr
   const price = (p: DrawingPoint) => priceWords(shownPrice(p.price, view));
   const from = d.kind === 'parallelChannel' ? d.points[1]! : b;
   const prices = d.kind === 'text' ? `: ${d.text ?? ''}` : d.kind === 'verticalLine' ? '' : d.points.length === 1 ? ` ${price(a)}` : ` ${price(a)} to ${price(from)}`;
-  return { text: `${NAMES[d.kind]}${prices}`, from: a.time, to: from.time };
+  return { text: `${NAMES[d.kind]}${prices}${d.locked ? ' (locked)' : ''}`, from: a.time, to: from.time };
 }
 
 // ---- Editing (step 2) ---------------------------------------------------------------------------------------------------
@@ -419,4 +419,32 @@ export function textAnswer(list: readonly Drawing[], asking: Asking, typed: stri
   if (asking.id === null) return list.length >= MAX_DRAWINGS ? 'full' : [...list, { id: nextId(list), kind: 'text', points: [asking.at], text }];
   const mine = (d: Drawing) => d.id === asking.id && d.kind === 'text';
   return list.some(mine) ? list.map((d) => (mine(d) ? { ...d, text } : d)) : null;
+}
+
+// ---- Magnet, lock and hide (step 4) --------------------------------------------------------------------------------------------
+
+/**
+ * A point with the magnet on: its price moved to the nearest of the open, high, low and close of the bar at its time, as the chart shows
+ * them (an event market's NO view's turned over and back); a point at a time with no bar (a quiet slot, or past the last bar) as it is.
+ */
+export function magnetized(at: DrawingPoint, points: readonly { time: number; candle?: { open: number; high: number; low: number; close: number } }[], view: 'yes' | 'no'): DrawingPoint {
+  let [lo, hi] = [0, points.length - 1];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid]!.time < at.time) lo = mid + 1;
+    else hi = mid;
+  }
+  const c = points[lo]?.time === at.time ? points[lo]!.candle : undefined;
+  if (!c) return at;
+  const shown = shownPrice(at.price, view);
+  const nearest = [c.open, c.high, c.low, c.close].reduce((best, v) => (Math.abs(v - shown) < Math.abs(best - shown) ? v : best));
+  return { time: at.time, price: shownPrice(nearest, view) };
+}
+
+/** Whether a key hides or shows all drawings: Ctrl+Alt+H (TradingView's), not typed into a field. */
+export function hideKey(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, target: unknown): boolean {
+  const el = target as { tagName?: unknown; isContentEditable?: unknown } | null;
+  const tag = typeof el?.tagName === 'string' ? el.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || el?.isContentEditable === true) return false;
+  return (e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'h';
 }

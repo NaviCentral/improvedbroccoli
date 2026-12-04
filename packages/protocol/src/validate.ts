@@ -345,8 +345,8 @@ const MAX_DRAWING_PRICE = 1e12;
 /**
  * An instrument's drawings (decision 57, 177a) in `v` if every one is usable, else undefined: at most MAX_DRAWINGS, each id once, each
  * of a known kind with its own number of anchors, each anchor a whole Unix second and a finite price, a text with its words (1 to
- * MAX_DRAWING_TEXT characters, none a control character) and no other kind with any. Strict, as a save from the page with a drawing
- * not usable is a bug, and a file with one is damage.
+ * MAX_DRAWING_TEXT characters, none a control character) and no other kind with any, `locked` only as `true`. Strict, as a save from
+ * the page with a drawing not usable is a bug, and a file with one is damage.
  */
 export function parseDrawings(v: unknown): Drawing[] | undefined {
   if (!Array.isArray(v) || v.length > MAX_DRAWINGS) return undefined;
@@ -362,10 +362,11 @@ export function parseDrawings(v: unknown): Drawing[] | undefined {
       if (!isObject(p) || !isInt(p.time, 0, MAX_TS) || typeof p.price !== 'number' || !(Math.abs(p.price) <= MAX_DRAWING_PRICE)) return undefined;
       points.push({ time: p.time, price: p.price });
     }
-    const { text } = d;
+    const { text, locked } = d;
     if (kind === 'text' ? !isDrawingText(text) : text !== undefined) return undefined;
+    if (locked !== undefined && locked !== true) return undefined;
     ids.add(d.id);
-    out.push({ id: d.id, kind: kind as DrawingKind, points, ...(kind === 'text' ? { text: text as string } : {}) });
+    out.push({ id: d.id, kind: kind as DrawingKind, points, ...(kind === 'text' ? { text: text as string } : {}), ...(locked ? { locked } : {}) });
   }
   return out;
 }

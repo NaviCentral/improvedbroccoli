@@ -2,7 +2,7 @@ import type { Drawing } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { logicalOf, timeAtLogical } from '../chart/candle-model';
 import { MAX_DRAWINGS } from '@improvedbroccoli/protocol';
-import { barsBetween, channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, handlesOf, hitTest, MAX_UNDO, measureOf, movedPast, nextId, NO_HISTORY, paneSpot, recorded, redone, shapeOf, shownPrice, spanWords, TEXT_PX, textAnswer, textOf, toolForKey, undone, type Asking, type Scales } from './drawing-model';
+import { barsBetween, channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, handlesOf, hideKey, hitTest, magnetized, MAX_UNDO, measureOf, movedPast, nextId, NO_HISTORY, paneSpot, recorded, redone, shapeOf, shownPrice, spanWords, TEXT_PX, textAnswer, textOf, toolForKey, undone, type Asking, type Scales } from './drawing-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const key = (k: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
@@ -232,5 +232,29 @@ describe("the hook's decisions (the batched review of steps 1 to 3)", () => {
     expect([textAnswer([line], fresh, '   ', 'KXA'), textAnswer([line], fresh, 'New', 'KXB'), textAnswer([line, words], { ticker: 'KXA', id: 'd1', words: '' }, 'New', 'KXA'), textAnswer([line], { ticker: 'KXA', id: 'd9', words: '' }, 'New', 'KXA')]).toEqual([null, null, null, null]);
     const full = Array.from({ length: MAX_DRAWINGS }, (_, i): Drawing => ({ ...line, id: `d${i + 1}` }));
     expect(textAnswer(full, fresh, 'New', 'KXA')).toBe('full');
+  });
+});
+
+describe('magnet, lock and hide (step 4)', () => {
+  const bars = [
+    { time: 60, candle: { open: 10, high: 14, low: 9, close: 12 } },
+    { time: 120 }, // a quiet slot
+    { time: 180, candle: { open: 20, high: 21, low: 18, close: 19 } },
+  ];
+
+  it("puts a point on the nearest of its bar's open, high, low and close; leaves one with no bar as it is", () => {
+    expect([magnetized(at(60, 13.2), bars, 'yes'), magnetized(at(60, 11.2), bars, 'yes'), magnetized(at(60, 1), bars, 'yes'), magnetized(at(180, 30), bars, 'yes')]).toEqual([at(60, 14), at(60, 12), at(60, 9), at(180, 21)]);
+    expect([magnetized(at(120, 15), bars, 'yes'), magnetized(at(240, 15), bars, 'yes'), magnetized(at(60, 15), [], 'yes')]).toEqual([at(120, 15), at(240, 15), at(60, 15)]);
+  });
+
+  it("in the NO view, the candle as the chart shows it: the price kept is turned over to it and back", () => {
+    // Kept 86.8 is shown at 13.2: the nearest shown price is the high, 14, kept as 86.
+    expect(magnetized(at(60, 86.8), bars, 'no')).toEqual(at(60, 86));
+  });
+
+  it('Ctrl+Alt+H hides or shows all drawings, not with Shift nor in a field; a locked drawing says so', () => {
+    const k = (m: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }>) => ({ key: 'h', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...m });
+    expect([hideKey(k({ ctrlKey: true, altKey: true }), null), hideKey(k({ altKey: true }), null), hideKey(k({ ctrlKey: true, altKey: true, shiftKey: true }), null), hideKey(k({ ctrlKey: true, altKey: true }), { tagName: 'INPUT' })]).toEqual([true, false, false, false]);
+    expect(drawingWords({ id: 'd1', kind: 'horizontalLine', points: [at(0, 5)], locked: true }, 'yes').text).toBe('Horizontal line 5 (locked)');
   });
 });

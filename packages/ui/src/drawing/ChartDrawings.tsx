@@ -24,6 +24,11 @@
  *   Escape, lets it go) and a drag, once the pointer has gone CLICK_SLOP_PX, moves it or the anchor it was taken by (`hitTest`,
  *   `dragged`), the chart not scrolling meanwhile (its `handleScroll.pressedMouseMove` off for the drag, and on again however the drag
  *   ends: a release, a cancelled pointer, another instrument); the drag is saved at its release.
+ * - **Magnet, lock and hide** (step 4): the magnet (one switch for every chart, `drawing-prefs.ts`) puts each anchor placed, or dragged
+ *   by itself, on its bar's nearest open, high, low or close (`magnetized`); a drawing dragged whole keeps its shape. A drawing locked
+ *   (the selected one's lock in the column) is taken and selected but not moved nor its words edited; it can still be removed. All
+ *   drawings hide (the eye in the column, or Ctrl+Alt+H, TradingView's; one switch for every chart): none drawn nor taken, the
+ *   selection let go; a drawing tool picked shows them again.
  * - **The pointer's place** is the page's own (`paneSpot`), for the drawing under way and the measure as for clicks: the library's
  *   crosshair point is measured in whichever pane the pointer is over, so over an indicator's pane it would be read as a price. Delete or Backspace, or the column's
  *   Remove, removes the drawing selected. Ctrl+Z undoes the instrument's last change, Ctrl+Y or Ctrl+Shift+Z redoes it, back to when
@@ -35,15 +40,16 @@
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
 import { MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingPoint } from '@improvedbroccoli/protocol';
-import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconLayoutRows, IconLetterT, IconLine, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
+import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timeAtLogical } from '../chart/candle-model';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
 import { getDrawings, isCancelled, saveDrawings } from '../data';
 import { canvasColors } from '../theme/theme';
-import { barsBetween, click, dragged, drawingWords, editKey, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
+import { barsBetween, click, dragged, drawingWords, editKey, hideKey, magnetized, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
+import { getDrawingPrefs, setDrawingPref, useDrawingPrefs } from './drawing-prefs';
 import s from './ChartDrawings.module.css';
 
 export interface ChartDrawingsOptions {
@@ -60,8 +66,8 @@ export interface ChartDrawingsOptions {
 export interface ChartDrawings {
   attach(chart: IChartApi, series: ISeriesApi<SeriesType>): void;
   detach(): void;
-  /** The chart's points, at each update: where the drawings' times sit. */
-  draw(points: readonly { time: number }[]): void;
+  /** The chart's points, at each update: where the drawings' times sit, and the bars the magnet takes prices from. */
+  draw(points: readonly Bar[]): void;
   /** The tools' column, for the chart's left edge. */
   toolbar: ReactNode;
   /** The drawings in words, for a screen reader. */
@@ -71,6 +77,9 @@ export interface ChartDrawings {
   /** The text's dialog, when it is open. */
   dialog: ReactNode;
 }
+
+/** A chart's point, as the hook reads it: its time, and its candle (as the chart shows it) when it has a bar. */
+type Bar = { time: number; candle?: { open: number; high: number; low: number; close: number } };
 
 const ICONS = {
   cursor: IconPointer,
@@ -109,7 +118,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   const chartRef = useRef<IChartApi | undefined>(undefined);
   const seriesRef = useRef<ISeriesApi<SeriesType> | undefined>(undefined);
   const layer = useRef<DrawingLayer | undefined>(undefined);
-  const points = useRef<readonly { time: number }[]>([]);
+  const points = useRef<readonly Bar[]>([]);
+  const prefs = useDrawingPrefs();
   const placing = useRef<Placing | null>(null);
   const hover = useRef<DrawingPoint | null>(null);
   /** The instrument's drawings, as read or last changed, and the instrument they are (null until read). */
@@ -150,6 +160,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       measure: measure.current && (measure.current.b ?? hover.current) ? { a: measure.current.a, b: (measure.current.b ?? hover.current)! } : null,
       selected: selectedRef.current,
       editable: toolRef.current === 'cursor',
+      hidden: getDrawingPrefs().hidden,
     });
   }, []);
 
@@ -171,6 +182,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       measure.current = null;
       setMeasured(null);
       if (t !== 'cursor') selectedRef.current = null;
+      // A drawing tool picked shows the drawings again: a new one is never drawn unseen.
+      if (t !== 'cursor' && t !== 'measure' && getDrawingPrefs().hidden) setDrawingPref('hidden', false);
       setSelectedState(selectedRef.current);
       paint();
     },
@@ -231,9 +244,10 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
 
   /**
    * The anchor at a point of the price pane (px from its top left): the bar's time there (or the slot's, past the last bar) and the price
-   * at its height, in the YES view's terms; null off the pane or its scales.
+   * at its height, in the YES view's terms, on the bar's nearest price with the magnet on (`snap`: not for a drawing dragged whole);
+   * null off the pane or its scales.
    */
-  const pointAt = useCallback((x: number, y: number): DrawingPoint | null => {
+  const pointAt = useCallback((x: number, y: number, snap = true): DrawingPoint | null => {
     const chart = chartRef.current;
     const series = seriesRef.current;
     const o = now.current;
@@ -243,8 +257,31 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     const time = timeAtLogical(points.current, Math.round(l), o.interval * 60);
     const price = series.coordinateToPrice(y);
     if (time === null || price === null) return null;
-    return { time: Math.round(time), price: shownPrice(price, o.view) };
+    const at = { time: Math.round(time), price: shownPrice(price, o.view) };
+    return snap && getDrawingPrefs().magnet ? magnetized(at, points.current, o.view) : at;
   }, []);
+
+  /** Locks the drawing selected, or unlocks it: a change like any other (undoable). */
+  const toggleLock = useCallback(() => {
+    const id = selectedRef.current;
+    const list = held.current.drawings;
+    if (id === null || !list.some((d) => d.id === id)) return;
+    commit(
+      list.map((d) => {
+        if (d.id !== id) return d;
+        const { locked: _was, ...rest } = d;
+        return d.locked ? rest : { ...rest, locked: true as const };
+      }),
+      list,
+    );
+  }, [commit]);
+
+  /** Hides all drawings on every chart, or shows them; hidden, none stays selected. */
+  const toggleHidden = useCallback(() => {
+    const hide = !getDrawingPrefs().hidden;
+    setDrawingPref('hidden', hide);
+    if (hide) select(null);
+  }, [select]);
 
   /**
    * A click at a point of the price pane: an anchor for the tool in hand (the measure's ends; a text's place, its words then asked);
@@ -357,6 +394,11 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         setTool(t);
         return;
       }
+      if (hideKey(e, e.target)) {
+        e.preventDefault();
+        toggleHidden();
+        return;
+      }
       const k = editKey(e, e.target);
       if (k === null || (k === 'remove' && selectedRef.current === null)) return;
       e.preventDefault();
@@ -365,9 +407,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [opts.keys, setTool, select, remove, step]);
+  }, [opts.keys, setTool, select, remove, step, toggleHidden]);
 
-  useEffect(() => paint(), [opts.themeVersion, opts.view, opts.interval, paint]);
+  useEffect(() => paint(), [opts.themeVersion, opts.view, opts.interval, prefs.hidden, paint]);
 
   /** The press a release is measured from, and the way to stop listening to the chart's element. */
   const pressed = useRef<{ x: number; y: number } | null>(null);
@@ -388,7 +430,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         const d = drag.current;
         if (!d || (!d.moved && !movedPast(d.press, { x: e.clientX, y: e.clientY }))) return;
         const p = onPane(e);
-        const to = p ? pointAt(p.x, p.y) : null;
+        const to = p ? pointAt(p.x, p.y, d.anchor !== null) : null;
         const taken = d.before.find((x) => x.id === d.id);
         if (!to || !taken) return;
         d.moved = true;
@@ -413,10 +455,12 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         if (e.button !== 0 || toolRef.current !== 'cursor' || held.current.ticker === null || held.current.ticker !== now.current.ticker) return;
         const p = onPane(e);
         const hit = p ? layer.current?.hit(p.x, p.y) : null;
-        const from = p ? pointAt(p.x, p.y) : null;
-        if (!hit || !from) return;
-        // Taken: selected, and dragged until the release, the chart not scrolling meanwhile.
+        if (!hit || !p) return;
+        // Taken: selected, and (unless it is locked) dragged until the release, the chart not scrolling meanwhile; the point it was taken
+        // at on the bar's price, as the pointer's will be, when it is taken by an anchor with the magnet on.
         select(hit.id);
+        const from = pointAt(p.x, p.y, hit.anchor !== null);
+        if (!from || held.current.drawings.find((d) => d.id === hit.id)?.locked) return;
         drag.current = { id: hit.id, anchor: hit.anchor, from, press: { x: e.clientX, y: e.clientY }, before: held.current.drawings, moved: false };
         chart.applyOptions({ handleScroll: { pressedMouseMove: false } });
         window.addEventListener('pointermove', dragMove);
@@ -434,7 +478,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       const twice = (e: MouseEvent) => {
         const p = toolRef.current === 'cursor' ? onPane(e) : null;
         const hit = p ? layer.current?.hit(p.x, p.y) : null;
-        const text = hit ? held.current.drawings.find((d) => d.id === hit.id && d.kind === 'text') : undefined;
+        const text = hit ? held.current.drawings.find((d) => d.id === hit.id && d.kind === 'text' && !d.locked) : undefined;
         const ticker = held.current.ticker;
         if (text && ticker !== null) setAsking({ ticker, id: text.id, words: text.text ?? '' });
       };
@@ -462,13 +506,14 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     layer.current = undefined;
   }, []);
   const draw = useCallback(
-    (next: readonly { time: number }[]) => {
+    (next: readonly Bar[]) => {
       points.current = next;
       paint();
     },
     [paint],
   );
 
+  const selectedLocked = drawings.some((d) => d.id === selected && d.locked === true);
   const toolbar = (
     <div className={s.tools} role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" data-testid="drawing-tools">
       {TOOLS.map((t) => (
@@ -488,6 +533,24 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         </Button>
       ))}
       <div className={s.gap} />
+      <Button variant="chip" small pressed={prefs.magnet} disabled={opts.ticker === null} title="Magnet: anchors on the bar's open, high, low or close" aria-label="Magnet" data-testid="drawing-magnet" onClick={() => setDrawingPref('magnet', !prefs.magnet)}>
+        <Icon icon={IconMagnet} size={16} />
+      </Button>
+      <Button
+        variant="chip"
+        small
+        pressed={selectedLocked}
+        disabled={selected === null}
+        title={selectedLocked ? 'Unlock the drawing selected' : 'Lock the drawing selected'}
+        aria-label="Lock drawing"
+        data-testid="drawing-lock"
+        onClick={toggleLock}
+      >
+        <Icon icon={selectedLocked ? IconLock : IconLockOpen} size={16} />
+      </Button>
+      <Button variant="chip" small pressed={prefs.hidden} disabled={opts.ticker === null} title={prefs.hidden ? 'Show all drawings (Ctrl+Alt+H)' : 'Hide all drawings (Ctrl+Alt+H)'} aria-label="Hide drawings" data-testid="drawing-hide" onClick={toggleHidden}>
+        <Icon icon={prefs.hidden ? IconEyeOff : IconEye} size={16} />
+      </Button>
       <Button variant="chip" small disabled={selected === null} title="Remove the drawing selected (Delete)" aria-label="Remove drawing" data-testid="drawing-remove" onClick={remove}>
         <Icon icon={IconTrash} size={16} />
       </Button>
@@ -500,7 +563,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         {measured}
       </p>
     )}
-    <ul className={s.srOnly} aria-label="Drawings on the chart" data-testid="chart-drawings">
+    <ul className={s.srOnly} aria-label="Drawings on the chart" data-testid="chart-drawings" data-hidden={prefs.hidden ? '' : undefined}>
       {drawings.map((d) => {
         const w = drawingWords(d, opts.view);
         return (

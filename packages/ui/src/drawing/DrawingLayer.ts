@@ -34,9 +34,11 @@ export interface DrawingScene {
   /** The drawing selected (its handles shown), and whether the cursor is in hand (drawings can be taken). */
   selected: string | null;
   editable: boolean;
+  /** All drawings hidden (step 4): none drawn, labelled on the axis or taken by the pointer; the measure still shown. */
+  hidden: boolean;
 }
 
-const EMPTY: DrawingScene = { drawings: [], placing: null, hover: null, points: [], stepSec: 60, view: 'yes', colour: '#000', labelText: '#fff', background: '#000', font: 'sans-serif', up: '#0f0', down: '#f00', measure: null, selected: null, editable: false };
+const EMPTY: DrawingScene = { drawings: [], placing: null, hover: null, points: [], stepSec: 60, view: 'yes', colour: '#000', labelText: '#fff', background: '#000', font: 'sans-serif', up: '#0f0', down: '#f00', measure: null, selected: null, editable: false, hidden: false };
 /** A handle's side, px. */
 const HANDLE_PX = 8;
 
@@ -68,7 +70,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
     const p = this.params;
     const { drawings, view, colour, labelText } = this.scene;
     if (!p) return;
-    this.axisViews = drawings
+    this.axisViews = (this.scene.hidden ? [] : drawings)
       .filter((d) => d.kind === 'horizontalLine' || d.kind === 'horizontalRay')
       .flatMap((d) => {
         const price = shownPrice(d.points[0]!.price, view);
@@ -84,6 +86,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
 
   /** What the pointer at (x, y) on the pane is on (`hitTest`), or null. */
   hit(x: number, y: number): Hit | null {
+    if (this.scene.hidden) return null;
     const s = this.scales(this.params?.chart.timeScale().width() ?? 0, this.params?.chart.panes()[0]?.getHeight() ?? 0);
     return s ? hitTest(this.scene.drawings, s, x, y) : null;
   }
@@ -156,7 +159,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
           context.fillText(l.text, l.x + 2, l.y - 2);
         }
       };
-      for (const d of drawings) paint(shapeOf(d, s), false);
+      if (!this.scene.hidden) for (const d of drawings) paint(shapeOf(d, s), false);
       if (placing && hover) paint(shapeOf({ kind: placing.kind, points: [...placing.points, hover] }, s), true);
       const m = this.scene.measure;
       const ruler = m ? measureOf(m.a, m.b, barsBetween(this.scene.points, m.a.time, m.b.time, this.scene.stepSec), s) : null;
@@ -165,7 +168,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
         paint(ruler.shape, false);
         context.strokeStyle = context.fillStyle = colour;
       }
-      const chosen = drawings.find((d) => d.id === this.scene.selected);
+      const chosen = this.scene.hidden ? undefined : drawings.find((d) => d.id === this.scene.selected);
       if (chosen && shapeOf(chosen, s)) {
         context.lineWidth = 1.5;
         context.fillStyle = this.scene.background;

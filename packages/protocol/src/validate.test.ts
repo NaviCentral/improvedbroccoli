@@ -815,6 +815,8 @@ describe("an instrument's drawings (decision 57, 177a)", () => {
       [{ ...line, kind: 'text', text: 'two' + String.fromCharCode(10) + 'lines' }],
       [{ ...line, kind: 'text', text: 7 }],
       [{ ...line, text: 'words on a line' }], // no other kind has words
+      [{ ...line, locked: false }], // locked is true or absent
+      [{ ...line, locked: 'yes' }],
       [{ ...line, points: 'none' }],
       [point({ time: 1.5 })],
       [point({ time: -1 })],
@@ -826,6 +828,7 @@ describe("an instrument's drawings (decision 57, 177a)", () => {
       [null],
     ]) expect(save(drawings), JSON.stringify(drawings)?.slice(0, 80)).toEqual({ ok: false, reason: 'drawings-save: bad drawings', id: 1 });
     expect(save([point({ price: -1e12 })])).toMatchObject({ ok: true });
+    expect(ok({ type: 'drawings-save', id: 5, ticker: 'KXBTCPERP', drawings: [{ ...line, locked: true }] })).toMatchObject({ drawings: [{ ...line, locked: true }] });
     const third = { time: 1_767_232_800, price: 125 };
     expect(save([{ ...line, kind: 'verticalLine' }, { ...trend, kind: 'fibRetracement' }, { ...trend, id: 'd3', kind: 'parallelChannel', points: [...trend.points, third] }])).toMatchObject({ ok: true });
     expect(ok({ type: 'drawings-save', id: 4, ticker: 'KXBTCPERP', drawings: [{ ...line, kind: 'text', text: 'Support — watch here 😀'.padEnd(200, '.') }] })).toMatchObject({ drawings: [{ kind: 'text', text: 'Support — watch here 😀'.padEnd(200, '.') }] });

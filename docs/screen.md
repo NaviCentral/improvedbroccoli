@@ -634,6 +634,12 @@ The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages
   cursor.
 - **Text:** a click places it and a dialog asks for its words (one line, at most 200 characters); OK keeps it, Cancel or no words
   draws nothing. A double-click on a text asks for its words again (a change like any other: Ctrl+Z gives the old ones back).
+- **Magnet, lock and hide** (step 4), at the foot of the column with the bin: the **magnet** puts each anchor placed, or dragged by
+  itself, on its bar's nearest open, high, low or close (a drawing dragged whole keeps its shape); a drawing selected can be
+  **locked**, then taken but not moved nor its words edited (it can still be removed; its words in the list say "(locked)"); the
+  **eye** hides all drawings, as does Ctrl+Alt+H (TradingView's): none drawn nor taken, until shown again or a drawing tool is
+  picked. The magnet and the hiding are one switch each for every chart, remembered across restarts in the page's storage, as the
+  price axis's choice is; a drawing's lock is kept with it.
 - **The measure** (TradingView's ruler): two clicks; the box between them in the up or down colour, with the price's change and its
   percent, and the bars and time between, following the pointer after the first click. It is never kept: it goes at the next click,
   Escape or another tool. Also in words for a screen reader (`chart-measure`). An anchor is at the bar under the pointer (past the last bar, the slot there) and the price at its height. A

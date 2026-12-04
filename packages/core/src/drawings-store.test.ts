@@ -34,8 +34,8 @@ describe("each instrument's drawings", () => {
     expect(await drawingsOf(again, 'KXETHPERP')).toEqual([]);
   });
 
-  it("keeps a text's words across a restart", async () => {
-    const words: Drawing = { id: 't1', kind: 'text', points: [{ time: 1_767_225_600, price: 125 }], text: 'Support — watch 😀' };
+  it("keeps a text's words, and a drawing locked, across a restart", async () => {
+    const words: Drawing = { id: 't1', kind: 'text', points: [{ time: 1_767_225_600, price: 125 }], text: 'Support — watch 😀', locked: true };
     await open().save('KXBTCPERP', [words]);
     expect(await drawingsOf(open(), 'KXBTCPERP')).toEqual([words]);
   });

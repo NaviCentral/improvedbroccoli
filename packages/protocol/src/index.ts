@@ -58,12 +58,14 @@ export const MAX_TAB_DETECTORS = 40;
  * have one anchor (the line's price, the ray's start, the line's time); a trend line, a ray, a rectangle (two opposite corners) and a
  * Fibonacci retracement (its first point and its second) two; a parallel channel three (its base line's two, and one on the parallel).
  * A text has one, its words' place, and its words (`text`, 1 to MAX_DRAWING_TEXT printable characters); no other kind has words.
+ * `locked`: it can't be moved or edited (step 4); absent when it isn't.
  */
 export interface Drawing {
   id: string;
   kind: DrawingKind;
   points: DrawingPoint[];
   text?: string;
+  locked?: true;
 }
 export type DrawingKind = 'horizontalLine' | 'horizontalRay' | 'verticalLine' | 'trendLine' | 'ray' | 'parallelChannel' | 'rectangle' | 'fibRetracement' | 'text';
 export interface DrawingPoint {

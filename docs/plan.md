@@ -126,7 +126,10 @@ their own tests (the testing table below).
    dashed and its inside filled; the Fibonacci levels the classic seven, 1 at the first point and 0 at the second, since TradingView's
    help page names no default set (unverified); a rectangle's and a channel's inside takes the pointer too.
 4. **Magnet, lock and hide:** the magnet puts an anchor on the nearest bar's open, high, low or close; a locked drawing doesn't move;
-   all drawings hide, and show again.
+   all drawings hide, and show again. **In** (2026-12-04): the magnet TradingView's strong one (always on the nearest price), for
+   anchors placed or dragged by themselves; a drawing dragged whole keeps its shape; a lock kept with the drawing (`locked`), its words
+   not editable, its removal allowed; hiding by the eye or Ctrl+Alt+H (TradingView's), a drawing tool picked showing them again; the
+   magnet and the hiding one switch each for every chart, kept in the page's storage.
 5. **Alerts** (178a, 179a): on a drawing (from its toolbar) or on a price (from the chart's price scale), with TradingView's conditions
    that fit (crossing, crossing up, crossing down, greater than and less than a line; entering and exiting a channel or a rectangle),
    each once only or once per bar, on the bar's close or as it happens. They run in the page, on every open tab showing the instrument,

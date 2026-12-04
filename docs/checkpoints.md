@@ -5,6 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 1, step 4, magnet, lock and hide
+
+**What changed:**
+- **The magnet** (at the foot of the tools' column): while it's on, each point you place, or each end you drag, lands on the nearest
+  open, high, low or close of its bar. A drawing dragged whole keeps its shape.
+- **Lock:** select a drawing and click the lock. It can't be moved or its words changed until unlocked; it can still be removed.
+- **Hide:** the eye, or **Ctrl+Alt+H**, hides all drawings on every chart, and shows them again. Picking a drawing tool shows them too.
+- The magnet and hide are one switch each for all charts, and the app remembers them.
+
+**To try:**
+1. `pnpm start`, open a perp at 1m.
+2. Click the magnet, then Alt+H and click near a candle's top: the line sits exactly on its high.
+3. Select the line, click the lock, try to drag it: it stays. Click the lock again: it moves.
+4. Press **Ctrl+Alt+H**: the drawings go, on every chart. Press it again: they're back.
+
+**Not done:**
+- Alerts on drawings and prices are step 5, the slice's last.
+
 ### 2026-12-04: the batched review of slice 1's steps 1 to 3
 
 **What changed:**

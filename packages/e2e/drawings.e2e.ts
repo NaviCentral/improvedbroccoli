@@ -14,13 +14,17 @@ import { expect, openEvent, test } from './fixtures';
 
 const MINUTE = 60_000;
 
-/** 300 one-minute bars ending now, rising from 100 to 130 in the coin's terms (micro-dollars: a thousandth of a contract). */
+/**
+ * 300 one-minute bars ending now, rising from 100 to 130 in the coin's terms, in micro-dollars (a thousandth of a contract), whole: a
+ * price that isn't a whole number of units draws no candle.
+ */
 function risingBars(nowMs: number): PerpBar[] {
   const first = Math.floor(nowMs / MINUTE) * MINUTE - 300 * MINUTE;
+  const units = (p: number) => Math.round(p * 1000);
   return Array.from({ length: 300 }, (_, i) => {
     const open = 100 + i / 10;
     const close = open + 0.1;
-    return { startMs: first + i * MINUTE, endMs: first + (i + 1) * MINUTE, price: { open: open * 1000, high: (close + 0.5) * 1000, low: (open - 0.5) * 1000, close: close * 1000 }, bid: null, ask: null, volume: 10 };
+    return { startMs: first + i * MINUTE, endMs: first + (i + 1) * MINUTE, price: { open: units(open), high: units(close + 0.5), low: units(open - 0.5), close: units(close) }, bid: null, ask: null, volume: 10 };
   });
 }
 
@@ -275,4 +279,62 @@ test("text: a click places it and asks for its words, a double-click asks again;
   await clickAt(page, 0.5, 0.9);
   await expect(active(page).getByTestId('chart-measure')).toHaveCount(0);
   await expect.poll(saved).toEqual([['text', 'Support']]);
+});
+
+test('magnet, lock and hide: an anchor on its bar\'s price, a locked drawing held still, all drawings hidden on every chart and shown again', async ({ page, desk }) => {
+  const nowMs = Date.now();
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, risingBars(nowMs));
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+  const saved = () => desk.core.pageData.drawings.get(FAKE_COIN_PERP) ?? [];
+
+  // The magnet: a horizontal line lands on its bar's open, high, low or close (the rising bars': open 100 + i/10, close 0.1 above,
+  // high 0.5 over the close, low 0.5 under the open).
+  await active(page).getByTestId('drawing-magnet').click();
+  await expect(active(page).getByTestId('drawing-magnet')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Alt+h');
+  await clickAt(page, 0.55, 0.45);
+  await expect.poll(() => saved().length).toBe(1);
+  const anchor = saved()[0]!.points[0]!;
+  const first = (Math.floor(nowMs / MINUTE) * MINUTE - 300 * MINUTE) / 1000;
+  const i = (anchor.time - first) / 60;
+  const open = 100 + i / 10;
+  expect([open, open + 0.1, open + 0.6, open - 0.5].some((p) => Math.abs(p - anchor.price) < 1e-9)).toBe(true);
+  await active(page).getByTestId('drawing-magnet').click();
+
+  // Lock: selected and locked, a drag leaves it where it was; it can still be removed; unlocked, it moves.
+  await clickAt(page, 0.3, 0.45);
+  await expect(drawings(page).first()).toHaveAttribute('data-selected', '');
+  await active(page).getByTestId('drawing-lock').click();
+  await expect(drawings(page).first()).toHaveText(/ \(locked\)$/);
+  await expect.poll(() => saved()[0]?.locked).toBe(true);
+  const locked = (await drawings(page).first().textContent())!;
+  await dragFrom(page, [0.3, 0.45], [0.3, 0.6]);
+  await expect(drawings(page).first()).toHaveText(locked);
+  await active(page).getByTestId('drawing-lock').click();
+  await expect(drawings(page).first()).not.toHaveText(/locked/);
+  await dragFrom(page, [0.3, 0.45], [0.3, 0.6]);
+  await expect(drawings(page).first()).not.toHaveText(locked.replace(' (locked)', ''));
+
+  // Hide (Ctrl+Alt+H): hidden, a click on the line takes nothing; another perp's chart is hidden too; Ctrl+Alt+H shows them again.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Alt+h');
+  const list = active(page).getByTestId('chart-drawings');
+  await expect(list).toHaveAttribute('data-hidden', '');
+  await expect(active(page).getByTestId('drawing-hide')).toHaveAttribute('aria-pressed', 'true');
+  await clickAt(page, 0.3, 0.6);
+  await expect(drawings(page).first()).not.toHaveAttribute('data-selected');
+  await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
+  await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(active(page).getByTestId('drawing-hide')).toHaveAttribute('aria-pressed', 'true');
+  await clickAt(page, 0.5, 0.9); // the search field gives up the focus, which a key typed there keeps
+  await page.keyboard.press('Control+Alt+h');
+  await expect(active(page).getByTestId('drawing-hide')).toHaveAttribute('aria-pressed', 'false');
+
+  // Hidden again, a drawing tool picked shows them, so a new drawing is never drawn unseen.
+  await page.keyboard.press('Control+Alt+h');
+  await page.keyboard.press('Alt+t');
+  await expect(active(page).getByTestId('drawing-hide')).toHaveAttribute('aria-pressed', 'false');
+  await expect(active(page).getByTestId('chart-drawings')).not.toHaveAttribute('data-hidden');
 });
