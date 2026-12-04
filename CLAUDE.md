@@ -28,8 +28,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
 - **The parity phase is the current phase** (started by the owner on 2026-12-04, "begin next phase"; its shape is decision 57;
   [docs/plan.md](docs/plan.md), "The parity phase, in detail"). The slices in the owner's order: drawing tools with alerts, then the
   rest of the indicators, chart types, layouts, and compare with the perps watchlist and screener. A drawing belongs to its
-  instrument, kept by the core in a guarded store of its own; alerts run in the page, as detection does. Next: slice 1's step 1, the
-  drawing frame with the horizontal line and the trend line.
+  instrument, kept by the core in a guarded store of its own; alerts run in the page, as detection does. Slice 1's step 1 is in
+  (2026-12-04): the tools' column with the horizontal line and the trend line, each instrument's drawings in `drawings.json`. Next:
+  step 2, editing (select, move, delete, undo and redo).
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh
@@ -84,7 +85,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   - scope creep (beyond the plan's current phase);
   - a blocking review fix done otherwise than the review recommended;
   - commits that change a guarded path (`guarded-paths.txt`), each with an `Owner-approved:` trailer saying where the owner approved it.
-    The cut's six slices carry the owner's blanket approval (decision 53, 164a);
+    The cut's six slices carry the owner's blanket approval (decision 53, 164a), and so do parity slice 1's commits to the drawings
+    store, each still with the high-effort review and mutation tests (decision 57's note, 2026-12-04);
   - changes to these rules, the plan's scope or the decision log (recording the owner's own decisions excepted, citing them in the trailer);
   - deleting code that wasn't part of the planned change (list what a refactor or a cut left unused, then ask);
   - a new dependency, with its facts: whether the stack already covers it, its size, its maintenance, its advisories and its license.

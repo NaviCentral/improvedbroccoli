@@ -108,6 +108,21 @@ export function logicalOf(points: readonly { time: number }[], time: number, ste
   return lo + (time - points[lo]!.time) / (next ? next.time - points[lo]!.time : stepSec);
 }
 
+/**
+ * The time at a logical index, `logicalOf` the other way: a point's own time at its index, between two points the time as far between
+ * their times, and before the first or after the last a slot's length (`stepSec`) per index; null with no points. A click's place on
+ * the chart in time (a drawing's anchor), the chart's empty space to the right included.
+ */
+export function timeAtLogical(points: readonly { time: number }[], logical: number, stepSec: number): number | null {
+  const last = points.length - 1;
+  if (last < 0) return null;
+  if (logical <= 0) return points[0]!.time + logical * stepSec;
+  if (logical >= last) return points[last]!.time + (logical - last) * stepSec;
+  const i = Math.floor(logical);
+  const [a, b] = [points[i]!.time, points[i + 1]!.time];
+  return a + (logical - i) * (b - a);
+}
+
 // ---- The owner's fills --------------------------------------------------------------------------------------------------
 
 export interface FillMarker {

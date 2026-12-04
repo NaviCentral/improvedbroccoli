@@ -108,7 +108,11 @@ their own tests (the testing table below).
    drawing belongs to its instrument (177a): it shows on every tab and at every interval showing the instrument. The core keeps each
    instrument's drawings in a store of their own (`drawings-store.ts`, a guarded path: each of its commits approved by the owner, with
    fresh-eyes review at high effort and mutation tests), read with the chart and written at each change, the message checked where it
-   enters the core (decision 48).
+   enters the core (decision 48). **In** (2026-12-04): an event market's drawings kept in its YES view's terms; a horizontal line's
+   price on the price axis; the chart's clicks the page's own, since Lightweight Charts 5.3.0 drops a quick second click 5 px or
+   more from the first; the store tells the page, as the workspace's does, when its file was damaged or gone and a backup was used
+   (or none could be), until a save; the store's 18 mutation entries (`tools/mutation/mutate-drawings-store.py`) all caught. The owner
+   approved this commit, and the slice's later commits to the store in advance (decision 57's note).
 2. **Editing:** a click selects a drawing (its handles show); a drag moves it, or one of its anchors; Delete (or the selected
    drawing's ✕) removes it; Ctrl+Z and Ctrl+Y undo and redo the tab's drawing changes.
 3. **The rest of the first set:** the horizontal ray, the ray, the vertical line, the rectangle, the parallel channel, the Fibonacci

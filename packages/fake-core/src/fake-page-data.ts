@@ -1,17 +1,21 @@
 /**
- * The fake core's page-phase side (wave A): the workspace (`workspace-load`, `workspace-save`), the owner's fills in a market (`fills`) and
- * the candles (`candles`, which the fake core did not answer before). Not money path, never shipped, synthetic data only. The answers follow
- * the real channel's (packages/core/src/data-channel.ts `runWorkspace`, `runFills` and the `candles` case).
+ * The fake core's page-phase side (wave A): the workspace (`workspace-load`, `workspace-save`), each instrument's drawings (`drawings-load`,
+ * `drawings-save`), the owner's fills in a market (`fills`) and the candles (`candles`, which the fake core did not answer before). Not money
+ * path, never shipped, synthetic data only. The answers follow the real channel's (packages/core/src/data-channel.ts `runWorkspace`,
+ * `runDrawings`, `runFills` and the `candles` case).
  *
  * - **The workspace:** in memory, null until a save (`saved` shows it; a test may set `saved` and `notice`, as a file the real store read).
  *   What a save holds is what `parseUiMessage` handed over, so a repeated event is already dropped, as in the real store.
+ * - **The drawings** (decision 57, 177a): in memory, each instrument's list as a save left it (`drawings` shows them); an empty list drops
+ *   the instrument, as the real store does. A test may set `drawingsNotice` (a damaged or missing file in the real store): every load
+ *   carries it, and a save clears it, as the real store's does.
  * - **The fills:** `setFills(ticker, fills)`; a request is answered with those at or after `fromTs`, oldest first, at most
  *   `MAX_OWNER_FILLS`, as the ledger's read is. A market with none set has none.
  * - **The candles:** `setCandles(ticker, periodMinutes, bars)` answers a market and period with the bars set whose `time` is in
  *   [fromTs, toTs); with none set, synthetic bars for every slot of the range, deterministic from the ticker and the slot (so two requests with different
  *   `fromTs` give the same bar for the same slot; every sixth slot quiet: no trade, only `previous`, as a quiet bar from Kalshi). A range of more than 50,000 bars is refused in the real words.
  */
-import { MAX_OWNER_FILLS, type Bar, type CoreToUi, type OwnerFill, type Period, type UiToCore, type Workspace } from '@improvedbroccoli/protocol';
+import { MAX_OWNER_FILLS, type Bar, type CoreToUi, type Drawing, type OwnerFill, type Period, type UiToCore, type Workspace } from '@improvedbroccoli/protocol';
 
 /** data-channel.ts `MAX_BARS_PER_REQUEST_FROM_UI`. */
 const MAX_BARS = 50_000;
@@ -28,6 +32,10 @@ export class FakePageData {
   notice: 'restored-from-backup' | 'started-empty' | undefined;
   /** When set, the next workspace request is answered `error` with these words, and this is cleared. */
   failWorkspaceNext: string | null = null;
+  /** Each instrument's drawings, by ticker, as the saves left them. */
+  readonly drawings = new Map<string, Drawing[]>();
+  /** The notice a drawings load carries; a save clears it. */
+  drawingsNotice: 'restored-from-backup' | 'started-empty' | undefined;
   /** When set, the next `candles` request is answered `error` with these words (the real core's, e.g. 'Kalshi returned an error (500)'), and this is cleared. */
   failCandlesNext: string | null = null;
   /**
@@ -75,6 +83,15 @@ export class FakePageData {
         }
         return true;
       }
+      case 'drawings-load':
+        this.o.push({ type: 'drawings', id: m.id, ticker: m.ticker, drawings: structuredClone(this.drawings.get(m.ticker) ?? []), ...(this.drawingsNotice ? { notice: this.drawingsNotice } : {}) });
+        return true;
+      case 'drawings-save':
+        if (m.drawings.length > 0) this.drawings.set(m.ticker, structuredClone(m.drawings));
+        else this.drawings.delete(m.ticker);
+        this.drawingsNotice = undefined;
+        this.o.push({ type: 'drawings-saved', id: m.id });
+        return true;
       case 'fills': {
         const fills = (this.fills.get(m.ticker) ?? []).filter((f) => f.ts >= m.fromTs).sort((a, b) => a.ts - b.ts).slice(0, MAX_OWNER_FILLS);
         this.o.push({ type: 'fills-result', id: m.id, ticker: m.ticker, fills: fills.map((f) => ({ ...f })) });

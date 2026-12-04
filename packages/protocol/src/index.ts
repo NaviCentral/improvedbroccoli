@@ -15,7 +15,7 @@
 
 export { LONE_ASK_CAP, LONE_BID_FLOOR, ladderMid } from './ladder-mid';
 export { barEnd, barOpen, derivedBucket, easternMidnightAtOrBefore, isDerived, nextEasternMidnight, sourcePeriod } from './period';
-export { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
+export { parseDrawings, MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
 
 export { DERIVED_PERIODS, NATIVE_PERIODS, PERIODS, type DerivedPeriod, type NativePeriod, type Period } from './periods';
 import type { Period } from './periods';
@@ -51,6 +51,26 @@ export interface WorkspaceDetector {
 }
 /** The most detectors a tab keeps switches for. */
 export const MAX_TAB_DETECTORS = 40;
+/**
+ * A drawing on an instrument's chart (decision 57, 177a), shown on every tab and at every interval that shows the instrument: its id
+ * (once among the instrument's), its kind, and its anchors, each a time (Unix seconds, whole) and a price in the chart's terms (a
+ * perp's in its underlying's; an event market's in its YES view's, 0 to 100). A horizontal line has one anchor, whose price is the
+ * line's; a trend line has two.
+ */
+export interface Drawing {
+  id: string;
+  kind: DrawingKind;
+  points: DrawingPoint[];
+}
+export type DrawingKind = 'horizontalLine' | 'trendLine';
+export interface DrawingPoint {
+  time: number;
+  price: number;
+}
+/** Each kind's anchors. */
+export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizontalLine: 1, trendLine: 2 };
+/** The most drawings an instrument keeps. */
+export const MAX_DRAWINGS = 200;
 /**
  * An indicator on a tab's chart (decision 55, 170b): its id on the tab (a whole number from 1, each once), its kind (one of the detection
  * package's catalog; a kind this version doesn't have is kept and not drawn), its inputs by key, whether it is hidden, and its outputs'
@@ -791,6 +811,12 @@ export type UiToCore =
   /** The page's workspace (its open event tabs). `workspace-load` is answered with `workspace`; a save is checked whole, kept in `workspace.json` and answered with `workspace-saved`. */
   | { type: 'workspace-load'; id: number }
   | { type: 'workspace-save'; id: number; workspace: Workspace }
+  /**
+   * An instrument's drawings (decision 57, 177a), by its ticker (a perp's, or an event market's). `drawings-load` is answered with
+   * `drawings`; a save replaces the instrument's whole list, checked, kept in `drawings.json` and answered with `drawings-saved`.
+   */
+  | { type: 'drawings-load'; id: number; ticker: string }
+  | { type: 'drawings-save'; id: number; ticker: string; drawings: Drawing[] }
   /** The owner's fills in one market at or after `fromTs` (Unix seconds), oldest first, at most `MAX_OWNER_FILLS`; answered with `fills-result`. */
   | { type: 'fills'; id: number; ticker: string; fromTs: number }
   /**
@@ -1593,6 +1619,12 @@ export type CoreToUi =
   /** The workspace; null when none was saved (a first start, or none could be read: `notice` says which). */
   | { type: 'workspace'; id: number; workspace: Workspace | null; notice?: 'restored-from-backup' | 'started-empty' }
   | { type: 'workspace-saved'; id: number }
+  /**
+   * An instrument's drawings, in the order they were drawn; none when it has none. `notice`: the file was damaged or gone and a backup
+   * was used, or none could be (it stands until a save puts a file back).
+   */
+  | { type: 'drawings'; id: number; ticker: string; drawings: Drawing[]; notice?: 'restored-from-backup' | 'started-empty' }
+  | { type: 'drawings-saved'; id: number }
   /** The owner's fills in the market, oldest first. Account data: it stays on the owner's page and is never logged. */
   | { type: 'fills-result'; id: number; ticker: string; fills: OwnerFill[] }
   /** The recorded band of a market, oldest first. `truncated`: the stretch asked for holds more snapshots than were read, so its oldest part is missing. */

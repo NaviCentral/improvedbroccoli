@@ -617,6 +617,27 @@ The detection phase's steps 3 to 8 (decision 55, 2026-12-03). The math is the de
   broken downward with a range breakdown in 192 bars. Each loop's bars close one a minute, the loops before are history, and each is placed from the
   minute the simulated Kalshi starts, so its first pattern is announced about 7 minutes after the app starts.
 
+## The drawings
+
+The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages/ui/src/drawing/drawing-model.ts`; the chart's side
+`drawing/DrawingLayer.ts` and `drawing/ChartDrawings.tsx`; the core keeps them in `drawings.json` (`packages/core/src/drawings-store.ts`).
+
+- **A drawing belongs to its instrument** (177a), a perp or an event market: every tab and every interval showing the instrument shows
+  it, each anchor at its own time and price. An event market's drawings are kept in its YES view's terms and shown turned over in the
+  NO view (100 less the price).
+- **The tools,** a column down each chart's left edge, beside the plot: the cursor, the horizontal line (Alt+H) and the trend line
+  (Alt+T), TradingView's keys while the tab is in view and no dialog is open; the tool in hand clicked again, or Escape, gives it up.
+  A horizontal line takes one click, a trend line two (dashed from its first anchor to the pointer in between); then the tool goes
+  back to the cursor. An anchor is at the bar under the pointer (past the last bar, the slot there) and the price at its height. A
+  drag that scrolls the chart draws nothing. The click is the page's own: Lightweight Charts 5.3.0 drops a second click that comes
+  within its double-click time 5 px or more from the first, and a trend line's second anchor was lost.
+- **On the chart:** each drawing a 2 px line in the accent colour, a horizontal line across the plot with its price on the price axis,
+  a trend line from anchor to anchor; and in a list a screen reader reads (`chart-drawings`).
+- **Kept by the core** in `drawings.json`, with the workspace's safety (whole writes, backups, a damaged file set aside): each
+  instrument's list saved whole after each change, at most 200 drawings an instrument and 200 instruments with drawings. The chart's
+  corner says so when a read or a save fails (with the core's words), when the core read the drawings from a backup or started with
+  none, its file damaged or gone (until a drawing is saved), and when an instrument already has 200 (the click draws nothing).
+
 ## The chart's lessons
 
 KVoo built a chart panel on the same library and learned six things. improvedbroccoli's chart is written new, so these are rules for writing it,

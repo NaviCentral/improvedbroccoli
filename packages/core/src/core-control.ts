@@ -110,6 +110,7 @@ import { balanceFigures, createAccountReads, type AccountReads } from './value/a
 import { createOwnerProbabilities, type OwnerProbabilities } from './value/owner-probabilities';
 import { WatchlistStore } from './watchlist-store';
 import { WorkspaceStore } from './workspace-store';
+import { DrawingsStore } from './drawings-store';
 
 /** Kalshi's largest page of orders. */
 const ORDER_PAGE_LIMIT = 1000;
@@ -315,6 +316,7 @@ export interface CoreDeps {
 interface OwnerFiles {
   settings: SettingsStore;
   workspace: WorkspaceStore;
+  drawings: DrawingsStore;
   watchlists: WatchlistStore;
   followed: FollowedSeriesStore;
   probabilities: OwnerProbabilities;
@@ -619,6 +621,7 @@ export function startCore(deps: CoreDeps): void {
       files = {
         settings,
         workspace: new WorkspaceStore({ dir: own, log }),
+        drawings: new DrawingsStore({ dir: own, log }),
         watchlists,
         followed: new FollowedSeriesStore({ dir: own, log }),
         probabilities: owner,
@@ -1750,6 +1753,7 @@ export function startCore(deps: CoreDeps): void {
       },
       settings: () => files?.settings,
       workspace: () => files?.workspace,
+      drawings: () => files?.drawings,
       // The Records section's reads (Kenning's decisions 65 to 67), read at each request: each takes the ledger at the ask (none while it is not ready); the backfill is built once with the ledger,
       // the order reads and the REST client, and none from the shutdown's stop on.
       records: () => recordsReads,
@@ -1849,6 +1853,7 @@ export function startCore(deps: CoreDeps): void {
       await Promise.allSettled([
         f.settings.flush(),
         f.workspace.flush(),
+        f.drawings.flush(),
         f.watchlists.flush(),
         f.followed.flush(),
         f.probabilities.flush(),

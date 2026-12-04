@@ -255,6 +255,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
                   tabId={tabId}
                   detectors={detectors}
                   shown={active && candles === 'market'}
+                  drawingKeys={indicatorKey && candles === 'market' && !indicatorDialogs.open}
                 />
               </div>
               {candles === 'outcomes' && source && <OutcomesChart source={source} interval={interval} active={active} />}

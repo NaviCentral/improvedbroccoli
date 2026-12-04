@@ -5,6 +5,36 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 1, step 1, the first drawing tools
+
+**What changed:**
+- **A column of drawing tools down each chart's left edge:** Cursor, Horizontal line (Alt+H) and Trend line (Alt+T), TradingView's
+  keys.
+  - A horizontal line takes one click; a trend line takes two, shown dashed from the first click to the pointer until the second.
+  - Then the tool goes back to the cursor. Escape, or clicking the tool again, gives it up.
+  - A drag that scrolls the chart draws nothing.
+- **A drawing belongs to its instrument** (decision 57): it shows at every interval and on whichever tab shows that perp or market,
+  and the app keeps it across restarts, in a file of its own (`drawings.json`).
+- **On an event market,** a drawing is kept in the YES view's terms; in the NO view it shows at 100 less the price.
+- **A horizontal line shows its price on the price axis,** as TradingView's does.
+- **If the drawings file is ever damaged or goes missing,** the app reads its backup (up to an hour old) and the chart's corner says
+  "drawings from a backup: the latest may be missing", until the next drawing is saved.
+
+**To try:**
+1. `pnpm start` (with or without the synthetic Kalshi).
+2. Open a perp, KXBTCPERP for one: the column of three buttons is at the chart's left.
+3. Press **Alt+H** (or click the second button) and click on the chart: a line across it at that price, with the price on the right
+   axis. The tool goes back to the cursor.
+4. Press **Alt+T** and click two points: a trend line between them, dashed until the second click.
+5. Switch the interval (1m to 1h, say): the lines stay at the same prices and times.
+6. Quit and start again: the drawings are back. Another perp has none of them.
+7. On an event market, draw a horizontal line in the YES view, then switch to NO: it sits at 100 less the price.
+
+**Not done:**
+- **A drawing can't be selected, moved or deleted yet;** that is step 2, next. Until then each drawing stays.
+- The rest of the first set (rays, the vertical line, the rectangle, the channel, Fibonacci, text, the measure) is step 3; magnet,
+  lock and hide step 4; alerts step 5.
+
 ### 2026-12-03: the detection phase's gate (step 9), passed on 2026-12-04
 
 **What changed:**

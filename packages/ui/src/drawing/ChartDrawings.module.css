@@ -1,0 +1,32 @@
+/* The plot and the drawing tools beside it: the tools a column of their own down its left edge, as TradingView's, so they never cover
+   the candles or the corner's lines (decision 57, 177a). */
+.row {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.row > :last-child {
+  min-width: 0;
+}
+
+.tools {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 2px;
+  border-right: 1px solid var(--improvedbroccoli-border);
+}
+
+/* The drawings in words: for a screen reader, not the eye. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

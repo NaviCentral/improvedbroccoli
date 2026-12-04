@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -11,7 +11,7 @@ export type ParseResult =
   | { ok: false; reason: string; id?: number };
 
 const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
-  'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'fills', 'band', 'value-refresh',
+  'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'drawings-load', 'drawings-save', 'fills', 'band', 'value-refresh',
   'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book', 'perp-list'];
 /** The longest ticker the validator accepts; the UI keeps its inputs within the same limits. */
 export const MAX_TICKER_LENGTH = 100;
@@ -328,6 +328,36 @@ const VALUE_SETTING_KEYS = ['bankroll', 'kellyFraction', 'spreadThreshold', 'ref
 const isInt = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
+/** A drawing's id: 1 to 40 letters, digits, `_` or `-`. */
+const DRAWING_ID = /^[A-Za-z0-9_-]{1,40}$/;
+/** A drawing's price: finite, and within this either side of 0, so no arithmetic on it overflows. */
+const MAX_DRAWING_PRICE = 1e12;
+
+/**
+ * An instrument's drawings (decision 57, 177a) in `v` if every one is usable, else undefined: at most MAX_DRAWINGS, each id once, each
+ * of a known kind with its own number of anchors, each anchor a whole Unix second and a finite price. Strict, as a save from the page
+ * with a drawing not usable is a bug, and a file with one is damage.
+ */
+export function parseDrawings(v: unknown): Drawing[] | undefined {
+  if (!Array.isArray(v) || v.length > MAX_DRAWINGS) return undefined;
+  const out: Drawing[] = [];
+  const ids = new Set<string>();
+  for (const d of v) {
+    if (!isObject(d) || typeof d.id !== 'string' || !DRAWING_ID.test(d.id) || ids.has(d.id)) return undefined;
+    const { kind } = d;
+    if (typeof kind !== 'string' || !Object.hasOwn(DRAWING_ANCHORS, kind)) return undefined;
+    if (!Array.isArray(d.points) || d.points.length !== DRAWING_ANCHORS[kind as DrawingKind]) return undefined;
+    const points: DrawingPoint[] = [];
+    for (const p of d.points) {
+      if (!isObject(p) || !isInt(p.time, 0, MAX_TS) || typeof p.price !== 'number' || !(Math.abs(p.price) <= MAX_DRAWING_PRICE)) return undefined;
+      points.push({ time: p.time, price: p.price });
+    }
+    ids.add(d.id);
+    out.push({ id: d.id, kind: kind as DrawingKind, points });
+  }
+  return out;
+}
+
 export function parseUiMessage(data: unknown): ParseResult {
   if (!isObject(data)) return { ok: false, reason: 'not an object' };
   const { type, id } = data;
@@ -544,6 +574,18 @@ export function parseUiMessage(data: unknown): ParseResult {
       const workspace = parseWorkspace(data.workspace);
       if (!workspace) return bad('workspace-save: bad workspace');
       return { ok: true, message: { type, id, workspace } };
+    }
+    case 'drawings-load': {
+      const { ticker } = data;
+      if (!isTicker(ticker)) return bad('drawings-load: bad ticker');
+      return { ok: true, message: { type, id, ticker } };
+    }
+    case 'drawings-save': {
+      const { ticker } = data;
+      if (!isTicker(ticker)) return bad('drawings-save: bad ticker');
+      const drawings = parseDrawings(data.drawings);
+      if (!drawings) return bad('drawings-save: bad drawings');
+      return { ok: true, message: { type, id, ticker, drawings } };
     }
     case 'fills': {
       const { ticker, fromTs } = data;

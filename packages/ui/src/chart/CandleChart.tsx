@@ -70,6 +70,8 @@ import { ownerLines, type OwnerOrders } from './owner-lines';
 import { marketLines } from './market-lines';
 import { useChartDetections } from './ChartDetections';
 import { useChartIndicators, type IndicatorActions } from './ChartIndicators';
+import { useChartDrawings } from '../drawing/ChartDrawings';
+import dr from '../drawing/ChartDrawings.module.css';
 import s from './CandleChart.module.css';
 
 export interface CandleChartProps {
@@ -98,6 +100,8 @@ export interface CandleChartProps {
   tabId: string;
   detectors: readonly WorkspaceDetector[];
   shown: boolean;
+  /** The tab is the one in view, its market's chart shown, with no dialog open: the drawing keys (Alt+H, Alt+T, Escape) are its to take. */
+  drawingKeys: boolean;
 }
 
 /** How often the owner's fills are read again while the chart is live (there is no push for them). */
@@ -205,7 +209,7 @@ const PRICE_AXIS_MIN_PX = 64;
 /** The owner's lines faded while the account view is not available, as the account panel greys its last view (0.45). */
 const STALE_ALPHA = 0.45;
 
-export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market, indicators, indicatorActions, tabId, detectors, shown }: CandleChartProps) {
+export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market, indicators, indicatorActions, tabId, detectors, shown, drawingKeys }: CandleChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -266,6 +270,8 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized } = ind;
   const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view, detectors, shown, themeVersion });
+  const drw = useChartDrawings({ ticker, interval, view, keys: drawingKeys, themeVersion });
+  const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
 
   /** The theme's colours on the chart and its series. */
   const applyTheme = useCallback(() => {
@@ -351,9 +357,10 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       }
       drawIndicators(next);
       drawDetections(next);
+      drawDrawings(next);
       overlays();
     },
-    [overlays, drawIndicators, drawDetections],
+    [overlays, drawIndicators, drawDetections, drawDrawings],
   );
 
   /** The points from the bars held: the REST bars laid on the grid, then every live bar merged in (lesson 1). */
@@ -474,6 +481,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     applyTheme();
     attachIndicators(chart);
     attachDetections(chart, candleSeries);
+    attachDrawings(chart, candleSeries);
 
     // A hidden chart has no size: skip a resize to nothing, and fit on the first real one if a fit was due meanwhile.
     const measure = () => {
@@ -522,11 +530,12 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       priceLines.current.clear(); // they go with the series
       detachIndicators();
       detachDetections();
+      detachDrawings();
       chart.remove();
       chartRef.current = candles.current = volume.current = markers.current = lines.current = quoteLines.current = undefined as never;
       data.current = { ...data.current, key: '', points: [], rest: null, live: new Map(), fit: NOT_FITTED };
     };
-  }, [applyTheme, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections]);
+  }, [applyTheme, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings]);
 
   // The theme's colours, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
@@ -748,21 +757,26 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
 
   return (
     <div className={s.root} data-testid="candle-chart">
-      <div className={s.plot}>
-        <div ref={host} className={s.host} />
-        {ind.paneLegends}
-        {marksList}
-        <div className={s.corner}>
-          {ind.priceLegend}
-          {statusText !== null && <div className={s.status}>{statusText}</div>}
+      <div className={dr.row}>
+        {drw.toolbar}
+        <div className={s.plot}>
+          <div ref={host} className={s.host} />
+          {ind.paneLegends}
+          {marksList}
+          {drw.wordsList}
+          <div className={s.corner}>
+            {ind.priceLegend}
+            {statusText !== null && <div className={s.status}>{statusText}</div>}
+            {drw.note !== null && <div className={s.status}>{drw.note}</div>}
+          </div>
+          {shownOwner.length > 0 && (
+            <ul className={s.srOnly} aria-label="Your orders and position on the chart" data-testid="chart-owner-lines">
+              {shownOwner.map((l) => (
+                <li key={l.key}>{l.text}</li>
+              ))}
+            </ul>
+          )}
         </div>
-        {shownOwner.length > 0 && (
-          <ul className={s.srOnly} aria-label="Your orders and position on the chart" data-testid="chart-owner-lines">
-            {shownOwner.map((l) => (
-              <li key={l.key}>{l.text}</li>
-            ))}
-          </ul>
-        )}
       </div>
     </div>
   );

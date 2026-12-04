@@ -550,3 +550,23 @@ test('the owner\'s resting orders and position are drawn as labelled lines that 
   await expect.poll(async () => (await band(chart(page), atPercent(75), 0.05, 0.6)).ask, { message: 'the order is a NO ask' }).toBeGreaterThan(20);
   expect((await band(chart(page), atPercent(25), 0.05, 0.6)).bid).toBe(0);
 });
+
+test("a horizontal line drawn on a market's chart is kept in the YES view's terms: the NO view shows it at 100 less (decision 57, 177a)", async ({ page, desk }) => {
+  setUpEvent(desk);
+  setUpBars(desk);
+  await open(page, desk);
+  await drawn(chart(page));
+  await chart(page).getByTestId('drawing-tool-horizontalLine').click();
+  const box = (await chart(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.3);
+  const item = chart(page).locator('[data-testid="chart-drawings"] li');
+  await expect(item).toHaveCount(1);
+  await expect.poll(() => desk.core.pageData.drawings.get(M_A)?.length).toBe(1);
+  const kept = desk.core.pageData.drawings.get(M_A)![0]!.points[0]!.price;
+  const words = (p: number) => `Horizontal line ${Math.round(p * 1e4) / 1e4}`;
+  expect(kept).toBeGreaterThan(50); // high on the 0 to 100% scale
+  await expect(item).toHaveText(words(kept));
+  await header(page).getByTestId('chart-view-no').click();
+  await expect(item).toHaveText(words(100 - kept));
+  expect(desk.core.pageData.drawings.get(M_A)![0]!.points[0]!.price).toBe(kept);
+});

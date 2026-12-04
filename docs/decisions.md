@@ -1022,3 +1022,7 @@ The owner, 2026-12-04, "begin next phase", then on the six points put to them (1
       conditions, and a delivery that exists.
     - **Step 5's level breaks stay one close beyond the level** (180a; decision 55's detection phase, step 5). Why: a close beyond a
       swing high or low is the plain reading of a level broken, and it alerts two bars sooner than three would.
+
+    (Note, 2026-12-04, the owner's "as proposed" on step 1's commit and on the store's later ones: slice 1's commits to the drawings
+    store (`packages/core/src/drawings-store.ts`, a guarded path) carry the owner's approval given in advance, each still with the
+    fresh-eyes review at high effort and the mutation tests (`tools/mutation/mutate-drawings-store.py`), and each reported.)

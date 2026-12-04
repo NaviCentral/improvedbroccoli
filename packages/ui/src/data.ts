@@ -33,6 +33,8 @@ export const {
   saveSettings,
   getWorkspace,
   saveWorkspace,
+  getDrawings,
+  saveDrawings,
   liveEvent,
   onCoreReset,
 } = data;

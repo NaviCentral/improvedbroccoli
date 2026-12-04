@@ -135,6 +135,7 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
               indicatorActions={indicatorDialogs.actions}
               tabId={tabId}
               detectors={detectors}
+              drawingKeys={indicatorKey && !indicatorDialogs.open}
             />
           </section>
           {indicatorDialogs.dialogs}

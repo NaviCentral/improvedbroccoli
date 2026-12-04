@@ -41,6 +41,7 @@ import type {
   TrackOutcome,
   TrackSnapshot,
   Workspace,
+  Drawing,
 } from '@improvedbroccoli/protocol';
 import { PERP_NOT_FOUND } from '@improvedbroccoli/protocol';
 import type { ChannelStatus, Timers } from './data-port';
@@ -131,6 +132,12 @@ export interface WorkspaceReply {
   notice?: Notice;
 }
 
+/** An instrument's drawings, and the core's notice when its file was damaged or gone (until a save puts one back). */
+export interface DrawingsReply {
+  drawings: Drawing[];
+  notice?: Notice;
+}
+
 export interface DataClient {
   /** One market by exact ticker; with `refresh`, its quote is brought up to date from Kalshi. */
   getMarket(ticker: string, refresh: boolean): Pending<{ market: MarketInfo; refreshed: boolean }>;
@@ -171,6 +178,10 @@ export interface DataClient {
   getWorkspace(): Pending<WorkspaceReply>;
   /** Saves the workspace whole; resolves when the core has kept it, rejects with its reason. */
   saveWorkspace(workspace: Workspace): Pending<void>;
+  /** An instrument's drawings (decision 57, 177a), by its ticker, in the order drawn. */
+  getDrawings(ticker: string): Pending<DrawingsReply>;
+  /** Saves an instrument's drawings whole; resolves when the core has kept them, rejects with its reason. */
+  saveDrawings(ticker: string, drawings: readonly Drawing[]): Pending<void>;
   /** Live data for a whole event (the request client's `eventLive`). Returns the way to stop. */
   liveEvent(spec: EventSpec, listener: EventLiveListener): () => void;
   /** Tells `listener` each time the core answers on a new port after an earlier one. Returns the way to stop. */
@@ -321,6 +332,8 @@ export function createDataClient(requests: DataRequests, channel: ChannelWatch, 
     saveSettings: (settings) => map(send({ type: 'settings-save', settings }, 'settings', WAIT_MS.store, 'write'), settingsOf),
     getWorkspace: () => map(send({ type: 'workspace-load' }, 'workspace', WAIT_MS.store, 'read'), (r) => ({ workspace: r.workspace, ...withNotice(r.notice) })),
     saveWorkspace: (workspace) => map(send({ type: 'workspace-save', workspace }, 'workspace-saved', WAIT_MS.store, 'write'), nothing),
+    getDrawings: (ticker) => map(send({ type: 'drawings-load', ticker }, 'drawings', WAIT_MS.store, 'read'), (r) => ({ drawings: r.drawings, ...withNotice(r.notice) })),
+    saveDrawings: (ticker, drawings) => map(send({ type: 'drawings-save', ticker, drawings: [...drawings] }, 'drawings-saved', WAIT_MS.store, 'write'), nothing),
     liveEvent: (spec, listener) => requests.eventLive(spec, listener),
     onCoreReset: (listener) => {
       resetListeners.add(listener);

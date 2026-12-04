@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES } from './index';
+import { FAIR_METHODS, MAX_DRAWINGS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES } from './index';
 import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_NAME_LENGTH, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
 
 describe('isTicker', () => {
@@ -772,5 +772,51 @@ describe('the perp reads and the perp tab (the chart phase)', () => {
       [{ ...perp('KXBTCPERP'), kind: 'PERP' }],
       [...Array.from({ length: 6 }, (_, i) => ev(i)), ...Array.from({ length: 5 }, (_, i) => perp(`KXP${i}PERP`))],
     ]) expect(parseUiMessage({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs, active: null } })).toEqual({ ok: false, reason: 'workspace-save: bad workspace', id: 1 });
+  });
+});
+
+describe("an instrument's drawings (decision 57, 177a)", () => {
+  const line = { id: 'd1', kind: 'horizontalLine', points: [{ time: 1_767_225_600, price: 125.5 }] };
+  const trend = { id: 'd2', kind: 'trendLine', points: [{ time: 1_767_225_600, price: 120 }, { time: 1_767_229_200, price: 130.25 }] };
+  const save = (drawings: unknown, ticker: unknown = 'KXBTCPERP') => parseUiMessage({ type: 'drawings-save', id: 1, ticker, drawings });
+
+  it('accepts a load and a save, keeping only the known fields, in the order drawn', () => {
+    expect(ok({ type: 'drawings-load', id: 1, ticker: 'KXBTCPERP' })).toEqual({ type: 'drawings-load', id: 1, ticker: 'KXBTCPERP' });
+    expect(ok({ type: 'drawings-save', id: 2, ticker: 'KXE-1-B45', drawings: [{ ...trend, extra: 1 }, { ...line, points: [{ ...line.points[0], more: 2 }] }] })).toEqual({
+      type: 'drawings-save',
+      id: 2,
+      ticker: 'KXE-1-B45',
+      drawings: [trend, line],
+    });
+    expect(ok({ type: 'drawings-save', id: 3, ticker: 'KXBTCPERP', drawings: [] })).toEqual({ type: 'drawings-save', id: 3, ticker: 'KXBTCPERP', drawings: [] });
+    expect(save(Array.from({ length: MAX_DRAWINGS }, (_, i) => ({ ...line, id: `d${i}` })))).toMatchObject({ ok: true });
+  });
+
+  it('refuses a bad ticker, and a save with any drawing not usable, whole', () => {
+    expect(bad({ type: 'drawings-load', id: 1, ticker: 'bad ticker' })).toBe('drawings-load: bad ticker');
+    expect(bad({ type: 'drawings-save', id: 1, ticker: '', drawings: [] })).toBe('drawings-save: bad ticker');
+    const point = (over: Record<string, unknown>) => ({ ...line, points: [{ ...line.points[0], ...over }] });
+    for (const drawings of [
+      'not a list',
+      Array.from({ length: MAX_DRAWINGS + 1 }, (_, i) => ({ ...line, id: `d${i}` })),
+      [line, { ...trend, id: 'd1' }], // an id twice
+      [{ ...line, id: '' }],
+      [{ ...line, id: 'has space' }],
+      [{ ...line, id: 'x'.repeat(41) }],
+      [{ ...line, kind: 'circle' }],
+      [{ ...line, kind: 'toString' }], // not a kind, though every object has it
+      [{ ...line, points: trend.points }], // a horizontal line has one anchor
+      [{ ...trend, points: [trend.points[0]] }], // a trend line two
+      [{ ...line, points: 'none' }],
+      [point({ time: 1.5 })],
+      [point({ time: -1 })],
+      [point({ time: 4_102_444_801 })],
+      [point({ price: Number.NaN })],
+      [point({ price: Number.POSITIVE_INFINITY })],
+      [point({ price: 1e12 + 1 })],
+      [point({ price: '125' })],
+      [null],
+    ]) expect(save(drawings), JSON.stringify(drawings)?.slice(0, 80)).toEqual({ ok: false, reason: 'drawings-save: bad drawings', id: 1 });
+    expect(save([point({ price: -1e12 })])).toMatchObject({ ok: true });
   });
 });

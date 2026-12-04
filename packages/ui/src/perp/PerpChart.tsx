@@ -38,6 +38,8 @@ import { formatCrosshair, formatTick, type TimeZoneSetting } from '../time-forma
 import { dayBreaks, type ChartPoint } from '../chart/bar-grid';
 import { QUOTE_LINE_WIDTH, VerticalLines, type VLine } from '../chart/CandleChart';
 import { useChartDetections } from '../chart/ChartDetections';
+import { useChartDrawings } from '../drawing/ChartDrawings';
+import dr from '../drawing/ChartDrawings.module.css';
 import { useChartIndicators, type IndicatorActions } from '../chart/ChartIndicators';
 import { watching } from '../chart/detection-model';
 import { useQuotesShown } from '../chart/chart-quotes';
@@ -69,6 +71,8 @@ export interface PerpChartProps {
   /** The tab, for its detectors' announcements, and the tab's detectors' switches (decision 55). */
   tabId: string;
   detectors: readonly WorkspaceDetector[];
+  /** The tab is the one in view, with no dialog open: the drawing keys (Alt+H, Alt+T, Escape) are its to take. */
+  drawingKeys: boolean;
 }
 
 const candleOf = (p: ChartPoint) => (p.candle ? { time: p.time as UTCTimestamp, ...p.candle } : { time: p.time as UTCTimestamp });
@@ -84,7 +88,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions, indicators, indicatorActions, tabId, detectors }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions, indicators, indicatorActions, tabId, detectors, drawingKeys }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -130,6 +134,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized, formatChanged: indicatorsFormatChanged } = ind;
   const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view: 'yes', detectors, shown, themeVersion });
+  const drw = useChartDrawings({ ticker, interval, view: 'yes', keys: drawingKeys, themeVersion });
+  const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
   // A tab with a detector on reads its bars while hidden too (169a).
   const reading = shown || watching(detectors);
 
@@ -200,6 +206,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     const sides = ['bid', 'ask'] as const;
     drawIndicators(next);
     drawDetections(next, closedAsOf(held.askedSec));
+    drawDrawings(next);
     if (from === null) {
       candles.current?.setData(next.map(candleOf) as never);
       volume.current?.setData(next.map(volumeOf) as never);
@@ -212,7 +219,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       candles.current?.update(candleOf(next[i]!) as never, i < last);
       volume.current?.update(volumeOf(next[i]!) as never, i < last);
     }
-  }, [drawIndicators, drawDetections]);
+  }, [drawIndicators, drawDetections, drawDrawings]);
 
   const build = useCallback((): ChartPoint[] => {
     const held = data.current;
@@ -332,6 +339,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     drawPositions();
     attachIndicators(chart);
     attachDetections(chart, candleSeries);
+    attachDrawings(chart, candleSeries);
 
     const measure = () => {
       const w = el.clientWidth;
@@ -383,12 +391,13 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       resetHistory('');
       detachIndicators();
       detachDetections();
+      detachDrawings();
       chart.remove();
       chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = undefined as never;
       positionLines.current = []; // they went with the chart
       data.current = { ...data.current, key: '', points: [], bars: null, fit: NOT_FITTED };
     };
-  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections]);
+  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings]);
 
   // The theme, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
@@ -520,20 +529,25 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
 
   return (
     <div className={s.chart} data-testid="perp-chart">
-      <div className={s.plot}>
-        <div ref={host} className={s.host} />
-        {legend !== '' && <div className={s.legend}>{legend}</div>}
-        {ind.paneLegends}
-        {marksList}
-        <div className={s.corner}>
-          {ind.priceLegend}
-          {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}
-          {status === 'failed' && <div className={s.status}>couldn't read the bars</div>}
-          {positions.map((l) => (
-            <div key={l.key} className={l.side === 'long' ? s.long : s.short} data-testid="perp-position">
-              {l.label}
-            </div>
-          ))}
+      <div className={dr.row}>
+        {drw.toolbar}
+        <div className={s.plot}>
+          <div ref={host} className={s.host} />
+          {legend !== '' && <div className={s.legend}>{legend}</div>}
+          {ind.paneLegends}
+          {marksList}
+          {drw.wordsList}
+          <div className={s.corner}>
+            {ind.priceLegend}
+            {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}
+            {status === 'failed' && <div className={s.status}>couldn't read the bars</div>}
+            {drw.note !== null && <div className={s.status}>{drw.note}</div>}
+            {positions.map((l) => (
+              <div key={l.key} className={l.side === 'long' ? s.long : s.short} data-testid="perp-position">
+                {l.label}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

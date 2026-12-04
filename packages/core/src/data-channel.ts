@@ -20,6 +20,7 @@ import type { MarketContext } from './storage/catalog-store';
 import type { AsyncApi, StoreApi } from './storage/rpc';
 import { SettingsError, type SettingsStore } from './settings-store';
 import { WorkspaceError, type WorkspaceStore } from './workspace-store';
+import { DrawingsError, type DrawingsStore } from './drawings-store';
 import type { AccountViewService } from './account/account-view';
 import type { AccountReads } from './value/account-reads';
 import { ProbabilitiesError, notReadyMessage, type OwnerProbabilities } from './value/owner-probabilities';
@@ -123,6 +124,8 @@ export interface DataChannelOptions {
   settings?: () => Pick<SettingsStore, 'get' | 'save'> | undefined;
   /** The workspace (the page's open event tabs): a file in the environment's folder. Undefined until the core has been initialized. */
   workspace?: () => Pick<WorkspaceStore, 'get' | 'save'> | undefined;
+  /** Each instrument's drawings (decision 57, 177a): a file in the environment's folder. Undefined until the core has been initialized. */
+  drawings?: () => Pick<DrawingsStore, 'get' | 'save'> | undefined;
   /**
    * The owner's fills in one market at or after a time (Unix seconds), oldest first, at most `MAX_OWNER_FILLS`: a read of the ledger. Undefined
    * until the ledger can be read (and in a simulated run with none); the request is then answered with an error. Account data: never logged.
@@ -265,7 +268,7 @@ export function describeError(err: unknown, requestType?: string): string {
     if (err.status === 429) return 'Kalshi is rate limiting requests; try again shortly';
     return `Kalshi returned an error (${err.status})`;
   }
-  if (err instanceof WatchlistError || err instanceof SettingsError || err instanceof WorkspaceError || err instanceof FollowedSeriesError || err instanceof ProbabilitiesError) return err.message; // fixed phrases of our own
+  if (err instanceof WatchlistError || err instanceof SettingsError || err instanceof WorkspaceError || err instanceof DrawingsError || err instanceof FollowedSeriesError || err instanceof ProbabilitiesError) return err.message; // fixed phrases of our own
   // Only our own validation messages are passed on; any other RangeError (money.ts quotes values) is not.
   if (err instanceof RangeError && OWN_RANGE_ERRORS.test(err.message)) return err.message;
   if (err instanceof Error) {
@@ -559,6 +562,10 @@ export class DataChannel {
       await this.runWorkspace(m);
       return;
     }
+    if (m.type === 'drawings-load' || m.type === 'drawings-save') {
+      await this.runDrawings(m);
+      return;
+    }
     if (m.type === 'fills') {
       await this.runFills(m, signal);
       return;
@@ -831,6 +838,19 @@ export class DataChannel {
     }
     await store.save(m.workspace);
     this.reply({ type: 'workspace-saved', id: m.id });
+  }
+
+  /** An instrument's drawings. A save is not cancelled once it has begun. */
+  private async runDrawings(m: Extract<UiToCore, { type: 'drawings-load' | 'drawings-save' }>): Promise<void> {
+    const store = this.opts.drawings?.();
+    if (!store) throw new DrawingsError('the drawings are not available yet');
+    if (m.type === 'drawings-load') {
+      const snap = await store.get(m.ticker);
+      this.reply({ type: 'drawings', id: m.id, ticker: m.ticker, drawings: snap.drawings, ...(snap.notice ? { notice: snap.notice } : {}) });
+      return;
+    }
+    await store.save(m.ticker, m.drawings);
+    this.reply({ type: 'drawings-saved', id: m.id });
   }
 
   /** The owner's fills in a market, read from the ledger. A cancel drops the answer; the failure is described in our own words, and the fills are never logged. */

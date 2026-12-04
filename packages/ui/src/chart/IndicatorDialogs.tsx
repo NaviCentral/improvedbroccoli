@@ -25,6 +25,8 @@ export interface IndicatorDialogs {
   openAdd(): void;
   /** The dialog open now, if any, to render with the tab. */
   dialogs: ReactNode;
+  /** A dialog is open: the tab's keys are the dialog's. */
+  open: boolean;
 }
 
 /**
@@ -77,7 +79,7 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
         onClose={() => setOpen(null)}
       />
     );
-  return { actions, openAdd: () => setOpen({ kind: 'add' }), dialogs };
+  return { actions, openAdd: () => setOpen({ kind: 'add' }), dialogs, open: open !== null };
 }
 
 function AddDialog({ list, onAdd, onClose }: { list: readonly WorkspaceIndicator[]; onAdd(kind: string): void; onClose(): void }) {
