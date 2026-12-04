@@ -33,8 +33,10 @@
  *   (`AlertDialog`); the tab's Alerts section in the side panel lists the instrument's, each with its condition, trigger and state, to
  *   edit or remove. At each reading of the chart, its latest price and its last closed bar (`closedBars`, as detection judges them),
  *   they are stepped (`alertsStep`); one that fires is an alert on the tab, quiet or interrupting as set (`reportPriceAlerts`), and an
- *   only-once one is stopped and saved. While the instrument has one that can still fire, a hidden tab keeps reading (`alert-watch.ts`).
- *   At most MAX_ALERTS an instrument. Editing an alert restarts it.
+ *   only-once one is stopped and saved. While the instrument has one that can still fire (`canFire`), a hidden tab keeps reading
+ *   (`alert-watch.ts`). At most MAX_ALERTS an instrument. Editing an alert restarts it. The dialog's answer is taken in the view it was
+ *   asked in (`alertAnswer`: on an event market's NO view, its price and its way turned over), and every alert is said in the view's
+ *   terms (`alertWords`).
  * - **The pointer's place** is the page's own (`paneSpot`), for the drawing under way and the measure as for clicks: the library's
  *   crosshair point is measured in whichever pane the pointer is over, so over an indicator's pane it would be read as a price. Delete or Backspace, or the column's
  *   Remove, removes the drawing selected. Ctrl+Z undoes the instrument's last change, Ctrl+Y or Ctrl+Shift+Z redoes it, back to when
@@ -52,15 +54,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { reportPriceAlerts } from '../alerts/alerts-store';
 import type { ChartPoint } from '../chart/bar-grid';
 import { timeAtLogical } from '../chart/candle-model';
-import { closedBars } from '../chart/detection-model';
 import { PanelSection } from '../shell/side-panel';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
 import { getDrawings, isCancelled, saveDrawings } from '../data';
 import { canvasColors } from '../theme/theme';
 import { barsBetween, click, dragged, drawingWords, editKey, hideKey, magnetized, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
-import { AlertDialog, type AlertDraft, type AlertTarget } from './AlertDialog';
-import { alertsStep, conditionWords, nextAlertId, NO_ALERTS_STATE, triggerWords, type AlertsState } from './alert-model';
+import { AlertDialog, type AlertTarget } from './AlertDialog';
+import { alertAnswer, alertsStep, alertWords, canFire, ended, NO_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState } from './alert-model';
 import { setAlertWatched } from './alert-watch';
 import { getDrawingPrefs, setDrawingPref, useDrawingPrefs } from './drawing-prefs';
 import s from './ChartDrawings.module.css';
@@ -160,7 +161,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   /** The instrument's alerts as shown in the Alerts section, what they were last stepped against, and the alert's dialog (an alert edited, or a new one). */
   const [alerts, setAlerts] = useState<readonly DrawingAlert[]>([]);
   const alertsState = useRef<AlertsState>(NO_ALERTS_STATE);
-  const [alerting, setAlerting] = useState<{ target: AlertTarget; editing: DrawingAlert | null } | null>(null);
+  const [alerting, setAlerting] = useState<{ target: AlertTarget; editing: DrawingAlert | null; view: 'yes' | 'no' } | null>(null);
+  /** The latest bar's time read (null: none yet), for whether an alert's drawing has ended (`canFire`). */
+  const [latestSec, setLatestSec] = useState<number | null>(null);
   /**
    * The Alerts section is rendered from the chart's first effect on, so it registers in the side panel after the tab's own sections
    * (the Book; an event's Outcomes, how its market is picked), which the panel keeps in the order they register.
@@ -323,12 +326,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     );
   }, [commit]);
 
-  /** Hides all drawings on every chart, or shows them; hidden, none stays selected. */
-  const toggleHidden = useCallback(() => {
-    const hide = !getDrawingPrefs().hidden;
-    setDrawingPref('hidden', hide);
-    if (hide) select(null);
-  }, [select]);
+  /** Hides all drawings on every chart, or shows them (each chart lets its selection go, below). */
+  const toggleHidden = useCallback(() => setDrawingPref('hidden', !getDrawingPrefs().hidden), []);
 
   /**
    * A click at a point of the price pane: an anchor for the tool in hand (the measure's ends; a text's place, its words then asked);
@@ -403,6 +402,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     setAsking(null);
     setAlerting(null);
     setAlerts([]);
+    setLatestSec(null);
     setDrawings([]);
     setNote(null);
     setTool('cursor');
@@ -461,6 +461,10 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   }, [opts.keys, setTool, select, remove, step, toggleHidden]);
 
   useEffect(() => paint(), [opts.themeVersion, opts.view, opts.interval, prefs.hidden, paint]);
+  // Hidden, on every chart (the switch is every chart's), none stays selected: an unseen drawing is never removed or locked.
+  useEffect(() => {
+    if (prefs.hidden) select(null);
+  }, [prefs.hidden, select]);
 
   /** The press a release is measured from, and the way to stop listening to the chart's element. */
   const pressed = useRef<{ x: number; y: number } | null>(null);
@@ -564,28 +568,18 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       const series = seriesRef.current;
       // Stepped at every reading, with alerts or none, so an alert set now is read against the price before it at the next reading.
       if (ticker === null || ticker !== o.ticker || !series) return;
-      const reading = (time: number, close: number) => ({ time, price: shownPrice(close, o.view) });
-      const lastBar = [...points.current].reverse().find((p) => p.candle);
-      const closed = closedBars(points.current, o.interval, closedBySec).at(-1);
-      const step = alertsStep(alertsState.current, {
-        key: `${ticker}|${o.interval}|${o.view}`,
-        alerts: list,
-        drawings,
-        latest: lastBar?.candle ? reading(lastBar.time, lastBar.candle.close) : null,
-        closed: closed ? reading(closed.time, closed.close) : null,
-      });
+      const r = readingsOf(points.current, o.interval, o.view, closedBySec);
+      setLatestSec(r.latest?.time ?? null);
+      const step = alertsStep(alertsState.current, { key: `${ticker}|${o.interval}|${o.view}`, alerts: list, drawings, ...r });
       alertsState.current = step.state;
       if (step.fired.length === 0) return;
-      const on = (a: DrawingAlert) => {
-        const d = drawings.find((x) => x.id === a.drawing);
-        return d ? drawingWords(d, o.view).text : series.priceFormatter().format(shownPrice(a.price ?? 0, o.view));
-      };
+      const format = (p: number) => series.priceFormatter().format(p);
       reportPriceAlerts(
         o.tabId,
-        step.fired.map((a) => ({ text: `${ticker}: ${conditionWords(a.condition)} ${on(a)}`, interrupt: a.interrupt === true })),
+        step.fired.map((a) => ({ text: `${ticker}: ${alertWords(a, drawings, o.view, format)}`, interrupt: a.interrupt === true })),
       );
-      const once = new Set(step.fired.filter((a) => a.trigger === 'once').map((a) => a.id));
-      if (once.size > 0) saveAlerts(list.map((a) => (once.has(a.id) ? { ...a, stopped: true as const } : a)));
+      const stopped = stoppedAfter(list, step.fired);
+      if (stopped) saveAlerts(stopped);
     },
     [saveAlerts],
   );
@@ -599,8 +593,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     [paint, runAlerts],
   );
 
-  // While the instrument has an alert that can still fire, its tab keeps reading when hidden.
-  const live = alerts.some((a) => !a.stopped);
+  // While the instrument has an alert that can still fire, its tab keeps reading when hidden; the alerts shown are the instrument's
+  // only once read (at a change of instrument, until the new one's are, they are the last one's).
+  const live = held.current.ticker === opts.ticker && alerts.some((a) => canFire(a, drawings, latestSec));
   useEffect(() => {
     const ticker = opts.ticker;
     if (ticker === null || !live) return undefined;
@@ -609,32 +604,34 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   }, [opts.ticker, live]);
 
   /** The alert's dialog: on the drawing selected when it takes alerts, else on a price (the latest, as the chart shows it, to start from). */
+  const drawingTarget = (d: Drawing, view: 'yes' | 'no'): AlertTarget => ({ drawing: d.id, words: drawingWords(d, view).text, conditions: ALERT_CONDITIONS[d.kind], ended: ended(d, latestSec) });
   const openAlert = () => {
+    const view = now.current.view;
     const d = held.current.drawings.find((x) => x.id === selectedRef.current);
-    const conditions = d ? ALERT_CONDITIONS[d.kind] : [];
-    if (d && conditions.length > 0) {
-      setAlerting({ target: { drawing: d.id, words: drawingWords(d, now.current.view).text, conditions }, editing: null });
+    if (d && ALERT_CONDITIONS[d.kind].length > 0) {
+      setAlerting({ target: drawingTarget(d, view), editing: null, view });
       return;
     }
     const last = [...points.current].reverse().find((p) => p.candle);
-    setAlerting({ target: { price: last?.candle ? Number(last.candle.close.toPrecision(10)) : 0 }, editing: null });
+    setAlerting({ target: { price: last?.candle ? Number(last.candle.close.toPrecision(10)) : 0 }, editing: null, view });
   };
   const editAlert = (a: DrawingAlert) => {
+    const view = now.current.view;
     const d = held.current.drawings.find((x) => x.id === a.drawing);
-    const target: AlertTarget = d ? { drawing: d.id, words: drawingWords(d, now.current.view).text, conditions: ALERT_CONDITIONS[d.kind] } : { price: Number(shownPrice(a.price ?? 0, now.current.view).toPrecision(10)) };
-    setAlerting({ target, editing: a });
+    setAlerting({ target: d ? drawingTarget(d, view) : { price: Number(shownPrice(a.price ?? 0, view).toPrecision(10)) }, editing: a, view });
   };
-  /** The alert's dialog answered: a new alert added (at most MAX_ALERTS), or the alert edited and restarted; a price in the YES view's terms. */
+  /** The alert's dialog answered (`alertAnswer`, in the view it was asked in): a new alert added (at most MAX_ALERTS), or the alert edited; either restarted. */
   const answerAlert = (draft: AlertDraft) => {
     const a = alerting;
     setAlerting(null);
-    const list = held.current.alerts;
     if (!a || held.current.ticker === null) return;
-    const target = draft.drawing !== undefined ? { drawing: draft.drawing } : { price: shownPrice(draft.price ?? 0, now.current.view) };
-    const fields = { ...target, condition: draft.condition, trigger: draft.trigger, ...(draft.interrupt ? { interrupt: true as const } : {}) };
-    if (a.editing) saveAlerts(list.map((x) => (x.id === a.editing!.id ? { id: x.id, ...fields } : x)));
-    else if (list.length >= MAX_ALERTS) setNote(`an instrument keeps at most ${MAX_ALERTS} alerts`);
-    else saveAlerts([...list, { id: nextAlertId(list), ...fields }]);
+    const r = alertAnswer(held.current.alerts, draft, a.view, a.editing?.id ?? null);
+    if (r === 'full') {
+      setNote(`an instrument keeps at most ${MAX_ALERTS} alerts`);
+      return;
+    }
+    alertsState.current = restarted(alertsState.current, r.id);
+    saveAlerts(r.list);
   };
 
   const selectedLocked = drawings.some((d) => d.id === selected && d.locked === true);
@@ -717,15 +714,12 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   ) : alerting ? (
     <AlertDialog
       target={alerting.target}
-      {...(alerting.editing ? { initial: { condition: alerting.editing.condition, trigger: alerting.editing.trigger, interrupt: alerting.editing.interrupt === true } } : {})}
+      {...(alerting.editing ? { initial: { condition: viewedCondition(alerting.editing.condition, alerting.view), trigger: alerting.editing.trigger, interrupt: alerting.editing.interrupt === true } } : {})}
       onOk={answerAlert}
       onCancel={() => setAlerting(null)}
     />
   ) : null;
-  const priceWords = (a: DrawingAlert) => {
-    const d = drawings.find((x) => x.id === a.drawing);
-    return d ? drawingWords(d, opts.view).text : `Price ${seriesRef.current?.priceFormatter().format(shownPrice(a.price ?? 0, opts.view)) ?? shownPrice(a.price ?? 0, opts.view)}`;
-  };
+  const format = (p: number) => seriesRef.current?.priceFormatter().format(p) ?? String(p);
   const panel =
     opts.ticker === null || !mounted ? null : (
       <PanelSection id="alerts" title="Alerts">
@@ -736,18 +730,16 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
             <ul className={s.alertList} aria-label="Alerts">
               {alerts.map((a) => (
                 <li key={a.id} className={s.alert} data-testid={`alert-${a.id}`} data-stopped={a.stopped ? '' : undefined}>
-                  <span className={s.alertWords}>
-                    {conditionWords(a.condition)} {priceWords(a)}
-                  </span>
+                  <span className={s.alertWords}>{alertWords(a, drawings, opts.view, format)}</span>
                   <span className={s.alertHow}>
                     {triggerWords(a.trigger)}
                     {a.interrupt ? ', interrupts' : ', quiet'}
-                    {a.stopped ? ', fired: stopped' : ''}
+                    {a.stopped ? ', fired: stopped' : canFire(a, drawings, latestSec) ? '' : ", can't fire: its drawing ends before the latest bar"}
                   </span>
                   <Button variant="chip" small data-testid={`alert-${a.id}-edit`} onClick={() => editAlert(a)}>
                     Edit
                   </Button>
-                  <Button variant="chip" small data-testid={`alert-${a.id}-remove`} onClick={() => saveAlerts(alerts.filter((x) => x.id !== a.id))}>
+                  <Button variant="chip" small data-testid={`alert-${a.id}-remove`} onClick={() => saveAlerts(held.current.alerts.filter((x) => x.id !== a.id))}>
                     Remove
                   </Button>
                 </li>

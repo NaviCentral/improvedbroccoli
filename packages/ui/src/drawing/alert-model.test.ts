@@ -1,6 +1,7 @@
-import type { Drawing, DrawingAlert } from '@improvedbroccoli/protocol';
+import { MAX_ALERTS, type Drawing, type DrawingAlert } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
-import { alertsStep, areaAt, lineAt, meets, nextAlertId, NO_ALERTS_STATE, type AlertsInput } from './alert-model';
+import type { ChartPoint } from '../chart/bar-grid';
+import { alertAnswer, alertsStep, alertWords, areaAt, canFire, endsAt, lineAt, meets, nextAlertId, NO_ALERTS_STATE, readingsOf, restarted, stoppedAfter, viewedCondition, type AlertsInput, type AlertsState } from './alert-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const hline: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 100)] };
@@ -76,5 +77,76 @@ describe('a step of the alerts', () => {
 
   it('a new id is one more than the highest of the instrument\'s', () => {
     expect([nextAlertId([]), nextAlertId([crossUp, { ...above, id: 'a7' }, { ...atClose, id: 'x' }])]).toEqual(['a1', 'a8']);
+  });
+});
+
+describe("an event market's NO view: alerts kept in the YES view's terms, set and said in the view's", () => {
+  /** A one-minute bar at a time, its close as the chart shows it. */
+  const bar = (time: number, close: number): ChartPoint => ({ time, candle: { open: close, high: close, low: close, close }, volume: 1 });
+  const fmt = (p: number) => p.toFixed(0);
+
+  it('a condition with a way is turned over in the NO view (up is down, greater is less), the same turn back; the others and the YES view as they are', () => {
+    expect((['crossing', 'crossingUp', 'crossingDown', 'greaterThan', 'lessThan', 'entering', 'exiting'] as const).map((c) => viewedCondition(c, 'no'))).toEqual(['crossing', 'crossingDown', 'crossingUp', 'lessThan', 'greaterThan', 'entering', 'exiting']);
+    expect([viewedCondition('crossingUp', 'yes'), viewedCondition(viewedCondition('greaterThan', 'no'), 'no')]).toEqual(['crossingUp', 'greaterThan']);
+  });
+
+  it('"Crossing up 31" set in the NO view, NO at 30: kept as YES crossing down 69, it fires as NO rises through 31 and not as it falls back, and reads in each view in its terms', () => {
+    const made = alertAnswer([], { price: 31, condition: 'crossingUp', trigger: 'perBar', interrupt: false }, 'no', null);
+    expect(made).toEqual({ list: [{ id: 'a1', price: 69, condition: 'crossingDown', trigger: 'perBar' }], id: 'a1' });
+    const list = made === 'full' ? [] : made.list;
+    let s: AlertsState = NO_ALERTS_STATE;
+    const fired = [30, 32, 30].map((no, i) => {
+      // Each reading in a bar of its own, so once per bar holds nothing back.
+      const r = alertsStep(s, { key: 'KXE|1|no', alerts: list, drawings: [], ...readingsOf([bar(0, 30), bar(60 * (i + 1), no)], 1, 'no', 60) });
+      s = r.state;
+      return r.fired.map((a) => a.id);
+    });
+    expect(fired).toEqual([[], ['a1'], []]);
+    expect([alertWords(list[0]!, [], 'no', fmt), alertWords(list[0]!, [], 'yes', fmt)]).toEqual(['Crossing up Price 31', 'Crossing down Price 69']);
+  });
+
+  it("an answer on a drawing keeps the drawing and turns the way; an edit keeps its id and restarts it (not stopped); a new one past the most kept is 'full'", () => {
+    const was: DrawingAlert = { id: 'a3', drawing: 'h', condition: 'crossing', trigger: 'once', stopped: true };
+    expect(alertAnswer([was], { drawing: 'h', condition: 'greaterThan', trigger: 'perBarClose', interrupt: true }, 'no', 'a3')).toEqual({ list: [{ id: 'a3', drawing: 'h', condition: 'lessThan', trigger: 'perBarClose', interrupt: true }], id: 'a3' });
+    expect(alertAnswer([was], { drawing: 'h', condition: 'crossing', trigger: 'once', interrupt: false }, 'yes', null)).toEqual({ list: [was, { id: 'a4', drawing: 'h', condition: 'crossing', trigger: 'once' }], id: 'a4' });
+    const full = Array.from({ length: MAX_ALERTS }, (_, i) => ({ ...was, id: `a${i + 1}` }));
+    expect(alertAnswer(full, { price: 1, condition: 'crossing', trigger: 'once', interrupt: false }, 'yes', null)).toBe('full');
+    expect(alertAnswer(full, { price: 1, condition: 'crossing', trigger: 'once', interrupt: false }, 'yes', 'a2')).not.toBe('full');
+  });
+});
+
+describe("the chart's readings, a stop, an alert that can't fire, a restart", () => {
+  const bar = (time: number, close: number): ChartPoint => ({ time, candle: { open: close, high: close, low: close, close }, volume: 1 });
+
+  it('the readings: the latest bar with a candle (a quiet slot passed over) and the last bar closed by the time given, in the YES terms', () => {
+    const points: ChartPoint[] = [bar(0, 30), bar(60, 31), { time: 120, volume: 0 }];
+    expect(readingsOf(points, 1, 'no', 120)).toEqual({ latest: { time: 60, price: 69 }, closed: { time: 60, price: 69 } });
+    expect(readingsOf(points, 1, 'yes', 119)).toEqual({ latest: { time: 60, price: 31 }, closed: { time: 0, price: 30 } });
+    expect(readingsOf([], 1, 'yes', 120)).toEqual({ latest: null, closed: null });
+  });
+
+  it('an only-once alert that fired is stopped; one that fires once per bar is not; nothing stopped is null', () => {
+    const once: DrawingAlert = { id: 'a1', price: 1, condition: 'crossing', trigger: 'once' };
+    const perBar: DrawingAlert = { id: 'a2', price: 1, condition: 'crossing', trigger: 'perBar' };
+    expect(stoppedAfter([once, perBar], [once, perBar])).toEqual([{ ...once, stopped: true }, perBar]);
+    expect(stoppedAfter([once, perBar], [perBar])).toBeNull();
+  });
+
+  it("a drawing's end: a trend line's, a rectangle's and a channel's span's, a ray's drawn back in time; none for one that goes on; an alert on an ended one can't fire", () => {
+    expect([endsAt(trend), endsAt(rect), endsAt(channel), endsAt(rayBack), endsAt({ ...rayBack, points: [at(600, 100), at(1200, 160)] }), endsAt(hline), endsAt(hray)]).toEqual([1200, 1200, 1200, 1200, null, null, null]);
+    const on = (drawing: string): DrawingAlert => ({ id: 'a1', drawing, condition: 'crossing', trigger: 'perBar' });
+    const all = [trend, hline, rect];
+    expect([canFire(on('t'), all, 1200), canFire(on('t'), all, 1260), canFire(on('t'), all, null), canFire(on('h'), all, 99_999), canFire(on('x'), all, 1260)]).toEqual([true, false, true, true, false]);
+    expect([canFire(on('gone'), all, null), canFire({ id: 'a2', price: 1, condition: 'crossing', trigger: 'once', stopped: true }, all, null), canFire({ id: 'a3', price: 1, condition: 'crossing', trigger: 'once' }, all, 99_999)]).toEqual([false, false, true]);
+  });
+
+  it('a restarted alert fires again in the bar it last fired in: an edit, or a new one on a removed one\'s id, starts afresh', () => {
+    const above: DrawingAlert = { id: 'a1', price: 100, condition: 'greaterThan', trigger: 'perBar' };
+    const step = (s: AlertsState, price: number) => alertsStep(s, { key: 'K', alerts: [above], drawings: [], latest: at(60, price), closed: null });
+    const fired = step(step(NO_ALERTS_STATE, 99).state, 101);
+    expect(fired.fired.map((a) => a.id)).toEqual(['a1']);
+    expect(step(fired.state, 102).fired).toEqual([]);
+    expect(step(restarted(fired.state, 'a1'), 102).fired.map((a) => a.id)).toEqual(['a1']);
+    expect(restarted(fired.state, 'a9')).toBe(fired.state);
   });
 });

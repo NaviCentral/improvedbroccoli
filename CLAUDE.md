@@ -34,8 +34,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   horizontal ray, the vertical line, the parallel channel, the Fibonacci retracement, the rectangle, text and the measure. The
   batched review of steps 1 to 3 is in (2026-12-04), its fixes made. Step 4 is in (2026-12-04): magnet, lock and hide. Step 5 is in
   (2026-12-04): alerts on drawings and prices, kept with each instrument's drawings, set by the bell, listed in the tab's Alerts
-  section, run on every open tab showing the instrument. Next: a batched review of steps 4 and 5, then the slice's gate (step 6), the
-  owner's to try.
+  section, run on every open tab showing the instrument. The batched review of steps 4 and 5 is in (2026-12-04), its fixes made (an
+  alert set in the NO view now fires its way). Next: the slice's gate (step 6), the owner's to try.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

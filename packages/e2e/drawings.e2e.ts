@@ -384,3 +384,26 @@ test('alerts: the bell sets one on a price (or on the drawing selected), the Ale
   await expect(alerts.getByTestId('alert-a1')).toHaveCount(0);
   await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.map((a) => a.id)).toEqual(['a2']);
 });
+
+test("a hidden tab reads on while its instrument has an alert that can still fire: the coin's tab out of view, its price crossing fires the alert", async ({ page, desk }) => {
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  const bars = risingBars(nowMs); // the last closes at 130, a minute before `nowMs`
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, bars);
+  await page.clock.install({ time: nowMs + 5_000 });
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+  await active(page).getByTestId('drawing-alert').click();
+  await page.getByTestId('drawing-alert-price').fill('131');
+  await page.getByTestId('drawing-alert-ok').click();
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.length).toBe(1);
+
+  // Another perp's tab in view: the coin's is hidden, its latest candles read every 30 s while its alert can still fire.
+  await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
+  await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, [...bars, { ...bars.at(-1)!, startMs: nowMs, endMs: nowMs + MINUTE, price: { open: 130_000, high: 132_500, low: 129_500, close: 132_000 } }]);
+  await page.clock.fastForward(31_000);
+  await expect(page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ })).toHaveText('alerts 1');
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]?.stopped).toBe(true);
+  await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
+});

@@ -150,6 +150,15 @@ their own tests (the testing table below).
    an only-once one stopped and saved, and a hidden tab reading on while its instrument has a live alert (`alert-watch.ts`). Not
    in the popped-out panel: its Alerts section is the chart's, and the pop-out draws none; a copy of its own there would be a second
    view of the instrument's lists, which the store's review warned of (to settle with the layouts slice's, or at the owner's ask).
+   **The batched review of steps 4 and 5** (2026-12-04): its blocking finding fixed (an alert set in an event market's NO view kept
+   its price turned over to the YES view's terms but not its way, so crossing up, crossing down, greater than and less than fired
+   the other way: the dialog's answer is now taken in the view it was asked in, its way turned over too, and every alert is said in
+   the view's terms, `viewedCondition`, `alertAnswer`, `alertWords`), with its others: hiding lets the selection go on every chart,
+   not only the one hidden from; an alert on a drawing whose span ends before the latest bar is said not to fire (in the dialog and
+   the list) and keeps no hidden tab reading (`canFire`), since whether TradingView reads such a line on past its end is unverified;
+   an edited alert, or a new one on a removed one's id, restarts its once-per-bar (`restarted`); Remove takes the list as held, so it
+   never undoes a stop just made; the watch isn't set for a new instrument on the last one's alerts. The readings and the stops moved
+   to the pure module (`readingsOf`, `stoppedAfter`), tested; a Playwright test pins a hidden tab's alert firing.
    **The batched review of steps 1 to 3** (2026-12-04): its blocking finding fixed (a text's dialog left open while the event tab's
    market changed, from the popped-out panel, saved to the other market: the dialog now closes with the instrument, and its answer
    counts only on the instrument it was asked on and only for a text), with its three others (the drawing under way read from the

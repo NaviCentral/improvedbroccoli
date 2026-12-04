@@ -5,6 +5,91 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 1's gate (step 6): drawing tools, with alerts
+
+**What changed:**
+- **Slice 1's steps 1 to 5 are in:**
+  - **Drawings:** the tools' column down the chart's left edge: the trend line, the ray, the horizontal line and ray, the vertical
+    line, the parallel channel, the Fibonacci retracement, the rectangle, text and the measure.
+  - **Editing:** select, drag, Delete, Ctrl+Z and Ctrl+Y.
+  - **Magnet, lock and hide.**
+  - **Alerts** on a drawing or on a price.
+
+  Each step's checkpoint is below. A drawing and its alerts belong to the instrument, so they show on every tab and at every
+  interval showing it, and the app keeps them across restarts.
+- **The gate** (docs/plan.md, slice 1, step 6): you draw on a perp's chart and see each drawing at every interval and after a
+  restart; you edit it; you set an alert on it and one on a price, and see each fire.
+- **The batched review of steps 4 and 5** made one blocking fix: an alert set on an event market's NO view now fires the way it
+  says. Its entry is below.
+
+**To try** (production; for alerts that fire within minutes, first try steps 1 to 9 on the simulated Kalshi's drill perps:
+`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, then **KXSYNBREAKPERP** at 1m):
+1. `pnpm start`, and open a perp you follow at **1m**.
+2. **Draw** from the column:
+   - a horizontal line (**Alt+H**, one click);
+   - a trend line (**Alt+T**, two clicks), with its second click right of the last bar;
+   - a rectangle around the last few bars;
+   - a parallel channel (three clicks);
+   - a Fibonacci retracement (**Alt+F**);
+   - a text (**T**: click, type, Enter).
+
+   Each draws where you clicked, and the tool goes back to the cursor.
+3. **Every interval:** switch to 5m, 15m, 1h and 1d, then back to 1m. Each drawing stays at the same times and prices; a short
+   drawing may be tiny on 1d.
+4. **After a restart:** close the window, `pnpm start` again, and open the same perp. The drawings are all there.
+5. **Edit:**
+   - Click the trend line to select it: its handles show.
+   - Drag it, then drag one of its ends.
+   - Press **Delete**: it goes. **Ctrl+Z** brings it back; **Ctrl+Y** removes it again; **Ctrl+Z** once more.
+6. **An alert on a drawing:**
+   - Select the horizontal line and drag it to just above the last price.
+   - Click the **bell**: the dialog names the line. Choose **Crossing**, **Once per bar**, tick **Interrupt**, and click OK.
+   - The side panel's **Alerts** section lists it.
+7. **An alert on a price:**
+   - Press **Escape** so nothing is selected, then click the **bell**: the price starts at the last close.
+   - Set it a little below that, and choose **Crossing down**, **Only once**, quiet. Click OK.
+8. **Each fires:**
+   - When the price crosses the line: a sound, a taskbar flash and an entry in the toolbar's alerts. It can fire again in a later
+     bar.
+   - When the price falls through the price alert: an entry in the toolbar's alerts. Its row in the Alerts section then reads
+     "fired: stopped".
+9. **On a hidden tab:** set another alert near the price, open another perp in a new tab (a middle-click in the search), and wait.
+   The alert still fires, and the first tab is marked.
+
+**Not done:**
+- **The popped-out side panel has no Alerts section.** The list is the chart's; the alerts still run in the main window.
+- **An undo brings back a drawing without its alerts.**
+- **An alert on an ended drawing can't fire.** That is a trend line, a ray drawn back in time, a rectangle or a channel whose span
+  ends before the latest bar. The dialog and the list say so. Whether TradingView reads such a line on past its end is unverified.
+- **The Fibonacci levels are the classic seven.** TradingView's help names no default set (unverified).
+- **A text's words are typed in a dialog,** not on the chart.
+- **Alerts run only while the app runs,** with a tab showing their instrument. There is no expiry and no message of your own.
+- **One tab shows an instrument.** Two charts of one instrument (the layouts slice) will need their lists kept in step.
+
+### 2026-12-04: the batched review of slice 1's steps 4 and 5
+
+**What changed:**
+- **An alert set on an event market's NO view fires the way it says.** Before, the price was turned over to YES terms but the
+  direction wasn't: "Crossing up" set while viewing NO fired when NO fell. Now it fires when NO rises. The list says "Crossing up" in
+  the NO view and "Crossing down" at the turned-over price in the YES view. Perps have no NO view and weren't affected.
+- **Hiding the drawings lets go of the selection on every chart,** so Delete or the lock can't act on a drawing you can't see.
+- **An alert on an ended drawing says "can't fire",** in the dialog and the list. That is a trend line, a ray drawn back, a
+  rectangle or a channel whose span ends before the latest bar. Such an alert doesn't keep a hidden tab reading.
+- **An edited once-per-bar alert can fire again in the same bar.**
+- **Remove in the Alerts section no longer undoes a stop just made.**
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, open an event market and switch its chart to **NO**.
+2. Click the bell with nothing selected and set the price a cent above NO's last price. Choose **Crossing up**, **Once per bar**,
+   and click OK. The list says "Crossing up Price …".
+3. Switch the chart to YES: the same alert reads "Crossing down" at 100 less the price. Switch back to NO.
+4. When NO rises through it, it fires.
+5. Draw a trend line on past bars (both clicks left of the last bar), select it and click the bell. The dialog says it ends before
+   the latest bar, and an alert on it can't fire.
+
+**Not done:**
+- The rest is the slice's gate, above.
+
 ### 2026-12-04: parity slice 1, step 5, alerts on drawings and prices (the slice's last step)
 
 **What changed:**

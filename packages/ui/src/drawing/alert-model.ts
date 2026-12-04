@@ -17,9 +17,17 @@
  *   candles every 5 s in view, 30 s hidden with an alert; an event market's live bars).
  * - **The first reading** of an instrument (or of an interval or view changed) is where the price is, not a move: nothing fires on it,
  *   as a chart's first read announces no detection (171a).
+ * - **An event market's NO view:** the alerts are kept in the YES view's terms, as the drawings are, so a price is turned over
+ *   (`shownPrice`) and so is a condition with a way (`viewedCondition`: NO up is YES down, NO greater is YES less); one set in the NO
+ *   view means what it said there, and reads in each view in that view's terms.
+ * - **An alert that can't fire:** one on a trend line, a ray drawn back in time, a rectangle or a channel whose span ends before the
+ *   latest bar (`canFire`); its line isn't there to cross. It is said so in the dialog and the list, and a hidden tab doesn't read on
+ *   for it.
  */
-import type { AlertCondition, AlertTrigger, Drawing, DrawingAlert } from '@improvedbroccoli/protocol';
-import { channelOffset } from './drawing-model';
+import { MAX_ALERTS, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert } from '@improvedbroccoli/protocol';
+import type { ChartPoint } from '../chart/bar-grid';
+import { closedBars } from '../chart/detection-model';
+import { channelOffset, drawingWords, shownPrice } from './drawing-model';
 
 /** A reading of the price: a bar's time (its start, Unix seconds) and the price then, in the drawings' terms. */
 export interface Reading {
@@ -129,6 +137,93 @@ export function alertsStep(s: AlertsState, i: AlertsInput): { state: AlertsState
     }
   }
   return { state: { key: base.key, last: i.latest ?? base.last, closed: i.closed ?? base.closed, firedIn }, fired };
+}
+
+/** The state with the alert started afresh (edited, or a new one on a removed one's id): fired in no bar yet. */
+export function restarted(s: AlertsState, id: string): AlertsState {
+  if (!(id in s.firedIn)) return s;
+  const { [id]: _was, ...firedIn } = s.firedIn;
+  return { ...s, firedIn };
+}
+
+/**
+ * The readings a chart's points give, in the drawings' terms (the points are in the view's): the price now, the latest bar with a
+ * candle's close, and the last bar closed by `closedBySec` (Unix seconds; as detection judges them, `closedBars`); null when there is none.
+ */
+export function readingsOf(points: readonly ChartPoint[], interval: ChartInterval, view: 'yes' | 'no', closedBySec: number): { latest: Reading | null; closed: Reading | null } {
+  let latest: Reading | null = null;
+  for (let i = points.length - 1; i >= 0 && latest === null; i--) {
+    const c = points[i]!.candle;
+    if (c) latest = { time: points[i]!.time, price: shownPrice(c.close, view) };
+  }
+  const bar = closedBars(points, interval, closedBySec).at(-1);
+  return { latest, closed: bar ? { time: bar.time, price: shownPrice(bar.close, view) } : null };
+}
+
+/** The list with each only-once alert among `fired` stopped; null when none is. */
+export function stoppedAfter(list: readonly DrawingAlert[], fired: readonly DrawingAlert[]): DrawingAlert[] | null {
+  const once = new Set(fired.filter((a) => a.trigger === 'once').map((a) => a.id));
+  return once.size === 0 ? null : list.map((a) => (once.has(a.id) ? { ...a, stopped: true as const } : a));
+}
+
+/** The last time a drawing's line or area is there (its span's end), or null where it goes on (a horizontal line or ray, a ray forward). */
+export function endsAt(d: Drawing): number | null {
+  const [a, b] = d.points;
+  if (!a || !b) return null;
+  if (d.kind === 'ray') return b.time >= a.time ? null : a.time;
+  return d.kind === 'trendLine' || d.kind === 'rectangle' || d.kind === 'parallelChannel' ? Math.max(a.time, b.time) : null;
+}
+
+/** Whether a drawing ends before the latest bar (`latestSec`, its time; null: none read yet), so an alert on it can't fire. */
+export const ended = (d: Drawing, latestSec: number | null): boolean => {
+  const end = endsAt(d);
+  return end !== null && latestSec !== null && latestSec > end;
+};
+
+/** Whether an alert can still fire: not stopped, and on a price or on a drawing still there that hasn't ended (`ended`). */
+export function canFire(a: DrawingAlert, drawings: readonly Drawing[], latestSec: number | null): boolean {
+  if (a.stopped) return false;
+  if (a.drawing === undefined) return true;
+  const d = drawings.find((x) => x.id === a.drawing);
+  return d !== undefined && !ended(d, latestSec);
+}
+
+/** A condition as the view shows it, or the other way (the same turn): in the NO view, up is down and greater is less. */
+export function viewedCondition(c: AlertCondition, view: 'yes' | 'no'): AlertCondition {
+  if (view === 'yes') return c;
+  return ({ crossingUp: 'crossingDown', crossingDown: 'crossingUp', greaterThan: 'lessThan', lessThan: 'greaterThan' } as Partial<Record<AlertCondition, AlertCondition>>)[c] ?? c;
+}
+
+/** The alert's dialog's answer: its target (a price as typed, as the chart shows it), its condition and trigger, and whether it interrupts. */
+export interface AlertDraft {
+  drawing?: string;
+  price?: number;
+  condition: AlertCondition;
+  trigger: AlertTrigger;
+  interrupt: boolean;
+}
+
+/**
+ * The instrument's alerts with the dialog's answer kept, in the drawings' terms (the dialog's are the view's it was asked in): the
+ * alert edited (`editing`, its id; restarted, so no longer stopped), or a new one added; 'full' when a new one would pass MAX_ALERTS.
+ */
+export function alertAnswer(list: readonly DrawingAlert[], draft: AlertDraft, view: 'yes' | 'no', editing: string | null): { list: DrawingAlert[]; id: string } | 'full' {
+  if (editing === null && list.length >= MAX_ALERTS) return 'full';
+  const id = editing ?? nextAlertId(list);
+  const made: DrawingAlert = {
+    id,
+    ...(draft.drawing !== undefined ? { drawing: draft.drawing } : { price: shownPrice(draft.price ?? 0, view) }),
+    condition: viewedCondition(draft.condition, view),
+    trigger: draft.trigger,
+    ...(draft.interrupt ? { interrupt: true as const } : {}),
+  };
+  return { list: editing === null ? [...list, made] : list.map((a) => (a.id === editing ? made : a)), id };
+}
+
+/** An alert in words, in the view's terms: its condition, and its drawing's words or its price (`format`ted) ("Crossing up Price 31"). */
+export function alertWords(a: DrawingAlert, drawings: readonly Drawing[], view: 'yes' | 'no', format: (price: number) => string): string {
+  const d = drawings.find((x) => x.id === a.drawing);
+  return `${conditionWords(viewedCondition(a.condition, view))} ${d ? drawingWords(d, view).text : `Price ${format(shownPrice(a.price ?? 0, view))}`}`;
 }
 
 const CONDITION_WORDS: Readonly<Record<AlertCondition, string>> = {

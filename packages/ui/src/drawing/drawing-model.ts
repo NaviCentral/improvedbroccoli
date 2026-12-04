@@ -401,7 +401,7 @@ export function handlesOf(d: Pick<Drawing, 'kind' | 'points'>, s: Scales): { x: 
 /** A text's words as kept: one line, control characters made spaces, the ends trimmed, at most MAX_DRAWING_TEXT. */
 export const textOf = (typed: string): string =>
   typed
-    .replace(/[ --]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .trim()
     .slice(0, MAX_DRAWING_TEXT);
 
