@@ -13,6 +13,12 @@
  *   Lightweight Charts 5.3.0 holds a second click within its double-click time and, when it is 5 px or more from the first, reports
  *   neither click nor double click, so a trend line's second anchor placed quickly was lost. Until the instrument's drawings have
  *   been read, a click draws nothing, so a save never writes over drawings not yet seen.
+ * - **Text** (step 3): a click places it and a dialog asks for its words (OK keeps the text, Cancel or no words drops it); a double-click
+ *   on a text asks again, and its new words are a change like any other (undoable). Its words are one line, control characters made
+ *   spaces, at most MAX_DRAWING_TEXT.
+ * - **The measure** (step 3, TradingView's ruler): two clicks, the box between them shown with the price's change and its percent, and
+ *   the bars and time between (`measureOf`), following the pointer after the first; never kept. It stays until the next click on the
+ *   chart, Escape or another tool.
  * - **Editing** (step 2), with the cursor in hand: a press on a drawing selects it (its handles show; a click off any drawing, or
  *   Escape, lets it go) and a drag moves it, or the anchor it was taken by (`hitTest`, `dragged`), the chart not scrolling meanwhile
  *   (its `handleScroll.pressedMouseMove` off for the drag); the drag is saved at its release. Delete or Backspace, or the column's
@@ -24,15 +30,15 @@
  *   started with none, its file damaged or gone (until a drawing is saved, which puts a file back); or an instrument already has the
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
-import { MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingPoint } from '@improvedbroccoli/protocol';
-import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconLayoutRows, IconLine, IconMinus, IconPointer, IconRectangle, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
+import { MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingPoint } from '@improvedbroccoli/protocol';
+import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconLayoutRows, IconLetterT, IconLine, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, Logical, MouseEventParams, SeriesType, Time } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { timeAtLogical } from '../chart/candle-model';
-import { Button, Icon } from '../controls';
+import { logicalOf, timeAtLogical } from '../chart/candle-model';
+import { Button, DialogShell, Icon, TextInput } from '../controls';
 import { getDrawings, isCancelled, saveDrawings } from '../data';
 import { canvasColors } from '../theme/theme';
-import { click, dragged, drawingWords, editKey, nextId, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
+import { click, dragged, drawingWords, editKey, measureWords, nextId, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
 import s from './ChartDrawings.module.css';
 
@@ -58,7 +64,12 @@ export interface ChartDrawings {
   wordsList: ReactNode;
   /** A line for the chart's corner when the drawings couldn't be read or saved; null when all is well. */
   note: string | null;
+  /** The text's dialog, when it is open. */
+  dialog: ReactNode;
 }
+
+/** A text's words as kept: one line, control characters made spaces, the ends trimmed. */
+const textOf = (typed: string): string => typed.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim();
 
 const ICONS = {
   cursor: IconPointer,
@@ -70,6 +81,8 @@ const ICONS = {
   parallelChannel: IconLayoutRows,
   fibRetracement: IconAlignJustified,
   rectangle: IconRectangle,
+  text: IconLetterT,
+  measure: IconRulerMeasure,
 } as const;
 
 const reasonOf = (err: unknown): string => (err instanceof Error && err.message !== '' ? `: ${err.message}` : '');
@@ -106,6 +119,14 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   const selectedRef = useRef<string | null>(null);
   const [selected, setSelectedState] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** The measure: its first point, and its second once placed (until then the pointer's). */
+  const measure = useRef<{ a: DrawingPoint; b: DrawingPoint | null } | null>(null);
+  /** The text's dialog: a new text's place, or the text whose words are asked again. */
+  const [asking, setAsking] = useState<{ at: DrawingPoint; id: null } | { id: string; words: string } | null>(null);
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
+  /** The measure shown, in words (for a screen reader), once both its points are placed. */
+  const [measured, setMeasured] = useState<string | null>(null);
 
   const paint = useCallback(() => {
     const o = now.current;
@@ -121,6 +142,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       labelText: c.textStrong,
       background: c.bg,
       font: c.font,
+      up: c.up,
+      down: c.down,
+      measure: measure.current && (measure.current.b ?? hover.current) ? { a: measure.current.a, b: (measure.current.b ?? hover.current)! } : null,
       selected: selectedRef.current,
       editable: toolRef.current === 'cursor',
     });
@@ -141,6 +165,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       setToolState(t);
       placing.current = null;
       hover.current = null;
+      measure.current = null;
+      setMeasured(null);
       if (t !== 'cursor') selectedRef.current = null;
       setSelectedState(selectedRef.current);
       paint();
@@ -217,17 +243,42 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     return { time: Math.round(time), price: shownPrice(price, o.view) };
   }, []);
 
-  /** A click at a point of the price pane: an anchor for the tool in hand; with the cursor, a click off any drawing lets the selection go. */
+  /**
+   * A click at a point of the price pane: an anchor for the tool in hand (the measure's ends; a text's place, its words then asked);
+   * with the cursor, a click lets a measure shown go, and a click off any drawing lets the selection go.
+   */
   const onClick = useCallback(
     (x: number, y: number) => {
       const t = toolRef.current;
       if (t === 'cursor') {
+        if (measure.current) {
+          measure.current = null;
+          setMeasured(null);
+          paint();
+        }
         if (!layer.current?.hit(x, y)) select(null);
         return;
       }
       if (held.current.ticker === null || held.current.ticker !== now.current.ticker) return;
       const at = pointAt(x, y);
       if (!at) return;
+      if (t === 'measure') {
+        if (measure.current === null) measure.current = { a: at, b: null };
+        else {
+          const first = measure.current.a;
+          setTool('cursor'); // the measure stays shown, with the cursor in hand, until the next click
+          measure.current = { a: first, b: at };
+          const o = now.current;
+          const [la, lb] = [logicalOf(points.current, first.time, o.interval * 60), logicalOf(points.current, at.time, o.interval * 60)];
+          const series = seriesRef.current;
+          if (series && la !== null && lb !== null) {
+            const w = measureWords(first, at, Math.round(lb - la), { shown: (p) => shownPrice(p, o.view), format: (v) => series.priceFormatter().format(v) });
+            setMeasured(`Measure: ${w.change}, ${w.span}`);
+          }
+        }
+        paint();
+        return;
+      }
       const r = click(placing.current, t, at);
       placing.current = r.placing;
       if (!r.done) {
@@ -236,6 +287,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       }
       const list = held.current.drawings;
       if (list.length >= MAX_DRAWINGS) setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
+      else if (r.done.kind === 'text') setAsking({ at: r.done.points[0]!, id: null });
       else commit([...list, { id: nextId(list), ...r.done }], list);
       setTool('cursor');
     },
@@ -244,7 +296,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
 
   const onMove = useCallback(
     (param: MouseEventParams<Time>) => {
-      if (!placing.current) return;
+      if (!placing.current && !(measure.current && measure.current.b === null)) return;
       hover.current = param.point ? pointAt(param.point.x, param.point.y, param.logical) : null;
       paint();
     },
@@ -282,9 +334,10 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   useEffect(() => {
     if (!opts.keys) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      // The text's dialog takes the keys while it is open.
+      if (e.defaultPrevented || askingRef.current) return;
       if (e.key === 'Escape') {
-        if (toolRef.current !== 'cursor') setTool('cursor');
+        if (toolRef.current !== 'cursor' || measure.current) setTool('cursor');
         else if (selectedRef.current !== null) select(null);
         else return;
         e.preventDefault();
@@ -367,11 +420,20 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         const p = onPane(e);
         if (p) onClick(p.x, p.y);
       };
+      // A double-click on a text, with the cursor in hand, asks for its words again.
+      const twice = (e: MouseEvent) => {
+        const p = toolRef.current === 'cursor' ? onPane(e as PointerEvent) : null;
+        const hit = p ? layer.current?.hit(p.x, p.y) : null;
+        const text = hit ? held.current.drawings.find((d) => d.id === hit.id && d.kind === 'text') : undefined;
+        if (text) setAsking({ id: text.id, words: text.text ?? '' });
+      };
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
+      el.addEventListener('dblclick', twice);
       unlisten.current = () => {
         el.removeEventListener('pointerdown', down);
         el.removeEventListener('pointerup', up);
+        el.removeEventListener('dblclick', twice);
         dragEnd();
       };
       paint();
@@ -419,6 +481,12 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     </div>
   );
   const wordsList = (
+    <>
+    {measured !== null && (
+      <p className={s.srOnly} data-testid="chart-measure">
+        {measured}
+      </p>
+    )}
     <ul className={s.srOnly} aria-label="Drawings on the chart" data-testid="chart-drawings">
       {drawings.map((d) => {
         const w = drawingWords(d, opts.view);
@@ -429,6 +497,58 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         );
       })}
     </ul>
+    </>
   );
-  return { attach, detach, draw, toolbar, wordsList, note };
+  /** The words typed for the text asked about: a new text added, or the text's words changed; no words, nothing. */
+  const answer = (typed: string) => {
+    const a = asking;
+    setAsking(null);
+    const text = textOf(typed).slice(0, MAX_DRAWING_TEXT);
+    const list = held.current.drawings;
+    if (!a || text === '' || held.current.ticker === null) return;
+    if (a.id === null) {
+      if (list.length >= MAX_DRAWINGS) setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
+      else commit([...list, { id: nextId(list), kind: 'text', points: [a.at], text }], list);
+    } else if (list.some((d) => d.id === a.id)) {
+      commit(
+        list.map((d) => (d.id === a.id ? { ...d, text } : d)),
+        list,
+      );
+    }
+  };
+  const dialog = asking ? <TextDialog initial={asking.id === null ? '' : asking.words} onOk={answer} onCancel={() => setAsking(null)} /> : null;
+  return { attach, detach, draw, toolbar, wordsList, note, dialog };
+}
+
+/** The text's words: one line, OK with some words and not too many. */
+function TextDialog({ initial, onOk, onCancel }: { initial: string; onOk(words: string): void; onCancel(): void }) {
+  const [typed, setTyped] = useState(initial);
+  const ok = textOf(typed) !== '' && typed.length <= MAX_DRAWING_TEXT;
+  return (
+    <DialogShell
+      title="Text"
+      testId="drawing-text-dialog"
+      onCancel={onCancel}
+      footer={
+        <>
+          <Button data-testid="drawing-text-cancel" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={!ok} data-testid="drawing-text-ok" onClick={() => onOk(typed)}>
+            OK
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ok) onOk(typed);
+        }}
+      >
+        <TextInput aria-label="The text's words" data-testid="drawing-text-words" maxLength={MAX_DRAWING_TEXT} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <button type="submit" hidden />
+      </form>
+    </DialogShell>
+  );
 }

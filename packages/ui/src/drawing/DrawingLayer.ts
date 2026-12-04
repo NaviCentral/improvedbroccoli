@@ -10,7 +10,7 @@
 import type { Drawing, DrawingPoint } from '@improvedbroccoli/protocol';
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, ISeriesPrimitiveAxisView, Logical, PrimitiveHoveredItem, SeriesAttachedParameter, SeriesType, Time } from 'lightweight-charts';
 import { logicalOf } from '../chart/candle-model';
-import { hitTest, shapeOf, shownPrice, type Hit, type Placing, type Scales, type Shape } from './drawing-model';
+import { hitTest, measureOf, shapeOf, shownPrice, type Hit, type Placing, type Scales, type Shape } from './drawing-model';
 
 /** What the layer draws: the drawings, the one under way with the crosshair's point, and how the chart lays out time and price. */
 export interface DrawingScene {
@@ -25,14 +25,18 @@ export interface DrawingScene {
   /** The axis label's text colour, on the line's colour; the handles' inside. */
   labelText: string;
   background: string;
-  /** The theme's font, for the levels' words. */
+  /** The theme's font, for the words; the up and down colours, for the measure. */
   font: string;
+  up: string;
+  down: string;
+  /** The measure shown (its second point the pointer's while it is placed), or none. */
+  measure: { a: DrawingPoint; b: DrawingPoint } | null;
   /** The drawing selected (its handles shown), and whether the cursor is in hand (drawings can be taken). */
   selected: string | null;
   editable: boolean;
 }
 
-const EMPTY: DrawingScene = { drawings: [], placing: null, hover: null, points: [], stepSec: 60, view: 'yes', colour: '#000', labelText: '#fff', background: '#000', font: 'sans-serif', selected: null, editable: false };
+const EMPTY: DrawingScene = { drawings: [], placing: null, hover: null, points: [], stepSec: 60, view: 'yes', colour: '#000', labelText: '#fff', background: '#000', font: 'sans-serif', up: '#0f0', down: '#f00', measure: null, selected: null, editable: false };
 /** A handle's side, px. */
 const HANDLE_PX = 8;
 
@@ -41,6 +45,8 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
   private params: SeriesAttachedParameter<Time, SeriesType> | undefined;
   private readonly views: IPrimitivePaneView[] = [{ renderer: () => ({ draw: (target) => this.draw(target) }) }];
   private axisViews: ISeriesPrimitiveAxisView[] = [];
+  /** A canvas of its own to measure words on. */
+  private measuring: CanvasRenderingContext2D | null | undefined;
 
   attached(params: SeriesAttachedParameter<Time, SeriesType>): void {
     this.params = params;
@@ -102,13 +108,27 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
       y: (price) => p.series.priceToCoordinate(shownPrice(price, view)),
       width,
       height,
-      label: (price) => p.series.priceFormatter().format(shownPrice(price, view)),
+      shown: (price) => shownPrice(price, view),
+      format: (value) => p.series.priceFormatter().format(value),
+      textWidth: (text, size) => {
+        const ctx = (this.measuring ??= document.createElement('canvas').getContext('2d'));
+        if (!ctx) return text.length * size * 0.6;
+        ctx.font = `${size}px ${this.scene.font}`;
+        return ctx.measureText(text).width;
+      },
     };
   }
 
+  /** The bars from one time to another on the chart's points (whole, as the measure counts them). */
+  private barsBetween(from: number, to: number): number {
+    const { points, stepSec } = this.scene;
+    const [a, b] = [logicalOf(points, from, stepSec), logicalOf(points, to, stepSec)];
+    return a === null || b === null ? 0 : Math.round(b - a);
+  }
+
   private draw(target: Parameters<IPrimitivePaneRenderer['draw']>[0]): void {
-    const { drawings, placing, hover, colour } = this.scene;
-    if (drawings.length === 0 && placing === null) return;
+    const { drawings, placing, hover, colour, measure } = this.scene;
+    if (drawings.length === 0 && placing === null && measure === null) return;
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const s = this.scales(mediaSize.width, mediaSize.height);
       if (!s) return;
@@ -137,14 +157,23 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
         context.setLineDash([4, 4]);
         shape.dashed.forEach(stroke);
         context.setLineDash([]);
-        context.font = `11px ${this.scene.font}`;
         context.textBaseline = 'bottom';
-        for (const l of shape.labels) context.fillText(l.text, l.x + 2, l.y - 2);
+        for (const l of shape.labels) {
+          context.font = `${l.size}px ${this.scene.font}`;
+          context.fillText(l.text, l.x + 2, l.y - 2);
+        }
       };
-      for (const d of drawings) paint(shapeOf(d.kind, d.points, s), false);
-      if (placing && hover) paint(shapeOf(placing.kind, [...placing.points, hover], s), true);
+      for (const d of drawings) paint(shapeOf(d, s), false);
+      if (placing && hover) paint(shapeOf({ kind: placing.kind, points: [...placing.points, hover] }, s), true);
+      const m = this.scene.measure;
+      const ruler = m ? measureOf(m.a, m.b, this.barsBetween(m.a.time, m.b.time), s) : null;
+      if (ruler) {
+        context.strokeStyle = context.fillStyle = ruler.up ? this.scene.up : this.scene.down;
+        paint(ruler.shape, false);
+        context.strokeStyle = context.fillStyle = colour;
+      }
       const chosen = drawings.find((d) => d.id === this.scene.selected);
-      if (chosen && shapeOf(chosen.kind, chosen.points, s)) {
+      if (chosen && shapeOf(chosen, s)) {
         const handles = chosen.points.flatMap((p) => {
           const [x, y] = [s.x(p.time), s.y(p.price)];
           if (x === null || y === null) return [];

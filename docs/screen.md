@@ -627,11 +627,16 @@ The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages
   NO view (100 less the price).
 - **The tools,** a column down each chart's left edge, beside the plot: the cursor; the trend line (Alt+T) and the ray; the horizontal
   line (Alt+H), the horizontal ray (Alt+J) and the vertical line (Alt+V); the parallel channel; the Fibonacci retracement (Alt+F); the
-  rectangle (TradingView's keys, from its shortcut list, while the tab is in view and no dialog is open); the tool in hand clicked
+  rectangle; text; the measure (TradingView's keys, from its shortcut list, while the tab is in view and no dialog is open); the tool in hand clicked
   again, or Escape, gives it up. A horizontal line or ray, or a vertical line, takes one click; a trend line, a ray, a rectangle (two
   opposite corners) or a Fibonacci retracement (its first point, then its second) two; a parallel channel three (its base line's two
   ends, then a point the parallel goes through); the drawing under way is dashed to the pointer. Then the tool goes back to the
-  cursor. An anchor is at the bar under the pointer (past the last bar, the slot there) and the price at its height. A
+  cursor.
+- **Text:** a click places it and a dialog asks for its words (one line, at most 200 characters); OK keeps it, Cancel or no words
+  draws nothing. A double-click on a text asks for its words again (a change like any other: Ctrl+Z gives the old ones back).
+- **The measure** (TradingView's ruler): two clicks; the box between them in the up or down colour, with the price's change and its
+  percent, and the bars and time between, following the pointer after the first click. It is never kept: it goes at the next click,
+  Escape or another tool. Also in words for a screen reader (`chart-measure`). An anchor is at the bar under the pointer (past the last bar, the slot there) and the price at its height. A
   drag that scrolls the chart draws nothing. The click is the page's own: Lightweight Charts 5.3.0 drops a second click that comes
   within its double-click time 5 px or more from the first, and a trend line's second anchor was lost.
 - **On the chart,** in the accent colour, 2 px: a horizontal line across the plot and a horizontal ray to its right edge, each with

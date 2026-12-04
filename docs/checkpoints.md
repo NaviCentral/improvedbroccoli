@@ -5,6 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 1, step 3 done, text and the measure
+
+**What changed:**
+- **Text** (the T in the column): click where it goes, type its words in the box that opens, and press Enter or OK. Double-click a
+  text to change its words; Ctrl+Z gives the old words back.
+- **The measure** (the ruler in the column): click two points. A box between them shows the price change and its percent, and the
+  bars and time between, green for a rise and red for a fall. It isn't kept: the next click, Escape or another tool clears it.
+
+**To try:**
+1. `pnpm start`, open a perp.
+2. Click the T, click on the chart, type "Support", press Enter: the word sits there.
+3. Double-click the word, change it to "Resistance", press Enter. Ctrl+Z: "Support" again.
+4. Click the ruler, click a low then a high: the box shows the rise, its percent, the bars and the time. Click anywhere: it goes.
+
+**Not done:**
+- Magnet, lock and hide are step 4; alerts step 5.
+- No settings yet: a text's size and colour are fixed.
+
 ### 2026-12-04: parity slice 1, step 3 (but text and the measure), the rest of the first drawing tools
 
 **What changed:**

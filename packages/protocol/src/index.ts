@@ -57,19 +57,23 @@ export const MAX_TAB_DETECTORS = 40;
  * perp's in its underlying's; an event market's in its YES view's, 0 to 100). A horizontal line, a horizontal ray and a vertical line
  * have one anchor (the line's price, the ray's start, the line's time); a trend line, a ray, a rectangle (two opposite corners) and a
  * Fibonacci retracement (its first point and its second) two; a parallel channel three (its base line's two, and one on the parallel).
+ * A text has one, its words' place, and its words (`text`, 1 to MAX_DRAWING_TEXT printable characters); no other kind has words.
  */
 export interface Drawing {
   id: string;
   kind: DrawingKind;
   points: DrawingPoint[];
+  text?: string;
 }
-export type DrawingKind = 'horizontalLine' | 'horizontalRay' | 'verticalLine' | 'trendLine' | 'ray' | 'parallelChannel' | 'rectangle' | 'fibRetracement';
+export type DrawingKind = 'horizontalLine' | 'horizontalRay' | 'verticalLine' | 'trendLine' | 'ray' | 'parallelChannel' | 'rectangle' | 'fibRetracement' | 'text';
 export interface DrawingPoint {
   time: number;
   price: number;
 }
 /** Each kind's anchors. */
-export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizontalLine: 1, horizontalRay: 1, verticalLine: 1, trendLine: 2, ray: 2, parallelChannel: 3, rectangle: 2, fibRetracement: 2 };
+export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizontalLine: 1, horizontalRay: 1, verticalLine: 1, trendLine: 2, ray: 2, parallelChannel: 3, rectangle: 2, fibRetracement: 2, text: 1 };
+/** The longest words a text drawing keeps. */
+export const MAX_DRAWING_TEXT = 200;
 /** The most drawings an instrument keeps. */
 export const MAX_DRAWINGS = 200;
 /**

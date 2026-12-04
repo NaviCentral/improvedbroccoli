@@ -537,6 +537,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
           {ind.paneLegends}
           {marksList}
           {drw.wordsList}
+          {drw.dialog}
           <div className={s.corner}>
             {ind.priceLegend}
             {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}

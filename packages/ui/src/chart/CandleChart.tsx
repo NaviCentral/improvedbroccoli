@@ -764,6 +764,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
           {ind.paneLegends}
           {marksList}
           {drw.wordsList}
+          {drw.dialog}
           <div className={s.corner}>
             {ind.priceLegend}
             {statusText !== null && <div className={s.status}>{statusText}</div>}

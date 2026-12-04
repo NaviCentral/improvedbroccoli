@@ -1,7 +1,7 @@
 import type { Drawing } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { logicalOf, timeAtLogical } from '../chart/candle-model';
-import { channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, hitTest, MAX_UNDO, nextId, NO_HISTORY, recorded, redone, shapeOf, shownPrice, toolForKey, undone, type Scales } from './drawing-model';
+import { channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, hitTest, MAX_UNDO, measureOf, nextId, NO_HISTORY, recorded, redone, shapeOf, shownPrice, spanWords, TEXT_PX, toolForKey, undone, type Scales } from './drawing-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const key = (k: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
@@ -42,15 +42,16 @@ describe('ids and prices', () => {
 });
 
 describe('a drawing on the pane, and in words', () => {
-  const s: Scales = { x: (t) => (t < 0 ? null : t / 10), y: (p) => (p > 1000 ? null : 500 - p), width: 800, height: 500, label: (p) => p.toFixed(2) };
-  const lines = (kind: Parameters<typeof shapeOf>[0], pts: ReturnType<typeof at>[]) => shapeOf(kind, pts, s)?.lines;
+  const s: Scales = { x: (t) => (t < 0 ? null : t / 10), y: (p) => (p > 1000 ? null : 500 - p), width: 800, height: 500, shown: (p) => p, format: (v) => v.toFixed(2), textWidth: (t) => t.length * 7 };
+  const shape = (kind: Drawing['kind'], points: ReturnType<typeof at>[], text?: string) => shapeOf({ kind, points, ...(text !== undefined ? { text } : {}) }, s);
+  const lines = (kind: Drawing['kind'], pts: ReturnType<typeof at>[]) => shape(kind, pts)?.lines;
 
   it('lines: a horizontal line across the pane, a horizontal ray to its right edge, a vertical line down it, a trend line anchor to anchor', () => {
     expect(lines('horizontalLine', [at(600, 125)])).toEqual([{ x1: 0, y1: 375, x2: 800, y2: 375 }]);
     expect(lines('horizontalRay', [at(600, 125)])).toEqual([{ x1: 60, y1: 375, x2: 800, y2: 375 }]);
     expect(lines('verticalLine', [at(600, 125)])).toEqual([{ x1: 60, y1: 0, x2: 60, y2: 500 }]);
     expect(lines('trendLine', [at(600, 120), at(1800, 130)])).toEqual([{ x1: 60, y1: 380, x2: 180, y2: 370 }]);
-    expect([shapeOf('horizontalLine', [at(600, 2000)], s), shapeOf('trendLine', [at(-60, 120), at(1800, 130)], s)]).toEqual([null, null]);
+    expect([shape('horizontalLine', [at(600, 2000)]), shape('trendLine', [at(-60, 120), at(1800, 130)])]).toEqual([null, null]);
   });
 
   it('a ray goes from its first anchor through its second to the edge it leaves the pane by (its second, if that is past the edge)', () => {
@@ -60,7 +61,7 @@ describe('a drawing on the pane, and in words', () => {
   });
 
   it('a rectangle: its four sides and its inside from two opposite corners', () => {
-    const r = shapeOf('rectangle', [at(1000, 300), at(3000, 100)], s)!;
+    const r = shape('rectangle', [at(1000, 300), at(3000, 100)])!;
     expect(r.fill).toEqual([{ x: 100, y: 200 }, { x: 300, y: 200 }, { x: 300, y: 400 }, { x: 100, y: 400 }]);
     expect(r.lines).toHaveLength(4);
     expect(r.lines[1]).toEqual({ x1: 300, y1: 200, x2: 300, y2: 400 });
@@ -69,16 +70,16 @@ describe('a drawing on the pane, and in words', () => {
   it("a parallel channel: its base, the parallel through its third anchor (an offset in price), the middle dashed, the inside filled", () => {
     const pts = [at(1000, 100), at(3000, 200), at(2000, 180)]; // the base is at 150 at the third's time: an offset of 30
     expect(channelOffset(pts)).toBe(30);
-    const c = shapeOf('parallelChannel', pts, s)!;
+    const c = shape('parallelChannel', pts)!;
     expect(c.lines).toEqual([{ x1: 100, y1: 400, x2: 300, y2: 300 }, { x1: 100, y1: 370, x2: 300, y2: 270 }]);
     expect(c.dashed).toEqual([{ x1: 100, y1: 385, x2: 300, y2: 285 }]);
     expect(c.fill).toEqual([{ x: 100, y: 400 }, { x: 300, y: 300 }, { x: 300, y: 270 }, { x: 100, y: 370 }]);
     // Under way, with two anchors, it is drawn as its base line.
-    expect(shapeOf('parallelChannel', pts.slice(0, 2), s)?.lines).toEqual([{ x1: 100, y1: 400, x2: 300, y2: 300 }]);
+    expect(shape('parallelChannel', pts.slice(0, 2))?.lines).toEqual([{ x1: 100, y1: 400, x2: 300, y2: 300 }]);
   });
 
   it('a Fibonacci retracement: a line at each level across its span, 1 at its first point and 0 at its second, each with its words; the points joined dashed', () => {
-    const f = shapeOf('fibRetracement', [at(3000, 100), at(1000, 200)], s)!; // drawn right to left, from 100 up to 200
+    const f = shape('fibRetracement', [at(3000, 100), at(1000, 200)])!; // drawn right to left, from 100 up to 200
     expect(f.lines).toHaveLength(FIB_LEVELS.length);
     expect(f.lines[0]).toEqual({ x1: 100, y1: 300, x2: 300, y2: 300 }); // 0 at the second point's 200
     expect(f.lines[FIB_LEVELS.length - 1]).toEqual({ x1: 100, y1: 400, x2: 300, y2: 400 }); // 1 at the first's 100
@@ -109,7 +110,7 @@ describe("a click's time on the chart (timeAtLogical, logicalOf's other way)", (
 });
 
 describe('editing (step 2)', () => {
-  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, label: String };
+  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: String, textWidth: (t) => t.length * 7 };
   const hline: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 125)] }; // y 375 across
   const trend: Drawing = { id: 't', kind: 'trendLine', points: [at(1000, 100), at(3000, 300)] }; // (100, 400) to (300, 200)
 
@@ -165,5 +166,31 @@ describe('editing (step 2)', () => {
     const k = (key: string, m: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...m });
     expect([editKey(k('Delete'), null), editKey(k('Backspace'), null), editKey(k('z', { ctrlKey: true }), null), editKey(k('Y', { ctrlKey: true }), null), editKey(k('Z', { ctrlKey: true, shiftKey: true }), null)]).toEqual(['remove', 'remove', 'undo', 'redo', 'redo']);
     expect([editKey(k('Delete'), { tagName: 'INPUT' }), editKey(k('z', { ctrlKey: true, altKey: true }), null), editKey(k('z'), null), editKey(k('Delete', { ctrlKey: true }), null)]).toEqual([null, null, null, null]);
+  });
+});
+
+describe('text and the measure (step 3)', () => {
+  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: (v) => v.toFixed(2), textWidth: (t) => t.length * 7 };
+
+  it("a text's words sit with their bottom left at its anchor, taken by their box; it is said by its words; its click asks for them", () => {
+    const t: Drawing = { id: 'x', kind: 'text', points: [at(1000, 300)], text: 'Support' }; // (100, 200), 49 px wide
+    expect(shapeOf(t, s)!.labels).toEqual([{ x: 100, y: 200, text: 'Support', size: TEXT_PX }]);
+    expect([hitTest([t], s, 140, 195), hitTest([t], s, 160, 195), hitTest([t], s, 120, 220)]).toEqual([{ id: 'x', anchor: null }, null, null]);
+    expect(drawingWords(t, 'yes').text).toBe('Text: Support');
+    expect(click(null, 'text', at(1000, 300))).toEqual({ placing: null, done: { kind: 'text', points: [at(1000, 300)] } });
+    expect(click(null, 'measure', at(1000, 300))).toEqual({ placing: null, done: null });
+  });
+
+  it("the measure: the box between its points, the price's change with its percent, the bars and the time; up or down by the change", () => {
+    const up = measureOf(at(6000, 100), at(9600, 125), 6, s)!;
+    expect(up.up).toBe(true);
+    expect(up.shape.fill).toEqual([{ x: 600, y: 400 }, { x: 960, y: 400 }, { x: 960, y: 375 }, { x: 600, y: 375 }]);
+    expect(up.shape.labels.map((l) => l.text)).toEqual(['+25.00 (+25.00%)', '6 bars, 1h']);
+    const down = measureOf(at(9600, 125), at(6000, 100), -6, s)!;
+    expect([down.up, down.shape.labels.map((l) => l.text)]).toEqual([false, ['-25.00 (-20.00%)', '6 bars, 1h']]);
+  });
+
+  it('says a time span in minutes, hours and minutes, or days and hours', () => {
+    expect([spanWords(45 * 60), spanWords(-45 * 60), spanWords(3 * 3600), spanWords(3 * 3600 + 20 * 60), spanWords(2 * 86_400), spanWords(2 * 86_400 + 4 * 3600)]).toEqual(['45m', '45m', '3h', '3h 20m', '2d', '2d 4h']);
   });
 });

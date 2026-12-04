@@ -34,6 +34,12 @@ describe("each instrument's drawings", () => {
     expect(await drawingsOf(again, 'KXETHPERP')).toEqual([]);
   });
 
+  it("keeps a text's words across a restart", async () => {
+    const words: Drawing = { id: 't1', kind: 'text', points: [{ time: 1_767_225_600, price: 125 }], text: 'Support — watch 😀' };
+    await open().save('KXBTCPERP', [words]);
+    expect(await drawingsOf(open(), 'KXBTCPERP')).toEqual([words]);
+  });
+
   it("a save replaces the instrument's whole list, and an empty one drops the instrument from the file", async () => {
     const store = open();
     await store.save('KXBTCPERP', [line('d1', 1), line('d2', 2)]);

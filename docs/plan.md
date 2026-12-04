@@ -119,8 +119,9 @@ their own tests (the testing table below).
    the pointer over a drawing a move cursor (the library's primitive hit test); the undo back to when the chart started showing the
    instrument, up to 100 changes.
 3. **The rest of the first set:** the horizontal ray, the ray, the vertical line, the rectangle, the parallel channel, the Fibonacci
-   retracement (TradingView's default levels), text, and a measure (the price and time between two points, not kept). **In** but for
-   text and the measure (2026-12-04): TradingView's keys from its shortcut list (Alt+J, Alt+V, Alt+F); the channel in three clicks,
+   retracement (TradingView's default levels), text, and a measure (the price and time between two points, not kept). **In**
+   (2026-12-04; text and the measure last): text placed by a click, its words asked in a dialog and again at a double-click; the
+   measure's box in the up or down colour with the change, its percent, the bars and the time, gone at the next click; TradingView's keys from its shortcut list (Alt+J, Alt+V, Alt+F); the channel in three clicks,
    its parallel through the third at an offset in price (its help page: level 1 "in relation to level 0 using price"), its middle
    dashed and its inside filled; the Fibonacci levels the classic seven, 1 at the first point and 0 at the second, since TradingView's
    help page names no default set (unverified); a rectangle's and a channel's inside takes the pointer too.

@@ -224,3 +224,50 @@ test('the rest of the first set: a ray, a horizontal ray (Alt+J), a vertical lin
   ]);
   await expect(tool(page, 'cursor')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test("text: a click places it and asks for its words, a double-click asks again; the measure shows the change, the bars and the time until the next click, and isn't kept", async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, risingBars(Date.now()));
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+  const dialog = page.getByTestId('drawing-text-dialog');
+  const words = page.getByTestId('drawing-text-words');
+  const saved = () => desk.core.pageData.drawings.get(FAKE_COIN_PERP)?.map((d) => [d.kind, d.text]);
+
+  // A text: no words, no OK; its words kept.
+  await tool(page, 'text').click();
+  await clickAt(page, 0.4, 0.4);
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('drawing-text-ok')).toBeDisabled();
+  await words.fill('Support');
+  await page.getByTestId('drawing-text-ok').click();
+  await expect(drawings(page)).toHaveText(['Text: Support']);
+  await expect.poll(saved).toEqual([['text', 'Support']]);
+
+  // A double-click on its words asks again; Enter keeps the new words; Ctrl+Z gives the old ones back.
+  const box = (await active(page).getByTestId('perp-chart').boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width * 0.4 + 12, box.y + box.height * 0.4 - 6);
+  await expect(words).toHaveValue('Support');
+  await words.fill('Resistance');
+  await words.press('Enter');
+  await expect(drawings(page)).toHaveText(['Text: Resistance']);
+  await page.keyboard.press('Control+z');
+  await expect(drawings(page)).toHaveText(['Text: Support']);
+
+  // A new text cancelled draws nothing.
+  await tool(page, 'text').click();
+  await clickAt(page, 0.6, 0.6);
+  await page.getByTestId('drawing-text-cancel').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(drawings(page)).toHaveCount(1);
+
+  // The measure, from low left to high right on the rising bars: a rise, its bars and time; gone at the next click; never kept.
+  await tool(page, 'measure').click();
+  await clickAt(page, 0.3, 0.7);
+  await clickAt(page, 0.6, 0.4);
+  await expect(active(page).getByTestId('chart-measure')).toHaveText(/^Measure: \+[\d.,]+ \(\+[\d.]+%\), \d+ bars, \d+(m|h)/);
+  await expect(tool(page, 'cursor')).toHaveAttribute('aria-pressed', 'true');
+  await clickAt(page, 0.5, 0.9);
+  await expect(active(page).getByTestId('chart-measure')).toHaveCount(0);
+  await expect.poll(saved).toEqual([['text', 'Support']]);
+});

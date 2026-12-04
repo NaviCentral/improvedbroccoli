@@ -6,8 +6,8 @@
  */
 import { DRAWING_ANCHORS, type Drawing, type DrawingKind, type DrawingPoint } from '@improvedbroccoli/protocol';
 
-/** The cursor, or a kind being drawn. */
-export type DrawingTool = 'cursor' | DrawingKind;
+/** The cursor, the measure (a ruler, never kept), or a kind being drawn. */
+export type DrawingTool = 'cursor' | 'measure' | DrawingKind;
 
 /** The toolbar's tools, in its order (TradingView's groups: lines, the channel, Fibonacci, shapes), each with its name and its key with Alt (TradingView's, its shortcut list). */
 export const TOOLS: readonly { tool: DrawingTool; name: string; key?: string }[] = [
@@ -20,6 +20,8 @@ export const TOOLS: readonly { tool: DrawingTool; name: string; key?: string }[]
   { tool: 'parallelChannel', name: 'Parallel channel' },
   { tool: 'fibRetracement', name: 'Fib retracement', key: 'F' },
   { tool: 'rectangle', name: 'Rectangle' },
+  { tool: 'text', name: 'Text' },
+  { tool: 'measure', name: 'Measure' },
 ];
 
 const NAMES: Readonly<Record<DrawingKind, string>> = {
@@ -31,6 +33,7 @@ const NAMES: Readonly<Record<DrawingKind, string>> = {
   parallelChannel: 'Parallel channel',
   rectangle: 'Rectangle',
   fibRetracement: 'Fib retracement',
+  text: 'Text',
 };
 
 /**
@@ -52,10 +55,11 @@ export interface Placing {
 
 /**
  * A click of `tool` at `at`: the drawing under way takes the anchor, and is done once it has its kind's anchors (the tool then goes back
- * to the cursor). A click of another tool than the one under way starts afresh; the cursor's click draws nothing.
+ * to the cursor). A click of another tool than the one under way starts afresh; the cursor's click draws nothing, nor the measure's
+ * (the chart's hook keeps the measure, which is never kept). A text done has no words yet: the hook asks for them.
  */
 export function click(placing: Placing | null, tool: DrawingTool, at: DrawingPoint): { placing: Placing | null; done: Omit<Drawing, 'id'> | null } {
-  if (tool === 'cursor') return { placing: null, done: null };
+  if (tool === 'cursor' || tool === 'measure') return { placing: null, done: null };
   const points = [...(placing?.kind === tool ? placing.points : []), at];
   return points.length >= DRAWING_ANCHORS[tool] ? { placing: null, done: { kind: tool, points } } : { placing: { kind: tool, points }, done: null };
 }
@@ -73,13 +77,18 @@ export function nextId(list: readonly Drawing[]): string {
 /** A price as the chart shows it, from the YES view's kept (an event market's NO view shows 100 less it); turned over again, the price kept. */
 export const shownPrice = (price: number, view: 'yes' | 'no'): number => (view === 'no' ? 100 - price : price);
 
-/** Where the chart puts a time and a price on its pane (null: off its scales), the pane's size, and a price kept as the chart shows it, in words. */
+/**
+ * Where the chart puts a time and a price on its pane (null: off its scales), the pane's size, a price kept as the chart shows it
+ * (`shown`), a price or a difference as the chart shows it in words (`format`), and a text's width at a size (px).
+ */
 export interface Scales {
   x(time: number): number | null;
   y(price: number): number | null;
   width: number;
   height: number;
-  label(price: number): string;
+  shown(price: number): number;
+  format(value: number): string;
+  textWidth(text: string, size: number): number;
 }
 
 /** A line on the pane, in its pixels. */
@@ -90,13 +99,21 @@ export interface Segment {
   y2: number;
 }
 
-/** What a drawing makes on the pane: its lines, its dashed ones, the area it fills (its corners, in order) and its words. */
+/**
+ * What a drawing makes on the pane: its lines, its dashed ones, the area it fills (its corners, in order), its words (each at its
+ * place's bottom left, at a size in px), and the area that takes the pointer besides its lines (null: its lines only).
+ */
 export interface Shape {
   lines: Segment[];
   dashed: Segment[];
   fill: { x: number; y: number }[] | null;
-  labels: { x: number; y: number; text: string }[];
+  labels: { x: number; y: number; text: string; size: number }[];
+  area: { x: number; y: number }[] | null;
 }
+
+/** A label's size (px): a Fibonacci level's, and a text's. */
+export const LEVEL_PX = 11;
+export const TEXT_PX = 14;
 
 /** The Fibonacci retracement's levels: 1 at its first point, 0 at its second (the classic levels; TradingView's default set is unverified). */
 export const FIB_LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -116,7 +133,7 @@ export function channelOffset(points: readonly DrawingPoint[]): number {
   return c.price - base;
 }
 
-const NONE: Omit<Shape, 'lines'> = { dashed: [], fill: null, labels: [] };
+const NONE: Omit<Shape, 'lines'> = { dashed: [], fill: null, labels: [], area: null };
 
 /**
  * What a drawing (or one under way, with fewer anchors: drawn as a trend line to the pointer) makes on the pane, by its kind:
@@ -127,10 +144,12 @@ const NONE: Omit<Shape, 'lines'> = { dashed: [], fill: null, labels: [] };
  *   filled;
  * - a rectangle: its four sides and its inside, from two opposite corners;
  * - a Fibonacci retracement: a line at each level (`FIB_LEVELS`) across the span of its two points, each with its level and price,
- *   and the points joined by a dashed line.
+ *   and the points joined by a dashed line;
+ * - a text: its words with their bottom left at its anchor, taken by their box.
  * Null when an anchor is off the scales.
  */
-export function shapeOf(kind: DrawingKind, points: readonly DrawingPoint[], s: Scales): Shape | null {
+export function shapeOf(d: Pick<Drawing, 'kind' | 'points' | 'text'>, s: Scales): Shape | null {
+  const { kind, points } = d;
   const xy = points.map((p) => ({ x: s.x(p.time), y: s.y(p.price) }));
   if (xy.some((p) => p.x === null || p.y === null)) return null;
   const q = xy as { x: number; y: number }[];
@@ -138,6 +157,17 @@ export function shapeOf(kind: DrawingKind, points: readonly DrawingPoint[], s: S
   if (kind === 'horizontalLine') return { lines: [{ x1: 0, y1: a.y, x2: s.width, y2: a.y }], ...NONE };
   if (kind === 'horizontalRay') return { lines: [{ x1: a.x, y1: a.y, x2: s.width, y2: a.y }], ...NONE };
   if (kind === 'verticalLine') return { lines: [{ x1: a.x, y1: 0, x2: a.x, y2: s.height }], ...NONE };
+  if (kind === 'text') {
+    const text = d.text ?? '';
+    const w = s.textWidth(text, TEXT_PX);
+    const box = [
+      { x: a.x, y: a.y - TEXT_PX },
+      { x: a.x + w, y: a.y - TEXT_PX },
+      { x: a.x + w, y: a.y + 2 },
+      { x: a.x, y: a.y + 2 },
+    ];
+    return { lines: [], dashed: [], fill: null, labels: [{ x: a.x, y: a.y, text, size: TEXT_PX }], area: box };
+  }
   if (!b) return null;
   if (kind === 'trendLine' || points.length < DRAWING_ANCHORS[kind]) return { lines: [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }], ...NONE };
   if (kind === 'ray') {
@@ -146,7 +176,7 @@ export function shapeOf(kind: DrawingKind, points: readonly DrawingPoint[], s: S
   }
   if (kind === 'rectangle') {
     const corners = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
-    return { lines: corners.map((p, i) => ({ x1: p.x, y1: p.y, x2: corners[(i + 1) % 4]!.x, y2: corners[(i + 1) % 4]!.y })), dashed: [], fill: corners, labels: [] };
+    return { lines: corners.map((p, i) => ({ x1: p.x, y1: p.y, x2: corners[(i + 1) % 4]!.x, y2: corners[(i + 1) % 4]!.y })), dashed: [], fill: corners, labels: [], area: corners };
   }
   if (kind === 'parallelChannel') {
     const off = channelOffset(points);
@@ -161,6 +191,7 @@ export function shapeOf(kind: DrawingKind, points: readonly DrawingPoint[], s: S
       dashed: [{ x1: a.x, y1: ma, x2: b.x, y2: mb }],
       fill: [a, b, { x: b.x, y: ub }, { x: a.x, y: ua }],
       labels: [],
+      area: [a, b, { x: b.x, y: ub }, { x: a.x, y: ua }],
     };
   }
   // The Fibonacci retracement: 1 at the first point, 0 at the second.
@@ -172,9 +203,54 @@ export function shapeOf(kind: DrawingKind, points: readonly DrawingPoint[], s: S
     const y = s.y(price);
     if (y === null) continue;
     lines.push({ x1, y1: y, x2, y2: y });
-    labels.push({ x: x1, y, text: `${level} (${s.label(price)})` });
+    labels.push({ x: x1, y, text: `${level} (${s.format(s.shown(price))})`, size: LEVEL_PX });
   }
-  return { lines, dashed: [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }], fill: null, labels };
+  return { lines, dashed: [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }], fill: null, labels, area: null };
+}
+
+/** A time span in words: minutes, hours and minutes, or days and hours (`45m`, `3h 20m`, `2d 4h`). */
+export function spanWords(sec: number): string {
+  const m = Math.round(Math.abs(sec) / 60);
+  if (m < 60) return `${m}m`;
+  const [h, mm] = [Math.floor(m / 60), m % 60];
+  if (h < 24) return mm === 0 ? `${h}h` : `${h}h ${mm}m`;
+  const [d, hh] = [Math.floor(h / 24), h % 24];
+  return hh === 0 ? `${d}d` : `${d}d ${hh}h`;
+}
+
+/** The measure's words, as the chart shows prices: the price's change with its percent of the first, and the bars and time between; `up` when it rose. */
+export function measureWords(a: DrawingPoint, b: DrawingPoint, bars: number, s: Pick<Scales, 'shown' | 'format'>): { change: string; span: string; up: boolean } {
+  const [from, to] = [s.shown(a.price), s.shown(b.price)];
+  const change = to - from;
+  const pct = from === 0 ? '' : ` (${change >= 0 ? '+' : ''}${((change / Math.abs(from)) * 100).toFixed(2)}%)`;
+  return { change: `${change >= 0 ? '+' : ''}${s.format(change)}${pct}`, span: `${Math.abs(bars)} bars, ${spanWords(b.time - a.time)}`, up: change >= 0 };
+}
+
+/** The measure from `a` to `b` (TradingView's ruler) on the pane: the box between them filled, and under it its words (`measureWords`); `up` when the price rose (the box takes the up colour). */
+export function measureOf(a: DrawingPoint, b: DrawingPoint, bars: number, s: Scales): { shape: Shape; up: boolean } | null {
+  const [ax, ay, bx, by] = [s.x(a.time), s.y(a.price), s.x(b.time), s.y(b.price)];
+  if (ax === null || ay === null || bx === null || by === null) return null;
+  const words = measureWords(a, b, bars, s);
+  const box = [
+    { x: ax, y: ay },
+    { x: bx, y: ay },
+    { x: bx, y: by },
+    { x: ax, y: by },
+  ];
+  const [cx, low] = [Math.min(ax, bx), Math.max(ay, by)];
+  return {
+    shape: {
+      lines: [],
+      dashed: [],
+      fill: box,
+      labels: [
+        { x: cx, y: low + 16, text: words.change, size: LEVEL_PX },
+        { x: cx, y: low + 30, text: words.span, size: LEVEL_PX },
+      ],
+      area: null,
+    },
+    up: words.up,
+  };
 }
 
 const priceWords = (p: number): string => String(Math.round(p * 1e4) / 1e4);
@@ -187,7 +263,7 @@ export function drawingWords(d: Drawing, view: 'yes' | 'no'): { text: string; fr
   const [a, b] = [d.points[0]!, d.points[d.points.length - 1]!];
   const price = (p: DrawingPoint) => priceWords(shownPrice(p.price, view));
   const from = d.kind === 'parallelChannel' ? d.points[1]! : b;
-  const prices = d.kind === 'verticalLine' ? '' : d.points.length === 1 ? ` ${price(a)}` : ` ${price(a)} to ${price(from)}`;
+  const prices = d.kind === 'text' ? `: ${d.text ?? ''}` : d.kind === 'verticalLine' ? '' : d.points.length === 1 ? ` ${price(a)}` : ` ${price(a)} to ${price(from)}`;
   return { text: `${NAMES[d.kind]}${prices}`, from: a.time, to: from.time };
 }
 
@@ -221,13 +297,13 @@ function inside(x: number, y: number, poly: readonly { x: number; y: number }[])
 
 /**
  * The drawing the pointer at (x, y) is on, the last drawn first (it is drawn on top): an anchor within HIT_PX of it (a drawing of two
- * anchors or more), else any of its lines within HIT_PX, or its inside (a rectangle's, a channel's). A drawing of one anchor is taken by
- * its line only: dragging it moves it. Null when on none.
+ * anchors or more), else any of its lines within HIT_PX, or its area (a rectangle's or a channel's inside, a text's box). A drawing of one
+ * anchor is taken by its line (or its box) only: dragging it moves it. Null when on none.
  */
 export function hitTest(drawings: readonly Drawing[], s: Scales, x: number, y: number): Hit | null {
   for (let i = drawings.length - 1; i >= 0; i--) {
     const d = drawings[i]!;
-    const shape = shapeOf(d.kind, d.points, s);
+    const shape = shapeOf(d, s);
     if (!shape) continue;
     if (d.points.length >= 2) {
       const at = d.points.findIndex((p) => {
@@ -236,7 +312,7 @@ export function hitTest(drawings: readonly Drawing[], s: Scales, x: number, y: n
       });
       if (at >= 0) return { id: d.id, anchor: at };
     }
-    if ([...shape.lines, ...shape.dashed].some((seg) => distanceToSegment(x, y, seg) <= HIT_PX) || (shape.fill !== null && inside(x, y, shape.fill))) return { id: d.id, anchor: null };
+    if ([...shape.lines, ...shape.dashed].some((seg) => distanceToSegment(x, y, seg) <= HIT_PX) || (shape.area !== null && inside(x, y, shape.area))) return { id: d.id, anchor: null };
   }
   return null;
 }

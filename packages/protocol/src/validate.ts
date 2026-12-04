@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -330,13 +330,23 @@ const isInt = (v: unknown, lo: number, hi: number): v is number =>
 
 /** A drawing's id: 1 to 40 letters, digits, `_` or `-`. */
 const DRAWING_ID = /^[A-Za-z0-9_-]{1,40}$/;
+/** A text drawing's words: 1 to MAX_DRAWING_TEXT characters, none a control character (a line break included: one line). */
+const isDrawingText = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  v.length >= 1 &&
+  v.length <= MAX_DRAWING_TEXT &&
+  [...v].every((ch) => {
+    const code = ch.codePointAt(0)!;
+    return code >= 32 && !(code >= 127 && code < 160);
+  });
 /** A drawing's price: finite, and within this either side of 0, so no arithmetic on it overflows. */
 const MAX_DRAWING_PRICE = 1e12;
 
 /**
  * An instrument's drawings (decision 57, 177a) in `v` if every one is usable, else undefined: at most MAX_DRAWINGS, each id once, each
- * of a known kind with its own number of anchors, each anchor a whole Unix second and a finite price. Strict, as a save from the page
- * with a drawing not usable is a bug, and a file with one is damage.
+ * of a known kind with its own number of anchors, each anchor a whole Unix second and a finite price, a text with its words (1 to
+ * MAX_DRAWING_TEXT characters, none a control character) and no other kind with any. Strict, as a save from the page with a drawing
+ * not usable is a bug, and a file with one is damage.
  */
 export function parseDrawings(v: unknown): Drawing[] | undefined {
   if (!Array.isArray(v) || v.length > MAX_DRAWINGS) return undefined;
@@ -352,8 +362,10 @@ export function parseDrawings(v: unknown): Drawing[] | undefined {
       if (!isObject(p) || !isInt(p.time, 0, MAX_TS) || typeof p.price !== 'number' || !(Math.abs(p.price) <= MAX_DRAWING_PRICE)) return undefined;
       points.push({ time: p.time, price: p.price });
     }
+    const { text } = d;
+    if (kind === 'text' ? !isDrawingText(text) : text !== undefined) return undefined;
     ids.add(d.id);
-    out.push({ id: d.id, kind: kind as DrawingKind, points });
+    out.push({ id: d.id, kind: kind as DrawingKind, points, ...(kind === 'text' ? { text: text as string } : {}) });
   }
   return out;
 }
