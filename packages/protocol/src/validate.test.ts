@@ -778,23 +778,24 @@ describe('the perp reads and the perp tab (the chart phase)', () => {
 describe("an instrument's drawings (decision 57, 177a)", () => {
   const line = { id: 'd1', kind: 'horizontalLine', points: [{ time: 1_767_225_600, price: 125.5 }] };
   const trend = { id: 'd2', kind: 'trendLine', points: [{ time: 1_767_225_600, price: 120 }, { time: 1_767_229_200, price: 130.25 }] };
-  const save = (drawings: unknown, ticker: unknown = 'KXBTCPERP') => parseUiMessage({ type: 'drawings-save', id: 1, ticker, drawings });
+  const save = (drawings: unknown, ticker: unknown = 'KXBTCPERP', alerts: unknown = []) => parseUiMessage({ type: 'drawings-save', id: 1, ticker, drawings, alerts });
 
   it('accepts a load and a save, keeping only the known fields, in the order drawn', () => {
     expect(ok({ type: 'drawings-load', id: 1, ticker: 'KXBTCPERP' })).toEqual({ type: 'drawings-load', id: 1, ticker: 'KXBTCPERP' });
-    expect(ok({ type: 'drawings-save', id: 2, ticker: 'KXE-1-B45', drawings: [{ ...trend, extra: 1 }, { ...line, points: [{ ...line.points[0], more: 2 }] }] })).toEqual({
+    expect(ok({ type: 'drawings-save', id: 2, ticker: 'KXE-1-B45', drawings: [{ ...trend, extra: 1 }, { ...line, points: [{ ...line.points[0], more: 2 }] }], alerts: [] })).toEqual({
       type: 'drawings-save',
       id: 2,
       ticker: 'KXE-1-B45',
       drawings: [trend, line],
+      alerts: [],
     });
-    expect(ok({ type: 'drawings-save', id: 3, ticker: 'KXBTCPERP', drawings: [] })).toEqual({ type: 'drawings-save', id: 3, ticker: 'KXBTCPERP', drawings: [] });
+    expect(ok({ type: 'drawings-save', id: 3, ticker: 'KXBTCPERP', drawings: [], alerts: [] })).toEqual({ type: 'drawings-save', id: 3, ticker: 'KXBTCPERP', drawings: [], alerts: [] });
     expect(save(Array.from({ length: MAX_DRAWINGS }, (_, i) => ({ ...line, id: `d${i}` })))).toMatchObject({ ok: true });
   });
 
   it('refuses a bad ticker, and a save with any drawing not usable, whole', () => {
     expect(bad({ type: 'drawings-load', id: 1, ticker: 'bad ticker' })).toBe('drawings-load: bad ticker');
-    expect(bad({ type: 'drawings-save', id: 1, ticker: '', drawings: [] })).toBe('drawings-save: bad ticker');
+    expect(bad({ type: 'drawings-save', id: 1, ticker: '', drawings: [], alerts: [] })).toBe('drawings-save: bad ticker');
     const point = (over: Record<string, unknown>) => ({ ...line, points: [{ ...line.points[0], ...over }] });
     for (const drawings of [
       'not a list',
@@ -828,9 +829,47 @@ describe("an instrument's drawings (decision 57, 177a)", () => {
       [null],
     ]) expect(save(drawings), JSON.stringify(drawings)?.slice(0, 80)).toEqual({ ok: false, reason: 'drawings-save: bad drawings', id: 1 });
     expect(save([point({ price: -1e12 })])).toMatchObject({ ok: true });
-    expect(ok({ type: 'drawings-save', id: 5, ticker: 'KXBTCPERP', drawings: [{ ...line, locked: true }] })).toMatchObject({ drawings: [{ ...line, locked: true }] });
+    expect(ok({ type: 'drawings-save', id: 5, ticker: 'KXBTCPERP', drawings: [{ ...line, locked: true }], alerts: [] })).toMatchObject({ drawings: [{ ...line, locked: true }] });
     const third = { time: 1_767_232_800, price: 125 };
     expect(save([{ ...line, kind: 'verticalLine' }, { ...trend, kind: 'fibRetracement' }, { ...trend, id: 'd3', kind: 'parallelChannel', points: [...trend.points, third] }])).toMatchObject({ ok: true });
-    expect(ok({ type: 'drawings-save', id: 4, ticker: 'KXBTCPERP', drawings: [{ ...line, kind: 'text', text: 'Support — watch here 😀'.padEnd(200, '.') }] })).toMatchObject({ drawings: [{ kind: 'text', text: 'Support — watch here 😀'.padEnd(200, '.') }] });
+    expect(ok({ type: 'drawings-save', id: 4, ticker: 'KXBTCPERP', drawings: [{ ...line, kind: 'text', text: 'Support — watch here 😀'.padEnd(200, '.') }], alerts: [] })).toMatchObject({ drawings: [{ kind: 'text', text: 'Support — watch here 😀'.padEnd(200, '.') }] });
+  });
+});
+
+describe("an instrument's alerts (decision 57, 179a)", () => {
+  const line = { id: 'd1', kind: 'horizontalLine', points: [{ time: 1_767_225_600, price: 125.5 }] };
+  const box = { id: 'd2', kind: 'rectangle', points: [{ time: 1_767_225_600, price: 120 }, { time: 1_767_229_200, price: 130 }] };
+  const tag = { id: 'd3', kind: 'text', points: [{ time: 1_767_225_600, price: 120 }], text: 'Note' };
+  const save = (alerts: unknown) => parseUiMessage({ type: 'drawings-save', id: 1, ticker: 'KXBTCPERP', drawings: [line, box, tag], alerts });
+  const onLine = { id: 'a1', drawing: 'd1', condition: 'crossingUp', trigger: 'once' };
+
+  it('accepts alerts on a line, an area and a price, each with a condition it takes, keeping only the known fields', () => {
+    const alerts = [{ ...onLine, extra: 1 }, { id: 'a2', drawing: 'd2', condition: 'entering', trigger: 'perBarClose', interrupt: true }, { id: 'a3', price: 127.25, condition: 'lessThan', trigger: 'once', stopped: true }];
+    expect(save(alerts)).toEqual({ ok: true, message: { type: 'drawings-save', id: 1, ticker: 'KXBTCPERP', drawings: [line, box, tag], alerts: [onLine, alerts[1], alerts[2]] } });
+    expect(save(Array.from({ length: 50 }, (_, i) => ({ ...onLine, id: `a${i}` })))).toMatchObject({ ok: true });
+  });
+
+  it("refuses a save with any alert not usable, whole: a drawing not there, a condition the target doesn't take, both targets or none", () => {
+    for (const alerts of [
+      'none',
+      Array.from({ length: 51 }, (_, i) => ({ ...onLine, id: `a${i}` })),
+      [onLine, onLine], // an id twice
+      [{ ...onLine, id: '' }],
+      [{ ...onLine, drawing: 'd9' }], // no such drawing
+      [{ ...onLine, condition: 'entering' }], // a line isn't entered
+      [{ ...onLine, drawing: 'd2' }], // a rectangle isn't crossed
+      [{ ...onLine, drawing: 'd3' }], // a text takes no alert
+      [{ ...onLine, price: 120 }], // both a drawing and a price
+      [{ id: 'a1', condition: 'crossing', trigger: 'once' }], // neither
+      [{ id: 'a1', price: 120, condition: 'exiting', trigger: 'once' }], // a price isn't exited
+      [{ id: 'a1', price: Number.NaN, condition: 'crossing', trigger: 'once' }],
+      [{ id: 'a1', price: '120', condition: 'crossing', trigger: 'once' }],
+      [{ ...onLine, condition: 'touching' }],
+      [{ ...onLine, trigger: 'always' }],
+      [{ ...onLine, interrupt: false }],
+      [{ ...onLine, stopped: 'yes' }],
+      [{ ...onLine, trigger: 'perBar', stopped: true }], // only an only-once alert stops
+      [null],
+    ]) expect(save(alerts), JSON.stringify(alerts)?.slice(0, 80)).toEqual({ ok: false, reason: 'drawings-save: bad alerts', id: 1 });
   });
 });

@@ -39,7 +39,7 @@
  *   started with none, its file damaged or gone (until a drawing is saved, which puts a file back); or an instrument already has the
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
-import { MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingPoint } from '@improvedbroccoli/protocol';
+import { MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint } from '@improvedbroccoli/protocol';
 import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -122,8 +122,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   const prefs = useDrawingPrefs();
   const placing = useRef<Placing | null>(null);
   const hover = useRef<DrawingPoint | null>(null);
-  /** The instrument's drawings, as read or last changed, and the instrument they are (null until read). */
-  const held = useRef<{ ticker: string | null; drawings: readonly Drawing[] }>({ ticker: null, drawings: [] });
+  /** The instrument's drawings and alerts, as read or last changed, and the instrument they are (null until read). */
+  const held = useRef<{ ticker: string | null; drawings: readonly Drawing[]; alerts: readonly DrawingAlert[] }>({ ticker: null, drawings: [], alerts: [] });
   const history = useRef<History>(NO_HISTORY);
   const drag = useRef<Drag | null>(null);
   const [drawings, setDrawings] = useState<readonly Drawing[]>([]);
@@ -193,7 +193,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   /** Holds the instrument's drawings as `next`, drawn at once (the selection let go if its drawing is gone). */
   const hold = useCallback(
     (next: readonly Drawing[]) => {
-      held.current = { ticker: held.current.ticker, drawings: next };
+      held.current = { ...held.current, drawings: next };
       setDrawings(next);
       if (selectedRef.current !== null && !next.some((d) => d.id === selectedRef.current)) select(null);
       else paint();
@@ -202,8 +202,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   );
 
   /**
-   * Keeps the instrument's drawings whole: drawn at once, then saved, the list before undoable (`before`; none for an undo or redo,
-   * whose history is already set); a refusal is told in the corner with the core's words.
+   * Keeps the instrument's drawings whole: drawn at once, then saved with its alerts (a drawing's going with it: an undo brings the
+   * drawing back, not its alerts), the list before undoable (`before`; none for an undo or redo, whose history is already set); a
+   * refusal is told in the corner with the core's words.
    */
   const commit = useCallback(
     (next: readonly Drawing[], before: readonly Drawing[] | null) => {
@@ -211,7 +212,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       if (ticker === null) return;
       if (before !== null) history.current = recorded(history.current, before);
       hold(next);
-      saveDrawings(ticker, next).promise.then(
+      const alerts = held.current.alerts.filter((a) => a.drawing === undefined || next.some((d) => d.id === a.drawing));
+      held.current = { ...held.current, alerts };
+      saveDrawings(ticker, next, alerts).promise.then(
         () => setNote(null),
         (err: unknown) => {
           if (!isCancelled(err)) setNote(`couldn't save the drawings${reasonOf(err)}`);
@@ -349,7 +352,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   // The instrument's drawings, read when the chart shows it; another instrument starts with none, the cursor and no history.
   useEffect(() => {
     const ticker = opts.ticker;
-    held.current = { ticker: null, drawings: [] };
+    held.current = { ticker: null, drawings: [], alerts: [] };
     history.current = NO_HISTORY;
     dropDrag.current();
     setAsking(null);
@@ -361,7 +364,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     const read = getDrawings(ticker);
     read.promise.then(
       (r) => {
-        held.current = { ticker, drawings: r.drawings };
+        held.current = { ticker, drawings: r.drawings, alerts: r.alerts };
         setDrawings(r.drawings);
         if (r.notice) setNote(NOTICES[r.notice]);
         paint();

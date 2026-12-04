@@ -15,7 +15,7 @@
 
 export { LONE_ASK_CAP, LONE_BID_FLOOR, ladderMid } from './ladder-mid';
 export { barEnd, barOpen, derivedBucket, easternMidnightAtOrBefore, isDerived, nextEasternMidnight, sourcePeriod } from './period';
-export { parseDrawings, MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
+export { parseAlerts, parseDrawings, MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
 
 export { DERIVED_PERIODS, NATIVE_PERIODS, PERIODS, type DerivedPeriod, type NativePeriod, type Period } from './periods';
 import type { Period } from './periods';
@@ -78,6 +78,41 @@ export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizont
 export const MAX_DRAWING_TEXT = 200;
 /** The most drawings an instrument keeps. */
 export const MAX_DRAWINGS = 200;
+/**
+ * An alert on an instrument (decision 57, 178a and 179a; the parity phase's slice 1, step 5), kept with its drawings: on one of them
+ * (`drawing`, its id) or on a price (`price`, in the drawings' terms), never both; its condition (TradingView's: crossing, crossing up
+ * or down, greater or less than, for a price or a line, a ray or a horizontal one; entering or exiting, for a parallel channel or a
+ * rectangle); its trigger (TradingView's: only once, once per bar as it happens, once per bar at its close); whether it interrupts
+ * (a sound and a taskbar flash) or is quiet; and `stopped` once an only-once alert has fired.
+ */
+export interface DrawingAlert {
+  id: string;
+  drawing?: string;
+  price?: number;
+  condition: AlertCondition;
+  trigger: AlertTrigger;
+  interrupt?: true;
+  stopped?: true;
+}
+export type AlertCondition = 'crossing' | 'crossingUp' | 'crossingDown' | 'greaterThan' | 'lessThan' | 'entering' | 'exiting';
+export type AlertTrigger = 'once' | 'perBar' | 'perBarClose';
+/** The conditions for a price or a drawing of each kind: a line's, an area's, or none. */
+export const LINE_CONDITIONS: readonly AlertCondition[] = ['crossing', 'crossingUp', 'crossingDown', 'greaterThan', 'lessThan'];
+export const AREA_CONDITIONS: readonly AlertCondition[] = ['entering', 'exiting'];
+export const ALERT_CONDITIONS: Readonly<Record<DrawingKind, readonly AlertCondition[]>> = {
+  horizontalLine: LINE_CONDITIONS,
+  horizontalRay: LINE_CONDITIONS,
+  trendLine: LINE_CONDITIONS,
+  ray: LINE_CONDITIONS,
+  parallelChannel: AREA_CONDITIONS,
+  rectangle: AREA_CONDITIONS,
+  verticalLine: [],
+  fibRetracement: [],
+  text: [],
+};
+export const ALERT_TRIGGERS: readonly AlertTrigger[] = ['once', 'perBar', 'perBarClose'];
+/** The most alerts an instrument keeps. */
+export const MAX_ALERTS = 50;
 /**
  * An indicator on a tab's chart (decision 55, 170b): its id on the tab (a whole number from 1, each once), its kind (one of the detection
  * package's catalog; a kind this version doesn't have is kept and not drawn), its inputs by key, whether it is hidden, and its outputs'
@@ -819,11 +854,12 @@ export type UiToCore =
   | { type: 'workspace-load'; id: number }
   | { type: 'workspace-save'; id: number; workspace: Workspace }
   /**
-   * An instrument's drawings (decision 57, 177a), by its ticker (a perp's, or an event market's). `drawings-load` is answered with
-   * `drawings`; a save replaces the instrument's whole list, checked, kept in `drawings.json` and answered with `drawings-saved`.
+   * An instrument's drawings and alerts (decision 57, 177a), by its ticker (a perp's, or an event market's). `drawings-load` is answered
+   * with `drawings`; a save replaces the instrument's whole lists, checked (each alert against the drawings), kept in `drawings.json`
+   * and answered with `drawings-saved`.
    */
   | { type: 'drawings-load'; id: number; ticker: string }
-  | { type: 'drawings-save'; id: number; ticker: string; drawings: Drawing[] }
+  | { type: 'drawings-save'; id: number; ticker: string; drawings: Drawing[]; alerts: DrawingAlert[] }
   /** The owner's fills in one market at or after `fromTs` (Unix seconds), oldest first, at most `MAX_OWNER_FILLS`; answered with `fills-result`. */
   | { type: 'fills'; id: number; ticker: string; fromTs: number }
   /**
@@ -1627,10 +1663,10 @@ export type CoreToUi =
   | { type: 'workspace'; id: number; workspace: Workspace | null; notice?: 'restored-from-backup' | 'started-empty' }
   | { type: 'workspace-saved'; id: number }
   /**
-   * An instrument's drawings, in the order they were drawn; none when it has none. `notice`: the file was damaged or gone and a backup
-   * was used, or none could be (it stands until a save puts a file back).
+   * An instrument's drawings, in the order they were drawn, and its alerts, in the order set; none when it has none. `notice`: the file
+   * was damaged or gone and a backup was used, or none could be (it stands until a save puts a file back).
    */
-  | { type: 'drawings'; id: number; ticker: string; drawings: Drawing[]; notice?: 'restored-from-backup' | 'started-empty' }
+  | { type: 'drawings'; id: number; ticker: string; drawings: Drawing[]; alerts: DrawingAlert[]; notice?: 'restored-from-backup' | 'started-empty' }
   | { type: 'drawings-saved'; id: number }
   /** The owner's fills in the market, oldest first. Account data: it stays on the owner's page and is never logged. */
   | { type: 'fills-result'; id: number; ticker: string; fills: OwnerFill[] }

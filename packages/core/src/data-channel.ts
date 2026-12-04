@@ -840,16 +840,16 @@ export class DataChannel {
     this.reply({ type: 'workspace-saved', id: m.id });
   }
 
-  /** An instrument's drawings. A save is not cancelled once it has begun. */
+  /** An instrument's drawings and alerts. A save is not cancelled once it has begun. */
   private async runDrawings(m: Extract<UiToCore, { type: 'drawings-load' | 'drawings-save' }>): Promise<void> {
     const store = this.opts.drawings?.();
     if (!store) throw new DrawingsError('the drawings are not available yet');
     if (m.type === 'drawings-load') {
       const snap = await store.get(m.ticker);
-      this.reply({ type: 'drawings', id: m.id, ticker: m.ticker, drawings: snap.drawings, ...(snap.notice ? { notice: snap.notice } : {}) });
+      this.reply({ type: 'drawings', id: m.id, ticker: m.ticker, drawings: snap.drawings, alerts: snap.alerts, ...(snap.notice ? { notice: snap.notice } : {}) });
       return;
     }
-    await store.save(m.ticker, m.drawings);
+    await store.save(m.ticker, m.drawings, m.alerts);
     this.reply({ type: 'drawings-saved', id: m.id });
   }
 

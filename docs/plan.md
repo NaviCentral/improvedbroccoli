@@ -135,7 +135,15 @@ their own tests (the testing table below).
    each once only or once per bar, on the bar's close or as it happens. They run in the page, on every open tab showing the instrument,
    a hidden tab reading on while it holds an alert, as it does with a detector on (169a), and are delivered as a detection is: a line
    in the side panel and a quiet alert, or an interrupting one where set (173a). Kept per instrument with the drawings. An Alerts list
-   in the side panel: each alert, its state, edit and remove. The conditions are a pure module, tested on reference bars.
+   in the side panel: each alert, its state, edit and remove. The conditions are a pure module, tested on reference bars. **The
+   keeping is in** (2026-12-04, its first half): an alert is on a drawing (by its id) or a price, with a condition its target takes
+   (a line's for a price, a line or a ray; entering or exiting for a channel or a rectangle; none for the vertical line, the
+   Fibonacci retracement or text), TradingView's triggers (only once, once per bar, once per bar close) and its interrupt; the core
+   keeps each instrument's alerts with its drawings, checked against them (`parseAlerts`), an instrument with alerts only kept; the
+   page saves them with every change, a removed drawing's going with it (an undo brings the drawing back, not its alerts). The store's
+   mutation entries, 24, all caught; its review at high effort found nothing blocking (its test gap closed, `stopped` taken only on an
+   only-once alert). For the layouts slice: two charts of one instrument would each save their whole lists, so a stale one could
+   restore what the other changed; one tab shows an instrument today, so it can't happen yet.
    **The batched review of steps 1 to 3** (2026-12-04): its blocking finding fixed (a text's dialog left open while the event tab's
    market changed, from the popped-out panel, saved to the other market: the dialog now closes with the instrument, and its answer
    counts only on the instrument it was asked on and only for a text), with its three others (the drawing under way read from the

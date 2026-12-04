@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -371,6 +371,36 @@ export function parseDrawings(v: unknown): Drawing[] | undefined {
   return out;
 }
 
+/**
+ * An instrument's alerts (decision 57, 179a) in `v` if every one is usable with its `drawings`, else undefined: at most MAX_ALERTS, each
+ * id once, on a drawing there (by its id) or on a finite price, never both, with a condition for a price or that drawing's kind
+ * (`ALERT_CONDITIONS`), a known trigger, `interrupt` only as `true`, and `stopped` only as `true` and only on an only-once alert (the
+ * one trigger that stops). Strict, as `parseDrawings` is.
+ */
+export function parseAlerts(v: unknown, drawings: readonly Drawing[]): DrawingAlert[] | undefined {
+  if (!Array.isArray(v) || v.length > MAX_ALERTS) return undefined;
+  const out: DrawingAlert[] = [];
+  const ids = new Set<string>();
+  for (const a of v) {
+    if (!isObject(a) || typeof a.id !== 'string' || !DRAWING_ID.test(a.id) || ids.has(a.id)) return undefined;
+    const { drawing, price, condition, trigger, interrupt, stopped } = a;
+    if (typeof condition !== 'string' || typeof trigger !== 'string' || !ALERT_TRIGGERS.includes(trigger as AlertTrigger)) return undefined;
+    let on: { drawing: string } | { price: number };
+    if (drawing !== undefined) {
+      const d = drawings.find((x) => x.id === drawing);
+      if (price !== undefined || !d || !ALERT_CONDITIONS[d.kind].includes(condition as AlertCondition)) return undefined;
+      on = { drawing: d.id };
+    } else {
+      if (typeof price !== 'number' || !(Math.abs(price) <= MAX_DRAWING_PRICE) || !LINE_CONDITIONS.includes(condition as AlertCondition)) return undefined;
+      on = { price };
+    }
+    if ((interrupt !== undefined && interrupt !== true) || (stopped !== undefined && (stopped !== true || trigger !== 'once'))) return undefined;
+    ids.add(a.id);
+    out.push({ id: a.id, ...on, condition: condition as AlertCondition, trigger: trigger as AlertTrigger, ...(interrupt ? { interrupt } : {}), ...(stopped ? { stopped } : {}) });
+  }
+  return out;
+}
+
 export function parseUiMessage(data: unknown): ParseResult {
   if (!isObject(data)) return { ok: false, reason: 'not an object' };
   const { type, id } = data;
@@ -598,7 +628,9 @@ export function parseUiMessage(data: unknown): ParseResult {
       if (!isTicker(ticker)) return bad('drawings-save: bad ticker');
       const drawings = parseDrawings(data.drawings);
       if (!drawings) return bad('drawings-save: bad drawings');
-      return { ok: true, message: { type, id, ticker, drawings } };
+      const alerts = parseAlerts(data.alerts, drawings);
+      if (!alerts) return bad('drawings-save: bad alerts');
+      return { ok: true, message: { type, id, ticker, drawings, alerts } };
     }
     case 'fills': {
       const { ticker, fromTs } = data;
