@@ -220,10 +220,10 @@ export function alertAnswer(list: readonly DrawingAlert[], draft: AlertDraft, vi
   return { list: editing === null ? [...list, made] : list.map((a) => (a.id === editing ? made : a)), id };
 }
 
-/** An alert in words, in the view's terms: its condition, and its drawing's words or its price (`format`ted) ("Crossing up Price 31"). */
+/** An alert in words, in the view's terms, its prices `format`ted: its condition, and its drawing's words or its price ("Crossing up Price 31"). */
 export function alertWords(a: DrawingAlert, drawings: readonly Drawing[], view: 'yes' | 'no', format: (price: number) => string): string {
   const d = drawings.find((x) => x.id === a.drawing);
-  return `${conditionWords(viewedCondition(a.condition, view))} ${d ? drawingWords(d, view).text : `Price ${format(shownPrice(a.price ?? 0, view))}`}`;
+  return `${conditionWords(viewedCondition(a.condition, view))} ${d ? drawingWords(d, view, format).text : `Price ${format(shownPrice(a.price ?? 0, view))}`}`;
 }
 
 const CONDITION_WORDS: Readonly<Record<AlertCondition, string>> = {

@@ -1,7 +1,8 @@
 /**
  * The alert dialog (decision 57, 179a; docs/plan.md, "The parity phase, in detail", slice 1, step 5), TradingView's in short: what the
  * alert is on (the drawing selected, said in words, or a price to type, in the chart's terms), its condition (those the target takes),
- * its trigger (only once, once per bar, once per bar close) and whether it interrupts (a sound and a taskbar flash) or is quiet. OK
+ * its trigger (only once, once per bar, once per bar close) and whether it interrupts (a sound and a taskbar flash; ticked to start
+ * with, since an alert set by hand is one to be told of) or is quiet (only in the toolbar's alerts and the tab's mark). OK
  * keeps it; Cancel drops it. A drawing that ends before the latest bar is said so: an alert on it can't fire (`canFire`).
  */
 import { LINE_CONDITIONS, type AlertCondition, type AlertTrigger } from '@improvedbroccoli/protocol';
@@ -22,7 +23,7 @@ export function AlertDialog({ target, initial, onOk, onCancel }: { target: Alert
   const conditions = 'drawing' in target ? target.conditions : LINE_CONDITIONS;
   const [condition, setCondition] = useState<AlertCondition>(initial?.condition ?? conditions[0]!);
   const [trigger, setTrigger] = useState<AlertTrigger>(initial?.trigger ?? 'once');
-  const [interrupt, setInterrupt] = useState(initial?.interrupt ?? false);
+  const [interrupt, setInterrupt] = useState(initial?.interrupt ?? true);
   const [priceText, setPriceText] = useState('price' in target ? String(target.price) : '');
   const price = /^-?\d+(\.\d+)?$/.test(priceText.trim()) ? Number(priceText.trim()) : null;
   const ok = !('price' in target) || price !== null;

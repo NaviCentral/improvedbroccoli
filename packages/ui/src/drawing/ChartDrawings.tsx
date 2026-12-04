@@ -604,7 +604,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   }, [opts.ticker, live]);
 
   /** The alert's dialog: on the drawing selected when it takes alerts, else on a price (the latest, as the chart shows it, to start from). */
-  const drawingTarget = (d: Drawing, view: 'yes' | 'no'): AlertTarget => ({ drawing: d.id, words: drawingWords(d, view).text, conditions: ALERT_CONDITIONS[d.kind], ended: ended(d, latestSec) });
+  /** A price as the chart's axis shows it. */
+  const format = (p: number) => seriesRef.current?.priceFormatter().format(p) ?? String(p);
+  const drawingTarget = (d: Drawing, view: 'yes' | 'no'): AlertTarget => ({ drawing: d.id, words: drawingWords(d, view, format).text, conditions: ALERT_CONDITIONS[d.kind], ended: ended(d, latestSec) });
   const openAlert = () => {
     const view = now.current.view;
     const d = held.current.drawings.find((x) => x.id === selectedRef.current);
@@ -719,7 +721,6 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       onCancel={() => setAlerting(null)}
     />
   ) : null;
-  const format = (p: number) => seriesRef.current?.priceFormatter().format(p) ?? String(p);
   const panel =
     opts.ticker === null || !mounted ? null : (
       <PanelSection id="alerts" title="Alerts">
@@ -730,12 +731,14 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
             <ul className={s.alertList} aria-label="Alerts">
               {alerts.map((a) => (
                 <li key={a.id} className={s.alert} data-testid={`alert-${a.id}`} data-stopped={a.stopped ? '' : undefined}>
-                  <span className={s.alertWords}>{alertWords(a, drawings, opts.view, format)}</span>
-                  <span className={s.alertHow}>
-                    {triggerWords(a.trigger)}
-                    {a.interrupt ? ', interrupts' : ', quiet'}
-                    {a.stopped ? ', fired: stopped' : canFire(a, drawings, latestSec) ? '' : ", can't fire: its drawing ends before the latest bar"}
-                  </span>
+                  <div className={s.alertText}>
+                    <span className={s.alertWords}>{alertWords(a, drawings, opts.view, format)}</span>
+                    <span className={s.alertHow}>
+                      {triggerWords(a.trigger)}
+                      {a.interrupt ? ', interrupts' : ', quiet'}
+                      {a.stopped ? ', fired: stopped' : canFire(a, drawings, latestSec) ? '' : ", can't fire: its drawing ends before the latest bar"}
+                    </span>
+                  </div>
                   <Button variant="chip" small data-testid={`alert-${a.id}-edit`} onClick={() => editAlert(a)}>
                     Edit
                   </Button>

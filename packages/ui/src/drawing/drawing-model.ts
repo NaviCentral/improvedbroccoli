@@ -258,11 +258,12 @@ const priceWords = (p: number): string => String(Math.round(p * 1e4) / 1e4);
 
 /**
  * A drawing in words, for the list a screen reader reads: its name and its price (a line or a ray along one), its prices anchor to
- * anchor, or none (a vertical line: its time is `from`), as the chart shows them, and its anchors' times.
+ * anchor, or none (a vertical line: its time is `from`), as the chart shows them (`format`ted: to 4 decimals unless the chart's
+ * formatter is given), and its anchors' times.
  */
-export function drawingWords(d: Drawing, view: 'yes' | 'no'): { text: string; from: number; to: number } {
+export function drawingWords(d: Drawing, view: 'yes' | 'no', format: (price: number) => string = priceWords): { text: string; from: number; to: number } {
   const [a, b] = [d.points[0]!, d.points[d.points.length - 1]!];
-  const price = (p: DrawingPoint) => priceWords(shownPrice(p.price, view));
+  const price = (p: DrawingPoint) => format(shownPrice(p.price, view));
   const from = d.kind === 'parallelChannel' ? d.points[1]! : b;
   const prices = d.kind === 'text' ? `: ${d.text ?? ''}` : d.kind === 'verticalLine' ? '' : d.points.length === 1 ? ` ${price(a)}` : ` ${price(a)} to ${price(from)}`;
   return { text: `${NAMES[d.kind]}${prices}${d.locked ? ' (locked)' : ''}`, from: a.time, to: from.time };

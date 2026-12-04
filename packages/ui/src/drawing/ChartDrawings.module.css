@@ -84,12 +84,19 @@
   color: var(--improvedbroccoli-text-muted);
 }
 
-.alertWords {
+/* An alert's words over its trigger and state, beside its buttons: the words take the row's width, so a narrow panel wraps them, never clips. */
+.alertText {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.alertWords {
+  overflow-wrap: anywhere;
 }
 
 .alertHow {
   color: var(--improvedbroccoli-text-secondary);
-  white-space: nowrap;
+  font-size: 0.9em;
 }

@@ -21,6 +21,11 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
   restart; you edit it; you set an alert on it and one on a price, and see each fire.
 - **The batched review of steps 4 and 5** made one blocking fix: an alert set on an event market's NO view now fires the way it
   says. Its entry is below.
+- **From your first run** (2026-12-04: the line's alert fired with no sound or flash): the alert had been set quiet, the dialog's
+  start, so it went only to the toolbar's alerts. **Interrupt now starts ticked**: an alert you set is one you want to hear. Untick it
+  for a quiet one. The flash shows only while the window isn't in front; the sound plays either way (unless Settings turns alert
+  sounds off). The Alerts section's rows now wrap their words above the trigger, instead of cutting them off, and a line's price reads
+  as the axis shows it (133.97, not 133.9674).
 
 **To try** (production; for alerts that fire within minutes, first try steps 1 to 9 on the simulated Kalshi's drill perps:
 `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, then **KXSYNBREAKPERP** at 1m):
@@ -43,14 +48,15 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
    - Press **Delete**: it goes. **Ctrl+Z** brings it back; **Ctrl+Y** removes it again; **Ctrl+Z** once more.
 6. **An alert on a drawing:**
    - Select the horizontal line and drag it to just above the last price.
-   - Click the **bell**: the dialog names the line. Choose **Crossing**, **Once per bar**, tick **Interrupt**, and click OK.
+   - Click the **bell**: the dialog names the line. Choose **Crossing** and **Once per bar**, leave **Interrupt** ticked, and click
+     OK.
    - The side panel's **Alerts** section lists it.
 7. **An alert on a price:**
    - Press **Escape** so nothing is selected, then click the **bell**: the price starts at the last close.
-   - Set it a little below that, and choose **Crossing down**, **Only once**, quiet. Click OK.
+   - Set it a little below that, and choose **Crossing down** and **Only once**. Untick **Interrupt** (quiet), and click OK.
 8. **Each fires:**
-   - When the price crosses the line: a sound, a taskbar flash and an entry in the toolbar's alerts. It can fire again in a later
-     bar.
+   - When the price crosses the line: a sound and an entry in the toolbar's alerts, and a taskbar flash if another window is in
+     front. It can fire again in a later bar.
    - When the price falls through the price alert: an entry in the toolbar's alerts. Its row in the Alerts section then reads
      "fired: stopped".
 9. **On a hidden tab:** set another alert near the price, open another perp in a new tab (a middle-click in the search), and wait.

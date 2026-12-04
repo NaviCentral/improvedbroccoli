@@ -350,10 +350,12 @@ test('alerts: the bell sets one on a price (or on the drawing selected), the Ale
   const alerts = page.getByTestId('panel-alerts');
   await expect(alerts).toContainText('No alerts.');
 
-  // On a price: the dialog starts at the last close; crossing 131, only once, quiet.
+  // On a price: the dialog starts at the last close, interrupting; crossing 131, only once, made quiet.
   await active(page).getByTestId('drawing-alert').click();
   await expect(page.getByTestId('drawing-alert-price')).toHaveValue('130');
+  await expect(page.getByTestId('drawing-alert-interrupt')).toHaveAttribute('data-state', 'checked');
   await page.getByTestId('drawing-alert-price').fill('131');
+  await page.getByTestId('drawing-alert-interrupt').click();
   await page.getByTestId('drawing-alert-ok').click();
   const first = alerts.getByTestId('alert-a1');
   await expect(first).toContainText('Crossing Price 131');
@@ -398,12 +400,14 @@ test("a hidden tab reads on while its instrument has an alert that can still fir
   await page.getByTestId('drawing-alert-ok').click();
   await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.length).toBe(1);
 
-  // Another perp's tab in view: the coin's is hidden, its latest candles read every 30 s while its alert can still fire.
+  // Another perp's tab in view: the coin's is hidden, its latest candles read every 30 s while its alert can still fire. The alert
+  // interrupts (the dialog's start), so the hidden tab is marked as needing attention.
   await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
   await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
   desk.core.perps.setBars(FAKE_COIN_PERP, 1, [...bars, { ...bars.at(-1)!, startMs: nowMs, endMs: nowMs + MINUTE, price: { open: 130_000, high: 132_500, low: 129_500, close: 132_000 } }]);
   await page.clock.fastForward(31_000);
   await expect(page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ })).toHaveText('alerts 1');
-  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]?.stopped).toBe(true);
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]).toMatchObject({ interrupt: true, stopped: true });
+  await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`).getByRole('img', { name: 'needs attention', exact: true })).toBeVisible();
   await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
 });

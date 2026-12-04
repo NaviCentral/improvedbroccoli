@@ -103,6 +103,9 @@ describe("an event market's NO view: alerts kept in the YES view's terms, set an
     });
     expect(fired).toEqual([[], ['a1'], []]);
     expect([alertWords(list[0]!, [], 'no', fmt), alertWords(list[0]!, [], 'yes', fmt)]).toEqual(['Crossing up Price 31', 'Crossing down Price 69']);
+    // A drawing's price as the chart's axis shows it, not to 4 decimals.
+    const line: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 66.0326)] };
+    expect(alertWords({ id: 'a2', drawing: 'h', condition: 'greaterThan', trigger: 'once' }, [line], 'no', (p) => p.toFixed(2))).toBe('Less than Horizontal line 33.97');
   });
 
   it("an answer on a drawing keeps the drawing and turns the way; an edit keeps its id and restarts it (not stopped); a new one past the most kept is 'full'", () => {
