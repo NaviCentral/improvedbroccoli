@@ -5,6 +5,34 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: the simulated perps loop short drills from the app's start
+
+**What changed:**
+- **The two simulated pattern perps loop short drills,** not the long test recordings:
+  - `KXSYNPATTERNPERP` has all 11 candlestick patterns in a 73-minute loop;
+  - `KXSYNSWINGPERP` has a double top, a double bottom, a head and shoulders and an inverse one in a 188-minute loop, with a swing
+    point every 10 to 14 minutes and every label (HH, LH, EH, HL, LL, EL) in each loop.
+- **The loops start from when the app starts,** so each perp's first pattern is announced about 7 minutes after `pnpm start`, and again
+  every loop.
+- **The long hand-marked recordings,** with their look-alikes, are still what the detectors are tested on, in the unit tests and
+  Playwright.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
+2. Search `SYNPATTERN`, open **KXSYNPATTERNPERP**, set **1m** and turn **Auto** on for all five candlestick detectors. Open
+   **KXSYNSWINGPERP** in a tab of its own, set **1m** and turn **Auto** on for the three swing detectors. Then switch to the Account tab.
+3. About 6 to 7 minutes after the start, the Detections list announces **Bullish Engulfing** (SYNPATTERN) and **Double Top** (SYNSWING),
+   each with a quiet alert. Swing points (HH, EL and the rest) are announced every 10 to 14 minutes.
+4. On SYNPATTERN, about these many minutes after the start: Hammer 13, Inverted Hammer 17, Morning Star 23, Bearish Engulfing 41,
+   Shooting Star 45, Hanging Man 49, Evening Star 55, Doji 59, Dragonfly Doji 61, Gravestone Doji 63, then the loop again (Bullish
+   Engulfing at 80). On SYNSWING: Double Bottom 41, Head and Shoulders 101, Inverse Head and Shoulders 161, Double Top again at 195.
+   With a tab hidden, each comes up to half a minute later.
+5. Click a line in the Detections list: its tab comes forward, scrolled to the bar, the hit marked.
+6. Turn **Show** on for the detectors: the past loops' hits are marked as well.
+
+**Not done:**
+- The look-alikes are no longer on the simulated perps; the drills have only patterns that fire.
+
 ### 2026-12-03: the batched review of the forming candle and swing structure
 
 **What changed:**
@@ -15,17 +43,16 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 - **A 1d bar counts as closed at its New York midnight.** Before, it counted as closed from 00:00 UTC, 4 or 5 hours early, so a hit on
   the day in progress could be announced. On the fall-back day, the last 4h bar is 5 hours long and now counts as closed at its own end.
   This holds on event charts too.
-- **The swing recording is 720 bars, in twelve-hour cycles.** It adds an inverse head and shoulders with its shoulders too far apart,
-  and two turns too short to be swings, so every pattern has a look-alike that finds nothing.
+- **The swing recording is 720 bars.** It adds an inverse head and shoulders with its shoulders too far apart, and two turns too short
+  to be swings, so every pattern has a look-alike that finds nothing.
 - **The simulated equity perp serves no candle in progress before it opens.**
 
 **To try:**
 1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Open **KXSYNPATTERNPERP** at **1m**, turn **Auto** on for **Engulfing**, keep the
-   tab in view and watch the clock. Each engulfing is announced 3 to 8 s after its bar's minute ends, never on the minute. The cycles
-   are three hours from 00:00 UTC; the bearish engulfing closes 2:25 into each.
-2. Open **KXSYNSWINGPERP** at **1m** with **Show** on for all three swing detectors. At 7:21 and 7:24 into a cycle (cycles start at
-   00:00 and 12:00 UTC, 17:00 and 05:00 MST), the two short turns get no label. At 8:47 the inverse head and shoulders gets no IHS.
-3. Optional, on a weekday before 14:30 UTC (07:30 MST): open **KXSYNSHAREPERP** at **1h**. Its last candle is the previous weekday's last
+   tab in view and watch the clock. Each engulfing is announced 3 to 8 s after its bar's minute ends, never on the minute (the first
+   about 7 minutes after the start: the checkpoint above). The swing recording's look-alikes are checked by its unit tests; the
+   simulated perps no longer serve it.
+2. Optional, on a weekday before 14:30 UTC (07:30 MST): open **KXSYNSHAREPERP** at **1h**. Its last candle is the previous weekday's last
    hour (20:00 to 21:00 UTC); the hour in progress appears only after the open.
 
 **Not done:**
@@ -49,20 +76,15 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
   - the valley, or the head above its armpits, must be at least 3 ATRs deep;
   - price must have risen into a top, or fallen into a bottom;
   - the break must come within the pattern's own width.
-- **A second recorded perp, `KXSYNSWINGPERP`,** replays a hand-built series of 720 one-minute bars in twelve-hour cycles.
+- **A second recorded perp, `KXSYNSWINGPERP`** (since the checkpoint "the simulated perps loop short drills", a 188-minute drill).
 
 **To try:**
 1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`. Search `SYNSWING`, open **KXSYNSWINGPERP** and set the interval to **1m**.
 2. Turn **Show** on for **Swing highs and lows**. Every turn of the zigzag gets a label: HH, LH or EH above the highs, HL, LL or EL
    below the lows. The newest turn shows up only 10 bars after it.
-3. Turn **Show** on for the other two. Cycles start at 00:00 and 12:00 UTC (17:00 and 05:00 MST). In each cycle:
-   - DT lands at 1:16 into it;
-   - HS at 3:10;
-   - DB at 3:52;
-   - IHS at 5:18;
-   - nothing at 8:47, where an inverse head and shoulders has its shoulders too far apart.
-4. Turn **Auto** on for Double Top and Bottom, then switch to the Account tab. About 1:28 into a cycle, the Detections list announces
-   "Double Top" (the close that breaks its valley). Click it: the tab comes forward, scrolled to the second top.
+3. Turn **Show** on for the other two: DT, DB, HS and IHS each sit on the past loops' bars, at the second top, the second bottom or
+   the right shoulder.
+4. The announcements, the first about 7 minutes after the start: the checkpoint "the simulated perps loop short drills".
 5. On a real perp (production), turn **Show** on for Swing highs and lows at 5m. The labels should sit where TradingView's "Pivot
    points high low" indicator, at its defaults, puts its pivots on the same prices. Where two highs in a row are equal, improvedbroccoli
    marks the first; whether TradingView does is unconfirmed, so note any bar where they differ.

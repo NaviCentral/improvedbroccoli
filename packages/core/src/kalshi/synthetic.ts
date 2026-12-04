@@ -23,16 +23,16 @@
  * changes and the incentive programmes; with it off those are unknown paths (404), as they are to the default set. The
  * historical list (`GET /historical/markets`) answers either way, with the default set's archived markets. The event candlesticks
  * (`GET /series/{series}/events/{event}/candlesticks`) are an HTTP-face route only (the client's `eventCandles`). So are Kalshi's public
- * margin (perps) reads, `GET /margin/...`, for five invented perps (`SYNTHETIC_PERPS`, the margin client's), whichever set is on: three
- * on invented paths, and two replaying the detection package's hand-marked recordings, of candlestick patterns and of swing structure
- * (decision 55's 172a).
+ * margin (perps) reads, `GET /margin/...`, for five invented perps (`syntheticPerps`, the margin client's), whichever set is on: three
+ * on invented paths, and two looping the detection package's drills, of candlestick patterns and of swing structure, from the minute the
+ * simulated Kalshi was made (decision 55's 172a).
  *
  * The HTTP face is stricter than the real server where that helps: a malformed percent-escape in a path is a 400, `GET /events`
  * refuses `event_tickers` (the parameter is `tickers`, per the OpenAPI) and a `min_close_ts` or `min_updated_ts` that isn't a whole
  * number, and a `series_ticker` narrows every market, the default set's included.
  */
 import { constants, createPublicKey, verify, type KeyObject } from 'node:crypto';
-import { CANDLESTICK_RECORDING, SWING_RECORDING, type Recording } from '@improvedbroccoli/detect';
+import { CANDLESTICK_DRILL, SWING_DRILL, type Recording } from '@improvedbroccoli/detect';
 import { parseApiKeys, type ApiKeysResponse } from '@improvedbroccoli/kalshi-keys';
 import { authHeaders, type Signer } from '@improvedbroccoli/kalshi-sign';
 import type { CandleClient } from '../candle-service';
@@ -271,45 +271,58 @@ interface PerpSpec {
   leverage: number[];
   initialMarginMultiplier: number;
   /**
-   * A recording replayed (decision 55's 172a): its 1-minute bars, its prices in the underlying's terms, a cycle every `bars.length`
-   * minutes from the clock's own grid (UTC midnight; a recording's length divides a day), so each cycle's bars close one a minute, live,
-   * and the cycles before it are history. The perp's price at any moment is the close so far of the recording's bar then (`recordingBar`);
-   * `swing` goes unused, and `base` only into the volume's notional.
+   * A recording looped (decision 55's 172a, with the owner's note of 2026-12-03): its 1-minute bars, its prices in the underlying's terms,
+   * again every `bars.length` minutes, so each loop's bars close one a minute, live, and the loops before are history. The perp's price at
+   * any moment is the close so far of the bar then (`replayBar`); `swing` goes unused, and `base` only into the volume's notional.
    */
-  recording?: Recording;
+  replay?: Replay;
+}
+
+/** A recording looped: the minute `m` (Unix seconds over 60) replays its bar `m + shift`, modulo its length. */
+interface Replay {
+  recording: Recording;
+  shift: number;
 }
 
 /**
  * One crypto perp (around the clock, funding every 8 hours), one equity perp (weekday hours, gaps and no-ask periods), an inactive one
- * with an empty book, and two recordings replayed: the candlestick patterns' (3-hour cycles) and swing structure's (12-hour cycles).
+ * with an empty book, and the detection package's two drills looped: the candlestick patterns' (73 minutes) and swing structure's
+ * (188 minutes). Each loop is placed by `madeAt`, when the simulated Kalshi was made (Unix seconds), so that its first pattern is known
+ * at a bar that closes 7 minutes after: the owner sees alerting fire minutes after the app starts, and again every loop.
  */
-export const SYNTHETIC_PERPS: readonly PerpSpec[] = [
-  {
-    ticker: 'KXSYNCOINPERP', marketId: '00000000-5e1f-4000-8000-000000000001', title: '0.001 SYNCOIN', assetClass: 'Crypto', status: 'active',
-    contractSize: '0.001000', underlyingMultiplier: '1.000000', base: 31_250, swing: 0.04, activity: 0.8, noAsk: 0, hours: null, fractional: true,
-    fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
-  },
-  {
-    ticker: 'KXSYNSHAREPERP', marketId: '00000000-5e1f-4000-8000-000000000002', title: '0.01 SYNSHARE', assetClass: 'Equities', status: 'active',
-    contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 18_420, swing: 0.02, activity: 0.5, noAsk: 0.15,
-    hours: { open: 14 * HOUR + 30 * MINUTE, close: 21 * HOUR }, fractional: false, fundingAt: [20 * HOUR], leverage: [4, 3.95, 3.6, 2.8], initialMarginMultiplier: 2,
-  },
-  {
-    ticker: 'KXSYNFXPERP', marketId: '00000000-5e1f-4000-8000-000000000003', title: '1 SYNFX', assetClass: 'FX', status: 'inactive',
-    contractSize: '0.001000', underlyingMultiplier: '1000.000000', base: 10_850, swing: 0.01, activity: 0, noAsk: 1, hours: null, fractional: false,
-    fundingAt: [0], leverage: [], initialMarginMultiplier: 1.5,
-  },
-  {
-    ticker: 'KXSYNPATTERNPERP', marketId: '00000000-5e1f-4000-8000-000000000004', title: '0.01 SYNPATTERN (recorded patterns)', assetClass: 'Crypto',
-    status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 25_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
-    fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5, recording: CANDLESTICK_RECORDING,
-  },
-  {
-    ticker: 'KXSYNSWINGPERP', marketId: '00000000-5e1f-4000-8000-000000000005', title: '0.01 SYNSWING (recorded swings)', assetClass: 'Crypto',
-    status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
-    fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5, recording: SWING_RECORDING,
-  },
-];
+function syntheticPerps(madeAt: number): readonly PerpSpec[] {
+  /** The loop at its bar `at` in the minute `madeAt` falls in. */
+  const loop = (recording: Recording, at: number): Replay => ({ recording, shift: at - Math.floor(madeAt / MINUTE) });
+  return [
+    {
+      ticker: 'KXSYNCOINPERP', marketId: '00000000-5e1f-4000-8000-000000000001', title: '0.001 SYNCOIN', assetClass: 'Crypto', status: 'active',
+      contractSize: '0.001000', underlyingMultiplier: '1.000000', base: 31_250, swing: 0.04, activity: 0.8, noAsk: 0, hours: null, fractional: true,
+      fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
+    },
+    {
+      ticker: 'KXSYNSHAREPERP', marketId: '00000000-5e1f-4000-8000-000000000002', title: '0.01 SYNSHARE', assetClass: 'Equities', status: 'active',
+      contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 18_420, swing: 0.02, activity: 0.5, noAsk: 0.15,
+      hours: { open: 14 * HOUR + 30 * MINUTE, close: 21 * HOUR }, fractional: false, fundingAt: [20 * HOUR], leverage: [4, 3.95, 3.6, 2.8], initialMarginMultiplier: 2,
+    },
+    {
+      ticker: 'KXSYNFXPERP', marketId: '00000000-5e1f-4000-8000-000000000003', title: '1 SYNFX', assetClass: 'FX', status: 'inactive',
+      contractSize: '0.001000', underlyingMultiplier: '1000.000000', base: 10_850, swing: 0.01, activity: 0, noAsk: 1, hours: null, fractional: false,
+      fundingAt: [0], leverage: [], initialMarginMultiplier: 1.5,
+    },
+    {
+      ticker: 'KXSYNPATTERNPERP', marketId: '00000000-5e1f-4000-8000-000000000004', title: '0.01 SYNPATTERN (pattern drill)', assetClass: 'Crypto',
+      status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 25_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
+      fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
+      replay: loop(CANDLESTICK_DRILL, 9), // the Bullish Engulfing, its bar 15
+    },
+    {
+      ticker: 'KXSYNSWINGPERP', marketId: '00000000-5e1f-4000-8000-000000000005', title: '0.01 SYNSWING (swing drill)', assetClass: 'Crypto',
+      status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
+      fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
+      replay: loop(SWING_DRILL, 158), // the Double Top, known at its bar 164
+    },
+  ];
+}
 
 /** A replayed bar: prices in $0.0001 of the contract price, the volume in 0.01 contracts. */
 interface ReplayedBar {
@@ -321,16 +334,16 @@ interface ReplayedBar {
 }
 
 /**
- * A replayed recording's bar for the minute starting at `start` (Unix seconds, on the minute), `elapsed` seconds in (0 to 60): the bar of
- * the cycle then, in $0.0001 of the contract price (the underlying's price times the contract size, 0.01: the recording's quarters are
- * whole ticks). The cycle starts on UTC midnight's grid of whole cycles. A minute forms along a path fixed by its bar: the open, the
- * extreme away from the close, the other extreme, the close, at 0, 20, 40 and 60 seconds, straight between them. The bar so far is its
- * open, the extremes passed and the price `elapsed` in, its volume the share of the minute gone; at 60 it is the recorded bar.
+ * A looped recording's bar for the minute starting at `start` (Unix seconds, on the minute), `elapsed` seconds in (0 to 60): the loop's
+ * bar then, in $0.0001 of the contract price (the underlying's price times the contract size, 0.01: the recording's quarters are whole
+ * ticks). A minute forms along a path fixed by its bar: the open, the extreme away from the close, the other extreme, the close, at 0,
+ * 20, 40 and 60 seconds, straight between them. The bar so far is its open, the extremes passed and the price `elapsed` in, its volume
+ * the share of the minute gone; at 60 it is the recorded bar.
  */
-function recordingBar(rec: Recording, start: number, elapsed: number): ReplayedBar {
-  const n = rec.bars.length;
-  const minute = Math.floor(start / MINUTE);
-  const b = rec.bars[((minute % n) + n) % n]!;
+function replayBar(r: Replay, start: number, elapsed: number): ReplayedBar {
+  const n = r.recording.bars.length;
+  const at = Math.floor(start / MINUTE) + r.shift;
+  const b = r.recording.bars[((at % n) + n) % n]!;
   const units = (p: number) => Math.round(p * 100);
   const bar = { open: units(b.open), high: units(b.high), low: units(b.low), close: units(b.close), volume: Math.round(b.volume * 100) };
   if (elapsed >= MINUTE) return bar;
@@ -358,7 +371,7 @@ function fixed(units: number, scale: number): string {
 const weekday = (ts: number): number => (Math.floor(ts / DAY) + 4) % 7; // 1970-01-01 was a Thursday; 0 is Sunday
 
 function perpPrice(s: PerpSpec, ts: number): number {
-  if (s.recording) return recordingBar(s.recording, Math.floor(ts / MINUTE) * MINUTE, ts % MINUTE).close;
+  if (s.replay) return replayBar(s.replay, Math.floor(ts / MINUTE) * MINUTE, ts % MINUTE).close;
   const seed = hashString(s.ticker);
   const wander = 0.7 * smooth(seed, ts / MINUTE, 240) + 0.3 * smooth(seed ^ 0x5bd1, ts / MINUTE, 15);
   return Math.round(s.base * (1 + s.swing * (2 * wander - 1)));
@@ -439,7 +452,7 @@ function perpMarketRaw(s: PerpSpec, now: number): Raw {
  */
 function perpCandle(s: PerpSpec, end: number, period: number, now: number): Raw | null {
   const through = Math.min(end, now);
-  if (s.recording) return recordingCandle(s.recording, end, period, through);
+  if (s.replay) return replayCandle(s.replay, end, period, through);
   if (s.hours && (period < DAY ? !perpOpen(s, end - 1) : weekday(end - 12 * HOUR) === 0 || weekday(end - 12 * HOUR) === 6)) return null;
   if (s.hours && through < end && !openDuring(s, s.hours, end - period, through)) return null; // in progress, not yet opened in it
   const seed = hashString(s.ticker) ^ 0xca2d;
@@ -472,12 +485,12 @@ function perpCandle(s: PerpSpec, end: number, period: number, now: number): Raw 
 }
 
 /**
- * A replayed recording's candle ending at `end`, through `through`: its minutes begun by then (the last as it stood then), the first's open,
+ * A looped recording's candle ending at `end`, through `through`: its minutes begun by then (the last as it stood then), the first's open,
  * the extremes, the last's close, the volumes added; the quotes a tick either side.
  */
-function recordingCandle(rec: Recording, end: number, period: number, through: number): Raw {
+function replayCandle(r: Replay, end: number, period: number, through: number): Raw {
   const start = end - period;
-  const bars = Array.from({ length: Math.ceil((through - start) / MINUTE) }, (_, i) => recordingBar(rec, start + i * MINUTE, through - start - i * MINUTE));
+  const bars = Array.from({ length: Math.ceil((through - start) / MINUTE) }, (_, i) => replayBar(r, start + i * MINUTE, through - start - i * MINUTE));
   const open = bars[0]!.open;
   const close = bars[bars.length - 1]!.close;
   const high = Math.max(...bars.map((b) => b.high));
@@ -530,13 +543,13 @@ function fundingTimes(s: PerpSpec, lo: number, hi: number): number[] {
 }
 
 /**
- * Kalshi's public margin reads over HTTP (docs/kalshi-facts.md, "Perpetuals") for `SYNTHETIC_PERPS`: the markets list (`status`), a
+ * Kalshi's public margin reads over HTTP (docs/kalshi-facts.md, "Perpetuals") for `perps`: the markets list (`status`), a
  * market, its book (`depth`; served best last), its candles (`period_interval` 1, 60 or 1440, refused past 5,000; the candle in progress
  * served, with its trades so far, when `end_ts` reaches past its period's end, as production serves it), the trades (newest first,
  * cursor paging, `limit` 1 to 1,000), the funding estimate and history, and the risk parameters. An unknown ticker is a 404 on a
  * market's own paths and an empty 200 on the list reads. Null for any other path.
  */
-function marginRoute(path: string, parts: string[], qs: URLSearchParams, nowSeconds: number): { status: number; body: unknown } | null {
+function marginRoute(path: string, parts: string[], qs: URLSearchParams, nowSeconds: number, all: readonly PerpSpec[]): { status: number; body: unknown } | null {
   const now = Math.floor(nowSeconds);
   const fail = (status: number, message: string) => ({ status, body: { code: status === 404 ? 'not_found' : 'bad_request', message: `synthetic: ${message}` } });
   const whole = (name: string): number | null | undefined => {
@@ -545,14 +558,14 @@ function marginRoute(path: string, parts: string[], qs: URLSearchParams, nowSeco
     return /^\d+$/.test(v) ? Number(v) : null;
   };
   const ticker = qs.get('ticker') || undefined;
-  const perps = SYNTHETIC_PERPS.filter((s) => ticker === undefined || s.ticker === ticker);
+  const perps = all.filter((s) => ticker === undefined || s.ticker === ticker);
   if (path === 'margin/markets') {
     const status = qs.get('status') || undefined;
     if (status !== undefined && !['inactive', 'active', 'finalized'].includes(status)) return fail(400, 'unknown status');
-    return { status: 200, body: { markets: SYNTHETIC_PERPS.filter((s) => status === undefined || s.status === status).map((s) => perpMarketRaw(s, now)) } };
+    return { status: 200, body: { markets: all.filter((s) => status === undefined || s.status === status).map((s) => perpMarketRaw(s, now)) } };
   }
   if (parts[0] === 'margin' && parts[1] === 'markets' && (parts.length === 3 || parts.length === 4)) {
-    const s = SYNTHETIC_PERPS.find((p) => p.ticker === parts[2]);
+    const s = all.find((p) => p.ticker === parts[2]);
     if (!s) return fail(404, 'not found');
     if (parts.length === 3) return { status: 200, body: { market: perpMarketRaw(s, now) } };
     if (parts[3] === 'orderbook') {
@@ -626,7 +639,7 @@ function marginRoute(path: string, parts: string[], qs: URLSearchParams, nowSeco
     return { status: 200, body: { funding_rates: list } };
   }
   if (path === 'margin/risk_parameters') {
-    const multipliers = Object.fromEntries(SYNTHETIC_PERPS.map((s) => [s.ticker, s.initialMarginMultiplier]));
+    const multipliers = Object.fromEntries(all.map((s) => [s.ticker, s.initialMarginMultiplier]));
     return { status: 200, body: { liquidation_margin_ratio_threshold: 1, queue_entry_margin_ratio_threshold: 1.1, initial_margin_multiplier: multipliers } };
   }
   return null;
@@ -647,6 +660,8 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
   private readonly staleMarchStamp: boolean;
   /** Midnight UTC of the day the source was created: the anchor every market's dates hang from. */
   private readonly anchor: number;
+  /** The perps, the drills' loops placed from when the source was created (`syntheticPerps`). */
+  private readonly perps: readonly PerpSpec[];
   private readonly specs: MarketSpec[];
   private readonly eventSpecs: EventSpec[];
   private readonly cutoff: HistoricalCutoff;
@@ -666,6 +681,7 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
     if (opts.events) this.world = new SyntheticEventSet({ seed: opts.seed, startTs: opts.startTs ?? Math.floor(this.now()) });
     const t0 = Math.floor(this.now() / DAY) * DAY;
     this.anchor = t0;
+    this.perps = syntheticPerps(this.now());
     this.cutoff = { marketSettledTs: t0 - 30 * DAY, tradesCreatedTs: t0 - 30 * DAY, ordersUpdatedTs: t0 - 30 * DAY };
 
     const specs: MarketSpec[] = [];
@@ -1693,7 +1709,7 @@ export class SyntheticKalshi implements CatalogClient, CandleClient {
       if (!key.scopes.includes('read')) return fail(403, 'insufficient_scope', 'read required');
       return { status: 200, body: marginAccount };
     }
-    if (parts[0] === 'margin') return marginRoute(path, parts, qs, now) ?? notFound;
+    if (parts[0] === 'margin') return marginRoute(path, parts, qs, now, this.perps) ?? notFound;
     return notFound;
   }
 

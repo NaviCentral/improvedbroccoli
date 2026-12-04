@@ -113,7 +113,8 @@ pure, with its own tests (the testing table below).
    evening stars, by their published definitions (cited), each on reference bars and a hand-marked series. The simulated Kalshi serves
    the series as perps. A checkpoint for the owner. **In** (2026-12-03): TradingView's built-in pattern scripts' definitions, read from
    their current Pine sources; a hand-marked recording of 180 one-minute bars (11 patterns, 5 look-alikes); the switches Auto, Alert and
-   Show per detector, kept with the tab; the simulated Kalshi's `KXSYNPATTERNPERP` replaying the recording in three-hour cycles. Put in
+   Show per detector, kept with the tab; the simulated Kalshi's `KXSYNPATTERNPERP` replaying the recording in three-hour cycles (since
+   172a's note, a 73-minute drill of the 11 patterns, from the app's start). Put in
    by the owner before the next piece (2026-12-03, "yes add the favorite to perps"): a favorite star on a perp tab's top bar, as the
    event tab has, with the starred perps first in the Favorites section and kept with the workspace. **In** (2026-12-03). Then, as
    the owner chose (2026-12-03, "1. as recommended"): a perp chart's forming candle, read with the read's end past the period in progress
@@ -126,7 +127,8 @@ pure, with its own tests (the testing table below).
    how Pine breaks a tie of equal highs is unconfirmed: the first is taken); double tops and heads and shoulders follow Bulkowski's
    identification guidelines (thepatternsite.com), his percentages for daily stocks read as 1 and 3 ATRs, since TradingView's own chart
    patterns aren't open source; a hand-marked recording of 720 one-minute bars (21 swing highs, 21 swing lows, two turns too short to be
-   swings, one of each pattern and a look-alike of each), served as `KXSYNSWINGPERP`.
+   swings, one of each pattern and a look-alike of each); `KXSYNSWINGPERP` loops a 188-minute drill of the four patterns, from the app's
+   start (172a's note).
 5. **Support and resistance** from swing points, and their breaks.
 6. **Trendlines and channels,** and their breaks.
 7. **Divergences** between price and RSI or MACD.

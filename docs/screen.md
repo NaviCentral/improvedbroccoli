@@ -566,9 +566,10 @@ The detection phase's steps 3 and 4 (decision 55, 2026-12-03). The math is the d
   pattern in its direction's colour), newest first, up to 100, and a quiet alert on its tab, or an interrupting one where the detector
   is set to Alert. A click on the line brings its tab forward and scrolls its chart to the bar. A closed tab's lines go with it. In the
   pop-out, the main window posts the list, and a click there is asked of the main window.
-- **The simulated Kalshi's recorded perps:** `KXSYNPATTERNPERP` replays the detection package's hand-marked candlestick recording, 180
-  one-minute bars in a cycle, and `KXSYNSWINGPERP` its swing structure recording, 720 bars (twelve hours), each from UTC midnight's grid:
-  each cycle's bars close one a minute, and the cycles before are history.
+- **The simulated Kalshi's drill perps** (172a's note): `KXSYNPATTERNPERP` loops the detection package's candlestick drill, every
+  candlestick pattern in 73 one-minute bars, and `KXSYNSWINGPERP` its swing drill, a double top and bottom and a head and shoulders and
+  its inverse in 188 bars, a swing point every 10 to 14. Each loop's bars close one a minute, the loops before are history, and each is
+  placed from the minute the simulated Kalshi starts, so its first pattern is announced about 7 minutes after the app starts.
 
 ## The chart's lessons
 

@@ -950,6 +950,11 @@ The owner, 2026-12-03, "start the detection phase", then on the six points put t
       series in the repo, their hits marked by hand as each series is built and before its detector, with patterns and near-misses;
       the simulated Kalshi serves the series as perps, for the checkpoints and for the gate's replay. No new dependency. Why: CLAUDE.md's
       reference values and hand-marked recordings, with committed data synthetic.
+      (Note, 2026-12-03, the owner's "1, plus make the simulated cycles shorter. there's no reason to make them many minutes long if
+      we're just testing alerting fires": the simulated Kalshi serves short hand-marked drills instead of the detectors' test series, a
+      loop of every pattern of a family, 73 minutes for the candlestick patterns and 188 for swing structure, placed from the minute it
+      starts so the first is announced about 7 minutes after the app starts. The test series, with their look-alikes, are still what the
+      detectors are tested on.)
     - **An automatic hit is a mark, a line and a quiet alert** (173a): a labelled mark on the chart, a line in the Detections section (a
       click goes to its bar) and a quiet alert; each detector can be set to interrupt (a sound and a taskbar flash). Why: several
       detectors on several tabs make many hits, so interrupting is the owner's choice, detector by detector.

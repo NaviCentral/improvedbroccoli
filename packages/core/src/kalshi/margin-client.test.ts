@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KalshiHttpError, KalshiPublicClient } from './client';
-import { CANDLESTICK_RECORDING } from '@improvedbroccoli/detect';
+import { CANDLESTICK_DRILL, SWING_DRILL } from '@improvedbroccoli/detect';
 import { createMarginClient, type MarginHttp } from './margin-client';
 import { Priority } from './rate-limiter';
 import { SYNTHETIC_BASE_URL, SyntheticKalshi } from './synthetic';
@@ -105,27 +105,30 @@ describe('the margin client', () => {
 });
 
 describe("the simulated Kalshi's perps, read through the margin client", () => {
-  it('replays the hand-marked candlestick recording as KXSYNPATTERNPERP: a cycle a recording long from midnight, a 1-minute candle a bar (decision 55)', async () => {
+  it('loops the candlestick drill as KXSYNPATTERNPERP, at its bar 9 in the minute it was made, a 1-minute candle a bar (decision 55)', async () => {
     const { margin } = setup();
-    const n = CANDLESTICK_RECORDING.bars.length;
-    const cycle = Math.floor(NOW / 60 / n) * n * 60; // the cycle under way at NOW starts here
-    const read = await margin.candles('KXSYNPATTERNPERP', { periodMinutes: 1, startTs: cycle - n * 60 + 60, endTs: cycle });
-    // The cycle before NOW's, whole: each candle the recording's bar, its contract price the underlying's times the contract size (0.01).
+    const n = CANDLESTICK_DRILL.bars.length;
+    const loop = Math.floor(NOW / 60) * 60 - 9 * 60; // the loop under way at NOW, made then, started here
+    const read = await margin.candles('KXSYNPATTERNPERP', { periodMinutes: 1, startTs: loop - n * 60 + 60, endTs: loop });
+    // The loop before NOW's, whole: each candle the drill's bar, its contract price the underlying's times the contract size (0.01).
     expect(read.length).toBe(n);
-    expect(read.map((c) => c.price.close)).toEqual(CANDLESTICK_RECORDING.bars.map((b) => b.close * 10_000));
-    expect(read.map((c) => c.price.open)).toEqual(CANDLESTICK_RECORDING.bars.map((b) => b.open * 10_000));
-    expect(read.map((c) => c.price.high)).toEqual(CANDLESTICK_RECORDING.bars.map((b) => b.high * 10_000));
-    expect(read.map((c) => c.price.low)).toEqual(CANDLESTICK_RECORDING.bars.map((b) => b.low * 10_000));
-    expect(read[0]!.startMs).toBe((cycle - n * 60) * 1000);
+    expect(read.map((c) => c.price.close)).toEqual(CANDLESTICK_DRILL.bars.map((b) => b.close * 10_000));
+    expect(read.map((c) => c.price.open)).toEqual(CANDLESTICK_DRILL.bars.map((b) => b.open * 10_000));
+    expect(read.map((c) => c.price.high)).toEqual(CANDLESTICK_DRILL.bars.map((b) => b.high * 10_000));
+    expect(read.map((c) => c.price.low)).toEqual(CANDLESTICK_DRILL.bars.map((b) => b.low * 10_000));
+    expect(read[0]!.startMs).toBe((loop - n * 60) * 1000);
     // The minute in progress (NOW is half a minute in) is served to a read whose end reaches past it: the bar now, half formed, on its
     // way from its open past one extreme to the other (a third and two thirds in), its close the market's price now.
-    const bar = CANDLESTICK_RECORDING.bars[Math.floor(NOW / 60) - cycle / 60]!;
+    const bar = CANDLESTICK_DRILL.bars[9]!;
     const end = Math.ceil(NOW / 60) * 60;
     const [forming] = await margin.candles('KXSYNPATTERNPERP', { periodMinutes: 1, startTs: end, endTs: end });
     expect(forming!.price.open).toBe(bar.open * 10_000);
     expect(forming!.price.close).toBe(Math.round((bar.high + bar.low) * 50) * 100);
     expect([forming!.price.high! <= bar.high * 10_000, forming!.price.low! >= bar.low * 10_000, forming!.volume]).toEqual([true, true, 500]);
     expect((await margin.market('KXSYNPATTERNPERP')).settlementMark!.price).toBe(forming!.price.close);
+    // The swing drill's loop is at its bar 158 then, six bars before its Double Top's break.
+    const [swing] = await margin.candles('KXSYNSWINGPERP', { periodMinutes: 1, startTs: end, endTs: end });
+    expect(swing!.price.open).toBe(SWING_DRILL.bars[158]!.open * 10_000);
   });
 
   it('serves the candle in progress, its trades so far, only to a read whose end reaches past its end, as production does', async () => {
