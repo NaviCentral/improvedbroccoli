@@ -23,8 +23,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   Auto, Alert and Show, and the simulated recorded perp, step 3b). The owner put in a favorite star on perps, and it is in (2026-12-03;
   the workspace store's copy is 76d95aa). A perp chart's forming candle (the owner's choice, 2026-12-03) is in too: the latest
   candles every 5 s while shown, the simulated Kalshis serving the candle in progress. Step 4, swing structure, is in (2026-12-03,
-  the owner's "move to step 4"): swing highs and lows, double tops and bottoms, head and shoulders. Next: step 5, support and
-  resistance.
+  the owner's "move to step 4"): swing highs and lows, double tops and bottoms, head and shoulders. Step 5, support and resistance,
+  is in (2026-12-03, the owner's "move on to the next segment"): the latest swing high and low as levels, drawn as lines, and their
+  breaks. Next: step 6, trendlines and channels.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

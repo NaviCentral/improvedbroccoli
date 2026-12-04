@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CANDLESTICK_DETECTORS } from './candlesticks';
+import { LEVEL_DETECTORS } from './levels';
 import { CANDLESTICK_DRILL, SWING_DRILL } from './recordings/drills';
 import { SWING_DETECTORS } from './swings';
 
@@ -13,7 +14,7 @@ const order = (a: Found, b: Found): number => a.index - b.index || a.pattern.loc
 describe('the drills', () => {
   for (const [drill, detectors] of [
     [CANDLESTICK_DRILL, CANDLESTICK_DETECTORS],
-    [SWING_DRILL, SWING_DETECTORS],
+    [SWING_DRILL, [...SWING_DETECTORS, ...LEVEL_DETECTORS]],
   ] as const) {
     it(`${drill.name}: a loop after loops finds exactly its marks, every pattern among them, and ends at its first open`, () => {
       const n = drill.bars.length;

@@ -77,7 +77,8 @@ function candlestickDrill(): Recording {
  * The swing drill: 188 bars from 100 in 16 legs of 10 to 14 bars, a head and shoulders, an inverse one, a double top and a double bottom
  * a loop, each swing point a turn, known 10 bars after it. Each bar moves its close by 1, its shadows half a point either side (an ATR
  * of 2, as the swing recording's): shoulders and tops are equal, heads 3 over their shoulders, valleys and armpits 10 or more deep, and
- * each pattern's break is the close 11 bars after its last peak.
+ * each pattern's break is the close 11 bars after its last peak. The same legs break a resistance three times a loop and a support three
+ * times (`levels.ts`): each the first close beyond the latest swing high, or low, known.
  */
 function swingDrill(): Recording {
   const { bars, marks, rel } = builder(100);
@@ -106,6 +107,10 @@ function swingDrill(): Recording {
   leg(14, -1, 'Lower Low'); // 167: 99.5, the first bottom
   leg(10, 1, 'Lower High'); // 177: 110.5, the peak
   pattern(leg(10, -1, 'Equal Low'), 'Double Bottom'); // 187: 99.5; the close at 198, the next loop's 10 (111), is over the peak
+  // The resistances broken: the loop before's 177 (110.5) at 10, 13 (114.5) at 34, 109 (110.5) at 130; 36, 59, 83, 133 and 153 are
+  // replaced unbroken. The supports broken: 49 (103.5) at 70, 73 (99.5) at 94, 143 (103.5) at 164; the rest replaced unbroken.
+  for (const index of [10, 34, 130]) marks.push({ index, pattern: 'Resistance Break', known: index });
+  for (const index of [70, 94, 164]) marks.push({ index, pattern: 'Support Break', known: index });
   return { name: 'Swing drill', interval: 1, bars, marks, nearMisses: [] };
 }
 

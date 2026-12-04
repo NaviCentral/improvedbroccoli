@@ -5,8 +5,10 @@
   padding: 6px 12px 8px;
 }
 
+/* One column no wider than the panel: a name kept on one line would otherwise widen it, and the panel scroll sideways (step 5). */
 .detectors {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin-bottom: 8px;
 }

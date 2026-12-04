@@ -5,6 +5,37 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: detection step 5, support and resistance
+
+**What changed:**
+- **A new detector, Swing levels,** under a new family, Support and resistance, in the Detections section:
+  - The resistance is the latest swing high known (step 4's swing points, 10 bars either side) and the support the latest swing low.
+  - The first close above the resistance is a **Resistance Break** (RB, an up arrow under the bar). The first close below the support
+    is a **Support Break** (SB, a down arrow over the bar).
+  - A close exactly at the level, or a wick through it that closes back inside, is no break. Each level breaks once. A level replaced
+    by a newer swing before it broke is gone.
+  - The rule is improvedbroccoli's own: TradingView has no built-in support and resistance from swings to match.
+- **With Show on, the levels are drawn as lines:** each from its swing to where it broke, where the next swing replaced it, or the
+  latest closed bar. Resistance is in the down colour (red), support in the up colour (green).
+- **KXSYNSWINGPERP's drill breaks each side three times a loop.**
+- **A fix in the Detections section:** a long detector name ("Double Top and Bottom") made the section wider than the panel, so
+  clicking a switch scrolled the panel sideways and cut the names' first letters. Names now shorten with an ellipsis instead.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
+2. Open **KXSYNSWINGPERP**, set **1m**, and turn **Show** and **Auto** on for **Swing levels** (under Support and resistance). Green
+   and red horizontal lines appear at the past loops' swing lows and highs, each ending at its break or at the next swing. The
+   section's names are whole, not cut on the left.
+3. About 7 minutes after the start, **Support Break** is announced (with the Double Top, if it is on). The support line it broke now
+   ends at that bar.
+4. Then, about these many minutes after the start: Resistance Break 41 and 65, Support Break 101 and 125, Resistance Break 161,
+   Support Break 195, then the loop again.
+5. Turn **Show** off: the lines and the past breaks' marks go; the breaks announced since step 2 stay marked, as Auto is on.
+
+**Not done:**
+- No level is drawn while Swing levels is only on Auto: the breaks are marked, the lines only with Show.
+- The levels are the latest swing on each side only. An older level the price comes back to isn't drawn again.
+
 ### 2026-12-03: the simulated perps loop short drills from the app's start
 
 **What changed:**

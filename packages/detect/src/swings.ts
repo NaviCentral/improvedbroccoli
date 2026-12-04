@@ -34,9 +34,9 @@ import type { Bar } from './bar';
 import type { DetectorDef, Hit, PatternSpec } from './detector';
 import { atr } from './volatility';
 
-/** TradingView's pivot lengths: the bars a swing must stand above before it and after it. */
+/** TradingView's pivot lengths: the bars a swing must stand above before it and after it (a swing is known `SWING_RIGHT` bars after it). */
 const SWING_LEFT = 10;
-const SWING_RIGHT = 10;
+export const SWING_RIGHT = 10;
 const ATR_LENGTH = 14;
 /** Two tops (or shoulders) are alike within this many ATRs; a head stands above its shoulders by more. */
 const ALIKE_ATR = 1;
@@ -47,17 +47,17 @@ const DEPTH_ATR = 3;
  * The bars seen from one side: a top's way up (`high`) or a bottom's turned over (`-low`), so one rule finds both. `top` is what peaks,
  * `bottom` what a valley is made of, `close` the closes the same way up.
  */
-interface View {
+export interface View {
   top: number[];
   bottom: number[];
   close: number[];
 }
 
-const upright = (bars: readonly Bar[]): View => ({ top: bars.map((b) => b.high), bottom: bars.map((b) => b.low), close: bars.map((b) => b.close) });
-const upsideDown = (bars: readonly Bar[]): View => ({ top: bars.map((b) => -b.low), bottom: bars.map((b) => -b.high), close: bars.map((b) => -b.close) });
+export const upright = (bars: readonly Bar[]): View => ({ top: bars.map((b) => b.high), bottom: bars.map((b) => b.low), close: bars.map((b) => b.close) });
+export const upsideDown = (bars: readonly Bar[]): View => ({ top: bars.map((b) => -b.low), bottom: bars.map((b) => -b.high), close: bars.map((b) => -b.close) });
 
 /** The peaks of `v` (indices, ascending): above each of the `SWING_LEFT` values before and at least each of the `SWING_RIGHT` after. */
-function peaks(v: readonly number[]): number[] {
+export function peaks(v: readonly number[]): number[] {
   const out: number[] = [];
   for (let j = SWING_LEFT; j + SWING_RIGHT < v.length; j++) {
     let ok = true;
@@ -97,7 +97,7 @@ function confirmation(v: View, last: number, span: number, ceiling: number, line
   return undefined;
 }
 
-const byKnown = (a: Hit, b: Hit): number => a.knownAt - b.knownAt || a.time - b.time;
+export const byKnown = (a: Hit, b: Hit): number => a.knownAt - b.knownAt || a.time - b.time;
 
 const HIGHER_HIGH: PatternSpec = { name: 'Higher High', label: 'HH', direction: 'bearish' };
 const LOWER_HIGH: PatternSpec = { name: 'Lower High', label: 'LH', direction: 'bearish' };

@@ -1,6 +1,6 @@
 /**
- * A tab's detectors on its chart (decision 55; docs/plan.md, "The detection phase, in detail", step 3), pure: the switches the tab keeps,
- * the closed bars the detectors read, the hits new since the last bar, and the marks drawn.
+ * A tab's detectors on its chart (decision 55; docs/plan.md, "The detection phase, in detail", steps 3 and 5), pure: the switches the tab
+ * keeps, the closed bars the detectors read, the hits new since the last bar, the marks drawn, and the lines the shown detectors draw.
  *
  * - **Switches** (the workspace's `WorkspaceDetector`): `on` (automatic: a hit is announced when its bar closes, 169a), `interrupt` (the
  *   announcement interrupts, 173a) and `shown` (manual: every hit in the chart's bars is marked). A detector with none set isn't kept.
@@ -11,8 +11,10 @@
  *   change of switches announces nothing, and judges the bars closed as of the last read, not as of now.
  * - **Marks:** every hit of a shown detector; of one only on, the hits announced. Bullish below the bar pointing up, bearish above it
  *   pointing down, neutral above it as a dot, each with its pattern's label.
+ * - **Lines:** those of each shown detector that draws any (support and resistance, step 5), over the closed bars; none of a detector
+ *   only on, whose announced hits are its marks.
  */
-import { DETECTORS, detectorDef, type Bar, type DetectorDef, type Hit } from '@improvedbroccoli/detect';
+import { DETECTORS, detectorDef, type Bar, type DetectorDef, type DetectorLine, type Hit } from '@improvedbroccoli/detect';
 import type { ChartInterval, WorkspaceDetector } from '@improvedbroccoli/protocol';
 import { slotEnd, type ChartPoint } from './bar-grid';
 import { barsOf } from './indicator-model';
@@ -73,6 +75,11 @@ export function detectAll(bars: readonly Bar[], list: readonly WorkspaceDetector
   return runningDetectors(list).flatMap((d) => d.detect(bars).map((h) => ({ ...h, kind: d.kind })));
 }
 
+/** The lines of the shown detectors that draw any, over the closed bars, in the catalog's order. */
+export function shownLines(bars: readonly Bar[], list: readonly WorkspaceDetector[]): DetectorLine[] {
+  return DETECTORS.flatMap((d) => (d.lines && switchesOf(list, d.kind).shown ? d.lines(bars) : []));
+}
+
 /** The hits known at a bar after `after` (the last closed bar the chart had read); none when it had read none (its first read is history). */
 export function freshHits(hits: readonly ChartHit[], after: number | null): ChartHit[] {
   return after === null ? [] : hits.filter((h) => h.knownAt > after);
@@ -89,9 +96,10 @@ export interface DetectionState {
   /** What the hits were last worked out from: the closed bars (the newest one's prices too) and the switches. */
   ran: string;
   hits: readonly ChartHit[];
+  lines: readonly DetectorLine[];
 }
 
-export const NO_DETECTIONS: DetectionState = { key: '', after: null, announced: new Set(), ran: '', hits: [] };
+export const NO_DETECTIONS: DetectionState = { key: '', after: null, announced: new Set(), ran: '', hits: [], lines: [] };
 
 export interface DetectionInput {
   key: string;
@@ -105,7 +113,7 @@ export interface DetectionInput {
 }
 
 /**
- * One step of a chart's detection: the hits worked out again when the closed bars or the switches changed, and those to announce: known
+ * One step of a chart's detection: the hits and lines worked out again when the closed bars or the switches changed, and those to announce: known
  * at a bar closed after the last one read (`freshHits`), closed within a period of the read, of a detector on Auto, not announced before.
  */
 export function detectionStep(s: DetectionState, i: DetectionInput): { state: DetectionState; fresh: ChartHit[] } {
@@ -121,7 +129,7 @@ export function detectionStep(s: DetectionState, i: DetectionInput): { state: De
     : [];
   const after = last ? Math.max(base.after ?? -Infinity, last.time) : base.after;
   const announced = fresh.length > 0 ? new Set([...base.announced, ...fresh.map(hitKey)]) : base.announced;
-  return { state: { key: base.key, after, announced, ran, hits }, fresh };
+  return { state: { key: base.key, after, announced, ran, hits, lines: shownLines(bars, i.detectors) }, fresh };
 }
 
 export interface HitMarker {

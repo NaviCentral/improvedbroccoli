@@ -1,18 +1,19 @@
 /**
- * The tab's detectors (decision 55; docs/plan.md, "The detection phase, in detail", steps 3 and 4), against the fake core: the hand-marked
- * recordings (`@improvedbroccoli/detect`'s, of candlestick patterns and of swing structure) served as the toy coin perp's 1-minute bars,
- * on the page's clock.
+ * The tab's detectors (decision 55; docs/plan.md, "The detection phase, in detail", steps 3 to 5), against the fake core: the hand-marked
+ * recordings (`@improvedbroccoli/detect`'s, of candlestick patterns, swing structure and support and resistance) served as the toy coin
+ * perp's 1-minute bars, on the page's clock.
  *
  * - **Manual (Show):** every hit of the detector in the chart's bars is marked; switching Auto on announces nothing from that history.
  * - **Automatic (Auto):** with the tab hidden, the bars go on being read, and a pattern is announced when its bar closes: in the
  *   Detections section's list and as a quiet alert; a click on it brings the tab forward with the hit marked. A pattern later bars prove
  *   (a double top, by its close under the valley) is announced when that bar closes, and marked at the bar where it formed. A bar is
  *   judged closed only by a read asked 3 s or more after its end, so what a read just after the end brings is never announced.
+ * - **Lines:** a shown detector of support and resistance draws its levels, the one still standing reaching on as bars close.
  *
- * The marks are on the canvas: what is asserted is the chart's list of them in words (`chart-marks`, for screen readers). Synthetic data
- * only; no sleeps (the page's clock is Playwright's).
+ * The marks and lines are on the canvas: what is asserted is the chart's lists of them in words (`chart-marks`, `chart-lines`, for screen
+ * readers). Synthetic data only; no sleeps (the page's clock is Playwright's).
  */
-import { CANDLESTICK_RECORDING, SWING_RECORDING, type Recording } from '@improvedbroccoli/detect';
+import { CANDLESTICK_RECORDING, LEVEL_RECORDING, SWING_RECORDING, type Recording } from '@improvedbroccoli/detect';
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
@@ -40,6 +41,7 @@ function recordingBars(nowMs: number, closedThrough: number, rec: Recording = CA
 const detections = (page: Page): Locator => page.getByTestId('panel-detections');
 const switchOf = (page: Page, kind: string, name: 'on' | 'interrupt' | 'shown'): Locator => detections(page).getByTestId(`detector-${kind}-${name}`);
 const marks = (page: Page): Locator => page.locator('[data-tab-active] [data-testid="chart-marks"] li');
+const lines = (page: Page): Locator => page.locator('[data-tab-active] [data-testid="chart-lines"] li');
 const alertsButton = (page: Page) => page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ });
 
 /**
@@ -122,6 +124,30 @@ test('Show marks the swings; Auto announces a double top when the close under it
   await hit.click();
   await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
   await expect(marks(page)).toHaveText(['Swing Low', 'Swing High', 'Higher Low', 'Higher High', 'Higher Low', 'Equal High', 'Double Top']);
+});
+
+test('Show draws the levels and marks their breaks; Auto announces a support break when the close under it comes, the level ending there', async ({ page, desk }) => {
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  // The levels recording closed through bar 105; bar 106, whose close (106) is the first under the support of bar 81 (106.5), closes a
+  // minute after `nowMs` (marked by hand).
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, recordingBars(nowMs, 105, LEVEL_RECORDING));
+  await openCoinAt1m(page, desk, nowMs);
+  await switchOf(page, 'levels', 'shown').click();
+  await switchOf(page, 'levels', 'on').click();
+  // The section is no wider than the panel, which was scrolled sideways by the click on a switch at its right edge (seen at step 5).
+  expect(await detections(page).evaluate((e) => [e.scrollWidth <= e.clientWidth, e.parentElement!.scrollLeft])).toEqual([true, 0]);
+  await expect(marks(page)).toHaveText(['Resistance Break']);
+  // The levels known by bar 105, each 10 bars after its swing: the last two still standing, reaching bar 105.
+  await expect(lines(page)).toHaveText(['Support 87.5', 'Resistance 108.5', 'Support 97.5', 'Resistance 117.5', 'Support 106.5', 'Resistance 115.5']);
+  const at = (i: number) => String((nowMs - (105 - i + 1) * MINUTE) / 1000);
+  await expect(lines(page).nth(4)).toHaveAttribute('data-to', at(105));
+
+  await page.clock.fastForward(90_000);
+  const hit = detections(page).getByTestId('announced-1');
+  await expect(hit).toContainText('Support Break');
+  await expect(marks(page)).toHaveText(['Resistance Break', 'Support Break']);
+  await expect(lines(page).nth(4)).toHaveAttribute('data-to', at(106));
+  await expect(lines(page).nth(5)).toHaveAttribute('data-to', at(106));
 });
 
 test('Auto judges a bar closed only by a read asked 3 s after its end: the bar a read 1 s after brings, as it formed, is never announced', async ({ page, desk }) => {

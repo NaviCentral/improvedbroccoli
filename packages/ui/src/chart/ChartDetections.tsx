@@ -1,14 +1,16 @@
 /**
- * A chart's detectors (decision 55; docs/plan.md, "The detection phase, in detail", step 3): the hook the event chart and the perp chart
+ * A chart's detectors (decision 55; docs/plan.md, "The detection phase, in detail", steps 3 and 5): the hook the event chart and the perp chart
  * share, beside the indicators'. At each update of the chart's points it runs the tab's detectors (those on or shown) over the closed bars
  * (171a: the forming bar is never judged), announces the hits known at a bar closed since the last update for the detectors on (to the
  * page's Detections list and as an alert, interrupting where the detector is set to: 173a), and marks the hits on the candles: every one
- * of a shown detector, the announced ones of a detector only on (`detection-model.ts`). A chart's first read, and a new market, interval
+ * of a shown detector, the announced ones of a detector only on (`detection-model.ts`), and draws a shown detector's lines over them
+ * (`DetectorLines.ts`: a resistance in the down colour, a support in the up one). A chart's first read, and a new market, interval
  * or view, is history: nothing in it is announced. A hit clicked in the Detections list brings its tab forward, and its chart, once shown,
  * scrolls to the hit's bar.
  *
- * The detectors run again only when the closed bars or the switches change, not at each update of the forming bar. The marks are also
- * written out in a list a screen reader reads and the eye doesn't see (`marksList`), as the event chart writes its order lines.
+ * The detectors run again only when the closed bars or the switches change, not at each update of the forming bar. The marks and the
+ * lines are also written out in lists a screen reader reads and the eye doesn't see (`marksList`), as the event chart writes its order
+ * lines.
  */
 import type { ChartInterval, WorkspaceDetector } from '@improvedbroccoli/protocol';
 import { createSeriesMarkers, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesType, type Time, type UTCTimestamp } from 'lightweight-charts';
@@ -19,10 +21,11 @@ import { canvasColors } from '../theme/theme';
 import type { ChartPoint } from './bar-grid';
 import { intervalLabel } from './candle-model';
 import { detectionStep, hitMarkers, NO_DETECTIONS, switchesOf } from './detection-model';
+import { DetectorLines } from './DetectorLines';
 import s from './ChartDetections.module.css';
 
 export interface ChartDetections {
-  /** The chart was built: the marks go on its candles. */
+  /** The chart was built: the marks and lines go on its candles. */
   attach(chart: IChartApi, candles: ISeriesApi<SeriesType>): void;
   /** The chart goes. */
   detach(): void;
@@ -32,15 +35,17 @@ export interface ChartDetections {
    * (less a grace, `closedAsOf`).
    */
   draw(points: readonly ChartPoint[], closedBySec?: number): void;
-  /** The marks in words, for the chart to render (not seen). */
+  /** The marks and lines in words, for the chart to render (not seen). */
   marksList: ReactNode;
 }
 
-/** A mark in words: its pattern and its bar. */
-interface MarkWords {
-  name: string;
-  time: number;
+/** The marks in words (each its pattern and its bar) and the lines (each its name, its price and its ends' bars). */
+interface Words {
+  marks: readonly { name: string; time: number }[];
+  lines: readonly { name: string; price: number; from: number; to: number }[];
 }
+
+const NO_WORDS: Words = { marks: [], lines: [] };
 
 export interface ChartDetectionsOptions {
   /** The tab the hits are announced on. */
@@ -61,11 +66,12 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
   now.current = opts;
   const chartRef = useRef<IChartApi | undefined>(undefined);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | undefined>(undefined);
+  const lines = useRef<DetectorLines | undefined>(undefined);
   const state = useRef(NO_DETECTIONS);
   /** The points last drawn and when they were read (a change of switches judges them as of then, not as of now). */
   const read = useRef<{ points: readonly ChartPoint[]; readSec: number }>({ points: [], readSec: 0 });
 
-  const words = useRef<{ list: readonly MarkWords[]; listeners: Set<() => void> }>({ list: [], listeners: new Set() });
+  const words = useRef<{ value: Words; key: string; listeners: Set<() => void> }>({ value: NO_WORDS, key: '', listeners: new Set() });
 
   const paint = useCallback(() => {
     const st = state.current;
@@ -73,10 +79,17 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
     const colour = { up: c.up, down: c.down, neutral: c.textSecondary };
     const marks = hitMarkers(st.hits, now.current.detectors, st.announced);
     markers.current?.setMarkers(marks.map((m) => ({ time: m.time as UTCTimestamp, position: m.position, shape: m.shape, color: colour[m.tone], text: m.text })));
-    const list = marks.map((m) => ({ name: m.name, time: m.time }));
+    const toned = { bullish: c.up, bearish: c.down, neutral: c.textSecondary };
+    lines.current?.set(st.lines.map((line) => ({ line, colour: toned[line.direction] })));
+    const value: Words = {
+      marks: marks.map((m) => ({ name: m.name, time: m.time })),
+      lines: st.lines.map((l) => ({ name: l.name, price: l.from.price, from: l.from.time, to: l.to.time })),
+    };
+    const key = JSON.stringify(value);
     const w = words.current;
-    if (list.length !== w.list.length || list.some((m, i) => m.name !== w.list[i]!.name || m.time !== w.list[i]!.time)) {
-      w.list = list;
+    if (key !== w.key) {
+      w.value = value;
+      w.key = key;
       for (const f of w.listeners) f();
     }
   }, []);
@@ -84,7 +97,7 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
     words.current.listeners.add(f);
     return () => words.current.listeners.delete(f);
   }, []);
-  const snapshot = useCallback(() => words.current.list, []);
+  const snapshot = useCallback(() => words.current.value, []);
 
   /** One step of the detection (`detectionStep`) over the points last read, announcing what it finds fresh when `announce`. */
   const run = useCallback(
@@ -111,6 +124,8 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
     (chart: IChartApi, candles: ISeriesApi<SeriesType>) => {
       chartRef.current = chart;
       markers.current = createSeriesMarkers(candles as ISeriesApi<SeriesType, Time>, []);
+      lines.current = new DetectorLines();
+      candles.attachPrimitive(lines.current);
       paint();
     },
     [paint],
@@ -118,6 +133,7 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
   const detach = useCallback(() => {
     chartRef.current = undefined;
     markers.current = undefined;
+    lines.current = undefined;
   }, []);
   const draw = useCallback(
     (points: readonly ChartPoint[], closedBySec = Date.now() / 1000) => {
@@ -160,15 +176,24 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
   return { attach, detach, draw, marksList: <MarksList subscribe={subscribe} snapshot={snapshot} /> };
 }
 
-function MarksList({ subscribe, snapshot }: { subscribe(f: () => void): () => void; snapshot(): readonly MarkWords[] }) {
-  const list = useSyncExternalStore(subscribe, snapshot, snapshot);
+function MarksList({ subscribe, snapshot }: { subscribe(f: () => void): () => void; snapshot(): Words }) {
+  const { marks, lines } = useSyncExternalStore(subscribe, snapshot, snapshot);
   return (
-    <ul className={s.srOnly} aria-label="Detector hits marked on the chart" data-testid="chart-marks">
-      {list.map((m) => (
-        <li key={`${m.name}|${m.time}`} data-time={m.time}>
-          {m.name}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className={s.srOnly} aria-label="Detector hits marked on the chart" data-testid="chart-marks">
+        {marks.map((m) => (
+          <li key={`${m.name}|${m.time}`} data-time={m.time}>
+            {m.name}
+          </li>
+        ))}
+      </ul>
+      <ul className={s.srOnly} aria-label="Detector lines drawn on the chart" data-testid="chart-lines">
+        {lines.map((l) => (
+          <li key={`${l.name}|${l.from}`} data-from={l.from} data-to={l.to}>
+            {`${l.name} ${l.price}`}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

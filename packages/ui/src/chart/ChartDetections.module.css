@@ -1,4 +1,4 @@
-/* The hits marked on a chart in words (chart/ChartDetections.tsx), for the accessible name only (the canvas draws them); not seen. */
+/* The hits marked and the lines drawn on a chart in words (chart/ChartDetections.tsx), for screen readers only (the canvas draws them); not seen. */
 .srOnly {
   position: absolute;
   width: 1px;

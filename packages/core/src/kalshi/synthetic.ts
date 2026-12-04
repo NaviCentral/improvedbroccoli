@@ -319,7 +319,7 @@ function syntheticPerps(madeAt: number): readonly PerpSpec[] {
       ticker: 'KXSYNSWINGPERP', marketId: '00000000-5e1f-4000-8000-000000000005', title: '0.01 SYNSWING (swing drill)', assetClass: 'Crypto',
       status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
       fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
-      replay: loop(SWING_DRILL, 158), // the Double Top, known at its bar 164
+      replay: loop(SWING_DRILL, 158), // the Double Top and a Support Break, known at its bar 164
     },
   ];
 }

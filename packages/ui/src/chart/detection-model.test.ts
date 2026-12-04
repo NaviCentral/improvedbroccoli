@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANDLESTICK_RECORDING } from '@improvedbroccoli/detect';
+import { CANDLESTICK_RECORDING, LEVEL_RECORDING } from '@improvedbroccoli/detect';
 import type { ChartPoint } from './bar-grid';
 import { closedBars, detectAll, detectionStep, freshHits, hitKey, hitMarkers, NO_DETECTIONS, runningDetectors, setSwitch, switchesOf, watching, type DetectionInput, type DetectionState } from './detection-model';
 
@@ -70,6 +70,19 @@ describe("a tab's detectors on its chart", () => {
       ['GD', 'aboveBar', 'arrowDown', 'down'],
     ]);
     expect(marks.map((m) => m.time)).toEqual([...marks.map((m) => m.time)].sort((a, b) => a - b));
+  });
+
+  it("draw a shown detector's lines over the closed bars, and none for one only on or one that draws none (step 5)", () => {
+    const level = LEVEL_RECORDING.bars;
+    const levelPoints: ChartPoint[] = level.map((b) => ({ time: b.time, candle: { open: b.open, high: b.high, low: b.low, close: b.close }, volume: b.volume }));
+    const read = (detectors: DetectionInput['detectors'], last = level.length - 1) =>
+      detectionStep(NO_DETECTIONS, { key: 'KX|1|yes', interval: 1, detectors, announce: false, points: levelPoints, readSec: level[last]!.time + 60 }).state.lines;
+    const shown = read([{ kind: 'levels', shown: true }, { kind: 'doji', shown: true }]);
+    expect(shown.map((l) => l.name)).toEqual(['Support', 'Resistance', 'Support', 'Resistance', 'Support', 'Resistance', 'Support', 'Resistance', 'Support', 'Resistance', 'Support', 'Resistance']);
+    expect(shown.at(-1)!.to.time).toBe(level.at(-1)!.time);
+    // Read with the last bar forming, the levels reach the bar before it.
+    expect(read([{ kind: 'levels', shown: true }], level.length - 2).at(-1)!.to.time).toBe(level.at(-2)!.time);
+    expect(read([{ kind: 'levels', on: true }])).toEqual([]);
   });
 });
 
