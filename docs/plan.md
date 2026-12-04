@@ -136,7 +136,15 @@ pure, with its own tests (the testing table below).
    once. A shown detector draws its levels as lines (the detector frame's `lines`). A hand-marked recording of
    209 one-minute bars (two breaks of each side, levels replaced before they broke, and eight look-alikes); `KXSYNSWINGPERP`'s drill
    breaks each side three times a loop.
-6. **Trendlines and channels,** and their breaks.
+6. **Trendlines and channels,** and their breaks. **In** (2026-12-03, carrying on as the owner asked: "Don't stop to wait for my
+   confirmation"): TradingView's built-in "Auto Trendlines" is the reference as far as its Help Center page goes (read 2026-12-03): its
+   break, three closes in a row beyond the line ("Bars to Breakout", 3 by default), and its limit, a line counting until it has run
+   twice its base. The page doesn't say which pivots it joins, so the lines are on step 4's swing points: a falling line through the
+   latest two swing highs when the later is lower, a rising one through the latest two lows when the later is higher, counting only
+   if no close crossed it before its second swing was known. Channels are improvedbroccoli's own (TradingView's chart patterns have
+   none): the line's parallel through the farthest bar between its swings, broken by three closes beyond either. A hand-marked
+   recording of 210 one-minute bars (an up trend and a down trend, each channel and trendline broken, a close or two through and back
+   and a wick through, each side); `KXSYNSWINGPERP`'s drill breaks two falling and two rising trendlines a loop, with their channels.
 7. **Divergences** between price and RSI or MACD.
 8. **Volatility squeezes and range breakouts.**
 9. **The gate** (the table above), tried by the owner: in a simulated run, a detector switched on marks its hits as a series' bars

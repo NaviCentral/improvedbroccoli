@@ -534,8 +534,8 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
 
 ## The detectors
 
-The detection phase's steps 3 to 5 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
-`candlesticks.ts`, `swings.ts`, `levels.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
+The detection phase's steps 3 to 6 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
+`candlesticks.ts`, `swings.ts`, `levels.ts`, `trendlines.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
 `chart/DetectorLines.ts`, `detections/detections-store.ts` and `detections/DetectionsSection.tsx`.
 
 - **The candlestick patterns** (step 3), by TradingView's built-in candlestick pattern scripts' definitions (their Pine v6 sources of
@@ -556,10 +556,20 @@ The detection phase's steps 3 to 5 (decision 55, 2026-12-03). The math is the de
   known until the next swing of its side is. The first close above the resistance is a **Resistance Break** (RB, bullish), the first
   close below the support a **Support Break** (SB, bearish), marked at that bar. A close equal to the level or a wick through it is no
   break, a level breaks once, and a level replaced before it broke is gone.
+- **Trendlines and channels** (step 6), two detectors, with what TradingView's built-in "Auto Trendlines" documents (its Help Center
+  page, read 2026-12-03), on the same swing points:
+  - **Trendlines:** a falling line through the latest two swing highs when the later is lower, a rising one through the latest two
+    swing lows when the later is higher. It counts from when its second swing is known, if no close crossed it before, until the next
+    swing of its side is known or it has run twice its base (TradingView's limit). Its break is TradingView's: three closes in a row
+    beyond it, a **Falling Trendline Break** (FTB, bullish) or a **Rising Trendline Break** (RTB, bearish), marked at the first close
+    and known at the third.
+  - **Channels** (improvedbroccoli's own; TradingView's chart patterns have none): a trendline and its parallel through the farthest
+    bar on the other side between its two swings. Three closes in a row above the top are a **Channel Breakout** (CB, bullish), under
+    the bottom a **Channel Breakdown** (CD, bearish).
 - **Closed bars only, and nothing taken back** (171a): a detector reads the bars whose period has ended (a 1d bar's at its New York
   midnight, a 4h bar's at its own end on a clock-change day); an event chart's forming bar is never judged. A candlestick pattern is known when its last bar closes. A swing point is known 10 bars after it, a double top or a
   head and shoulders at its confirming close: each is announced then, and marked at the bar where it formed. A break of support or
-  resistance is known when its bar closes.
+  resistance is known when its bar closes, a trendline's or a channel's at its third close beyond it, marked at the first.
 - **Each tab's switches** (170b), in the side panel's Detections section, a row per detector under its family: **Auto** announces each
   hit as it becomes known; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
   hit in the chart's bars (the manual mode). They are saved with the tab and carried to a new tab with its indicators. A tab with a
@@ -568,15 +578,18 @@ The detection phase's steps 3 to 5 (decision 55, 2026-12-03). The math is the de
   above it pointing down in the down colour, a neutral one (the doji) above it as a dot. A detector on Show marks all its hits; one only
   on Auto marks those it announced. A chart's first read (and a new market, interval or YES/NO view) is history: marked when shown, never
   announced. A detector of support and resistance on Show also draws each level as a 1 px line from its swing to its break, the bar the
-  next swing replaced it at, or the last closed bar: a resistance in the down colour, a support in the up one. The marks and lines are
-  also written in lists a screen reader reads (`chart-marks`, `chart-lines`).
+  next swing replaced it at, or the last closed bar: a resistance in the down colour, a support in the up one. A trendline or a
+  channel on Show draws the same way, to its break's third close or the last bar it counted at: a falling line and a channel's top in
+  the down colour, a rising line and a channel's bottom in the up one. The marks and lines are also written in lists a screen reader
+  reads (`chart-marks`, `chart-lines`; a sloped line with both its prices).
 - **Announced:** each hit announced is a line in the Detections section's list (the bar's time, the instrument and interval, the
   pattern in its direction's colour), newest first, up to 100, and a quiet alert on its tab, or an interrupting one where the detector
   is set to Alert. A click on the line brings its tab forward and scrolls its chart to the bar. A closed tab's lines go with it. In the
   pop-out, the main window posts the list, and a click there is asked of the main window.
 - **The simulated Kalshi's drill perps** (172a's note): `KXSYNPATTERNPERP` loops the detection package's candlestick drill, every
   candlestick pattern in 73 one-minute bars, and `KXSYNSWINGPERP` its swing drill, a double top and bottom and a head and shoulders and
-  its inverse in 188 bars, a swing point every 10 to 14, and three breaks of resistance and three of support. Each loop's bars close
+  its inverse in 188 bars, a swing point every 10 to 14, three breaks of resistance and three of support, and two breaks of falling
+  trendlines and two of rising ones, each with its channel. Each loop's bars close
   one a minute, the loops before are history, and each is placed from the minute the simulated Kalshi starts, so its first pattern is
   announced about 7 minutes after the app starts.
 

@@ -39,11 +39,14 @@ export interface ChartDetections {
   marksList: ReactNode;
 }
 
-/** The marks in words (each its pattern and its bar) and the lines (each its name, its price and its ends' bars). */
+/** The marks in words (each its pattern and its bar) and the lines (each its name and prices, and its ends' bars). */
 interface Words {
   marks: readonly { name: string; time: number }[];
-  lines: readonly { name: string; price: number; from: number; to: number }[];
+  lines: readonly { text: string; from: number; to: number }[];
 }
+
+/** A price in words, to 4 places (a sloped line's ends fall between ticks). */
+const priceWords = (p: number): string => String(Math.round(p * 1e4) / 1e4);
 
 const NO_WORDS: Words = { marks: [], lines: [] };
 
@@ -83,7 +86,11 @@ export function useChartDetections(opts: ChartDetectionsOptions): ChartDetection
     lines.current?.set(st.lines.map((line) => ({ line, colour: toned[line.direction] })));
     const value: Words = {
       marks: marks.map((m) => ({ name: m.name, time: m.time })),
-      lines: st.lines.map((l) => ({ name: l.name, price: l.from.price, from: l.from.time, to: l.to.time })),
+      lines: st.lines.map((l) => ({
+        text: l.to.price === l.from.price ? `${l.name} ${priceWords(l.from.price)}` : `${l.name} ${priceWords(l.from.price)} to ${priceWords(l.to.price)}`,
+        from: l.from.time,
+        to: l.to.time,
+      })),
     };
     const key = JSON.stringify(value);
     const w = words.current;
@@ -189,8 +196,8 @@ function MarksList({ subscribe, snapshot }: { subscribe(f: () => void): () => vo
       </ul>
       <ul className={s.srOnly} aria-label="Detector lines drawn on the chart" data-testid="chart-lines">
         {lines.map((l) => (
-          <li key={`${l.name}|${l.from}`} data-from={l.from} data-to={l.to}>
-            {`${l.name} ${l.price}`}
+          <li key={`${l.text}|${l.from}`} data-from={l.from} data-to={l.to}>
+            {l.text}
           </li>
         ))}
       </ul>

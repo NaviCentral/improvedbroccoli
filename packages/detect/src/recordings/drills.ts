@@ -78,7 +78,8 @@ function candlestickDrill(): Recording {
  * a loop, each swing point a turn, known 10 bars after it. Each bar moves its close by 1, its shadows half a point either side (an ATR
  * of 2, as the swing recording's): shoulders and tops are equal, heads 3 over their shoulders, valleys and armpits 10 or more deep, and
  * each pattern's break is the close 11 bars after its last peak. The same legs break a resistance three times a loop and a support three
- * times (`levels.ts`): each the first close beyond the latest swing high, or low, known.
+ * times (`levels.ts`): each the first close beyond the latest swing high, or low, known. And they break two falling trendlines and two
+ * rising ones a loop, each with its channel (`trendlines.ts`): three closes in a row beyond the line.
  */
 function swingDrill(): Recording {
   const { bars, marks, rel } = builder(100);
@@ -111,6 +112,11 @@ function swingDrill(): Recording {
   // replaced unbroken. The supports broken: 49 (103.5) at 70, 73 (99.5) at 94, 143 (103.5) at 164; the rest replaced unbroken.
   for (const index of [10, 34, 130]) marks.push({ index, pattern: 'Resistance Break', known: index });
   for (const index of [70, 94, 164]) marks.push({ index, pattern: 'Support Break', known: index });
+  // The falling lines broken: the loop before's 153 and 177 (1/6 a bar) at 7, over 107.5; 59 and 83 (1/6 a bar) at 106, over 106 2/3;
+  // 36 and 59 is replaced at 93 unbroken. The rising ones: the loop before's 187 and 23 (1/6 a bar) at 46, under 107 1/3; 119 and 143
+  // (1/6 a bar) at 161, under 106.5; 96 and 119 is replaced at 153 unbroken. Each channel breaks with its line, on the same side.
+  for (const index of [7, 106]) marks.push({ index, pattern: 'Falling Trendline Break', known: index + 2 }, { index, pattern: 'Channel Breakout', known: index + 2 });
+  for (const index of [46, 161]) marks.push({ index, pattern: 'Rising Trendline Break', known: index + 2 }, { index, pattern: 'Channel Breakdown', known: index + 2 });
   return { name: 'Swing drill', interval: 1, bars, marks, nearMisses: [] };
 }
 

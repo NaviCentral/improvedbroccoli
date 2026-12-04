@@ -1,18 +1,27 @@
 /**
- * Reference bars for the swing and level detectors' tests (`swings.test.ts`, `levels.test.ts`): legs up and down from 100, the same bars
- * upside down, and a detector's hits as bar indices.
+ * Reference bars for the swing, level and trendline detectors' tests (`swings.test.ts`, `levels.test.ts`, `trendlines.test.ts`): legs up
+ * and down from 100 with bars given whole among them, the same bars upside down, and a detector's hits as bar indices.
  */
 import type { Bar } from '../bar';
 import type { DetectorDef, Hit } from '../detector';
 
+/** A bar given whole: its open, high, low and close. */
+export type Whole = { open: number; high: number; low: number; close: number };
+
 /**
  * Bars from 100 in legs of `[bars, step]`: each bar moves its close by the step from the open (the close before), with shadows that make
- * its true range 2 (a step of 0 is a flat bar 1 either side), so the 14-bar ATR is 2 throughout.
+ * its true range 2 (a step of 0 is a flat bar 1 either side), so the 14-bar ATR is 2 throughout; a bar given whole goes in as it is.
  */
-export function legs(...spec: [n: number, step: number][]): Bar[] {
+export function legs(...spec: ([n: number, step: number] | Whole)[]): Bar[] {
   const out: Bar[] = [];
   let close = 100;
-  for (const [n, step] of spec) {
+  for (const part of spec) {
+    if (!Array.isArray(part)) {
+      out.push({ time: 60 * (out.length + 1), ...part, volume: 1 });
+      close = part.close;
+      continue;
+    }
+    const [n, step] = part;
     for (let k = 0; k < n; k++) {
       const o = close;
       close = o + step;

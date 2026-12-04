@@ -1,19 +1,20 @@
 /**
- * The tab's detectors (decision 55; docs/plan.md, "The detection phase, in detail", steps 3 to 5), against the fake core: the hand-marked
- * recordings (`@improvedbroccoli/detect`'s, of candlestick patterns, swing structure and support and resistance) served as the toy coin
- * perp's 1-minute bars, on the page's clock.
+ * The tab's detectors (decision 55; docs/plan.md, "The detection phase, in detail", steps 3 to 6), against the fake core: the hand-marked
+ * recordings (`@improvedbroccoli/detect`'s, of candlestick patterns, swing structure, support and resistance, and trendlines and
+ * channels) served as the toy coin perp's 1-minute bars, on the page's clock.
  *
  * - **Manual (Show):** every hit of the detector in the chart's bars is marked; switching Auto on announces nothing from that history.
  * - **Automatic (Auto):** with the tab hidden, the bars go on being read, and a pattern is announced when its bar closes: in the
  *   Detections section's list and as a quiet alert; a click on it brings the tab forward with the hit marked. A pattern later bars prove
  *   (a double top, by its close under the valley) is announced when that bar closes, and marked at the bar where it formed. A bar is
  *   judged closed only by a read asked 3 s or more after its end, so what a read just after the end brings is never announced.
- * - **Lines:** a shown detector of support and resistance draws its levels, the one still standing reaching on as bars close.
+ * - **Lines:** a shown detector of support and resistance, or of trendlines, draws its lines, those still counting reaching on as bars
+ *   close. A trendline's break, three closes beyond it, is announced at the third and marked at the first.
  *
  * The marks and lines are on the canvas: what is asserted is the chart's lists of them in words (`chart-marks`, `chart-lines`, for screen
  * readers). Synthetic data only; no sleeps (the page's clock is Playwright's).
  */
-import { CANDLESTICK_RECORDING, LEVEL_RECORDING, SWING_RECORDING, type Recording } from '@improvedbroccoli/detect';
+import { CANDLESTICK_RECORDING, LEVEL_RECORDING, SWING_RECORDING, TRENDLINE_RECORDING, type Recording } from '@improvedbroccoli/detect';
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
 import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
@@ -148,6 +149,33 @@ test('Show draws the levels and marks their breaks; Auto announces a support bre
   await expect(marks(page)).toHaveText(['Resistance Break', 'Support Break']);
   await expect(lines(page).nth(4)).toHaveAttribute('data-to', at(106));
   await expect(lines(page).nth(5)).toHaveAttribute('data-to', at(106));
+});
+
+test('Show draws the trendlines; Auto announces a break at its third close beyond the line, marked at the first', async ({ page, desk }) => {
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  // The trendline recording closed through bar 205: its closes at 204 and 205 are over the falling line through 135 and 159; the third,
+  // at 206, closes a minute after `nowMs` (marked by hand).
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, recordingBars(nowMs, 205, TRENDLINE_RECORDING));
+  await openCoinAt1m(page, desk, nowMs);
+  await switchOf(page, 'trendlines', 'shown').click();
+  await switchOf(page, 'trendlines', 'on').click();
+  await expect(marks(page)).toHaveText(['Rising Trendline Break']);
+  const at = (i: number) => String((nowMs - (205 - i + 1) * MINUTE) / 1000);
+  await expect(lines(page)).toHaveText([
+    'Rising Trendline 87.5 to 97.1667',
+    'Rising Trendline 91.5 to 102.1667',
+    'Rising Trendline 95.5 to 113.8333',
+    'Falling Trendline 118.5 to 101.5',
+    'Falling Trendline 110 to 92.5',
+  ]);
+  await expect(lines(page).nth(4)).toHaveAttribute('data-to', at(205));
+
+  await page.clock.fastForward(90_000);
+  await expect(detections(page).getByTestId('announced-1')).toContainText('Falling Trendline Break');
+  await expect(marks(page)).toHaveText(['Rising Trendline Break', 'Falling Trendline Break']);
+  await expect(marks(page).nth(1)).toHaveAttribute('data-time', at(204));
+  await expect(lines(page).nth(4)).toHaveText('Falling Trendline 110 to 92.25');
+  await expect(lines(page).nth(4)).toHaveAttribute('data-to', at(206));
 });
 
 test('Auto judges a bar closed only by a read asked 3 s after its end: the bar a read 1 s after brings, as it formed, is never announced', async ({ page, desk }) => {

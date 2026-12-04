@@ -5,6 +5,42 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: detection step 6, trendlines and channels
+
+**What changed:**
+- **Two new detectors under a new family, Trendlines and channels:**
+  - **Trendlines:**
+    - A falling line through the latest two swing highs when the later one is lower; a rising line through the latest two swing
+      lows when the later one is higher.
+    - A line counts only if no close crossed it before its second swing was confirmed. It stops counting when the next swing on its
+      side is confirmed, or once it has run twice the distance between its two swings.
+    - Its break is **three closes in a row** beyond it: a **Falling Trendline Break** (FTB, up arrow) or a **Rising Trendline
+      Break** (RTB, down arrow). It is announced at the third close and marked at the first.
+  - **Channels:** the trendline plus a parallel line through the farthest bar on the other side between the two swings. Three closes
+    above the top are a **Channel Breakout** (CB); three under the bottom, a **Channel Breakdown** (CD).
+- **Where the rules come from:**
+  - The 3 closes and the twice-the-base limit are TradingView's built-in Auto Trendlines', from its help page.
+  - Its page doesn't say which pivots it joins or how it picks among many lines, so the lines sit on the same swing points as steps
+    4 and 5, one line a side.
+  - Channels are improvedbroccoli's own: TradingView's chart patterns have none.
+- **With Show on, the lines are drawn:** falling lines and channel tops in red, rising lines and channel bottoms in green.
+- **KXSYNSWINGPERP's drill breaks two falling and two rising trendlines a loop,** each with its channel.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
+2. Open **KXSYNSWINGPERP**, set **1m**, and turn **Show** and **Auto** on for **Trendlines** and **Channels**. Sloped lines appear
+   through the past loops' swings: each trendline in a channel with a parallel line.
+3. About 6 minutes after the start, **Rising Trendline Break** and **Channel Breakdown** are announced. The marks are 2 bars before
+   the bar that confirmed them.
+4. Then, about these many minutes after the start: Falling Trendline Break and Channel Breakout 40; Rising Trendline Break and
+   Channel Breakdown 79; Falling Trendline Break and Channel Breakout 139; then the loop again (194).
+5. Turn **Show** off for both: the lines go, and the breaks announced since step 2 stay marked.
+
+**Not done:**
+- One line a side: the latest pair of swings. Not TradingView's choice of the best among many lines by touches, length and slope,
+  which its page describes only in outline.
+- Step 5's levels still break at the first close beyond them, not three. Whether they should match is a question for the owner.
+
 ### 2026-12-03: detection step 5, support and resistance
 
 **What changed:**

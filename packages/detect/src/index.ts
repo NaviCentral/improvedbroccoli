@@ -11,6 +11,7 @@ export { DETECTORS, detectorDef } from './detectors';
 export { CANDLESTICK_RECORDING } from './recordings/candlesticks';
 export { CANDLESTICK_DRILL, SWING_DRILL } from './recordings/drills';
 export { LEVEL_RECORDING } from './recordings/levels';
+export { TRENDLINE_RECORDING } from './recordings/trendlines';
 export type { Recording } from './recordings/recording';
 export { SWING_RECORDING } from './recordings/swings';
 export { defaultParams, indicatorDef, INDICATORS, paramsOf, type IndicatorDef, type IndicatorKind, type OutputSpec, type ParamSpec } from './catalog';
