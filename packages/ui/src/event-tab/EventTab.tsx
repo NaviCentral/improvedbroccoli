@@ -23,6 +23,7 @@ import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
 import { CandleChart } from '../chart/CandleChart';
 import { marketBest } from '../chart/market-best';
 import { watching } from '../chart/detection-model';
+import { useAlertWatched } from '../drawing/alert-watch';
 import { useIndicatorDialogs } from '../chart/IndicatorDialogs';
 import type { TabPatch } from '../workspace/workspace-model';
 import { EventGridPanel } from '../EventGridPanel';
@@ -199,6 +200,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
   const tabMode = { view, error, selected, onSelect: select };
   // The indicators are the market chart's: while All outcomes shows, the button is off and `/` is not the tab's.
   const indicatorDialogs = useIndicatorDialogs(indicators, (next) => onTabState({ indicators: next }), indicatorKey && candles === 'market');
+  const alertWatched = useAlertWatched(selected);
   const outcomes = (): ReactElement => {
     if (kind === 'ladder') return <LadderPanel tab={tabMode} />;
     if (kind === 'grid') return <EventGridPanel tab={tabMode} />;
@@ -246,7 +248,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
                   view={side}
                   closeTs={selectedRow?.closeTs ?? null}
                   openTs={selectedRow?.openTs ?? null}
-                  live={(active && candles === 'market') || watching(detectors)}
+                  live={(active && candles === 'market') || watching(detectors) || alertWatched}
                   owner={owner}
                   ownerStale={!account.available}
                   market={best}

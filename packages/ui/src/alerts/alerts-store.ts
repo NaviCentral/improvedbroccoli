@@ -64,6 +64,8 @@ export interface AlertStore {
   reportFavorite(text: string): void;
   /** A detector's hits on a tab (decision 55, 173a), one alert each, interrupting when the detector is set to. */
   reportDetections(tabId: string, items: readonly { text: string; interrupt: boolean }[]): void;
+  /** A tab's alerts on its drawings and prices that fired (decision 57, 179a), one alert each, interrupting when the alert is set to. */
+  reportPriceAlerts(tabId: string, items: readonly { text: string; interrupt: boolean }[]): void;
   reportCloseTs(tabId: string, closeTs: number | null): void;
   reportTabMarkets(tabId: string, tickers: readonly string[], label?: string): void;
   forgetTab(tabId: string): void;
@@ -197,6 +199,10 @@ export function createAlertStore(deps: AlertsDeps): AlertStore {
       raise(items.map((i) => ({ kind: 'detection', text: i.text, tabId, interrupt: i.interrupt })));
     },
 
+    reportPriceAlerts(tabId, items) {
+      raise(items.map((i) => ({ kind: 'priceAlert', text: i.text, tabId, interrupt: i.interrupt })));
+    },
+
     markRead() {
       if (readUpTo === seq) return;
       readUpTo = seq;
@@ -262,6 +268,8 @@ export const reportTabMarkets = (tabId: string, tickers: readonly string[], labe
 export const reportFavoriteStatus = (text: string): void => store.reportFavorite(text);
 /** A tab's detector hits announced (decision 55, 173a): an alert each, quiet unless its detector interrupts. */
 export const reportDetections = (tabId: string, items: readonly { text: string; interrupt: boolean }[]): void => store.reportDetections(tabId, items);
+/** A tab's alerts on its drawings and prices that fired (decision 57, 179a): an alert each, quiet unless set to interrupt. */
+export const reportPriceAlerts = (tabId: string, items: readonly { text: string; interrupt: boolean }[]): void => store.reportPriceAlerts(tabId, items);
 /** The tab was closed. */
 export const forgetAlertTab = (tabId: string): void => store.forgetTab(tabId);
 /** The tab was viewed: its ● and ! clear. */

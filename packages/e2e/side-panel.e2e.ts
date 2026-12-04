@@ -37,7 +37,7 @@ test('with a perp tab open the panel shows the tab\'s Book, then Account, Favori
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByRole('region', { name: 'Book' })).toBeVisible();
   await expect(section(page, 'book')).toHaveAttribute('data-section-id', 'book');
-  await expect.poll(sectionIds(page)).toEqual(['book', 'account', 'favorites', 'detections']);
+  await expect.poll(sectionIds(page)).toEqual(['book', 'alerts', 'account', 'favorites', 'detections']);
   await expect(panelAccount(page)).toBeVisible();
   await expect(section(page, 'detections')).toContainText('Candlestick patterns');
   expect(await widthOf(panel(page))).toBe(DEFAULT_WIDTH);
@@ -53,7 +53,7 @@ test('with a perp tab open the panel shows the tab\'s Book, then Account, Favori
 
   await page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`).click();
   await expect(panel(page).getByRole('region', { name: 'Book' })).toBeVisible();
-  await expect.poll(sectionIds(page)).toEqual(['book', 'account', 'favorites', 'detections']);
+  await expect.poll(sectionIds(page)).toEqual(['book', 'alerts', 'account', 'favorites', 'detections']);
 });
 
 test('the panel collapses to a strip and expands again by its toggle, with the pointer and the keyboard', async ({ page, desk }) => {
@@ -138,7 +138,7 @@ test('with an event tab open the panel shows Outcomes, Book, Account, Favorites 
   const ticker = 'KXFAKE-26NOV22-P10';
   const eventTicker = await openSingleMarket(page, desk, ticker, { yesBid: 4200, yesAsk: 4600 });
   await expect(panel(page)).toBeVisible();
-  await expect.poll(sectionIds(page)).toEqual(['outcomes', 'book', 'account', 'favorites', 'detections']);
+  await expect.poll(sectionIds(page)).toEqual(['outcomes', 'book', 'alerts', 'account', 'favorites', 'detections']);
   // Each tab section's body is the tab's old part, by its test id and label (the section and its wrapper may both be regions of that name,
   // so the sections are told apart by their ids, not their roles).
   await expect(section(page, 'outcomes').getByTestId('tab-outcomes')).toHaveAttribute('aria-label', 'Outcomes');
@@ -153,7 +153,7 @@ test('with an event tab open the panel shows Outcomes, Book, Account, Favorites 
   await expect(section(page, 'book').locator(`[id="${await fold.getAttribute('aria-controls')}"]`)).toBeHidden();
   await expect(tabPart(page, eventTicker, 'outcomes')).toBeVisible();
   await expect(panelAccount(page)).toBeVisible();
-  await expect.poll(sectionIds(page)).toEqual(['outcomes', 'book', 'account', 'favorites', 'detections']);
+  await expect.poll(sectionIds(page)).toEqual(['outcomes', 'book', 'alerts', 'account', 'favorites', 'detections']);
 });
 
 // The sections' separators (the chart-first window's step 6, the owner's ask of 2026-12-03): the one under a section drags up and down to
@@ -161,9 +161,9 @@ test('with an event tab open the panel shows Outcomes, Book, Account, Favorites 
 test('a drag of the separator between two sections moves height from one to the other, saved and kept across a reload; a double-click puts both back', async ({ page, desk }) => {
   await openPerp(page);
   const heightOf = async (id: string): Promise<number> => Math.round((await section(page, id).boundingBox())!.height);
-  const book = await heightOf('book');
   const account = await heightOf('account');
-  const grip = (await page.getByTestId('side-panel-separator-book').boundingBox())!;
+  const favorites = await heightOf('favorites');
+  const grip = (await page.getByTestId('side-panel-separator-account').boundingBox())!;
   const x = grip.x + grip.width / 2;
   const y = grip.y + grip.height / 2;
   await page.mouse.move(x, y);
@@ -171,27 +171,27 @@ test('a drag of the separator between two sections moves height from one to the 
   await page.mouse.move(x, y + 30);
   await page.mouse.move(x, y + 60);
   await page.mouse.up();
-  // Book took 60 px from the Account section below it; the sections around them didn't move.
-  await expect.poll(() => heightOf('book')).toBeGreaterThan(book + 55);
-  expect(Math.abs((await heightOf('book')) + (await heightOf('account')) - (book + account))).toBeLessThanOrEqual(2);
-  await expect.poll(() => Object.keys(desk.core.pageData.saved?.panel?.sizes ?? {}).sort()).toEqual(['account', 'book']);
+  // Account took 60 px from the Favorites section below it; the sections around them didn't move.
+  await expect.poll(() => heightOf('account')).toBeGreaterThan(account + 55);
+  expect(Math.abs((await heightOf('account')) + (await heightOf('favorites')) - (account + favorites))).toBeLessThanOrEqual(2);
+  await expect.poll(() => Object.keys(desk.core.pageData.saved?.panel?.sizes ?? {}).sort()).toEqual(['account', 'favorites']);
 
-  // The arrow keys move it too: Up gives Account 16 px back, and that is saved (before the reload below, which keeps what was saved).
-  const grown = await heightOf('book');
-  const dragged = desk.core.pageData.saved?.panel?.sizes?.book;
-  await page.getByTestId('side-panel-separator-book').focus();
+  // The arrow keys move it too: Up gives Favorites 16 px back, and that is saved (before the reload below, which keeps what was saved).
+  const grown = await heightOf('account');
+  const dragged = desk.core.pageData.saved?.panel?.sizes?.account;
+  await page.getByTestId('side-panel-separator-account').focus();
   await page.keyboard.press('ArrowUp');
-  await expect.poll(() => heightOf('book')).toBeLessThan(grown - 10);
-  await expect.poll(() => desk.core.pageData.saved?.panel?.sizes?.book).not.toBe(dragged);
+  await expect.poll(() => heightOf('account')).toBeLessThan(grown - 10);
+  await expect.poll(() => desk.core.pageData.saved?.panel?.sizes?.account).not.toBe(dragged);
 
-  const kept = await heightOf('book');
+  const kept = await heightOf('account');
   await page.reload();
   await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(() => heightOf('book')).toBeGreaterThan(kept - 3);
-  expect(await heightOf('book')).toBeLessThan(kept + 3);
+  await expect.poll(() => heightOf('account')).toBeGreaterThan(kept - 3);
+  expect(await heightOf('account')).toBeLessThan(kept + 3);
 
-  await page.getByTestId('side-panel-separator-book').dblclick();
-  await expect.poll(() => heightOf('book')).toBeLessThan(book + 3);
+  await page.getByTestId('side-panel-separator-account').dblclick();
+  await expect.poll(() => heightOf('account')).toBeLessThan(account + 3);
   await expect.poll(() => desk.core.pageData.saved?.panel?.sizes).toBeUndefined();
 });
 

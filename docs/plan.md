@@ -143,7 +143,13 @@ their own tests (the testing table below).
    page saves them with every change, a removed drawing's going with it (an undo brings the drawing back, not its alerts). The store's
    mutation entries, 24, all caught; its review at high effort found nothing blocking (its test gap closed, `stopped` taken only on an
    only-once alert). For the layouts slice: two charts of one instrument would each save their whole lists, so a stale one could
-   restore what the other changed; one tab shows an instrument today, so it can't happen yet.
+   restore what the other changed; one tab shows an instrument today, so it can't happen yet. **The rest is in** (2026-12-04): the
+   bell and the alert dialog (on the drawing selected when it takes alerts, else on a price), the tab's Alerts section (edit,
+   remove), the alerts stepped at each reading of the chart (`alert-model.ts`: a line's value at a time, an area's span, the
+   conditions, the triggers; the first reading only where the price is), delivered as a quiet or an interrupting alert on the tab,
+   an only-once one stopped and saved, and a hidden tab reading on while its instrument has a live alert (`alert-watch.ts`). Not
+   in the popped-out panel: its Alerts section is the chart's, and the pop-out draws none; a copy of its own there would be a second
+   view of the instrument's lists, which the store's review warned of (to settle with the layouts slice's, or at the owner's ask).
    **The batched review of steps 1 to 3** (2026-12-04): its blocking finding fixed (a text's dialog left open while the event tab's
    market changed, from the popped-out panel, saved to the other market: the dialog now closes with the instrument, and its answer
    counts only on the instrument it was asked on and only for a text), with its three others (the drawing under way read from the

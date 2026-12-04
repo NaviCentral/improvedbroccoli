@@ -338,3 +338,49 @@ test('magnet, lock and hide: an anchor on its bar\'s price, a locked drawing hel
   await expect(active(page).getByTestId('drawing-hide')).toHaveAttribute('aria-pressed', 'false');
   await expect(active(page).getByTestId('chart-drawings')).not.toHaveAttribute('data-hidden');
 });
+
+test('alerts: the bell sets one on a price (or on the drawing selected), the Alerts section lists it, and it fires when the price crosses, an only-once one then stopped', async ({ page, desk }) => {
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  const bars = risingBars(nowMs); // the last closes at 130, a minute before `nowMs`
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, bars);
+  await page.clock.install({ time: nowMs + 5_000 });
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+  const alerts = page.getByTestId('panel-alerts');
+  await expect(alerts).toContainText('No alerts.');
+
+  // On a price: the dialog starts at the last close; crossing 131, only once, quiet.
+  await active(page).getByTestId('drawing-alert').click();
+  await expect(page.getByTestId('drawing-alert-price')).toHaveValue('130');
+  await page.getByTestId('drawing-alert-price').fill('131');
+  await page.getByTestId('drawing-alert-ok').click();
+  const first = alerts.getByTestId('alert-a1');
+  await expect(first).toContainText('Crossing Price 131');
+  await expect(first).toContainText('Only once, quiet');
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)).toEqual([{ id: 'a1', price: 131, condition: 'crossing', trigger: 'once' }]);
+
+  // The price moves to 132 in the minute now forming: the next read of the latest candles (every 5 s) fires it, on the tab, quiet;
+  // only once, it is stopped and the stop kept.
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, [...bars, { ...bars.at(-1)!, startMs: nowMs, endMs: nowMs + MINUTE, price: { open: 130_000, high: 132_500, low: 129_500, close: 132_000 } }]);
+  await page.clock.fastForward(6_000);
+  await expect(page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ })).toHaveText('alerts 1');
+  await expect(first).toHaveAttribute('data-stopped', '');
+  await expect(first).toContainText('fired: stopped');
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]?.stopped).toBe(true);
+
+  // On the drawing selected: a horizontal line, selected, the bell offers it as the alert's target.
+  await page.keyboard.press('Alt+h');
+  await clickAt(page, 0.6, 0.4);
+  await clickAt(page, 0.3, 0.4);
+  await expect(drawings(page).first()).toHaveAttribute('data-selected', '');
+  await active(page).getByTestId('drawing-alert').click();
+  await expect(page.getByTestId('drawing-alert-target')).toHaveText(/^Horizontal line \d/);
+  await page.getByTestId('drawing-alert-ok').click();
+  await expect(alerts.getByTestId('alert-a2')).toContainText(/^Crossing Horizontal line \d/);
+
+  // Removed, it goes from the list and from what is kept.
+  await alerts.getByTestId('alert-a1-remove').click();
+  await expect(alerts.getByTestId('alert-a1')).toHaveCount(0);
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.map((a) => a.id)).toEqual(['a2']);
+});

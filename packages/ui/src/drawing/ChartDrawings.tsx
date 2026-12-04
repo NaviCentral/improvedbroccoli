@@ -29,6 +29,12 @@
  *   (the selected one's lock in the column) is taken and selected but not moved nor its words edited; it can still be removed. All
  *   drawings hide (the eye in the column, or Ctrl+Alt+H, TradingView's; one switch for every chart): none drawn nor taken, the
  *   selection let go; a drawing tool picked shows them again.
+ * - **Alerts** (step 5, 178a and 179a): the bell in the column sets one, on the drawing selected when it takes alerts, else on a price
+ *   (`AlertDialog`); the tab's Alerts section in the side panel lists the instrument's, each with its condition, trigger and state, to
+ *   edit or remove. At each reading of the chart, its latest price and its last closed bar (`closedBars`, as detection judges them),
+ *   they are stepped (`alertsStep`); one that fires is an alert on the tab, quiet or interrupting as set (`reportPriceAlerts`), and an
+ *   only-once one is stopped and saved. While the instrument has one that can still fire, a hidden tab keeps reading (`alert-watch.ts`).
+ *   At most MAX_ALERTS an instrument. Editing an alert restarts it.
  * - **The pointer's place** is the page's own (`paneSpot`), for the drawing under way and the measure as for clicks: the library's
  *   crosshair point is measured in whichever pane the pointer is over, so over an indicator's pane it would be read as a price. Delete or Backspace, or the column's
  *   Remove, removes the drawing selected. Ctrl+Z undoes the instrument's last change, Ctrl+Y or Ctrl+Shift+Z redoes it, back to when
@@ -39,20 +45,29 @@
  *   started with none, its file damaged or gone (until a drawing is saved, which puts a file back); or an instrument already has the
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
-import { MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint } from '@improvedbroccoli/protocol';
-import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
+import { ALERT_CONDITIONS, MAX_ALERTS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint } from '@improvedbroccoli/protocol';
+import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconBell, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { reportPriceAlerts } from '../alerts/alerts-store';
+import type { ChartPoint } from '../chart/bar-grid';
 import { timeAtLogical } from '../chart/candle-model';
+import { closedBars } from '../chart/detection-model';
+import { PanelSection } from '../shell/side-panel';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
 import { getDrawings, isCancelled, saveDrawings } from '../data';
 import { canvasColors } from '../theme/theme';
 import { barsBetween, click, dragged, drawingWords, editKey, hideKey, magnetized, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
+import { AlertDialog, type AlertDraft, type AlertTarget } from './AlertDialog';
+import { alertsStep, conditionWords, nextAlertId, NO_ALERTS_STATE, triggerWords, type AlertsState } from './alert-model';
+import { setAlertWatched } from './alert-watch';
 import { getDrawingPrefs, setDrawingPref, useDrawingPrefs } from './drawing-prefs';
 import s from './ChartDrawings.module.css';
 
 export interface ChartDrawingsOptions {
+  /** The tab, for its alerts. */
+  tabId: string;
   /** The instrument drawn on (a perp's ticker, or the event market shown); null: none, and the tools are off. */
   ticker: string | null;
   interval: ChartInterval;
@@ -66,20 +81,22 @@ export interface ChartDrawingsOptions {
 export interface ChartDrawings {
   attach(chart: IChartApi, series: ISeriesApi<SeriesType>): void;
   detach(): void;
-  /** The chart's points, at each update: where the drawings' times sit, and the bars the magnet takes prices from. */
-  draw(points: readonly Bar[]): void;
+  /**
+   * The chart's points, at each update: where the drawings' times sit, the bars the magnet takes prices from, and the readings the
+   * alerts are stepped at, the bars ended by `closedBySec` (Unix seconds, now by default) closed.
+   */
+  draw(points: readonly ChartPoint[], closedBySec?: number): void;
   /** The tools' column, for the chart's left edge. */
   toolbar: ReactNode;
   /** The drawings in words, for a screen reader. */
   wordsList: ReactNode;
   /** A line for the chart's corner when the drawings couldn't be read or saved; null when all is well. */
   note: string | null;
-  /** The text's dialog, when it is open. */
+  /** The text's or the alert's dialog, when one is open. */
   dialog: ReactNode;
+  /** The tab's Alerts section, for the side panel. */
+  panel: ReactNode;
 }
-
-/** A chart's point, as the hook reads it: its time, and its candle (as the chart shows it) when it has a bar. */
-type Bar = { time: number; candle?: { open: number; high: number; low: number; close: number } };
 
 const ICONS = {
   cursor: IconPointer,
@@ -118,7 +135,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   const chartRef = useRef<IChartApi | undefined>(undefined);
   const seriesRef = useRef<ISeriesApi<SeriesType> | undefined>(undefined);
   const layer = useRef<DrawingLayer | undefined>(undefined);
-  const points = useRef<readonly Bar[]>([]);
+  const points = useRef<readonly ChartPoint[]>([]);
   const prefs = useDrawingPrefs();
   const placing = useRef<Placing | null>(null);
   const hover = useRef<DrawingPoint | null>(null);
@@ -140,6 +157,18 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   askingRef.current = asking;
   /** The measure shown, in words (for a screen reader), once both its points are placed. */
   const [measured, setMeasured] = useState<string | null>(null);
+  /** The instrument's alerts as shown in the Alerts section, what they were last stepped against, and the alert's dialog (an alert edited, or a new one). */
+  const [alerts, setAlerts] = useState<readonly DrawingAlert[]>([]);
+  const alertsState = useRef<AlertsState>(NO_ALERTS_STATE);
+  const [alerting, setAlerting] = useState<{ target: AlertTarget; editing: DrawingAlert | null } | null>(null);
+  /**
+   * The Alerts section is rendered from the chart's first effect on, so it registers in the side panel after the tab's own sections
+   * (the Book; an event's Outcomes, how its market is picked), which the panel keeps in the order they register.
+   */
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const alertingRef = useRef(alerting);
+  alertingRef.current = alerting;
 
   const paint = useCallback(() => {
     const o = now.current;
@@ -214,6 +243,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       hold(next);
       const alerts = held.current.alerts.filter((a) => a.drawing === undefined || next.some((d) => d.id === a.drawing));
       held.current = { ...held.current, alerts };
+      setAlerts(alerts);
       saveDrawings(ticker, next, alerts).promise.then(
         () => setNote(null),
         (err: unknown) => {
@@ -223,6 +253,20 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     },
     [hold],
   );
+
+  /** Keeps the instrument's alerts as `next`: shown at once, then saved with the drawings; a refusal is told in the corner. */
+  const saveAlerts = useCallback((next: readonly DrawingAlert[]) => {
+    const ticker = held.current.ticker;
+    if (ticker === null) return;
+    held.current = { ...held.current, alerts: next };
+    setAlerts(next);
+    saveDrawings(ticker, held.current.drawings, next).promise.then(
+      () => setNote(null),
+      (err: unknown) => {
+        if (!isCancelled(err)) setNote(`couldn't save the alerts${reasonOf(err)}`);
+      },
+    );
+  }, []);
 
   const remove = useCallback(() => {
     const id = selectedRef.current;
@@ -354,8 +398,11 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     const ticker = opts.ticker;
     held.current = { ticker: null, drawings: [], alerts: [] };
     history.current = NO_HISTORY;
+    alertsState.current = NO_ALERTS_STATE;
     dropDrag.current();
     setAsking(null);
+    setAlerting(null);
+    setAlerts([]);
     setDrawings([]);
     setNote(null);
     setTool('cursor');
@@ -366,6 +413,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       (r) => {
         held.current = { ticker, drawings: r.drawings, alerts: r.alerts };
         setDrawings(r.drawings);
+        setAlerts(r.alerts);
         if (r.notice) setNote(NOTICES[r.notice]);
         paint();
       },
@@ -381,8 +429,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   useEffect(() => {
     if (!opts.keys) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      // The text's dialog takes the keys while it is open.
-      if (e.defaultPrevented || askingRef.current) return;
+      // The text's dialog, or the alert's, takes the keys while it is open.
+      if (e.defaultPrevented || askingRef.current || alertingRef.current) return;
       if (e.key === 'Escape') {
         if (toolRef.current !== 'cursor' || measure.current) setTool('cursor');
         else if (selectedRef.current !== null) select(null);
@@ -508,13 +556,86 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     seriesRef.current = undefined;
     layer.current = undefined;
   }, []);
+  /** The alerts stepped at a reading of the chart: those that fire are told on the tab, and an only-once one is stopped and saved. */
+  const runAlerts = useCallback(
+    (closedBySec: number) => {
+      const o = now.current;
+      const { ticker, drawings, alerts: list } = held.current;
+      const series = seriesRef.current;
+      // Stepped at every reading, with alerts or none, so an alert set now is read against the price before it at the next reading.
+      if (ticker === null || ticker !== o.ticker || !series) return;
+      const reading = (time: number, close: number) => ({ time, price: shownPrice(close, o.view) });
+      const lastBar = [...points.current].reverse().find((p) => p.candle);
+      const closed = closedBars(points.current, o.interval, closedBySec).at(-1);
+      const step = alertsStep(alertsState.current, {
+        key: `${ticker}|${o.interval}|${o.view}`,
+        alerts: list,
+        drawings,
+        latest: lastBar?.candle ? reading(lastBar.time, lastBar.candle.close) : null,
+        closed: closed ? reading(closed.time, closed.close) : null,
+      });
+      alertsState.current = step.state;
+      if (step.fired.length === 0) return;
+      const on = (a: DrawingAlert) => {
+        const d = drawings.find((x) => x.id === a.drawing);
+        return d ? drawingWords(d, o.view).text : series.priceFormatter().format(shownPrice(a.price ?? 0, o.view));
+      };
+      reportPriceAlerts(
+        o.tabId,
+        step.fired.map((a) => ({ text: `${ticker}: ${conditionWords(a.condition)} ${on(a)}`, interrupt: a.interrupt === true })),
+      );
+      const once = new Set(step.fired.filter((a) => a.trigger === 'once').map((a) => a.id));
+      if (once.size > 0) saveAlerts(list.map((a) => (once.has(a.id) ? { ...a, stopped: true as const } : a)));
+    },
+    [saveAlerts],
+  );
+
   const draw = useCallback(
-    (next: readonly Bar[]) => {
+    (next: readonly ChartPoint[], closedBySec = Date.now() / 1000) => {
       points.current = next;
       paint();
+      runAlerts(closedBySec);
     },
-    [paint],
+    [paint, runAlerts],
   );
+
+  // While the instrument has an alert that can still fire, its tab keeps reading when hidden.
+  const live = alerts.some((a) => !a.stopped);
+  useEffect(() => {
+    const ticker = opts.ticker;
+    if (ticker === null || !live) return undefined;
+    setAlertWatched(ticker, true);
+    return () => setAlertWatched(ticker, false);
+  }, [opts.ticker, live]);
+
+  /** The alert's dialog: on the drawing selected when it takes alerts, else on a price (the latest, as the chart shows it, to start from). */
+  const openAlert = () => {
+    const d = held.current.drawings.find((x) => x.id === selectedRef.current);
+    const conditions = d ? ALERT_CONDITIONS[d.kind] : [];
+    if (d && conditions.length > 0) {
+      setAlerting({ target: { drawing: d.id, words: drawingWords(d, now.current.view).text, conditions }, editing: null });
+      return;
+    }
+    const last = [...points.current].reverse().find((p) => p.candle);
+    setAlerting({ target: { price: last?.candle ? Number(last.candle.close.toPrecision(10)) : 0 }, editing: null });
+  };
+  const editAlert = (a: DrawingAlert) => {
+    const d = held.current.drawings.find((x) => x.id === a.drawing);
+    const target: AlertTarget = d ? { drawing: d.id, words: drawingWords(d, now.current.view).text, conditions: ALERT_CONDITIONS[d.kind] } : { price: Number(shownPrice(a.price ?? 0, now.current.view).toPrecision(10)) };
+    setAlerting({ target, editing: a });
+  };
+  /** The alert's dialog answered: a new alert added (at most MAX_ALERTS), or the alert edited and restarted; a price in the YES view's terms. */
+  const answerAlert = (draft: AlertDraft) => {
+    const a = alerting;
+    setAlerting(null);
+    const list = held.current.alerts;
+    if (!a || held.current.ticker === null) return;
+    const target = draft.drawing !== undefined ? { drawing: draft.drawing } : { price: shownPrice(draft.price ?? 0, now.current.view) };
+    const fields = { ...target, condition: draft.condition, trigger: draft.trigger, ...(draft.interrupt ? { interrupt: true as const } : {}) };
+    if (a.editing) saveAlerts(list.map((x) => (x.id === a.editing!.id ? { id: x.id, ...fields } : x)));
+    else if (list.length >= MAX_ALERTS) setNote(`an instrument keeps at most ${MAX_ALERTS} alerts`);
+    else saveAlerts([...list, { id: nextAlertId(list), ...fields }]);
+  };
 
   const selectedLocked = drawings.some((d) => d.id === selected && d.locked === true);
   const toolbar = (
@@ -536,6 +657,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         </Button>
       ))}
       <div className={s.gap} />
+      <Button variant="chip" small disabled={opts.ticker === null} title="Add an alert: on the drawing selected, or on a price" aria-label="Add alert" data-testid="drawing-alert" onClick={openAlert}>
+        <Icon icon={IconBell} size={16} />
+      </Button>
       <Button variant="chip" small pressed={prefs.magnet} disabled={opts.ticker === null} title="Magnet: anchors on the bar's open, high, low or close" aria-label="Magnet" data-testid="drawing-magnet" onClick={() => setDrawingPref('magnet', !prefs.magnet)}>
         <Icon icon={IconMagnet} size={16} />
       </Button>
@@ -588,8 +712,52 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     if (next === 'full') setNote(`an instrument keeps at most ${MAX_DRAWINGS} drawings`);
     else if (next !== null) commit(next, list);
   };
-  const dialog = asking ? <TextDialog initial={asking.id === null ? '' : asking.words} onOk={answer} onCancel={() => setAsking(null)} /> : null;
-  return { attach, detach, draw, toolbar, wordsList, note, dialog };
+  const dialog = asking ? (
+    <TextDialog initial={asking.id === null ? '' : asking.words} onOk={answer} onCancel={() => setAsking(null)} />
+  ) : alerting ? (
+    <AlertDialog
+      target={alerting.target}
+      {...(alerting.editing ? { initial: { condition: alerting.editing.condition, trigger: alerting.editing.trigger, interrupt: alerting.editing.interrupt === true } } : {})}
+      onOk={answerAlert}
+      onCancel={() => setAlerting(null)}
+    />
+  ) : null;
+  const priceWords = (a: DrawingAlert) => {
+    const d = drawings.find((x) => x.id === a.drawing);
+    return d ? drawingWords(d, opts.view).text : `Price ${seriesRef.current?.priceFormatter().format(shownPrice(a.price ?? 0, opts.view)) ?? shownPrice(a.price ?? 0, opts.view)}`;
+  };
+  const panel =
+    opts.ticker === null || !mounted ? null : (
+      <PanelSection id="alerts" title="Alerts">
+        <div className={s.alerts} data-testid="panel-alerts">
+          {alerts.length === 0 ? (
+            <p className={s.quiet}>No alerts. The bell in the chart's tools sets one, on the drawing selected or on a price.</p>
+          ) : (
+            <ul className={s.alertList} aria-label="Alerts">
+              {alerts.map((a) => (
+                <li key={a.id} className={s.alert} data-testid={`alert-${a.id}`} data-stopped={a.stopped ? '' : undefined}>
+                  <span className={s.alertWords}>
+                    {conditionWords(a.condition)} {priceWords(a)}
+                  </span>
+                  <span className={s.alertHow}>
+                    {triggerWords(a.trigger)}
+                    {a.interrupt ? ', interrupts' : ', quiet'}
+                    {a.stopped ? ', fired: stopped' : ''}
+                  </span>
+                  <Button variant="chip" small data-testid={`alert-${a.id}-edit`} onClick={() => editAlert(a)}>
+                    Edit
+                  </Button>
+                  <Button variant="chip" small data-testid={`alert-${a.id}-remove`} onClick={() => saveAlerts(alerts.filter((x) => x.id !== a.id))}>
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </PanelSection>
+    );
+  return { attach, detach, draw, toolbar, wordsList, note, dialog, panel };
 }
 
 /** The text's words: one line, OK with some words and not too many. */

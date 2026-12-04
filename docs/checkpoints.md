@@ -5,6 +5,34 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 1, step 5, alerts on drawings and prices (the slice's last step)
+
+**What changed:**
+- **The bell** in the drawing tools sets an alert. With a line, a ray, a channel or a rectangle selected, the alert is on that
+  drawing; with nothing selected, it's on a price, starting at the last close.
+- **Conditions:** on a price or a line, crossing, crossing up, crossing down, greater than or less than; on a channel or a rectangle,
+  entering or exiting. **Triggers:** only once, once per bar, or once per bar close (TradingView's). Tick **Interrupt** for a sound
+  and a taskbar flash; otherwise it's quiet.
+- **The Alerts section** in the side panel lists the chart's alerts, each with Edit and Remove. An only-once alert that has fired
+  shows "fired: stopped".
+- **A fired alert** appears in the toolbar's alerts, marked on its tab. A hidden tab keeps reading while it has an alert that can
+  still fire. The app keeps the alerts with the drawings.
+
+**To try:**
+1. `pnpm start` (the synthetic Kalshi is easiest: `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`), open a perp at 1m.
+2. Click the bell with nothing selected, set the price a little above the last close, keep Crossing and Only once, tick Interrupt,
+   OK. The Alerts section lists it.
+3. When the price crosses it: a sound, a flash, an entry in the toolbar's alerts, and "fired: stopped" in the list.
+4. Draw a rectangle around the recent bars, select it, click the bell: choose Exiting, Once per bar close. It fires at the close of
+   the first bar outside it.
+5. Switch to another tab and wait: an alert on the hidden tab still fires.
+
+**Not done:**
+- Alerts run while the app runs and a tab shows their instrument (decision 57, 178a); with the app closed they don't. The server
+  phase can move them to the box.
+- No expiry, and no message of your own, as TradingView's alerts have.
+- The popped-out side panel has no Alerts section: the list is in the docked panel only (the alerts still run while popped out).
+
 ### 2026-12-04: parity slice 1, step 4, magnet, lock and hide
 
 **What changed:**

@@ -6,11 +6,11 @@ import type { AccountView } from '@improvedbroccoli/protocol';
 import type { FeedInfo } from '../feed-marker';
 import { contractsText } from '../money-text';
 
-export type AlertKind = 'position' | 'stale' | 'closing' | 'favorite' | 'detection';
+export type AlertKind = 'position' | 'stale' | 'closing' | 'favorite' | 'detection' | 'priceAlert';
 
 /** Rule 8: a stale feed interrupts (a sound and a taskbar flash); an event closing, a position that moved and a favorite's new status
- *  (Kenning's decision 58) are quiet marks. A detector's hit (decision 55, 173a) is quiet unless its detector is set to interrupt, which
- *  its alert says for itself. */
+ *  (Kenning's decision 58) are quiet marks. A detector's hit (decision 55, 173a), and an alert on a drawing or a price (decision 57,
+ *  179a), is quiet unless set to interrupt, which its alert says for itself. */
 export function interrupts(kind: AlertKind): boolean {
   return kind === 'stale';
 }

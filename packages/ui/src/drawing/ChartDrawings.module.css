@@ -35,3 +35,61 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* The alert dialog's form: a label beside each field. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.label {
+  flex: 0 0 80px;
+  color: var(--improvedbroccoli-text-secondary);
+}
+
+/* The tab's Alerts section: each alert a row, its words then its trigger and state, then Edit and Remove. */
+.alerts {
+  padding: 4px 8px;
+  overflow: auto;
+  height: 100%;
+}
+
+.quiet {
+  color: var(--improvedbroccoli-text-secondary);
+  margin: 4px 0;
+}
+
+.alertList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--improvedbroccoli-border);
+}
+
+.alert[data-stopped] .alertWords {
+  color: var(--improvedbroccoli-text-muted);
+}
+
+.alertWords {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.alertHow {
+  color: var(--improvedbroccoli-text-secondary);
+  white-space: nowrap;
+}

@@ -154,3 +154,14 @@ describe("a detector's hits (decision 55, 173a)", () => {
     expect(store.getSnapshot().history.slice(0, 2).map((a) => a.interrupt)).toEqual([true, true]);
   });
 });
+
+describe('an alert on a drawing or a price that fired (decision 57, 179a)', () => {
+  it('is quiet on its tab unless it interrupts, when one sound is asked for the batch', () => {
+    const { store, interrupt } = setup();
+    store.reportPriceAlerts('t1', [{ text: 'KXBTCPERP: Crossing up Horizontal line 125.5', interrupt: false }]);
+    expect(interrupt).not.toHaveBeenCalled();
+    expect(store.getSnapshot().history[0]).toMatchObject({ kind: 'priceAlert', tabId: 't1', interrupt: false, text: 'KXBTCPERP: Crossing up Horizontal line 125.5' });
+    store.reportPriceAlerts('t1', [{ text: 'KXBTCPERP: Less than 120', interrupt: true }]);
+    expect(interrupt).toHaveBeenCalledTimes(1);
+  });
+});

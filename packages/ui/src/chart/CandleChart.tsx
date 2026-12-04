@@ -270,7 +270,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized } = ind;
   const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view, detectors, shown, themeVersion });
-  const drw = useChartDrawings({ ticker, interval, view, keys: drawingKeys, themeVersion });
+  const drw = useChartDrawings({ tabId, ticker, interval, view, keys: drawingKeys, themeVersion });
   const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
 
   /** The theme's colours on the chart and its series. */
@@ -765,6 +765,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
           {marksList}
           {drw.wordsList}
           {drw.dialog}
+          {drw.panel}
           <div className={s.corner}>
             {ind.priceLegend}
             {statusText !== null && <div className={s.status}>{statusText}</div>}

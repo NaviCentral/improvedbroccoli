@@ -13,6 +13,7 @@
 import type { ChartInterval, PerpBar, PerpBookView, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { watching } from '../chart/detection-model';
+import { useAlertWatched } from '../drawing/alert-watch';
 import { useIndicatorDialogs } from '../chart/IndicatorDialogs';
 import type { Pending, PerpMarketReply } from '../data';
 import { useTimeZone } from '../settings';
@@ -85,7 +86,8 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
   // The market (and so the price spec the chart needs) is read while shown, and once while hidden with a detector on (step 3's review: the
   // chart needs the spec, not the market every 5 s).
   const haveMarket = useRef(false);
-  const market = usePerpPoll(ticker, readMarket, MARKET_POLL_MS, shown || (watching(detectors) && !haveMarket.current));
+  const alertWatched = useAlertWatched(ticker);
+  const market = usePerpPoll(ticker, readMarket, MARKET_POLL_MS, shown || ((watching(detectors) || alertWatched) && !haveMarket.current));
   haveMarket.current = market.value !== undefined;
   // A perp the market read says Kalshi doesn't have has no book to read.
   const { missing, note: marketNote } = perpMarketNote(market.value, market.failed);

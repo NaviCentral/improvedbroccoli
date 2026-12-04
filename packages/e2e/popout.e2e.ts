@@ -17,7 +17,9 @@ test.use({ deskOptions: { panel: { window: 'main' } } });
 const EVENT = 'KXFAKEPOP-26DEC03';
 const M_A = `${EVENT}-A`;
 const M_B = `${EVENT}-B`;
-const ALL_SECTIONS_PERP = ['book', 'account', 'favorites', 'detections'];
+const ALL_SECTIONS_PERP = ['book', 'alerts', 'account', 'favorites', 'detections'];
+/** The pop-out's: no Alerts, which is the chart's (its drawings' hook), and the pop-out draws no chart. */
+const POPOUT_SECTIONS_PERP = ['book', 'account', 'favorites', 'detections'];
 
 const panel = (page: Page): Locator => page.getByTestId('side-panel');
 /** The ids of the panel's sections, top to bottom (for `expect.poll`). */
@@ -90,7 +92,7 @@ test("the pop-out draws the side panel alone for the main window's tab: the perp
   await withPopOut(page, setUpEvent, async (popOut) => {
     await expect(popOut.getByTestId('page-shell')).toHaveAttribute('data-window', 'panel');
     await expect(panel(popOut).getByTestId('perp-book')).toBeVisible();
-    await expect.poll(sectionIds(popOut)).toEqual(ALL_SECTIONS_PERP);
+    await expect.poll(sectionIds(popOut)).toEqual(POPOUT_SECTIONS_PERP);
     await expect(popOut.getByTestId('page-toolbar')).toHaveCount(0);
     await expect(popOut.getByTestId('tab-strip')).toHaveCount(0);
     await expect(popOut.getByText('Waiting for the main window…')).toHaveCount(0);

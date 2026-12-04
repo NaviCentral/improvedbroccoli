@@ -39,6 +39,7 @@ import { dayBreaks, type ChartPoint } from '../chart/bar-grid';
 import { QUOTE_LINE_WIDTH, VerticalLines, type VLine } from '../chart/CandleChart';
 import { useChartDetections } from '../chart/ChartDetections';
 import { useChartDrawings } from '../drawing/ChartDrawings';
+import { useAlertWatched } from '../drawing/alert-watch';
 import dr from '../drawing/ChartDrawings.module.css';
 import { useChartIndicators, type IndicatorActions } from '../chart/ChartIndicators';
 import { watching } from '../chart/detection-model';
@@ -134,10 +135,11 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized, formatChanged: indicatorsFormatChanged } = ind;
   const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view: 'yes', detectors, shown, themeVersion });
-  const drw = useChartDrawings({ ticker, interval, view: 'yes', keys: drawingKeys, themeVersion });
+  const drw = useChartDrawings({ tabId, ticker, interval, view: 'yes', keys: drawingKeys, themeVersion });
+  const alertWatched = useAlertWatched(ticker);
   const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
   // A tab with a detector on reads its bars while hidden too (169a).
-  const reading = shown || watching(detectors);
+  const reading = shown || watching(detectors) || alertWatched;
 
   const applyTheme = useCallback(() => {
     const chart = chartRef.current;
@@ -206,7 +208,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     const sides = ['bid', 'ask'] as const;
     drawIndicators(next);
     drawDetections(next, closedAsOf(held.askedSec));
-    drawDrawings(next);
+    drawDrawings(next, closedAsOf(held.askedSec));
     if (from === null) {
       candles.current?.setData(next.map(candleOf) as never);
       volume.current?.setData(next.map(volumeOf) as never);
@@ -538,6 +540,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
           {marksList}
           {drw.wordsList}
           {drw.dialog}
+          {drw.panel}
           <div className={s.corner}>
             {ind.priceLegend}
             {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}
