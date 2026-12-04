@@ -36,6 +36,9 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 - Detection runs on the chart's own interval only; a detector can't watch another timeframe than the one shown.
 - Detectors take their defaults (TradingView's, or improvedbroccoli's where TradingView has none); unlike the indicators, they have
   no settings yet.
+- Scrolling back loads older bars, and that can move a squeeze's or a level's marks near where the chart's bars began: what is
+  waiting depends on the first bar held, until the next break or swing. A hit announced live stays as it was announced. For step 5,
+  don't scroll back first.
 
 ### 2026-12-03: detection step 8, volatility squeezes and range breakouts
 
