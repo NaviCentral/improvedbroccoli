@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Bar } from './bar';
 import { LEVELS } from './levels';
 import { LEVEL_RECORDING } from './recordings/levels';
-import { flipped, found, legs } from './test-support/legs';
+import { flipped, found, legs, whole } from './test-support/legs';
 
 /** Each line as the bar indices of its ends, with its name and price. */
 const drawn = (bars: readonly Bar[]) => {
@@ -93,6 +93,13 @@ const CASES: Case[] = [
       ['Resistance', 47, 60, 104.5],
       ['Support', 53, 67, 97.5],
     ],
+  },
+  // The swing high at 52 (110), its close 108.5 on 31's level, is known at 62, which closes at 109: over 31's level, still judged
+  // against it at the bar it is replaced at.
+  {
+    why: 'the bar the next swing high is known at is judged against the resistance it replaces',
+    bars: legs([12, -1], [20, 1], [10, -1], [10, 1], whole(108, 110, 107.5, 108.5), [5, -1], [4, 1], whole(107.5, 109.5, 107, 109), [3, -1]),
+    hit: { index: 62, from: 31, known: 62 },
   },
 ];
 

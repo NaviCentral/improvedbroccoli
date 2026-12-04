@@ -20,7 +20,10 @@
  *   above the top a Channel Breakout (bullish), under the bottom a Channel Breakdown (bearish).
  * - **Lines**, while the detector is shown: each from its first swing to its break's third close, the bar its next swing replaced it
  *   at, the last bar it counted at, or the last bar; a falling trendline and a channel's top in the bearish colour, a rising one and a
- *   channel's bottom in the bullish one.
+ *   channel's bottom in the bullish one. A line whose run of closes beyond it began in its time reaches on to the last bar while the
+ *   run goes on, so it may reach a bar past its time and come back to it if the run stops short of a break: a drawing, not a hit.
+ * - **On the line:** a close is beyond a line only by more than a billionth of its price, since the line's arithmetic can land an ulp
+ *   or so off a swing it runs through, and a close at that swing's own high is on its line.
  */
 import type { Bar } from './bar';
 import type { DetectorDef, DetectorLine, Direction, Hit, PatternSpec } from './detector';
@@ -30,6 +33,11 @@ import { byKnown, peaks, SWING_RIGHT, upright, upsideDown, type View } from './s
 const BARS_TO_BREAKOUT = 3;
 /** TradingView's: a line counts until the stretch past its second point is this many times the stretch between its points. */
 const EXTEND_TIMES = 2;
+/** A close is beyond a line only by more than this fraction of the line's price (or of 1, for a price under 1): less is rounding. */
+const ON_LINE = 1e-9;
+
+/** Whether `d`, a close less a line's price `at` (or the line's less a close), puts the close beyond the line. */
+const past = (d: number, at: number): boolean => d > ON_LINE * Math.max(1, Math.abs(at));
 
 /**
  * A line of `v` through two of its tops, the first `a`, the later lower (a falling trendline, or a rising one when `v` is upside
@@ -57,7 +65,7 @@ function trendsOf(v: View, channel: boolean): Trend[] {
     const at = (k: number) => v.top[a]! + slope * (k - a);
     let offset = 0;
     if (channel) for (let k = a; k <= b; k++) offset = Math.min(offset, v.bottom[k]! - at(k));
-    const beyond = (k: number): 0 | 1 | -1 => (v.close[k]! > at(k) ? 1 : channel && v.close[k]! < at(k) + offset ? -1 : 0);
+    const beyond = (k: number): 0 | 1 | -1 => (past(v.close[k]! - at(k), at(k)) ? 1 : channel && past(at(k) + offset - v.close[k]!, at(k)) ? -1 : 0);
     const known = b + SWING_RIGHT;
     let valid = true;
     for (let k = a; valid && k <= known; k++) valid = beyond(k) === 0;

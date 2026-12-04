@@ -67,8 +67,11 @@ export interface ChartHit extends Hit {
   kind: string;
 }
 
-/** What tells one hit from another on a chart: its detector, its pattern and its bar. */
-export const hitKey = (h: Pick<ChartHit, 'kind' | 'pattern' | 'time'>): string => `${h.kind}|${h.pattern.name}|${h.time}`;
+/**
+ * What tells one hit from another on a chart: its detector, its pattern, its first bar and its bar (a falling channel and a rising one
+ * can break the same way at one bar).
+ */
+export const hitKey = (h: Pick<ChartHit, 'kind' | 'pattern' | 'from' | 'time'>): string => `${h.kind}|${h.pattern.name}|${h.from}|${h.time}`;
 
 /** Every hit of the running detectors over the closed bars. */
 export function detectAll(bars: readonly Bar[], list: readonly WorkspaceDetector[]): ChartHit[] {

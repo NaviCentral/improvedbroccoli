@@ -188,8 +188,9 @@ function MarksList({ subscribe, snapshot }: { subscribe(f: () => void): () => vo
   return (
     <>
       <ul className={s.srOnly} aria-label="Detector hits marked on the chart" data-testid="chart-marks">
-        {marks.map((m) => (
-          <li key={`${m.name}|${m.time}`} data-time={m.time}>
+        {marks.map((m, i) => (
+          // Two marks may share a pattern and a bar (two channels broken at once): the place in the list tells them apart.
+          <li key={`${m.name}|${m.time}|${i}`} data-time={m.time}>
             {m.name}
           </li>
         ))}

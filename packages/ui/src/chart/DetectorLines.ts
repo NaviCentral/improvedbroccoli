@@ -1,6 +1,6 @@
 /**
- * The lines a shown detector draws (`DetectorLine`: step 5's levels of support and resistance), as a primitive of the candle series:
- * Lightweight Charts' own price lines run the whole width, and a level runs from its swing to the bar it ended at. Each is 1 px, over the
+ * The lines a shown detector draws (`DetectorLine`: step 5's levels, step 6's trendlines and channels), as a primitive of the candle
+ * series: Lightweight Charts' own price lines run the whole width, and a detector's line runs from its first swing to the bar it ended at. Each is 1 px, over the
  * candles, in the colour it is given; one whose ends aren't on the chart's time scale is skipped.
  */
 import type { DetectorLine } from '@improvedbroccoli/detect';

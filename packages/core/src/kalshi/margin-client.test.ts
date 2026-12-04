@@ -12,9 +12,10 @@ const COIN = 'KXSYNCOINPERP';
 const SHARE = 'KXSYNSHAREPERP';
 const FX = 'KXSYNFXPERP';
 
-/** A margin client over the simulated Kalshi's HTTP face, recording every call it makes, its clock at `now`. */
+/** A margin client over the simulated Kalshi's HTTP face, recording every call it makes, its clock at `now` until the test moves it. */
 function setup(now = NOW) {
-  const k = new SyntheticKalshi({ now: () => now });
+  const clock = { now };
+  const k = new SyntheticKalshi({ now: () => clock.now });
   const client = new KalshiPublicClient({ environment: 'production', fetch: k.fetch, baseUrl: SYNTHETIC_BASE_URL, maxRetries: 0, limiter: { acquire: async () => undefined } });
   const calls: { path: string; query: Record<string, unknown>; priority: unknown; auth: unknown; opts: unknown }[] = [];
   const http: MarginHttp = {
@@ -24,7 +25,7 @@ function setup(now = NOW) {
     },
   };
   const warnings: string[] = [];
-  return { client, calls, warnings, margin: createMarginClient(http, { onWarning: (w) => warnings.push(w) }) };
+  return { client, clock, calls, warnings, margin: createMarginClient(http, { onWarning: (w) => warnings.push(w) }) };
 }
 
 describe('the margin client', () => {
@@ -106,7 +107,7 @@ describe('the margin client', () => {
 
 describe("the simulated Kalshi's perps, read through the margin client", () => {
   it('loops the candlestick drill as KXSYNPATTERNPERP, at its bar 9 in the minute it was made, a 1-minute candle a bar (decision 55)', async () => {
-    const { margin } = setup();
+    const { clock, margin } = setup();
     const n = CANDLESTICK_DRILL.bars.length;
     const loop = Math.floor(NOW / 60) * 60 - 9 * 60; // the loop under way at NOW, made then, started here
     const read = await margin.candles('KXSYNPATTERNPERP', { periodMinutes: 1, startTs: loop - n * 60 + 60, endTs: loop });
@@ -126,9 +127,13 @@ describe("the simulated Kalshi's perps, read through the margin client", () => {
     expect(forming!.price.close).toBe(Math.round((bar.high + bar.low) * 50) * 100);
     expect([forming!.price.high! <= bar.high * 10_000, forming!.price.low! >= bar.low * 10_000, forming!.volume]).toEqual([true, true, 500]);
     expect((await margin.market('KXSYNPATTERNPERP')).settlementMark!.price).toBe(forming!.price.close);
-    // The swing drill's loop is at its bar 158 then, six bars before its Double Top's break.
+    // The swing drill's loop is at its bar 157 then, six bars before the first of its patterns known.
     const [swing] = await margin.candles('KXSYNSWINGPERP', { periodMinutes: 1, startTs: end, endTs: end });
-    expect(swing!.price.open).toBe(SWING_DRILL.bars[158]!.open * 10_000);
+    expect(swing!.price.open).toBe(SWING_DRILL.bars[157]!.open * 10_000);
+    // A minute on, each loop is a bar on: the loops were placed when the simulated Kalshi was made, not at each read.
+    clock.now += 60;
+    const [next] = await margin.candles('KXSYNPATTERNPERP', { periodMinutes: 1, startTs: end + 60, endTs: end + 60 });
+    expect(next!.price.open).toBe(CANDLESTICK_DRILL.bars[10]!.open * 10_000);
   });
 
   it('serves the candle in progress, its trades so far, only to a read whose end reaches past its end, as production does', async () => {

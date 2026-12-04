@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { Bar } from './bar';
 import type { DetectorDef } from './detector';
 import { TRENDLINE_RECORDING } from './recordings/trendlines';
-import { flipped, found, legs } from './test-support/legs';
+import { flipped, found, legs, whole } from './test-support/legs';
 import { CHANNELS, TRENDLINE_DETECTORS, TRENDLINES } from './trendlines';
 
 /** Each line as the bar indices of its ends, with its name and its prices there, to 4 places. */
@@ -81,7 +81,9 @@ describe('the replay (171a)', () => {
         const known = d.detect(bars.slice(0, k));
         expect(known, `${d.name} over ${k} bars`).toEqual(whole.filter((h) => h.knownAt <= last));
         live.push(...known.filter((h) => h.knownAt === last));
-        // Each line of the whole run, once known, is drawn so far to the bar last closed, or to its end if that came first.
+        // Each line of the whole run, once known, is drawn so far to the bar last closed, or to its end if that came first. (A line
+        // whose run of closes beyond it began at its last counting bar would reach a bar past it while the run went on, and come back
+        // if the run stopped short: this recording has none.)
         const sofar = d.lines!(bars.slice(0, k));
         for (const l of sofar) {
           const same = lines.find((w) => w.name === l.name && w.from.time === l.from.time)!;
@@ -95,9 +97,6 @@ describe('the replay (171a)', () => {
     }
   });
 });
-
-/** A bar given whole. */
-const whole = (open: number, high: number, low: number, close: number) => ({ open, high, low, close });
 
 // Each case: its bars, and the break each detector finds (the bar indices of the mark, the line's first swing and the bar it's known
 // at), none where it isn't given; upside down, the same with the other side's names.
@@ -138,6 +137,22 @@ const CASES: Case[] = [
     trendline: { index: 67, from: 35, known: 69 },
     channel: { pattern: 'Channel Breakdown', index: 67, from: 35, known: 69 },
   },
+  // Case A with the bar after the low at 35 closing at 91.6, under the line (91 2/3), its low and the next bar's no lower than 35's:
+  // the line, closed through before its second swing is known, doesn't count, so the fall from 49, closing under it from 59, finds
+  // nothing.
+  {
+    why: 'a close through the line after its second swing, before that swing is known, is no line either',
+    bars: legs([12, -1], [14, 1], [10, -1], whole(92, 92.5, 91.5, 91.6), whole(91.6, 93.1, 91.5, 92.6), [12, 1], [20, -1]),
+  },
+  // Lows at 11 and 35 on the line, then 59 (95.7) just over it, known at 69: the line through 11 and 35 is judged at 69 still, and
+  // the drop to 96.5 there, under it (97 1/6), and the two closes after break it; the line through 35 and 59, steeper, is closed
+  // through at 69 before it counts.
+  {
+    why: 'the bar the next swing of its side is known at is judged against the line it replaces',
+    bars: legs([12, -1], [14, 1], [10, -1], [14, 1], [9, -1], whole(97, 97.5, 95.7, 96.2), [9, 1], whole(105.2, 105.7, 96, 96.5), [2, -1]),
+    trendline: { index: 69, from: 11, known: 71 },
+    channel: { pattern: 'Channel Breakdown', index: 69, from: 11, known: 71 },
+  },
 ];
 
 describe('trendline and channel breaks on reference bars', () => {
@@ -159,5 +174,21 @@ describe('trendline and channel breaks on reference bars', () => {
     expect(drawn(TRENDLINES, flipped(CASES[0]!.bars))).toEqual([['Falling Trendline', 11, 112.5, 62, 104]]);
     expect(drawn(TRENDLINES, CASES[2]!.bars)).toEqual([]);
     expect(drawn(CHANNELS, CASES[2]!.bars)).toEqual([]);
+  });
+
+  // Highs at 10 (21) and 95 (10): the line falls 11/85 a bar, and 21 - 11/85 * 85 comes out as 9.999999999999998. Bar 95 closes at its
+  // high, on the line; the closes at 12 from 116 are over it (7 2/7).
+  it("takes a close at the second swing's own high as on the line, though the line's arithmetic lands an ulp under it", () => {
+    const bar = (high: number, close: number) => whole(close, high, close - 0.5, close);
+    const bars = legs(
+      ...Array.from({ length: 10 }, (_, k) => bar(11 + k, 10.5 + k)),
+      bar(21, 20),
+      ...Array.from({ length: 74 }, (_, k) => bar(19.9 - (k * 10.9) / 73, 19.4 - (k * 10.9) / 73)),
+      ...Array.from({ length: 10 }, () => bar(9, 8.5)),
+      bar(10, 10),
+      ...Array.from({ length: 20 }, () => bar(7.2, 7)),
+      ...Array.from({ length: 3 }, () => bar(12.5, 12)),
+    );
+    expect(found(TRENDLINES, bars)).toEqual([{ pattern: 'Falling Trendline Break', index: 116, from: 10, known: 118 }]);
   });
 });

@@ -7,6 +7,7 @@ import type { DetectorDef, Hit } from '../detector';
 
 /** A bar given whole: its open, high, low and close. */
 export type Whole = { open: number; high: number; low: number; close: number };
+export const whole = (open: number, high: number, low: number, close: number): Whole => ({ open, high, low, close });
 
 /**
  * Bars from 100 in legs of `[bars, step]`: each bar moves its close by the step from the open (the close before), with shadows that make
