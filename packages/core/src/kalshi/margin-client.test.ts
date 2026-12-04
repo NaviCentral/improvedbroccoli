@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KalshiHttpError, KalshiPublicClient } from './client';
-import { CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL } from '@improvedbroccoli/detect';
+import { BREAKOUT_DRILL, CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL } from '@improvedbroccoli/detect';
 import { createMarginClient, type MarginHttp } from './margin-client';
 import { Priority } from './rate-limiter';
 import { SYNTHETIC_BASE_URL, SyntheticKalshi } from './synthetic';
@@ -133,6 +133,9 @@ describe("the simulated Kalshi's perps, read through the margin client", () => {
     // The divergence drill's at its bar 62, six bars before its RSI Bearish Divergence is known.
     const [divergence] = await margin.candles('KXSYNDIVPERP', { periodMinutes: 1, startTs: end, endTs: end });
     expect(divergence!.price.open).toBe(DIVERGENCE_DRILL.bars[62]!.open * 10_000);
+    // The breakout drill's at its bar 37, six bars before its first Squeeze.
+    const [breakout] = await margin.candles('KXSYNBREAKPERP', { periodMinutes: 1, startTs: end, endTs: end });
+    expect(breakout!.price.open).toBe(BREAKOUT_DRILL.bars[37]!.open * 10_000);
     // A minute on, each loop is a bar on: the loops were placed when the simulated Kalshi was made, not at each read.
     clock.now += 60;
     const [next] = await margin.candles('KXSYNPATTERNPERP', { periodMinutes: 1, startTs: end + 60, endTs: end + 60 });
@@ -165,10 +168,10 @@ describe("the simulated Kalshi's perps, read through the margin client", () => {
 
   it('lists the perps by status and reads their markets', async () => {
     const { margin } = setup();
-    expect((await margin.markets({ status: 'active' })).map((m) => m.ticker)).toEqual([COIN, SHARE, 'KXSYNPATTERNPERP', 'KXSYNSWINGPERP', 'KXSYNDIVPERP']);
+    expect((await margin.markets({ status: 'active' })).map((m) => m.ticker)).toEqual([COIN, SHARE, 'KXSYNPATTERNPERP', 'KXSYNSWINGPERP', 'KXSYNDIVPERP', 'KXSYNBREAKPERP']);
     expect((await margin.markets({ status: 'inactive' })).map((m) => m.ticker)).toEqual([FX]);
     const all = await margin.markets();
-    expect([all.length, all.skipped]).toEqual([6, 0]);
+    expect([all.length, all.skipped]).toEqual([7, 0]);
     const coin = await margin.market(COIN);
     expect([coin.contractSize, coin.underlyingMultiplier, coin.tickSize, coin.schedule, coin.assetClass]).toEqual([1000, 1_000_000, 100, null, 'Crypto']);
     expect(coin.bid! < coin.ask! && coin.settlementMark!.tsMs === NOW * 1000).toBe(true);

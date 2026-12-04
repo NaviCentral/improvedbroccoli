@@ -131,6 +131,39 @@ function divergenceDrill(): Recording {
   return { name: 'Divergence drill', interval: 1, bars: DIVERGENCE_RECORDING.bars.slice(0, n), marks: DIVERGENCE_RECORDING.marks.filter((m) => m.index < n), nearMisses: [] };
 }
 
+/**
+ * The breakout drill: 192 bars from 100, a range at 125 to 127 after a rise and another after a fall, each a squeeze broken out of
+ * (`breakouts.ts`), upward the first, through the band and the box's top at once, downward the second. Each bar moves its close by its
+ * step, its shadows half a point either side; a range is 14 zigzags of 2 bars up and 2 down, long enough for ADX to fall under 18
+ * after the moves into it. The two ranges are alike, so each squeeze's BandWidth ties the other's within the 125 bars, and each loop's
+ * squeezes are found again in the next.
+ */
+function breakoutDrill(): Recording {
+  const { bars, marks, rel, close } = builder(100);
+  const leg = (n: number, step: number): void => {
+    for (let k = 0; k < n; k++) rel(0, Math.max(0, step) + 0.5, Math.min(0, step) - 0.5, step);
+  };
+  const range = (): void => {
+    for (let j = 0; j < 14; j++) {
+      leg(2, 1);
+      leg(2, -1);
+    }
+  };
+  leg(25, 1); // 24: 125
+  range(); // 25 to 80; its squeeze at 43, its BandWidth back at the loop before's second range's
+  leg(5, 2); // 85: 135; 82 closes at 129, over the upper band and the box's top (127.5), ADX about 12
+  leg(10, 1); // 95: 145
+  leg(20, -1); // 115: 125
+  range(); // 116 to 171; its squeeze at 132
+  leg(5, -2); // 176: 115; 172 closes at 123, under the lower band and the box's bottom (124.5), ADX about 11
+  leg(15, -1); // 191: 100
+  const found = [[43, 'Squeeze'], [82, 'Squeeze Breakout'], [82, 'Range Breakout'], [132, 'Squeeze'], [172, 'Squeeze Breakdown'], [172, 'Range Breakdown']] as const;
+  for (const [index, pattern] of found) marks.push({ index, pattern, known: index });
+  if (close() !== 100) throw new Error('the breakout drill does not end at its first open');
+  return { name: 'Breakout drill', interval: 1, bars, marks, nearMisses: [] };
+}
+
 export const CANDLESTICK_DRILL: Recording = candlestickDrill();
 export const SWING_DRILL: Recording = swingDrill();
 export const DIVERGENCE_DRILL: Recording = divergenceDrill();
+export const BREAKOUT_DRILL: Recording = breakoutDrill();

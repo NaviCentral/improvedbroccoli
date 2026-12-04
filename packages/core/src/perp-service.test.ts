@@ -63,7 +63,7 @@ describe('the perp reads', () => {
     const s = service({ ...client, markets: (q, opts) => (asks.push(opts?.priority), down ? Promise.reject(new Error('down')) : client.markets(q, opts)) }, () => now);
     expect(s.search('perp')).toEqual([]); // nothing held yet: the read starts
     await s.refreshList();
-    expect(s.search('PERP').map((h) => h.ticker)).toEqual(['KXSYNCOINPERP', 'KXSYNDIVPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
+    expect(s.search('PERP').map((h) => h.ticker)).toEqual(['KXSYNBREAKPERP', 'KXSYNCOINPERP', 'KXSYNDIVPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
     expect(s.search(' syncoin ')).toEqual([{ ticker: 'KXSYNCOINPERP', title: '0.001 SYNCOIN', assetClass: 'Crypto', status: 'active' }]);
     expect([s.search(''), s.search('zzz')]).toEqual([[], []]);
     now += PERP_LIST_KEEP_MS - 1;
@@ -71,9 +71,9 @@ describe('the perp reads', () => {
     expect(asks).toEqual([Priority.Background]);
     down = true;
     now += 1;
-    expect(s.search('perp')).toHaveLength(6); // the list held is answered while it is read again
+    expect(s.search('perp')).toHaveLength(7); // the list held is answered while it is read again
     await s.refreshList();
-    for (const [step, reads] of [[PERP_LIST_RETRY_MS - 1, 2], [1, 3]]) expect([(now += step!, s.search('perp').length), asks.length]).toEqual([6, reads]);
+    for (const [step, reads] of [[PERP_LIST_RETRY_MS - 1, 2], [1, 3]]) expect([(now += step!, s.search('perp').length), asks.length]).toEqual([7, reads]);
   });
 
   it("answers the whole list in the search's order, as copies: the first read's when none is held, at once from the list held, read again when due", async () => {
@@ -84,18 +84,18 @@ describe('the perp reads', () => {
     const s = service({ ...client, markets: (q, opts) => (asks.push(opts?.priority), down ? Promise.reject(new Error('down')) : client.markets(q, opts)) }, () => now);
     const first = s.list(); // nothing held yet: the read starts, and the list waits for it
     expect(asks).toEqual([Priority.Background]);
-    expect((await first).map((h) => [h.ticker, h.status])).toEqual([['KXSYNCOINPERP', 'active'], ['KXSYNDIVPERP', 'active'], ['KXSYNPATTERNPERP', 'active'], ['KXSYNSHAREPERP', 'active'], ['KXSYNSWINGPERP', 'active'], ['KXSYNFXPERP', 'inactive']]);
-    expect((await s.list())[0]).toEqual({ ticker: 'KXSYNCOINPERP', title: '0.001 SYNCOIN', assetClass: 'Crypto', status: 'active' });
+    expect((await first).map((h) => [h.ticker, h.status])).toEqual([['KXSYNBREAKPERP', 'active'], ['KXSYNCOINPERP', 'active'], ['KXSYNDIVPERP', 'active'], ['KXSYNPATTERNPERP', 'active'], ['KXSYNSHAREPERP', 'active'], ['KXSYNSWINGPERP', 'active'], ['KXSYNFXPERP', 'inactive']]);
+    expect((await s.list())[0]).toEqual({ ticker: 'KXSYNBREAKPERP', title: '0.01 SYNBREAK (breakout drill)', assetClass: 'Crypto', status: 'active' });
     (await s.list())[0]!.ticker = 'CHANGED';
-    expect((await s.list())[0]!.ticker).toBe('KXSYNCOINPERP');
+    expect((await s.list())[0]!.ticker).toBe('KXSYNBREAKPERP');
     now += PERP_LIST_KEEP_MS - 1;
     await s.list();
     expect(asks).toHaveLength(1);
     down = true;
     now += 1;
-    expect(await s.list()).toHaveLength(6); // the list held is answered while it is read again
+    expect(await s.list()).toHaveLength(7); // the list held is answered while it is read again
     await s.refreshList();
-    for (const [step, reads] of [[PERP_LIST_RETRY_MS - 1, 2], [1, 3]]) expect([(now += step!, (await s.list()).length), asks.length]).toEqual([6, reads]);
+    for (const [step, reads] of [[PERP_LIST_RETRY_MS - 1, 2], [1, 3]]) expect([(now += step!, (await s.list()).length), asks.length]).toEqual([7, reads]);
   });
 
   it('answers [] when the first read fails, and at once, with no read, until the next is due', async () => {

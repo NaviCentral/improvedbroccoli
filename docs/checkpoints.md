@@ -5,6 +5,40 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: detection step 8, volatility squeezes and range breakouts
+
+**What changed:**
+- **Two new detectors under a new family, Squeezes and breakouts:**
+  - **Bollinger squeeze:** a **Squeeze** (SQ, a dot over the bar) begins when the Bollinger bands are at their narrowest of the last
+    125 bars. Its break is the first close outside a band after it: a **Squeeze Breakout** (SBO, up arrow) or a **Squeeze Breakdown**
+    (SBD, down arrow). A squeeze waits for its break, and breaks once.
+  - **Range breakout:** while ADX is under 18 (no trend), a close crossing over the highest high of the 20 bars before is a **Range
+    Breakout** (RBO); under their lowest low, a **Range Breakdown** (RBD).
+- **Where the rules come from:**
+  - The squeeze is Bollinger's own, as StockCharts ChartSchool describes it, with the 125 bars of TradingView's built-in Bollinger
+    BandWidth.
+  - The range breakout is TradingView's built-in strategy "Rob Booker – ADX breakout", at its defaults. Its ADX is TradingView's,
+    checked against ChartSchool's worked spreadsheet.
+- **With Show on, each range break draws its box:** its top (red) and bottom (green) from the box's first bar to the break.
+- **A new simulated perp, KXSYNBREAKPERP,** loops a 192-minute drill: a squeeze broken upward with a range breakout, then one broken
+  downward with a range breakdown, every loop.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
+2. Search `SYNBREAK`, open **KXSYNBREAKPERP**, set **1m**, and turn **Show** and **Auto** on for **Bollinger squeeze** and **Range
+   breakout**. The past loop's squeezes and breaks are marked, and each range break's box is drawn.
+3. About 7 minutes after the start, **Squeeze** is announced: a dot over the bar, as the price settles into a zigzag.
+4. Then, about these many minutes after the start: Squeeze Breakout and Range Breakout 46; Squeeze 96; Squeeze Breakdown and Range
+   Breakdown 136; then the loop again (199).
+5. Optional: add **Bollinger Bands** from Indicators. At each squeeze the bands are at their narrowest, and at each break the close
+   is outside them.
+
+**Not done:**
+- BandWidth and ADX aren't in Indicators; the detectors work them out for themselves.
+- The squeeze of Bollinger bands inside Keltner channels (TTM's) isn't found; this is Bollinger's own.
+- A squeeze waits for its break however long that takes.
+- No squeeze is found in a chart's first 143 bars: BandWidth needs 125 values to compare.
+
 ### 2026-12-03: detection step 7, divergences
 
 **What changed:**

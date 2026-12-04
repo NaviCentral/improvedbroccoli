@@ -155,7 +155,20 @@ pure, with its own tests (the testing table below).
    candles, pivot to pivot. A hand-marked recording of 230 one-minute bars (a bearish and a bullish divergence with each oscillator,
    and ten look-alikes: hidden divergences, highs and lows the oscillator confirms, an equal high and an equal low); a new simulated
    perp, `KXSYNDIVPERP`, loops its first 136 bars, both divergences with each oscillator a loop.
-8. **Volatility squeezes and range breakouts.**
+8. **Volatility squeezes and range breakouts.** **In** (2026-12-03, carrying on as the owner asked), two detectors. The **Bollinger
+   squeeze** is Bollinger's Squeeze as StockCharts ChartSchool gives it ("Bollinger Band Squeeze", read 2026-12-03), made exact by
+   TradingView's built-in "Bollinger BandWidth" (its Pine v6 source, version 34, read 2026-12-03): the bands' width (20 bars, 2
+   deviations) per 100 of their middle, at its lowest of the last 125 bars, begins a squeeze when the bar before's wasn't and no squeeze
+   is waiting; its break is the first close after it beyond a band, up or down. Values within a billionth count as equal, so a stretch
+   repeated (a price standing still, twice) repeats its BandWidth. The **range breakout** is TradingView's built-in strategy "Rob Booker
+   – ADX breakout" at its defaults (its Pine source, version 24, read 2026-12-03): while ADX (14 and 14) is under 18, a close crossing
+   over the highest high of the 20 bars before, or under their lowest low. ADX and its directional indicators are TradingView's (its
+   DMI and ADX, Pine v6 sources, versions 34 and 32), tested against ChartSchool's worked spreadsheet; they aren't offered as
+   indicators yet. A shown range detector draws each break's box, its top and its bottom, from its first bar to the break. A
+   hand-marked recording of 369 one-minute bars (two ranges at the same price, a squeeze in each broken upward and then downward, and
+   the box broken a bar or two after the band; eleven look-alikes: band breaks with no squeeze or after its break, box breaks with ADX
+   over 18, wicks through the box, a second close beyond); a new simulated perp, `KXSYNBREAKPERP`, loops a 192-bar drill, a squeeze
+   broken upward with a range breakout and one broken downward with a range breakdown, a loop.
 9. **The gate** (the table above), tried by the owner: in a simulated run, a detector switched on marks its hits as a series' bars
    arrive, the same detector picked by hand marks every hit in view, and the two agree; in production, a perp's chart with a detector on.
 

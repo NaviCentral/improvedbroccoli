@@ -23,16 +23,16 @@
  * changes and the incentive programmes; with it off those are unknown paths (404), as they are to the default set. The
  * historical list (`GET /historical/markets`) answers either way, with the default set's archived markets. The event candlesticks
  * (`GET /series/{series}/events/{event}/candlesticks`) are an HTTP-face route only (the client's `eventCandles`). So are Kalshi's public
- * margin (perps) reads, `GET /margin/...`, for five invented perps (`syntheticPerps`, the margin client's), whichever set is on: three
- * on invented paths, and two looping the detection package's drills, of candlestick patterns and of swing structure, from the minute the
- * simulated Kalshi was made (decision 55's 172a).
+ * margin (perps) reads, `GET /margin/...`, for seven invented perps (`syntheticPerps`, the margin client's), whichever set is on: three
+ * on invented paths, and four looping the detection package's drills, of candlestick patterns, swing structure, divergences, and squeezes
+ * and breakouts, from the minute the simulated Kalshi was made (decision 55's 172a).
  *
  * The HTTP face is stricter than the real server where that helps: a malformed percent-escape in a path is a 400, `GET /events`
  * refuses `event_tickers` (the parameter is `tickers`, per the OpenAPI) and a `min_close_ts` or `min_updated_ts` that isn't a whole
  * number, and a `series_ticker` narrows every market, the default set's included.
  */
 import { constants, createPublicKey, verify, type KeyObject } from 'node:crypto';
-import { CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL, type Recording } from '@improvedbroccoli/detect';
+import { BREAKOUT_DRILL, CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL, type Recording } from '@improvedbroccoli/detect';
 import { parseApiKeys, type ApiKeysResponse } from '@improvedbroccoli/kalshi-keys';
 import { authHeaders, type Signer } from '@improvedbroccoli/kalshi-sign';
 import type { CandleClient } from '../candle-service';
@@ -286,8 +286,8 @@ interface Replay {
 
 /**
  * One crypto perp (around the clock, funding every 8 hours), one equity perp (weekday hours, gaps and no-ask periods), an inactive one
- * with an empty book, and the detection package's three drills looped: the candlestick patterns' (73 minutes), swing structure's
- * (188 minutes) and the divergences' (136 minutes). Each loop is placed by `madeAt`, when the simulated Kalshi was made (Unix seconds),
+ * with an empty book, and the detection package's four drills looped: the candlestick patterns' (73 minutes), swing structure's
+ * (188 minutes), the divergences' (136 minutes) and the squeezes and breakouts' (192 minutes). Each loop is placed by `madeAt`, when the simulated Kalshi was made (Unix seconds),
  * so that its first pattern is known at a bar that closes 7 minutes after: the owner sees alerting fire minutes after the app starts,
  * and again every loop.
  */
@@ -327,6 +327,12 @@ function syntheticPerps(madeAt: number): readonly PerpSpec[] {
       status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
       fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
       replay: loop(DIVERGENCE_DRILL, 62), // the RSI Bearish Divergence of its bar 63, known at 68
+    },
+    {
+      ticker: 'KXSYNBREAKPERP', marketId: '00000000-5e1f-4000-8000-000000000007', title: '0.01 SYNBREAK (breakout drill)', assetClass: 'Crypto',
+      status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
+      fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
+      replay: loop(BREAKOUT_DRILL, 37), // the Squeeze of its bar 43
     },
   ];
 }

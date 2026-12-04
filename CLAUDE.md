@@ -27,8 +27,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   is in (2026-12-03, the owner's "move on to the next segment"): the latest swing high and low as levels, drawn as lines, and their
   breaks. Step 6, trendlines and channels, is in (2026-12-03): TradingView's Auto Trendlines' break (three closes beyond) and limit
   (twice the base) on the swing points, and channels of improvedbroccoli's own. Step 7, divergences, is in (2026-12-03): TradingView's
-  RSI Divergence Indicator's rules for RSI, the same on MACD's line, and a third drill perp, `KXSYNDIVPERP`. Next: step 8,
-  volatility squeezes and range breakouts.
+  RSI Divergence Indicator's rules for RSI, the same on MACD's line, and a third drill perp, `KXSYNDIVPERP`. Step 8, volatility
+  squeezes and range breakouts, is in (2026-12-03): Bollinger's squeeze with TradingView's Bollinger BandWidth, TradingView's "Rob
+  Booker – ADX breakout" for range breakouts, and a fourth drill perp, `KXSYNBREAKPERP`. Next: step 9, the gate, tried by the owner.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

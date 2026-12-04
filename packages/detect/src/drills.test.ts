@@ -3,10 +3,11 @@
  * loops before it its detectors find exactly its hand marks, every pattern they claim among them (but a chart's first swing, SH or SL).
  */
 import { describe, expect, it } from 'vitest';
+import { BREAKOUT_DETECTORS } from './breakouts';
 import { CANDLESTICK_DETECTORS } from './candlesticks';
 import { DIVERGENCE_DETECTORS } from './divergences';
 import { LEVEL_DETECTORS } from './levels';
-import { CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL } from './recordings/drills';
+import { BREAKOUT_DRILL, CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL } from './recordings/drills';
 import { SWING_DETECTORS } from './swings';
 import { TRENDLINE_DETECTORS } from './trendlines';
 
@@ -18,6 +19,7 @@ describe('the drills', () => {
     [CANDLESTICK_DRILL, CANDLESTICK_DETECTORS],
     [SWING_DRILL, [...SWING_DETECTORS, ...LEVEL_DETECTORS, ...TRENDLINE_DETECTORS]],
     [DIVERGENCE_DRILL, DIVERGENCE_DETECTORS],
+    [BREAKOUT_DRILL, BREAKOUT_DETECTORS],
   ] as const) {
     it(`${drill.name}: a loop after loops finds exactly its marks, every pattern among them, and ends at its first open`, () => {
       const n = drill.bars.length;

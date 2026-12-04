@@ -534,8 +534,8 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
 
 ## The detectors
 
-The detection phase's steps 3 to 7 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
-`candlesticks.ts`, `swings.ts`, `levels.ts`, `trendlines.ts`, `divergences.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
+The detection phase's steps 3 to 8 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
+`candlesticks.ts`, `swings.ts`, `levels.ts`, `trendlines.ts`, `divergences.ts`, `directional.ts`, `breakouts.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
 `chart/DetectorLines.ts`, `detections/detections-store.ts` and `detections/DetectionsSection.tsx`.
 
 - **The candlestick patterns** (step 3), by TradingView's built-in candlestick pattern scripts' definitions (their Pine v6 sources of
@@ -573,23 +573,34 @@ The detection phase's steps 3 to 7 (decision 55, 2026-12-03). The math is the de
   bearish one (above the bar), marked at the later pivot and known 5 bars after it. RSI is 14 bars; MACD's line (12, 26) takes the same
   rules, improvedbroccoli's own, as TradingView's MACD draws no divergences. The hidden divergences (off by default in TradingView's)
   aren't found.
+- **Squeezes and breakouts** (step 8), two detectors:
+  - **Bollinger squeeze:** Bollinger's Squeeze (StockCharts ChartSchool's "Bollinger Band Squeeze") with TradingView's built-in
+    "Bollinger BandWidth" (its Pine source, read 2026-12-03): the bands' width (20 bars, 2 deviations) per 100 of their middle. A bar
+    whose BandWidth is at its lowest of the last 125 bars, the bar before's not, begins a **Squeeze** (SQ, neutral), unless one is
+    waiting for its break; the first close after it above the upper band is a **Squeeze Breakout** (SBO, bullish), under the lower one
+    a **Squeeze Breakdown** (SBD, bearish). None before a chart's 144th bar (125 BandWidths to compare).
+  - **Range breakout:** TradingView's built-in strategy "Rob Booker – ADX breakout" at its defaults (its Pine source, read
+    2026-12-03): while ADX (14 and 14, TradingView's) is under 18, a close crossing over the highest high of the 20 bars before is a
+    **Range Breakout** (RBO, bullish), under their lowest low a **Range Breakdown** (RBD, bearish).
 - **Closed bars only, and nothing taken back** (171a): a detector reads the bars whose period has ended (a 1d bar's at its New York
   midnight, a 4h bar's at its own end on a clock-change day); an event chart's forming bar is never judged. A candlestick pattern is known when its last bar closes. A swing point is known 10 bars after it, a double top or a
   head and shoulders at its confirming close: each is announced then, and marked at the bar where it formed. A break of support or
   resistance is known when its bar closes, a trendline's or a channel's at its third close beyond it, marked at the first; a
-  divergence 5 bars after its later pivot, marked at the pivot.
+  divergence 5 bars after its later pivot, marked at the pivot. A squeeze, its break and a range's break are known when their bar
+  closes.
 - **Each tab's switches** (170b), in the side panel's Detections section, a row per detector under its family: **Auto** announces each
   hit as it becomes known; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
   hit in the chart's bars (the manual mode). They are saved with the tab and carried to a new tab with its indicators. A tab with a
   detector on Auto goes on reading its bars while hidden (169a: a perp's market and latest candles, an event chart's live bars).
 - **On the chart:** a hit is a mark on its bar, with its label: a bullish one below the bar pointing up in the up colour, a bearish one
-  above it pointing down in the down colour, a neutral one (the doji) above it as a dot. A detector on Show marks all its hits; one only
+  above it pointing down in the down colour, a neutral one (the doji, a squeeze) above it as a dot. A detector on Show marks all its hits; one only
   on Auto marks those it announced. A chart's first read (and a new market, interval or YES/NO view) is history: marked when shown, never
   announced. A detector of support and resistance on Show also draws each level as a 1 px line from its swing to its break, the bar the
   next swing replaced it at, or the last closed bar: a resistance in the down colour, a support in the up one. A trendline or a
   channel on Show draws the same way, to its break's third close or the last bar it counted at: a falling line and a channel's top in
   the down colour, a rising line and a channel's bottom in the up one. A divergence on Show draws its line on the candles from its
-  earlier pivot to its later, low to low (in the up colour) or high to high (in the down one), once it is known. The marks and lines
+  earlier pivot to its later, low to low (in the up colour) or high to high (in the down one), once it is known. A range breakout on
+  Show draws its box from its first bar to the break, its top in the down colour and its bottom in the up one. The marks and lines
   are also written in lists a screen reader
   reads (`chart-marks`, `chart-lines`; a sloped line with both its prices).
 - **Announced:** each hit announced is a line in the Detections section's list (the bar's time, the instrument and interval, the
@@ -600,7 +611,8 @@ The detection phase's steps 3 to 7 (decision 55, 2026-12-03). The math is the de
   candlestick pattern in 73 one-minute bars, and `KXSYNSWINGPERP` its swing drill, a double top and bottom and a head and shoulders and
   its inverse in 188 bars, a swing point every 10 to 14, three breaks of resistance and three of support, and two breaks of falling
   trendlines and two of rising ones, each with its channel; `KXSYNDIVPERP` its divergence drill, a bearish and a bullish divergence
-  with RSI and with MACD in 136 bars. Each loop's bars close one a minute, the loops before are history, and each is placed from the
+  with RSI and with MACD in 136 bars; `KXSYNBREAKPERP` its breakout drill, a squeeze broken upward with a range breakout and one
+  broken downward with a range breakdown in 192 bars. Each loop's bars close one a minute, the loops before are history, and each is placed from the
   minute the simulated Kalshi starts, so its first pattern is announced about 7 minutes after the app starts.
 
 ## The chart's lessons
