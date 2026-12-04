@@ -6,6 +6,7 @@
  * They have no look-alikes: the hand-marked recordings (`candlesticks.ts`, `swings.ts`) are what the detectors are tested on.
  */
 import type { Bar } from '../bar';
+import { DIVERGENCE_RECORDING } from './divergences';
 import type { Recording } from './recording';
 
 /** 2026-01-01 00:00 UTC: a drill's first bar (the simulated Kalshi moves it to its own times). */
@@ -120,5 +121,16 @@ function swingDrill(): Recording {
   return { name: 'Swing drill', interval: 1, bars, marks, nearMisses: [] };
 }
 
+/**
+ * The divergence drill: the divergence recording's first 136 bars, from 100 back to 100 (`divergences.ts`), with its marks: a bearish
+ * and a bullish divergence with RSI and with MACD a loop. The loops before move the oscillators' values a little and add pivots before
+ * the first marked, and change none of the marks.
+ */
+function divergenceDrill(): Recording {
+  const n = 136;
+  return { name: 'Divergence drill', interval: 1, bars: DIVERGENCE_RECORDING.bars.slice(0, n), marks: DIVERGENCE_RECORDING.marks.filter((m) => m.index < n), nearMisses: [] };
+}
+
 export const CANDLESTICK_DRILL: Recording = candlestickDrill();
 export const SWING_DRILL: Recording = swingDrill();
+export const DIVERGENCE_DRILL: Recording = divergenceDrill();

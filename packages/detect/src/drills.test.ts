@@ -4,8 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CANDLESTICK_DETECTORS } from './candlesticks';
+import { DIVERGENCE_DETECTORS } from './divergences';
 import { LEVEL_DETECTORS } from './levels';
-import { CANDLESTICK_DRILL, SWING_DRILL } from './recordings/drills';
+import { CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL } from './recordings/drills';
 import { SWING_DETECTORS } from './swings';
 import { TRENDLINE_DETECTORS } from './trendlines';
 
@@ -16,6 +17,7 @@ describe('the drills', () => {
   for (const [drill, detectors] of [
     [CANDLESTICK_DRILL, CANDLESTICK_DETECTORS],
     [SWING_DRILL, [...SWING_DETECTORS, ...LEVEL_DETECTORS, ...TRENDLINE_DETECTORS]],
+    [DIVERGENCE_DRILL, DIVERGENCE_DETECTORS],
   ] as const) {
     it(`${drill.name}: a loop after loops finds exactly its marks, every pattern among them, and ends at its first open`, () => {
       const n = drill.bars.length;

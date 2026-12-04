@@ -431,7 +431,7 @@ describe('the perp reads (the chart phase)', () => {
       await turns();
       expect(answered(1)).toBe(false);
       g.open();
-      expect(tickers(await reply(1))).toEqual(['KXSYNCOINPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
+      expect(tickers(await reply(1))).toEqual(['KXSYNCOINPERP', 'KXSYNDIVPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
       expect(reads()).toBe(1);
     });
 
@@ -470,7 +470,7 @@ describe('the perp reads (the chart phase)', () => {
       await turns();
       expect(answered(1)).toBe(false);
       g.open();
-      expect(tickers(await reply(1))).toEqual(['KXSYNCOINPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
+      expect(tickers(await reply(1))).toEqual(['KXSYNCOINPERP', 'KXSYNDIVPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
       expect(reads()).toBe(1);
     });
 
@@ -524,7 +524,7 @@ describe('the perp reads (the chart phase)', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       try {
         c.handle({ type: 'perp-list', id: 2 });
-        expect(tickers(await reply(2))).toEqual(['KXSYNCOINPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
+        expect(tickers(await reply(2))).toEqual(['KXSYNCOINPERP', 'KXSYNDIVPERP', 'KXSYNPATTERNPERP', 'KXSYNSHAREPERP', 'KXSYNSWINGPERP', 'KXSYNFXPERP']);
         expect([reads(), vi.getTimerCount()]).toEqual([1, 0]);
       } finally {
         vi.useRealTimers();

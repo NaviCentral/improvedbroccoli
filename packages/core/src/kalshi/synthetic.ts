@@ -32,7 +32,7 @@
  * number, and a `series_ticker` narrows every market, the default set's included.
  */
 import { constants, createPublicKey, verify, type KeyObject } from 'node:crypto';
-import { CANDLESTICK_DRILL, SWING_DRILL, type Recording } from '@improvedbroccoli/detect';
+import { CANDLESTICK_DRILL, DIVERGENCE_DRILL, SWING_DRILL, type Recording } from '@improvedbroccoli/detect';
 import { parseApiKeys, type ApiKeysResponse } from '@improvedbroccoli/kalshi-keys';
 import { authHeaders, type Signer } from '@improvedbroccoli/kalshi-sign';
 import type { CandleClient } from '../candle-service';
@@ -286,9 +286,10 @@ interface Replay {
 
 /**
  * One crypto perp (around the clock, funding every 8 hours), one equity perp (weekday hours, gaps and no-ask periods), an inactive one
- * with an empty book, and the detection package's two drills looped: the candlestick patterns' (73 minutes) and swing structure's
- * (188 minutes). Each loop is placed by `madeAt`, when the simulated Kalshi was made (Unix seconds), so that its first pattern is known
- * at a bar that closes 7 minutes after: the owner sees alerting fire minutes after the app starts, and again every loop.
+ * with an empty book, and the detection package's three drills looped: the candlestick patterns' (73 minutes), swing structure's
+ * (188 minutes) and the divergences' (136 minutes). Each loop is placed by `madeAt`, when the simulated Kalshi was made (Unix seconds),
+ * so that its first pattern is known at a bar that closes 7 minutes after: the owner sees alerting fire minutes after the app starts,
+ * and again every loop.
  */
 function syntheticPerps(madeAt: number): readonly PerpSpec[] {
   /** The loop at its bar `at` in the minute `madeAt` falls in. */
@@ -320,6 +321,12 @@ function syntheticPerps(madeAt: number): readonly PerpSpec[] {
       status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
       fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
       replay: loop(SWING_DRILL, 157), // the Equal High of its bar 153, and the Rising Trendline Break and Channel Breakdown of 161, known at 163
+    },
+    {
+      ticker: 'KXSYNDIVPERP', marketId: '00000000-5e1f-4000-8000-000000000006', title: '0.01 SYNDIV (divergence drill)', assetClass: 'Crypto',
+      status: 'active', contractSize: '0.010000', underlyingMultiplier: '1.000000', base: 10_000, swing: 0, activity: 1, noAsk: 0, hours: null, fractional: true,
+      fundingAt: [5 * HOUR, 13 * HOUR, 21 * HOUR], leverage: [5.25, 5.2, 4.85, 3.9], initialMarginMultiplier: 1.5,
+      replay: loop(DIVERGENCE_DRILL, 62), // the RSI Bearish Divergence of its bar 63, known at 68
     },
   ];
 }

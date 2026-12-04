@@ -145,7 +145,16 @@ pure, with its own tests (the testing table below).
    none): the line's parallel through the farthest bar between its swings, broken by three closes beyond either. A hand-marked
    recording of 210 one-minute bars (an up trend and a down trend, each channel and trendline broken, a close or two through and back
    and a wick through, each side); `KXSYNSWINGPERP`'s drill breaks two falling and two rising trendlines a loop, with their channels.
-7. **Divergences** between price and RSI or MACD.
+7. **Divergences** between price and RSI or MACD. **In** (2026-12-03, carrying on as the owner asked): TradingView's built-in "RSI
+   Divergence Indicator" is the reference (its Pine v6 source, version 37, read 2026-12-03; its RSI's own "Calculate Divergence"
+   option has the same rules): the oscillator's pivots 5 bars either side, each against the one just before it of its kind if 61 bars
+   or fewer before; a lower low with a higher oscillator low is bullish, a higher high with a lower oscillator high bearish; marked at
+   the later pivot, known 5 bars after it. Regular divergences only (its defaults; the hidden ones are off by default). RSI is 14 bars;
+   TradingView's MACD draws no divergences, so MACD's are improvedbroccoli's own, the same rules on its line (12, 26). Values within a
+   billionth count as equal, so a flat stretch's rounding makes no pivots. A shown detector draws each divergence's line on the
+   candles, pivot to pivot. A hand-marked recording of 230 one-minute bars (a bearish and a bullish divergence with each oscillator,
+   and ten look-alikes: hidden divergences, highs and lows the oscillator confirms, an equal high and an equal low); a new simulated
+   perp, `KXSYNDIVPERP`, loops its first 136 bars, both divergences with each oscillator a loop.
 8. **Volatility squeezes and range breakouts.**
 9. **The gate** (the table above), tried by the owner: in a simulated run, a detector switched on marks its hits as a series' bars
    arrive, the same detector picked by hand marks every hit in view, and the two agree; in production, a perp's chart with a detector on.

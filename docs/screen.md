@@ -534,8 +534,8 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
 
 ## The detectors
 
-The detection phase's steps 3 to 6 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
-`candlesticks.ts`, `swings.ts`, `levels.ts`, `trendlines.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
+The detection phase's steps 3 to 7 (decision 55, 2026-12-03). The math is the detection package's (`packages/detect`: `detector.ts`,
+`candlesticks.ts`, `swings.ts`, `levels.ts`, `trendlines.ts`, `divergences.ts`, `detectors.ts`); the page's side is `chart/detection-model.ts`, `chart/ChartDetections.tsx`,
 `chart/DetectorLines.ts`, `detections/detections-store.ts` and `detections/DetectionsSection.tsx`.
 
 - **The candlestick patterns** (step 3), by TradingView's built-in candlestick pattern scripts' definitions (their Pine v6 sources of
@@ -566,10 +566,18 @@ The detection phase's steps 3 to 6 (decision 55, 2026-12-03). The math is the de
   - **Channels** (improvedbroccoli's own; TradingView's chart patterns have none): a trendline and its parallel through the farthest
     bar on the other side between its two swings. Three closes in a row above the top are a **Channel Breakout** (CB, bullish), under
     the bottom a **Channel Breakdown** (CD, bearish).
+- **Divergences** (step 7), two detectors, **RSI divergence** and **MACD divergence**, by TradingView's built-in "RSI Divergence
+  Indicator" at its defaults (its Pine source, read 2026-12-03): the oscillator's pivots, 5 bars either side, each against the one
+  just before it of its kind, if 61 bars or fewer before. A lower low in price with a higher low in the oscillator is a bullish
+  divergence (**RSI Bullish Divergence**, **MACD Bullish Divergence**: RD and MD, below the bar), a higher high with a lower high a
+  bearish one (above the bar), marked at the later pivot and known 5 bars after it. RSI is 14 bars; MACD's line (12, 26) takes the same
+  rules, improvedbroccoli's own, as TradingView's MACD draws no divergences. The hidden divergences (off by default in TradingView's)
+  aren't found.
 - **Closed bars only, and nothing taken back** (171a): a detector reads the bars whose period has ended (a 1d bar's at its New York
   midnight, a 4h bar's at its own end on a clock-change day); an event chart's forming bar is never judged. A candlestick pattern is known when its last bar closes. A swing point is known 10 bars after it, a double top or a
   head and shoulders at its confirming close: each is announced then, and marked at the bar where it formed. A break of support or
-  resistance is known when its bar closes, a trendline's or a channel's at its third close beyond it, marked at the first.
+  resistance is known when its bar closes, a trendline's or a channel's at its third close beyond it, marked at the first; a
+  divergence 5 bars after its later pivot, marked at the pivot.
 - **Each tab's switches** (170b), in the side panel's Detections section, a row per detector under its family: **Auto** announces each
   hit as it becomes known; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
   hit in the chart's bars (the manual mode). They are saved with the tab and carried to a new tab with its indicators. A tab with a
@@ -580,7 +588,9 @@ The detection phase's steps 3 to 6 (decision 55, 2026-12-03). The math is the de
   announced. A detector of support and resistance on Show also draws each level as a 1 px line from its swing to its break, the bar the
   next swing replaced it at, or the last closed bar: a resistance in the down colour, a support in the up one. A trendline or a
   channel on Show draws the same way, to its break's third close or the last bar it counted at: a falling line and a channel's top in
-  the down colour, a rising line and a channel's bottom in the up one. The marks and lines are also written in lists a screen reader
+  the down colour, a rising line and a channel's bottom in the up one. A divergence on Show draws its line on the candles from its
+  earlier pivot to its later, low to low (in the up colour) or high to high (in the down one), once it is known. The marks and lines
+  are also written in lists a screen reader
   reads (`chart-marks`, `chart-lines`; a sloped line with both its prices).
 - **Announced:** each hit announced is a line in the Detections section's list (the bar's time, the instrument and interval, the
   pattern in its direction's colour), newest first, up to 100, and a quiet alert on its tab, or an interrupting one where the detector
@@ -589,9 +599,9 @@ The detection phase's steps 3 to 6 (decision 55, 2026-12-03). The math is the de
 - **The simulated Kalshi's drill perps** (172a's note): `KXSYNPATTERNPERP` loops the detection package's candlestick drill, every
   candlestick pattern in 73 one-minute bars, and `KXSYNSWINGPERP` its swing drill, a double top and bottom and a head and shoulders and
   its inverse in 188 bars, a swing point every 10 to 14, three breaks of resistance and three of support, and two breaks of falling
-  trendlines and two of rising ones, each with its channel. Each loop's bars close
-  one a minute, the loops before are history, and each is placed from the minute the simulated Kalshi starts, so its first pattern is
-  announced about 7 minutes after the app starts.
+  trendlines and two of rising ones, each with its channel; `KXSYNDIVPERP` its divergence drill, a bearish and a bullish divergence
+  with RSI and with MACD in 136 bars. Each loop's bars close one a minute, the loops before are history, and each is placed from the
+  minute the simulated Kalshi starts, so its first pattern is announced about 7 minutes after the app starts.
 
 ## The chart's lessons
 

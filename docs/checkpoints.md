@@ -5,6 +5,42 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: detection step 7, divergences
+
+**What changed:**
+- **Two new detectors under a new family, Divergences: RSI divergence and MACD divergence.**
+  - A **bullish divergence** is a lower low in price while the oscillator makes a higher low. A **bearish divergence** is a higher
+    high in price while the oscillator makes a lower high.
+  - Labels: RD for RSI, MD for MACD. A bullish one is an up arrow under the bar, a bearish one a down arrow over it.
+  - The oscillator's turns are its pivots, 5 bars either side. Each turn is compared with the one just before it on its side, if that
+    one is no more than 61 bars back. The divergence is marked at the later turn and announced 5 bars after it.
+- **Where the rules come from:**
+  - TradingView's built-in RSI Divergence Indicator, its source read today, at its defaults: regular divergences only.
+  - TradingView's MACD has no divergences. The MACD detector applies the same rules to the MACD line (12, 26): improvedbroccoli's
+    own choice.
+- **With Show on, each divergence draws a line on the candles:** from the earlier turn's low to the later's (green), or high to high
+  (red).
+- **A new simulated perp, KXSYNDIVPERP,** loops a 136-minute drill: a bearish and a bullish divergence with each oscillator, every loop.
+- **The batched review of steps 5 and 6** (3509ea2) found no blocking defect.
+  - It fixed a rounding case: a trendline could be thrown away when the bar at its second swing closed exactly on the line.
+  - KXSYNSWINGPERP's loop now starts a bar earlier, so its first patterns come about 7 minutes after the start, as written. Its later
+    times are a minute later than first written; the checkpoints below are corrected.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
+2. Search `SYNDIV`, open **KXSYNDIVPERP**, set **1m**, and turn **Show** and **Auto** on for **RSI divergence** and **MACD
+   divergence**. The past loops' divergences are marked, each with a line joining its two lows or its two highs.
+3. About 7 minutes after the start, **RSI Bearish Divergence** is announced, and a minute later **MACD Bearish Divergence**. Their
+   marks are 5 bars back, on the second top, and red lines join the two tops.
+4. Then, about these many minutes after the start: RSI Bullish Divergence 51, MACD Bullish Divergence 52; then the loop again
+   (143 and 144).
+5. Optional: add **RSI** from Indicators. Under the bullish divergence's lower low, the RSI's low is higher than the one before.
+
+**Not done:**
+- Hidden divergences (a higher low in price with a lower one in the oscillator, and the reverse). TradingView's are off by default.
+- The line is drawn on the candles, not in the RSI or MACD pane.
+- Two marks on neighbouring bars (here RSI's and MACD's bearish ones) overlap until the chart is zoomed in.
+
 ### 2026-12-03: detection step 6, trendlines and channels
 
 **What changed:**
@@ -30,10 +66,10 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
 2. Open **KXSYNSWINGPERP**, set **1m**, and turn **Show** and **Auto** on for **Trendlines** and **Channels**. Sloped lines appear
    through the past loops' swings: each trendline in a channel with a parallel line.
-3. About 6 minutes after the start, **Rising Trendline Break** and **Channel Breakdown** are announced. The marks are 2 bars before
+3. About 7 minutes after the start, **Rising Trendline Break** and **Channel Breakdown** are announced. The marks are 2 bars before
    the bar that confirmed them.
-4. Then, about these many minutes after the start: Falling Trendline Break and Channel Breakout 40; Rising Trendline Break and
-   Channel Breakdown 79; Falling Trendline Break and Channel Breakout 139; then the loop again (194).
+4. Then, about these many minutes after the start: Falling Trendline Break and Channel Breakout 41; Rising Trendline Break and
+   Channel Breakdown 80; Falling Trendline Break and Channel Breakout 140; then the loop again (195).
 5. Turn **Show** off for both: the lines go, and the breaks announced since step 2 stay marked.
 
 **Not done:**
@@ -63,10 +99,10 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 2. Open **KXSYNSWINGPERP**, set **1m**, and turn **Show** and **Auto** on for **Swing levels** (under Support and resistance). Green
    and red horizontal lines appear at the past loops' swing lows and highs, each ending at its break or at the next swing. The
    section's names are whole, not cut on the left.
-3. About 7 minutes after the start, **Support Break** is announced (with the Double Top, if it is on). The support line it broke now
+3. About 8 minutes after the start, **Support Break** is announced (with the Double Top, if it is on). The support line it broke now
    ends at that bar.
-4. Then, about these many minutes after the start: Resistance Break 41 and 65, Support Break 101 and 125, Resistance Break 161,
-   Support Break 195, then the loop again.
+4. Then, about these many minutes after the start: Resistance Break 42 and 66, Support Break 102 and 126, Resistance Break 162,
+   Support Break 196, then the loop again.
 5. Turn **Show** off: the lines and the past breaks' marks go; the breaks announced since step 2 stay marked, as Auto is on.
 
 **Not done:**
@@ -89,11 +125,12 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
 2. Search `SYNPATTERN`, open **KXSYNPATTERNPERP**, set **1m** and turn **Auto** on for all five candlestick detectors. Open
    **KXSYNSWINGPERP** in a tab of its own, set **1m** and turn **Auto** on for the three swing detectors. Then switch to the Account tab.
-3. About 6 to 7 minutes after the start, the Detections list announces **Bullish Engulfing** (SYNPATTERN) and **Double Top** (SYNSWING),
-   each with a quiet alert. Swing points (HH, EL and the rest) are announced every 10 to 14 minutes.
+3. About 6 to 7 minutes after the start, the Detections list announces **Bullish Engulfing** (SYNPATTERN) and an **Equal High**
+   (SYNSWING), and a minute later **Double Top** (SYNSWING), each with a quiet alert. Swing points (HH, EL and the rest) are announced
+   every 10 to 14 minutes.
 4. On SYNPATTERN, about these many minutes after the start: Hammer 13, Inverted Hammer 17, Morning Star 23, Bearish Engulfing 41,
    Shooting Star 45, Hanging Man 49, Evening Star 55, Doji 59, Dragonfly Doji 61, Gravestone Doji 63, then the loop again (Bullish
-   Engulfing at 80). On SYNSWING: Double Bottom 41, Head and Shoulders 101, Inverse Head and Shoulders 161, Double Top again at 195.
+   Engulfing at 80). On SYNSWING: Double Bottom 42, Head and Shoulders 102, Inverse Head and Shoulders 162, Double Top again at 196.
    With a tab hidden, each comes up to half a minute later.
 5. Click a line in the Detections list: its tab comes forward, scrolled to the bar, the hit marked.
 6. Turn **Show** on for the detectors: the past loops' hits are marked as well.
