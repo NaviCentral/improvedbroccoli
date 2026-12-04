@@ -17,22 +17,24 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   perps chart.
 - **The chart-first window** (2026-12-02 to 12-03, decision 54): the tabs chart-first, the side panel and its pop-out, the perps
   account on the chart, the resizable sections; its gate passed on 2026-12-03 (the last commits 6b16163 and 85b223b).
-- **The detection phase is done** (2026-12-03 to 12-04; its shape is decision 55; [docs/plan.md](docs/plan.md), "The detection phase,
-  in detail"). Its gate passed on 2026-12-04 (the owner: "gate passes"): the four drill perps announcing on Auto and agreeing with
+- **The detection phase is done** (2026-12-03 to 12-04; its shape is decision 55; [docs/plan.md](docs/plan.md), "The detection phase").
+  Its gate passed on 2026-12-04 (the owner: "gate passes"): the four drill perps announcing on Auto and agreeing with
   Show, then perps in production with range breakouts on Show and Auto. In: six indicators (SMA, EMA, Bollinger bands, RSI, MACD,
   ATR) and fifteen detectors in six families (candlestick patterns, swing structure, support and resistance, trendlines and
   channels, divergences, squeezes and range breakouts), by TradingView's definitions where it has them ([docs/screen.md](docs/screen.md),
   "The detectors"); the simulated Kalshi's four drill perps (`KXSYNPATTERNPERP`, `KXSYNSWINGPERP`, `KXSYNDIVPERP`, `KXSYNBREAKPERP`);
   a perp chart's forming candle; a favorite star on perps. Each tab's detector switches are its own, and a new tab starts at the
-  interval of the chart tab viewed last (the owner, 2026-12-03; bfe1350, f061483). **Next:** the owner starts the next
-  phase (parity, in slices the owner orders); the plan's detection detail is condensed then.
+  interval of the chart tab viewed last (the owner, 2026-12-03; bfe1350, f061483).
+- **The parity phase is the current phase** (started by the owner on 2026-12-04, "begin next phase"; its shape is decision 57;
+  [docs/plan.md](docs/plan.md), "The parity phase, in detail"). The slices in the owner's order: drawing tools with alerts, then the
+  rest of the indicators, chart types, layouts, and compare with the perps watchlist and screener. A drawing belongs to its
+  instrument, kept by the core in a guarded store of its own; alerts run in the page, as detection does. Next: slice 1's step 1, the
+  drawing frame with the horizontal line and the trend line.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh
   data folder (tara's is not copied) and showed a perps chart. The owner: "everything looks good". The owner then set up the
   read-only key there, from a new one-off full-access key (2026-12-03: "the read only key is set up"; decision 56).
-- **Open, for the owner:** step 5's level breaks, one close beyond the level (as now) or three in a row as the trendlines' (raised
-  2026-12-03; recommended: one, the plain reading of a level broken, alerting two bars sooner).
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
 ## Resume here
@@ -107,7 +109,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
 - **Logic stays out of the views.** Bars, timeframes, indicators, detectors, drawings and layouts are pure modules with their own tests; a
   component draws what they return.
 - **Tooling and test infrastructure need a named use** (who runs it, and when) before they're built. Customization stays global,
-  apart from each tab's indicators and detectors, which are the tab's (decision 55, 170b).
+  apart from each tab's indicators and detectors, which are the tab's (decision 55, 170b), and each instrument's drawings and alerts,
+  which are the instrument's (decision 57, 177a).
 - **Checkpoints to try by hand.** Whenever something becomes usable for the first time, at each batched review and before each gate, write one
   in `docs/checkpoints.md`, newest first, and in the chat: what changed, in plain words; numbered steps, with exact commands and what each
   should show; what isn't done or is known broken.

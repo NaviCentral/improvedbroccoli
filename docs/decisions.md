@@ -994,3 +994,31 @@ primary".
     3. **The cut's last gate step runs on Kusanagi** (the owner: "as recommended"): the packaged app starts there and shows a chart. Why:
        the gate is about the app the owner uses, which is on Kusanagi now. The old key files' clean-up, which a start on tara would also
        have run, is covered by the key library's tests.
+
+## The parity phase's shape (2026-12-04)
+
+The owner, 2026-12-04, "begin next phase", then on the six points put to them (175 to 180): "all as recommended".
+
+57. **The parity phase's shape** (175a to 180a):
+    - **The slices, in order** (175a): drawing tools with alerts; the rest of the indicators (VWAP and anchored VWAP, and perps' own:
+      open interest, funding, the premium index, the marks as lines), with alerts on indicators; chart types; layouts (multi-chart,
+      sync, saved layouts and indicator templates); compare, and the perps watchlist and screener. Later: replay, the object tree and
+      drawing templates. Each slice's gate is the owner's: they try it and approve. This settles the parity map's point 5. Why: a level
+      drawn, and an alert when price gets there, is a hand trader's everyday TradingView use, and the detection phase built most of the
+      indicators (decision 55).
+    - **The first slice's drawings, in steps** (176a): the horizontal line, the trend line and editing first (select, move, delete,
+      undo and redo); then the horizontal ray, the ray, the vertical line, the rectangle, the parallel channel, the Fibonacci
+      retracement, text and a measure; then magnet, lock and hide. Why: the first step is usable alone, and each next one adds to it.
+    - **A drawing belongs to its instrument** (177a): every tab and every interval showing the instrument shows it, as TradingView ties
+      a drawing to its symbol at every interval. The core keeps each instrument's drawings, in a store of their own: a guarded path,
+      each of its commits approved by the owner. Why: a level is about the market, not the window, and an alert on it shouldn't go
+      with a tab.
+    - **Alerts run in the page, on every open tab** (178a), as detection does (169a): an alert fires while the app runs and a tab shows
+      its instrument. Why: it reuses what detection proved and adds no core path; the server phase can move detection and alerts to
+      the box together (decision 16).
+    - **The alerts' conditions** (179a): TradingView's that fit the drawings in the set (crossing, crossing up, crossing down, greater
+      than and less than a line; entering and exiting a channel or a rectangle), each once only or once per bar, on the bar's close or
+      as it happens; delivered as a detection is, a quiet alert or an interrupting one where set (173a). Why: TradingView's own
+      conditions, and a delivery that exists.
+    - **Step 5's level breaks stay one close beyond the level** (180a; decision 55's detection phase, step 5). Why: a close beyond a
+      swing high or low is the plain reading of a level broken, and it alerts two bars sooner than three would.

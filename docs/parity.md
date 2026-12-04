@@ -319,11 +319,14 @@ Put to the owner on 2026-11-29. Decision 53 (2026-12-02) struck the order ones.
 2. **What "Customization stays global" means for parity:** one global set of chart settings (colours, grid, crosshair, scale), while
    each chart's content (instrument, interval, indicators, drawings) is its own, and layouts and indicator templates are named sets of
    content. Per-chart settings dialogs and chart templates aren't built. *For indicators and detectors, decided by decision 55 (170b,
-   2026-12-03): each tab's are its own, saved with the workspace.*
+   2026-12-03): each tab's are its own, saved with the workspace. For drawings and alerts, decision 57 (177a, 2026-12-04): each
+   instrument's, kept by the core.*
 3. **The indicator math is one package, shared by the page and the core** (the detection's, "Detection" above). *Decision 55 (169a):
    one pure package, run by the page on every open tab in the detection phase; the core can run it later.*
 4. **No new chart dependencies for now:** improvedbroccoli's own indicator math and drawing primitives, and none of the official plugins.
    *For the indicator math, decision 55 (172a): improvedbroccoli's own, tested against published worked examples.*
-5. **The order of the parity slices,** as suggested above or otherwise. *Indicators first was decided on 2026-11-30 (decision 20); the
-   rest of the order is still open.*
+5. **The order of the parity slices,** as suggested above or otherwise. *Indicators first was decided on 2026-11-30 (decision 20), and
+   the detection phase built most of them (decision 55). Decision 57 (175a, 2026-12-04): drawing tools with alerts first, then the
+   rest of the indicators, chart types, layouts, and compare with the perps watchlist and screener; later replay, the object tree and
+   drawing templates. Its 178a runs the alerts in the page, on every open tab, not in the core (section 8 above) for now.*
 6. **Alerts off the PC** (email, webhook, phone): not built, unless the owner decides what may leave the network.

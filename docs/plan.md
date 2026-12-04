@@ -42,8 +42,8 @@ start. Each phase has a gate and no time box.
 
    Two modes: **automatic**, where each new bar runs the enabled detectors and a hit is marked on the chart and announced as it happens;
    and **manual**, where the owner picks a detector and every hit in the visible range is marked.
-3. **TradingView parity**, in slices the owner orders ([parity.md](parity.md) maps them, preliminary): drawing tools, chart types, templates
-   and saved layouts, multi-chart and compare, alerts on drawings and indicators.
+3. **TradingView parity**, in slices the owner orders (decision 57; [parity.md](parity.md) maps them, preliminary): drawing tools,
+   chart types, templates and saved layouts, multi-chart and compare, alerts on drawings and indicators.
 4. **The account's overlays, read-only:** positions, fills and Kalshi-held stops on the chart, from the read-only key (160a). Event
    contracts show YES by default (decision 17).
 
@@ -62,8 +62,8 @@ start. Each phase has a gate and no time box.
 | **The perps money path** (2026-11-30 to 12-02, through step 6-2a; history, in [perps-gateway.md](perps-gateway.md) and [perps-checks.md](perps-checks.md)) | Ended by decision 53 |
 | **The cut** (decision 53; started and done 2026-12-02; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on the primary workstation, Kusanagi since decision 56, and shows a chart (passed 2026-12-03) |
 | **The chart-first window** (2026-12-02 to 12-03; decision 54; in brief below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen (passed 2026-12-03) |
-| **Detection** (2026-12-03 to 12-04; decision 55; in detail below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact (passed 2026-12-04) |
-| **Parity**, one slice at a time | The owner tries each slice and approves |
+| **Detection** (2026-12-03 to 12-04; decision 55; in brief below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact (passed 2026-12-04) |
+| **Parity** (started by the owner on 2026-12-04; decision 57; in detail below), one slice at a time | The owner tries each slice and approves |
 | **The server** (decision 16, its data half): a local server on a Windows 11 x64 box, thin clients on any OS | From a client on another PC, through the box: the chart with its detections, live |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
 
@@ -79,101 +79,50 @@ Decision 54's shape, in seven steps (the cut's debts; the perp tab and the event
 perps account read and its positions on their charts; the pop-out; the gate, passed by the owner on 2026-12-03; the resizable sections).
 What the screen is now is [screen.md](screen.md); the steps' checks are in [checkpoints.md](checkpoints.md).
 
-### The detection phase, in detail (started by the owner on 2026-12-03; its gate passed on 2026-12-04)
+### The detection phase (done 2026-12-04)
 
-What it proves: the owner, trading on Kalshi's site with the chart beside it, sees the patterns they look for found and marked as bars
-close, and can ask for every one in view. Its shape is decision 55: detection runs in the page on every open tab (169a); each tab keeps
-its own indicators and detectors, saved with the workspace (170b); a hit is decided on closed bars and never taken back (171a);
-indicators are tested against published worked examples and detectors against hand-marked synthetic series, which the simulated Kalshi
-serves as perps (172a); an automatic hit is a mark, a line in the Detections section and a quiet alert, or an interrupting one where the
-owner sets it (173a). Each step is its own commit (or a few), with Playwright against the fake core and the batched review; the math is
-pure, with its own tests (the testing table below).
+Decision 55's shape, in ten steps: the leftovers; the indicator frame; six indicators against published worked examples; the detector
+frame, its Auto, Alert and Show, and the candlestick patterns; swing structure; support and resistance; trendlines and channels;
+divergences; squeezes and range breakouts; the gate, passed by the owner on 2026-12-04. On the way: a favorite star on perps, a perp
+chart's forming candle, the simulated Kalshi's four drill perps, each tab's detector switches its own, and a new tab at the interval
+of the tab viewed last. What the screen is now is [screen.md](screen.md) ("The indicators", "The detectors"); the steps' checks are
+in [checkpoints.md](checkpoints.md).
 
-0. **Two leftovers:** an event read that is refused shows the core's words, not "Reading the event…"; the toolbar reads the account
-   view through the page's shared hook (`shell/shared-account.ts`), not a copy of its own.
-1. **The indicator frame.** One pure package of indicator and detector math (`packages/detect`; no React, no I/O): bars in the chart's
-   values (a perp's in the underlying's terms); each indicator computes its whole series, each value from the bars up to it, and a test
-   holds that a run over the first bars gives there what a run over all of them gives (what a live run and a run over history agreeing
-   needs; a bar-by-bar stepper would have had no use the whole series hasn't). One indicator layer for both charts: overlays on the
-   price and panes below it (Lightweight Charts' panes). The Indicators dialog (`/`) and a legend line per indicator (hide, settings,
-   remove). Each tab's set is saved with the workspace (its store, `workspace-store.ts`, is a guarded path: its copy of a tab's new
-   fields is its own commit); a new tab starts with the set of the tab viewed last. The first indicator, the SMA, is
-   its test. **In** (2026-12-03; the owner approved the store for the phase's commits that copy a tab's new fields).
-2. **The first indicators,** each against reference values: SMA, EMA, Bollinger bands, RSI, MACD and ATR (volume is drawn already). With
-   them, the first panes: a test of a pane indicator removed before another and of the panes' legends in place (step 1's review), and
-   an event chart's 0–100% axis kept when an indicator over its price runs outside it. **In** (2026-12-03): StockCharts ChartSchool's
-   spreadsheets for EMA, Bollinger bands, RSI and ATR, and a MACD worked by hand; the EMA starts from the simple average of its first
-   bars (the owner's "as recommended"; unverified against TradingView's built-in).
-3. **The detector frame and both modes, with candlestick patterns.** A detector takes the closed bars (and the indicators it needs) and
-   returns hits, each with the bar it marks, the bar it was known at, its direction and a label; every detector has the replay test (bar
-   by bar, the same hits as over the history). **Automatic:** a tab's switched-on detectors run on its bars as they close, on every open
-   tab, a hidden tab's bars kept coming. **Manual:** the owner picks a detector and every hit in the chart's bars in view is marked. The
-   Detections section lists the tab's detectors (on, interrupt, show in view) and the hits announced, newest first, a click going to
-   the bar; the marks on the chart; the alerts (173a). The first set: engulfing, hammer and shooting star, the doji family, morning and
-   evening stars, by their published definitions (cited), each on reference bars and a hand-marked series. The simulated Kalshi serves
-   the series as perps. A checkpoint for the owner. **In** (2026-12-03): TradingView's built-in pattern scripts' definitions, read from
-   their current Pine sources; a hand-marked recording of 180 one-minute bars (11 patterns, 5 look-alikes); the switches Auto, Alert and
-   Show per detector, kept with the tab; the simulated Kalshi's `KXSYNPATTERNPERP` replaying the recording in three-hour cycles (since
-   172a's note, a 73-minute drill of the 11 patterns, from the app's start). Put in
-   by the owner before the next piece (2026-12-03, "yes add the favorite to perps"): a favorite star on a perp tab's top bar, as the
-   event tab has, with the starred perps first in the Favorites section and kept with the workspace. **In** (2026-12-03). Then, as
-   the owner chose (2026-12-03, "1. as recommended"): a perp chart's forming candle, read with the read's end past the period in progress
-   (docs/kalshi-facts.md: Kalshi returns it then) and its latest candles every 5 s while the tab is in view. **In** (2026-12-03): the
-   core's reads already reached past it (`perp-bars.ts`, `perpCandleRange`), so production showed it at the 30 s poll; the poll is now
-   5 s shown and 30 s hidden with a detector on; both simulated Kalshis serve the candle in progress through now; detection still reads
-   closed bars only, closed as of the time the read was asked.
-4. **Swing structure:** swing highs and lows, higher highs and lows, double tops and bottoms, head and shoulders. **In** (2026-12-03):
-   the swing points are TradingView's pivots (its built-in "Pivot points high low", 10 bars either side, its Pine source read that day;
-   how Pine breaks a tie of equal highs is unconfirmed: the first is taken); double tops and heads and shoulders follow Bulkowski's
-   identification guidelines (thepatternsite.com), his percentages for daily stocks read as 1 and 3 ATRs, since TradingView's own chart
-   patterns aren't open source; a hand-marked recording of 720 one-minute bars (21 swing highs, 21 swing lows, two turns too short to be
-   swings, one of each pattern and a look-alike of each); `KXSYNSWINGPERP` loops a 188-minute drill of the four patterns, from the app's
-   start (172a's note).
-5. **Support and resistance** from swing points, and their breaks. **In** (2026-12-03, the owner's "move on to the next segment"):
-   improvedbroccoli's own rule on step 4's swing points (no TradingView built-in of horizontal levels was found; its "Auto
-   Trendlines", lines between Zig Zag pivots, is step 6's reference): the resistance is the latest swing high known and the support
-   the latest swing low, each until the next swing of its side is known; a break is the first close beyond it, and a level breaks
-   once. A shown detector draws its levels as lines (the detector frame's `lines`). A hand-marked recording of
-   209 one-minute bars (two breaks of each side, levels replaced before they broke, and eight look-alikes); `KXSYNSWINGPERP`'s drill
-   breaks each side three times a loop.
-6. **Trendlines and channels,** and their breaks. **In** (2026-12-03, carrying on as the owner asked: "Don't stop to wait for my
-   confirmation"): TradingView's built-in "Auto Trendlines" is the reference as far as its Help Center page goes (read 2026-12-03): its
-   break, three closes in a row beyond the line ("Bars to Breakout", 3 by default), and its limit, a line counting until it has run
-   twice its base. The page doesn't say which pivots it joins, so the lines are on step 4's swing points: a falling line through the
-   latest two swing highs when the later is lower, a rising one through the latest two lows when the later is higher, counting only
-   if no close crossed it before its second swing was known. Channels are improvedbroccoli's own (TradingView's chart patterns have
-   none): the line's parallel through the farthest bar between its swings, broken by three closes beyond either. A hand-marked
-   recording of 210 one-minute bars (an up trend and a down trend, each channel and trendline broken, a close or two through and back
-   and a wick through, each side); `KXSYNSWINGPERP`'s drill breaks two falling and two rising trendlines a loop, with their channels.
-7. **Divergences** between price and RSI or MACD. **In** (2026-12-03, carrying on as the owner asked): TradingView's built-in "RSI
-   Divergence Indicator" is the reference (its Pine v6 source, version 37, read 2026-12-03; its RSI's own "Calculate Divergence"
-   option takes the same parameters, unconfirmed that it finds the same): the oscillator's pivots 5 bars either side, each against the one just before it of its kind if 61 bars
-   or fewer before; a lower low with a higher oscillator low is bullish, a higher high with a lower oscillator high bearish; marked at
-   the later pivot, known 5 bars after it. Regular divergences only (its defaults; the hidden ones are off by default). RSI is 14 bars;
-   TradingView's MACD draws no divergences, so MACD's are improvedbroccoli's own, the same rules on its line (12, 26). Values within a
-   billionth count as equal, so a flat stretch's rounding makes no pivots. A shown detector draws each divergence's line on the
-   candles, pivot to pivot. A hand-marked recording of 230 one-minute bars (a bearish and a bullish divergence with each oscillator,
-   and ten look-alikes: hidden divergences, highs and lows the oscillator confirms, an equal high and an equal low); a new simulated
-   perp, `KXSYNDIVPERP`, loops its first 136 bars, both divergences with each oscillator a loop.
-8. **Volatility squeezes and range breakouts.** **In** (2026-12-03, carrying on as the owner asked), two detectors. The **Bollinger
-   squeeze** is Bollinger's Squeeze as StockCharts ChartSchool gives it ("Bollinger Band Squeeze", read 2026-12-03), made exact by
-   TradingView's built-in "Bollinger BandWidth" (its Pine v6 source, version 34, read 2026-12-03): the bands' width (20 bars, 2
-   deviations) per 100 of their middle, at its lowest of the last 125 bars, begins a squeeze when the bar before's wasn't and no squeeze
-   is waiting; its break is the first close after it beyond a band, up or down. Values within a billionth count as equal, so a stretch
-   repeated (a price standing still, twice) repeats its BandWidth. The **range breakout** is TradingView's built-in strategy "Rob Booker
-   – ADX breakout" at its defaults (its Pine source, version 24, read 2026-12-03): while ADX (14 and 14) is under 18, a close crossing
-   over the highest high of the 20 bars before, or under their lowest low. ADX and its directional indicators are TradingView's (its
-   DMI and ADX, Pine v6 sources, versions 34 and 32), tested against ChartSchool's worked spreadsheet; they aren't offered as
-   indicators yet. A shown range detector draws each break's box, its top and its bottom, from its first bar to the break. A
-   hand-marked recording of 369 one-minute bars (two ranges at the same price, a squeeze in each broken upward and then downward, and
-   the box broken a bar or two after the band; eleven look-alikes: band breaks with no squeeze or after its break, box breaks with ADX
-   over 18, wicks through the box, a second close beyond); a new simulated perp, `KXSYNBREAKPERP`, loops a 192-bar drill, a squeeze
-   broken upward with a range breakout and one broken downward with a range breakdown, a loop.
-9. **The gate** (the table above), tried by the owner: in a simulated run, a detector switched on marks its hits as a series' bars
-   arrive, the same detector picked by hand marks every hit in view, and the two agree; in production, a perp's chart with a detector on.
-   **Passed** (2026-12-04, the owner's "gate passes"): the four drill perps at 1m announcing on Auto and agreeing with Show, then
-   KXBTCPERP at 15m and KXNVDAPERP at 5m in production with range breakouts on Show and Auto. On the way, the owner's reports made each
-   tab's detector switches its own and a new tab start at the interval of the tab viewed last.
+### The parity phase, in detail (started by the owner on 2026-12-04)
+
+What it proves: the owner works the chart as they would TradingView's, slice by slice, in the order they set. Its shape is decision 57:
+the slices in order (175a): drawing tools with alerts; the rest of the indicators (VWAP and anchored VWAP, and perps' own: open
+interest, funding, the premium index, the marks as lines), with alerts on indicators; chart types; layouts (multi-chart, sync, saved
+layouts and indicator templates); compare, and the perps watchlist and screener; later, replay, the object tree and drawing templates.
+Each slice ends at its gate: the owner tries it and approves. This plan details the slice in progress. Each step is its own commit (or
+a few), with Playwright against the fake core and the batched review; the drawings' geometry and the alerts' conditions are pure, with
+their own tests (the testing table below).
+
+**Slice 1: drawing tools, with alerts** (176a to 179a).
+
+1. **The drawing frame, with the horizontal line and the trend line.** Pure drawing models in the chart's time and price (a perp's in
+   the underlying's terms): each drawing's anchors, its geometry at the chart's scales, its hit test and its handles
+   (`packages/ui/src/drawing/`, no React). One series primitive draws them on both charts, as the detectors' lines are drawn
+   (`chart/DetectorLines.ts`). A toolbar down the chart's left edge, as TradingView's: the cursor, the horizontal line (Alt+H) and the
+   trend line (Alt+T); a tool draws with one click (the horizontal line) or two (the trend line), then goes back to the cursor. A
+   drawing belongs to its instrument (177a): it shows on every tab and at every interval showing the instrument. The core keeps each
+   instrument's drawings in a store of their own (`drawings-store.ts`, a guarded path: each of its commits approved by the owner, with
+   fresh-eyes review at high effort and mutation tests), read with the chart and written at each change, the message checked where it
+   enters the core (decision 48).
+2. **Editing:** a click selects a drawing (its handles show); a drag moves it, or one of its anchors; Delete (or the selected
+   drawing's ✕) removes it; Ctrl+Z and Ctrl+Y undo and redo the tab's drawing changes.
+3. **The rest of the first set:** the horizontal ray, the ray, the vertical line, the rectangle, the parallel channel, the Fibonacci
+   retracement (TradingView's default levels), text, and a measure (the price and time between two points, not kept).
+4. **Magnet, lock and hide:** the magnet puts an anchor on the nearest bar's open, high, low or close; a locked drawing doesn't move;
+   all drawings hide, and show again.
+5. **Alerts** (178a, 179a): on a drawing (from its toolbar) or on a price (from the chart's price scale), with TradingView's conditions
+   that fit (crossing, crossing up, crossing down, greater than and less than a line; entering and exiting a channel or a rectangle),
+   each once only or once per bar, on the bar's close or as it happens. They run in the page, on every open tab showing the instrument,
+   a hidden tab reading on while it holds an alert, as it does with a detector on (169a), and are delivered as a detection is: a line
+   in the side panel and a quiet alert, or an interrupting one where set (173a). Kept per instrument with the drawings. An Alerts list
+   in the side panel: each alert, its state, edit and remove. The conditions are a pure module, tested on reference bars.
+6. **The slice's gate:** the owner draws on a perp's chart and sees each drawing at every interval and after a restart, edits it, sets
+   an alert on it and on a price, and sees each fire.
 
 ## What the owner does by hand
 
