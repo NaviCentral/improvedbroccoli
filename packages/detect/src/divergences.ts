@@ -1,7 +1,8 @@
 /**
  * Divergences between price and RSI or MACD (decision 55; docs/plan.md, "The detection phase, in detail", step 7), with the rules of
  * TradingView's built-in "RSI Divergence Indicator" at its defaults (its Pine v6 source, version 37, read from pine-facade.tradingview.com
- * on 2026-12-03; its RSI's own "Calculate Divergence" option, off by default, has the same rules):
+ * on 2026-12-03; its RSI's own "Calculate Divergence" option, off by default, takes the same parameters, unconfirmed that it finds the
+ * same: its range check sits in a lazily evaluated `and`):
  *
  * - **The oscillator's pivots:** a pivot low is a bar whose oscillator value is below those of the 5 bars before it and not above those
  *   of the 5 after (`ta.pivotlow(osc, 5, 5)`; ties as `swings.ts` takes them), known when the 5th after closes; a pivot high the same,

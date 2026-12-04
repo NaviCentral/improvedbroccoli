@@ -96,8 +96,9 @@ describe('on reference bars', () => {
   });
 
   it('a squeeze begins as BandWidth reaches its lowest, not while it stays there: a break as it falls begins none on the bar after', () => {
-    // A trend stalls flat (BandWidth falling as the trend's bars leave its 20), a jump of 2 at 155 breaks the squeeze, and BandWidth is
-    // at its lowest still at 156; it reaches a new lowest again at 169, as the bars before the jump leave.
+    // A trend stalls flat (BandWidth falling as the trend's bars leave its 20); a jump of 2 at 154 closes under the upper band (114
+    // under 114.082), and the flat close after it over the falling band (114 over 113.988) breaks the squeeze at 155. BandWidth is at
+    // its lowest still at 156; it reaches a new lowest again at 169, as the bars before the jump leave.
     expect(found(SQUEEZES, legs(...WARM, [10, 1], [14, 0], [1, 2], [20, 0]))).toEqual([
       { pattern: 'Squeeze', index: 152, from: 152, known: 152 },
       { pattern: 'Squeeze Breakout', index: 155, from: 152, known: 155 },
@@ -106,7 +107,7 @@ describe('on reference bars', () => {
   });
 
   it('a price standing still twice is two squeezes: BandWidth 0 the first time, and the second but for its rounding', () => {
-    // Flat at 110 (BandWidth exactly 0), a step of 0.1 through the upper band, flat at 110.1 (BandWidth 3e-13, the running sums').
+    // Flat at 112 (BandWidth exactly 0), a step of 0.1 through the upper band, flat at 112.1 (BandWidth 3e-13, the running sums').
     expect(found(SQUEEZES, legs(...WARM, [10, 1], [20, 0], [1, 0.1], [20, 0]))).toEqual([
       { pattern: 'Squeeze', index: 152, from: 152, known: 152 },
       { pattern: 'Squeeze Breakout', index: 160, from: 152, known: 160 },

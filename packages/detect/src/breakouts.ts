@@ -17,7 +17,8 @@
  *   2026-12-03): a market is in a range while its ADX (14 and 14, `directional.ts`) is under 18; its box is the highest high and the
  *   lowest low of the 20 bars before. **A Range Breakout** (bullish) is a close over the box's top, the close before not over the box
  *   then, while ADX is under 18; **a Range Breakdown** (bearish) the same under its bottom. The strategy writes `cross` (either way) and
- *   enters only while it holds nothing; a detector takes the crossings out of the box.
+ *   enters only while it holds nothing; a detector takes the crossings out of the box. Its ADX, in an older Pine, counts a 0 for the
+ *   first bar's moves where TradingView's DMI (v6) has none: the two differ over a chart's first bars only, as the averages forget it.
  * - Each is known at its own bar. **Lines**, while the range detector is shown: each break's box, its top (in the bearish colour) and
  *   its bottom (in the bullish one) from the box's first bar to the break.
  */

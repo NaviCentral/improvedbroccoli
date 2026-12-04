@@ -5,6 +5,38 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-03: the detection phase's gate (step 9)
+
+**What changed:**
+- **The detection phase's steps 0 to 8 are in:** six indicators (SMA, EMA, Bollinger Bands, RSI, MACD, ATR) and fifteen detectors
+  in six families: candlestick patterns; swing structure; support and resistance; trendlines and channels; divergences; squeezes
+  and breakouts. Each step's checkpoint is below.
+- **The gate** (docs/plan.md, the phases' table): you turn a detector on and see its hits marked as new bars arrive; you pick one by
+  hand and see every hit in view; and the two agree. Then the same on a real perp.
+- **The batched review of steps 7 and 8** found no blocking defect. It added tests: a pivot's 5 bars on each side, and RSI's 14 bars,
+  each pinned by a case that turns over if the number changes. It corrected three comments in step 8's tests and recording.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
+2. Open the four drill perps, each in its own tab at **1m**: **KXSYNPATTERNPERP**, **KXSYNSWINGPERP**, **KXSYNDIVPERP** and
+   **KXSYNBREAKPERP**. On each, turn **Auto** on (not Show) for its family's detectors: Candlestick patterns; Swing structure, Support
+   and resistance, and Trendlines and channels; Divergences; Squeezes and breakouts.
+3. **Automatic:** leave them about 50 minutes, on any tab. Hits are announced as their bars close, each a line in the Detections
+   section and a quiet alert, its mark on its chart. The first come about 7 minutes after the start: Bullish Engulfing and Equal High;
+   Rising Trendline Break and Channel Breakdown; RSI and MACD Bearish Divergence; Squeeze. Then the times in each step's checkpoint
+   below.
+4. **By hand:** on each tab, turn **Show** on for the same detectors. Every hit in the chart's bars is marked, the past loops' too.
+5. **The two agree:** every mark Auto put there is among Show's, at the same bar, and every Show mark since step 2's time was
+   announced. Nothing Auto announced moves or goes when Show comes on.
+6. **In production:** quit, start without the variable (`Remove-Item Env:IMPROVEDBROCCOLI_SYNTHETIC; pnpm start`, or the packaged
+   app), open a perp you follow at 1m or 5m, and turn **Show** and **Auto** on for a few detectors. The history's hits are marked at
+   once; new ones are announced as their bars close (real data, so on no schedule).
+
+**Not done:**
+- Detection runs on the chart's own interval only; a detector can't watch another timeframe than the one shown.
+- Detectors take their defaults (TradingView's, or improvedbroccoli's where TradingView has none); unlike the indicators, they have
+  no settings yet.
+
 ### 2026-12-03: detection step 8, volatility squeezes and range breakouts
 
 **What changed:**

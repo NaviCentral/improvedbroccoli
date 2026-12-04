@@ -102,7 +102,7 @@ function build(): Recording {
   miss(down, 'Range Breakdown', "a close under the lower band (123), over the box's bottom (122.5)");
   mark(leg(1, -1), 'Range Breakdown'); // 356: 122, under the box's bottom (122.5), ADX 16.56
   miss(356, 'Squeeze Breakdown', 'a second close under the lower band, the squeeze of 303 already broken');
-  miss(leg(1, -1), 'Range Breakdown', 'a second close under the box (121 under 121.5), the one before already under it'); // 357
+  miss(leg(1, -1), 'Range Breakdown', 'a second close under the box (121 under 121.5), the one before already under it, and ADX at 18.74'); // 357
   leg(11, -1); // 368: 110
   return { name: 'Squeezes and breakouts', interval: 1, bars, marks, nearMisses };
 }

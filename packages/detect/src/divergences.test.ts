@@ -1,7 +1,7 @@
 /**
  * The divergence detectors (decision 55; divergences.ts): every divergence each claims, positive and negative, on the hand-marked
  * recording (with its look-alikes: hidden divergences, highs and lows the oscillator confirms, equal highs and lows) and on reference bars
- * (the pivots' range, each case upside down too), with their lines; and the replay test, that a run over the bars as they close finds
+ * (the pivots' range, their 5 bars either side and RSI's 14 bars, each case upside down too), with their lines; and the replay test, that a run over the bars as they close finds
  * what a run over the whole history finds, each divergence 5 bars after its later pivot.
  */
 import { describe, expect, it } from 'vitest';
@@ -87,6 +87,18 @@ const CASES: Case[] = [
   { why: 'a lower low with a higher low in the oscillator, 60 bars on (RSI) or 61 (MACD), is a divergence', bars: range(53), rsi: { index: 89, from: 29, known: 94 }, macd: { index: 91, from: 30, known: 96 } },
   { why: '61 bars on is in range (RSI); 62 is not (MACD)', bars: range(54), rsi: { index: 90, from: 29, known: 95 } },
   { why: '62 bars on is not (RSI)', bars: range(55) },
+  // The fall to 88 at 46, 4 bars up by 0.25, and a drop of 2 at 51 to 87: RSI and MACD lower there than at 46, 5 bars after it.
+  {
+    why: 'a low beaten 5 bars after it is no pivot: the divergence is at the lower low that beat it',
+    bars: legs([10, 1], [20, -1], [10, 0], [3, 2], [4, -2], [4, 0.25], [1, -2], [8, 1]),
+    rsi: { index: 51, from: 29, known: 56 },
+    macd: { index: 51, from: 30, known: 56 },
+  },
+  // A top at 42 (96, RSI's pivot high), a dip, and 4 bars up by 0.25 to a higher high at 47 (96.875) with RSI lower.
+  { why: "two highs 5 bars apart are no divergence: the earlier is among the later's 5 bars before", bars: legs([10, 1], [20, -1], [10, 0], [3, 2], [1, -1], [4, 0.25], [1, -4], [8, 1]) },
+  // Lower lows (85 and 85.75 under 89.5) whose RSI is within a point of 29's: which side of it is RSI's length's.
+  { why: "RSI's 14 bars: 21.82 at 36 over 29's 21.15 is a divergence (over 15 bars, 22.78 under 22.84, none)", bars: legs([10, 1], [20, -1], [3, 1], [4, -2], [8, 1]), rsi: { index: 36, from: 29, known: 41 } },
+  { why: "RSI's 14 bars: 21.10 at 35 under 29's 21.15 is none (over 13 bars, 19.91 over 19.24, a divergence)", bars: legs([10, 1], [20, -1], [2, 1], [4, -1.5], [8, 1]) },
 ];
 
 describe('divergences on reference bars', () => {
