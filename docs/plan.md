@@ -62,7 +62,7 @@ start. Each phase has a gate and no time box.
 | **The perps money path** (2026-11-30 to 12-02, through step 6-2a; history, in [perps-gateway.md](perps-gateway.md) and [perps-checks.md](perps-checks.md)) | Ended by decision 53 |
 | **The cut** (decision 53; started and done 2026-12-02; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on the primary workstation, Kusanagi since decision 56, and shows a chart (passed 2026-12-03) |
 | **The chart-first window** (2026-12-02 to 12-03; decision 54; in brief below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen (passed 2026-12-03) |
-| **Detection** (started by the owner on 2026-12-03; decision 55; in detail below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact |
+| **Detection** (2026-12-03 to 12-04; decision 55; in detail below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact (passed 2026-12-04) |
 | **Parity**, one slice at a time | The owner tries each slice and approves |
 | **The server** (decision 16, its data half): a local server on a Windows 11 x64 box, thin clients on any OS | From a client on another PC, through the box: the chart with its detections, live |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
@@ -79,7 +79,7 @@ Decision 54's shape, in seven steps (the cut's debts; the perp tab and the event
 perps account read and its positions on their charts; the pop-out; the gate, passed by the owner on 2026-12-03; the resizable sections).
 What the screen is now is [screen.md](screen.md); the steps' checks are in [checkpoints.md](checkpoints.md).
 
-### The detection phase, in detail (started by the owner on 2026-12-03)
+### The detection phase, in detail (started by the owner on 2026-12-03; its gate passed on 2026-12-04)
 
 What it proves: the owner, trading on Kalshi's site with the chart beside it, sees the patterns they look for found and marked as bars
 close, and can ask for every one in view. Its shape is decision 55: detection runs in the page on every open tab (169a); each tab keeps
@@ -171,6 +171,9 @@ pure, with its own tests (the testing table below).
    broken upward with a range breakout and one broken downward with a range breakdown, a loop.
 9. **The gate** (the table above), tried by the owner: in a simulated run, a detector switched on marks its hits as a series' bars
    arrive, the same detector picked by hand marks every hit in view, and the two agree; in production, a perp's chart with a detector on.
+   **Passed** (2026-12-04, the owner's "gate passes"): the four drill perps at 1m announcing on Auto and agreeing with Show, then
+   KXBTCPERP at 15m and KXNVDAPERP at 5m in production with range breakouts on Show and Auto. On the way, the owner's reports made each
+   tab's detector switches its own and a new tab start at the interval of the tab viewed last.
 
 ## What the owner does by hand
 

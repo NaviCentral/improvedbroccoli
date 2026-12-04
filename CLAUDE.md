@@ -5,7 +5,7 @@ toward TradingView parity with a detection engine on top. **It places no orders*
 brokerage, Kalshi's own site today, and the app shows the account read-only. It is a fork of fluffyfiesta (`NaviCentral/fluffyfiesta`),
 imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluffyfiesta goes on separately (decision 1).
 
-**Status (2026-12-03):**
+**Status (2026-12-04):**
 - **History:** the import (2026-11-29), the cut-over (2026-11-30, [docs/cutover.md](docs/cutover.md)) and the perps money path
   (2026-11-30 to 12-02, through step 6-2a, commit 78c80f7; [docs/perps-gateway.md](docs/perps-gateway.md),
   [docs/perps-checks.md](docs/perps-checks.md)). improvedbroccoli placed, moved and cancelled orders in production under decisions 30 to 52.
@@ -17,24 +17,22 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   perps chart.
 - **The chart-first window** (2026-12-02 to 12-03, decision 54): the tabs chart-first, the side panel and its pop-out, the perps
   account on the chart, the resizable sections; its gate passed on 2026-12-03 (the last commits 6b16163 and 85b223b).
-- **The detection phase is the current phase** (started by the owner on 2026-12-03; its shape is decision 55; [docs/plan.md](docs/plan.md),
-  "The detection phase, in detail"). Steps 0 to 3 are in (the leftovers, b37f497; the indicator frame with the SMA, c59c744; EMA,
-  Bollinger bands, RSI, MACD and ATR, cd12171; the detector frame and the candlestick patterns, 3e47120, with the Detections section,
-  Auto, Alert and Show, and the simulated recorded perp, step 3b). The owner put in a favorite star on perps, and it is in (2026-12-03;
-  the workspace store's copy is 76d95aa). A perp chart's forming candle (the owner's choice, 2026-12-03) is in too: the latest
-  candles every 5 s while shown, the simulated Kalshis serving the candle in progress. Step 4, swing structure, is in (2026-12-03,
-  the owner's "move to step 4"): swing highs and lows, double tops and bottoms, head and shoulders. Step 5, support and resistance,
-  is in (2026-12-03, the owner's "move on to the next segment"): the latest swing high and low as levels, drawn as lines, and their
-  breaks. Step 6, trendlines and channels, is in (2026-12-03): TradingView's Auto Trendlines' break (three closes beyond) and limit
-  (twice the base) on the swing points, and channels of improvedbroccoli's own. Step 7, divergences, is in (2026-12-03): TradingView's
-  RSI Divergence Indicator's rules for RSI, the same on MACD's line, and a third drill perp, `KXSYNDIVPERP`. Step 8, volatility
-  squeezes and range breakouts, is in (2026-12-03): Bollinger's squeeze with TradingView's Bollinger BandWidth, TradingView's "Rob
-  Booker – ADX breakout" for range breakouts, and a fourth drill perp, `KXSYNBREAKPERP`. Next: step 9, the gate, tried by the owner.
+- **The detection phase is done** (2026-12-03 to 12-04; its shape is decision 55; [docs/plan.md](docs/plan.md), "The detection phase,
+  in detail"). Its gate passed on 2026-12-04 (the owner: "gate passes"): the four drill perps announcing on Auto and agreeing with
+  Show, then perps in production with range breakouts on Show and Auto. In: six indicators (SMA, EMA, Bollinger bands, RSI, MACD,
+  ATR) and fifteen detectors in six families (candlestick patterns, swing structure, support and resistance, trendlines and
+  channels, divergences, squeezes and range breakouts), by TradingView's definitions where it has them ([docs/screen.md](docs/screen.md),
+  "The detectors"); the simulated Kalshi's four drill perps (`KXSYNPATTERNPERP`, `KXSYNSWINGPERP`, `KXSYNDIVPERP`, `KXSYNBREAKPERP`);
+  a perp chart's forming candle; a favorite star on perps. Each tab's detector switches are its own, and a new tab starts at the
+  interval of the chart tab viewed last (the owner, 2026-12-03; bfe1350, f061483). **Next:** the owner starts the next
+  phase (parity, in slices the owner orders); the plan's detection detail is condensed then.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh
   data folder (tara's is not copied) and showed a perps chart. The owner: "everything looks good". The owner then set up the
   read-only key there, from a new one-off full-access key (2026-12-03: "the read only key is set up"; decision 56).
+- **Open, for the owner:** step 5's level breaks, one close beyond the level (as now) or three in a row as the trendlines' (raised
+  2026-12-03; recommended: one, the plain reading of a level broken, alerting two bars sooner).
 - **Open, to settle at the server phase's start:** how the clients are built and checked on each OS (decision 16, its data half).
 
 ## Resume here

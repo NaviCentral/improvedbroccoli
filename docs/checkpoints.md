@@ -5,7 +5,7 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
-### 2026-12-03: the detection phase's gate (step 9)
+### 2026-12-03: the detection phase's gate (step 9), passed on 2026-12-04
 
 **What changed:**
 - **The detection phase's steps 0 to 8 are in:** six indicators (SMA, EMA, Bollinger Bands, RSI, MACD, ATR) and fifteen detectors
