@@ -625,17 +625,24 @@ The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages
 - **A drawing belongs to its instrument** (177a), a perp or an event market: every tab and every interval showing the instrument shows
   it, each anchor at its own time and price. An event market's drawings are kept in its YES view's terms and shown turned over in the
   NO view (100 less the price).
-- **The tools,** a column down each chart's left edge, beside the plot: the cursor, the horizontal line (Alt+H) and the trend line
-  (Alt+T), TradingView's keys while the tab is in view and no dialog is open; the tool in hand clicked again, or Escape, gives it up.
-  A horizontal line takes one click, a trend line two (dashed from its first anchor to the pointer in between); then the tool goes
-  back to the cursor. An anchor is at the bar under the pointer (past the last bar, the slot there) and the price at its height. A
+- **The tools,** a column down each chart's left edge, beside the plot: the cursor; the trend line (Alt+T) and the ray; the horizontal
+  line (Alt+H), the horizontal ray (Alt+J) and the vertical line (Alt+V); the parallel channel; the Fibonacci retracement (Alt+F); the
+  rectangle (TradingView's keys, from its shortcut list, while the tab is in view and no dialog is open); the tool in hand clicked
+  again, or Escape, gives it up. A horizontal line or ray, or a vertical line, takes one click; a trend line, a ray, a rectangle (two
+  opposite corners) or a Fibonacci retracement (its first point, then its second) two; a parallel channel three (its base line's two
+  ends, then a point the parallel goes through); the drawing under way is dashed to the pointer. Then the tool goes back to the
+  cursor. An anchor is at the bar under the pointer (past the last bar, the slot there) and the price at its height. A
   drag that scrolls the chart draws nothing. The click is the page's own: Lightweight Charts 5.3.0 drops a second click that comes
   within its double-click time 5 px or more from the first, and a trend line's second anchor was lost.
-- **On the chart:** each drawing a 2 px line in the accent colour, a horizontal line across the plot with its price on the price axis,
-  a trend line from anchor to anchor; and in a list a screen reader reads (`chart-drawings`).
+- **On the chart,** in the accent colour, 2 px: a horizontal line across the plot and a horizontal ray to its right edge, each with
+  its price on the price axis; a vertical line down it; a trend line from anchor to anchor, a ray through its second anchor to the
+  edge; a rectangle's sides and a parallel channel's two lines, each with its inside faintly filled and the channel's middle dashed; a
+  Fibonacci retracement's levels (0, 0.236, 0.382, 0.5, 0.618, 0.786 and 1: 1 at its first point, 0 at its second; TradingView's own
+  default set is unverified, its help page naming none) across its span, each with its level and price, its points joined dashed.
+  And in a list a screen reader reads (`chart-drawings`).
 - **Editing** (step 2), with the cursor in hand: the pointer over a drawing is a move cursor; a press selects it (its handles show: a
-  square at each of a trend line's anchors, one on a horizontal line), and a drag moves it by its line or a trend line's anchor to the
-  pointer, the chart not scrolling meanwhile; a click off any drawing, or Escape, lets it go. Delete or Backspace, or the bin at the
+  square at each anchor), and a drag moves it by its line (or a rectangle's or a channel's inside), or one of its anchors to the
+  pointer (a drawing of two or more), the chart not scrolling meanwhile; a click off any drawing, or Escape, lets it go. Delete or Backspace, or the bin at the
   foot of the tools' column, removes the drawing selected. Ctrl+Z undoes the instrument's last change (a drawing added, moved or
   removed) and Ctrl+Y or Ctrl+Shift+Z redoes it, up to 100, back to when the chart started showing the instrument.
 - **Kept by the core** in `drawings.json`, with the workspace's safety (whole writes, backups, a damaged file set aside): each

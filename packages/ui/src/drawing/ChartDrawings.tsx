@@ -3,9 +3,10 @@
  * and the perp chart share, beside the indicators' and the detectors'. It reads the instrument's drawings from the core when the chart
  * shows it (`getDrawings`), saves them whole at each change (`saveDrawings`), and draws them on the candles (`DrawingLayer`).
  *
- * - **The tools:** a column down the chart's left edge, as TradingView's: the cursor, the horizontal line and the trend line, also Alt+H
- *   and Alt+T while the tab is the one in view (TradingView's keys); Escape gives up a tool or the drawing under way. A drawing done, the
- *   tool goes back to the cursor.
+ * - **The tools:** a column down the chart's left edge, as TradingView's: the cursor, the trend line, the ray, the horizontal line and
+ *   ray, the vertical line, the parallel channel, the Fibonacci retracement and the rectangle (`TOOLS`), some also Alt with a key while
+ *   the tab is the one in view (TradingView's: H, J, V, T, F); Escape gives up a tool or the drawing under way. A drawing done (one
+ *   click, two, or three for the channel), the tool goes back to the cursor.
  * - **A click on the chart** places an anchor (`click`) at the bar under the pointer (the empty space to the right of the last bar
  *   counted on in slots) and the price at its height, kept in the YES view's terms on an event market. The click is the page's own
  *   (a press and a release on the price pane, less than 5 px apart, so a drag that scrolls the chart draws nothing), not the library's:
@@ -24,7 +25,7 @@
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
 import { MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingPoint } from '@improvedbroccoli/protocol';
-import { IconLine, IconMinus, IconPointer, IconTrash } from '@tabler/icons-react';
+import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconLayoutRows, IconLine, IconMinus, IconPointer, IconRectangle, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, Logical, MouseEventParams, SeriesType, Time } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timeAtLogical } from '../chart/candle-model';
@@ -59,7 +60,17 @@ export interface ChartDrawings {
   note: string | null;
 }
 
-const ICONS = { cursor: IconPointer, horizontalLine: IconMinus, trendLine: IconLine } as const;
+const ICONS = {
+  cursor: IconPointer,
+  trendLine: IconLine,
+  ray: IconArrowUpRight,
+  horizontalLine: IconMinus,
+  horizontalRay: IconArrowNarrowRight,
+  verticalLine: IconSeparatorVertical,
+  parallelChannel: IconLayoutRows,
+  fibRetracement: IconAlignJustified,
+  rectangle: IconRectangle,
+} as const;
 
 const reasonOf = (err: unknown): string => (err instanceof Error && err.message !== '' ? `: ${err.message}` : '');
 /** The corner's words for the core's notice. */
@@ -109,6 +120,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       colour: c.accent,
       labelText: c.textStrong,
       background: c.bg,
+      font: c.font,
       selected: selectedRef.current,
       editable: toolRef.current === 'cursor',
     });

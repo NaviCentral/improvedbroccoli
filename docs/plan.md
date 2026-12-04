@@ -119,7 +119,11 @@ their own tests (the testing table below).
    the pointer over a drawing a move cursor (the library's primitive hit test); the undo back to when the chart started showing the
    instrument, up to 100 changes.
 3. **The rest of the first set:** the horizontal ray, the ray, the vertical line, the rectangle, the parallel channel, the Fibonacci
-   retracement (TradingView's default levels), text, and a measure (the price and time between two points, not kept).
+   retracement (TradingView's default levels), text, and a measure (the price and time between two points, not kept). **In** but for
+   text and the measure (2026-12-04): TradingView's keys from its shortcut list (Alt+J, Alt+V, Alt+F); the channel in three clicks,
+   its parallel through the third at an offset in price (its help page: level 1 "in relation to level 0 using price"), its middle
+   dashed and its inside filled; the Fibonacci levels the classic seven, 1 at the first point and 0 at the second, since TradingView's
+   help page names no default set (unverified); a rectangle's and a channel's inside takes the pointer too.
 4. **Magnet, lock and hide:** the magnet puts an anchor on the nearest bar's open, high, low or close; a locked drawing doesn't move;
    all drawings hide, and show again.
 5. **Alerts** (178a, 179a): on a drawing (from its toolbar) or on a price (from the chart's price scale), with TradingView's conditions

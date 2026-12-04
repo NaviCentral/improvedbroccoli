@@ -183,3 +183,44 @@ test('edits with the cursor: a click selects a drawing, a drag moves it or an an
   await clickAt(page, 0.3, 0.75);
   await expect(trend).toHaveAttribute('data-selected', '');
 });
+
+test('the rest of the first set: a ray, a horizontal ray (Alt+J), a vertical line (Alt+V), a parallel channel in three clicks, a Fibonacci retracement (Alt+F) and a rectangle', async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, risingBars(Date.now()));
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+  const price = String.raw`\d+(\.\d+)?`;
+
+  await tool(page, 'ray').click();
+  await clickAt(page, 0.3, 0.7);
+  await clickAt(page, 0.45, 0.55);
+  await page.keyboard.press('Alt+j');
+  await clickAt(page, 0.4, 0.3);
+  await page.keyboard.press('Alt+v');
+  await clickAt(page, 0.5, 0.5);
+  await tool(page, 'parallelChannel').click();
+  await clickAt(page, 0.2, 0.85);
+  await clickAt(page, 0.5, 0.65);
+  await expect(drawings(page)).toHaveCount(3); // two clicks of three: nothing yet
+  await clickAt(page, 0.35, 0.6);
+  await page.keyboard.press('Alt+f');
+  await clickAt(page, 0.6, 0.8);
+  await clickAt(page, 0.7, 0.3);
+  await tool(page, 'rectangle').click();
+  await clickAt(page, 0.75, 0.7);
+  await clickAt(page, 0.85, 0.6);
+
+  await expect(drawings(page)).toHaveCount(6);
+  const words = await drawings(page).allTextContents();
+  const expected = [`^Ray ${price} to ${price}$`, `^Horizontal ray ${price}$`, '^Vertical line$', `^Parallel channel ${price} to ${price}$`, `^Fib retracement ${price} to ${price}$`, `^Rectangle ${price} to ${price}$`];
+  words.forEach((w, i) => expect(w).toMatch(new RegExp(expected[i]!)));
+  await expect.poll(() => desk.core.pageData.drawings.get(FAKE_COIN_PERP)?.map((d) => [d.kind, d.points.length])).toEqual([
+    ['ray', 2],
+    ['horizontalRay', 1],
+    ['verticalLine', 1],
+    ['parallelChannel', 3],
+    ['fibRetracement', 2],
+    ['rectangle', 2],
+  ]);
+  await expect(tool(page, 'cursor')).toHaveAttribute('aria-pressed', 'true');
+});

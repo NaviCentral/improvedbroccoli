@@ -9,18 +9,32 @@ import { DRAWING_ANCHORS, type Drawing, type DrawingKind, type DrawingPoint } fr
 /** The cursor, or a kind being drawn. */
 export type DrawingTool = 'cursor' | DrawingKind;
 
-/** The toolbar's tools, in its order, each with its name and its key with Alt (TradingView's). */
+/** The toolbar's tools, in its order (TradingView's groups: lines, the channel, Fibonacci, shapes), each with its name and its key with Alt (TradingView's, its shortcut list). */
 export const TOOLS: readonly { tool: DrawingTool; name: string; key?: string }[] = [
   { tool: 'cursor', name: 'Cursor' },
-  { tool: 'horizontalLine', name: 'Horizontal line', key: 'H' },
   { tool: 'trendLine', name: 'Trend line', key: 'T' },
+  { tool: 'ray', name: 'Ray' },
+  { tool: 'horizontalLine', name: 'Horizontal line', key: 'H' },
+  { tool: 'horizontalRay', name: 'Horizontal ray', key: 'J' },
+  { tool: 'verticalLine', name: 'Vertical line', key: 'V' },
+  { tool: 'parallelChannel', name: 'Parallel channel' },
+  { tool: 'fibRetracement', name: 'Fib retracement', key: 'F' },
+  { tool: 'rectangle', name: 'Rectangle' },
 ];
 
-const NAMES: Readonly<Record<DrawingKind, string>> = { horizontalLine: 'Horizontal line', trendLine: 'Trend line' };
+const NAMES: Readonly<Record<DrawingKind, string>> = {
+  horizontalLine: 'Horizontal line',
+  horizontalRay: 'Horizontal ray',
+  verticalLine: 'Vertical line',
+  trendLine: 'Trend line',
+  ray: 'Ray',
+  parallelChannel: 'Parallel channel',
+  rectangle: 'Rectangle',
+  fibRetracement: 'Fib retracement',
+};
 
 /**
- * The tool a key picks, or null: Alt+H the horizontal line, Alt+T the trend line (TradingView's keys), with no other modifier and not
- * typed into a field.
+ * The tool a key picks, or null: Alt with a tool's key (`TOOLS`: H, J, V, T, F), with no other modifier and not typed into a field.
  */
 export function toolForKey(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, target: unknown): DrawingTool | null {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
@@ -59,11 +73,13 @@ export function nextId(list: readonly Drawing[]): string {
 /** A price as the chart shows it, from the YES view's kept (an event market's NO view shows 100 less it); turned over again, the price kept. */
 export const shownPrice = (price: number, view: 'yes' | 'no'): number => (view === 'no' ? 100 - price : price);
 
-/** Where the chart puts a time and a price on its pane (null: off its scales), and the pane's width. */
+/** Where the chart puts a time and a price on its pane (null: off its scales), the pane's size, and a price kept as the chart shows it, in words. */
 export interface Scales {
   x(time: number): number | null;
   y(price: number): number | null;
   width: number;
+  height: number;
+  label(price: number): string;
 }
 
 /** A line on the pane, in its pixels. */
@@ -74,24 +90,105 @@ export interface Segment {
   y2: number;
 }
 
-/** The line a drawing makes on the pane: a horizontal line across the whole width at its price, a trend line from anchor to anchor; null when an anchor is off the scales. */
-export function segmentOf(kind: DrawingKind, points: readonly DrawingPoint[], s: Scales): Segment | null {
-  if (kind === 'horizontalLine') {
-    const y = s.y(points[0]!.price);
-    return y === null ? null : { x1: 0, y1: y, x2: s.width, y2: y };
+/** What a drawing makes on the pane: its lines, its dashed ones, the area it fills (its corners, in order) and its words. */
+export interface Shape {
+  lines: Segment[];
+  dashed: Segment[];
+  fill: { x: number; y: number }[] | null;
+  labels: { x: number; y: number; text: string }[];
+}
+
+/** The Fibonacci retracement's levels: 1 at its first point, 0 at its second (the classic levels; TradingView's default set is unverified). */
+export const FIB_LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/** A ray's end: from `a` through `b` to where it leaves the pane (b itself when that is nearer). */
+function rayEnd(a: { x: number; y: number }, b: { x: number; y: number }, w: number, h: number): { x: number; y: number } {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const out = (p: number, d: number, size: number) => (d > 0 ? (size - p) / d : d < 0 ? -p / d : Infinity);
+  const t = Math.max(1, Math.min(out(a.x, dx, w), out(a.y, dy, h)));
+  return Number.isFinite(t) ? { x: a.x + t * dx, y: a.y + t * dy } : b;
+}
+
+/** A parallel channel's offset in price: its third anchor's price less the base line's at its time (the line's start's, the base upright). */
+export function channelOffset(points: readonly DrawingPoint[]): number {
+  const [a, b, c] = points as [DrawingPoint, DrawingPoint, DrawingPoint];
+  const base = b.time === a.time ? a.price : a.price + ((b.price - a.price) * (c.time - a.time)) / (b.time - a.time);
+  return c.price - base;
+}
+
+const NONE: Omit<Shape, 'lines'> = { dashed: [], fill: null, labels: [] };
+
+/**
+ * What a drawing (or one under way, with fewer anchors: drawn as a trend line to the pointer) makes on the pane, by its kind:
+ * - a horizontal line across the pane at its price, a horizontal ray from its anchor to the right edge, a vertical line down the
+ *   pane at its time;
+ * - a trend line from anchor to anchor, a ray from its first anchor through its second to the edge;
+ * - a parallel channel: its base line, the parallel through its third anchor (`channelOffset`), the middle dashed, the area between
+ *   filled;
+ * - a rectangle: its four sides and its inside, from two opposite corners;
+ * - a Fibonacci retracement: a line at each level (`FIB_LEVELS`) across the span of its two points, each with its level and price,
+ *   and the points joined by a dashed line.
+ * Null when an anchor is off the scales.
+ */
+export function shapeOf(kind: DrawingKind, points: readonly DrawingPoint[], s: Scales): Shape | null {
+  const xy = points.map((p) => ({ x: s.x(p.time), y: s.y(p.price) }));
+  if (xy.some((p) => p.x === null || p.y === null)) return null;
+  const q = xy as { x: number; y: number }[];
+  const [a, b] = [q[0]!, q[1]];
+  if (kind === 'horizontalLine') return { lines: [{ x1: 0, y1: a.y, x2: s.width, y2: a.y }], ...NONE };
+  if (kind === 'horizontalRay') return { lines: [{ x1: a.x, y1: a.y, x2: s.width, y2: a.y }], ...NONE };
+  if (kind === 'verticalLine') return { lines: [{ x1: a.x, y1: 0, x2: a.x, y2: s.height }], ...NONE };
+  if (!b) return null;
+  if (kind === 'trendLine' || points.length < DRAWING_ANCHORS[kind]) return { lines: [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }], ...NONE };
+  if (kind === 'ray') {
+    const end = rayEnd(a, b, s.width, s.height);
+    return { lines: [{ x1: a.x, y1: a.y, x2: end.x, y2: end.y }], ...NONE };
   }
-  const [a, b] = points as [DrawingPoint, DrawingPoint];
-  const [x1, y1, x2, y2] = [s.x(a.time), s.y(a.price), s.x(b.time), s.y(b.price)];
-  return x1 === null || y1 === null || x2 === null || y2 === null ? null : { x1, y1, x2, y2 };
+  if (kind === 'rectangle') {
+    const corners = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
+    return { lines: corners.map((p, i) => ({ x1: p.x, y1: p.y, x2: corners[(i + 1) % 4]!.x, y2: corners[(i + 1) % 4]!.y })), dashed: [], fill: corners, labels: [] };
+  }
+  if (kind === 'parallelChannel') {
+    const off = channelOffset(points);
+    const [ua, ub] = [s.y(points[0]!.price + off), s.y(points[1]!.price + off)];
+    const [ma, mb] = [s.y(points[0]!.price + off / 2), s.y(points[1]!.price + off / 2)];
+    if (ua === null || ub === null || ma === null || mb === null) return null;
+    return {
+      lines: [
+        { x1: a.x, y1: a.y, x2: b.x, y2: b.y },
+        { x1: a.x, y1: ua, x2: b.x, y2: ub },
+      ],
+      dashed: [{ x1: a.x, y1: ma, x2: b.x, y2: mb }],
+      fill: [a, b, { x: b.x, y: ub }, { x: a.x, y: ua }],
+      labels: [],
+    };
+  }
+  // The Fibonacci retracement: 1 at the first point, 0 at the second.
+  const [x1, x2] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+  const lines: Segment[] = [];
+  const labels: Shape['labels'] = [];
+  for (const level of FIB_LEVELS) {
+    const price = points[1]!.price + (points[0]!.price - points[1]!.price) * level;
+    const y = s.y(price);
+    if (y === null) continue;
+    lines.push({ x1, y1: y, x2, y2: y });
+    labels.push({ x: x1, y, text: `${level} (${s.label(price)})` });
+  }
+  return { lines, dashed: [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y }], fill: null, labels };
 }
 
 const priceWords = (p: number): string => String(Math.round(p * 1e4) / 1e4);
 
-/** A drawing in words, for the list a screen reader reads: its name and its price (or its prices, anchor to anchor) as the chart shows them, and its anchors' times. */
+/**
+ * A drawing in words, for the list a screen reader reads: its name and its price (a line or a ray along one), its prices anchor to
+ * anchor, or none (a vertical line: its time is `from`), as the chart shows them, and its anchors' times.
+ */
 export function drawingWords(d: Drawing, view: 'yes' | 'no'): { text: string; from: number; to: number } {
   const [a, b] = [d.points[0]!, d.points[d.points.length - 1]!];
-  const prices = d.kind === 'horizontalLine' ? priceWords(shownPrice(a.price, view)) : `${priceWords(shownPrice(a.price, view))} to ${priceWords(shownPrice(b.price, view))}`;
-  return { text: `${NAMES[d.kind]} ${prices}`, from: a.time, to: b.time };
+  const price = (p: DrawingPoint) => priceWords(shownPrice(p.price, view));
+  const from = d.kind === 'parallelChannel' ? d.points[1]! : b;
+  const prices = d.kind === 'verticalLine' ? '' : d.points.length === 1 ? ` ${price(a)}` : ` ${price(a)} to ${price(from)}`;
+  return { text: `${NAMES[d.kind]}${prices}`, from: a.time, to: from.time };
 }
 
 // ---- Editing (step 2) ---------------------------------------------------------------------------------------------------
@@ -112,24 +209,34 @@ const distanceToSegment = (x: number, y: number, s: Segment): number => {
   return Math.hypot(x - (s.x1 + t * dx), y - (s.y1 + t * dy));
 };
 
+/** Whether (x, y) is inside a polygon (even-odd). */
+function inside(x: number, y: number, poly: readonly { x: number; y: number }[]): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [p, q] = [poly[i]!, poly[j]!];
+    if (p.y > y !== q.y > y && x < ((q.x - p.x) * (y - p.y)) / (q.y - p.y) + p.x) hit = !hit;
+  }
+  return hit;
+}
+
 /**
- * The drawing the pointer at (x, y) is on, the last drawn first (it is drawn on top): a trend line's anchor within HIT_PX of it, else
- * any drawing's line within HIT_PX. A horizontal line is taken by its line only: dragging it moves its price. Null when on none.
+ * The drawing the pointer at (x, y) is on, the last drawn first (it is drawn on top): an anchor within HIT_PX of it (a drawing of two
+ * anchors or more), else any of its lines within HIT_PX, or its inside (a rectangle's, a channel's). A drawing of one anchor is taken by
+ * its line only: dragging it moves it. Null when on none.
  */
 export function hitTest(drawings: readonly Drawing[], s: Scales, x: number, y: number): Hit | null {
   for (let i = drawings.length - 1; i >= 0; i--) {
     const d = drawings[i]!;
-    const seg = segmentOf(d.kind, d.points, s);
-    if (!seg) continue;
-    if (d.kind === 'trendLine') {
-      const ends: [number, number][] = [
-        [seg.x1, seg.y1],
-        [seg.x2, seg.y2],
-      ];
-      const at = ends.findIndex(([ax, ay]) => Math.hypot(x - ax, y - ay) <= HIT_PX);
+    const shape = shapeOf(d.kind, d.points, s);
+    if (!shape) continue;
+    if (d.points.length >= 2) {
+      const at = d.points.findIndex((p) => {
+        const [px, py] = [s.x(p.time), s.y(p.price)];
+        return px !== null && py !== null && Math.hypot(x - px, y - py) <= HIT_PX;
+      });
       if (at >= 0) return { id: d.id, anchor: at };
     }
-    if (distanceToSegment(x, y, seg) <= HIT_PX) return { id: d.id, anchor: null };
+    if ([...shape.lines, ...shape.dashed].some((seg) => distanceToSegment(x, y, seg) <= HIT_PX) || (shape.fill !== null && inside(x, y, shape.fill))) return { id: d.id, anchor: null };
   }
   return null;
 }

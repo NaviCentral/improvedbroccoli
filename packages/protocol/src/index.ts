@@ -54,21 +54,22 @@ export const MAX_TAB_DETECTORS = 40;
 /**
  * A drawing on an instrument's chart (decision 57, 177a), shown on every tab and at every interval that shows the instrument: its id
  * (once among the instrument's), its kind, and its anchors, each a time (Unix seconds, whole) and a price in the chart's terms (a
- * perp's in its underlying's; an event market's in its YES view's, 0 to 100). A horizontal line has one anchor, whose price is the
- * line's; a trend line has two.
+ * perp's in its underlying's; an event market's in its YES view's, 0 to 100). A horizontal line, a horizontal ray and a vertical line
+ * have one anchor (the line's price, the ray's start, the line's time); a trend line, a ray, a rectangle (two opposite corners) and a
+ * Fibonacci retracement (its first point and its second) two; a parallel channel three (its base line's two, and one on the parallel).
  */
 export interface Drawing {
   id: string;
   kind: DrawingKind;
   points: DrawingPoint[];
 }
-export type DrawingKind = 'horizontalLine' | 'trendLine';
+export type DrawingKind = 'horizontalLine' | 'horizontalRay' | 'verticalLine' | 'trendLine' | 'ray' | 'parallelChannel' | 'rectangle' | 'fibRetracement';
 export interface DrawingPoint {
   time: number;
   price: number;
 }
 /** Each kind's anchors. */
-export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizontalLine: 1, trendLine: 2 };
+export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizontalLine: 1, horizontalRay: 1, verticalLine: 1, trendLine: 2, ray: 2, parallelChannel: 3, rectangle: 2, fibRetracement: 2 };
 /** The most drawings an instrument keeps. */
 export const MAX_DRAWINGS = 200;
 /**

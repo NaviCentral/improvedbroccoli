@@ -5,6 +5,31 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 1, step 3 (but text and the measure), the rest of the first drawing tools
+
+**What changed:**
+- **Six more tools in the column:** the ray, the horizontal ray (Alt+J), the vertical line (Alt+V), the parallel channel, the
+  Fibonacci retracement (Alt+F) and the rectangle. The keys are TradingView's.
+- **A ray** starts at its first click and runs through the second to the chart's edge. **A horizontal ray** runs right from its
+  click, with its price on the axis. **A vertical line** marks a time.
+- **A parallel channel takes three clicks:** the base line's two ends, then a point the parallel line goes through. Its middle is
+  dashed and its inside lightly filled.
+- **A Fibonacci retracement:** the first click is level 1, the second level 0. It shows the classic levels (0, 0.236, 0.382, 0.5,
+  0.618, 0.786, 1), each with its price. TradingView's help doesn't say which levels it shows by default, so its set may differ.
+- **A rectangle:** two opposite corners. Its inside is lightly filled, and a click inside selects it.
+- All of them select, drag (whole, or by an end), delete and undo like the first two.
+
+**To try:**
+1. `pnpm start`, open a perp at 1m or 5m.
+2. Draw one of each from the column: ray (two clicks), Alt+J, Alt+V, the channel (three clicks), Alt+F (from a low to a high),
+   the rectangle (two clicks).
+3. Click inside the rectangle: it's selected; drag it. Drag the channel's third handle up: the channel widens.
+4. Switch interval and restart: everything is where you left it.
+
+**Not done:**
+- Text and the measure come next (the rest of step 3).
+- No settings yet: the Fibonacci levels, colours and line styles are fixed.
+
 ### 2026-12-04: parity slice 1, step 2, editing the drawings
 
 **What changed:**

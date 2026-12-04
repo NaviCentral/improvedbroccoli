@@ -807,6 +807,8 @@ describe("an instrument's drawings (decision 57, 177a)", () => {
       [{ ...line, kind: 'toString' }], // not a kind, though every object has it
       [{ ...line, points: trend.points }], // a horizontal line has one anchor
       [{ ...trend, points: [trend.points[0]] }], // a trend line two
+      [{ ...trend, kind: 'parallelChannel' }], // a parallel channel three
+      [{ ...line, kind: 'ray' }], // a ray two
       [{ ...line, points: 'none' }],
       [point({ time: 1.5 })],
       [point({ time: -1 })],
@@ -818,5 +820,7 @@ describe("an instrument's drawings (decision 57, 177a)", () => {
       [null],
     ]) expect(save(drawings), JSON.stringify(drawings)?.slice(0, 80)).toEqual({ ok: false, reason: 'drawings-save: bad drawings', id: 1 });
     expect(save([point({ price: -1e12 })])).toMatchObject({ ok: true });
+    const third = { time: 1_767_232_800, price: 125 };
+    expect(save([{ ...line, kind: 'verticalLine' }, { ...trend, kind: 'fibRetracement' }, { ...trend, id: 'd3', kind: 'parallelChannel', points: [...trend.points, third] }])).toMatchObject({ ok: true });
   });
 });
