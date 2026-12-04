@@ -2,7 +2,8 @@
  * The workspace's tabs, as a pure model: the pinned Account tab, the event tabs and the perp tabs (the chart phase), the rules for a pick
  * (docs/screen.md, rules 1 to 4, 7's cap, 10 and 11), the closed stack and the keyboard's moves. A perp tab is keyed by its perp's ticker and
  * keeps its interval; it is picked, replaced, closed, reopened and counted in the cap as an event tab is. Each event and perp tab keeps its
- * own indicators and detectors (decision 55, 170b); a new tab starts with those of the chart tab viewed last. No React, no I/O: the page keeps a
+ * own indicators and detectors (decision 55, 170b); a new tab, or one a pick replaces, starts with the indicators of the chart tab viewed
+ * last and no detector switched on (the owner, 2026-12-03: a tab's switches are its own). No React, no I/O: the page keeps a
  * `WorkspaceState` and saves `toSaved`.
  */
 import {
@@ -418,14 +419,17 @@ export function enterLabel(ws: WorkspaceState, pick: { eventTicker: string } | {
   return stake === null ? '↵ replaces tab' : `↵ new tab (this tab has ${stake})`;
 }
 
-/** What a new tab takes from another: its indicators and its detectors' switches (decision 55, 170b). */
-type Carried = Pick<Tab, 'indicators' | 'detectors'>;
-const NOTHING_CARRIED: Carried = { indicators: [], detectors: [] };
+/**
+ * What a new tab takes from another: its indicators (decision 55, 170b). Not its detectors' switches: each tab's are its own, so an alert
+ * is never switched on by opening a tab (the owner, 2026-12-03).
+ */
+type Carried = Pick<Tab, 'indicators'>;
+const NOTHING_CARRIED: Carried = { indicators: [] };
 
-/** What a new tab starts with: the indicators and detectors of the event or perp tab viewed last, none when there is none. */
+/** What a new tab starts with: the indicators of the event or perp tab viewed last, none when there is none. */
 function inherited(ws: WorkspaceState): Carried {
   const last = openTabs(ws).reduce<Tab | undefined>((a, t) => (a === undefined || t.lastViewedSeq > a.lastViewedSeq ? t : a), undefined);
-  return last ? { indicators: last.indicators, detectors: last.detectors } : NOTHING_CARRIED;
+  return last ? { indicators: last.indicators } : NOTHING_CARRIED;
 }
 
 /** A new tab for the target, with the next seq. */
@@ -450,7 +454,7 @@ export function pick(ws: WorkspaceState, p: PickTarget, mode: PickMode, override
   if (effectiveMode(mode, override) === 'replace' && active && active.kind !== 'account' && atStake(active.id) === null) {
     // A new id: what a tab owns is keyed by it and must not carry the old event's state.
     const seq = ws.seq + 1;
-    const fresh = tabFor(seq, p, { indicators: active.indicators, detectors: active.detectors }, active.interval);
+    const fresh = tabFor(seq, p, { indicators: active.indicators }, active.interval);
     const tabs = ws.tabs.map((t) => (t.id === active.id ? fresh : t));
     return { ws: { ...ws, tabs, activeId: fresh.id, seq }, outcome: { kind: 'replaced', tabId: fresh.id } };
   }

@@ -8,6 +8,7 @@
  *   Detections section's list and as a quiet alert; a click on it brings the tab forward with the hit marked. A pattern later bars prove
  *   (a double top, by its close under the valley) is announced when that bar closes, and marked at the bar where it formed. A bar is
  *   judged closed only by a read asked 3 s or more after its end, so what a read just after the end brings is never announced.
+ * - **Each tab's own switches:** a new tab starts with none on, and a switch on one tab leaves another's as it was.
  * - **Lines:** a shown detector of support and resistance, or of trendlines, draws its lines, those still counting reaching on as bars
  *   close. A trendline's break, three closes beyond it, is announced at the third and marked at the first. A divergence's line, from
  *   pivot to pivot, is drawn once it is known, 5 bars after the pivot it marks. A range breakout's box, its top and its bottom, is drawn
@@ -27,7 +28,7 @@ import {
 } from '@improvedbroccoli/detect';
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import type { FakeDesk } from '@improvedbroccoli/fake-core';
-import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
+import { FAKE_COIN_PERP, FAKE_SHARE_PERP } from '@improvedbroccoli/fake-core';
 import type { Locator, Page } from '@playwright/test';
 import { expect, openEvent, stripTab, test } from './fixtures';
 
@@ -87,6 +88,27 @@ test("Show marks every hit of a detector in the chart's bars; Auto announces non
   await expect(switchOf(page, 'engulfing', 'interrupt')).toBeEnabled();
   await expect(detections(page)).toContainText('None yet.');
   await expect(alertsButton(page)).toHaveText('alerts 0');
+});
+
+test("each tab's switches are its own: a new tab starts with none on, and a switch on one tab leaves another's", async ({ page, desk }) => {
+  const tab = (ticker: string) => page.getByTestId(`tab-perp-${ticker}`);
+  await page.goto('/');
+  await desk.flush();
+  await openEvent(page, 'TOYCOIN', FAKE_COIN_PERP);
+  await expect(tab(FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
+  await switchOf(page, 'engulfing', 'on').click();
+  await switchOf(page, 'engulfing', 'shown').click();
+
+  await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
+  await expect(tab(FAKE_SHARE_PERP)).toHaveAttribute('aria-selected', 'true');
+  await expect(switchOf(page, 'engulfing', 'on')).toHaveAttribute('aria-pressed', 'false');
+  await expect(switchOf(page, 'engulfing', 'shown')).toHaveAttribute('aria-pressed', 'false');
+  await switchOf(page, 'hammer', 'on').click();
+
+  await tab(FAKE_COIN_PERP).click();
+  await expect(switchOf(page, 'engulfing', 'on')).toHaveAttribute('aria-pressed', 'true');
+  await expect(switchOf(page, 'engulfing', 'shown')).toHaveAttribute('aria-pressed', 'true');
+  await expect(switchOf(page, 'hammer', 'on')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('Auto announces a pattern when its bar closes, with the tab hidden, as a quiet alert; a click brings the tab forward with it marked', async ({ page, desk }) => {

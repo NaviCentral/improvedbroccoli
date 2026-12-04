@@ -13,13 +13,16 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
   and breakouts. Each step's checkpoint is below.
 - **The gate** (docs/plan.md, the phases' table): you turn a detector on and see its hits marked as new bars arrive; you pick one by
   hand and see every hit in view; and the two agree. Then the same on a real perp.
+- **Each tab's switches are its own** (your report, 2026-12-03, that they were shared): a new tab, or one a pick from search replaces,
+  starts with every Auto, Alert and Show off. Before, it took the switches of the tab viewed last, so opening the drills one after
+  another piled each one's switches onto the next. It still takes that tab's indicators.
 - **The batched review of steps 7 and 8** found no blocking defect. It added tests: a pivot's 5 bars on each side, and RSI's 14 bars,
   each pinned by a case that turns over if the number changes. It corrected three comments in step 8's tests and recording.
 
 **To try:**
 1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
 2. Open the four drill perps, each in its own tab at **1m**: **KXSYNPATTERNPERP**, **KXSYNSWINGPERP**, **KXSYNDIVPERP** and
-   **KXSYNBREAKPERP**. On each, turn **Auto** on (not Show) for its family's detectors: Candlestick patterns; Swing structure, Support
+   **KXSYNBREAKPERP** (each new tab's switches all off). On each, turn **Auto** on (not Show) for its family's detectors: Candlestick patterns; Swing structure, Support
    and resistance, and Trendlines and channels; Divergences; Squeezes and breakouts.
 3. **Automatic:** leave them about 50 minutes, on any tab. Hits are announced as their bars close, each a line in the Detections
    section and a quiet alert, its mark on its chart. The first come about 7 minutes after the start: Bullish Engulfing and Equal High;

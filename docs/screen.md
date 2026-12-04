@@ -590,8 +590,9 @@ The detection phase's steps 3 to 8 (decision 55, 2026-12-03). The math is the de
   closes.
 - **Each tab's switches** (170b), in the side panel's Detections section, a row per detector under its family: **Auto** announces each
   hit as it becomes known; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
-  hit in the chart's bars (the manual mode). They are saved with the tab and carried to a new tab with its indicators. A tab with a
-  detector on Auto goes on reading its bars while hidden (169a: a perp's market and latest candles, an event chart's live bars).
+  hit in the chart's bars (the manual mode). They are saved with the tab and are its own (the owner, 2026-12-03): a new tab, or one a
+  pick replaces, starts with none on, though it takes the indicators of the tab viewed last. A tab with a detector on Auto goes on
+  reading its bars while hidden (169a: a perp's market and latest candles, an event chart's live bars).
 - **On the chart:** a hit is a mark on its bar, with its label: a bullish one below the bar pointing up in the up colour, a bearish one
   above it pointing down in the down colour, a neutral one (the doji, a squeeze) above it as a dot. A detector on Show marks all its hits; one only
   on Auto marks those it announced. A chart's first read (and a new market, interval or YES/NO view) is history: marked when shown, never
