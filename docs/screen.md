@@ -464,7 +464,8 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   keeps the list of perps for 5 minutes, and its last good copy through a failed read (`market-search.ts`, `perp-service.ts`).
 - **The tab:** labelled with the title, a dot and the ticker (the title clipped first when the strip is crowded; the tooltip adds
   "perp"). It closes without asking (nothing is at stake in it), and Ctrl+Shift+T brings it back with its interval. It is saved with
-  the workspace beside the event tabs.
+  the workspace beside the event tabs. A new tab, perp or event, starts at the interval of the chart tab viewed last (the owner,
+  2026-12-03), as a tab a pick replaces does; at 15m when none is open.
 - **Chart-first** (`perp/PerpTab.tsx`): a top bar across the tab, the chart filling everything under it, and no book column: the book
   is a section of the shell's side panel ("Book"), shown while the tab is active and fed by the tab's own reads.
 - **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker, with the favorite
@@ -591,7 +592,7 @@ The detection phase's steps 3 to 8 (decision 55, 2026-12-03). The math is the de
 - **Each tab's switches** (170b), in the side panel's Detections section, a row per detector under its family: **Auto** announces each
   hit as it becomes known; **Alert** (with Auto) makes the announcement interrupt, a sound and a taskbar flash (173a); **Show** marks every
   hit in the chart's bars (the manual mode). They are saved with the tab and are its own (the owner, 2026-12-03): a new tab, or one a
-  pick replaces, starts with none on, though it takes the indicators of the tab viewed last. A tab with a detector on Auto goes on
+  pick replaces, starts with none on, though it takes the interval and indicators of the tab viewed last. A tab with a detector on Auto goes on
   reading its bars while hidden (169a: a perp's market and latest candles, an event chart's live bars).
 - **On the chart:** a hit is a mark on its bar, with its label: a bullish one below the bar pointing up in the up colour, a bearish one
   above it pointing down in the down colour, a neutral one (the doji, a squeeze) above it as a dot. A detector on Show marks all its hits; one only

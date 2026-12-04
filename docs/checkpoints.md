@@ -16,13 +16,16 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 - **Each tab's switches are its own** (your report, 2026-12-03, that they were shared): a new tab, or one a pick from search replaces,
   starts with every Auto, Alert and Show off. Before, it took the switches of the tab viewed last, so opening the drills one after
   another piled each one's switches onto the next. It still takes that tab's indicators.
+- **A new tab starts at the interval of the tab viewed last** (your choice, 2026-12-03), as a tab a pick replaces already did: set
+  1m once and the next tabs open at 1m. Before, every new tab opened at 15m, and on 15m the 1-minute drills announce nothing for many
+  minutes.
 - **The batched review of steps 7 and 8** found no blocking defect. It added tests: a pivot's 5 bars on each side, and RSI's 14 bars,
   each pinned by a case that turns over if the number changes. It corrected three comments in step 8's tests and recording.
 
 **To try:**
 1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and note the time the window opens.
-2. Open the four drill perps, each in its own tab at **1m**: **KXSYNPATTERNPERP**, **KXSYNSWINGPERP**, **KXSYNDIVPERP** and
-   **KXSYNBREAKPERP** (each new tab's switches all off). On each, turn **Auto** on (not Show) for its family's detectors: Candlestick patterns; Swing structure, Support
+2. Open the four drill perps, each in its own tab at **1m** (set it on the first; the others open at it): **KXSYNPATTERNPERP**,
+   **KXSYNSWINGPERP**, **KXSYNDIVPERP** and **KXSYNBREAKPERP** (each new tab's switches all off). On each, turn **Auto** on (not Show) for its family's detectors: Candlestick patterns; Swing structure, Support
    and resistance, and Trendlines and channels; Divergences; Squeezes and breakouts.
 3. **Automatic:** leave them about 50 minutes, on any tab. Hits are announced as their bars close, each a line in the Detections
    section and a quiet alert, its mark on its chart. The first come about 7 minutes after the start: Bullish Engulfing and Equal High;

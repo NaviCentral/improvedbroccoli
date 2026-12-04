@@ -2,9 +2,9 @@
  * The workspace's tabs, as a pure model: the pinned Account tab, the event tabs and the perp tabs (the chart phase), the rules for a pick
  * (docs/screen.md, rules 1 to 4, 7's cap, 10 and 11), the closed stack and the keyboard's moves. A perp tab is keyed by its perp's ticker and
  * keeps its interval; it is picked, replaced, closed, reopened and counted in the cap as an event tab is. Each event and perp tab keeps its
- * own indicators and detectors (decision 55, 170b); a new tab, or one a pick replaces, starts with the indicators of the chart tab viewed
- * last and no detector switched on (the owner, 2026-12-03: a tab's switches are its own). No React, no I/O: the page keeps a
- * `WorkspaceState` and saves `toSaved`.
+ * own interval, indicators and detectors (decision 55, 170b); a new tab, or one a pick replaces, starts with the interval and the
+ * indicators of the chart tab viewed last and no detector switched on (the owner, 2026-12-03: a tab's switches are its own, and a new
+ * tab follows the interval in use). No React, no I/O: the page keeps a `WorkspaceState` and saves `toSaved`.
  */
 import {
   MAX_EVENT_TITLE_LENGTH,
@@ -420,23 +420,21 @@ export function enterLabel(ws: WorkspaceState, pick: { eventTicker: string } | {
 }
 
 /**
- * What a new tab takes from another: its indicators (decision 55, 170b). Not its detectors' switches: each tab's are its own, so an alert
- * is never switched on by opening a tab (the owner, 2026-12-03).
+ * What a new tab takes from another: its interval (the owner, 2026-12-03) and its indicators (decision 55, 170b). Not its detectors'
+ * switches: each tab's are its own, so an alert is never switched on by opening a tab (the owner, 2026-12-03).
  */
-type Carried = Pick<Tab, 'indicators'>;
-const NOTHING_CARRIED: Carried = { indicators: [] };
+type Carried = Pick<Tab, 'interval' | 'indicators'>;
+const carriedFrom = (t: Tab): Carried => ({ interval: t.interval, indicators: t.indicators });
 
-/** What a new tab starts with: the indicators of the event or perp tab viewed last, none when there is none. */
-function inherited(ws: WorkspaceState): Carried {
+/** What a new tab starts with: what the event or perp tab viewed last carries; nothing (the default interval) when there is none. */
+function inherited(ws: WorkspaceState): Partial<Carried> {
   const last = openTabs(ws).reduce<Tab | undefined>((a, t) => (a === undefined || t.lastViewedSeq > a.lastViewedSeq ? t : a), undefined);
-  return last ? { indicators: last.indicators } : NOTHING_CARRIED;
+  return last ? carriedFrom(last) : {};
 }
 
 /** A new tab for the target, with the next seq. */
-const tabFor = (seq: number, p: PickTarget, carried: Carried, interval?: ChartInterval): Tab =>
-  'perpTicker' in p
-    ? makePerpTab(seq, { ticker: p.perpTicker, ...carried, ...(interval !== undefined ? { interval } : {}) })
-    : makeEventTab(seq, { eventTicker: p.eventTicker, selectedMarket: p.market, ...carried, ...(interval !== undefined ? { interval } : {}) });
+const tabFor = (seq: number, p: PickTarget, carried: Partial<Carried>): Tab =>
+  'perpTicker' in p ? makePerpTab(seq, { ticker: p.perpTicker, ...carried }) : makeEventTab(seq, { eventTicker: p.eventTicker, selectedMarket: p.market, ...carried });
 
 /** Rules 1 to 4 and 7's cap, for an event or a perp: an event and a perp tab are replaced, opened and counted alike. */
 export function pick(ws: WorkspaceState, p: PickTarget, mode: PickMode, override: boolean, atStake: AtStake): { ws: WorkspaceState; outcome: PickOutcome } {
@@ -454,7 +452,7 @@ export function pick(ws: WorkspaceState, p: PickTarget, mode: PickMode, override
   if (effectiveMode(mode, override) === 'replace' && active && active.kind !== 'account' && atStake(active.id) === null) {
     // A new id: what a tab owns is keyed by it and must not carry the old event's state.
     const seq = ws.seq + 1;
-    const fresh = tabFor(seq, p, { indicators: active.indicators }, active.interval);
+    const fresh = tabFor(seq, p, carriedFrom(active));
     const tabs = ws.tabs.map((t) => (t.id === active.id ? fresh : t));
     return { ws: { ...ws, tabs, activeId: fresh.id, seq }, outcome: { kind: 'replaced', tabId: fresh.id } };
   }

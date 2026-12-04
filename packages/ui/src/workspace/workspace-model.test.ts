@@ -413,8 +413,9 @@ describe('the perp tabs', () => {
     let ws = initialWorkspace(null);
     ws = pick(ws, { eventTicker: 'A', market: null }, 'new', false, none).ws;
     ws = pickPerp(ws, 'KXBTCPERP', 'new').ws;
-    ws = setTabState(ws, ws.activeId, { interval: 60, selectedMarket: 'X', view: 'no' });
+    const perp = ws.activeId;
     ws = pick(ws, { eventTicker: 'B', market: null }, 'new', false, none).ws;
+    ws = setTabState(ws, perp, { interval: 60, selectedMarket: 'X', view: 'no' });
     ws = select(ws, ws.tabs[i + 1]!.id);
     const out = toSaved(ws);
     expect(out).toEqual(mixed(i));
@@ -545,14 +546,16 @@ describe("each tab's detectors' switches (decision 55)", () => {
     expect(tabOf(ws, 'KXBTCPERP').detectors).toEqual([{ kind: 'doji', shown: true }]);
   });
 
-  it("are none on a new tab, or one a pick replaces, which take the indicators of the tab viewed last (the owner, 2026-12-03)", () => {
+  it('are none on a new tab, or one a pick replaces, which take the interval and indicators of the tab viewed last (the owner, 2026-12-03)', () => {
     const sma = [{ id: 1, kind: 'sma', params: { length: 20 } }];
-    let ws = initialWorkspace({ version: 1, tabs: [{ kind: 'perp', ticker: 'KXBTCPERP', interval: 15, indicators: sma, detectors: on }], active: 0 });
+    let ws = initialWorkspace({ version: 1, tabs: [{ kind: 'perp', ticker: 'KXBTCPERP', interval: 1, indicators: sma, detectors: on }], active: 0 });
     ws = pick(ws, { eventTicker: 'KXA-1', market: null }, 'new', false, none).ws;
-    expect([tabOf(ws, 'KXA-1').indicators, tabOf(ws, 'KXA-1').detectors]).toEqual([sma, []]);
-    expect(toSaved(ws).tabs.find((t) => t.kind !== 'perp')).toEqual({ eventTicker: 'KXA-1', selectedMarket: null, view: 'yes', interval: 15, indicators: sma });
+    expect([tabOf(ws, 'KXA-1').interval, tabOf(ws, 'KXA-1').indicators, tabOf(ws, 'KXA-1').detectors]).toEqual([1, sma, []]);
+    expect(toSaved(ws).tabs.find((t) => t.kind !== 'perp')).toEqual({ eventTicker: 'KXA-1', selectedMarket: null, view: 'yes', interval: 1, indicators: sma });
     ws = select(ws, tabOf(ws, 'KXBTCPERP').id);
     ws = pick(ws, { perpTicker: 'KXETHPERP' }, 'replace', false, none).ws;
-    expect([tabOf(ws, 'KXETHPERP').indicators, tabOf(ws, 'KXETHPERP').detectors]).toEqual([sma, []]);
+    expect([tabOf(ws, 'KXETHPERP').interval, tabOf(ws, 'KXETHPERP').indicators, tabOf(ws, 'KXETHPERP').detectors]).toEqual([1, sma, []]);
+    // With no chart tab open, a new tab starts at 15m.
+    expect(pick(initialWorkspace(null), { perpTicker: 'KXETHPERP' }, 'new', false, none).ws.tabs.find((t) => t.kind === 'perp')!.interval).toBe(15);
   });
 });
