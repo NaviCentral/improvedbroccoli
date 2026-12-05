@@ -40,6 +40,8 @@ export interface ChartPoint {
   openInterest?: number;
   /** A perp's funding rate in percent, the last funding's at or before the bar's open (the Funding Rate indicator's; decision 58); absent before the first held. */
   funding?: number;
+  /** A perp's premium index in percent, the bar's last minute's held (the Premium Index indicator's; decision 58, 184a); absent where none is. */
+  premium?: number;
   /**
    * Set only on a bar's point that shows nothing else of its bar (no trade, no volume, both sides empty), so it is never read as a quiet
    * slot: the bid and ask lines carry on across a quiet slot and stop at an empty side (`quote-lines.ts`).

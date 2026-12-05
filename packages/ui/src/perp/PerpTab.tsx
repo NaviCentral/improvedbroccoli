@@ -10,7 +10,7 @@
  * tab only reads. Its indicators (decision 55, 170b) are the tab's, saved with the workspace: the top bar's Indicators button or `/` adds
  * one, its legend line on the chart hides, sets or removes it (`chart/IndicatorDialogs.tsx`).
  */
-import type { ChartInterval, PerpBar, PerpBookView, PerpFunding, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, PerpBookView, PerpFunding, PerpPremium, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { watching } from '../chart/detection-model';
 import { useAlertWatched } from '../drawing/alert-watch';
@@ -41,6 +41,8 @@ export interface PerpTabData {
   getBook(ticker: string): Pending<PerpBookView | null>;
   /** The fundings paid in [fromTs, toTs), Unix seconds, oldest first (decision 58: the Funding Rate indicator's). */
   getFunding(ticker: string, fromTs: number, toTs: number): Pending<PerpFunding[]>;
+  /** The premium index over [fromTs, toTs), Unix seconds, at most an hour, each minute's last value (decision 58, 184a: the Premium Index's). */
+  getPremium(ticker: string, fromTs: number, toTs: number): Pending<PerpPremium[]>;
 }
 
 export interface PerpTabProps {
@@ -110,6 +112,7 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
   const bookNote = book.failed && !missing ? "couldn't read the book" : null;
   const getCandles = useCallback((t: string, iv: ChartInterval, fromTs: number, toTs: number) => data.getCandles(t, iv, fromTs, toTs), [data]);
   const getFunding = useCallback((t: string, fromTs: number, toTs: number) => data.getFunding(t, fromTs, toTs), [data]);
+  const getPremium = useCallback((t: string, fromTs: number, toTs: number) => data.getPremium(t, fromTs, toTs), [data]);
   const account = useSharedAccount();
   const positions = useMemo(() => perpPositionLines(account.view, ticker, spec), [account.view, ticker, spec]);
   const indicatorDialogs = useIndicatorDialogs(indicators, onIndicators, indicatorKey, true);
@@ -136,6 +139,7 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
               missing={missing}
               getCandles={getCandles}
               getFunding={getFunding}
+              getPremium={getPremium}
               positions={positions}
               indicators={indicators}
               indicatorActions={indicatorDialogs.actions}

@@ -29,7 +29,7 @@
  *
  * The points have the event chart's shape (`ChartPoint`), so `quote-lines.ts`, `tailFrom` and the fit's rules apply as they are.
  */
-import type { ChartInterval, PerpBar, PerpFunding } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, PerpFunding, PerpPremium } from '@improvedbroccoli/protocol';
 import { barSlot, contractsOf, join, MAX_POINTS, nextSlot, slotTime, type ChartPoint } from '../chart/bar-grid';
 import { lookback, tailFrom } from '../chart/candle-model';
 import { answeredHistory, reloadWindow, type CandleWindow, type HistoryState } from '../chart/chart-history';
@@ -215,6 +215,56 @@ export function withFunding(points: ChartPoint[], fundings: readonly PerpFunding
     while (j + 1 < fundings.length && fundings[j + 1]!.timeMs / 1000 <= p.time) j++;
     const rate = j < 0 ? Number.NaN : Number(fundings[j]!.rate) * 100;
     return Number.isFinite(rate) ? { ...p, funding: rate } : p;
+  });
+}
+
+// ---- The premium index (decision 58, 184a; the parity phase's slice 2, step 6) ------------------------------------------------------
+
+/** The premium index's minutes held for a perp: up to when they were read (Unix seconds; 0 when none), oldest first. */
+export interface PremiumHeld {
+  toTs: number;
+  list: readonly PerpPremium[];
+}
+
+export const NO_PREMIUM: PremiumHeld = { toTs: 0, list: [] };
+
+/** The intervals the premium index is drawn on (184a): Kalshi serves it an hour a read, so 6 hours cover a 1m or a 5m chart's latest bars. */
+export const PREMIUM_INTERVALS: readonly ChartInterval[] = [1, 5];
+/** How far back it is held, and how often the latest is read. */
+export const PREMIUM_HOURS = 6;
+export const PREMIUM_POLL_MS = 30_000;
+
+/**
+ * The premium index's reads next at `nowSec`: none held, or held up to more than an hour ago, the last PREMIUM_HOURS in hours (the
+ * most a read spans), oldest first; else from the minute before what is held ends to now (its last minute read again, complete).
+ */
+export function premiumWindows(held: PremiumHeld, nowSec: number): { fromTs: number; toTs: number }[] {
+  const now = Math.floor(nowSec);
+  if (held.toTs === 0 || now - held.toTs > 3600) return Array.from({ length: PREMIUM_HOURS }, (_, i) => ({ fromTs: now - (PREMIUM_HOURS - i) * 3600, toTs: now - (PREMIUM_HOURS - i - 1) * 3600 }));
+  return now > held.toTs ? [{ fromTs: Math.floor(held.toTs / 60) * 60 - 60, toTs: now }] : [];
+}
+
+/** The minutes held with reads up to `toTs` merged in: a minute read again replacing the one held, oldest first, those older than PREMIUM_HOURS let go. */
+export function mergedPremium(held: PremiumHeld, toTs: number, read: readonly PerpPremium[]): PremiumHeld {
+  const byTime = new Map<number, PerpPremium>();
+  for (const m of [...held.list, ...read]) byTime.set(m.timeMs, m);
+  const from = (toTs - PREMIUM_HOURS * 3600) * 1000;
+  return { toTs: Math.max(held.toTs, toTs), list: [...byTime.values()].filter((m) => m.timeMs >= from).sort((a, b) => a.timeMs - b.timeMs) };
+}
+
+/** The points with each bar's premium index, in percent: the last minute's held within its slot ([time, time + interval)); none where none is, or on another interval than 1m and 5m. */
+export function withPremium(points: ChartPoint[], minutes: readonly PerpPremium[], interval: ChartInterval): ChartPoint[] {
+  if (minutes.length === 0 || !PREMIUM_INTERVALS.includes(interval)) return points;
+  let j = 0;
+  return points.map((p) => {
+    const end = (p.time + interval * 60) * 1000;
+    let last: PerpPremium | null = null;
+    while (j < minutes.length && minutes[j]!.timeMs < end) {
+      if (minutes[j]!.timeMs >= p.time * 1000) last = minutes[j]!;
+      j++;
+    }
+    const v = last === null ? Number.NaN : Number(last.value) * 100;
+    return Number.isFinite(v) ? { ...p, premium: v } : p;
   });
 }
 

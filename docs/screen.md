@@ -564,6 +564,11 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   an hour before, so a funding written late is read again), and older ones as history reaches back. Kalshi's estimate of the next
   funding stays in the tab's header. It takes alerts as the other indicators do (an alert's own reads carry the fundings the chart
   holds).
+- **Premium Index** (slice 2, step 6; decision 58, 184a), a perp's only: Kalshi's premium index (what the funding rate is made from,
+  "informational" in its spec) in percent, four decimals, each bar's last minute's, a line in a pane of its own; on the 1m and 5m charts
+  only, over its last 6 hours: Kalshi serves a second at a time and an hour a read, so the core sends each minute's last value and the
+  chart reads the 6 hours in six reads, then the latest every 30 s, while the tab has the indicator. On longer intervals its pane is
+  empty.
 
 ## The detectors
 

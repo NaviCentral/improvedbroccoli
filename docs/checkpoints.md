@@ -5,6 +5,22 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2, step 6, the premium index
+
+**What changed:**
+- **Premium Index** is in Indicators on a perp's chart. It's a line in a pane of its own: Kalshi's premium index, which the funding
+  rate is made from, in percent with four decimals, for each bar's last minute.
+- **It's drawn on 1m and 5m, over the last 6 hours.** Kalshi serves it a second at a time, at most an hour per read, so longer charts
+  would need hundreds of reads.
+
+**To try:**
+1. `pnpm start`, open a perp at 1m, and add **Premium Index**. A pane fills with the last 6 hours, and the line moves on with the
+   bars.
+2. Switch to 5m: the same 6 hours, a point every 5 minutes. Switch to 1h: its pane is empty.
+
+**Not done:**
+- Nothing on 15m and longer, and nothing older than 6 hours.
+
 ### 2026-12-04: parity slice 2, step 5, the funding rate
 
 **What changed:**

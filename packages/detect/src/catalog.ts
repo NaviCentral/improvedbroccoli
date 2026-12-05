@@ -22,7 +22,7 @@ import type { Bar, Series } from './bar';
 import { macd, rsi } from './momentum';
 import { atr, bollinger } from './volatility';
 
-export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap' | 'oi' | 'funding';
+export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap' | 'oi' | 'funding' | 'premium';
 
 /**
  * What an indicator may read beyond its bars: the day a bar's time falls in (any number naming it), the chart's; and the first time
@@ -194,6 +194,20 @@ export const INDICATORS: readonly IndicatorDef[] = [
     params: [],
     outputs: [{ key: 'funding', label: 'Funding', style: 'line', color: '#e91e63' }],
     compute: (bars) => ({ funding: bars.map((b) => b.funding ?? null) }),
+  },
+  {
+    // A perp's premium index (decision 58, 184a; slice 2, step 6), in percent: each bar's last minute's, over its last 6 hours on the 1m
+    // and 5m charts only (Kalshi serves it an hour a read), in a pane of its own.
+    kind: 'premium',
+    name: 'Premium Index',
+    short: 'Premium',
+    place: 'pane',
+    units: 'plain',
+    decimals: 4,
+    perpOnly: true,
+    params: [],
+    outputs: [{ key: 'premium', label: 'Premium', style: 'line', color: '#00897b' }],
+    compute: (bars) => ({ premium: bars.map((b) => b.premium ?? null) }),
   },
 ];
 

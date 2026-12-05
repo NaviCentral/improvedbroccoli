@@ -20,7 +20,7 @@ import { readPanel } from '../bridge';
 import { feedSnapshot, liveClient, subscribeChannel } from '../channel';
 import { ConfirmDialog } from '../controls/Dialog';
 import { WindowEnvironment } from '../controls/WindowEnvironment';
-import { getMarket, getPerpBook, getPerpCandles, getPerpFunding, getPerpMarket } from '../data';
+import { getMarket, getPerpBook, getPerpCandles, getPerpFunding, getPerpMarket, getPerpPremium } from '../data';
 import type { Timers } from '../data-port';
 import { EventTab } from '../event-tab/EventTab';
 import { lookEventStatus } from '../favorites/event-status';
@@ -94,7 +94,7 @@ type Confirm =
   | { kind: 'make-room'; closeId: string; closeTicker: string; target: PickTarget; title: string };
 
 /** What a perp tab reads through: the data client's perp reads. */
-const perpData: PerpTabData = { getMarket: getPerpMarket, getCandles: getPerpCandles, getBook: getPerpBook, getFunding: getPerpFunding };
+const perpData: PerpTabData = { getMarket: getPerpMarket, getCandles: getPerpCandles, getBook: getPerpBook, getFunding: getPerpFunding, getPremium: getPerpPremium };
 
 /** A tab's ticker in the page's words: its event's, or its perp's. */
 const tabTicker = (t: { eventTicker: string | null; perpTicker: string | null } | undefined): string => t?.eventTicker ?? t?.perpTicker ?? '';

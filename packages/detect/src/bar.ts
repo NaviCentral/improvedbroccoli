@@ -16,6 +16,8 @@ export interface Bar {
   openInterest?: number;
   /** A perp's funding rate in percent: the last funding's at or before the bar's open (the Funding Rate indicator's). */
   funding?: number;
+  /** A perp's premium index in percent at the bar's last minute held (the Premium Index indicator's). */
+  premium?: number;
 }
 
 /** An indicator's output: one value per bar, at the bar's index, null where it has none (its first bars, before it has enough of them). */

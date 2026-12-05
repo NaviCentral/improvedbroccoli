@@ -27,7 +27,7 @@ describe('the indicator catalog', () => {
 
   it('finds an indicator by its kind, and none for a kind it does not have', () => {
     expect(indicatorDef('sma')?.short).toBe('SMA');
-    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr', 'vwap', 'oi', 'funding']);
+    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr', 'vwap', 'oi', 'funding', 'premium']);
     expect(indicatorDef('nope')).toBeUndefined();
     expect(indicatorDef('constructor')).toBeUndefined();
   });
@@ -85,6 +85,8 @@ describe('the indicator catalog', () => {
     const def = indicatorDef('funding')!;
     expect(def.compute([{ ...bar(60, 1), funding: 0.015 }, bar(120, 2)], {}, DAYS)).toEqual({ funding: [0.015, null] });
     expect([def.perpOnly, def.decimals, indicatorDef('oi')!.perpOnly]).toEqual([true, 4, undefined]);
+    const premium = indicatorDef('premium')!;
+    expect([premium.compute([{ ...bar(60, 1), premium: -0.01 }, bar(120, 2)], {}, DAYS), premium.perpOnly, premium.decimals]).toEqual([{ premium: [-0.01, null] }, true, 4]);
   });
 
   it("Open Interest: each bar's, none where a bar has none", () => {

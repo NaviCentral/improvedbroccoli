@@ -171,7 +171,10 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
 6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m. **The first part is in** (2026-12-04): the read (`perp-premium`, at most
    `MAX_PERP_PREMIUM_SEC`, an hour: Kalshi refuses more, read 2026-12-04, its points a second each, `second_ts` an ISO time and
    `premium_index` decimal text); the core sends each minute's last value (`minuteValues`), 60 points an hour rather than 3,600; the
-   simulated Kalshi serves it within the hour, the fake core a minute each. The pane is the second part.
+   simulated Kalshi serves it within the hour, the fake core a minute each. **The second part is in** (2026-12-04): the Premium Index
+   indicator (`premium`, a perp's only, four decimals); each bar's last minute's in percent on 1m and 5m (`withPremium`); the chart's
+   reads while the tab has it and shows 1m or 5m: the 6 hours in six hourly reads, then the latest every 30 s from the minute before
+   (`premiumWindows`, `mergedPremium`, older than 6 hours let go).
 7. **The marks and the index** (185a): the settlement mark, the liquidation mark and the index as horizontal lines at their current
    values, each with its switch.
 8. **The slice's gate:** the owner adds each new indicator on a perp; sets an alert on an indicator at another interval than the

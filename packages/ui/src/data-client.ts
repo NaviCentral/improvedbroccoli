@@ -36,6 +36,7 @@ import type {
   PerpBar,
   PerpBookView,
   PerpFunding,
+  PerpPremium,
   PerpFundingView,
   PerpHit,
   PerpView,
@@ -158,6 +159,8 @@ export interface DataClient {
   getPerpBook(ticker: string): Pending<PerpBookView>;
   /** A perp's fundings paid in [fromTs, toTs) (Unix seconds, at most 400 days), oldest first (decision 58); rejects with the core's fixed phrase when the read failed. */
   getPerpFunding(ticker: string, fromTs: number, toTs: number): Pending<PerpFunding[]>;
+  /** A perp's premium index over [fromTs, toTs) (Unix seconds, at most an hour), each minute's last value, oldest first (decision 58, 184a); rejects with the core's fixed phrase when the read failed. */
+  getPerpPremium(ticker: string, fromTs: number, toTs: number): Pending<PerpPremium[]>;
   /**
    * Every perp in the core's list (the fresh start's), active ones first, then by ticker; `[]` while the core's list can't be read. From the list
    * the core holds, or its first read from Kalshi (the core waits at most 10 s for it), so it waits as a Kalshi read.
@@ -317,6 +320,7 @@ export function createDataClient(requests: DataRequests, channel: ChannelWatch, 
       map(send({ type: 'perp-candles', ticker, periodMinutes, fromTs, toTs }, 'perp-candles-result', WAIT_MS.kalshi, 'read'), (r) => perpValue(r.bars, r.error)),
     getPerpBook: (ticker) => map(send({ type: 'perp-book', ticker }, 'perp-book-result', WAIT_MS.kalshi, 'read'), (r) => perpValue(r.book, r.error)),
     getPerpFunding: (ticker, fromTs, toTs) => map(send({ type: 'perp-funding', ticker, fromTs, toTs }, 'perp-funding-result', WAIT_MS.kalshi, 'read'), (r) => perpValue(r.fundings, r.error)),
+    getPerpPremium: (ticker, fromTs, toTs) => map(send({ type: 'perp-premium', ticker, fromTs, toTs }, 'perp-premium-result', WAIT_MS.kalshi, 'read'), (r) => perpValue(r.minutes, r.error)),
     getPerpList: () => map(send({ type: 'perp-list' }, 'perp-list-result', WAIT_MS.kalshi, 'read'), (r) => r.perps),
     getOwnerFills: (ticker, fromTs) => map(send({ type: 'fills', ticker, fromTs }, 'fills-result', WAIT_MS.store, 'read'), (r) => r.fills),
     followedLoad: () => map(send({ type: 'followed-load' }, 'followed', WAIT_MS.store, 'read'), followed),

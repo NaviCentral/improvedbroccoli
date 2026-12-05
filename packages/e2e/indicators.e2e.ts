@@ -210,6 +210,31 @@ test("the Funding Rate is drawn in a pane of its own, the legend giving the rate
   expect(desk.core.perps.reads.some((r) => r.kind === 'funding' && r.ticker === FAKE_COIN_PERP)).toBe(true);
 });
 
+// The Premium Index (the parity phase's slice 2, step 6; decision 58, 184a): a perp's own, on 1m and 5m, its last 6 hours.
+test('the Premium Index is drawn on the 1m chart in a pane of its own, read an hour at a time', async ({ page, desk }) => {
+  const minute = 60;
+  const last = Math.floor(Date.now() / 1000 / minute) * minute - minute;
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, Array.from({ length: 400 }, (_, i) => {
+    const start = last - (399 - i) * minute;
+    return { startMs: start * 1000, endMs: (start + minute) * 1000, price: { open: 62_500_000, high: 62_500_000, low: 62_500_000, close: 62_500_000 }, bid: null, ask: null, volume: 10 };
+  }));
+  await openPerp(page, desk, FAKE_COIN_PERP);
+  await tabInView(page).getByTestId('perp-interval-1m').click();
+  await tabInView(page).getByTestId('perp-indicators').click();
+  const dialog = page.getByTestId('indicators-dialog');
+  await dialog.getByTestId('indicators-search').fill('premium');
+  await dialog.getByTestId('indicator-add-premium').click();
+  await dialog.getByTestId('indicators-close').click();
+  await expect(legend(page)).toHaveAttribute('data-panes', '2');
+  await offChart(page);
+  const value = tabInView(page).getByTestId('indicator-pane-legend-1').getByTestId('indicator-value-1-premium');
+  await expect(value).toHaveText(/^-?0\.0\d{3}$/);
+  expect(Math.abs(Number(await value.textContent()))).toBeLessThanOrEqual(0.02);
+  // Six reads of an hour each, the last ending now.
+  await expect.poll(() => desk.core.perps.reads.filter((r) => r.kind === 'premium').length).toBeGreaterThanOrEqual(6);
+  expect(desk.core.perps.reads.filter((r) => r.kind === 'premium').every((r) => r.toTs! - r.fromTs! <= 3600)).toBe(true);
+});
+
 // The panes (step 2, and step 1's review): RSI and MACD each in a pane of their own below the price, in the order added, each legend at
 // its pane's top; RSI removed, its pane goes and MACD's moves up, its legend with it.
 test('RSI and MACD each take a pane below the price, their legends at their panes; removing the first moves the second up', async ({ page, desk }) => {

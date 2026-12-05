@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { askedHistory, startHistory } from '../chart/chart-history';
 import { quoteLine } from '../chart/quote-lines';
 import { closedBars } from '../chart/detection-model';
-import { answeredPerpHistory, closedAsOf, FUNDING_FRESH_SEC, fundingWindow, latestWindow, mergedFundings, mergePerpBars, NO_FUNDINGS, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints, withFunding } from './perp-chart-model';
+import { answeredPerpHistory, closedAsOf, FUNDING_FRESH_SEC, fundingWindow, latestWindow, mergedFundings, mergedPremium, mergePerpBars, NO_FUNDINGS, NO_PREMIUM, premiumWindows, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints, withFunding, withPremium } from './perp-chart-model';
 import { perpPriceSpec } from './perp-price';
 
 const BTC = perpPriceSpec({ contractSize: 100, underlyingMultiplier: 1_000_000, tickSize: 100 })!;
@@ -139,6 +139,31 @@ describe('the funding rate on the points (decision 58)', () => {
     // A funding read again replaces the one held; the span grows; oldest first.
     const more = mergedFundings(held, { fromTs: now - H, toTs: now + 600 }, [f(now - 3 * H, '0.0002'), f(now + 300, '0.0003')]);
     expect(more).toEqual({ fromTs: now - 86_400, toTs: now + 600, list: [f(now - 3 * H, '0.0002'), f(now + 300, '0.0003')] });
+  });
+});
+
+describe('the premium index on the points (decision 58, 184a)', () => {
+  const m = (sec: number, value: string) => ({ timeMs: sec * 1000, value });
+
+  it("gives each bar its last minute's within its slot, in percent, on 1m and 5m only", () => {
+    const points = [0, 300, 600].map((time) => ({ time, volume: 0 }));
+    const minutes = [m(0, '0.0001'), m(240, '0.0003'), m(660, 'x')];
+    expect(withPremium(points, minutes, 5).map((p) => p.premium)).toEqual([0.03, undefined, undefined]);
+    expect(withPremium(points, minutes, 15)).toBe(points);
+    expect(withPremium([{ time: 240, volume: 0 }], minutes, 1)[0]!.premium).toBe(0.03);
+  });
+
+  it('reads the last 6 hours an hour a read, then from the minute before what is held ends; all again after more than an hour', () => {
+    const now = 100_000;
+    const first = premiumWindows(NO_PREMIUM, now);
+    expect(first).toHaveLength(6);
+    expect([first[0], first[5]]).toEqual([{ fromTs: now - 6 * 3600, toTs: now - 5 * 3600 }, { fromTs: now - 3600, toTs: now }]);
+    const held = mergedPremium(NO_PREMIUM, now, [m(now - 7 * 3600, '1'), m(now - 120, '2')]);
+    expect(held).toEqual({ toTs: now, list: [m(now - 120, '2')] }); // older than 6 hours let go
+    expect(premiumWindows(held, now + 30)).toEqual([{ fromTs: Math.floor(now / 60) * 60 - 60, toTs: now + 30 }]);
+    expect(premiumWindows(held, now)).toEqual([]);
+    expect(premiumWindows(held, now + 3601)).toHaveLength(6);
+    expect(mergedPremium(held, now + 60, [m(now - 120, '5')]).list).toEqual([m(now - 120, '5')]);
   });
 });
 
