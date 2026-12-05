@@ -6,11 +6,12 @@
  * accent (`hlc-area-series.ts`, a custom series).
  */
 import type { ChartType } from '@improvedbroccoli/protocol';
-import { AreaSeries, BarSeries, BaselineSeries, HistogramSeries, LineSeries, LineType, type IChartApi, type ISeriesApi, type PriceFormat, type SeriesType } from 'lightweight-charts';
+import { AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, HistogramSeries, LineSeries, LineType, type IChartApi, type ISeriesApi, type PriceFormat, type SeriesType } from 'lightweight-charts';
 import { withAlpha } from '../theme/theme';
 import type { ChartPoint } from './bar-grid';
 import { baselineLevel, displayData, type TypeColours } from './chart-type';
 import { HlcAreaSeries } from './hlc-area-series';
+import { VolumeCandleSeries } from './volume-candle-series';
 
 /** The width of a line's, an area's and a baseline's line, px. */
 const LINE_PX = 2;
@@ -31,7 +32,11 @@ export class DisplaySeries {
     if (type === 'candles') return;
     const common = { priceFormat: this.priceFormat(), autoscaleInfoProvider: () => null };
     this.series =
-      type === 'bars'
+      type === 'hollowCandles' || type === 'heikinAshi' || type === 'highLow'
+        ? this.chart.addSeries(CandlestickSeries, { ...common, borderVisible: type !== 'heikinAshi', wickVisible: type !== 'highLow' })
+        : type === 'volumeCandles'
+          ? (this.chart.addCustomSeries(new VolumeCandleSeries(), common) as unknown as ISeriesApi<SeriesType>)
+      : type === 'bars'
         ? this.chart.addSeries(BarSeries, common)
         : type === 'line' || type === 'lineMarkers' || type === 'stepLine'
           ? this.chart.addSeries(LineSeries, { ...common, lineWidth: LINE_PX, pointMarkersVisible: type === 'lineMarkers', lineType: type === 'stepLine' ? LineType.WithSteps : LineType.Simple })
@@ -60,8 +65,10 @@ export class DisplaySeries {
     const s = this.series;
     if (!s) return;
     const options =
-      this.type === 'bars'
+      this.type === 'bars' || this.type === 'volumeCandles'
         ? { upColor: c.up, downColor: c.down }
+        : this.type === 'heikinAshi' || this.type === 'hollowCandles' || this.type === 'highLow'
+          ? { upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down }
         : this.type === 'line' || this.type === 'lineMarkers' || this.type === 'stepLine'
           ? { color: c.accent }
           : this.type === 'hlcArea'

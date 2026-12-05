@@ -5,6 +5,11 @@
  * draws the points over it (`displayData`). Indicators, detectors and alerts read the real bars whatever the type.
  *
  * - **Bars:** each bar's open, high, low and close, its colour its direction's, as the candles'.
+ * - **Hollow candles** (TradingView's): a candle that closed above its open drawn hollow (its outline only), one that closed at or below
+ *   it filled; its colour the rising one when it closed at or above the bar before's close, else the falling one.
+ * - **Volume candles:** the candles, each as wide as its volume among the bars in view (`volume-candle-series.ts`).
+ * - **High-low:** a body from each bar's high to its low, in the accent (TradingView's look unverified).
+ * - **Heikin Ashi:** the averaged candles (`heikinAshi`), drawn as candles; the real bars stay under them for everything else (191a).
  * - **Line, line with markers, step line, area, baseline:** each bar's close (with a dot at each, or as steps, held until the next).
  *   The baseline's level is midway between the lowest and the highest close held
  *   (TradingView's starts at 50% of the scale: unverified that its level is the closes'), above it in the rising colour, below in the
@@ -22,6 +27,8 @@ import type { ChartPoint } from './bar-grid';
 export const CHART_TYPE_MENU: readonly { type: ChartType; name: string }[] = [
   { type: 'bars', name: 'Bars' },
   { type: 'candles', name: 'Candles' },
+  { type: 'hollowCandles', name: 'Hollow candles' },
+  { type: 'volumeCandles', name: 'Volume candles' },
   { type: 'line', name: 'Line' },
   { type: 'lineMarkers', name: 'Line with markers' },
   { type: 'stepLine', name: 'Step line' },
@@ -29,6 +36,8 @@ export const CHART_TYPE_MENU: readonly { type: ChartType; name: string }[] = [
   { type: 'hlcArea', name: 'HLC area' },
   { type: 'baseline', name: 'Baseline' },
   { type: 'columns', name: 'Columns' },
+  { type: 'highLow', name: 'High-low' },
+  { type: 'heikinAshi', name: 'Heikin Ashi' },
 ];
 
 export const chartTypeName = (t: ChartType): string => CHART_TYPE_MENU.find((m) => m.type === t)?.name ?? t;
@@ -40,17 +49,49 @@ export interface TypeColours {
   accent: string;
 }
 
-/** A display series' data item: a bar's prices, a value (a close, a column's coloured), or nothing (a slot with no candle). */
-export type DisplayItem = { time: number } | { time: number; open: number; high: number; low: number; close: number } | { time: number; high: number; low: number; close: number } | { time: number; value: number; color?: string };
+/** A display series' data item: a bar's prices (with its own colours, or its volume), a value (a close, a column's coloured), or nothing (a slot with no candle). */
+export type DisplayItem =
+  | { time: number }
+  | { time: number; open: number; high: number; low: number; close: number; color?: string; borderColor?: string; wickColor?: string; volume?: number }
+  | { time: number; high: number; low: number; close: number }
+  | { time: number; value: number; color?: string };
+
+/**
+ * Heikin Ashi's candles from the real ones (a slot with no candle passed over, the averages going on across it): each close the mean of
+ * the bar's four prices; each open the mean of the candle before's open and close (the first's, the mean of its own open and close);
+ * each high and low the bar's, or the candle's open or close where they lie beyond.
+ */
+export function heikinAshi(points: readonly ChartPoint[]): Map<number, { open: number; high: number; low: number; close: number }> {
+  const out = new Map<number, { open: number; high: number; low: number; close: number }>();
+  let before: { open: number; close: number } | null = null;
+  for (const p of points) {
+    if (!p.candle) continue;
+    const { open, high, low, close } = p.candle;
+    const haClose = (open + high + low + close) / 4;
+    const haOpen: number = before === null ? (open + close) / 2 : (before.open + before.close) / 2;
+    out.set(p.time, { open: haOpen, high: Math.max(high, haOpen, haClose), low: Math.min(low, haOpen, haClose), close: haClose });
+    before = { open: haOpen, close: haClose };
+  }
+  return out;
+}
 
 /** What the display series draws for `type` from the chart's points; none for candles (the candle series draws them). */
 export function displayData(type: ChartType, points: readonly ChartPoint[], c: TypeColours): DisplayItem[] {
   if (type === 'candles') return [];
+  const ha = type === 'heikinAshi' ? heikinAshi(points) : null;
   let previous: number | null = null;
   return points.map((p): DisplayItem => {
     if (!p.candle) return { time: p.time };
     const { open, high, low, close } = p.candle;
     if (type === 'bars') return { time: p.time, open, high, low, close };
+    if (ha) return { time: p.time, ...ha.get(p.time)! };
+    if (type === 'volumeCandles') return { time: p.time, open, high, low, close, volume: p.volume };
+    if (type === 'highLow') return { time: p.time, open: high, high, low, close: low, color: c.accent, borderColor: c.accent, wickColor: c.accent };
+    if (type === 'hollowCandles') {
+      const colour = previous === null || close >= previous ? c.up : c.down;
+      previous = close;
+      return { time: p.time, open, high, low, close, color: close > open ? 'transparent' : colour, borderColor: colour, wickColor: colour };
+    }
     if (type === 'hlcArea') return { time: p.time, high, low, close };
     if (type === 'columns') {
       const up = previous === null || close >= previous;

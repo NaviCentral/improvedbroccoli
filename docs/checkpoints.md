@@ -5,6 +5,25 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 3, step 3, the rest of the candle and bar families
+
+**What changed:**
+- **Four more chart types:**
+  - **Hollow candles:** a candle that closed above its open is an outline; one that closed at or below it is filled. Each is green
+    or red by the close before.
+  - **Volume candles:** each candle as wide as its volume among the bars in view.
+  - **High-low:** a body from each bar's high to its low.
+  - **Heikin Ashi:** the averaged candles.
+- **Heikin Ashi only changes the picture.** Indicators, detections, drawings' magnet and alerts still read the real bars.
+
+**To try:**
+1. `pnpm start`, open a perp at 1h, and pick each of the four.
+2. On Heikin Ashi, add RSI and draw a horizontal line with the magnet on: RSI's values and the magnet's prices are the real bars', not
+   the averaged candles'.
+
+**Not done:**
+- When the last candle is hollow, its price label on the axis has no fill.
+
 ### 2026-12-04: parity slice 3, step 2, the rest of the line family
 
 **What changed:**

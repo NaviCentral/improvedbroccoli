@@ -145,7 +145,9 @@ What the screen is now is [screen.md](screen.md) ("Alerts on an indicator", the 
    `LineType.WithSteps`); the HLC area a custom series (`hlc-area-series.ts`), its bands broken at a slot with no candle.
 3. **The rest of the candle and bar families:** hollow candles, volume candles (each candle as wide as its volume: a custom series),
    high-low and Heikin Ashi (computed from the real bars, pure, tested against a worked example; indicators, detectors, alerts and the
-   drawings' magnet still on the real bars: 191a).
+   drawings' magnet still on the real bars: 191a). **In** (2026-12-04): hollow candles and high-low as the library's candles with each
+   bar's own colours; Heikin Ashi computed (`heikinAshi`, a worked example by hand) and drawn as candles; volume candles a custom series
+   (`volume-candle-series.ts`, the widths by `volumeShare`). A hollow last candle's label on the axis takes its see-through fill.
 4. **The slice's gate:** the owner switches a perp's chart and an event market's through each type, sees the indicators, the
    detections and the drawings stay on the real bars, and a new tab start with the type viewed last.
 

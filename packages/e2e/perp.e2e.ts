@@ -344,7 +344,7 @@ test('the chart type (decision 59): Line draws the closes over see-through candl
   // Every type draws without an error (the HLC area is a series of the app's own), then Line again.
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  for (const [value, name] of [['bars', 'Bars'], ['lineMarkers', 'Line with markers'], ['stepLine', 'Step line'], ['area', 'Area'], ['hlcArea', 'HLC area'], ['baseline', 'Baseline'], ['columns', 'Columns'], ['line', 'Line']] as const) {
+  for (const [value, name] of [['bars', 'Bars'], ['hollowCandles', 'Hollow candles'], ['volumeCandles', 'Volume candles'], ['lineMarkers', 'Line with markers'], ['stepLine', 'Step line'], ['area', 'Area'], ['hlcArea', 'HLC area'], ['baseline', 'Baseline'], ['columns', 'Columns'], ['highLow', 'High-low'], ['heikinAshi', 'Heikin Ashi'], ['line', 'Line']] as const) {
     await type.click();
     await page.getByTestId('perp-chart-type-list').locator(`[data-value="${value}"]`).click();
     await expect(type).toContainText(name);
