@@ -1,14 +1,16 @@
 /**
  * A chart's display series (decision 59; the parity phase's slice 3): the series of the chart's type, drawn over its candle series, which
  * is see-through then (`candleStyle`); none for candles. What it draws is `chart-type.ts`'s (`displayData`); it takes no part in the
- * price axis's range (the candles keep it, on the real bars), and its colours are the theme's: a line's and an area's the accent, the
- * bars', the columns' and the baseline's the rising and falling ones.
+ * price axis's range (the candles keep it, on the real bars), and its colours are the theme's: a line's (with markers, or stepped) and an
+ * area's the accent, the bars', the columns' and the baseline's the rising and falling ones, the HLC area's fills those and its close the
+ * accent (`hlc-area-series.ts`, a custom series).
  */
 import type { ChartType } from '@improvedbroccoli/protocol';
-import { AreaSeries, BarSeries, BaselineSeries, HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type PriceFormat, type SeriesType } from 'lightweight-charts';
+import { AreaSeries, BarSeries, BaselineSeries, HistogramSeries, LineSeries, LineType, type IChartApi, type ISeriesApi, type PriceFormat, type SeriesType } from 'lightweight-charts';
 import { withAlpha } from '../theme/theme';
 import type { ChartPoint } from './bar-grid';
 import { baselineLevel, displayData, type TypeColours } from './chart-type';
+import { HlcAreaSeries } from './hlc-area-series';
 
 /** The width of a line's, an area's and a baseline's line, px. */
 const LINE_PX = 2;
@@ -31,8 +33,10 @@ export class DisplaySeries {
     this.series =
       type === 'bars'
         ? this.chart.addSeries(BarSeries, common)
-        : type === 'line'
-          ? this.chart.addSeries(LineSeries, { ...common, lineWidth: LINE_PX })
+        : type === 'line' || type === 'lineMarkers' || type === 'stepLine'
+          ? this.chart.addSeries(LineSeries, { ...common, lineWidth: LINE_PX, pointMarkersVisible: type === 'lineMarkers', lineType: type === 'stepLine' ? LineType.WithSteps : LineType.Simple })
+          : type === 'hlcArea'
+            ? (this.chart.addCustomSeries(new HlcAreaSeries(), common) as unknown as ISeriesApi<SeriesType>)
           : type === 'area'
             ? this.chart.addSeries(AreaSeries, { ...common, lineWidth: LINE_PX })
             : type === 'baseline'
@@ -58,8 +62,10 @@ export class DisplaySeries {
     const options =
       this.type === 'bars'
         ? { upColor: c.up, downColor: c.down }
-        : this.type === 'line'
+        : this.type === 'line' || this.type === 'lineMarkers' || this.type === 'stepLine'
           ? { color: c.accent }
+          : this.type === 'hlcArea'
+            ? { highFill: withAlpha(c.up, 0.25), lowFill: withAlpha(c.down, 0.25), closeColor: c.accent }
           : this.type === 'area'
             ? { lineColor: c.accent, topColor: withAlpha(c.accent, 0.28), bottomColor: withAlpha(c.accent, 0.02) }
             : this.type === 'baseline'

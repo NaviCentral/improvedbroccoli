@@ -49,7 +49,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   187a (VWAP's day New York's on a perp too, decision 58 corrected) and 188b (a 1m chart reads back to New York's midnight).
   **Slice 3, chart types** (decision 59, the owner's "all as recommended" on 2026-12-04): the time-based types, per tab, on both kinds
   of market, the indicators and the rest on the real bars. Step 1 is in (2026-12-04): the chart type select (bars, candles, line,
-  area, baseline, columns), per tab. Next: step 2, the rest of the line family.
+  area, baseline, columns), per tab. Step 2 is in (2026-12-04): line with markers, step line, HLC area. Next: step 3, the rest of the
+  candle and bar families.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

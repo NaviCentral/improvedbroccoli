@@ -5,6 +5,22 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 3, step 2, the rest of the line family
+
+**What changed:**
+- **Three more chart types:**
+  - **Line with markers:** the line with a dot at each close.
+  - **Step line:** each close held flat until the next.
+  - **HLC area:** a faint green band from the highs down to the closes, a faint red one from the closes down to the lows, and the
+    closes as a blue line over them.
+
+**To try:**
+1. `pnpm start`, open a perp at 1h, and pick each of the three from the chart type select.
+2. Zoom in on a few bars in HLC area: each bar's high, low and close are the band's edges and the line.
+
+**Not done:**
+- Hollow candles, volume candles, high-low and Heikin Ashi are the next step.
+
 ### 2026-12-04: parity slice 3, step 1, the chart type
 
 **What changed:**

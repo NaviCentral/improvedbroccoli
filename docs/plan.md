@@ -141,7 +141,8 @@ What the screen is now is [screen.md](screen.md) ("Alerts on an indicator", the 
    axis's range; the select in both top bars (`ChartTypeSelect`); `chartType` on the workspace's tabs (the protocol's lenient read,
    the store unchanged), carried to a new tab and kept on a reopened one.
 2. **The rest of the line family:** line with markers, step line, HLC area (the area between the highs and the lows, its close a line:
-   a custom series).
+   a custom series). **In** (2026-12-04): line with markers and step line as the library's line (`pointMarkersVisible`,
+   `LineType.WithSteps`); the HLC area a custom series (`hlc-area-series.ts`), its bands broken at a slot with no candle.
 3. **The rest of the candle and bar families:** hollow candles, volume candles (each candle as wide as its volume: a custom series),
    high-low and Heikin Ashi (computed from the real bars, pure, tested against a worked example; indicators, detectors, alerts and the
    drawings' magnet still on the real bars: 191a).

@@ -5,9 +5,12 @@
  * draws the points over it (`displayData`). Indicators, detectors and alerts read the real bars whatever the type.
  *
  * - **Bars:** each bar's open, high, low and close, its colour its direction's, as the candles'.
- * - **Line, area, baseline:** each bar's close. The baseline's level is midway between the lowest and the highest close held
+ * - **Line, line with markers, step line, area, baseline:** each bar's close (with a dot at each, or as steps, held until the next).
+ *   The baseline's level is midway between the lowest and the highest close held
  *   (TradingView's starts at 50% of the scale: unverified that its level is the closes'), above it in the rising colour, below in the
  *   falling one.
+ * - **HLC area:** each bar's high, low and close (`hlc-area-series.ts` draws them: the area between the highs and the closes in the rising
+ *   colour, the closes and the lows in the falling one, the closes a line).
  * - **Columns:** each bar's close as a column from the axis's foot, in the rising colour when it closed at or above the bar before's
  *   close, else the falling one (TradingView's columns colour by the close before: unverified).
  * A slot with no candle draws nothing (a whitespace item, so the times stay as the candles').
@@ -20,7 +23,10 @@ export const CHART_TYPE_MENU: readonly { type: ChartType; name: string }[] = [
   { type: 'bars', name: 'Bars' },
   { type: 'candles', name: 'Candles' },
   { type: 'line', name: 'Line' },
+  { type: 'lineMarkers', name: 'Line with markers' },
+  { type: 'stepLine', name: 'Step line' },
   { type: 'area', name: 'Area' },
+  { type: 'hlcArea', name: 'HLC area' },
   { type: 'baseline', name: 'Baseline' },
   { type: 'columns', name: 'Columns' },
 ];
@@ -35,7 +41,7 @@ export interface TypeColours {
 }
 
 /** A display series' data item: a bar's prices, a value (a close, a column's coloured), or nothing (a slot with no candle). */
-export type DisplayItem = { time: number } | { time: number; open: number; high: number; low: number; close: number } | { time: number; value: number; color?: string };
+export type DisplayItem = { time: number } | { time: number; open: number; high: number; low: number; close: number } | { time: number; high: number; low: number; close: number } | { time: number; value: number; color?: string };
 
 /** What the display series draws for `type` from the chart's points; none for candles (the candle series draws them). */
 export function displayData(type: ChartType, points: readonly ChartPoint[], c: TypeColours): DisplayItem[] {
@@ -45,6 +51,7 @@ export function displayData(type: ChartType, points: readonly ChartPoint[], c: T
     if (!p.candle) return { time: p.time };
     const { open, high, low, close } = p.candle;
     if (type === 'bars') return { time: p.time, open, high, low, close };
+    if (type === 'hlcArea') return { time: p.time, high, low, close };
     if (type === 'columns') {
       const up = previous === null || close >= previous;
       previous = close;

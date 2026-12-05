@@ -27,8 +27,8 @@ export const CHART_INTERVALS: readonly ChartInterval[] = [1, 5, 15, 60, 240, 144
  * A chart's type (decision 59; the parity phase's slice 3): TradingView's time-based ones, as they are built. Candles are the default,
  * never saved (a tab without one shows candles).
  */
-export type ChartType = 'candles' | 'bars' | 'line' | 'area' | 'baseline' | 'columns';
-export const CHART_TYPES: readonly ChartType[] = ['candles', 'bars', 'line', 'area', 'baseline', 'columns'];
+export type ChartType = 'candles' | 'bars' | 'line' | 'lineMarkers' | 'stepLine' | 'area' | 'hlcArea' | 'baseline' | 'columns';
+export const CHART_TYPES: readonly ChartType[] = ['candles', 'bars', 'line', 'lineMarkers', 'stepLine', 'area', 'hlcArea', 'baseline', 'columns'];
 
 /** An event's saved tab. It has no `kind`: a file from before the perp tabs holds only these. */
 export interface WorkspaceEventTab {
