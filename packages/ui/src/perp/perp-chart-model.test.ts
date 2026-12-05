@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { askedHistory, startHistory } from '../chart/chart-history';
 import { quoteLine } from '../chart/quote-lines';
 import { closedBars } from '../chart/detection-model';
-import { answeredPerpHistory, closedAsOf, FUNDING_FRESH_SEC, fundingWindow, latestWindow, mergedFundings, mergedPremium, mergePerpBars, NO_FUNDINGS, NO_PREMIUM, premiumWindows, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints, withFunding, withPremium } from './perp-chart-model';
+import { answeredPerpHistory, closedAsOf, FUNDING_FRESH_SEC, fundingWindow, latestWindow, mergedFundings, mergedPremium, mergePerpBars, NO_FUNDINGS, NO_PREMIUM, perpOwnReads, premiumWindows, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints, withFunding, withPremium } from './perp-chart-model';
 import { perpPriceSpec } from './perp-price';
 
 const BTC = perpPriceSpec({ contractSize: 100, underlyingMultiplier: 1_000_000, tickSize: 100 })!;
@@ -163,7 +163,22 @@ describe('the premium index on the points (decision 58, 184a)', () => {
     expect(premiumWindows(held, now + 30)).toEqual([{ fromTs: Math.floor(now / 60) * 60 - 60, toTs: now + 30 }]);
     expect(premiumWindows(held, now)).toEqual([]);
     expect(premiumWindows(held, now + 3601)).toHaveLength(6);
+    // 59 minutes 20 s on: one read from the minute before what is held would pass the hour (the core refuses it): all six again.
+    expect(premiumWindows(held, now + 3560)).toHaveLength(6);
+    expect(premiumWindows(held, now + 3500)).toEqual([{ fromTs: Math.floor(now / 60) * 60 - 60, toTs: now + 3500 }]);
     expect(mergedPremium(held, now + 60, [m(now - 120, '5')]).list).toEqual([m(now - 120, '5')]);
+  });
+});
+
+describe("the perp's own series read (decision 58: the batched review of steps 5 to 7)", () => {
+  it('reads the fundings for the indicator or an alert on it, the premium for the indicator on 1m or 5m or an alert at one of those', () => {
+    const none: { kind: string; interval: 1 | 5 | 15 }[] = [];
+    expect(perpOwnReads([{ kind: 'funding' }], 60, none)).toEqual({ funding: true, premium: false });
+    expect(perpOwnReads([], 60, [{ kind: 'funding', interval: 60 }])).toEqual({ funding: true, premium: false });
+    expect([perpOwnReads([{ kind: 'premium' }], 5, none).premium, perpOwnReads([{ kind: 'premium' }], 15, none).premium]).toEqual([true, false]);
+    // An alert on the premium at 1m reads it whatever the chart shows; one at 15m can't be drawn, so reads nothing.
+    expect([perpOwnReads([], 60, [{ kind: 'premium', interval: 1 }]).premium, perpOwnReads([], 1, [{ kind: 'premium', interval: 15 }]).premium]).toEqual([true, false]);
+    expect(perpOwnReads([{ kind: 'sma' }], 1, [{ kind: 'rsi', interval: 1 }])).toEqual({ funding: false, premium: false });
   });
 });
 

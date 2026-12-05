@@ -29,7 +29,7 @@
  *
  * The points have the event chart's shape (`ChartPoint`), so `quote-lines.ts`, `tailFrom` and the fit's rules apply as they are.
  */
-import type { ChartInterval, PerpBar, PerpFunding, PerpPremium } from '@improvedbroccoli/protocol';
+import { MAX_PERP_PREMIUM_SEC, type ChartInterval, type IndicatorAlertOn, type PerpBar, type PerpFunding, type PerpPremium } from '@improvedbroccoli/protocol';
 import { barSlot, contractsOf, join, MAX_POINTS, nextSlot, slotTime, type ChartPoint } from '../chart/bar-grid';
 import { lookback, tailFrom } from '../chart/candle-model';
 import { answeredHistory, reloadWindow, type CandleWindow, type HistoryState } from '../chart/chart-history';
@@ -235,13 +235,27 @@ export const PREMIUM_HOURS = 6;
 export const PREMIUM_POLL_MS = 30_000;
 
 /**
- * The premium index's reads next at `nowSec`: none held, or held up to more than an hour ago, the last PREMIUM_HOURS in hours (the
- * most a read spans), oldest first; else from the minute before what is held ends to now (its last minute read again, complete).
+ * The premium index's reads next at `nowSec`: none held, or the read from the minute before what is held ends (its last minute read
+ * again, complete) longer than one read may span (`MAX_PERP_PREMIUM_SEC`, an hour), the last PREMIUM_HOURS in hours, oldest first;
+ * else that read, to now.
  */
 export function premiumWindows(held: PremiumHeld, nowSec: number): { fromTs: number; toTs: number }[] {
   const now = Math.floor(nowSec);
-  if (held.toTs === 0 || now - held.toTs > 3600) return Array.from({ length: PREMIUM_HOURS }, (_, i) => ({ fromTs: now - (PREMIUM_HOURS - i) * 3600, toTs: now - (PREMIUM_HOURS - i - 1) * 3600 }));
-  return now > held.toTs ? [{ fromTs: Math.floor(held.toTs / 60) * 60 - 60, toTs: now }] : [];
+  const from = Math.floor(held.toTs / 60) * 60 - 60;
+  if (held.toTs === 0 || now - from > MAX_PERP_PREMIUM_SEC) return Array.from({ length: PREMIUM_HOURS }, (_, i) => ({ fromTs: now - (PREMIUM_HOURS - i) * 3600, toTs: now - (PREMIUM_HOURS - i - 1) * 3600 }));
+  return now > held.toTs ? [{ fromTs: from, toTs: now }] : [];
+}
+
+/**
+ * Whether the chart reads a perp's own series (decision 58): the fundings while the tab has the Funding Rate indicator or the
+ * instrument has an alert on it that can still fire (`alerts`, whatever the tab shows: an alert is the instrument's); the premium
+ * index's minutes while the tab has the Premium Index on 1m or 5m, or such an alert is at one of those.
+ */
+export function perpOwnReads(indicators: readonly { kind: string }[], interval: ChartInterval, alerts: readonly Pick<IndicatorAlertOn, 'kind' | 'interval'>[]): { funding: boolean; premium: boolean } {
+  return {
+    funding: indicators.some((i) => i.kind === 'funding') || alerts.some((a) => a.kind === 'funding'),
+    premium: (indicators.some((i) => i.kind === 'premium') && PREMIUM_INTERVALS.includes(interval)) || alerts.some((a) => a.kind === 'premium' && PREMIUM_INTERVALS.includes(a.interval)),
+  };
 }
 
 /** The minutes held with reads up to `toTs` merged in: a minute read again replacing the one held, oldest first, those older than PREMIUM_HOURS let go. */

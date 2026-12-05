@@ -179,6 +179,14 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    values, each with its switch. **In** (2026-12-04): the Mark, Liq. and Index chips in the perp's top bar (one choice for every perp
    chart, off to start, kept in local storage as the Bid/Ask chip's); the lines from the market's read (`perpMarkLines`, pure), price
    lines on the candles, their words for a screen reader.
+   **The batched review of steps 5 to 7** (2026-12-04): no blocking finding; its two made as it recommended. An alert on the Funding
+   Rate or the Premium Index read values only while the tab had the indicator (on 1m or 5m for the premium), so with the indicator
+   gone, or the chart at 15m, it saw them frozen: the chart now reads them also while the instrument has such an alert that can
+   still fire (`perpOwnReads`; the drawings hook's `indicatorAlerts`). After about 59 minutes without a read, the premium's one read
+   from the minute before would pass the hour, which the core refuses: the six hourly reads start again then (`premiumWindows`,
+   `MAX_PERP_PREMIUM_SEC`). Its notes checked: Kalshi's funding history isn't capped at 120 days (360 fundings, three a day;
+   beyond, unverified), and its fundings keep New York's clock (04:00 UTC in August, 05:00 in December); how late the premium's
+   points come is unverified (each read takes the minute before again).
 8. **The slice's gate:** the owner adds each new indicator on a perp; sets an alert on an indicator at another interval than the
    chart's and sees it fire; places an anchored VWAP.
 

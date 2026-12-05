@@ -5,6 +5,63 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2's gate (step 8): the rest of the indicators, with alerts on indicators
+
+**What changed:**
+- **Slice 2's steps 1 to 7 are in:**
+  - **Alerts on indicators:** the bell on an indicator's legend line. They run at the interval they were set at, whatever the chart
+    shows.
+  - **VWAP** with a pair of bands, from New York's midnight.
+  - **Anchored VWAP,** a drawing.
+  - **The perps' own:** Open Interest, the Funding Rate, the Premium Index (on 1m and 5m), and lines for the marks and the index.
+
+  Each step's checkpoint is below.
+- **The gate** (docs/plan.md, slice 2, step 8): you add each new indicator on a perp; you set an alert on an indicator at another
+  interval than the chart's and see it fire; you place an anchored VWAP.
+- **The batched review of steps 5 to 7** found nothing blocking. Its two fixes:
+  - An alert on the funding rate or the premium index keeps getting values even with the indicator gone from the tab.
+  - The premium index recovers after about an hour without a read.
+
+**To try** (production; for alerts that fire within minutes, first try steps 1 to 6 on the simulated Kalshi's drill perps:
+`$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, then **KXSYNBREAKPERP**):
+1. `pnpm start`, and open a perp you follow at **5m**.
+2. **The new indicators:** from Indicators, add Volume Weighted Average Price, Open Interest, Funding Rate and Premium Index.
+   - VWAP is a blue line with a green band each side, over the price.
+   - Open Interest, the Funding Rate and the Premium Index each get a pane below.
+   - Each pane's legend gives its latest value: open interest in contracts, the two rates in percent ("0.0150").
+3. **The lines:** press **Mark** and **Index** in the top bar. Two lines appear at the header's figures, labelled on the axis.
+4. **An alert at another interval:**
+   - Hover the SMA or RSI legend line (add RSI if you need it) and click its bell. The dialog reads "RSI 14 (5m)".
+   - Choose Crossing, set the value a little above the latest, and leave Interrupt ticked. Click OK.
+   - Switch the chart to **1h**. When 5m RSI crosses the value, you get a sound and an entry in the toolbar's alerts, and the Alerts
+     section lists it ("RSI 14: RSI crossing … (5m)").
+5. **Anchored VWAP:** click the anchor in the drawing tools, then a bar where a move began. A VWAP line starts there and follows the
+   bars. Switch intervals: it stays anchored to that time.
+6. **On an event market,** Indicators offers Open Interest, but not the Funding Rate or the Premium Index.
+
+**Not done:**
+- **VWAP on a 1m chart** shows the day only once the chart holds it back to New York's midnight; scroll left past the day break. An
+  alert on it reads the whole day itself.
+- **VWAP has one pair of bands,** where TradingView has three. It has no week or month anchor.
+- **The Premium Index** is drawn on 1m and 5m only, over 6 hours.
+- **The lines for the marks and the index** are where they are now; Kalshi keeps no history of them.
+- **No alert on an anchored VWAP yet.**
+
+### 2026-12-04: the batched review of slice 2's steps 5 to 7
+
+**What changed:**
+- **An alert on the Funding Rate or the Premium Index stays live** after the indicator leaves the tab, or when the chart moves off
+  1m and 5m. The chart now reads their values for the alert too.
+- **The Premium Index recovers after an hour away.** A tab hidden for about 59 minutes used to ask for just over an hour, which the
+  core refuses; now it reads the six hours again.
+
+**To try:**
+1. `pnpm start`, open a perp at 1m, add Funding Rate, and set an alert on it (the bell on its legend line).
+2. Remove the indicator: the alert stays in the Alerts section and still fires when the next funding crosses its value.
+
+**Not done:**
+- The rest is the slice's gate, above.
+
 ### 2026-12-04: parity slice 2, step 7, the marks and the index as lines
 
 **What changed:**

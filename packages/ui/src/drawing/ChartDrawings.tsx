@@ -54,7 +54,7 @@
  *   started with none, its file damaged or gone (until a drawing is saved, which puts a file back); or an instrument already has the
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
-import { ALERT_CONDITIONS, MAX_ALERTS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import { ALERT_CONDITIONS, MAX_ALERTS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint, type WorkspaceIndicator, type IndicatorAlertOn } from '@improvedbroccoli/protocol';
 import { IconAlignJustified, IconAnchor, IconArrowNarrowRight, IconArrowUpRight, IconBell, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -111,6 +111,8 @@ export interface ChartDrawings {
   panel: ReactNode;
   /** Opens the alert dialog on one of the tab's indicators, at the chart's interval and view (the legend's bell). */
   alertOnIndicator(ind: WorkspaceIndicator): void;
+  /** The instrument's alerts on indicators that can still fire, their indicators: a perp chart reads its own series for them. */
+  indicatorAlerts: readonly IndicatorAlertOn[];
 }
 
 const ICONS = {
@@ -866,7 +868,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         </div>
       </PanelSection>
     );
-  return { attach, detach, draw, toolbar, wordsList, note, dialog, panel, alertOnIndicator };
+  const indicatorAlerts = held.current.ticker === opts.ticker ? alerts.flatMap((a) => (a.indicator && canFire(a, drawings, latestSec) ? [a.indicator] : [])) : [];
+  return { attach, detach, draw, toolbar, wordsList, note, dialog, panel, alertOnIndicator, indicatorAlerts };
 }
 
 /** The text's words: one line, OK with some words and not too many. */

@@ -47,7 +47,7 @@ import { useQuotesShown } from '../chart/chart-quotes';
 import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
-import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, FUNDING_POLL_MS, fundingWindow, latestWindow, mergedFundings, mergedPremium, mergePerpBars, NO_FUNDINGS, NO_PREMIUM, PREMIUM_INTERVALS, PREMIUM_POLL_MS, premiumWindows, redrawFrom, toPerpPoints, withFunding, withPremium, type FundingsHeld, type PremiumHeld, type Redraw } from './perp-chart-model';
+import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, FUNDING_POLL_MS, fundingWindow, latestWindow, mergedFundings, mergedPremium, mergePerpBars, NO_FUNDINGS, NO_PREMIUM, perpOwnReads, PREMIUM_POLL_MS, premiumWindows, redrawFrom, toPerpPoints, withFunding, withPremium, type FundingsHeld, type PremiumHeld, type Redraw } from './perp-chart-model';
 import type { MarkLine } from './perp-marks';
 import type { PositionLine } from './perp-position-lines';
 import { crosshairText, formatNumber, type PerpPriceSpec } from './perp-price';
@@ -564,10 +564,11 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     };
   }, [ticker, interval, reading, pollMs, specKey, show, build, startOver]);
 
-  // The funding rate's fundings (decision 58), read while the tab has the Funding Rate indicator: the span the bars reach back to once
-  // they are held, then the latest every 5 minutes and older ones as history reaches back past them (`fundingWindow`); a read that
-  // lands draws the chart again, its points carrying each bar's rate (`withFunding`).
-  const wantsFunding = indicators.some((i) => i.kind === 'funding');
+  // The funding rate's fundings (decision 58), read while the tab has the Funding Rate indicator or the instrument an alert on it
+  // (`perpOwnReads`): the span the bars reach back to once they are held, then the latest every 5 minutes and older ones as history
+  // reaches back past them (`fundingWindow`); a read that lands draws the chart again, its points carrying each bar's rate (`withFunding`).
+  const own = perpOwnReads(indicators, interval, drw.indicatorAlerts);
+  const wantsFunding = own.funding;
   useEffect(() => {
     if (!wantsFunding || !reading || status !== 'ready') return undefined;
     if (fundings.current.ticker !== ticker) fundings.current = { ticker, held: NO_FUNDINGS };
@@ -601,9 +602,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     };
   }, [ticker, wantsFunding, reading, status, show, build]);
 
-  // The premium index's minutes (decision 58, 184a), read while the tab has the Premium Index indicator and the chart shows 1m or 5m:
-  // its last 6 hours an hour a read (Kalshi's most), then the latest every 30 s (`premiumWindows`); a read that lands draws again.
-  const wantsPremium = indicators.some((i) => i.kind === 'premium') && PREMIUM_INTERVALS.includes(interval);
+  // The premium index's minutes (decision 58, 184a), read while the tab has the Premium Index indicator and the chart shows 1m or 5m, or
+  // the instrument has an alert on it at one of those (`perpOwnReads`): its last 6 hours an hour a read (Kalshi's most), then the latest
+  // every 30 s (`premiumWindows`); a read that lands draws again.
+  const wantsPremium = own.premium;
   useEffect(() => {
     if (!wantsPremium || !reading || status !== 'ready') return undefined;
     if (premium.current.ticker !== ticker) premium.current = { ticker, held: NO_PREMIUM };
