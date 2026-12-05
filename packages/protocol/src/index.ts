@@ -67,13 +67,13 @@ export interface Drawing {
   text?: string;
   locked?: true;
 }
-export type DrawingKind = 'horizontalLine' | 'horizontalRay' | 'verticalLine' | 'trendLine' | 'ray' | 'parallelChannel' | 'rectangle' | 'fibRetracement' | 'text';
+export type DrawingKind = 'horizontalLine' | 'horizontalRay' | 'verticalLine' | 'trendLine' | 'ray' | 'parallelChannel' | 'rectangle' | 'fibRetracement' | 'text' | 'anchoredVwap';
 export interface DrawingPoint {
   time: number;
   price: number;
 }
 /** Each kind's anchors. */
-export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizontalLine: 1, horizontalRay: 1, verticalLine: 1, trendLine: 2, ray: 2, parallelChannel: 3, rectangle: 2, fibRetracement: 2, text: 1 };
+export const DRAWING_ANCHORS: Readonly<Record<DrawingKind, number>> = { horizontalLine: 1, horizontalRay: 1, verticalLine: 1, trendLine: 2, ray: 2, parallelChannel: 3, rectangle: 2, fibRetracement: 2, text: 1, anchoredVwap: 1 };
 /** The longest words a text drawing keeps. */
 export const MAX_DRAWING_TEXT = 200;
 /** The most drawings an instrument keeps. */
@@ -128,6 +128,8 @@ export const ALERT_CONDITIONS: Readonly<Record<DrawingKind, readonly AlertCondit
   verticalLine: [],
   fibRetracement: [],
   text: [],
+  // An anchored VWAP's line is the bars' (decision 58, 183a): an alert on it would read them, not yet built.
+  anchoredVwap: [],
 };
 export const ALERT_TRIGGERS: readonly AlertTrigger[] = ['once', 'perBar', 'perBarClose'];
 /** The most alerts an instrument keeps. */

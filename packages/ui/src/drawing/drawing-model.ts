@@ -5,6 +5,7 @@
  * anchors are times and prices, and the chart places them on whatever bars it shows (`candle-model.ts`'s `logicalOf`). No React, no I/O.
  */
 import { DRAWING_ANCHORS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type Drawing, type DrawingKind, type DrawingPoint } from '@improvedbroccoli/protocol';
+import type { ChartPoint } from '../chart/bar-grid';
 import { logicalOf } from '../chart/candle-model';
 
 /** The cursor, the measure (a ruler, never kept), or a kind being drawn. */
@@ -20,6 +21,7 @@ export const TOOLS: readonly { tool: DrawingTool; name: string; key?: string }[]
   { tool: 'verticalLine', name: 'Vertical line', key: 'V' },
   { tool: 'parallelChannel', name: 'Parallel channel' },
   { tool: 'fibRetracement', name: 'Fib retracement', key: 'F' },
+  { tool: 'anchoredVwap', name: 'Anchored VWAP' },
   { tool: 'rectangle', name: 'Rectangle' },
   { tool: 'text', name: 'Text' },
   { tool: 'measure', name: 'Measure' },
@@ -35,6 +37,7 @@ const NAMES: Readonly<Record<DrawingKind, string>> = {
   rectangle: 'Rectangle',
   fibRetracement: 'Fib retracement',
   text: 'Text',
+  anchoredVwap: 'Anchored VWAP',
 };
 
 /**
@@ -80,9 +83,11 @@ export const shownPrice = (price: number, view: 'yes' | 'no'): number => (view =
 
 /**
  * Where the chart puts a time and a price on its pane (null: off its scales), the pane's size, a price kept as the chart shows it
- * (`shown`), a price or a difference as the chart shows it in words (`format`), and a text's width at a size (px).
+ * (`shown`), a price or a difference as the chart shows it in words (`format`), a text's width at a size (px), and the chart's points
+ * (its bars, in the view's terms: an anchored VWAP's line is theirs).
  */
 export interface Scales {
+  points: readonly ChartPoint[];
   x(time: number): number | null;
   y(price: number): number | null;
   width: number;
@@ -137,6 +142,37 @@ export function channelOffset(points: readonly DrawingPoint[]): number {
 const NONE: Omit<Shape, 'lines'> = { dashed: [], fill: null, labels: [], area: null };
 
 /**
+ * An anchored VWAP's line (decision 58, 183a; TradingView's Anchored VWAP): from the bar holding its anchor's time (the last point at or
+ * before it, so a VWAP anchored at one interval starts in the bar holding that time at another) on, each bar's VWAP since then, its
+ * typical price (hlc3) weighted by its volume, in the points' terms; none while the anchor is before the bars held or after them, and
+ * none at a bar until volume has come.
+ */
+export function anchoredVwap(points: readonly ChartPoint[], from: number): { time: number; value: number }[] {
+  let start = -1;
+  for (let i = 0; i < points.length && points[i]!.time <= from; i++) start = i;
+  if (start < 0) return [];
+  const out: { time: number; value: number }[] = [];
+  let volume = 0;
+  let pv = 0;
+  for (const p of points.slice(start)) {
+    if (!p.candle) continue;
+    const v = Number.isFinite(p.volume) && p.volume > 0 ? p.volume : 0;
+    volume += v;
+    pv += ((p.candle.high + p.candle.low + p.candle.close) / 3) * v;
+    if (volume > 0) out.push({ time: p.time, value: pv / volume });
+  }
+  return out;
+}
+
+/** An anchored VWAP's line on the pane: its points (where both scales place them), the bars' values turned to the kept terms (`shown`, its own inverse). */
+function vwapPath(d: Pick<Drawing, 'points'>, s: Scales): { x: number; y: number }[] {
+  return anchoredVwap(s.points, d.points[0]!.time).flatMap((v) => {
+    const [x, y] = [s.x(v.time), s.y(s.shown(v.value))];
+    return x === null || y === null ? [] : [{ x, y }];
+  });
+}
+
+/**
  * What a drawing (or one under way, with fewer anchors: drawn as a trend line to the pointer) makes on the pane, by its kind:
  * - a horizontal line across the pane at its price, a horizontal ray from its anchor to the right edge, a vertical line down the
  *   pane at its time;
@@ -146,11 +182,16 @@ const NONE: Omit<Shape, 'lines'> = { dashed: [], fill: null, labels: [], area: n
  * - a rectangle: its four sides and its inside, from two opposite corners;
  * - a Fibonacci retracement: a line at each level (`FIB_LEVELS`) across the span of its two points, each with its level and price,
  *   and the points joined by a dashed line;
- * - a text: its words with their bottom left at its anchor, taken by their box.
- * Null when an anchor is off the scales.
+ * - a text: its words with their bottom left at its anchor, taken by their box;
+ * - an anchored VWAP: its line through the bars from its anchor's (`anchoredVwap`), its anchor's own price not read.
+ * Null when an anchor is off the scales (an anchored VWAP: when it has no line).
  */
 export function shapeOf(d: Pick<Drawing, 'kind' | 'points' | 'text'>, s: Scales): Shape | null {
   const { kind, points } = d;
+  if (kind === 'anchoredVwap') {
+    const path = vwapPath(d, s);
+    return path.length < 2 ? null : { lines: path.slice(1).map((p, i) => ({ x1: path[i]!.x, y1: path[i]!.y, x2: p.x, y2: p.y })), ...NONE };
+  }
   const xy = points.map((p) => ({ x: s.x(p.time), y: s.y(p.price) }));
   if (xy.some((p) => p.x === null || p.y === null)) return null;
   const q = xy as { x: number; y: number }[];
@@ -265,7 +306,7 @@ export function drawingWords(d: Drawing, view: 'yes' | 'no', format: (price: num
   const [a, b] = [d.points[0]!, d.points[d.points.length - 1]!];
   const price = (p: DrawingPoint) => format(shownPrice(p.price, view));
   const from = d.kind === 'parallelChannel' ? d.points[1]! : b;
-  const prices = d.kind === 'text' ? `: ${d.text ?? ''}` : d.kind === 'verticalLine' ? '' : d.points.length === 1 ? ` ${price(a)}` : ` ${price(a)} to ${price(from)}`;
+  const prices = d.kind === 'text' ? `: ${d.text ?? ''}` : d.kind === 'verticalLine' || d.kind === 'anchoredVwap' ? '' : d.points.length === 1 ? ` ${price(a)}` : ` ${price(a)} to ${price(from)}`;
   return { text: `${NAMES[d.kind]}${prices}${d.locked ? ' (locked)' : ''}`, from: a.time, to: from.time };
 }
 
@@ -392,6 +433,8 @@ export function barsBetween(points: readonly { time: number }[], from: number, t
 
 /** Where a drawing's handles go: at its anchors; a horizontal line's in the pane's middle when its anchor's time is off the pane. */
 export function handlesOf(d: Pick<Drawing, 'kind' | 'points'>, s: Scales): { x: number; y: number }[] {
+  // An anchored VWAP's handle is its line's start, on the bar holding its anchor.
+  if (d.kind === 'anchoredVwap') return vwapPath(d, s).slice(0, 1);
   return d.points.flatMap((p) => {
     const [x, y] = [s.x(p.time), s.y(p.price)];
     if (x === null || y === null) return [];

@@ -41,7 +41,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   and the perps' own (open interest, funding, the premium index, the marks and the index as lines). Step 1 is in (2026-12-04): alerts
   on indicators, set by the bell on a legend line, run at the interval they were set at whatever the chart shows. Step 2 is in
   (2026-12-04): VWAP from the start of each New York day, with one pair of bands (182a's "00:00 UTC on a perp" was a mistaken fact:
-  Kalshi's perp daily candles end at New York's midnight; the log's correction waits for the owner). Next: step 3, anchored VWAP.
+  Kalshi's perp daily candles end at New York's midnight; the log's correction waits for the owner). Step 3 is in (2026-12-04):
+  anchored VWAP, a drawing. Next: step 4, open interest.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

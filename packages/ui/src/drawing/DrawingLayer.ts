@@ -8,6 +8,7 @@
  * hand, the pointer over a drawing is a move cursor (the library's primitive hit test), and `hit` tells the chart's hook what it is on.
  */
 import type { Drawing, DrawingPoint } from '@improvedbroccoli/protocol';
+import type { ChartPoint } from '../chart/bar-grid';
 import type { IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, ISeriesPrimitiveAxisView, Logical, PrimitiveHoveredItem, SeriesAttachedParameter, SeriesType, Time } from 'lightweight-charts';
 import { logicalOf } from '../chart/candle-model';
 import { barsBetween, handlesOf, hitTest, measureOf, shapeOf, shownPrice, type Hit, type Placing, type Scales, type Shape } from './drawing-model';
@@ -17,8 +18,8 @@ export interface DrawingScene {
   drawings: readonly Drawing[];
   placing: Placing | null;
   hover: DrawingPoint | null;
-  /** The chart's points' times, and its slot's length (s): where a time sits (`logicalOf`). */
-  points: readonly { time: number }[];
+  /** The chart's points, and its slot's length (s): where a time sits (`logicalOf`), and an anchored VWAP's bars. */
+  points: readonly ChartPoint[];
   stepSec: number;
   view: 'yes' | 'no';
   colour: string;
@@ -104,6 +105,7 @@ export class DrawingLayer implements ISeriesPrimitive<Time> {
     const scale = p.chart.timeScale();
     const { points, stepSec, view } = this.scene;
     return {
+      points,
       x: (time) => {
         const l = logicalOf(points, time, stepSec);
         return l === null ? null : scale.logicalToCoordinate(l as Logical);

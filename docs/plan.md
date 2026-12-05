@@ -141,7 +141,10 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    none), since TradingView's help page gives neither its three pairs' multipliers nor which it shows; their measure, the typical
    prices' volume-weighted deviation (Pine's `ta.vwap`), unverified. `compute` now takes the chart's days (`IndicatorContext`,
    `CHART_DAYS`).
-3. **Anchored VWAP** (183a): a drawing, one click on its first bar, its VWAP drawn from there on; kept with the drawings.
+3. **Anchored VWAP** (183a): a drawing, one click on its first bar, its VWAP drawn from there on; kept with the drawings. **In**
+   (2026-12-04): a drawing kind of one anchor (`anchoredVwap`), its line the bars' from the one holding its anchor's time
+   (`anchoredVwap`, pure; the scales carry the chart's points), its handle the line's start; the store unchanged (the protocol's
+   `parseDrawings` takes the kind); no alert on it yet.
 4. **Open interest** (perps): a pane, from each candle's open interest (the core passing it with the bars).
 5. **The funding rate** (perps): a pane, each funding's rate held until the next (`/margin/funding_rates/historical`), the estimate
    of the next at its end.

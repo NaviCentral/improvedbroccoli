@@ -646,11 +646,16 @@ The parity phase's slice 1 (decision 57, 2026-12-04). The pure side is `packages
   NO view (100 less the price).
 - **The tools,** a column down each chart's left edge, beside the plot: the cursor; the trend line (Alt+T) and the ray; the horizontal
   line (Alt+H), the horizontal ray (Alt+J) and the vertical line (Alt+V); the parallel channel; the Fibonacci retracement (Alt+F); the
-  rectangle; text; the measure (TradingView's keys, from its shortcut list, while the tab is in view and no dialog is open); the tool in hand clicked
+  anchored VWAP (one click); the rectangle; text; the measure (TradingView's keys, from its shortcut list, while the tab is in view and no dialog is open); the tool in hand clicked
   again, or Escape, gives it up. A horizontal line or ray, or a vertical line, takes one click; a trend line, a ray, a rectangle (two
   opposite corners) or a Fibonacci retracement (its first point, then its second) two; a parallel channel three (its base line's two
   ends, then a point the parallel goes through); the drawing under way is dashed to the pointer. Then the tool goes back to the
   cursor.
+- **Anchored VWAP** (the parity phase's slice 2, step 3; decision 58, 183a), the anchor in the column after the Fibonacci retracement:
+  one click on a bar, and from the bar holding that time on, the VWAP since it (each bar's typical price, hlc3, weighted by its
+  volume), drawn through the bars at every interval, starting in the bar that holds its time at a longer one; its handle at the
+  line's start, dragged to move its start; none while its bar is before the bars held (scrolling back draws it once they reach it).
+  Kept with the instrument's drawings. No alert on it yet (its line is the bars', which the alerts on drawings don't read).
 - **Text:** a click places it and a dialog asks for its words (one line, at most 200 characters); OK keeps it, Cancel or no words
   draws nothing. A double-click on a text asks for its words again (a change like any other: Ctrl+Z gives the old ones back).
 - **Magnet, lock and hide** (step 4), at the foot of the column with the bin: the **magnet** puts each anchor placed, or dragged by

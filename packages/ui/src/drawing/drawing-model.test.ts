@@ -2,7 +2,8 @@ import type { Drawing } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import { logicalOf, timeAtLogical } from '../chart/candle-model';
 import { MAX_DRAWINGS } from '@improvedbroccoli/protocol';
-import { barsBetween, channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, handlesOf, hideKey, hitTest, magnetized, MAX_UNDO, measureOf, movedPast, nextId, NO_HISTORY, paneSpot, recorded, redone, shapeOf, shownPrice, spanWords, TEXT_PX, textAnswer, textOf, toolForKey, undone, type Asking, type Scales } from './drawing-model';
+import type { ChartPoint } from '../chart/bar-grid';
+import { anchoredVwap, barsBetween, channelOffset, click, dragged, drawingWords, editKey, FIB_LEVELS, handlesOf, hideKey, hitTest, magnetized, MAX_UNDO, measureOf, movedPast, nextId, NO_HISTORY, paneSpot, recorded, redone, shapeOf, shownPrice, spanWords, TEXT_PX, textAnswer, textOf, toolForKey, undone, type Asking, type Scales } from './drawing-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const key = (k: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
@@ -43,7 +44,7 @@ describe('ids and prices', () => {
 });
 
 describe('a drawing on the pane, and in words', () => {
-  const s: Scales = { x: (t) => (t < 0 ? null : t / 10), y: (p) => (p > 1000 ? null : 500 - p), width: 800, height: 500, shown: (p) => p, format: (v) => v.toFixed(2), textWidth: (t) => t.length * 7 };
+  const s: Scales = { points: [], x: (t) => (t < 0 ? null : t / 10), y: (p) => (p > 1000 ? null : 500 - p), width: 800, height: 500, shown: (p) => p, format: (v) => v.toFixed(2), textWidth: (t) => t.length * 7 };
   const shape = (kind: Drawing['kind'], points: ReturnType<typeof at>[], text?: string) => shapeOf({ kind, points, ...(text !== undefined ? { text } : {}) }, s);
   const lines = (kind: Drawing['kind'], pts: ReturnType<typeof at>[]) => shape(kind, pts)?.lines;
 
@@ -111,7 +112,7 @@ describe("a click's time on the chart (timeAtLogical, logicalOf's other way)", (
 });
 
 describe('editing (step 2)', () => {
-  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: String, textWidth: (t) => t.length * 7 };
+  const s: Scales = { points: [], x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: String, textWidth: (t) => t.length * 7 };
   const hline: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 125)] }; // y 375 across
   const trend: Drawing = { id: 't', kind: 'trendLine', points: [at(1000, 100), at(3000, 300)] }; // (100, 400) to (300, 200)
 
@@ -171,7 +172,7 @@ describe('editing (step 2)', () => {
 });
 
 describe('text and the measure (step 3)', () => {
-  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: (v) => v.toFixed(2), textWidth: (t) => t.length * 7 };
+  const s: Scales = { points: [], x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: (v) => v.toFixed(2), textWidth: (t) => t.length * 7 };
 
   it("a text's words sit with their bottom left at its anchor, taken by their box; it is said by its words; its click asks for them", () => {
     const t: Drawing = { id: 'x', kind: 'text', points: [at(1000, 300)], text: 'Support' }; // (100, 200), 49 px wide
@@ -197,7 +198,7 @@ describe('text and the measure (step 3)', () => {
 });
 
 describe("the hook's decisions (the batched review of steps 1 to 3)", () => {
-  const s: Scales = { x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: String, textWidth: (t) => t.length * 7 };
+  const s: Scales = { points: [], x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: String, textWidth: (t) => t.length * 7 };
 
   it('a press becomes a drag at 5 px across and down; a point is on the price pane only inside it, right of the left scale', () => {
     expect([movedPast({ x: 0, y: 0 }, { x: 2, y: 2 }), movedPast({ x: 0, y: 0 }, { x: 3, y: 2 }), movedPast({ x: 10, y: 10 }, { x: 5, y: 10 })]).toEqual([false, true, true]);
@@ -258,3 +259,40 @@ describe('magnet, lock and hide (step 4)', () => {
     expect(drawingWords({ id: 'd1', kind: 'horizontalLine', points: [at(0, 5)], locked: true }, 'yes').text).toBe('Horizontal line 5 (locked)');
   });
 });
+
+describe('the anchored VWAP (decision 58, 183a)', () => {
+  /** A bar at a time: high, low and close (its typical price their mean) and volume. */
+  const bar = (time: number, high: number, low: number, close: number, volume: number): ChartPoint => ({ time, candle: { open: close, high, low, close }, volume });
+  const points: ChartPoint[] = [bar(0, 30, 30, 30, 5), bar(60, 12, 8, 10, 1), bar(120, 14, 10, 12, 3), { time: 180, volume: 0 }, bar(240, 20, 20, 20, 0), bar(300, 22, 18, 20, 4)];
+
+  it("from the bar holding its anchor on: each bar's typical price weighted by its volume, a blank slot or a bar with no volume adding none", () => {
+    // From 60: 10 (×1), then 12 (×3): 11.5; the blank slot passed over; 20 with no volume: still 11.5; then 20 (×4): (10 + 36 + 80) / 8.
+    expect(anchoredVwap(points, 60)).toEqual([{ time: 60, value: 10 }, { time: 120, value: 11.5 }, { time: 240, value: 11.5 }, { time: 300, value: 15.75 }]);
+    // Anchored at 90 (a bar of a shorter interval inside the bar at 60): it starts in the bar holding that time.
+    expect(anchoredVwap(points, 90)[0]).toEqual({ time: 60, value: 10 });
+    // Before the bars held, or after them: no line.
+    expect([anchoredVwap(points, -60), anchoredVwap([], 60)]).toEqual([[], []]);
+    expect(anchoredVwap(points, 400)).toEqual([{ time: 300, value: 20 }]);
+  });
+
+  it('its shape is its line through the bars, its handle on its start; its words its name, at its time; without a line, none', () => {
+    const s: Scales = { points, x: (t) => t / 10, y: (p) => 500 - p, width: 800, height: 500, shown: (p) => p, format: String, textWidth: (t) => t.length * 7 };
+    const avwap: Drawing = { id: 'v', kind: 'anchoredVwap', points: [{ time: 60, price: 99 }] };
+    expect(shapeOf(avwap, s)?.lines).toEqual([
+      { x1: 6, y1: 490, x2: 12, y2: 488.5 },
+      { x1: 12, y1: 488.5, x2: 24, y2: 488.5 },
+      { x1: 24, y1: 488.5, x2: 30, y2: 484.25 },
+    ]);
+    expect(handlesOf(avwap, s)).toEqual([{ x: 6, y: 490 }]);
+    expect(drawingWords(avwap, 'yes')).toEqual({ text: 'Anchored VWAP', from: 60, to: 60 });
+    expect(shapeOf({ ...avwap, points: [{ time: 400, price: 1 }] }, s)).toBeNull();
+    // On an event market's NO view the bars are in its terms and the line is drawn there (the scales' `shown` turns it back to kept).
+    const no: Scales = { ...s, shown: (p) => 100 - p, y: (p) => 500 - (100 - p) };
+    expect(shapeOf(avwap, no)?.lines[0]).toEqual({ x1: 6, y1: 490, x2: 12, y2: 488.5 });
+  });
+
+  it('is a tool of one click', () => {
+    expect(click(null, 'anchoredVwap', { time: 60, price: 1 })).toEqual({ placing: null, done: { kind: 'anchoredVwap', points: [{ time: 60, price: 1 }] } });
+  });
+});
+

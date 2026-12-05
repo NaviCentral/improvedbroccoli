@@ -4,7 +4,8 @@
  * shows it (`getDrawings`), saves them whole at each change (`saveDrawings`), and draws them on the candles (`DrawingLayer`).
  *
  * - **The tools:** a column down the chart's left edge, as TradingView's: the cursor, the trend line, the ray, the horizontal line and
- *   ray, the vertical line, the parallel channel, the Fibonacci retracement and the rectangle (`TOOLS`), some also Alt with a key while
+ *   ray, the vertical line, the parallel channel, the Fibonacci retracement, the anchored VWAP (slice 2, step 3: its line the bars',
+ *   `anchoredVwap`) and the rectangle (`TOOLS`), some also Alt with a key while
  *   the tab is the one in view (TradingView's: H, J, V, T, F); Escape gives up a tool or the drawing under way. A drawing done (one
  *   click, two, or three for the channel), the tool goes back to the cursor.
  * - **A click on the chart** places an anchor (`click`) at the bar under the pointer (the empty space to the right of the last bar
@@ -53,7 +54,7 @@
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
 import { ALERT_CONDITIONS, MAX_ALERTS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
-import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconBell, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
+import { IconAlignJustified, IconAnchor, IconArrowNarrowRight, IconArrowUpRight, IconBell, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { reportPriceAlerts } from '../alerts/alerts-store';
@@ -122,6 +123,7 @@ const ICONS = {
   fibRetracement: IconAlignJustified,
   rectangle: IconRectangle,
   text: IconLetterT,
+  anchoredVwap: IconAnchor,
   measure: IconRulerMeasure,
 } as const;
 

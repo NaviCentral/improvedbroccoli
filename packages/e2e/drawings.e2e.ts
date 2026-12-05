@@ -453,3 +453,16 @@ test("an alert on an indicator (decision 58, 186a): set from its legend line at 
   await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]?.stopped).toBeUndefined();
 });
 
+test("an anchored VWAP (decision 58, 183a): one click on a bar, its line from there on, kept as the coin's", async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, risingBars(Date.now()));
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+  await tool(page, 'anchoredVwap').click();
+  await expect(tool(page, 'anchoredVwap')).toHaveAttribute('aria-pressed', 'true');
+  await clickAt(page, 0.5, 0.5);
+  await expect(drawings(page)).toHaveText(['Anchored VWAP']);
+  await expect(tool(page, 'cursor')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => desk.core.pageData.drawings.get(FAKE_COIN_PERP)?.map((d) => d.kind)).toEqual(['anchoredVwap']);
+});
+

@@ -5,6 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2, step 3, anchored VWAP
+
+**What changed:**
+- **Anchored VWAP** is a drawing tool: the anchor icon in the column, after the Fibonacci retracement. Click a bar and a VWAP line
+  starts there: each bar's typical price, weighted by its volume, since that bar.
+- **It belongs to the instrument,** like your other drawings. It shows at every interval, starting in the bar that holds its time.
+  Drag its handle, at the line's start, to move where it starts.
+
+**To try:**
+1. `pnpm start`, open a perp at 5m.
+2. Click the anchor in the drawing tools, then click the bar where a move began: the line starts there and follows the bars.
+3. Switch to 1h: the line starts in the hour holding that bar. Switch back.
+4. Select the line, drag its handle to an earlier bar: it starts there now. Ctrl+Z puts it back.
+
+**Not done:**
+- No alert on an anchored VWAP yet.
+- If its start is older than the bars the chart has loaded, it's drawn once you scroll back that far.
+
 ### 2026-12-04: parity slice 2, step 2, VWAP with its bands
 
 **What changed:**
