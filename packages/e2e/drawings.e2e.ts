@@ -441,10 +441,13 @@ test("an alert on an indicator (decision 58, 186a): set from its legend line at 
   // The chart at 5m: the alert reads the 1m bars itself, starting afresh (its first read is where the price is). The minute now forming
   // then falls to 120, under the average: the next read fires it.
   await active(page).getByTestId('perp-interval-5m').click();
-  await page.clock.fastForward(6_000);
+  // Its first read answered before its second is asked: once the fake core has seen two 1m reads since, a reading is held.
+  const reads1m = () => desk.core.perps.reads.filter((r) => r.kind === 'candles' && r.periodMinutes === 1).length;
+  const before = reads1m();
+  await expect.poll(async () => (await page.clock.fastForward(6_000), reads1m())).toBeGreaterThanOrEqual(before + 2);
   desk.core.perps.setBars(FAKE_COIN_PERP, 1, [...bars, { ...bars.at(-1)!, startMs: nowMs, endMs: nowMs + MINUTE, price: { open: 130_000, high: 130_000, low: 120_000, close: 120_000 } }]);
-  await page.clock.fastForward(6_000);
-  await expect(page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ })).toHaveText('alerts 1');
+  const alertsButton = page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ });
+  await expect.poll(async () => (await page.clock.fastForward(6_000), alertsButton.textContent())).toBe('alerts 1');
   await expect(alert).toContainText('fired: stopped');
 
   // Edited from the list, with the chart at 5m: the dialog is on the alert's own indicator and interval; OK restarts it.

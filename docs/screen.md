@@ -470,8 +470,13 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   is a section of the shell's side panel ("Book"), shown while the tab is active and fed by the tab's own reads.
 - **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker, with the favorite
   star after them (the owner, 2026-12-03; "Favorite perps" above); the interval chips,
-  the Bid/Ask chip and the Indicators button (the chart's controls, as the event tab's top bar has them); then the figures, compact (last, mark, liquidation
+  the Bid/Ask chip, the Mark, Liq. and Index chips (below) and the Indicators button (the chart's controls, as the event tab's top bar has them); then the figures, compact (last, mark, liquidation
   mark, index, funding, leverage, 24-hour volume, open interest, status, hours), and the market read's note.
+- **The marks' and the index's lines** (the parity phase's slice 2, step 7; decision 58, 185a; `perp/perp-marks.ts`): the Mark, Liq. and
+  Index chips each draw a horizontal line at the settlement mark's, the liquidation mark's or the index's current value, from the
+  market's read (every 5 s with the tab in view), titled on the price axis (Mark in the accent, Liq. mark in the falling colour, Index
+  in the secondary text's), with their words in a list for a screen reader. Kalshi serves them only as they are now, so the lines are
+  where they are now, with no history. One choice for every perp chart, off to start, kept in local storage as the Bid/Ask chip's.
 - **The chart** (`perp/PerpChart.tsx`; rules in `perp/perp-chart-model.ts` and `perp/perp-price.ts`):
   - intervals 1m, 5m, 15m, 1h, 4h and 1d, chosen in the top bar: Kalshi serves 1-minute, hourly and daily candles (daily ones ending at
     New York midnight), and the core builds 5m, 15m and 4h from them as it does for events;

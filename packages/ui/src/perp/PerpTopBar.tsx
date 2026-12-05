@@ -13,6 +13,7 @@ import { Button, Icon } from '../controls';
 import toolbar from '../controls/toolbar.module.css';
 import { FavoriteStar } from '../favorites/FavoriteStar';
 import type { PerpHeaderModel, PriceText } from './perp-header';
+import { MARK_KINDS, setMarkShown, useMarksShown } from './perp-marks';
 import s from './PerpTab.module.css';
 
 function Fact({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
@@ -61,6 +62,7 @@ export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInt
       </div>
       <div className={toolbar.divider} />
       <QuotesChip testId="perp-quotes" />
+      <MarkChips />
       <div className={toolbar.divider} />
       <Button variant="chip" small title="Add an indicator (/)" data-testid="perp-indicators" onClick={onIndicators}>
         <Icon icon={IconMathFunction} size={14} />
@@ -101,3 +103,18 @@ export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInt
     </div>
   );
 }
+
+/** The marks' and the index's switches (decision 58, 185a): a chip each, its line on every perp chart while pressed. */
+function MarkChips() {
+  const shown = useMarksShown();
+  return (
+    <div className={toolbar.group} role="group" aria-label="Lines">
+      {MARK_KINDS.map(({ kind, chip, name }) => (
+        <Button key={kind} variant="chip" small pressed={shown[kind]} title={`${shown[kind] ? 'Hide' : 'Show'} the ${name.toLowerCase()}'s line`} data-testid={`perp-marks-${kind}`} onClick={() => setMarkShown(kind, !shown[kind])}>
+          {chip}
+        </Button>
+      ))}
+    </div>
+  );
+}
+

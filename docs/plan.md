@@ -176,7 +176,9 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    reads while the tab has it and shows 1m or 5m: the 6 hours in six hourly reads, then the latest every 30 s from the minute before
    (`premiumWindows`, `mergedPremium`, older than 6 hours let go).
 7. **The marks and the index** (185a): the settlement mark, the liquidation mark and the index as horizontal lines at their current
-   values, each with its switch.
+   values, each with its switch. **In** (2026-12-04): the Mark, Liq. and Index chips in the perp's top bar (one choice for every perp
+   chart, off to start, kept in local storage as the Bid/Ask chip's); the lines from the market's read (`perpMarkLines`, pure), price
+   lines on the candles, their words for a screen reader.
 8. **The slice's gate:** the owner adds each new indicator on a perp; sets an alert on an indicator at another interval than the
    chart's and sees it fire; places an anchored VWAP.
 

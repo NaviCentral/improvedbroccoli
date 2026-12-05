@@ -48,6 +48,7 @@ import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS,
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
 import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, FUNDING_POLL_MS, fundingWindow, latestWindow, mergedFundings, mergedPremium, mergePerpBars, NO_FUNDINGS, NO_PREMIUM, PREMIUM_INTERVALS, PREMIUM_POLL_MS, premiumWindows, redrawFrom, toPerpPoints, withFunding, withPremium, type FundingsHeld, type PremiumHeld, type Redraw } from './perp-chart-model';
+import type { MarkLine } from './perp-marks';
 import type { PositionLine } from './perp-position-lines';
 import { crosshairText, formatNumber, type PerpPriceSpec } from './perp-price';
 import s from './PerpTab.module.css';
@@ -70,6 +71,8 @@ export interface PerpChartProps {
   getPremium(ticker: string, fromTs: number, toTs: number): Pending<PerpPremium[]>;
   /** The owner's open position in this perp, a line per subaccount. */
   positions: PositionLine[];
+  /** The marks' and the index's lines switched on, at their current values (decision 58, 185a: `perp-marks.ts`). */
+  marks: readonly MarkLine[];
   /** The tab's indicators (decision 55, 170b), and what their legend's buttons do. */
   indicators: readonly WorkspaceIndicator[];
   indicatorActions: IndicatorActions;
@@ -93,7 +96,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, getFunding, getPremium, positions, indicators, indicatorActions, tabId, detectors, drawingKeys }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, getFunding, getPremium, positions, marks, indicators, indicatorActions, tabId, detectors, drawingKeys }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -109,6 +112,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   const quoteLines = useRef<Record<QuoteSide, ISeriesApi<'Line'>> | undefined>(undefined);
   const dayLines = useRef<VerticalLines | undefined>(undefined);
   const positionLines = useRef<IPriceLine[]>([]);
+  const markLines = useRef<IPriceLine[]>([]);
   const size = useRef({ w: 0, h: 0 });
   const needsFit = useRef(false);
   const fitToken = useRef(0);
@@ -129,8 +133,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     askedSec: 0,
   });
   const older = useRef<{ cancel?: () => void; retry?: ReturnType<typeof setTimeout> }>({});
-  const now = useRef({ ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions });
-  now.current = { ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions };
+  const now = useRef({ ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions, marks });
+  now.current = { ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions, marks };
   /** The perp's fundings held (the Funding Rate indicator's; decision 58), and the perp they are: none for another. */
   const fundings = useRef<{ ticker: string; held: FundingsHeld }>({ ticker: '', held: NO_FUNDINGS });
   const fundingsOf = (t: string): readonly PerpFunding[] => (fundings.current.ticker === t ? fundings.current.held.list : []);
@@ -197,6 +201,19 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     positionLines.current = now.current.positions.map((l) =>
       series.createPriceLine({ price: l.price, color: l.side === 'long' ? c.up : c.down, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.title }),
     );
+  }, []);
+
+  /**
+   * The marks' and the index's lines (decision 58, 185a) drawn afresh on the candles: solid and thin, the settlement mark in the accent,
+   * the liquidation mark in the falling colour, the index in the secondary text's, each titled on the price axis.
+   */
+  const drawMarks = useCallback(() => {
+    const series = candles.current;
+    if (!series) return;
+    for (const line of markLines.current) series.removePriceLine(line);
+    const c = canvasColors();
+    const colour = { mark: c.accent, liquidation: c.down, index: c.textSecondary } as const;
+    markLines.current = now.current.marks.map((l) => series.createPriceLine({ price: l.price, color: colour[l.kind], lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: l.title }));
   }, []);
 
   const fit = useCallback((refits: number) => {
@@ -371,6 +388,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     dayLines.current = verticals;
     applyTheme();
     drawPositions();
+    drawMarks();
     attachIndicators(chart);
     attachDetections(chart, candleSeries);
     attachDrawings(chart, candleSeries);
@@ -429,9 +447,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       chart.remove();
       chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = undefined as never;
       positionLines.current = []; // they went with the chart
+      markLines.current = [];
       data.current = { ...data.current, key: '', points: [], bars: null, fit: NOT_FITTED };
     };
-  }, [applyTheme, drawPositions, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings]);
+  }, [applyTheme, drawPositions, drawMarks, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings]);
 
   // The theme, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
@@ -623,6 +642,9 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   // them as it is built.
   const positionsKey = JSON.stringify(positions.map((l) => [l.key, l.price, l.title, l.side]));
   useEffect(() => drawPositions(), [positionsKey, themeVersion, drawPositions]);
+  // The marks' lines, drawn again when they move (each market read) or with the theme.
+  const marksKey = JSON.stringify(marks.map((l) => [l.kind, l.price]));
+  useEffect(() => drawMarks(), [marksKey, themeVersion, drawMarks]);
 
   // The Bid/Ask chip: the lines shown or hidden (they hold their points either way).
   useEffect(() => {
@@ -652,6 +674,13 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
             {missing ? <div className={s.status}>no such perp</div> : status === 'loading' ? <div className={s.status}>loading</div> : null}
             {status === 'failed' && <div className={s.status}>couldn't read the bars</div>}
             {drw.note !== null && <div className={s.status}>{drw.note}</div>}
+            <ul className={dr.srOnly} aria-label="Lines on the chart">
+              {marks.map((l) => (
+                <li key={l.kind} data-testid="perp-mark-line">
+                  {l.words}
+                </li>
+              ))}
+            </ul>
             {positions.map((l) => (
               <div key={l.key} className={l.side === 'long' ? s.long : s.short} data-testid="perp-position">
                 {l.label}

@@ -5,6 +5,21 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2, step 7, the marks and the index as lines
+
+**What changed:**
+- **Three chips in a perp's top bar, Mark, Liq. and Index,** each draw a horizontal line at the current settlement mark, liquidation
+  mark or index, labelled on the price axis. They move with the market's read, every 5 seconds.
+- They're one choice for every perp chart, off to start, and the app remembers them.
+
+**To try:**
+1. `pnpm start`, open a perp, press **Mark** and **Index**: two lines at the header's Mark and Index figures, labelled on the axis.
+2. Wait: they follow the header's figures as they change.
+3. Open another perp: the same lines are on. Restart: still on.
+
+**Not done:**
+- No history of the marks or the index: Kalshi serves them only as they are now.
+
 ### 2026-12-04: parity slice 2, step 6, the premium index
 
 **What changed:**

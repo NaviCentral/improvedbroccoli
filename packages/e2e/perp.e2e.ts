@@ -323,6 +323,31 @@ test('the perp chart draws the bid and ask over the candles in their own colours
   await expect.poll(async () => (await across()).bid, { message: 'the bid is shown again' }).toBeGreaterThan(200);
 });
 
+test("the marks' and the index's chips draw their lines at the header's values, kept through a reload (decision 58, 185a)", async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, DEFAULT_INTERVAL, bars(LOOKBACK_BARS, LOOKBACK_BARS));
+  await openPerp(page, desk);
+  await drawn(chart(page));
+  const lines = chart(page).getByTestId('perp-mark-line');
+  await expect(lines).toHaveCount(0);
+  for (const kind of ['mark', 'liquidation', 'index']) await expect(header(page).getByTestId(`perp-marks-${kind}`)).toHaveAttribute('aria-pressed', 'false');
+
+  await header(page).getByTestId('perp-marks-mark').click();
+  await header(page).getByTestId('perp-marks-index').click();
+  await expect(lines).toHaveText([/^Settlement mark [\d,]+\.\d{2}$/, /^Index [\d,]+\.\d{2}$/]);
+  // Each at the header's value.
+  const at = async (i: number) => (await lines.nth(i).textContent())!.split(' ').at(-1)!;
+  await expect(header(page).getByTestId('perp-mark')).toContainText(await at(0));
+  await expect(header(page).getByTestId('perp-index')).toContainText(await at(1));
+
+  await expect.poll(() => desk.core.pageData.saved?.tabs).toEqual([{ kind: 'perp', ticker: FAKE_COIN_PERP, interval: DEFAULT_INTERVAL }]);
+  await page.reload();
+  await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
+  await expect(header(page).getByTestId('perp-marks-mark')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chart(page).getByTestId('perp-mark-line')).toHaveCount(2);
+  await header(page).getByTestId('perp-marks-mark').click();
+  await expect(chart(page).getByTestId('perp-mark-line')).toHaveText([/^Index /]);
+});
+
 test('a failed read of the candles says so in the chart, and the next answer draws', async ({ page, desk }) => {
   // The first candles read waits for the market's numbers, so it is made once (after React's double mount): this failure is the one shown.
   desk.core.perps.failNext('candles');

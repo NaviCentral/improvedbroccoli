@@ -21,6 +21,8 @@ import { useSharedAccount } from '../shell/shared-account';
 import { PanelSection } from '../shell/side-panel';
 import { BOOK_POLL_MS, perpBook } from './perp-book-model';
 import { MARKET_POLL_MS, perpHeader, perpMarketNote } from './perp-header';
+import { perpMarkLines, useMarksShown } from './perp-marks';
+import { formatNumber } from './perp-price';
 import { perpPositionLines } from './perp-position-lines';
 import { perpPriceSpec } from './perp-price';
 import { PerpBook } from './PerpBook';
@@ -115,6 +117,8 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
   const getPremium = useCallback((t: string, fromTs: number, toTs: number) => data.getPremium(t, fromTs, toTs), [data]);
   const account = useSharedAccount();
   const positions = useMemo(() => perpPositionLines(account.view, ticker, spec), [account.view, ticker, spec]);
+  const marksShown = useMarksShown();
+  const marks = useMemo(() => perpMarkLines(view, spec, marksShown, (p) => formatNumber(p, spec?.underlyingDecimals ?? 2)), [view, spec, marksShown]);
   const indicatorDialogs = useIndicatorDialogs(indicators, onIndicators, indicatorKey, true);
 
   return (
@@ -141,6 +145,7 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
               getFunding={getFunding}
               getPremium={getPremium}
               positions={positions}
+              marks={marks}
               indicators={indicators}
               indicatorActions={indicatorDialogs.actions}
               tabId={tabId}
