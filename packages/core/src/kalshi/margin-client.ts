@@ -17,6 +17,7 @@ import {
   parseMarginFundingHistoryReply,
   parseMarginMarketReply,
   parseMarginMarketsReply,
+  parseMarginPremiumReply,
   parseMarginRiskParameters,
   parseMarginTradesReply,
   type PerpBook,
@@ -25,6 +26,7 @@ import {
   type PerpFundingPeriod,
   type PerpMarket,
   type PerpPeriod,
+  type PerpPremiumPoint,
   type PerpRiskParameters,
   type PerpTrade,
 } from './margin-parse';
@@ -94,6 +96,8 @@ export interface MarginClient {
   fundingEstimate(ticker: string, opts?: MarginReadOptions): Promise<PerpFundingEstimate>;
   /** Past fundings, newest first, in one reply (no paging); `startTs` and `endTs` default to the earliest and now. */
   fundingHistory(ticker: string, q?: { startTs?: number; endTs?: number }, opts?: MarginReadOptions): Promise<CountedList<PerpFundingPeriod>>;
+  /** The premium index a second over [startTs, endTs) (Unix seconds; Kalshi refuses more than an hour). */
+  premiumIndex(ticker: string, q: { startTs: number; endTs: number }, opts?: MarginReadOptions): Promise<CountedList<PerpPremiumPoint>>;
   riskParameters(opts?: MarginReadOptions): Promise<PerpRiskParameters>;
 }
 
@@ -201,6 +205,12 @@ export function createMarginClient(http: MarginHttp, options: MarginClientOption
       tickerPath(ticker);
       const query = { ticker, start_ts: seconds(q.startTs, 'start_ts'), end_ts: seconds(q.endTs, 'end_ts') };
       return parseMarginFundingHistoryReply(await get('/margin/funding_rates/historical', query, opts), warn);
+    },
+
+    async premiumIndex(ticker, q, opts = {}) {
+      tickerPath(ticker);
+      const query = { ticker, start_ts: seconds(q.startTs, 'start_ts'), end_ts: seconds(q.endTs, 'end_ts') };
+      return parseMarginPremiumReply(await get('/margin/funding_rates/premium_index', query, opts), warn);
     },
 
     async riskParameters(opts = {}) {

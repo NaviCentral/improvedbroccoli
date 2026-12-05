@@ -3,7 +3,7 @@ import { KalshiHttpError, KalshiPublicClient } from './kalshi/client';
 import { createMarginClient, type MarginClient } from './kalshi/margin-client';
 import { Priority } from './kalshi/rate-limiter';
 import { SYNTHETIC_BASE_URL, SyntheticKalshi } from './kalshi/synthetic';
-import { createPerpService, PERP_ERRORS, PERP_LIST_KEEP_MS, PERP_LIST_RETRY_MS, type PerpReads } from './perp-service';
+import { createPerpService, minuteValues, PERP_ERRORS, PERP_LIST_KEEP_MS, PERP_LIST_RETRY_MS, type PerpReads } from './perp-service';
 
 const NOW = Date.UTC(2026, 10, 25, 16, 0, 30) / 1000; // a Wednesday: the equity perp is open
 const margin = (over: Partial<MarginClient> = {}): MarginClient => {
@@ -37,6 +37,20 @@ describe('the perp reads', () => {
     expect(await service().funding({ ticker: 'KXSYNCOINPERP', fromTs: NOW, toTs: NOW - 1 })).toEqual({ fundings: null, error: PERP_ERRORS.refused });
     expect(await service().funding({ ticker: 'KXSYNCOINPERP', fromTs: 0, toTs: 401 * 86_400 })).toEqual({ fundings: null, error: PERP_ERRORS.refused });
     expect(await service(margin({ fundingHistory: async () => Promise.reject(new KalshiHttpError(500, '/margin', 'x')) })).funding({ ticker: 'KXSYNCOINPERP', fromTs: 0, toTs: 60 })).toMatchObject({ fundings: null, error: expect.any(String) });
+  });
+
+  it("answers a perp's premium index over at most an hour as each minute's last value, oldest first; a longer range refused before Kalshi", async () => {
+    const r = await service().premium({ ticker: 'KXSYNCOINPERP', fromTs: NOW - 600, toTs: NOW });
+    expect(r.error).toBeNull();
+    // From 15:50:30 to 16:00:30: the minutes 15:50 to 16:00, the first and the last in part.
+    expect(r.minutes!.map((m) => m.timeMs)).toEqual(Array.from({ length: 11 }, (_, i) => Date.UTC(2026, 10, 25, 15, 50 + i)));
+    expect(r.minutes!.every((m) => /^-?[0-9]+(\.[0-9]+)?$/.test(m.value))).toBe(true);
+    expect(await service().premium({ ticker: 'KXSYNCOINPERP', fromTs: NOW - 3601, toTs: NOW })).toEqual({ minutes: null, error: PERP_ERRORS.refused });
+  });
+
+  it("takes each minute's last second, in the range only", () => {
+    const at = (sec: number, value: string) => ({ timeMs: sec * 1000, value });
+    expect(minuteValues([at(125, 'c'), at(60, 'a'), at(119, 'b'), at(59, 'out'), at(180, 'out')], 60, 180)).toEqual([{ timeMs: 60_000, value: 'b' }, { timeMs: 120_000, value: 'c' }]);
   });
 
   it('answers the market with no funding when only the estimate fails, and a refused or failed read in its fixed phrase', async () => {

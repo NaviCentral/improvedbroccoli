@@ -12,7 +12,7 @@ export type ParseResult =
 
 const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'drawings-load', 'drawings-save', 'fills', 'band', 'value-refresh',
-  'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book', 'perp-funding', 'perp-list'];
+  'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book', 'perp-funding', 'perp-premium', 'perp-list'];
 /** The longest ticker the validator accepts; the UI keeps its inputs within the same limits. */
 export const MAX_TICKER_LENGTH = 100;
 /** The most rows a browse page may have, how far into the results a page may start, the longest category name, and the most markets one market-rows request names. */
@@ -35,6 +35,8 @@ export const MAX_EVENT_HISTORY_SLOTS = 5000;
 export const MAX_PERP_CANDLE_BARS = 1000;
 /** The longest span one perp-funding request may cover, in days (a 1d chart's 400 bars: 1,200 fundings at Kalshi's three a day). */
 export const MAX_PERP_FUNDING_DAYS = 400;
+/** The longest span one perp-premium request may cover, in seconds: Kalshi serves its premium index an hour a read (refusing more). */
+export const MAX_PERP_PREMIUM_SEC = 3600;
 export const MAX_PERP_BOOK_LEVELS = 20;
 export const MAX_PERP_HITS = 20;
 
@@ -537,6 +539,13 @@ export function parseUiMessage(data: unknown): ParseResult {
       const { ticker, fromTs, toTs } = data;
       if (!isTicker(ticker)) return bad('perp-funding: bad ticker');
       if (!isInt(fromTs, 0, MAX_TS) || !isInt(toTs, 0, MAX_TS) || fromTs >= toTs || toTs - fromTs > MAX_PERP_FUNDING_DAYS * 86_400) return bad('perp-funding: bad range');
+      return { ok: true, message: { type, id, ticker, fromTs, toTs } };
+    }
+    case 'perp-premium': {
+      // The range is whole seconds inside the window, from before to, at most MAX_PERP_PREMIUM_SEC long.
+      const { ticker, fromTs, toTs } = data;
+      if (!isTicker(ticker)) return bad('perp-premium: bad ticker');
+      if (!isInt(fromTs, 0, MAX_TS) || !isInt(toTs, 0, MAX_TS) || fromTs >= toTs || toTs - fromTs > MAX_PERP_PREMIUM_SEC) return bad('perp-premium: bad range');
       return { ok: true, message: { type, id, ticker, fromTs, toTs } };
     }
     case 'perp-list':

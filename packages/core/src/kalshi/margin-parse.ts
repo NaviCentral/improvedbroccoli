@@ -512,6 +512,23 @@ export function parseMarginFundingPeriod(raw: unknown): PerpFundingPeriod {
   };
 }
 
+/** One second's premium index (Kalshi's informational series, `/margin/funding_rates/premium_index`): when (Unix ms) and its value, exact decimal text. */
+export interface PerpPremiumPoint {
+  timeMs: number;
+  value: string;
+}
+
+export function parseMarginPremiumPoint(raw: unknown): PerpPremiumPoint {
+  const what = 'margin premium index point';
+  const p = objectOf(raw, what);
+  return { timeMs: reqIso(p, 'second_ts', what), value: reqRatio(p.premium_index, `${what} "premium_index"`) };
+}
+
+/** `{points: [...]}`, one a second (Kalshi read 2026-12-04: `second_ts` an ISO time); a point that can't be read is left out and counted. */
+export function parseMarginPremiumReply(body: unknown, warn: Warn = ignore): CountedList<PerpPremiumPoint> {
+  return listOf(body, 'points', 'margin premium index', parseMarginPremiumPoint, warn);
+}
+
 /** `{funding_rates: [...]}`, newest first as Kalshi sends it; a period that can't be read is left out and counted. */
 export function parseMarginFundingHistoryReply(body: unknown, warn: Warn = ignore): CountedList<PerpFundingPeriod> {
   return listOf(body, 'funding_rates', 'margin funding history', parseMarginFundingPeriod, warn);

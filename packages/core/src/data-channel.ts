@@ -89,7 +89,7 @@ export interface DataChannelOptions {
    * them. They need Kalshi, not the storage. Read at each request; undefined until the core has built them (a request is then answered with its own
    * result and an error, a search with no perps, and the list as empty).
    */
-  perps?: Pick<PerpService, 'market' | 'candles' | 'book' | 'funding' | 'search' | 'list'>;
+  perps?: Pick<PerpService, 'market' | 'candles' | 'book' | 'funding' | 'premium' | 'search' | 'list'>;
   /**
    * Settles when the perp reads are built, or never will be (the shutdown has begun): a `perp-list` that finds no `perps` waits for it, within its
    * deadline, then reads `perps` again. Absent: it waits for nothing.
@@ -599,7 +599,7 @@ export class DataChannel {
       return;
     }
     // The perp reads go to Kalshi and need no storage either.
-    if (m.type === 'perp-market' || m.type === 'perp-candles' || m.type === 'perp-book' || m.type === 'perp-funding') {
+    if (m.type === 'perp-market' || m.type === 'perp-candles' || m.type === 'perp-book' || m.type === 'perp-funding' || m.type === 'perp-premium') {
       await this.runPerp(m, signal);
       return;
     }
@@ -711,7 +711,7 @@ export class DataChannel {
    * The perp reads (the chart phase; read-only), each answered with its own result; a cancel ends the request at once, as the ladder's does, with no
    * reply. The service answers its failures as fixed phrases and never rejects but for the cancel.
    */
-  private async runPerp(m: Extract<UiToCore, { type: 'perp-market' | 'perp-candles' | 'perp-book' | 'perp-funding' }>, signal: AbortSignal): Promise<void> {
+  private async runPerp(m: Extract<UiToCore, { type: 'perp-market' | 'perp-candles' | 'perp-book' | 'perp-funding' | 'perp-premium' }>, signal: AbortSignal): Promise<void> {
     const perps = this.opts.perps;
     const error = PERP_ERRORS.unavailable;
     if (m.type === 'perp-market') {
@@ -724,6 +724,9 @@ export class DataChannel {
     } else if (m.type === 'perp-funding') {
       const r = perps ? await untilAborted(perps.funding({ ticker: m.ticker, fromTs: m.fromTs, toTs: m.toTs }, signal), signal) : { fundings: null, error };
       if (!signal.aborted) this.reply({ type: 'perp-funding-result', id: m.id, fundings: r.fundings, error: r.error });
+    } else if (m.type === 'perp-premium') {
+      const r = perps ? await untilAborted(perps.premium({ ticker: m.ticker, fromTs: m.fromTs, toTs: m.toTs }, signal), signal) : { minutes: null, error };
+      if (!signal.aborted) this.reply({ type: 'perp-premium-result', id: m.id, minutes: r.minutes, error: r.error });
     } else {
       const r = perps ? await untilAborted(perps.book(m.ticker, signal), signal) : { book: null, error };
       if (!signal.aborted) this.reply({ type: 'perp-book-result', id: m.id, book: r.book, error: r.error });

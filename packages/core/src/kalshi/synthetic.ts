@@ -639,6 +639,16 @@ function marginRoute(path: string, parts: string[], qs: URLSearchParams, nowSeco
       },
     };
   }
+  // The premium index a second (Kalshi's informational series), at most an hour a read, as production refuses more (read 2026-12-04).
+  if (path === 'margin/funding_rates/premium_index') {
+    if (ticker === undefined) return fail(400, 'ticker is required');
+    const start = whole('start_ts');
+    const end = whole('end_ts');
+    if (start === null || end === null || start === undefined || end === undefined || end <= start || end - start > 3600) return fail(400, 'a range of at most an hour');
+    const s = perps[0];
+    const points = s && s.status === 'active' ? Array.from({ length: Math.max(0, Math.min(end, now) - start) }, (_, i) => start + i).map((t) => ({ premium_index: fixed(Math.round((unit(hashString(s.ticker) ^ 0x9e, t) - 0.5) * 400), 6), second_ts: iso(t) })) : [];
+    return { status: 200, body: { points } };
+  }
   if (path === 'margin/funding_rates/historical') {
     const start = whole('start_ts');
     const end = whole('end_ts');

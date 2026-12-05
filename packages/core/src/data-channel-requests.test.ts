@@ -357,6 +357,7 @@ describe('the perp reads (the chart phase)', () => {
     candles: async (...a) => (asked.push(a), { bars: [{ startMs: 0, endMs: 60_000, price: null, bid: null, ask: null, volume: 0 }], error: null }),
     book: async (...a) => (asked.push(a), { book: { bids: [[1, 2]], asks: [] }, error: null }),
     funding: async (...a) => (asked.push(a), { fundings: [{ timeMs: 18_000_000, rate: '0.00015' }], error: null }),
+    premium: async (...a) => (asked.push(a), { minutes: [{ timeMs: 60_000, value: '0.0001' }], error: null }),
     search: (text) => (asked.push([text]), text === 'btc' ? [hit] : []),
     list: async () => [hit, { ...hit, ticker: 'KXFXPERP', status: 'inactive' }],
   };
@@ -369,11 +370,13 @@ describe('the perp reads (the chart phase)', () => {
     c.handle({ type: 'perp-candles', id: 2, ticker: 'KXBTCPERP', periodMinutes: 240, fromTs: 0, toTs: 14_400 });
     c.handle({ type: 'perp-book', id: 3, ticker: 'KXBTCPERP' });
     c.handle({ type: 'perp-funding', id: 4, ticker: 'KXBTCPERP', fromTs: 0, toTs: 86_400 });
+    c.handle({ type: 'perp-premium', id: 5, ticker: 'KXBTCPERP', fromTs: 0, toTs: 3600 });
     expect(await reply(1)).toEqual({ type: 'perp-market-result', id: 1, market: null, funding: null, error: PERP_ERRORS.notFound });
     expect(await reply(2)).toEqual({ type: 'perp-candles-result', id: 2, bars: [{ startMs: 0, endMs: 60_000, price: null, bid: null, ask: null, volume: 0 }], error: null });
     expect(await reply(3)).toEqual({ type: 'perp-book-result', id: 3, book: { bids: [[1, 2]], asks: [] }, error: null });
     expect(await reply(4)).toEqual({ type: 'perp-funding-result', id: 4, fundings: [{ timeMs: 18_000_000, rate: '0.00015' }], error: null });
-    expect(asked.map((a) => [a[0], a[1] instanceof AbortSignal])).toEqual([['KXBTCPERP', true], [{ ticker: 'KXBTCPERP', periodMinutes: 240, fromTs: 0, toTs: 14_400 }, true], ['KXBTCPERP', true], [{ ticker: 'KXBTCPERP', fromTs: 0, toTs: 86_400 }, true]]);
+    expect(await reply(5)).toEqual({ type: 'perp-premium-result', id: 5, minutes: [{ timeMs: 60_000, value: '0.0001' }], error: null });
+    expect(asked.map((a) => [a[0], a[1] instanceof AbortSignal])).toEqual([['KXBTCPERP', true], [{ ticker: 'KXBTCPERP', periodMinutes: 240, fromTs: 0, toTs: 14_400 }, true], ['KXBTCPERP', true], [{ ticker: 'KXBTCPERP', fromTs: 0, toTs: 86_400 }, true], [{ ticker: 'KXBTCPERP', fromTs: 0, toTs: 3600 }, true]]);
   });
 
   it('adds the perps to a search, the event hits unchanged, and none when the service throws or is not there', async () => {

@@ -168,7 +168,10 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    market's; four decimals: `decimals`, for its legend and its pane's axis); each point's rate in percent (`withFunding`); the chart's
    reads while the tab has it (`fundingWindow`, `mergedFundings`), a read that lands drawing again. The estimate of the next funding
    stays in the header, not drawn at the pane's end.
-6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m.
+6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m. **The first part is in** (2026-12-04): the read (`perp-premium`, at most
+   `MAX_PERP_PREMIUM_SEC`, an hour: Kalshi refuses more, read 2026-12-04, its points a second each, `second_ts` an ISO time and
+   `premium_index` decimal text); the core sends each minute's last value (`minuteValues`), 60 points an hour rather than 3,600; the
+   simulated Kalshi serves it within the hour, the fake core a minute each. The pane is the second part.
 7. **The marks and the index** (185a): the settlement mark, the liquidation mark and the index as horizontal lines at their current
    values, each with its switch.
 8. **The slice's gate:** the owner adds each new indicator on a perp; sets an alert on an indicator at another interval than the

@@ -13,7 +13,7 @@
  * one is due), so a window that loads before the core's first read still gets the list (the data channel bounds the wait). A read that fails keeps
  * the last good list, and the next read waits 60 s from the failure, so an outage costs one read a minute at most and one log line in all.
  */
-import { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, PERP_READ_REFUSED, PERP_STATUSES, type ChartInterval, type PerpBar, type PerpBookView, type PerpFunding, type PerpFundingView, type PerpHit, type PerpMarkView, type PerpStatus, type PerpView } from '@improvedbroccoli/protocol';
+import { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_PERP_HITS, MAX_PERP_PREMIUM_SEC, PERP_NOT_FOUND, PERP_READ_FAILED, PERP_READ_REFUSED, PERP_STATUSES, type ChartInterval, type PerpBar, type PerpBookView, type PerpFunding, type PerpFundingView, type PerpPremium, type PerpHit, type PerpMarkView, type PerpStatus, type PerpView } from '@improvedbroccoli/protocol';
 import { KalshiHttpError } from './kalshi/client';
 import type { MarginClient } from './kalshi/margin-client';
 import type { PerpMark, PerpMarket } from './kalshi/margin-parse';
@@ -38,6 +38,7 @@ export type PerpMarketAnswer = { market: PerpView | null; funding: PerpFundingVi
 export type PerpCandlesAnswer = { bars: PerpBar[] | null; error: string | null };
 export type PerpBookAnswer = { book: PerpBookView | null; error: string | null };
 export type PerpFundingAnswer = { fundings: PerpFunding[] | null; error: string | null };
+export type PerpPremiumAnswer = { minutes: PerpPremium[] | null; error: string | null };
 
 export interface PerpService {
   market(ticker: string, signal?: AbortSignal): Promise<PerpMarketAnswer>;
@@ -46,6 +47,8 @@ export interface PerpService {
   book(ticker: string, signal?: AbortSignal): Promise<PerpBookAnswer>;
   /** The fundings paid in [fromTs, toTs) (Unix seconds), at most `MAX_PERP_FUNDING_DAYS` days' span, oldest first. */
   funding(q: { ticker: string; fromTs: number; toTs: number }, signal?: AbortSignal): Promise<PerpFundingAnswer>;
+  /** The premium index over [fromTs, toTs) (Unix seconds), at most `MAX_PERP_PREMIUM_SEC`, each minute's last value, oldest first. */
+  premium(q: { ticker: string; fromTs: number; toTs: number }, signal?: AbortSignal): Promise<PerpPremiumAnswer>;
   /** The perps whose ticker or title contains `text` (case-insensitive), at most `MAX_PERP_HITS`, active ones first; from the list held, at once. */
   search(text: string): PerpHit[];
   /**
@@ -58,11 +61,23 @@ export interface PerpService {
   refreshList(): Promise<void>;
 }
 
-export type PerpReads = Pick<MarginClient, 'markets' | 'market' | 'orderbook' | 'candles' | 'fundingEstimate' | 'fundingHistory'>;
+export type PerpReads = Pick<MarginClient, 'markets' | 'market' | 'orderbook' | 'candles' | 'fundingEstimate' | 'fundingHistory' | 'premiumIndex'>;
 
 /** Kalshi's word as one of ours; null for a word we don't know (that market is refused, and left out of the list). */
 function statusOf(word: string): PerpStatus | null {
   return PERP_STATUSES.includes(word as PerpStatus) ? (word as PerpStatus) : null;
+}
+
+/** Each minute's last value among `points` (a second each) in [fromTs, toTs) (Unix seconds): the minute's start and that value, oldest first (decision 58, 184a). */
+export function minuteValues(points: readonly { timeMs: number; value: string }[], fromTs: number, toTs: number): PerpPremium[] {
+  const byMinute = new Map<number, { timeMs: number; value: string }>();
+  for (const p of points) {
+    if (p.timeMs < fromTs * 1000 || p.timeMs >= toTs * 1000) continue;
+    const minute = Math.floor(p.timeMs / 60_000) * 60_000;
+    const held = byMinute.get(minute);
+    if (!held || p.timeMs >= held.timeMs) byMinute.set(minute, p);
+  }
+  return [...byMinute].sort((a, b) => a[0] - b[0]).map(([timeMs, p]) => ({ timeMs, value: p.value }));
 }
 
 /** The fixed phrase for a failed read: Kalshi's 404 is no such perp, its other refusals of the request (but a 429) are a refusal. */
@@ -193,6 +208,16 @@ export function createPerpService(o: { client: PerpReads; now?: () => number; lo
         return { fundings, error: null };
       } catch (err) {
         return { fundings: null, error: perpError(err) };
+      }
+    },
+
+    async premium(q, signal) {
+      if (!Number.isSafeInteger(q.fromTs) || !Number.isSafeInteger(q.toTs) || q.fromTs >= q.toTs || q.fromTs < 0 || q.toTs - q.fromTs > MAX_PERP_PREMIUM_SEC) return { minutes: null, error: PERP_ERRORS.refused };
+      try {
+        const points = await client.premiumIndex(q.ticker, { startTs: q.fromTs, endTs: q.toTs }, opts(signal));
+        return { minutes: minuteValues(points, q.fromTs, q.toTs), error: null };
+      } catch (err) {
+        return { minutes: null, error: perpError(err) };
       }
     },
 

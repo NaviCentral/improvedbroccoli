@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FAIR_METHODS, MAX_DRAWINGS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES } from './index';
-import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_NAME_LENGTH, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
+import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_PERP_PREMIUM_SEC, MAX_NAME_LENGTH, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
 
 describe('isTicker', () => {
   it('takes a letter or digit first, then letters, digits, dots, underscores and hyphens, up to the limit', () => {
@@ -750,6 +750,13 @@ describe('the perp reads and the perp tab (the chart phase)', () => {
     expect(ok(funding({ toTs: MAX_PERP_FUNDING_DAYS * 86_400 }))).toMatchObject({ toTs: MAX_PERP_FUNDING_DAYS * 86_400 });
     expect(bad(funding({ ticker: 'bad ticker' }))).toBe('perp-funding: bad ticker');
     for (const r of [{ fromTs: 100, toTs: 100 }, { fromTs: -1 }, { fromTs: 1.5 }, { toTs: '86400' }, { toTs: MAX_PERP_FUNDING_DAYS * 86_400 + 1 }]) expect(bad(funding(r))).toBe('perp-funding: bad range');
+  });
+
+  it("accepts a perp's premium index read over at most an hour (decision 58, 184a), and refuses a bad ticker or range", () => {
+    const premium = (over: Record<string, unknown>) => ({ type: 'perp-premium', id: 8, ticker: 'KXBTCPERP', fromTs: 0, toTs: 3600, ...over });
+    expect(ok(premium({ extra: 1 }))).toEqual({ type: 'perp-premium', id: 8, ticker: 'KXBTCPERP', fromTs: 0, toTs: 3600 });
+    expect(bad(premium({ ticker: '' }))).toBe('perp-premium: bad ticker');
+    for (const r of [{ toTs: 0 }, { fromTs: 1.5 }, { toTs: MAX_PERP_PREMIUM_SEC + 1 }, { fromTs: '0' }]) expect(bad(premium(r))).toBe('perp-premium: bad range');
   });
 
   const ev = (n: number) => ({ eventTicker: `KXE-${n}`, selectedMarket: null, view: 'yes', interval: 60 });

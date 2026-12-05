@@ -33,6 +33,16 @@ describe("the fake core's perp fundings (decision 58)", () => {
   });
 });
 
+describe("the fake core's perp premium index (decision 58, 184a)", () => {
+  it("answers each minute of the range by now, a small ratio; none for an inactive perp", () => {
+    const { ask } = made();
+    const r = ask<'perp-premium-result'>({ type: 'perp-premium', id: 7, ticker: COIN, fromTs: T0 - 600, toTs: T0 + 600 });
+    expect(r.minutes!.map((m) => (m.timeMs / 1000 - T0) / 60)).toEqual([-10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0]);
+    expect(r.minutes!.every((m) => Math.abs(Number(m.value)) <= 0.0002)).toBe(true);
+    expect(ask<'perp-premium-result'>({ type: 'perp-premium', id: 8, ticker: FX, fromTs: T0 - 600, toTs: T0 }).minutes).toEqual([]);
+  });
+});
+
 describe("the fake core's perp market and book", () => {
   it('answers a market with its quote from the book, both marks, the index, funding, leverage and schedule; none for a ticker it lacks', () => {
     const { ask } = made();
