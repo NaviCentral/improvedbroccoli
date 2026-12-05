@@ -12,7 +12,7 @@ export type ParseResult =
 
 const KNOWN_TYPES = ['search', 'series-events', 'series-open-events', 'ledger-export', 'records-backfill', 'records-year', 'records-interest', 'records-check', 'records-8949', 'market', 'candles', 'cancel', 'live-subscribe', 'live-unsubscribe', 'event-subscribe', 'event-unsubscribe', 'event-history', 'followed-load', 'followed-set', 'probabilities-set', 'probabilities-method', 'track-record',
   'browse', 'categories', 'market-rows', 'watchlist-load', 'watchlist-create', 'watchlist-rename', 'watchlist-delete', 'watchlist-add', 'watchlist-remove', 'watchlist-record', 'watchlist-visible', 'status-subscribe', 'status-unsubscribe', 'settings-load', 'settings-save', 'workspace-load', 'workspace-save', 'drawings-load', 'drawings-save', 'fills', 'band', 'value-refresh',
-  'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book', 'perp-list'];
+  'account-subscribe', 'account-unsubscribe', 'perp-market', 'perp-candles', 'perp-book', 'perp-funding', 'perp-list'];
 /** The longest ticker the validator accepts; the UI keeps its inputs within the same limits. */
 export const MAX_TICKER_LENGTH = 100;
 /** The most rows a browse page may have, how far into the results a page may start, the longest category name, and the most markets one market-rows request names. */
@@ -33,6 +33,8 @@ export const MAX_EVENT_HISTORY_SLOTS = 5000;
  * are 15,000 one-minute candles, three of Kalshi's calls), the most book levels a side the core sends, and the most perps a search answers.
  */
 export const MAX_PERP_CANDLE_BARS = 1000;
+/** The longest span one perp-funding request may cover, in days (a 1d chart's 400 bars: 1,200 fundings at Kalshi's three a day). */
+export const MAX_PERP_FUNDING_DAYS = 400;
 export const MAX_PERP_BOOK_LEVELS = 20;
 export const MAX_PERP_HITS = 20;
 
@@ -529,6 +531,13 @@ export function parseUiMessage(data: unknown): ParseResult {
       if (!CHART_INTERVALS.includes(periodMinutes as ChartInterval)) return bad('perp-candles: bad period');
       if (!isInt(fromTs, 0, MAX_TS) || !isInt(toTs, 0, MAX_TS) || fromTs >= toTs || (toTs - fromTs) / ((periodMinutes as number) * 60) > MAX_PERP_CANDLE_BARS) return bad('perp-candles: bad range');
       return { ok: true, message: { type, id, ticker, periodMinutes: periodMinutes as ChartInterval, fromTs, toTs } };
+    }
+    case 'perp-funding': {
+      // The range is whole seconds inside the window, from before to, at most MAX_PERP_FUNDING_DAYS long.
+      const { ticker, fromTs, toTs } = data;
+      if (!isTicker(ticker)) return bad('perp-funding: bad ticker');
+      if (!isInt(fromTs, 0, MAX_TS) || !isInt(toTs, 0, MAX_TS) || fromTs >= toTs || toTs - fromTs > MAX_PERP_FUNDING_DAYS * 86_400) return bad('perp-funding: bad range');
+      return { ok: true, message: { type, id, ticker, fromTs, toTs } };
     }
     case 'perp-list':
       // The whole list, so nothing but the id to check.

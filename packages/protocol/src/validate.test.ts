@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FAIR_METHODS, MAX_DRAWINGS, MAX_OWNER_PROBABILITY, MAX_PROBABILITY_VALUES } from './index';
-import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_NAME_LENGTH, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
+import { MAX_EVENT_HISTORY_SLOTS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_NAME_LENGTH, MAX_TICKER_LENGTH, isTicker, parseSettings, parseUiMessage } from './validate';
 
 describe('isTicker', () => {
   it('takes a letter or digit first, then letters, digits, dots, underscores and hyphens, up to the limit', () => {
@@ -742,6 +742,14 @@ describe('the perp reads and the perp tab (the chart phase)', () => {
       { toTs: 100 },
     ]) expect(bad(candles(r))).toBe('perp-candles: bad range');
     expect(bad(candles({ periodMinutes: 1440, fromTs: 0, toTs: (MAX_PERP_CANDLE_BARS + 1) * 86_400 }))).toBe('perp-candles: bad range');
+  });
+
+  it("accepts a perp's funding read over a range of at most MAX_PERP_FUNDING_DAYS days (decision 58), and refuses a bad ticker or range", () => {
+    const funding = (over: Record<string, unknown>) => ({ type: 'perp-funding', id: 7, ticker: 'KXBTCPERP', fromTs: 0, toTs: 86_400, ...over });
+    expect(ok(funding({ extra: 1 }))).toEqual({ type: 'perp-funding', id: 7, ticker: 'KXBTCPERP', fromTs: 0, toTs: 86_400 });
+    expect(ok(funding({ toTs: MAX_PERP_FUNDING_DAYS * 86_400 }))).toMatchObject({ toTs: MAX_PERP_FUNDING_DAYS * 86_400 });
+    expect(bad(funding({ ticker: 'bad ticker' }))).toBe('perp-funding: bad ticker');
+    for (const r of [{ fromTs: 100, toTs: 100 }, { fromTs: -1 }, { fromTs: 1.5 }, { toTs: '86400' }, { toTs: MAX_PERP_FUNDING_DAYS * 86_400 + 1 }]) expect(bad(funding(r))).toBe('perp-funding: bad range');
   });
 
   const ev = (n: number) => ({ eventTicker: `KXE-${n}`, selectedMarket: null, view: 'yes', interval: 60 });

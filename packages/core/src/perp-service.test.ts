@@ -26,6 +26,19 @@ describe('the perp reads', () => {
     expect(await service().market('KXNOPERP')).toEqual({ market: null, funding: null, error: PERP_ERRORS.notFound });
   });
 
+  it("answers a perp's fundings in the range, oldest first, each its time and its rate as Kalshi wrote it; a range too long or backwards refused", async () => {
+    const r = await service().funding({ ticker: 'KXSYNCOINPERP', fromTs: NOW - 3 * 86_400, toTs: NOW });
+    expect(r.error).toBeNull();
+    expect(r.fundings!.length).toBeGreaterThan(2);
+    r.fundings!.forEach((f, i) => expect(f.timeMs >= (NOW - 3 * 86_400) * 1000 && f.timeMs < NOW * 1000 && (i === 0 || f.timeMs > r.fundings![i - 1]!.timeMs) && /^-?\d+(\.\d+)?$/.test(f.rate), `funding ${i}`).toBe(true));
+    // Only the perp asked for, though Kalshi's answer may hold others.
+    const mixed = margin({ fundingHistory: async () => Object.assign([{ ticker: 'KXOTHERPERP', fundingMs: (NOW - 60) * 1000, rate: '0.1', markPrice: 1 }, { ticker: 'KXSYNCOINPERP', fundingMs: (NOW - 120) * 1000, rate: '0.0002', markPrice: 1 }], { skipped: 0 }) });
+    expect(await service(mixed).funding({ ticker: 'KXSYNCOINPERP', fromTs: NOW - 3600, toTs: NOW })).toEqual({ fundings: [{ timeMs: (NOW - 120) * 1000, rate: '0.0002' }], error: null });
+    expect(await service().funding({ ticker: 'KXSYNCOINPERP', fromTs: NOW, toTs: NOW - 1 })).toEqual({ fundings: null, error: PERP_ERRORS.refused });
+    expect(await service().funding({ ticker: 'KXSYNCOINPERP', fromTs: 0, toTs: 401 * 86_400 })).toEqual({ fundings: null, error: PERP_ERRORS.refused });
+    expect(await service(margin({ fundingHistory: async () => Promise.reject(new KalshiHttpError(500, '/margin', 'x')) })).funding({ ticker: 'KXSYNCOINPERP', fromTs: 0, toTs: 60 })).toMatchObject({ fundings: null, error: expect.any(String) });
+  });
+
   it('answers the market with no funding when only the estimate fails, and a refused or failed read in its fixed phrase', async () => {
     const fail = (status: number) => async () => Promise.reject(new KalshiHttpError(status, '/margin', 'Kalshi said a ticker'));
     expect(await service(margin({ fundingEstimate: fail(500) })).market('KXSYNCOINPERP')).toMatchObject({ market: { ticker: 'KXSYNCOINPERP' }, funding: null, error: null });

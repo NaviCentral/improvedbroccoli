@@ -25,7 +25,7 @@
  * - **The hooks:** `setBars`, `setBook` and `setMarket` replace what a read answers; `failNext` and `failEvery` answer a kind's reads with a
  *   fixed phrase; `reads` and `count` show every perp read the page made, with its range.
  */
-import { MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, barEnd, barOpen, type ChartInterval, type CoreToUi, type PerpBar, type PerpBarOhlc, type PerpBookView, type PerpFundingView, type PerpHit, type PerpStatus, type PerpView, type UiToCore } from '@improvedbroccoli/protocol';
+import { MAX_PERP_BOOK_LEVELS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, barEnd, barOpen, type ChartInterval, type CoreToUi, type PerpBar, type PerpBarOhlc, type PerpBookView, type PerpFunding, type PerpFundingView, type PerpHit, type PerpStatus, type PerpView, type UiToCore } from '@improvedbroccoli/protocol';
 
 /** The real core's fixed phrases (the protocol's, which perp-service.ts `PERP_ERRORS` holds), under the names the fake core's users know. */
 export { PERP_NOT_FOUND as NO_SUCH_PERP, PERP_READ_FAILED, PERP_READ_REFUSED } from '@improvedbroccoli/protocol';
@@ -34,7 +34,7 @@ export const FAKE_COIN_PERP = 'KXTOYCOINPERP';
 export const FAKE_SHARE_PERP = 'KXTOYSHAREPERP';
 export const FAKE_FX_PERP = 'KXTOYFXPERP';
 
-export type PerpReadKind = 'market' | 'candles' | 'book';
+export type PerpReadKind = 'market' | 'candles' | 'book' | 'funding';
 
 /** One perp read the page made (answered or failed). */
 export interface PerpRead {
@@ -123,8 +123,8 @@ export class FakePerps {
 
   private readonly o: FakePerpsOptions;
   private readonly held = new Map<string, Held>();
-  private readonly next: Record<PerpReadKind, string | null> = { market: null, candles: null, book: null };
-  private readonly every: Record<PerpReadKind, string | null> = { market: null, candles: null, book: null };
+  private readonly next: Record<PerpReadKind, string | null> = { market: null, candles: null, book: null, funding: null };
+  private readonly every: Record<PerpReadKind, string | null> = { market: null, candles: null, book: null, funding: null };
 
   constructor(o: FakePerpsOptions) {
     this.o = o;
@@ -196,9 +196,9 @@ export class FakePerps {
       this.o.push({ type: 'perp-list-result', id: m.id, perps: this.listed ? this.list() : [] });
       return true;
     }
-    if (m.type !== 'perp-market' && m.type !== 'perp-candles' && m.type !== 'perp-book') return false;
-    const kind: PerpReadKind = m.type === 'perp-market' ? 'market' : m.type === 'perp-candles' ? 'candles' : 'book';
-    const range = m.type === 'perp-candles' ? { periodMinutes: m.periodMinutes, fromTs: m.fromTs, toTs: m.toTs } : { periodMinutes: null, fromTs: null, toTs: null };
+    if (m.type !== 'perp-market' && m.type !== 'perp-candles' && m.type !== 'perp-book' && m.type !== 'perp-funding') return false;
+    const kind: PerpReadKind = m.type === 'perp-market' ? 'market' : m.type === 'perp-candles' ? 'candles' : m.type === 'perp-funding' ? 'funding' : 'book';
+    const range = m.type === 'perp-candles' ? { periodMinutes: m.periodMinutes, fromTs: m.fromTs, toTs: m.toTs } : m.type === 'perp-funding' ? { periodMinutes: null, fromTs: m.fromTs, toTs: m.toTs } : { periodMinutes: null, fromTs: null, toTs: null };
     this.reads.push({ kind, ticker: m.ticker, ...range });
     let error = this.every[kind];
     if (error === null && this.next[kind] !== null) {
@@ -210,12 +210,14 @@ export class FakePerps {
       const e = error ?? PERP_NOT_FOUND;
       if (m.type === 'perp-market') this.o.push({ type: 'perp-market-result', id: m.id, market: null, funding: null, error: e });
       else if (m.type === 'perp-candles') this.o.push({ type: 'perp-candles-result', id: m.id, bars: null, error: e });
+      else if (m.type === 'perp-funding') this.o.push({ type: 'perp-funding-result', id: m.id, fundings: null, error: e });
       else this.o.push({ type: 'perp-book-result', id: m.id, book: null, error: e });
       return true;
     }
     const nowMs = this.o.now();
     if (m.type === 'perp-market') this.o.push({ type: 'perp-market-result', id: m.id, market: this.viewOf(h, nowMs), funding: this.fundingOf(h, nowMs), error: null });
     else if (m.type === 'perp-candles') this.o.push({ type: 'perp-candles-result', id: m.id, bars: this.barsOf(h, m.periodMinutes, m.fromTs, m.toTs, Math.floor(nowMs / 1000)), error: null });
+    else if (m.type === 'perp-funding') this.o.push({ type: 'perp-funding-result', id: m.id, fundings: this.fundingsOf(h, m.fromTs, m.toTs, Math.floor(nowMs / 1000)), error: null });
     else this.o.push({ type: 'perp-book-result', id: m.id, book: structuredClone(this.bookOf(h, Math.floor(nowMs / 1000))), error: null });
     return true;
   }
@@ -306,6 +308,23 @@ export class FakePerps {
     const times = [0, 1].flatMap((d) => h.shape.fundingHours.map((hr) => today + d * DAY + hr * HOUR));
     const next = Math.min(...times.filter((t) => t > sec));
     return { rate: h.shape.rate, nextFundingTimeMs: next * 1000, markPrice: this.statusOf(h) === 'active' ? this.priceAt(h, sec) : null };
+  }
+
+  /**
+   * The fundings paid in [fromTs, toTs) by now (decision 58): one at each of its funding hours a day, its rate about its shape's (half
+   * to one and a half times it, by the hour); none for a perp with no rate (an inactive one).
+   */
+  private fundingsOf(h: Held, fromTs: number, toTs: number, nowSec: number): PerpFunding[] {
+    const rate = h.shape.rate;
+    if (rate === null) return [];
+    const out: PerpFunding[] = [];
+    for (let day = Math.floor(fromTs / DAY) * DAY; day < Math.min(toTs, nowSec + 1); day += DAY) {
+      for (const hr of h.shape.fundingHours) {
+        const t = day + hr * HOUR;
+        if (t >= fromTs && t < toTs && t <= nowSec) out.push({ timeMs: t * 1000, rate: (Number(rate) * (0.5 + noise(h.seed, t / HOUR, 6))).toFixed(8) });
+      }
+    }
+    return out.sort((a, b) => a.timeMs - b.timeMs);
   }
 
   private barsOf(h: Held, periodMinutes: ChartInterval, fromTs: number, toTs: number, nowSec: number): PerpBar[] {

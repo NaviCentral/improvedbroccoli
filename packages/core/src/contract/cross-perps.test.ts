@@ -65,6 +65,14 @@ describe('the perp reads, real core against the fake core', () => {
       bars!.forEach((b, i) => expect(b.startMs >= (T0 - 86_400) * 1000 && b.startMs < T0 * 1000 && b.endMs - b.startMs === periodMinutes * 60_000 && (i === 0 || b.startMs > bars![i - 1]!.startMs), `bar ${i} ascending and within the range`).toBe(true));
     }
   });
+  it('perp-funding: the same shape, ascending and within the range (decision 58)', async () => {
+    const got = await (await rig())({ type: 'perp-funding', id: 1, ticker: '', fromTs: T0 - 3 * 86_400, toTs: T0 });
+    sameShape('perp-funding', got.real, got.fake);
+    for (const { fundings } of [got.real, got.fake] as Of<'perp-funding-result'>[]) {
+      expect(fundings!.length).toBeGreaterThan(0);
+      fundings!.forEach((f, i) => expect(f.timeMs >= (T0 - 3 * 86_400) * 1000 && f.timeMs < T0 * 1000 && (i === 0 || f.timeMs > fundings![i - 1]!.timeMs), `funding ${i}`).toBe(true));
+    }
+  });
   it("a search for 'perp': the same shape, and on both sides the perps, active first and at most 20", async () => {
     const got = await (await rig())({ type: 'search', id: 1, text: 'perp', limit: 10 });
     sameShape('search', got.real, got.fake);

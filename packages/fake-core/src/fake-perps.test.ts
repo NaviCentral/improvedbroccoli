@@ -20,6 +20,19 @@ const book = (ticker: string): UiToCore => ({ type: 'perp-book', id: 2, ticker }
 const candles = (ticker: string, periodMinutes: ChartInterval, fromTs: number, toTs: number): UiToCore => ({ type: 'perp-candles', id: 3, ticker, periodMinutes, fromTs, toTs });
 const bar = (startSec: number): PerpBar => ({ startMs: startSec * 1000, endMs: (startSec + 60) * 1000, price: null, bid: null, ask: null, volume: 0 });
 
+describe("the fake core's perp fundings (decision 58)", () => {
+  it("answers a perp's fundings in the range by now, oldest first, at its funding hours, its rate about its own; none for an inactive one", () => {
+    const { ask } = made();
+    const r = ask<'perp-funding-result'>({ type: 'perp-funding', id: 4, ticker: COIN, fromTs: T0 - 2 * 86_400, toTs: T0 + 86_400 });
+    expect(r.error).toBeNull();
+    // The coin pays at 00:00, 08:00 and 16:00 UTC: from 08:00 two days back (the range's start) to today's 08:00 (now).
+    expect(r.fundings!.map((f) => (f.timeMs / 1000 - T0) / 3600)).toEqual([-48, -40, -32, -24, -16, -8, 0]);
+    expect(r.fundings!.every((f) => Number(f.rate) >= 0.0000625 && Number(f.rate) <= 0.0001875)).toBe(true);
+    expect(ask<'perp-funding-result'>({ type: 'perp-funding', id: 5, ticker: FX, fromTs: T0 - 86_400, toTs: T0 }).fundings).toEqual([]);
+    expect(ask<'perp-funding-result'>({ type: 'perp-funding', id: 6, ticker: 'KXNOPERP', fromTs: T0 - 86_400, toTs: T0 })).toEqual({ type: 'perp-funding-result', id: 6, fundings: null, error: NO_SUCH_PERP });
+  });
+});
+
 describe("the fake core's perp market and book", () => {
   it('answers a market with its quote from the book, both marks, the index, funding, leverage and schedule; none for a ticker it lacks', () => {
     const { ask } = made();

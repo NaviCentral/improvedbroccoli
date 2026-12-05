@@ -15,7 +15,7 @@
 
 export { LONE_ASK_CAP, LONE_BID_FLOOR, ladderMid } from './ladder-mid';
 export { barEnd, barOpen, derivedBucket, easternMidnightAtOrBefore, isDerived, nextEasternMidnight, sourcePeriod } from './period';
-export { parseAlerts, parseDrawings, MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
+export { parseAlerts, parseDrawings, MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
 
 export { DERIVED_PERIODS, NATIVE_PERIODS, PERIODS, type DerivedPeriod, type NativePeriod, type Period } from './periods';
 import type { Period } from './periods';
@@ -787,6 +787,11 @@ export type UiToCore =
   /** A perp's book, read from Kalshi now: at most `MAX_PERP_BOOK_LEVELS` levels a side. Answered with `perp-book-result`. */
   | { type: 'perp-book'; id: number; ticker: string }
   /**
+   * A perp's fundings paid in [fromTs, toTs) (Unix seconds, `fromTs` before `toTs`, a span of at most `MAX_PERP_FUNDING_DAYS` days), read
+   * from Kalshi now (decision 58; the funding rate's pane). Answered with `perp-funding-result`.
+   */
+  | { type: 'perp-funding'; id: number; ticker: string; fromTs: number; toTs: number }
+  /**
    * Every perp in the core's list of perps, the one the search looks in (the chart-first window's fresh start: decision 54's 168a). Answered with
    * `perp-list-result`: at once from the list held, or, with none held yet, once the core's first read of it lands (at most 10 s).
    */
@@ -1227,6 +1232,12 @@ export interface PerpFundingView {
   nextFundingTimeMs: number;
   /** Micro-dollars: the settlement mark when it was computed. */
   markPrice: number | null;
+}
+
+/** A funding paid (decision 58): when (Unix ms) and its rate, exact decimal text (0.00015 is 0.015% of the position's value). */
+export interface PerpFunding {
+  timeMs: number;
+  rate: string;
 }
 
 /** Open, high, low and close in micro-dollars, all four there. */
@@ -1734,6 +1745,8 @@ export type CoreToUi =
   /** `bars` ascending by `startMs`. */
   | { type: 'perp-candles-result'; id: number; bars: PerpBar[] | null; error: string | null }
   | { type: 'perp-book-result'; id: number; book: PerpBookView | null; error: string | null }
+  /** The fundings asked for, oldest first. */
+  | { type: 'perp-funding-result'; id: number; fundings: PerpFunding[] | null; error: string | null }
   /**
    * Every perp in the core's list, in the list's order (active ones first, then by ticker), with no cap; `[]` while the list can't be read (its first
    * read failed or ran past its deadline, or the perp reads aren't there).

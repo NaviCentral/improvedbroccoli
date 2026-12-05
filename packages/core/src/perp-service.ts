@@ -13,7 +13,7 @@
  * one is due), so a window that loads before the core's first read still gets the list (the data channel bounds the wait). A read that fails keeps
  * the last good list, and the next read waits 60 s from the failure, so an outage costs one read a minute at most and one log line in all.
  */
-import { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, PERP_READ_REFUSED, PERP_STATUSES, type ChartInterval, type PerpBar, type PerpBookView, type PerpFundingView, type PerpHit, type PerpMarkView, type PerpStatus, type PerpView } from '@improvedbroccoli/protocol';
+import { MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_PERP_HITS, PERP_NOT_FOUND, PERP_READ_FAILED, PERP_READ_REFUSED, PERP_STATUSES, type ChartInterval, type PerpBar, type PerpBookView, type PerpFunding, type PerpFundingView, type PerpHit, type PerpMarkView, type PerpStatus, type PerpView } from '@improvedbroccoli/protocol';
 import { KalshiHttpError } from './kalshi/client';
 import type { MarginClient } from './kalshi/margin-client';
 import type { PerpMark, PerpMarket } from './kalshi/margin-parse';
@@ -37,12 +37,15 @@ export const PERP_ERRORS = {
 export type PerpMarketAnswer = { market: PerpView | null; funding: PerpFundingView | null; error: string | null };
 export type PerpCandlesAnswer = { bars: PerpBar[] | null; error: string | null };
 export type PerpBookAnswer = { book: PerpBookView | null; error: string | null };
+export type PerpFundingAnswer = { fundings: PerpFunding[] | null; error: string | null };
 
 export interface PerpService {
   market(ticker: string, signal?: AbortSignal): Promise<PerpMarketAnswer>;
   /** The bars of `periodMinutes` that opened in [fromTs, toTs) (Unix seconds), at most `MAX_PERP_CANDLE_BARS` bars' span. */
   candles(q: { ticker: string; periodMinutes: ChartInterval; fromTs: number; toTs: number }, signal?: AbortSignal): Promise<PerpCandlesAnswer>;
   book(ticker: string, signal?: AbortSignal): Promise<PerpBookAnswer>;
+  /** The fundings paid in [fromTs, toTs) (Unix seconds), at most `MAX_PERP_FUNDING_DAYS` days' span, oldest first. */
+  funding(q: { ticker: string; fromTs: number; toTs: number }, signal?: AbortSignal): Promise<PerpFundingAnswer>;
   /** The perps whose ticker or title contains `text` (case-insensitive), at most `MAX_PERP_HITS`, active ones first; from the list held, at once. */
   search(text: string): PerpHit[];
   /**
@@ -55,7 +58,7 @@ export interface PerpService {
   refreshList(): Promise<void>;
 }
 
-export type PerpReads = Pick<MarginClient, 'markets' | 'market' | 'orderbook' | 'candles' | 'fundingEstimate'>;
+export type PerpReads = Pick<MarginClient, 'markets' | 'market' | 'orderbook' | 'candles' | 'fundingEstimate' | 'fundingHistory'>;
 
 /** Kalshi's word as one of ours; null for a word we don't know (that market is refused, and left out of the list). */
 function statusOf(word: string): PerpStatus | null {
@@ -175,6 +178,21 @@ export function createPerpService(o: { client: PerpReads; now?: () => number; lo
         return { bars: perpBarsIn(candles, q.fromTs, q.toTs, q.periodMinutes), error: null };
       } catch (err) {
         return { bars: null, error: perpError(err) };
+      }
+    },
+
+    async funding(q, signal) {
+      if (!Number.isSafeInteger(q.fromTs) || !Number.isSafeInteger(q.toTs) || q.fromTs >= q.toTs || q.fromTs < 0 || q.toTs - q.fromTs > MAX_PERP_FUNDING_DAYS * 86_400) return { fundings: null, error: PERP_ERRORS.refused };
+      try {
+        // Kalshi's ends are inclusive; the window's end is not.
+        const periods = await client.fundingHistory(q.ticker, { startTs: q.fromTs, endTs: q.toTs - 1 }, opts(signal));
+        const fundings = periods
+          .filter((p) => p.ticker === q.ticker && p.fundingMs >= q.fromTs * 1000 && p.fundingMs < q.toTs * 1000)
+          .map((p) => ({ timeMs: p.fundingMs, rate: p.rate }))
+          .sort((a, b) => a.timeMs - b.timeMs);
+        return { fundings, error: null };
+      } catch (err) {
+        return { fundings: null, error: perpError(err) };
       }
     },
 
