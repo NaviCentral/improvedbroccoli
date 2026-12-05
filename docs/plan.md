@@ -63,7 +63,7 @@ start. Each phase has a gate and no time box.
 | **The cut** (decision 53; started and done 2026-12-02; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on the primary workstation, Kusanagi since decision 56, and shows a chart (passed 2026-12-03) |
 | **The chart-first window** (2026-12-02 to 12-03; decision 54; in brief below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen (passed 2026-12-03) |
 | **Detection** (2026-12-03 to 12-04; decision 55; in brief below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact (passed 2026-12-04) |
-| **Parity** (started by the owner on 2026-12-04; decisions 57 to 59; in detail below), one slice at a time | The owner tries each slice and approves |
+| **Parity** (started by the owner on 2026-12-04; decisions 57 to 60; in detail below), one slice at a time | The owner tries each slice and approves |
 | **The server** (decision 16, its data half): a local server on a Windows 11 x64 box, thin clients on any OS | From a client on another PC, through the box: the chart with its detections, live |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
 
@@ -139,7 +139,19 @@ made (the type was drawn over all that rests on the candles). The gate, passed b
 price-based types later (189a). What the screen is now is [screen.md](screen.md) ("The chart type"); the steps' checks are in
 [checkpoints.md](checkpoints.md).
 
-**Slice 4: layouts** (175a: multi-chart, sync, saved layouts and indicator templates): next, its steps to be proposed to the owner.
+**Slice 4: layouts** (175a; its shape is decision 60, 193a to 199a). In steps:
+1. **One instrument in two tabs:** a tab duplicated (its instrument, interval, chart type, indicators; not its detectors' switches,
+   each tab's its own), the workspace keeping two tabs of one instrument (the protocol's read no longer dropping a repeat; a pick of an
+   open instrument still going to its first tab); the instrument's drawings and alerts held once in the page and shared by every tab
+   showing it (198a: one read, one save, a change shown in all); the hidden-tab watch counted per tab; a detector switched on where
+   another tab of the instrument at that interval has it told so (199a).
+2. **The grid** (193a, 194a): the layout's shape (one; two side by side or stacked; three; four) and the tabs in its cells, chosen from
+   the open tabs; the cell last clicked the active tab, the side panel its; kept with the workspace.
+3. **Sync** (195a): crosshair and date range across the tabs in the grid, each a switch, off to start.
+4. **Saved layouts and indicator templates** (196a, 197a): named, kept in the workspace file; a layout reopens its tabs in its grid,
+   the open ones staying; a template replaces a tab's indicators.
+5. **The slice's gate:** the owner shows one perp at three intervals in a grid, draws on one and sees it on the others, syncs the
+   crosshair and the scroll, saves the layout and reopens it, and applies an indicator template.
 
 ## What the owner does by hand
 

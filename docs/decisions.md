@@ -1078,3 +1078,27 @@ volume candles, Heikin Ashi) and columns; price-based, Renko, line break, Kagi, 
       price that never was.
     - **Both kinds of market** (192a): a perp's chart and an event market's take the types alike. Why: both draw the same candles, so
       one switch serves both.
+
+## Parity slice 4's shape: layouts (2026-12-05)
+
+The owner, 2026-12-05, slice 3's gate passed ("all good proceed"), then on the seven points put to them for slice 4 (193 to 199): "all
+as recommended". TradingView's layouts (its help pages, read 2026-12-05): a layout's charts sync by symbol, interval, crosshair, time and
+date range; up to 8 charts a layout in its charting library; drawings belong to their symbol, not to the layout's sync; one symbol at
+several intervals is its common use.
+
+60. **Parity slice 4's shape** (193a to 199a):
+    - **A layout shows tabs** (193a): up to four of the open tabs side by side, each keeping all a tab has (its top bar, interval, chart
+      type, indicators, detectors, alerts); the side panel follows the one last clicked. A tab can be duplicated, so an instrument can
+      be open in more than one tab (one perp at 1m, 5m and 1h). Why: every chart's feature is reused, and only the grid is new.
+    - **Up to four** (194a): one; two side by side or stacked; three (one large and two); four (two by two). Why: each tab in view reads
+      Kalshi every few seconds, so four is four times the reads.
+    - **Crosshair and date range sync first** (195a), each a switch, off to start; symbol and interval sync later. Why: they change only
+      what is seen; the others change the tabs' own state.
+    - **Saved layouts** (196a): the grid and its tabs under a name, kept in the workspace file; opening one reopens its tabs (each with
+      its instrument, interval, type and indicators) in its grid, the tabs open staying. Why: it never closes what is being watched.
+    - **Indicator templates** (197a): a tab's indicators with their settings under a name, kept in the workspace file; applying one
+      replaces the tab's, as TradingView's does. Why: TradingView's way, and no duplicates.
+    - **One instrument in two tabs** (198a): the page holds each instrument's drawings and alerts once, shared by every tab showing it,
+      a change shown in all at once and saved once. Why: it is what lets an instrument be open twice (slice 1's review's warning).
+    - **Each tab announces its own detections** (199a), as now; a detector switched on where another tab of the instrument at the same
+      interval already has it is told so. Why: each tab's switches stay its own (the owner, 2026-12-03).

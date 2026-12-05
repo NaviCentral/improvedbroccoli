@@ -51,8 +51,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   of market, the indicators and the rest on the real bars. Step 1 is in (2026-12-04): the chart type select (bars, candles, line,
   area, baseline, columns), per tab. Step 2 is in (2026-12-04): line with markers, step line, HLC area. Step 3 is in (2026-12-04):
   hollow candles, volume candles, high-low, Heikin Ashi. The batched review of steps 1 to 3 is in (2026-12-04), its fixes made. Next:
-  **Slice 3's gate passed on 2026-12-05** (the owner: "all good proceed"). Next: slice 4, layouts (multi-chart, sync, saved layouts
-  and indicator templates), its steps to be proposed to the owner.
+  **Slice 3's gate passed on 2026-12-05** (the owner: "all good proceed"). **Slice 4, layouts** (decision 60, the owner's "all as
+  recommended" on 2026-12-05): up to four tabs in a grid, a tab duplicated, the instrument's drawings shared, crosshair and date range
+  sync, saved layouts and indicator templates. Next: its step 1, one instrument in two tabs.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh
