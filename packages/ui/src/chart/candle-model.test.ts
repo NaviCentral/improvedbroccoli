@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { dayStartOf, fitRange, formatScalePercent, formatScaleTicks } from './candle-model';
+import { dayStartOf, fitRange, fitWindow, formatScalePercent, formatScaleTicks, lookback, LOOKBACK_BARS } from './candle-model';
+
+describe("the first read's window and the first view (the owner's 188b)", () => {
+  it("is 400 bars back, an intraday chart's reaching back at least to New York's midnight; the view the newest 400", () => {
+    const now = Date.parse('2026-12-04T15:00:00Z') / 1000; // 10:00 in New York, whose day began at 05:00 UTC
+    expect(lookback(1, now)).toEqual({ fromTs: Date.parse('2026-12-04T05:00:00Z') / 1000, toTs: now });
+    expect(lookback(5, now)).toEqual({ fromTs: now - LOOKBACK_BARS * 300, toTs: now });
+    expect(lookback(1440, now)).toEqual({ fromTs: now - LOOKBACK_BARS * 86_400, toTs: now });
+    // Early in the day, 400 one-minute bars already reach past midnight.
+    const early = Date.parse('2026-12-04T07:00:00Z') / 1000;
+    expect(lookback(1, early).fromTs).toBe(early - LOOKBACK_BARS * 60);
+    // The view: all of up to 400 points, the newest 400 of more, each with the room to the right.
+    expect([fitWindow(100, 4), fitWindow(600, 4)]).toEqual([{ from: 0, to: 103 }, { from: 200, to: 603 }]);
+  });
+});
 
 describe("New York's day's start (VWAP's session, decision 58)", () => {
   it('is the midnight in New York that began the day: 05:00 UTC in winter, 04:00 in summer', () => {

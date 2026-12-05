@@ -52,6 +52,8 @@ describe('the fit', () => {
     expect(appliedRangeOff({ from: 0.5, to: 99 }, 100, 4)).toBe(false);
     expect(appliedRangeOff({ from: 40, to: 103 }, 100, 4)).toBe(true);
     expect(appliedRangeOff({ from: 0, to: 60 }, 100, 4)).toBe(true);
+    // More points than a first view shows: its first is the 400th from the newest.
+    expect([appliedRangeOff({ from: 200, to: 603 }, 600, 4), appliedRangeOff({ from: 0, to: 603 }, 600, 4)]).toEqual([false, true]);
     expect(appliedRangeOff(null, 100, 4)).toBe(false);
   });
 });

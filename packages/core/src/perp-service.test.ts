@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_PERP_CANDLE_BARS } from '@improvedbroccoli/protocol';
 import { KalshiHttpError, KalshiPublicClient } from './kalshi/client';
 import { createMarginClient, type MarginClient } from './kalshi/margin-client';
 import { Priority } from './kalshi/rate-limiter';
@@ -78,7 +79,7 @@ describe('the perp reads', () => {
     expect(bars!.every((b) => b.endMs - b.startMs === 15 * 60_000 && b.bid !== null)).toBe(true);
     let asked = 0;
     const counting = margin({ candles: async () => (asked++, Object.assign([], { skipped: 0 })) });
-    expect(await service(counting).candles({ ticker: 'KXSYNCOINPERP', periodMinutes: 5, fromTs: 0, toTs: 1001 * 300 })).toEqual({ bars: null, error: PERP_ERRORS.tooManyBars });
+    expect(await service(counting).candles({ ticker: 'KXSYNCOINPERP', periodMinutes: 5, fromTs: 0, toTs: (MAX_PERP_CANDLE_BARS + 1) * 300 })).toEqual({ bars: null, error: PERP_ERRORS.tooManyBars });
     expect(asked).toBe(0);
   });
 

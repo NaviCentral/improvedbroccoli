@@ -42,7 +42,7 @@
  *   (`alertOnIndicator`, the dialog starting as `indicatorStart` says), kept with the instrument's alerts with the indicator's inputs,
  *   the chart's interval and view. Each is stepped on its interval's bars in its view (`indicatorAlertsStep`): the chart's own points
  *   when the chart shows that interval and view, else the hook's reads of them (`readPoints`, the chart's own read: back to the lookback
- *   or New York's midnight, whichever is further (`alertReadFrom`, so a VWAP has its day), then
+ *   or back to New York's midnight at least (`lookback`, so a VWAP has its day), then
  *   the latest bars every 5 s with the tab in view, 30 s hidden, `mergedPoints`), so it fires whatever the chart shows.
  * - **The pointer's place** is the page's own (`paneSpot`), for the drawing under way and the measure as for clicks: the library's
  *   crosshair point is measured in whichever pane the pointer is over, so over an indicator's pane it would be read as a price. Delete or Backspace, or the column's
@@ -60,7 +60,7 @@ import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { reportPriceAlerts } from '../alerts/alerts-store';
 import type { ChartPoint } from '../chart/bar-grid';
-import { timeAtLogical } from '../chart/candle-model';
+import { lookback, timeAtLogical } from '../chart/candle-model';
 import { PanelSection } from '../shell/side-panel';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
 import { getDrawings, isCancelled, saveDrawings, type Pending } from '../data';
@@ -69,7 +69,7 @@ import { canvasColors } from '../theme/theme';
 import { barsBetween, click, dragged, drawingWords, editKey, hideKey, magnetized, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
 import { AlertDialog, type AlertTarget } from './AlertDialog';
-import { alertAnswer, alertEditable, alertReadFrom, alertReadWindows, alertsStep, alertWords, canFire, ended, indicatorAlertsStep, indicatorRestarted, indicatorTarget, mergedPoints, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState, type IndicatorAlertsState } from './alert-model';
+import { alertAnswer, alertEditable, alertReadWindow, alertsStep, alertWords, canFire, ended, indicatorAlertsStep, indicatorRestarted, indicatorTarget, mergedPoints, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState, type IndicatorAlertsState } from './alert-model';
 import { setAlertWatched } from './alert-watch';
 import { getDrawingPrefs, setDrawingPref, useDrawingPrefs } from './drawing-prefs';
 import s from './ChartDrawings.module.css';
@@ -668,20 +668,15 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       const tick = () => {
         if (pending) return; // a slow read is not queued behind by the next tick
         const asked = Date.now() / 1000;
-        const w = alertReadWindows(interval, asked, readHeld.current.get(pair) ?? []);
-        const reads = w.windows.map((x) => now.current.readPoints(interval, view, x.fromTs, x.toTs));
-        if (reads.some((r) => r === null)) {
-          for (const r of reads) r?.cancel();
-          return;
-        }
-        // Its pieces read together, joined oldest first (each covers its own slots).
-        const p: Pending<ChartPoint[]> = { promise: Promise.all(reads.map((r) => r!.promise)).then((parts) => parts.flat()), cancel: () => reads.forEach((r) => r!.cancel()) };
+        const w = alertReadWindow(interval, asked, readHeld.current.get(pair) ?? []);
+        const p = now.current.readPoints(interval, view, w.fromTs, w.toTs);
+        if (!p) return;
         pending = p;
         p.promise.then(
           (pts) => {
             pending = null;
             if (!live) return;
-            const had = w.full ? pts : mergedPoints(readHeld.current.get(pair) ?? [], pts, alertReadFrom(interval, asked));
+            const had = w.full ? pts : mergedPoints(readHeld.current.get(pair) ?? [], pts, lookback(interval, asked).fromTs);
             readHeld.current.set(pair, had);
             stepIndicators('read', interval, view, had, closedAsOf(asked));
           },

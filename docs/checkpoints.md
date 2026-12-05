@@ -5,7 +5,21 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
-### 2026-12-04: parity slice 2's gate (step 8): the rest of the indicators, with alerts on indicators
+### 2026-12-04: a 1m chart holds New York's day, so VWAP shows from the first view (your 188b)
+
+**What changed:**
+- **A 1m chart reads back to New York's midnight when it opens,** up to 1,440 bars, and still opens on the newest 400. So the day's
+  VWAP is drawn at once; before, it showed only after scrolling back past midnight.
+- **VWAP's day is New York's on a perp too** (your 187a): the decision log is corrected to say so.
+
+**To try:**
+1. `pnpm start`, open a perp at **1m** and add Volume Weighted Average Price: the line is there at once, for the whole day.
+2. Scroll left to the day break: the line starts there, at that bar's typical price.
+
+**Not done:**
+- Nothing further for this slice: its gate passed.
+
+### 2026-12-04: parity slice 2's gate (step 8): the rest of the indicators, with alerts on indicators; passed on 2026-12-04
 
 **What changed:**
 - **Slice 2's steps 1 to 7 are in:**
@@ -40,8 +54,8 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 6. **On an event market,** Indicators offers Open Interest, but not the Funding Rate or the Premium Index.
 
 **Not done:**
-- **VWAP on a 1m chart** shows the day only once the chart holds it back to New York's midnight; scroll left past the day break. An
-  alert on it reads the whole day itself.
+- **VWAP on a 1m chart** showed the day only once the chart held it back to New York's midnight (since your 188b, the chart reads the
+  day when it opens: the entry above).
 - **VWAP has one pair of bands,** where TradingView has three. It has no week or month anchor.
 - **The Premium Index** is drawn on 1m and 5m only, over 6 hours.
 - **The lines for the marks and the index** are where they are now; Kalshi keeps no history of them.

@@ -29,7 +29,7 @@
  * bar's close and answered after it brings the bar as it was then, not its close (171a).
  */
 import type { ChartInterval, PerpBar, PerpFunding, PerpPremium, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
-import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp, type LogicalRange } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Pending } from '../data';
 import { useTimeZone } from '../settings';
@@ -44,7 +44,7 @@ import dr from '../drawing/ChartDrawings.module.css';
 import { useChartIndicators, type IndicatorActions } from '../chart/ChartIndicators';
 import { watching } from '../chart/detection-model';
 import { useQuotesShown } from '../chart/chart-quotes';
-import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
+import { appliedRangeOff, fitWindow, LOOKBACK_BARS, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
 import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, FUNDING_POLL_MS, fundingWindow, latestWindow, mergedFundings, mergedPremium, mergePerpBars, NO_FUNDINGS, NO_PREMIUM, perpOwnReads, PREMIUM_POLL_MS, premiumWindows, redrawFrom, toPerpPoints, withFunding, withPremium, type FundingsHeld, type PremiumHeld, type Redraw } from './perp-chart-model';
@@ -224,7 +224,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       return;
     }
     needsFit.current = false;
-    chart.timeScale().fitContent();
+    // The newest LOOKBACK_BARS (`fitWindow`): all of a first read up to that, its newest when it holds more (1m back to New York's midnight).
+    const count = data.current.points.length;
+    if (count > LOOKBACK_BARS) chart.timeScale().setVisibleLogicalRange(fitWindow(count) as LogicalRange);
+    else chart.timeScale().fitContent();
     const token = ++fitToken.current;
     const win = host.current?.ownerDocument.defaultView ?? window;
     win.requestAnimationFrame(() => {

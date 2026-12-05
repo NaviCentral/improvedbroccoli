@@ -50,6 +50,7 @@ import {
   type SeriesType,
   type Time,
   type UTCTimestamp,
+  type LogicalRange,
 } from 'lightweight-charts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { liveClient } from '../channel';
@@ -60,7 +61,7 @@ import { useTimeZone } from '../settings';
 import { canvasColors, useThemeVersion, withAlpha } from '../theme/theme';
 import { formatCrosshair, formatTick, type TimeZoneSetting } from '../time-format';
 import { dayBreaks, mergeLive, slotTime, toChartPoints, type ChartPoint } from './bar-grid';
-import { appliedRangeOff, fillMarkers, FIT_WAIT_MS, REST_RETRY_MS, fitRange, fitStep, formatScalePercent, formatScaleTicks, logicalOf, lookback, MAX_REFITS, NOT_FITTED, RIGHT_OFFSET_BARS, tailFrom, type FitEvent, type FitState } from './candle-model';
+import { appliedRangeOff, fitWindow, LOOKBACK_BARS, fillMarkers, FIT_WAIT_MS, REST_RETRY_MS, fitRange, fitStep, formatScalePercent, formatScaleTicks, logicalOf, lookback, MAX_REFITS, NOT_FITTED, RIGHT_OFFSET_BARS, tailFrom, type FitEvent, type FitState } from './candle-model';
 import { answeredHistory, armHistory, askedHistory, failedHistory, mergeBars, olderWindow, ownersMove, prependedCount, reloadWindow, startHistory, type HistoryState } from './chart-history';
 import { useLiveBars } from './chart-live';
 import { quoteLine, quotePointAt, type QuotePoint, type QuoteSide } from './quote-lines';
@@ -318,7 +319,10 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       return;
     }
     needsFit.current = false;
-    chart.timeScale().fitContent();
+    // The newest LOOKBACK_BARS (`fitWindow`): all of a first read up to that, its newest when it holds more (1m back to New York's midnight).
+    const count = data.current.points.length;
+    if (count > LOOKBACK_BARS) chart.timeScale().setVisibleLogicalRange(fitWindow(count) as LogicalRange);
+    else chart.timeScale().fitContent();
     const token = ++fitToken.current;
     const win = host.current?.ownerDocument.defaultView ?? window;
     win.requestAnimationFrame(() => {

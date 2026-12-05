@@ -556,9 +556,9 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   deviation of the typical prices from the VWAP (1 to start; 0 for none). TradingView's VWAP offers three pairs, at multipliers its
   help page doesn't give, and says its deviation is "of the all VWAP values since the last anchor": how its bands are measured, and
   their defaults, are unverified. Null until the day has had volume, and blank on a day the chart holds only from part of the way
-  through (its first hours missing): a 1m chart holds 400 bars, under 7 hours, so its day's VWAP shows once it holds the bars back to
-  New York's midnight (scrolling back reads them); an alert on it reads back to midnight itself. Tested on bars worked by hand
-  (`catalog.test.ts`).
+  through (its first hours missing), which is only ever the oldest day held: a 1m chart's first read reaches back to New York's midnight
+  (up to 1,440 bars) and opens on the newest 400 (the owner's 188b, 2026-12-04), so the day's VWAP shows from the first view, and an
+  alert's reads reach back as far. Tested on bars worked by hand (`catalog.test.ts`).
 - **Open Interest** (slice 2, step 4): each bar's open interest at its end, in contracts, a line in a pane of its own; on a perp
   from Kalshi's candles (a bar built from several, the last that gives one), and on an event market too, whose bars carry it. Its
   values are written as an oscillator's, with two decimals and no grouping ("5399.00"). It takes alerts as the other indicators do.

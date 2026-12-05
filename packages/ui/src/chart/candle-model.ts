@@ -34,14 +34,22 @@ export const REST_RETRY_MS: readonly number[] = [2_000, 5_000, 15_000, 30_000];
 /** The most fits in a row made again because the applied range was off, so a range that never settles cannot keep it going. */
 export const MAX_REFITS = 3;
 
-/** The window the first read asks for: the lookback up to now, in whole seconds. */
-export function lookback(interval: ChartInterval, nowSec: number): { fromTs: number; toTs: number } {
-  const toTs = Math.floor(nowSec);
-  return { fromTs: toTs - LOOKBACK_BARS * interval * 60, toTs };
-}
-
 /** New York's midnight that began the day holding `ts` (Unix seconds): VWAP's session's start (decision 58, 182a). */
 export const dayStartOf = (ts: number): number => slotEnd(slotTime(ts, 1440) - 86_400, 1440);
+
+/**
+ * The window the first read asks for: LOOKBACK_BARS bars up to now, in whole seconds; an intraday chart's reaching back at least to New
+ * York's midnight, so the day's VWAP (decision 58, 182a) has its whole session from the first view (the owner's 188b, 2026-12-04: at 1m,
+ * 400 bars are under 7 hours; from 5m, 400 bars are more than a day). The first view still shows the newest LOOKBACK_BARS (`fitWindow`).
+ */
+export function lookback(interval: ChartInterval, nowSec: number): { fromTs: number; toTs: number } {
+  const toTs = Math.floor(nowSec);
+  const fromTs = toTs - LOOKBACK_BARS * interval * 60;
+  return { fromTs: interval < 1440 ? Math.min(fromTs, dayStartOf(toTs)) : fromTs, toTs };
+}
+
+/** The logical range a fit shows over `count` points: the newest LOOKBACK_BARS of them, and the room left to the right of the newest. */
+export const fitWindow = (count: number, rightOffset: number = RIGHT_OFFSET_BARS): { from: number; to: number } => ({ from: Math.max(0, count - LOOKBACK_BARS), to: count - 1 + rightOffset });
 
 // ---- The fit (lessons 5 and 6) ----------------------------------------------------------------------------------------
 
@@ -68,13 +76,14 @@ export function fitStep(state: FitState, event: FitEvent, holds: number): { stat
 }
 
 /**
- * Whether the range Lightweight Charts applied after a fit is off by more than a bar from what was asked for: the first point at the left
- * edge, the newest in view and no further right than the room left for it. No range (no data, or no size yet) is not "off".
+ * Whether the range Lightweight Charts applied after a fit is off by more than a bar from what was asked for (`fitWindow`): its first
+ * point at the left edge, the newest in view and no further right than the room left for it. No range (no data, or no size yet) is not
+ * "off".
  */
 export function appliedRangeOff(range: { from: number; to: number } | null, count: number, rightOffset: number = RIGHT_OFFSET_BARS): boolean {
   if (range === null || count === 0) return false;
   const last = count - 1;
-  return Math.abs(range.from) > 1 || range.to < last - 1 || range.to > last + rightOffset + 1;
+  return Math.abs(range.from - fitWindow(count, rightOffset).from) > 1 || range.to < last - 1 || range.to > last + rightOffset + 1;
 }
 
 // ---- Points -------------------------------------------------------------------------------------------------------------

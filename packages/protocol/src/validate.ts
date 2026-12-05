@@ -29,10 +29,11 @@ export const MAX_NAME_LENGTH = 60;
 /** The most slots one event-history request may span (Kalshi stops an event's candles at 5,000 periods times markets). */
 export const MAX_EVENT_HISTORY_SLOTS = 5000;
 /**
- * The perp reads (the chart phase): the most bars one perp-candles request may span (the chart asks for 400 at a time; at 15 minutes, 1,000 bars
- * are 15,000 one-minute candles, three of Kalshi's calls), the most book levels a side the core sends, and the most perps a search answers.
+ * The perp reads (the chart phase): the most bars one perp-candles request may span (the chart asks for 400 at a time, a 1m chart back to New
+ * York's midnight: a day of 1,440 bars, 1,500 on the clock change's; at 15 minutes, 1,500 bars are 22,500 one-minute candles, five of
+ * Kalshi's calls), the most book levels a side the core sends, and the most perps a search answers.
  */
-export const MAX_PERP_CANDLE_BARS = 1000;
+export const MAX_PERP_CANDLE_BARS = 1500;
 /** The longest span one perp-funding request may cover, in days (a 1d chart's 400 bars: 1,200 fundings at Kalshi's three a day). */
 export const MAX_PERP_FUNDING_DAYS = 400;
 /** The longest span one perp-premium request may cover, in seconds: Kalshi serves its premium index an hour a read (refusing more). */

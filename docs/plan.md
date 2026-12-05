@@ -115,83 +115,22 @@ Left for later: the popped-out panel has no Alerts section; an undo brings a dra
 instrument (the layouts slice) will need their lists kept in step. What the screen is now is [screen.md](screen.md) ("The drawings");
 the steps' checks are in [checkpoints.md](checkpoints.md).
 
-**Slice 2: the rest of the indicators, with alerts on indicators** (175a; its shape is decision 58, 181a to 186a). In the owner's order:
-1. **Alerts on indicators** (186a): an alert on one of the chart's indicators, set from its line in the legend, on one of its lines
-   or the price, against a value, the price or another of its lines (crossing, crossing up or down, greater or less than), or
-   between two of its lines (entering, exiting). Kept with the instrument's alerts (177a), with the indicator's kind and settings,
-   the interval it was set at and, on an event market, the view, since an indicator's values in the NO view aren't its YES values
-   turned over. Run at that interval whatever the chart shows: the page reads that interval's bars for it (each read the latest, as
-   the perp chart's poll, every 5 s with its tab in view, 30 s hidden), its indicator computed over them (`detect`'s own), and steps
-   it as a drawing's alert is stepped (the triggers, the first reading where it is). The conditions on values are pure, tested on
-   reference bars. In two parts: the alert's form and checks with the pure step; then the page's reads, the dialog and the list.
-   **The first part is in** (2026-12-04): the alert's form (`IndicatorAlertOn`: the indicator's kind and inputs, the interval, the
-   view, the line watched or the price, and a value, the price or a line against it, or two lines for entering and exiting), checked
-   where it enters the core (`parseAlerts`: a line against itself, the price against a value, a line among its own area's refused; a
-   kind this version lacks kept, never firing); the pure step (`indicatorAlertsStep`, its indicator computed by `detect`, the
-   conditions shared with the drawings' as `lineMet` and `areaMet`), its words and `canFire`, tested on reference bars. **The second
-   part is in** (2026-12-04): the bell on each legend line; the dialog's indicator fields (the line watched, the other side or the two
-   lines, OK only for an alert the core keeps, `indicatorDraftOk`), starting as TradingView's; the alerts stepped on the chart's points
-   when it shows their interval and view, else on the hook's reads (each chart's own read, `readPoints`; `mergedPoints`); listed,
-   edited on their own indicator and interval; a Playwright test of one set at 1m firing with the chart at 5m.
-2. **VWAP with its bands** (182a): TradingView's (its source, hlc3; its bands' multipliers and which are shown, checked at the step),
-   from the start of each of the chart's days. **In** (2026-12-04): hlc3 and the session anchor from TradingView's help page; the
-   chart's day New York's for a perp too: 182a's "00:00 UTC on a perp" was a mistaken fact (Kalshi's perp daily candles end at New
-   York's midnight, 05:00 UTC in December, read from its public candles on 2026-12-04), so the chart's 1d bars and VWAP's day are
-   New York's on both kinds of market; the log's correction waits for the owner. One pair of bands (a multiplier, 1 to start, 0 for
-   none), since TradingView's help page gives neither its three pairs' multipliers nor which it shows; their measure, the typical
-   prices' volume-weighted deviation (Pine's `ta.vwap`), unverified. `compute` now takes the chart's days (`IndicatorContext`,
-   `CHART_DAYS`).
-3. **Anchored VWAP** (183a): a drawing, one click on its first bar, its VWAP drawn from there on; kept with the drawings. **In**
-   (2026-12-04): a drawing kind of one anchor (`anchoredVwap`), its line the bars' from the one holding its anchor's time
-   (`anchoredVwap`, pure; the scales carry the chart's points), its handle the line's start; the store unchanged (the protocol's
-   `parseDrawings` takes the kind); no alert on it yet.
-4. **Open interest** (perps): a pane, from each candle's open interest (the core passing it with the bars). **In** (2026-12-04): the
-   Open Interest indicator (`oi`); a perp bar carries its open interest (the last of its candles that gives one), the chart's points
-   and detect's bars carry it on both kinds of market (an event's bars already did), so it is offered on event markets too, and its
-   alerts come from step 1's.
-   **The batched review of steps 1 to 4** (2026-12-04): no blocking finding; its two others and three notes made as it recommended.
-   VWAP's day, at 1m, began at the first bar held (400 bars are under 7 hours): VWAP now leaves blank a day held only from part of
-   the way through (`IndicatorContext.from`, the first time the points cover), and an alert's reads hold back to New York's midnight
-   (`alertReadFrom`), read in pieces of at most 1,000 bars (a read's most: found when the window first reached midnight). The chart's
-   own first read stays 400 bars: reaching back to midnight there changed every 1m chart's view (twelve Playwright tests). The
-   indicator alerts' states are keyed by their source too (the chart's points, or the hook's reads), so a change of the chart's
-   interval starts afresh instead of reading the two reads' difference on a bar as a move. The hook's reads drop an answer landing
-   after their effect ended, keep what they hold across a show or hide, and choose their window in a pure function
-   (`alertReadWindows`).
-5. **The funding rate** (perps): a pane, each funding's rate held until the next (`/margin/funding_rates/historical`), the estimate
-   of the next at its end.
-   **The first part is in** (2026-12-04): the read (`perp-funding`, checked where it enters the core: a ticker, whole seconds, at most
-   `MAX_PERP_FUNDING_DAYS`, 400 days; the service reads Kalshi's historical funding rates, the perp's own in the range, oldest first, each
-   its time and its rate as exact decimal text; the fake core's, at its perps' funding hours). Kalshi pays every 8 hours, at 05:00,
-   13:00 and 21:00 UTC (its public history for KXBTCPERP, read 2026-12-04; its spec names no interval). **The second part is in**
-   (2026-12-04): the Funding Rate indicator (`funding`, a perp's only: `perpOnly`, the dialog's `matchingKinds` keeping it off an event
-   market's; four decimals: `decimals`, for its legend and its pane's axis); each point's rate in percent (`withFunding`); the chart's
-   reads while the tab has it (`fundingWindow`, `mergedFundings`), a read that lands drawing again. The estimate of the next funding
-   stays in the header, not drawn at the pane's end.
-6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m. **The first part is in** (2026-12-04): the read (`perp-premium`, at most
-   `MAX_PERP_PREMIUM_SEC`, an hour: Kalshi refuses more, read 2026-12-04, its points a second each, `second_ts` an ISO time and
-   `premium_index` decimal text); the core sends each minute's last value (`minuteValues`), 60 points an hour rather than 3,600; the
-   simulated Kalshi serves it within the hour, the fake core a minute each. **The second part is in** (2026-12-04): the Premium Index
-   indicator (`premium`, a perp's only, four decimals); each bar's last minute's in percent on 1m and 5m (`withPremium`); the chart's
-   reads while the tab has it and shows 1m or 5m: the 6 hours in six hourly reads, then the latest every 30 s from the minute before
-   (`premiumWindows`, `mergedPremium`, older than 6 hours let go).
-7. **The marks and the index** (185a): the settlement mark, the liquidation mark and the index as horizontal lines at their current
-   values, each with its switch. **In** (2026-12-04): the Mark, Liq. and Index chips in the perp's top bar (one choice for every perp
-   chart, off to start, kept in local storage as the Bid/Ask chip's); the lines from the market's read (`perpMarkLines`, pure), price
-   lines on the candles, their words for a screen reader.
-   **The batched review of steps 5 to 7** (2026-12-04): no blocking finding; its two made as it recommended. An alert on the Funding
-   Rate or the Premium Index read values only while the tab had the indicator (on 1m or 5m for the premium), so with the indicator
-   gone, or the chart at 15m, it saw them frozen: the chart now reads them also while the instrument has such an alert that can
-   still fire (`perpOwnReads`; the drawings hook's `indicatorAlerts`). After about 59 minutes without a read, the premium's one read
-   from the minute before would pass the hour, which the core refuses: the six hourly reads start again then (`premiumWindows`,
-   `MAX_PERP_PREMIUM_SEC`). Its notes checked: Kalshi's funding history isn't capped at 120 days (360 fundings, three a day;
-   beyond, unverified), and its fundings keep New York's clock (04:00 UTC in August, 05:00 in December); how late the premium's
-   points come is unverified (each read takes the minute before again).
-8. **The slice's gate:** the owner adds each new indicator on a perp; sets an alert on an indicator at another interval than the
-   chart's and sees it fire; places an anchored VWAP.
+**Slice 2: the rest of the indicators, with alerts on indicators** (175a; decision 58, 181a to 186a; done 2026-12-04). In the owner's
+order:
+- **alerts on indicators** (186a): the bell on a legend line; kept with the instrument's alerts with the indicator's inputs, interval
+  and view; run on that interval's bars whatever the chart shows, the chart's own or the page's reads of them;
+- **VWAP** (182a): hlc3 from New York's midnight on both kinds of market (187a corrected 182a's fact), one pair of bands (TradingView's
+  three, with multipliers its page doesn't give, left out);
+- **anchored VWAP** (183a): a drawing of one click, kept with the drawings; no alert on it yet;
+- **open interest**, on both kinds of market; **the funding rate**, a perp's, from Kalshi's 8-hourly fundings; **the premium index**
+  (184a), a perp's, on 1m and 5m over 6 hours; **the marks and the index as lines** (185a), by chips in the perp's top bar;
+- **two batched reviews,** their fixes made; a 1m chart's first read back to New York's midnight, its view the newest 400 bars (188b);
+- **the gate,** passed by the owner on 2026-12-04 ("consider the gate passed").
 
-Whether the perps' own panes (steps 4 to 6) take alerts as the other indicators do is settled at their steps, by what their reads
-allow.
+What the screen is now is [screen.md](screen.md) ("Alerts on an indicator", the indicators, "The perp tab"); the steps' checks are in
+[checkpoints.md](checkpoints.md).
+
+**Slice 3: chart types** (175a): next, its steps to be proposed to the owner.
 
 ## What the owner does by hand
 

@@ -31,9 +31,9 @@
  *   bar closed against the one before. A new alert's first reading is where it is, as an instrument's is.
  */
 import { indicatorDef, paramsOf, type Series } from '@improvedbroccoli/detect';
-import { MAX_ALERTS, MAX_PERP_CANDLE_BARS, parseAlerts, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand } from '@improvedbroccoli/protocol';
+import { MAX_ALERTS, parseAlerts, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from '../chart/bar-grid';
-import { dayStartOf, intervalLabel, lookback } from '../chart/candle-model';
+import { intervalLabel, lookback } from '../chart/candle-model';
 import { LATEST_BARS } from '../perp/perp-chart-model';
 import { closedBars } from '../chart/detection-model';
 import { barsOf, chartDays, legendName } from '../chart/indicator-model';
@@ -414,26 +414,15 @@ export function mergedPoints(held: readonly ChartPoint[], incoming: readonly Cha
 }
 
 /**
- * How far back an alert's reads of an interval hold its bars at `nowSec`: the chart's lookback (`lookback`), and at least to New York's
- * midnight (`dayStartOf`), so an alert on the day's VWAP has the whole session (at 1m, 400 bars are under 7 hours).
+ * The window an alert's read of an interval asks for at `nowSec`, given what it holds: the chart's lookback (`lookback`, back to New
+ * York's midnight at least, so an alert on the day's VWAP has the whole session) when it holds nothing or what it holds ends before
+ * the latest bars (a sleep); else the latest bars (`LATEST_BARS`, as the perp chart's poll); `full` when it is the lookback.
  */
-export const alertReadFrom = (interval: ChartInterval, nowSec: number): number => Math.min(lookback(interval, nowSec).fromTs, dayStartOf(Math.floor(nowSec)));
-
-/**
- * The windows an alert's read of an interval asks for at `nowSec`, given what it holds: everything it holds (`alertReadFrom`) when it
- * holds nothing or what it holds ends before the latest bars (a sleep), in pieces of at most MAX_PERP_CANDLE_BARS bars, the most one
- * read may span (at 1m, New York's day is up to 1,440 bars), oldest first; else the latest bars (`LATEST_BARS`, as the perp chart's
- * poll); `full` when it is everything.
- */
-export function alertReadWindows(interval: ChartInterval, nowSec: number, held: readonly ChartPoint[]): { windows: { fromTs: number; toTs: number }[]; full: boolean } {
+export function alertReadWindow(interval: ChartInterval, nowSec: number, held: readonly ChartPoint[]): { fromTs: number; toTs: number; full: boolean } {
   const toTs = Math.floor(nowSec);
   const latestFrom = toTs - LATEST_BARS * interval * 60;
   const last = held.at(-1);
-  if (last !== undefined && last.time >= latestFrom - interval * 60) return { windows: [{ fromTs: latestFrom, toTs }], full: false };
-  const piece = MAX_PERP_CANDLE_BARS * interval * 60;
-  const windows: { fromTs: number; toTs: number }[] = [];
-  for (let from = alertReadFrom(interval, nowSec); from < toTs; from += piece) windows.push({ fromTs: from, toTs: Math.min(from + piece, toTs) });
-  return { windows, full: true };
+  return last === undefined || last.time < latestFrom - interval * 60 ? { ...lookback(interval, nowSec), full: true } : { fromTs: latestFrom, toTs, full: false };
 }
 
 /**

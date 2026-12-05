@@ -1053,3 +1053,9 @@ and liquidation marks and the index only as they are now.
       reads; TradingView's conditions: crossing, crossing up or down, greater or less than a value, the price or another of the
       indicator's lines (RSI against 70, MACD against its signal), and entering or exiting between two lines (Bollinger bands, VWAP's
       bands). Why: an alert keeps meaning what it meant when set, as TradingView's does, and an instrument's alerts stay together.
+
+    (Note, 2026-12-04, the owner at slice 2's gate: "consider the gate passed. 187 and 188 as recommended". 187a: 182a's "00:00 UTC on a
+    perp" was a mistaken fact: Kalshi's perp daily candles end at New York's midnight (05:00 UTC in winter; its public candles for
+    KXBTCPERP, read 2026-12-04), so the chart's day, and VWAP's, is New York's on a perp as on an event market, as built. 188b: a 1m
+    chart's first read reaches back to New York's midnight (up to 1,440 bars, 1,500 on the clock change's day; `MAX_PERP_CANDLE_BARS`
+    raised to 1,500 for it) and opens on the newest 400 bars, so the day's VWAP shows from the first view.)
