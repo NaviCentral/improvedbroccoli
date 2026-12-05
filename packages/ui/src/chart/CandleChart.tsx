@@ -74,6 +74,8 @@ import { marketLines } from './market-lines';
 import { useChartDetections } from './ChartDetections';
 import { useChartIndicators, type IndicatorActions } from './ChartIndicators';
 import { useChartDrawings } from '../drawing/ChartDrawings';
+import { instrumentKey } from './chart-sync';
+import { useChartSync } from './ChartSync';
 import dr from '../drawing/ChartDrawings.module.css';
 import s from './CandleChart.module.css';
 
@@ -299,6 +301,8 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     if (i) drw.alertOnIndicator(i);
   };
   const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
+  // Crosshair and date range sync with the other charts in view (decision 60, 195a).
+  const { attach: attachSync, detach: detachSync, moved: syncMoved } = useChartSync({ tabId, instrument: instrumentKey(ticker ?? '', view), interval, shown });
 
   /** The theme's colours on the chart and its series. */
   const applyTheme = useCallback(() => {
@@ -517,6 +521,9 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     attachIndicators(chart);
     attachDetections(chart, candleSeries);
     attachDrawings(chart, candleSeries);
+    attachSync(chart, candleSeries, () => data.current.points, () => {
+      data.current.history = armHistory(data.current.history);
+    });
 
     // A hidden chart has no size: skip a resize to nothing, and fit on the first real one if a fit was due meanwhile.
     const measure = () => {
@@ -546,7 +553,10 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       g.wheelMs = performance.now();
     };
     const rangeChanged = () => {
-      if (ownersMove(g.pressed, g.wheelMs, performance.now())) data.current.history = armHistory(data.current.history);
+      if (ownersMove(g.pressed, g.wheelMs, performance.now())) {
+        data.current.history = armHistory(data.current.history);
+        syncMoved();
+      }
       checkHistory();
     };
     el.addEventListener('pointerdown', press, true);
@@ -566,11 +576,12 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       detachIndicators();
       detachDetections();
       detachDrawings();
+      detachSync();
       chart.remove();
       chartRef.current = candles.current = volume.current = markers.current = lines.current = quoteLines.current = display.current = undefined as never;
       data.current = { ...data.current, key: '', points: [], rest: null, live: new Map(), fit: NOT_FITTED };
     };
-  }, [applyTheme, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings]);
+  }, [applyTheme, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings, attachSync, detachSync, syncMoved]);
 
   // The theme's colours, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {

@@ -54,8 +54,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   **Slice 3's gate passed on 2026-12-05** (the owner: "all good proceed"). **Slice 4, layouts** (decision 60, the owner's "all as
   recommended" on 2026-12-05): up to four tabs in a grid, a tab duplicated, the instrument's drawings shared, crosshair and date range
   sync, saved layouts and indicator templates. Step 1 is in (2026-12-05): a tab duplicated by its right-click, the instrument's drawings
-  and alerts held once in the page. Step 2 is in (2026-12-05): the grid, one to four tabs in view, kept with the workspace. Next: step
-  3, sync.
+  and alerts held once in the page. Step 2 is in (2026-12-05): the grid, one to four tabs in view, kept with the workspace. Step 3 is
+  in (2026-12-05): crosshair and date range sync. Next: step 4, saved layouts and indicator templates.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

@@ -158,6 +158,10 @@ price-based types later (189a). What the screen is now is [screen.md](screen.md)
    a press in a cell makes its tab the one in view; the Account tab shown alone; an empty cell's note; the shape and the cells' tabs (as
    indexes) saved with the workspace and read leniently (`gridOf`).
 3. **Sync** (195a): crosshair and date range across the tabs in the grid, each a switch, off to start.
+   **In** (2026-12-05): the layout menu's Sync group (Crosshair, Date range), kept with the workspace while on; the page's hub
+   (`chart-sync.ts`) that the charts in view join (`ChartSync.ts`). The crosshair shows on each other chart at the bar holding its time,
+   at its price on the same instrument and view, else at that bar's close; a scroll or zoom of the owner's own shows the same span of
+   time on the others (TradingView's date range sync), each reading what it lacks of it as the owner's own scroll would.
 4. **Saved layouts and indicator templates** (196a, 197a): named, kept in the workspace file; a layout reopens its tabs in its grid,
    the open ones staying; a template replaces a tab's indicators.
 5. **The slice's gate:** the owner shows one perp at three intervals in a grid, draws on one and sees it on the others, syncs the

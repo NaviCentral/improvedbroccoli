@@ -5,6 +5,27 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-05: parity slice 4, step 3, sync
+
+**What changed:**
+- **The layout menu has a Sync group** with two switches, both off to start:
+  - **Crosshair:** point at one chart and every other chart in view shows a crosshair at the same time. On a chart at a longer
+    interval it sits on the bar holding that time. On another perp it sits at that bar's close.
+  - **Date range:** scroll or zoom one chart and the others show the same span of time. A 1h chart beside a 5m one shows the same hours
+    in fewer, wider bars, and each reads older bars when it needs them.
+- **The switches come back** after a restart.
+
+**To try:**
+1. `pnpm start`, open a perp at 5m, duplicate its tab and set the copy to 1h, then pick **Two, side by side** from the layout menu.
+2. Move the pointer over one chart: the other shows no crosshair. Open the layout menu and tick **Crosshair**: now it does, on the bar
+   holding the time.
+3. Tick **Date range**, then drag the 5m chart back a few screens: the 1h chart shows the same hours.
+4. Restart: both switches are still ticked.
+
+**Not done:**
+- A chart that fits itself (a new interval, a reload) takes the others' span only at the next scroll.
+- Saved layouts and indicator templates are the next step.
+
 ### 2026-12-05: parity slice 4, step 2, the grid
 
 **What changed:**

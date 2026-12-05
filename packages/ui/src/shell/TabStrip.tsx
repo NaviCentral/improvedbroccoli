@@ -26,6 +26,9 @@ export interface TabStripProps {
   /** The layout's grid (decision 60, 194a): how many tabs show at once, and how; its change. */
   shape: GridShape;
   onShape(shape: GridShape): void;
+  /** The grid's sync switches (decision 60, 195a), in the layout menu under its shapes. */
+  sync: { crosshair: boolean; range: boolean };
+  onSync(which: 'crosshair' | 'range', on: boolean): void;
 }
 
 /** The selected market's ticker (the event's until a market is selected): what the tab is, and what the accessible name starts with. */
@@ -108,7 +111,7 @@ const SHAPES: readonly { shape: GridShape; name: string }[] = [
   { shape: 'four', name: 'Four' },
 ];
 
-export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate, shape, onShape }: TabStripProps) {
+export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate, shape, onShape, sync, onSync }: TabStripProps) {
   const twins = twinIds(tabs);
   // Re-render when a tab reports a summary or a stake, and when an alert changes a mark.
   useTabRegistry();
@@ -189,12 +192,22 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate, shape
       <Menu
         label={<Icon icon={IconLayoutGrid} size={16} />}
         ariaLabel="Layout"
-        title="Layout: how many tabs show at once"
+        title="Layout: how many tabs show at once, and what their charts follow"
         testId="layout-menu"
         variant="chip"
         small
         align="end"
-        items={SHAPES.map((m) => ({ label: m.name, checked: m.shape === shape, radio: true, testId: `layout-${m.shape}`, onSelect: () => onShape(m.shape) }))}
+        items={[
+          { kind: 'group', label: 'Tabs in view', items: SHAPES.map((m) => ({ label: m.name, checked: m.shape === shape, radio: true, testId: `layout-${m.shape}`, onSelect: () => onShape(m.shape) })) },
+          {
+            kind: 'group',
+            label: 'Sync',
+            items: [
+              { label: 'Crosshair', checked: sync.crosshair, keepOpen: true, testId: 'layout-sync-crosshair', onSelect: () => onSync('crosshair', !sync.crosshair) },
+              { label: 'Date range', checked: sync.range, keepOpen: true, testId: 'layout-sync-range', onSelect: () => onSync('range', !sync.range) },
+            ],
+          },
+        ]}
       />
       <div ref={root} className={s.menuRoot}>
         <button

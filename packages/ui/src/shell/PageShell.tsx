@@ -17,6 +17,7 @@ import { AccountTab, type AccountTabProps } from '../account-tab/AccountTab';
 import { forgetAlertTab, reportFavoriteStatus, setActiveTab } from '../alerts/alerts-store';
 import { useAppSettings } from '../app-settings';
 import { readPanel } from '../bridge';
+import { chartSync } from '../chart/chart-sync';
 import { feedSnapshot, liveClient, subscribeChannel } from '../channel';
 import { ConfirmDialog } from '../controls/Dialog';
 import { WindowEnvironment } from '../controls/WindowEnvironment';
@@ -39,6 +40,7 @@ import {
   duplicateTab,
   GRID_RECTS,
   setGridShape,
+  setSync,
   close,
   enterLabel,
   forgetOpened,
@@ -612,6 +614,8 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   // `/` (the Indicators dialog, decision 55) waits as the window keys do: while a dialog or the series panel is open.
   // The grid (decision 60): its cells' tabs in view, each in its place, a cell with no tab saying so; the Account tab in view shows alone.
   const gridded = ws.grid.shape !== 'one' && activeTab?.kind !== 'account';
+  // The sync switches (decision 60, 195a) given to the page's hub, which the charts in view join.
+  useEffect(() => chartSync.set(ws.sync), [ws.sync]);
   const keysHeld = confirm !== null || settingsOpen || series !== null;
   /** A perp or event tab's component; `panelOnly` in the pop-out, where it draws only its side panel sections. */
   /** `active`: the tab last clicked (the keys and the side panel are its); `shown`: in view (a grid's cell, or the one in view), reading. */
@@ -815,6 +819,8 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
           onDuplicate={(id) => w.set(duplicateTab(w.get(), id))}
           shape={ws.grid.shape}
           onShape={(shape) => w.set(setGridShape(w.get(), shape))}
+          sync={ws.sync}
+          onSync={(which, on) => w.set(setSync(w.get(), which, on))}
         />
         <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId} elsewhere={panelOut}>
           <div className={s.row} inert={panelOpen}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { alsoAnnounced, byIndex, close, duplicateTab, enterLabel, setGridShape, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
+import { alsoAnnounced, byIndex, close, duplicateTab, enterLabel, setGridShape, setSync, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
@@ -516,6 +516,17 @@ describe('the perp tabs', () => {
     expect(ws.grid.cells).toEqual([a, perp]);
     const opened = withGrid(ws, pickPerp(ws, 'KXNEWPERP', 'new').ws);
     expect(opened.grid.cells).toEqual([a, perp, opened.activeId]);
+  });
+
+  it('keeps the sync switches (decision 60, 195a), off to start, each saved only when on, whatever the shape', () => {
+    let ws = initialWorkspace(mixed(1));
+    expect(ws.sync).toEqual({ crosshair: false, range: false });
+    expect(toSaved(ws).sync).toBeUndefined();
+    ws = setSync(ws, 'range', true);
+    expect(setSync(ws, 'range', true)).toBe(ws);
+    expect(toSaved(ws).sync).toEqual({ range: true });
+    expect(initialWorkspace(toSaved(setSync(ws, 'crosshair', true))).sync).toEqual({ crosshair: true, range: true });
+    expect(toSaved(setSync(ws, 'range', false)).sync).toBeUndefined();
   });
 
   it('closes a perp tab like any tab and reopens it with its interval; its interval is kept with the tab', () => {

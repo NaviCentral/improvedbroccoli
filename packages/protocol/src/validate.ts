@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, GRID_CELLS, GRID_SHAPES, type ChartType, type GridShape, type WorkspaceGrid, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, GRID_CELLS, GRID_SHAPES, type ChartType, type GridShape, type WorkspaceGrid, type WorkspaceSync, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -197,6 +197,13 @@ function gridOf(v: unknown, tabCount: number): WorkspaceGrid | undefined {
   return { shape, cells };
 }
 
+/** The grid's sync switches (decision 60, 195a), read leniently as the grid is: each kept when it is `true`, anything else off. */
+function syncOf(v: unknown): WorkspaceSync | undefined {
+  if (!isObject(v)) return undefined;
+  const sync: WorkspaceSync = { ...(v.crosshair === true ? { crosshair: true as const } : {}), ...(v.range === true ? { range: true as const } : {}) };
+  return sync.crosshair || sync.range ? sync : undefined;
+}
+
 /** A tab's chart type, read leniently as its indicators are (decision 59): one of CHART_TYPES but candles (the default) kept, anything else dropped. */
 const chartTypeOf = (v: unknown): { chartType?: ChartType } => (typeof v === 'string' && v !== 'candles' && CHART_TYPES.includes(v as ChartType) ? { chartType: v as ChartType } : {});
 
@@ -248,6 +255,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   if (seriesSort !== undefined && !SERIES_PANEL_SORTS.includes(seriesSort as SeriesPanelSort)) return undefined;
   const panel = panelOf(v.panel);
   const grid = gridOf(v.grid, tabs.length);
+  const sync = syncOf(v.sync);
   return {
     version: 1,
     tabs,
@@ -261,6 +269,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     ...(favoritesOnly !== undefined ? { favoritesOnly: favoritesOnly as FavoritesOnly } : {}),
     ...(panel !== undefined ? { panel } : {}),
     ...(grid !== undefined ? { grid } : {}),
+    ...(sync !== undefined ? { sync } : {}),
   };
 }
 

@@ -76,6 +76,8 @@ export interface WorkspaceState {
   panel: SidePanelState;
   /** The layout's grid (decision 60, 193a, 194a): its shape, and the event and perp tabs in its cells in their order (none for one). */
   grid: { shape: GridShape; cells: readonly string[] };
+  /** The grid's sync switches (decision 60, 195a): the crosshair's time and the span of time shown followed from chart to chart; off to start. */
+  sync: { crosshair: boolean; range: boolean };
 }
 export type PickMode = 'replace' | 'new';
 /** What a pick opens: an event, with the market to select (null: none), or a perp. */
@@ -193,6 +195,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     favoritesOnly: saved?.favoritesOnly ?? null,
     panel: panelFromSaved(saved?.panel),
     grid: { shape: saved?.grid?.shape ?? 'one', cells: (saved?.grid?.cells ?? []).flatMap((i) => (opened[i] ? [opened[i].id] : [])) },
+    sync: { crosshair: saved?.sync?.crosshair === true, range: saved?.sync?.range === true },
   };
   return withGrid(ws, ws);
 }
@@ -238,6 +241,8 @@ export function toSaved(ws: WorkspaceState): Workspace {
     ...(panel !== undefined ? { panel } : {}),
     // The grid's cells as the saved tabs' indexes; absent for one tab in view.
     ...(ws.grid.shape !== 'one' ? { grid: { shape: ws.grid.shape, cells: ws.grid.cells.flatMap((id) => { const i = open.findIndex((t) => t.id === id); return i < 0 ? [] : [i]; }) } } : {}),
+    // The sync switches, each only when on; kept whatever the shape, as TradingView keeps a layout's.
+    ...(ws.sync.crosshair || ws.sync.range ? { sync: { ...(ws.sync.crosshair ? { crosshair: true as const } : {}), ...(ws.sync.range ? { range: true as const } : {}) } } : {}),
   };
 }
 
@@ -645,6 +650,11 @@ export function withGrid(before: WorkspaceState, after: WorkspaceState): Workspa
   }
   const same = cells.length === after.grid.cells.length && cells.every((id, i) => id === after.grid.cells[i]);
   return same ? after : { ...after, grid: { shape, cells } };
+}
+
+/** A sync switch turned on or off (decision 60, 195a). */
+export function setSync(ws: WorkspaceState, which: 'crosshair' | 'range', on: boolean): WorkspaceState {
+  return ws.sync[which] === on ? ws : { ...ws, sync: { ...ws.sync, [which]: on } };
 }
 
 /** The layout's shape set (decision 60, 194a): its cells kept as far as they go, filled as `withGrid` fills them. */

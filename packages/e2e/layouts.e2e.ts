@@ -1,27 +1,40 @@
 /**
  * Layouts (decision 60; the parity phase's slice 4), against the fake core: a tab duplicated by its right-click menu, so one instrument is
  * open in two tabs, their labels told apart by their intervals; the instrument's drawings held once in the page, so a line drawn in one
- * tab shows in the other; a detector on Auto in one tab said so in the other's Detections section at the same interval. Synthetic data
- * only.
+ * tab shows in the other; a detector on Auto in one tab said so in the other's Detections section at the same interval; the grid; the
+ * crosshair and date range sync. Synthetic data only.
  */
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import { FAKE_COIN_PERP, FAKE_SHARE_PERP } from '@improvedbroccoli/fake-core';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, openEvent, test } from './fixtures';
 
 const MINUTE = 60_000;
 
-/** 300 one-minute bars ending now, rising, whole micro-dollar units. */
-function bars(nowMs: number): PerpBar[] {
-  const first = Math.floor(nowMs / MINUTE) * MINUTE - 300 * MINUTE;
+/** `count` bars of `minutes` ending now, rising, whole micro-dollar units. */
+function bars(nowMs: number, count = 300, minutes = 1): PerpBar[] {
+  const step = minutes * MINUTE;
+  const first = Math.floor(nowMs / step) * step - count * step;
   const units = (p: number) => Math.round(p * 1000);
-  return Array.from({ length: 300 }, (_, i) => {
+  return Array.from({ length: count }, (_, i) => {
     const open = 100 + i / 10;
-    return { startMs: first + i * MINUTE, endMs: first + (i + 1) * MINUTE, price: { open: units(open), high: units(open + 0.6), low: units(open - 0.5), close: units(open + 0.1) }, bid: null, ask: null, volume: 10 };
+    return { startMs: first + i * step, endMs: first + (i + 1) * step, price: { open: units(open), high: units(open + 0.6), low: units(open - 0.5), close: units(open + 0.1) }, bid: null, ask: null, volume: 10 };
   });
 }
 
 const coinTabs = (page: Page) => page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`);
+
+/** The pixels a chart draws on the library's top layers (its canvases at z-index 2): the crosshair and its axis labels, nothing else. */
+async function crosshairPixels(chart: Locator): Promise<number> {
+  return chart.evaluate((el) => {
+    let n = 0;
+    for (const c of Array.from(el.querySelectorAll('canvas')).filter((x) => x.style.zIndex === '2' && x.width > 0 && x.height > 0)) {
+      const data = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data ?? [];
+      for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) n++;
+    }
+    return n;
+  });
+}
 const active = (page: Page) => page.locator('[data-tab-active]');
 
 test('a tab duplicated by its right-click shows the same perp; a line drawn in one shows in the other; a twin detector on Auto is said', async ({ page, desk }) => {
@@ -95,3 +108,63 @@ test('a grid of two (decision 60, 194a): both tabs in view side by side, a press
   await expect(page.getByTestId('grid-empty')).toHaveCount(0);
 });
 
+test('sync (decision 60, 195a): switched on, the crosshair in one cell shows in the other, and a drag back moves the other, which reads what it lacks', async ({ page, desk }) => {
+  // At 5m, whose first read is the newest 400 bars (a 1m chart's reaches back to New York's midnight).
+  for (const perp of [FAKE_COIN_PERP, FAKE_SHARE_PERP]) desk.core.perps.setBars(perp, 5, bars(Date.now(), 700, 5));
+  await page.goto('/');
+  await desk.flush();
+  await openEvent(page, 'TOYCOIN', FAKE_COIN_PERP);
+  await active(page).getByTestId('perp-interval-5m').click();
+  await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
+  await active(page).getByTestId('perp-interval-5m').click();
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-twoSide').click();
+  // The share perp in view in the first cell, the coin's beside it.
+  const [share, coin] = [page.locator('[data-cell="0"]').getByTestId('perp-chart'), page.locator('[data-cell="1"]').getByTestId('perp-chart')];
+  await expect(page.locator('[data-cell="0"]')).toHaveAttribute('data-tab-active', '');
+  for (const c of [share, coin]) await expect.poll(() => c.evaluate((el) => el.querySelectorAll('canvas').length)).toBeGreaterThan(2);
+  await desk.flush();
+  const plot = (await share.locator('table').first().boundingBox())!;
+  const hover = (fx: number) => page.mouse.move(plot.x + plot.width * fx, plot.y + plot.height * 0.5);
+
+  // Off, the start: the crosshair stays in its own chart.
+  await hover(0.5);
+  await expect.poll(() => crosshairPixels(share)).toBeGreaterThan(0);
+  expect(await crosshairPixels(coin)).toBe(0);
+
+  // On: the coin's chart shows a crosshair too, and none once the pointer leaves.
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-sync-crosshair').click();
+  await expect(page.getByTestId('layout-sync-crosshair')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await hover(0.6);
+  await expect.poll(() => crosshairPixels(coin)).toBeGreaterThan(0);
+  await page.mouse.move(2, 2);
+  await expect.poll(() => crosshairPixels(coin)).toBe(0);
+
+  // Date range: a drag back in the share's chart reads older bars for it alone while off; on, the coin's chart follows and reads its own.
+  const firstRead = (ticker: string) => desk.core.perps.reads.find((r) => r.kind === 'candles' && r.ticker === ticker && r.periodMinutes === 5)!;
+  const [firstCoin, firstShare] = [firstRead(FAKE_COIN_PERP), firstRead(FAKE_SHARE_PERP)];
+  const older = (ticker: string, before: number) => desk.core.perps.count('candles', (r) => r.ticker === ticker && r.periodMinutes === 5 && r.toTs! <= before);
+  // A half-width chart shows about a third of the 400 bars it holds: dragged back until it reaches past the oldest, which reads older.
+  const dragBack = async (until: () => boolean) => {
+    for (let i = 0; i < 8 && !until(); i++) {
+      await page.mouse.move(plot.x + plot.width * 0.05, plot.y + plot.height * 0.4);
+      await page.mouse.down();
+      await page.mouse.move(plot.x + plot.width * 0.95, plot.y + plot.height * 0.4, { steps: 10 });
+      await page.mouse.up();
+      await desk.flush();
+    }
+  };
+  await dragBack(() => older(FAKE_SHARE_PERP, firstShare.fromTs!) > 0);
+  expect(older(FAKE_SHARE_PERP, firstShare.fromTs!)).toBe(1);
+  await desk.flush();
+  expect(older(FAKE_COIN_PERP, firstCoin.fromTs!)).toBe(0);
+
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-sync-range').click();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => desk.core.pageData.saved?.sync).toEqual({ crosshair: true, range: true });
+  await dragBack(() => older(FAKE_COIN_PERP, firstCoin.fromTs!) > 0);
+  expect(older(FAKE_COIN_PERP, firstCoin.fromTs!)).toBe(1);
+});

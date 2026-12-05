@@ -255,6 +255,13 @@ export interface Workspace {
   panel?: WorkspacePanel;
   /** The layout's grid (decision 60, 194a): its shape and the tabs in its cells (their indexes in `tabs`); absent for one tab in view. */
   grid?: WorkspaceGrid;
+  /** The grid's sync switches (decision 60, 195a), each kept only when on; absent when both are off, the start. */
+  sync?: WorkspaceSync;
+}
+/** What the charts in a grid follow from the one under the pointer: its crosshair's time, and the span of time it shows. */
+export interface WorkspaceSync {
+  crosshair?: true;
+  range?: true;
 }
 /** A layout's shape: one tab in view; two side by side or stacked; three (one large and two); four (two by two). */
 export type GridShape = 'one' | 'twoSide' | 'twoStacked' | 'three' | 'four';

@@ -34,9 +34,15 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
     freed (its tab closed, the shape grown) takes the most recently viewed tab not shown. A cell with no tab says a tab opened shows there.
   - A press in a cell makes its tab the one in view, outlined in the accent: its keys and the side panel's sections are its.
   - The Account tab shows alone; the grid comes back when another tab is picked.
-  - The shape and the cells' tabs are kept with the workspace. There are no per-tab layouts and no link groups.
+  - **Sync** (195a), two switches in the layout menu, off to start. **Crosshair:** the pointer on one chart shows a crosshair on each
+    other chart in view, at the bar holding its time (a 1h chart's 10:00 bar for a 5m chart's 10:30), at the same price on the same
+    instrument and view, else at that bar's close. **Date range:** a scroll or zoom of the owner's own shows the same span of time on
+    each other chart, as TradingView's date range sync does, so a 1h chart beside a 5m one shows the same hours in fewer, wider bars;
+    each reads the older bars it lacks, as the owner's own scroll would. A chart's own fit (a new interval, a reload) is not followed:
+    the others take its span at the next scroll.
+  - The shape, the cells' tabs and the sync switches are kept with the workspace. There are no per-tab layouts and no link groups.
 
-  What survives a restart is the open tabs, in order, each with a small state (see Settings), and the grid.
+  What survives a restart is the open tabs, in order, each with a small state (see Settings), the grid and its sync switches.
 
 ## The page
 

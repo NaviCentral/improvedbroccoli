@@ -560,6 +560,13 @@ describe('the workspace and the fills requests', () => {
     for (const g of [{ shape: 'one', cells: [0] }, { shape: 'six', cells: [0] }, { shape: 'three' }, { cells: [0] }, 'four', null]) expect(grid(g)).toBeUndefined();
   });
 
+  it("keeps the grid's sync switches (decision 60, 195a) each only when true, and none when both are off", () => {
+    const sync = (s: unknown) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [tab(1)], active: 0, sync: s } }) as { workspace: { sync?: unknown } }).workspace.sync;
+    expect(sync({ crosshair: true, range: true, more: true })).toEqual({ crosshair: true, range: true });
+    expect(sync({ crosshair: 1, range: true })).toEqual({ range: true });
+    for (const s of [{ crosshair: false }, {}, 'both', null]) expect(sync(s)).toBeUndefined();
+  });
+
   it('accepts a load, a save and a fills request, keeping only the known fields', () => {
     expect(ok({ type: 'workspace-load', id: 1 })).toEqual({ type: 'workspace-load', id: 1 });
     expect(ok({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [{ ...tab(1), extra: 1 }], active: 0, more: 1 } })).toEqual({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [tab(1)], active: 0 } });

@@ -41,6 +41,8 @@ import { dayBreaks, type ChartPoint } from '../chart/bar-grid';
 import { QUOTE_LINE_WIDTH, VerticalLines, type VLine } from '../chart/CandleChart';
 import { useChartDetections } from '../chart/ChartDetections';
 import { useChartDrawings } from '../drawing/ChartDrawings';
+import { instrumentKey } from '../chart/chart-sync';
+import { useChartSync } from '../chart/ChartSync';
 import { useAlertWatched } from '../drawing/alert-watch';
 import dr from '../drawing/ChartDrawings.module.css';
 import { useChartIndicators, type IndicatorActions } from '../chart/ChartIndicators';
@@ -180,6 +182,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   };
   const alertWatched = useAlertWatched(ticker);
   const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
+  // Crosshair and date range sync with the other charts in view (decision 60, 195a).
+  const { attach: attachSync, detach: detachSync, moved: syncMoved } = useChartSync({ tabId, instrument: instrumentKey(ticker, 'yes'), interval, shown });
   // A tab with a detector on reads its bars while hidden too (169a).
   const reading = shown || watching(detectors) || alertWatched;
 
@@ -406,6 +410,9 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     attachIndicators(chart);
     attachDetections(chart, candleSeries);
     attachDrawings(chart, candleSeries);
+    attachSync(chart, candleSeries, () => data.current.points, () => {
+      data.current.history = armHistory(data.current.history);
+    });
 
     const measure = () => {
       const w = el.clientWidth;
@@ -433,7 +440,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       gesture.wheelMs = performance.now();
     };
     const rangeChanged = () => {
-      if (ownersMove(gesture.pressed, gesture.wheelMs, performance.now())) data.current.history = armHistory(data.current.history);
+      if (ownersMove(gesture.pressed, gesture.wheelMs, performance.now())) {
+        data.current.history = armHistory(data.current.history);
+        syncMoved();
+      }
       checkHistory();
     };
     el.addEventListener('pointerdown', press, true);
@@ -458,13 +468,14 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       detachIndicators();
       detachDetections();
       detachDrawings();
+      detachSync();
       chart.remove();
       chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = display.current = undefined as never;
       positionLines.current = []; // they went with the chart
       markLines.current = [];
       data.current = { ...data.current, key: '', points: [], bars: null, fit: NOT_FITTED };
     };
-  }, [applyTheme, drawPositions, drawMarks, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings]);
+  }, [applyTheme, drawPositions, drawMarks, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings, attachSync, detachSync, syncMoved]);
 
   // The theme, the time zone and, for the daily bars, the date-only labels.
   useEffect(() => {
