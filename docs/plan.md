@@ -167,7 +167,10 @@ price-based types later (189a). What the screen is now is [screen.md](screen.md)
    **The saved layouts are in** (2026-12-05): the layout menu's Saved layouts group (each to open, Save layout… by name, Delete a
    layout with a question); a layout holds its shape and its cells' tabs without their detectors, at most 20, a name used again
    replacing it; opening one reuses an open tab showing the same chart (instrument, interval, type and indicators) and opens the rest,
-   or opens nothing and says so when they don't fit under the cap.
+   or opens nothing and says so when they don't fit under the cap. **The indicator templates are in** (2026-12-05): each top bar's
+   Templates menu beside Indicators (apply one, Save indicators as template… by name, Delete a template with a question); a template
+   picked replaces the tab's indicators (`fromTemplate`: ids from 1, a perp's own left out on an event market's chart); at most 20, a
+   name used again replacing it.
 5. **The slice's gate:** the owner shows one perp at three intervals in a grid, draws on one and sees it on the others, syncs the
    crosshair and the scroll, saves the layout and reopens it, and applies an indicator template.
 

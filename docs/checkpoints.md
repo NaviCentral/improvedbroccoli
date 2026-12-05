@@ -5,6 +5,27 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-05: parity slice 4, step 4 (second part), indicator templates
+
+**What changed:**
+- **A Templates menu sits beside the Indicators button** on every chart's top bar, a perp's and an event market's.
+  - **Save indicators as template…** keeps the chart's indicators with their settings under a name. The name box suggests their short
+    names, for example "SMA, RSI".
+  - **Pick a template** and it replaces the chart's indicators, as TradingView's do. On an event market's chart, a perp-only indicator
+    (funding rate, premium index) in the template is left out.
+  - **Delete a template** asks first; charts keep their indicators.
+- **Templates come back** after a restart.
+
+**To try:**
+1. `pnpm start`, open a perp, add an SMA and an RSI, set the SMA's length to 50.
+2. **Templates → Save indicators as template…**, name it, Save.
+3. Open another perp, add an EMA, then pick the template: the EMA goes, and the SMA 50 and the RSI appear.
+4. Open an event market and pick the template there too.
+5. **Templates → Delete a template**, then Delete: the template goes, and the charts keep their indicators.
+
+**Not done:**
+- The batched review of slice 4 and the slice's gate are next.
+
 ### 2026-12-05: parity slice 4, step 4 (first part), saved layouts
 
 **What changed:**

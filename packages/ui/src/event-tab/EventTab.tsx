@@ -240,6 +240,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
             onChartType={(t) => onTabState({ chartType: t })}
             show={{ offered: offersOutcomes(outcomeCount), choice: candles, onChoice: setCandlesChoice }}
             onIndicators={candles === 'market' ? indicatorDialogs.openAdd : undefined}
+            templates={candles === 'market' ? indicatorDialogs.templates : null}
           />
 
           <section className={`${s.section} ${s.candles}`} data-testid="tab-candles" aria-label="Candles">

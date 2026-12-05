@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { alsoAnnounced, byIndex, close, deleteLayout, duplicateTab, enterLabel, layoutTabs, openLayout, saveLayout, setGridShape, setSync, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
+import { alsoAnnounced, byIndex, close, deleteLayout, deleteTemplate, duplicateTab, saveTemplate, enterLabel, layoutTabs, openLayout, saveLayout, setGridShape, setSync, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
@@ -566,6 +566,26 @@ describe('the perp tabs', () => {
     for (const t of ['C', 'D', 'E', 'F', 'G', 'H']) crowded = pick(crowded, { eventTicker: t, market: null }, 'new', false, none).ws;
     const twoNew = { name: 'Two new', shape: 'twoStacked' as const, tabs: [perpTab('KXETHPERP'), perpTab('KXSOLPERP')] };
     expect(openLayout(crowded, twoNew)).toEqual({ ws: crowded, outcome: { kind: 'no-room', opens: 2, fit: 1 } });
+  });
+
+  it('saves indicator templates by name (decision 60, 197a): first, the same name replaced, none without indicators, at most 20; kept and deleted', () => {
+    const sma = [{ id: 4, kind: 'sma', params: { length: 9 } }];
+    let ws = saveTemplate(initialWorkspace(mixed(1)), 'Trend', sma);
+    ws = saveTemplate(ws, 'Momentum', [{ id: 1, kind: 'rsi', params: { length: 14 } }]);
+    ws = saveTemplate(ws, 'TREND', [{ id: 2, kind: 'ema', params: { length: 21 } }]);
+    expect(ws.templates.map((t) => [t.name, t.indicators[0]!.kind])).toEqual([['TREND', 'ema'], ['Momentum', 'rsi']]);
+    expect(saveTemplate(ws, 'Empty', [])).toBe(ws);
+    expect(initialWorkspace(toSaved(ws)).templates).toEqual(ws.templates);
+    expect(deleteTemplate(ws, 'Momentum').templates.map((t) => t.name)).toEqual(['TREND']);
+    expect(toSaved(deleteTemplate(deleteTemplate(ws, 'Momentum'), 'TREND')).templates).toBeUndefined();
+    let full = ws;
+    for (let i = 0; i < 18; i++) full = saveTemplate(full, `T${i}`, sma);
+    expect(saveTemplate(full, 'One more', sma)).toBe(full);
+    // Its own copy: a change to the tab's list later changes no template.
+    const list = [{ id: 1, kind: 'sma', params: { length: 9 } }];
+    const kept = saveTemplate(ws, 'Copy', list);
+    list[0]!.params.length = 50;
+    expect(kept.templates[0]!.indicators[0]!.params.length).toBe(9);
   });
 
   it('keeps the sync switches (decision 60, 195a), off to start, each saved only when on, whatever the shape', () => {

@@ -48,9 +48,11 @@ export interface PerpTopBarProps {
   onChartType(t: ChartType): void;
   /** Opens the Indicators dialog (decision 55). */
   onIndicators(): void;
+  /** The Templates menu beside Indicators (decision 60, 197a). */
+  templates: ReactNode;
 }
 
-export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInterval, chartType, onChartType, onIndicators }: PerpTopBarProps) {
+export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInterval, chartType, onChartType, onIndicators, templates }: PerpTopBarProps) {
   return (
     <div className={s.topBar} data-testid="perp-topbar">
       <span className={s.title}>{model.title || model.ticker}</span>
@@ -73,6 +75,7 @@ export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInt
         <Icon icon={IconMathFunction} size={14} />
         Indicators
       </Button>
+      {templates}
       <div className={toolbar.divider} />
       <div className={s.figures}>
         <Fact label="Last" testId="perp-last">

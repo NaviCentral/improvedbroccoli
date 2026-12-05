@@ -259,6 +259,13 @@ export interface Workspace {
   sync?: WorkspaceSync;
   /** The saved layouts (decision 60, 196a), the latest saved first; absent when there are none. */
   layouts?: WorkspaceLayout[];
+  /** The indicator templates (decision 60, 197a), the latest saved first; absent when there are none. */
+  templates?: WorkspaceTemplate[];
+}
+/** An indicator template (decision 60, 197a): a tab's indicators with their settings, under a name. */
+export interface WorkspaceTemplate {
+  name: string;
+  indicators: WorkspaceIndicator[];
 }
 /**
  * A saved layout (decision 60, 196a): its name, its grid's shape, and the tabs in its cells in their order, each with its instrument,

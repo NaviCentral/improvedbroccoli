@@ -472,7 +472,7 @@ Kenning's decisions 3 and 4.
   offers no choice. Rules in `event-tab/outcomes-chart-model.ts`.
 
   Kalshi serves 1-minute, 1-hour and 1-day bars, and the carried service builds 5m, 15m and 4h from them. The chart takes the tab's
-  indicators (below, "The indicators"). There are no templates, no drawing tools and no chart-type menu.
+  indicators (below, "The indicators"), and since the parity phase its templates, drawings and chart type.
 - **KVoo's chart lessons go into this doc instead of its code:** the next section holds them, with their detail.
 - **Implied-value candles for numeric events** (temperatures, BTC brackets) come after the records phase.
   - They use Kalshi's event candlesticks, which return every market's bars in one call (1, 60 or 1,440 minutes; no key needed).
@@ -563,6 +563,12 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   and not clickable again until the dialog is opened again (repeated clicks had stacked identical copies), so a second of the same kind
   (an SMA 9 beside an SMA 50) is a new opening, then its settings. A tab holds at most 10. An
   event tab's indicators are its market chart's: while the candles area shows All outcomes, the button is off and `/` does nothing.
+- **Templates** (the parity phase's slice 4; decision 60, 197a): the Templates menu beside the Indicators button. A template is a
+  tab's indicators with their settings (inputs, colours, hidden or shown) under a name, kept with the workspace, at most 20, a name
+  used again replacing it. Save indicators as template… names the tab's (the prompt suggests their short names). A template picked
+  replaces the tab's indicators, as TradingView's does; on an event market's chart a perp's own (the funding rate, the premium index)
+  is left out, as the Indicators dialog leaves them out. Delete a template asks first; the charts keep their indicators. While an
+  event tab's candles area shows All outcomes there is no Templates menu.
 - **Where it draws:** over the price, on the price's scale and in its format (SMA, EMA, Bollinger bands), or in a pane of its own below
   the price, a third of the price pane's height (RSI, MACD, ATR), the panes in the order added; a pane removed, those below it move up. It
   is worked out over the bars the chart shows (a slot with no trade is no bar), the forming one included, in the view shown (an event's

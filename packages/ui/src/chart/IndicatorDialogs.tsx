@@ -5,24 +5,28 @@
  * clicks had stacked identical copies), so a second of a kind is a deliberate new opening; and an indicator's **settings**, opened from its legend line, with its inputs and its outputs' colours, applied by OK. The
  * edits are the model's (`indicator-model.ts`); the tab saves the list with the workspace.
  *
- * `useIndicatorDialogs` is what a tab uses: the list's legend actions, the two openers, and the dialogs to render. `/` opens Indicators
- * while the tab is active and the focus isn't in a field (`slashOpens`).
+ * `useIndicatorDialogs` is what a tab uses: the list's legend actions, the two openers, the Templates menu for its top bar (decision 60,
+ * 197a; `IndicatorTemplates.tsx`), and the dialogs to render, a template's name and its delete among them. `/` opens Indicators while the
+ * tab is active and the focus isn't in a field (`slashOpens`).
  */
 import { indicatorDef, paramsOf, type IndicatorDef } from '@improvedbroccoli/detect';
-import { MAX_TAB_INDICATORS, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import { isSavedName, MAX_SAVED_ITEMS, MAX_SAVED_NAME, MAX_TAB_INDICATORS, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, ColorPicker, DialogShell, TextInput } from '../controls';
+import { Button, ColorPicker, ConfirmDialog, DialogShell, PromptDialog, TextInput } from '../controls';
 import type { IndicatorActions } from './ChartIndicators';
-import { addIndicator, canAdd, colorSlots, matchingKinds, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens } from './indicator-model';
+import { addIndicator, canAdd, colorSlots, fromTemplate, matchingKinds, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens } from './indicator-model';
+import { TemplatesMenu, useIndicatorTemplates } from './IndicatorTemplates';
 import s from './IndicatorDialogs.module.css';
 
-type Open = { kind: 'add' } | { kind: 'settings'; id: number } | null;
+type Open = { kind: 'add' } | { kind: 'settings'; id: number } | { kind: 'save-template' } | { kind: 'delete-template'; name: string } | null;
 
 export interface IndicatorDialogs {
   /** What the chart's legend buttons do. */
   actions: IndicatorActions;
   /** Opens Indicators (the top bar's button). */
   openAdd(): void;
+  /** The top bar's Templates menu. */
+  templates: ReactNode;
   /** The dialog open now, if any, to render with the tab. */
   dialogs: ReactNode;
   /** A dialog is open: the tab's keys are the dialog's. */
@@ -63,11 +67,58 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
     [],
   );
 
+  const tpl = useIndicatorTemplates();
+  const templates = (
+    <TemplatesMenu
+      templates={tpl.templates}
+      canSave={list.length > 0}
+      onApply={(t) => change(fromTemplate(t.indicators, perp))}
+      onSave={() => setOpen({ kind: 'save-template' })}
+      onDelete={(name) => setOpen({ kind: 'delete-template', name })}
+    />
+  );
+
   const editing = open?.kind === 'settings' ? list.find((i) => i.id === open.id) : undefined;
   const editingDef = editing ? indicatorDef(editing.kind) : undefined;
   let dialogs: ReactNode = null;
   if (open?.kind === 'add') dialogs = <AddDialog list={list} perp={perp} onAdd={(kind) => change(addIndicator(now.current.list, kind))} onClose={() => setOpen(null)} />;
-  else if (editing && editingDef)
+  else if (open?.kind === 'save-template')
+    dialogs = (
+      <PromptDialog
+        title="Save indicator template"
+        label="Name"
+        initial={list.map((i) => indicatorDef(i.kind)?.short ?? i.kind).join(', ').slice(0, MAX_SAVED_NAME)}
+        confirmLabel="Save"
+        validate={(text) => {
+          const name = text.trim();
+          if (name === '') return 'Give the template a name.';
+          if (!isSavedName(name)) return `A name is at most ${MAX_SAVED_NAME} characters, with no control characters.`;
+          if (tpl.templates.length >= MAX_SAVED_ITEMS && !tpl.templates.some((t) => t.name.toLowerCase() === name.toLowerCase())) return `${MAX_SAVED_ITEMS} templates are saved: delete one first.`;
+          return undefined;
+        }}
+        onSubmit={(text) => {
+          tpl.save(text.trim(), now.current.list);
+          setOpen(null);
+        }}
+        onCancel={() => setOpen(null)}
+      />
+    );
+  else if (open?.kind === 'delete-template') {
+    const { name } = open;
+    dialogs = (
+      <ConfirmDialog
+        title="Delete this template?"
+        message={`The template “${name}” is deleted. The charts' indicators stay as they are.`}
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => {
+          tpl.remove(name);
+          setOpen(null);
+        }}
+        onCancel={() => setOpen(null)}
+      />
+    );
+  } else if (editing && editingDef)
     dialogs = (
       <SettingsDialog
         indicator={editing}
@@ -79,7 +130,7 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
         onClose={() => setOpen(null)}
       />
     );
-  return { actions, openAdd: () => setOpen({ kind: 'add' }), dialogs, open: open !== null };
+  return { actions, openAdd: () => setOpen({ kind: 'add' }), templates, dialogs, open: open !== null };
 }
 
 function AddDialog({ list, perp, onAdd, onClose }: { list: readonly WorkspaceIndicator[]; perp: boolean; onAdd(kind: string): void; onClose(): void }) {

@@ -8,7 +8,7 @@
  */
 import { IconMathFunction } from '@tabler/icons-react';
 import type { ChartInterval, ChartType } from '@improvedbroccoli/protocol';
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { INTERVALS } from '../chart/candle-model';
 import { ScaleChips } from '../chart/CandleChart';
 import { ChartTypeSelect } from '../chart/ChartTypeSelect';
@@ -39,9 +39,11 @@ export interface EventTopBarProps {
   show: { offered: boolean; choice: CandlesChoice; onChoice(c: CandlesChoice): void };
   /** Opens the Indicators dialog (decision 55); absent while the candles area shows all the outcomes (the indicators are the market chart's). */
   onIndicators: (() => void) | undefined;
+  /** The Templates menu beside Indicators (decision 60, 197a); none while the candles area shows all the outcomes. */
+  templates: ReactNode;
 }
 
-export function EventTopBar({ headline, status, starred, onToggleStar, interval, onInterval, view, onView, chartType, onChartType, show, onIndicators }: EventTopBarProps) {
+export function EventTopBar({ headline, status, starred, onToggleStar, interval, onInterval, view, onView, chartType, onChartType, show, onIndicators, templates }: EventTopBarProps) {
   return (
     <div className={s.header} data-testid="tab-header">
       {headline.map((part, i) => (
@@ -78,6 +80,7 @@ export function EventTopBar({ headline, status, starred, onToggleStar, interval,
         <Icon icon={IconMathFunction} size={14} />
         Indicators
       </Button>
+      {templates}
       {show.offered && (
         <>
           <div className={toolbar.divider} />

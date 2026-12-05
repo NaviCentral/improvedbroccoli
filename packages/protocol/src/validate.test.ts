@@ -587,6 +587,15 @@ describe('the workspace and the fills requests', () => {
     for (const l of [[], 'all', null]) expect(layouts(l)).toBeUndefined();
   });
 
+  it('keeps the indicator templates (decision 60, 197a) leniently: a bad or repeated name, or no usable indicator, drops the template, never the workspace', () => {
+    const templates = (t: unknown) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [tab(1)], active: 0, templates: t } }) as { workspace: { templates?: unknown } }).workspace.templates;
+    const sma = { id: 2, kind: 'sma', params: { length: 9 }, colors: { value: '#2962ff' } };
+    expect(templates([{ name: 'Trend', indicators: [sma, { id: 2, kind: 'ema', params: {} }], more: 1 }])).toEqual([{ name: 'Trend', indicators: [sma] }]);
+    expect(templates([{ name: 'A', indicators: [sma] }, { name: 'a', indicators: [sma] }, { name: '', indicators: [sma] }, { name: 'None', indicators: [] }, { name: 'Bad', indicators: [{ id: 0, kind: 'sma', params: {} }] }])).toEqual([{ name: 'A', indicators: [sma] }]);
+    expect(templates(Array.from({ length: 25 }, (_, i) => ({ name: `T${i}`, indicators: [sma] })))).toHaveLength(20);
+    for (const t of [[], 'all', null]) expect(templates(t)).toBeUndefined();
+  });
+
   it('accepts a load, a save and a fills request, keeping only the known fields', () => {
     expect(ok({ type: 'workspace-load', id: 1 })).toEqual({ type: 'workspace-load', id: 1 });
     expect(ok({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [{ ...tab(1), extra: 1 }], active: 0, more: 1 } })).toEqual({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [tab(1)], active: 0 } });

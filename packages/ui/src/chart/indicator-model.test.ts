@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from './bar-grid';
 import { indicatorDef } from '@improvedbroccoli/detect';
-import { addIndicator, barsOf, canAdd, chartDays, colorSlots, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt, valueColor } from './indicator-model';
+import { addIndicator, barsOf, canAdd, chartDays, colorSlots, fromTemplate, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt, valueColor } from './indicator-model';
 
 const sma = (id: number, length: number, more: Partial<WorkspaceIndicator> = {}): WorkspaceIndicator => ({ id, kind: 'sma', params: { length }, ...more });
 const point = (time: number, close?: number): ChartPoint => (close === undefined ? { time, volume: 0 } : { time, candle: { open: close, high: close, low: close, close }, volume: 2 });
@@ -105,6 +105,24 @@ describe("the indicators' dialogs", () => {
     expect(matchingKinds('nothing like it', true)).toEqual([]);
     // A perp's own (the funding rate) is offered on a perp's chart only; open interest on both.
     expect([matchingKinds('funding', true).map((d) => d.kind), matchingKinds('funding', false), matchingKinds('open interest', false).map((d) => d.kind)]).toEqual([['funding'], [], ['oi']]);
+  });
+
+  it("give a template's indicators (decision 60, 197a) with their settings and ids from 1, a perp's own left out on an event market's chart", () => {
+    const template: WorkspaceIndicator[] = [
+      { id: 7, kind: 'sma', params: { length: 9 }, colors: { value: '#ff0000' } },
+      { id: 3, kind: 'funding', params: {} },
+      { id: 9, kind: 'rsi', params: { length: 14 }, hidden: true as const },
+    ];
+    expect(fromTemplate(template, true)).toEqual([
+      { id: 1, kind: 'sma', params: { length: 9 }, colors: { value: '#ff0000' } },
+      { id: 2, kind: 'funding', params: {} },
+      { id: 3, kind: 'rsi', params: { length: 14 }, hidden: true },
+    ]);
+    expect(fromTemplate(template, false).map((i) => [i.id, i.kind])).toEqual([[1, 'sma'], [2, 'rsi']]);
+    // Its own objects: the template is never changed through a tab.
+    const applied = fromTemplate(template, true);
+    applied[0]!.params.length = 50;
+    expect(template[0]!.params.length).toBe(9);
   });
 
   it('open on `/` with no modifier, never when it is typed into a field', () => {

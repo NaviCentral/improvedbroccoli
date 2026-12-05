@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, GRID_CELLS, GRID_SHAPES, MAX_SAVED_ITEMS, MAX_SAVED_NAME, type ChartType, type GridShape, type WorkspaceGrid, type WorkspaceLayout, type WorkspaceSync, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, GRID_CELLS, GRID_SHAPES, MAX_SAVED_ITEMS, MAX_SAVED_NAME, type ChartType, type GridShape, type WorkspaceGrid, type WorkspaceLayout, type WorkspaceSync, type WorkspaceTemplate, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -242,6 +242,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   const grid = gridOf(v.grid, tabs.length);
   const sync = syncOf(v.sync);
   const layouts = layoutsOf(v.layouts);
+  const templates = templatesOf(v.templates);
   return {
     version: 1,
     tabs,
@@ -257,6 +258,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     ...(grid !== undefined ? { grid } : {}),
     ...(sync !== undefined ? { sync } : {}),
     ...(layouts !== undefined ? { layouts } : {}),
+    ...(templates !== undefined ? { templates } : {}),
   };
 }
 
@@ -304,6 +306,23 @@ function layoutsOf(v: unknown): WorkspaceLayout[] | undefined {
     if (out.some((x) => x.name.toLowerCase() === name.toLowerCase()) || l.tabs.length < 1 || l.tabs.length > GRID_CELLS[shape]) continue;
     const tabs = l.tabs.map((t) => tabOf(t, false));
     if (tabs.every((t): t is WorkspaceTab => t !== undefined)) out.push({ name, shape, tabs });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/**
+ * The indicator templates (decision 60, 197a), read leniently as the layouts are: a template whose name isn't usable or repeats one
+ * before it (case aside), or with no usable indicator (`indicatorsOf`), is dropped. At most MAX_SAVED_ITEMS; undefined when none is left.
+ */
+function templatesOf(v: unknown): WorkspaceTemplate[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: WorkspaceTemplate[] = [];
+  for (const t of v) {
+    if (out.length >= MAX_SAVED_ITEMS) break;
+    if (!isObject(t) || !isSavedName(t.name)) continue;
+    const name = t.name;
+    const indicators = indicatorsOf(t.indicators);
+    if (indicators !== undefined && !out.some((x) => x.name.toLowerCase() === name.toLowerCase())) out.push({ name, indicators });
   }
   return out.length > 0 ? out : undefined;
 }

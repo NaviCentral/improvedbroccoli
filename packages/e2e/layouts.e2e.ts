@@ -2,7 +2,7 @@
  * Layouts (decision 60; the parity phase's slice 4), against the fake core: a tab duplicated by its right-click menu, so one instrument is
  * open in two tabs, their labels told apart by their intervals; the instrument's drawings held once in the page, so a line drawn in one
  * tab shows in the other; a detector on Auto in one tab said so in the other's Detections section at the same interval; the grid; the
- * crosshair and date range sync; saved layouts. Synthetic data only.
+ * crosshair and date range sync; saved layouts; indicator templates. Synthetic data only.
  */
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import { FAKE_COIN_PERP, FAKE_SHARE_PERP } from '@improvedbroccoli/fake-core';
@@ -208,5 +208,51 @@ test('a saved layout (decision 60, 196a): saved by name from the layout menu, op
   await page.getByTestId('confirm-ok').click();
   await expect.poll(() => desk.core.pageData.saved?.layouts).toBeUndefined();
   await expect(page.locator('[data-cell]')).toHaveCount(2);
+});
+
+test("an indicator template (decision 60, 197a): a tab's indicators saved by name, applied to another tab in place of its own, deleted", async ({ page, desk }) => {
+  await page.goto('/');
+  await desk.flush();
+  await openEvent(page, 'TOYCOIN', FAKE_COIN_PERP);
+  await active(page).getByTestId('perp-indicators').click();
+  const dialog = page.getByTestId('indicators-dialog');
+  for (const kind of ['sma', 'rsi']) await dialog.getByTestId(`indicator-add-${kind}`).click();
+  await dialog.getByTestId('indicators-close').click();
+
+  await active(page).getByTestId('indicator-templates').click();
+  await page.getByTestId('templates-save').click();
+  await expect(page.getByTestId('prompt-input')).toHaveValue('SMA, RSI');
+  await page.getByTestId('prompt-input').fill('Trend and momentum');
+  await page.getByTestId('prompt-ok').click();
+  await expect.poll(() => desk.core.pageData.saved?.templates?.map((t) => [t.name, t.indicators.map((i) => i.kind)])).toEqual([['Trend and momentum', ['sma', 'rsi']]]);
+
+  // Another perp (starting with the indicators of the tab viewed last), an EMA added: the template applied replaces all three.
+  await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
+  await active(page).getByTestId('perp-indicators').click();
+  await dialog.getByTestId('indicator-add-ema').click();
+  await dialog.getByTestId('indicators-close').click();
+  const share = () => desk.core.pageData.saved?.tabs.find((t) => t.kind === 'perp' && t.ticker === FAKE_SHARE_PERP)?.indicators?.map((i) => [i.id, i.kind]);
+  await expect.poll(share).toEqual([
+    [1, 'sma'],
+    [2, 'rsi'],
+    [3, 'ema'],
+  ]);
+  await active(page).getByTestId('indicator-templates').click();
+  await page.getByTestId('templates-apply-0').click();
+  await expect.poll(share).toEqual([
+    [1, 'sma'],
+    [2, 'rsi'],
+  ]);
+
+  // Deleted, after the question: the tabs' indicators stay.
+  await active(page).getByTestId('indicator-templates').click();
+  await page.getByTestId('templates-delete').click();
+  await page.getByTestId('templates-delete-0').click();
+  await page.getByTestId('confirm-ok').click();
+  await expect.poll(() => desk.core.pageData.saved?.templates).toBeUndefined();
+  expect(share()).toEqual([
+    [1, 'sma'],
+    [2, 'rsi'],
+  ]);
 });
 

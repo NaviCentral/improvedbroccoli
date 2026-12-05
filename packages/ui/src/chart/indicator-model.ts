@@ -126,6 +126,16 @@ export function addIndicator(list: readonly WorkspaceIndicator[], kind: string):
 
 export const removeIndicator = (list: readonly WorkspaceIndicator[], id: number): readonly WorkspaceIndicator[] => list.filter((i) => i.id !== id);
 
+/**
+ * A template's indicators as a tab's (decision 60, 197a), to replace its list, as TradingView's templates do: each with its settings and
+ * an id of its own from 1; on an event market's chart, a perp's own (`perpOnly`) left out, as the Indicators dialog leaves them out.
+ */
+export function fromTemplate(template: readonly WorkspaceIndicator[], perp: boolean): WorkspaceIndicator[] {
+  return template
+    .filter((i) => perp || indicatorDef(i.kind)?.perpOnly !== true)
+    .map((i, n) => ({ ...i, id: n + 1, params: { ...i.params }, ...(i.colors ? { colors: { ...i.colors } } : {}) }));
+}
+
 /** Hidden, or shown again. */
 export function setHidden(list: readonly WorkspaceIndicator[], id: number, hidden: boolean): readonly WorkspaceIndicator[] {
   return list.map((i) => {
@@ -166,8 +176,10 @@ export function slashOpens(e: { key: string; ctrlKey: boolean; altKey: boolean; 
   return !(tag === 'input' || tag === 'textarea' || tag === 'select' || el?.isContentEditable === true);
 }
 
-/** The kinds the Indicators dialog lists for what is typed: every one when nothing is, else those whose name or short name has it. */
-/** The kinds the Indicators dialog offers for `query` on a chart: a perp's all of them, an event market's those not a perp's own (`perpOnly`). */
+/**
+ * The kinds the Indicators dialog offers for `query` on a chart: every one when nothing is typed, else those whose name or short name has
+ * it; on a perp's chart all of them, on an event market's those not a perp's own (`perpOnly`).
+ */
 export function matchingKinds(query: string, perp: boolean): IndicatorDef[] {
   const q = query.trim().toLowerCase();
   return INDICATORS.filter((d) => (perp || !d.perpOnly) && (q === '' || d.name.toLowerCase().includes(q) || d.short.toLowerCase().includes(q)));

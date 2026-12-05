@@ -33,6 +33,7 @@ import {
   type WorkspaceIndicator,
   type WorkspaceLayout,
   type WorkspaceTab,
+  type WorkspaceTemplate,
 } from '@improvedbroccoli/protocol';
 import { fromSaved as panelFromSaved, toSaved as panelToSaved, type SidePanelState } from '../shell/side-panel-model';
 
@@ -82,6 +83,8 @@ export interface WorkspaceState {
   sync: { crosshair: boolean; range: boolean };
   /** The saved layouts (decision 60, 196a), the latest saved first. */
   layouts: readonly WorkspaceLayout[];
+  /** The indicator templates (decision 60, 197a), the latest saved first. */
+  templates: readonly WorkspaceTemplate[];
 }
 export type PickMode = 'replace' | 'new';
 /** What a pick opens: an event, with the market to select (null: none), or a perp. */
@@ -201,6 +204,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     grid: { shape: saved?.grid?.shape ?? 'one', cells: (saved?.grid?.cells ?? []).flatMap((i) => (opened[i] ? [opened[i].id] : [])) },
     sync: { crosshair: saved?.sync?.crosshair === true, range: saved?.sync?.range === true },
     layouts: (saved?.layouts ?? []).slice(0, MAX_SAVED_ITEMS).map(copyLayout),
+    templates: (saved?.templates ?? []).slice(0, MAX_SAVED_ITEMS).map(copyTemplate),
   };
   return withGrid(ws, ws);
 }
@@ -225,6 +229,9 @@ const savedTab = (t: Tab, detectors: boolean): WorkspaceTab =>
   t.kind === 'perp'
     ? { kind: 'perp', ticker: t.perpTicker as string, interval: t.interval, ...indicatorsField(t, detectors) }
     : { eventTicker: t.eventTicker as string, selectedMarket: t.selectedMarket, view: t.view, interval: t.interval, ...indicatorsField(t, detectors) };
+
+/** An indicator template as its own object. */
+const copyTemplate = (t: WorkspaceTemplate): WorkspaceTemplate => ({ name: t.name, indicators: copyIndicators(t.indicators) });
 
 /** A saved layout as its own object, its tabs' indicators too. */
 const copyLayout = (l: WorkspaceLayout): WorkspaceLayout => ({ name: l.name, shape: l.shape, tabs: l.tabs.map((t) => ({ ...t, ...(t.indicators ? { indicators: copyIndicators(t.indicators) } : {}) })) });
@@ -253,6 +260,7 @@ export function toSaved(ws: WorkspaceState): Workspace {
     // The sync switches, each only when on; kept whatever the shape, as TradingView keeps a layout's.
     ...(ws.sync.crosshair || ws.sync.range ? { sync: { ...(ws.sync.crosshair ? { crosshair: true as const } : {}), ...(ws.sync.range ? { range: true as const } : {}) } } : {}),
     ...(ws.layouts.length > 0 ? { layouts: ws.layouts.map(copyLayout) } : {}),
+    ...(ws.templates.length > 0 ? { templates: ws.templates.map(copyTemplate) } : {}),
   };
 }
 
@@ -745,3 +753,22 @@ export function openLayout(ws: WorkspaceState, layout: WorkspaceLayout): { ws: W
   const next = select({ ...ws, tabs: [...ws.tabs, ...added], seq, grid: { shape: layout.shape, cells: layout.shape === 'one' ? [] : cells } }, cells[0]!);
   return { ws: withGrid(next, next), outcome: { kind: 'opened' } };
 }
+
+// ---- Indicator templates (decision 60, 197a; the parity phase's slice 4, step 4) -------------------------------------------------------
+
+/**
+ * A tab's indicators saved as a template under `name` (a name the protocol's `isSavedName` takes), first in the list; one of the same name
+ * (case aside) is replaced. Nothing changes with no indicator, or with MAX_SAVED_ITEMS saved and the name new.
+ */
+export function saveTemplate(ws: WorkspaceState, name: string, indicators: readonly WorkspaceIndicator[]): WorkspaceState {
+  const rest = ws.templates.filter((t) => !sameName(t.name, name));
+  if (indicators.length === 0 || rest.length >= MAX_SAVED_ITEMS) return ws;
+  return { ...ws, templates: [{ name, indicators: copyIndicators(indicators) }, ...rest] };
+}
+
+/** An indicator template deleted. */
+export function deleteTemplate(ws: WorkspaceState, name: string): WorkspaceState {
+  const templates = ws.templates.filter((t) => t.name !== name);
+  return templates.length === ws.templates.length ? ws : { ...ws, templates };
+}
+

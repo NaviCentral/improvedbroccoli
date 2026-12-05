@@ -138,6 +138,7 @@ export function PerpTab({ tabId, ticker, interval, onInterval, chartType, onChar
             chartType={chartType}
             onChartType={onChartType}
             onIndicators={indicatorDialogs.openAdd}
+            templates={indicatorDialogs.templates}
           />
           <section className={`${s.section} ${s.chartArea}`}>
             <PerpChart

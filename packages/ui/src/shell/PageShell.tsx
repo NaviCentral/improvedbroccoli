@@ -18,6 +18,7 @@ import { forgetAlertTab, reportFavoriteStatus, setActiveTab } from '../alerts/al
 import { useAppSettings } from '../app-settings';
 import { readPanel } from '../bridge';
 import { chartSync } from '../chart/chart-sync';
+import { IndicatorTemplatesContext, type IndicatorTemplates } from '../chart/IndicatorTemplates';
 import { feedSnapshot, liveClient, subscribeChannel } from '../channel';
 import { ConfirmDialog, PromptDialog } from '../controls/Dialog';
 import { WindowEnvironment } from '../controls/WindowEnvironment';
@@ -40,9 +41,11 @@ import {
   duplicateTab,
   GRID_RECTS,
   deleteLayout,
+  deleteTemplate,
   layoutTabs,
   openLayout,
   saveLayout,
+  saveTemplate,
   setGridShape,
   setSync,
   close,
@@ -640,6 +643,11 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   const gridded = ws.grid.shape !== 'one' && activeTab?.kind !== 'account';
   // The sync switches (decision 60, 195a) given to the page's hub, which the charts in view join.
   useEffect(() => chartSync.set(ws.sync), [ws.sync]);
+  // The indicator templates (decision 60, 197a), for every chart's Templates menu.
+  const templates = useMemo<IndicatorTemplates>(
+    () => ({ templates: ws.templates, save: (name, list) => w.set(saveTemplate(w.get(), name, list)), remove: (name) => w.set(deleteTemplate(w.get(), name)) }),
+    [ws.templates, w],
+  );
   const keysHeld = confirm !== null || savingLayout || settingsOpen || series !== null;
   /** A perp or event tab's component; `panelOnly` in the pop-out, where it draws only its side panel sections. */
   /** `active`: the tab last clicked (the keys and the side panel are its); `shown`: in view (a grid's cell, or the one in view), reading. */
@@ -884,59 +892,61 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
           onOpenLayout={openSaved}
           onDeleteLayout={(name) => setConfirm({ kind: 'delete-layout', name })}
         />
-        <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId} elsewhere={panelOut}>
-          <div className={s.row} inert={panelOpen}>
-            <div className={s.host}>
-              {ws.tabs.map((t) => {
-                const active = t.id === ws.activeId;
-                const cell = gridded ? ws.grid.cells.indexOf(t.id) : active ? 0 : -1;
-                const rect = cell >= 0 ? (gridded ? GRID_RECTS[ws.grid.shape] : GRID_RECTS.one)[cell] : undefined;
-                return (
-                  <div
-                    key={t.id}
-                    className={`${s.pane} ${gridded ? s.cell : ''} ${gridded && active ? s.focused : ''}`}
-                    hidden={rect === undefined}
-                    style={rect ? { left: `${rect.left}%`, top: `${rect.top}%`, width: `${rect.width}%`, height: `${rect.height}%` } : undefined}
-                    data-tab-id={t.id}
-                    data-tab-active={active ? '' : undefined}
-                    data-cell={gridded && cell >= 0 ? cell : undefined}
-                    // A press in another cell makes its tab the one last clicked: the keys and the side panel go to it.
-                    onPointerDownCapture={gridded && !active ? () => w.set(select(w.get(), t.id)) : undefined}
-                  >
-                    <PanelTabScope tabId={t.id}>
-                      {t.kind === 'account' ? (
-                        <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} onOpenPerp={(ticker) => openPerp(ticker, false)} />
-                      ) : (
-                        tabView(t, active, false, rect !== undefined)
-                      )}
-                    </PanelTabScope>
-                  </div>
-                );
-              })}
-              {gridded &&
-                GRID_RECTS[ws.grid.shape].slice(ws.grid.cells.length).map((r, i) => (
-                  <div
-                    key={`empty-${ws.grid.cells.length + i}`}
-                    className={`${s.pane} ${s.cell} ${s.empty}`}
-                    style={{ left: `${r.left}%`, top: `${r.top}%`, width: `${r.width}%`, height: `${r.height}%` }}
-                    data-testid="grid-empty"
-                  >
-                    <p className={s.quiet}>A tab opened shows here.</p>
-                  </div>
-                ))}
+        <IndicatorTemplatesContext.Provider value={templates}>
+          <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId} elsewhere={panelOut}>
+            <div className={s.row} inert={panelOpen}>
+              <div className={s.host}>
+                {ws.tabs.map((t) => {
+                  const active = t.id === ws.activeId;
+                  const cell = gridded ? ws.grid.cells.indexOf(t.id) : active ? 0 : -1;
+                  const rect = cell >= 0 ? (gridded ? GRID_RECTS[ws.grid.shape] : GRID_RECTS.one)[cell] : undefined;
+                  return (
+                    <div
+                      key={t.id}
+                      className={`${s.pane} ${gridded ? s.cell : ''} ${gridded && active ? s.focused : ''}`}
+                      hidden={rect === undefined}
+                      style={rect ? { left: `${rect.left}%`, top: `${rect.top}%`, width: `${rect.width}%`, height: `${rect.height}%` } : undefined}
+                      data-tab-id={t.id}
+                      data-tab-active={active ? '' : undefined}
+                      data-cell={gridded && cell >= 0 ? cell : undefined}
+                      // A press in another cell makes its tab the one last clicked: the keys and the side panel go to it.
+                      onPointerDownCapture={gridded && !active ? () => w.set(select(w.get(), t.id)) : undefined}
+                    >
+                      <PanelTabScope tabId={t.id}>
+                        {t.kind === 'account' ? (
+                          <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} onOpenPerp={(ticker) => openPerp(ticker, false)} />
+                        ) : (
+                          tabView(t, active, false, rect !== undefined)
+                        )}
+                      </PanelTabScope>
+                    </div>
+                  );
+                })}
+                {gridded &&
+                  GRID_RECTS[ws.grid.shape].slice(ws.grid.cells.length).map((r, i) => (
+                    <div
+                      key={`empty-${ws.grid.cells.length + i}`}
+                      className={`${s.pane} ${s.cell} ${s.empty}`}
+                      style={{ left: `${r.left}%`, top: `${r.top}%`, width: `${r.width}%`, height: `${r.height}%` }}
+                      data-testid="grid-empty"
+                    >
+                      <p className={s.quiet}>A tab opened shows here.</p>
+                    </div>
+                  ))}
+              </div>
+              <SidePanel
+                registry={panelRegistry.current}
+                activeTabId={ws.activeId}
+                state={ws.panel}
+                onChange={(panel) => w.set(setPanel(w.get(), panel))}
+                place={panelOut ? 'out' : 'docked'}
+                onPopOut={panelApi ? () => panelApi.open() : undefined}
+                onDock={() => panelApi?.close()}
+              />
             </div>
-            <SidePanel
-              registry={panelRegistry.current}
-              activeTabId={ws.activeId}
-              state={ws.panel}
-              onChange={(panel) => w.set(setPanel(w.get(), panel))}
-              place={panelOut ? 'out' : 'docked'}
-              onPopOut={panelApi ? () => panelApi.open() : undefined}
-              onDock={() => panelApi?.close()}
-            />
-          </div>
-          {sharedSections}
-        </PanelHostProvider>
+            {sharedSections}
+          </PanelHostProvider>
+        </IndicatorTemplatesContext.Provider>
         {seriesLayer}
         <SettingsDialog
           open={settingsOpen}
