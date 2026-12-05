@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fitRange, formatScalePercent, formatScaleTicks } from './candle-model';
+import { dayStartOf, fitRange, formatScalePercent, formatScaleTicks } from './candle-model';
+
+describe("New York's day's start (VWAP's session, decision 58)", () => {
+  it('is the midnight in New York that began the day: 05:00 UTC in winter, 04:00 in summer', () => {
+    const utc = (iso: string) => Date.parse(iso) / 1000;
+    expect([dayStartOf(utc('2026-12-04T15:00:00Z')), dayStartOf(utc('2026-12-05T04:59:59Z')), dayStartOf(utc('2026-12-05T05:00:00Z'))]).toEqual([utc('2026-12-04T05:00:00Z'), utc('2026-12-04T05:00:00Z'), utc('2026-12-05T05:00:00Z')]);
+    expect(dayStartOf(utc('2026-07-04T12:00:00Z'))).toBe(utc('2026-07-04T04:00:00Z'));
+  });
+});
 
 describe('the price scale labels', () => {
   it('leaves a tick below 0% or above 100% blank and labels the rest in percent', () => {

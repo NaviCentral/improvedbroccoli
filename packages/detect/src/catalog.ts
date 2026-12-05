@@ -24,9 +24,14 @@ import { atr, bollinger } from './volatility';
 
 export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap' | 'oi';
 
-/** What an indicator may read beyond its bars: the day a bar's time falls in (any number naming it), the chart's. */
+/**
+ * What an indicator may read beyond its bars: the day a bar's time falls in (any number naming it), the chart's; and the first time
+ * the bars cover (`from`, the chart's first slot: its first bar may come later, after quiet slots), so a day that started before it is
+ * known to be cut.
+ */
 export interface IndicatorContext {
   dayOf(time: number): number;
+  from: number;
 }
 
 /** An input: a whole number (a length) or a decimal (a multiplier), within its bounds. */
@@ -159,7 +164,7 @@ export const INDICATORS: readonly IndicatorDef[] = [
       { key: 'upper', label: 'Upper', style: 'line', color: '#4caf50' },
       { key: 'lower', label: 'Lower', style: 'line', color: '#4caf50' },
     ],
-    compute: (bars, p, ctx) => vwap(bars, ctx.dayOf, p.mult!),
+    compute: (bars, p, ctx) => vwap(bars, ctx, p.mult!),
   },
   {
     // Open interest at each bar's end, as Kalshi gives it (decision 58; slice 2, step 4), in a pane of its own; none where a bar has none.

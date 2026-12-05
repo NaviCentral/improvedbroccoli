@@ -2,7 +2,7 @@ import { MAX_ALERTS, type Drawing, type DrawingAlert } from '@improvedbroccoli/p
 import { describe, expect, it } from 'vitest';
 import type { ChartPoint } from '../chart/bar-grid';
 import type { IndicatorAlertOn } from '@improvedbroccoli/protocol';
-import { alertAnswer, alertEditable, alertsStep, alertWords, areaAt, canFire, endsAt, indicatorAlertsStep, indicatorDraftOk, indicatorRestarted, indicatorStart, indicatorTarget, mergedPoints, lineAt, meets, nextAlertId, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, viewedCondition, type AlertsInput, type AlertsState, type IndicatorAlertsState } from './alert-model';
+import { alertAnswer, alertEditable, alertReadWindows, alertsStep, alertWords, areaAt, canFire, endsAt, indicatorAlertsStep, indicatorDraftOk, indicatorRestarted, indicatorStart, indicatorTarget, mergedPoints, lineAt, meets, nextAlertId, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, viewedCondition, type AlertsInput, type AlertsState, type IndicatorAlertsState } from './alert-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const hline: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 100)] };
@@ -246,11 +246,33 @@ describe("an indicator alert's dialog and reads (decision 58, 186a)", () => {
     expect([alertEditable({ id: 'a1', indicator: on, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', indicator: { ...on, kind: 'later' }, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', price: 1, condition: 'crossing', trigger: 'once' })]).toEqual([true, false, true]);
   });
 
-  it('the latest bars read over what is held: a bar read again replaces the one held, the newest kept', () => {
+  it('the latest bars read over what is held: a bar read again replaces the one held, those before the lookback let go', () => {
     const held = [bar(0, 1), bar(60, 2), bar(120, 3)];
-    expect(mergedPoints(held, [bar(120, 4), bar(180, 5)], 10).map((p) => [p.time, p.candle?.close])).toEqual([[0, 1], [60, 2], [120, 4], [180, 5]]);
-    expect(mergedPoints(held, [bar(120, 4), bar(180, 5)], 2).map((p) => p.time)).toEqual([120, 180]);
-    expect(mergedPoints(held, [], 10)).toEqual(held);
+    expect(mergedPoints(held, [bar(120, 4), bar(180, 5)], 0).map((p) => [p.time, p.candle?.close])).toEqual([[0, 1], [60, 2], [120, 4], [180, 5]]);
+    expect(mergedPoints(held, [bar(120, 4), bar(180, 5)], 120).map((p) => p.time)).toEqual([120, 180]);
+    expect(mergedPoints(held, [], 0)).toEqual(held);
+  });
+
+  it("the read asks for everything held (back to New York's midnight at least) when nothing is held or it ends before the latest bars, else the latest three", () => {
+    const now = Date.parse('2026-12-04T15:00:30Z') / 1000;
+    const midnight = Date.parse('2026-12-04T05:00:00Z') / 1000; // further back than 400 one-minute bars
+    expect(alertReadWindows(1, now, [])).toEqual({ windows: [{ fromTs: midnight, toTs: Math.floor(now) }], full: true });
+    expect(alertReadWindows(1, now, [bar(Math.floor(now) - 60, 1)])).toEqual({ windows: [{ fromTs: Math.floor(now) - 180, toTs: Math.floor(now) }], full: false });
+    expect(alertReadWindows(1, now, [bar(Math.floor(now) - 300, 1)]).full).toBe(true); // asleep for minutes
+    // At 5m, 400 bars reach back further than the day's start.
+    expect(alertReadWindows(5, now, []).windows).toEqual([{ fromTs: Math.floor(now) - 400 * 300, toTs: Math.floor(now) }]);
+    // Late in New York's day, 1m's day is more than one read may span (1,000 bars): two pieces, oldest first, joined end to start.
+    const late = Date.parse('2026-12-05T04:30:00Z') / 1000;
+    expect(alertReadWindows(1, late, []).windows).toEqual([{ fromTs: midnight, toTs: midnight + 60_000 }, { fromTs: midnight + 60_000, toTs: late }]);
+  });
+
+  it("two sources of an interval's bars (the chart's, the hook's reads) are keyed apart: a change of source starts afresh, their difference on a bar no move", () => {
+    const up: DrawingAlert = { id: 'a1', indicator: { kind: 'sma', params: { length: 3 }, interval: 1, view: 'yes', subject: { price: true }, against: { line: 'ma' } }, condition: 'crossingUp', trigger: 'perBar' };
+    const points = (last: number) => [10, 10, 10, last].map((c, i) => bar(i * 60, c));
+    const chart = indicatorAlertsStep(NO_INDICATOR_ALERTS_STATE, { key: 'K|chart|1|yes', alerts: [up], interval: 1, view: 'yes', points: points(9), closedBySec: 180 });
+    // The hook's read of the same bar a moment later has it above its average: under its own key, a first reading.
+    const read = indicatorAlertsStep(chart.state, { key: 'K|read|1|yes', alerts: [up], interval: 1, view: 'yes', points: points(12), closedBySec: 180 });
+    expect(read.fired).toEqual([]);
   });
 });
 

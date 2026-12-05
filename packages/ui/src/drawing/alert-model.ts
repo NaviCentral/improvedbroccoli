@@ -31,11 +31,12 @@
  *   bar closed against the one before. A new alert's first reading is where it is, as an instrument's is.
  */
 import { indicatorDef, paramsOf, type Series } from '@improvedbroccoli/detect';
-import { MAX_ALERTS, parseAlerts, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand } from '@improvedbroccoli/protocol';
+import { MAX_ALERTS, MAX_PERP_CANDLE_BARS, parseAlerts, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from '../chart/bar-grid';
-import { intervalLabel } from '../chart/candle-model';
+import { dayStartOf, intervalLabel, lookback } from '../chart/candle-model';
+import { LATEST_BARS } from '../perp/perp-chart-model';
 import { closedBars } from '../chart/detection-model';
-import { barsOf, CHART_DAYS, legendName } from '../chart/indicator-model';
+import { barsOf, chartDays, legendName } from '../chart/indicator-model';
 import { channelOffset, drawingWords, shownPrice } from './drawing-model';
 
 /** A reading of the price: a bar's time (its start, Unix seconds) and the price then, in the drawings' terms. */
@@ -375,7 +376,7 @@ export function indicatorAlertsStep(s: IndicatorAlertsState, i: IndicatorAlertsI
     const key = JSON.stringify([on.kind, on.params]);
     if (!computed.has(key)) {
       const def = indicatorDef(on.kind)!;
-      computed.set(key, def.compute(bars, paramsOf(def, on.params), CHART_DAYS));
+      computed.set(key, def.compute(bars, paramsOf(def, on.params), chartDays(i.points[0]?.time ?? 0)));
     }
     const lines = computed.get(key)!;
     if (LIVE.includes(a.trigger)) {
@@ -405,11 +406,34 @@ export function indicatorRestarted(s: IndicatorAlertsState, id: string): Indicat
 
 /**
  * An interval's points as an alert's reads hold them (decision 58, 186a): `incoming`, a read of the latest bars, over `held` from its
- * first point on (a bar read again replaces the one held), the newest `max` kept.
+ * first point on (a bar read again replaces the one held), those before `keepFrom` (the lookback's start now) let go.
  */
-export function mergedPoints(held: readonly ChartPoint[], incoming: readonly ChartPoint[], max: number): ChartPoint[] {
+export function mergedPoints(held: readonly ChartPoint[], incoming: readonly ChartPoint[], keepFrom: number): ChartPoint[] {
   const from = incoming[0]?.time;
-  return (from === undefined ? [...held] : [...held.filter((p) => p.time < from), ...incoming]).slice(-max);
+  return (from === undefined ? [...held] : [...held.filter((p) => p.time < from), ...incoming]).filter((p) => p.time >= keepFrom);
+}
+
+/**
+ * How far back an alert's reads of an interval hold its bars at `nowSec`: the chart's lookback (`lookback`), and at least to New York's
+ * midnight (`dayStartOf`), so an alert on the day's VWAP has the whole session (at 1m, 400 bars are under 7 hours).
+ */
+export const alertReadFrom = (interval: ChartInterval, nowSec: number): number => Math.min(lookback(interval, nowSec).fromTs, dayStartOf(Math.floor(nowSec)));
+
+/**
+ * The windows an alert's read of an interval asks for at `nowSec`, given what it holds: everything it holds (`alertReadFrom`) when it
+ * holds nothing or what it holds ends before the latest bars (a sleep), in pieces of at most MAX_PERP_CANDLE_BARS bars, the most one
+ * read may span (at 1m, New York's day is up to 1,440 bars), oldest first; else the latest bars (`LATEST_BARS`, as the perp chart's
+ * poll); `full` when it is everything.
+ */
+export function alertReadWindows(interval: ChartInterval, nowSec: number, held: readonly ChartPoint[]): { windows: { fromTs: number; toTs: number }[]; full: boolean } {
+  const toTs = Math.floor(nowSec);
+  const latestFrom = toTs - LATEST_BARS * interval * 60;
+  const last = held.at(-1);
+  if (last !== undefined && last.time >= latestFrom - interval * 60) return { windows: [{ fromTs: latestFrom, toTs }], full: false };
+  const piece = MAX_PERP_CANDLE_BARS * interval * 60;
+  const windows: { fromTs: number; toTs: number }[] = [];
+  for (let from = alertReadFrom(interval, nowSec); from < toTs; from += piece) windows.push({ fromTs: from, toTs: Math.min(from + piece, toTs) });
+  return { windows, full: true };
 }
 
 /**
@@ -433,7 +457,7 @@ export function indicatorTarget(on: Pick<IndicatorAlertOn, 'kind' | 'params' | '
   if (!def) return null;
   const params = paramsOf(def, on.params);
   const bars = barsOf(points);
-  const computed = bars.length > 0 ? def.compute(bars, params, CHART_DAYS) : {};
+  const computed = bars.length > 0 ? def.compute(bars, params, chartDays(points[0]?.time ?? 0)) : {};
   const latest: Record<string, number> = {};
   for (const o of def.outputs) {
     const v = [...(computed[o.key] ?? [])].reverse().find((x): x is number => x !== null);

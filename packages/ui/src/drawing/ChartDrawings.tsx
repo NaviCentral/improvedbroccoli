@@ -41,7 +41,8 @@
  * - **Alerts on indicators** (slice 2, step 1; decision 58, 186a): the bell on an indicator's line in the legend sets one
  *   (`alertOnIndicator`, the dialog starting as `indicatorStart` says), kept with the instrument's alerts with the indicator's inputs,
  *   the chart's interval and view. Each is stepped on its interval's bars in its view (`indicatorAlertsStep`): the chart's own points
- *   when the chart shows that interval and view, else the hook's reads of them (`readPoints`, the chart's own read: the lookback, then
+ *   when the chart shows that interval and view, else the hook's reads of them (`readPoints`, the chart's own read: back to the lookback
+ *   or New York's midnight, whichever is further (`alertReadFrom`, so a VWAP has its day), then
  *   the latest bars every 5 s with the tab in view, 30 s hidden, `mergedPoints`), so it fires whatever the chart shows.
  * - **The pointer's place** is the page's own (`paneSpot`), for the drawing under way and the measure as for clicks: the library's
  *   crosshair point is measured in whichever pane the pointer is over, so over an indicator's pane it would be read as a price. Delete or Backspace, or the column's
@@ -59,16 +60,16 @@ import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { reportPriceAlerts } from '../alerts/alerts-store';
 import type { ChartPoint } from '../chart/bar-grid';
-import { lookback, LOOKBACK_BARS, timeAtLogical } from '../chart/candle-model';
+import { timeAtLogical } from '../chart/candle-model';
 import { PanelSection } from '../shell/side-panel';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
 import { getDrawings, isCancelled, saveDrawings, type Pending } from '../data';
-import { CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, LATEST_BARS } from '../perp/perp-chart-model';
+import { CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf } from '../perp/perp-chart-model';
 import { canvasColors } from '../theme/theme';
 import { barsBetween, click, dragged, drawingWords, editKey, hideKey, magnetized, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
 import { AlertDialog, type AlertTarget } from './AlertDialog';
-import { alertAnswer, alertEditable, alertsStep, alertWords, canFire, ended, indicatorAlertsStep, indicatorRestarted, indicatorTarget, mergedPoints, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState, type IndicatorAlertsState } from './alert-model';
+import { alertAnswer, alertEditable, alertReadFrom, alertReadWindows, alertsStep, alertWords, canFire, ended, indicatorAlertsStep, indicatorRestarted, indicatorTarget, mergedPoints, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState, type IndicatorAlertsState } from './alert-model';
 import { setAlertWatched } from './alert-watch';
 import { getDrawingPrefs, setDrawingPref, useDrawingPrefs } from './drawing-prefs';
 import s from './ChartDrawings.module.css';
@@ -175,8 +176,13 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   /** The instrument's alerts as shown in the Alerts section, what they were last stepped against, and the alert's dialog (an alert edited, or a new one). */
   const [alerts, setAlerts] = useState<readonly DrawingAlert[]>([]);
   const alertsState = useRef<AlertsState>(NO_ALERTS_STATE);
-  /** The indicator alerts' states, one for each interval and view they are read at (`${interval}|${view}`). */
+  /**
+   * The indicator alerts' states, one for each source, interval and view they are read at (`${source}|${interval}|${view}`: the chart's
+   * points or the hook's reads, so a change of source starts afresh rather than reading the two sources' difference on a bar as a
+   * move), and the hook's reads' points for each interval and view (kept across a show or hide, so a restart reads only the latest).
+   */
   const indicatorStates = useRef(new Map<string, IndicatorAlertsState>());
+  const readHeld = useRef(new Map<string, ChartPoint[]>());
   const [alerting, setAlerting] = useState<{ target: AlertTarget; editing: DrawingAlert | null; view: 'yes' | 'no' } | null>(null);
   /** The latest bar's time read (null: none yet), for whether an alert's drawing has ended (`canFire`). */
   const [latestSec, setLatestSec] = useState<number | null>(null);
@@ -415,6 +421,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     history.current = NO_HISTORY;
     alertsState.current = NO_ALERTS_STATE;
     indicatorStates.current = new Map();
+    readHeld.current = new Map();
     dropDrag.current();
     setAsking(null);
     setAlerting(null);
@@ -611,12 +618,12 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     [fire],
   );
 
-  /** The indicator alerts of an interval and view stepped at a reading of its points (`indicatorAlertsStep`). */
+  /** The indicator alerts of an interval and view stepped at a reading of its points (`indicatorAlertsStep`), from the chart's points or the hook's reads. */
   const stepIndicators = useCallback(
-    (interval: ChartInterval, view: 'yes' | 'no', pts: readonly ChartPoint[], closedBySec: number) => {
+    (source: 'chart' | 'read', interval: ChartInterval, view: 'yes' | 'no', pts: readonly ChartPoint[], closedBySec: number) => {
       const ticker = held.current.ticker;
       if (ticker === null || ticker !== now.current.ticker) return;
-      const pair = `${interval}|${view}`;
+      const pair = `${source}|${interval}|${view}`;
       const r = indicatorAlertsStep(indicatorStates.current.get(pair) ?? NO_INDICATOR_ALERTS_STATE, { key: `${ticker}|${pair}`, alerts: held.current.alerts, interval, view, points: pts, closedBySec });
       indicatorStates.current.set(pair, r.state);
       fire(r.fired);
@@ -629,7 +636,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       points.current = next;
       paint();
       runAlerts(closedBySec);
-      stepIndicators(now.current.interval, now.current.view, next, closedBySec);
+      stepIndicators('chart', now.current.interval, now.current.view, next, closedBySec);
     },
     [paint, runAlerts, stepIndicators],
   );
@@ -645,7 +652,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   }, [opts.ticker, live]);
 
   // The intervals and views the instrument's indicator alerts that can still fire are read at, other than the chart's own (whose
-  // points `draw` steps them on): each read here, the lookback first, then its latest bars merged in, every 5 s in view and 30 s
+  // points `draw` steps them on): each read here, back to `alertReadFrom` first, then its latest bars merged in, every 5 s in view and 30 s
   // hidden; a read that brings bars steps its alerts.
   const pairs = held.current.ticker === opts.ticker ? [...new Set(alerts.filter((a) => a.indicator && canFire(a, drawings, latestSec)).map((a) => `${a.indicator!.interval}|${a.indicator!.view}`))] : [];
   const readKey = pairs.filter((p) => p !== `${opts.interval}|${opts.view}`).sort().join(',');
@@ -654,23 +661,27 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     const stops = readKey.split(',').map((pair) => {
       const interval = Number(pair.split('|')[0]) as ChartInterval;
       const view = pair.split('|')[1] as 'yes' | 'no';
-      let had: ChartPoint[] = [];
       let pending: Pending<ChartPoint[]> | null = null;
+      let live = true; // an answer landing after the effect ended is dropped, whatever the cancel did
       const tick = () => {
         if (pending) return; // a slow read is not queued behind by the next tick
         const asked = Date.now() / 1000;
-        const latestFrom = Math.floor(asked) - LATEST_BARS * interval * 60;
-        // Nothing held, or what is held ends before the latest bars (a sleep): the lookback again.
-        const full = had.length === 0 || had.at(-1)!.time < latestFrom - interval * 60;
-        const w = full ? lookback(interval, asked) : { fromTs: latestFrom, toTs: Math.floor(asked) };
-        const p = now.current.readPoints(interval, view, w.fromTs, w.toTs);
-        if (!p) return;
+        const w = alertReadWindows(interval, asked, readHeld.current.get(pair) ?? []);
+        const reads = w.windows.map((x) => now.current.readPoints(interval, view, x.fromTs, x.toTs));
+        if (reads.some((r) => r === null)) {
+          for (const r of reads) r?.cancel();
+          return;
+        }
+        // Its pieces read together, joined oldest first (each covers its own slots).
+        const p: Pending<ChartPoint[]> = { promise: Promise.all(reads.map((r) => r!.promise)).then((parts) => parts.flat()), cancel: () => reads.forEach((r) => r!.cancel()) };
         pending = p;
         p.promise.then(
           (pts) => {
             pending = null;
-            had = full ? pts : mergedPoints(had, pts, LOOKBACK_BARS + LATEST_BARS);
-            stepIndicators(interval, view, had, closedAsOf(asked));
+            if (!live) return;
+            const had = w.full ? pts : mergedPoints(readHeld.current.get(pair) ?? [], pts, alertReadFrom(interval, asked));
+            readHeld.current.set(pair, had);
+            stepIndicators('read', interval, view, had, closedAsOf(asked));
           },
           () => {
             pending = null; // the next tick tries again
@@ -680,6 +691,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       tick();
       const timer = setInterval(tick, opts.shown ? CANDLES_POLL_MS : CANDLES_HIDDEN_POLL_MS);
       return () => {
+        live = false;
         clearInterval(timer);
         pending?.cancel();
       };

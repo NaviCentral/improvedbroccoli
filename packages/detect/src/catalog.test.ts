@@ -3,7 +3,7 @@ import type { Bar } from './bar';
 import { defaultParams, indicatorDef, INDICATORS, paramsOf, type IndicatorContext } from './catalog';
 
 /** Days of 24 hours from the epoch, for the tests (the chart's are New York's). */
-const DAYS: IndicatorContext = { dayOf: (t) => Math.floor(t / 86_400) };
+const DAYS: IndicatorContext = { dayOf: (t) => Math.floor(t / 86_400), from: 0 };
 
 /** A bar whose four prices differ, so an output that reads the wrong one is caught. */
 const bar = (time: number, close: number): Bar => ({ time, open: close - 1, high: close + 2, low: close - 2, close, volume: 1 });
@@ -77,6 +77,8 @@ describe('the indicator catalog', () => {
     // A multiplier of 0: no bands. The default is one pair at 1, over hlc3.
     expect(indicatorDef('vwap')!.compute(bars, { mult: 0 }, DAYS).upper).toEqual([null, null, null, null, null]);
     expect(defaultParams(indicatorDef('vwap')!)).toEqual({ mult: 1 });
+    // The bars covering a day only from part of the way through (from 60, the day starting at 0): that day blank, the next whole.
+    expect(indicatorDef('vwap')!.compute(bars, { mult: 2 }, { ...DAYS, from: 60 }).vwap).toEqual([null, null, null, 20, null]);
   });
 
   it("Open Interest: each bar's, none where a bar has none", () => {

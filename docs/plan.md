@@ -149,6 +149,15 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    Open Interest indicator (`oi`); a perp bar carries its open interest (the last of its candles that gives one), the chart's points
    and detect's bars carry it on both kinds of market (an event's bars already did), so it is offered on event markets too, and its
    alerts come from step 1's.
+   **The batched review of steps 1 to 4** (2026-12-04): no blocking finding; its two others and three notes made as it recommended.
+   VWAP's day, at 1m, began at the first bar held (400 bars are under 7 hours): VWAP now leaves blank a day held only from part of
+   the way through (`IndicatorContext.from`, the first time the points cover), and an alert's reads hold back to New York's midnight
+   (`alertReadFrom`), read in pieces of at most 1,000 bars (a read's most: found when the window first reached midnight). The chart's
+   own first read stays 400 bars: reaching back to midnight there changed every 1m chart's view (twelve Playwright tests). The
+   indicator alerts' states are keyed by their source too (the chart's points, or the hook's reads), so a change of the chart's
+   interval starts afresh instead of reading the two reads' difference on a bar as a move. The hook's reads drop an answer landing
+   after their effect ended, keep what they hold across a show or hide, and choose their window in a pure function
+   (`alertReadWindows`).
 5. **The funding rate** (perps): a pane, each funding's rate held until the next (`/margin/funding_rates/historical`), the estimate
    of the next at its end.
 6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m.

@@ -3,6 +3,7 @@
  * run over the first bars of a history gives the same values there as a run over all of it.
  */
 import type { Bar, Series } from './bar';
+import type { IndicatorContext } from './catalog';
 
 /**
  * The simple moving average (TradingView's `ta.sma`): the mean of the last `length` values, null for the first `length - 1`. Kept as a
@@ -62,11 +63,14 @@ export const rma = (values: Series | readonly number[], length: number): Series 
  * (hlc3, TradingView's default source), started afresh at each bar whose day (`dayOf`, any number naming it) differs from the bar
  * before's; null until the day has had volume. Its bands at `mult` standard deviations each side, the deviation the typical prices'
  * from the VWAP, weighted by volume, as Pine's `ta.vwap` gives its bands (TradingView's help page says only "the Standard Deviations of
- * all VWAP values since the last anchor": how its bands are measured is unverified); none at a multiplier of 0.
+ * all VWAP values since the last anchor": how its bands are measured is unverified); none at a multiplier of 0. A day the bars cover
+ * only from part of the way through (it started before `ctx.from`) is left blank: its VWAP would leave out its first hours.
  */
-export function vwap(bars: readonly Bar[], dayOf: (time: number) => number, mult: number): { vwap: Series; upper: Series; lower: Series } {
+export function vwap(bars: readonly Bar[], ctx: IndicatorContext, mult: number): { vwap: Series; upper: Series; lower: Series } {
+  const { dayOf } = ctx;
   const n = bars.length;
   const out = { vwap: new Array<number | null>(n).fill(null), upper: new Array<number | null>(n).fill(null), lower: new Array<number | null>(n).fill(null) };
+  const cut = dayOf(ctx.from - 1) === dayOf(ctx.from) ? dayOf(ctx.from) : null;
   let day: number | null = null;
   let volume = 0;
   let pv = 0;
@@ -83,7 +87,7 @@ export function vwap(bars: readonly Bar[], dayOf: (time: number) => number, mult
     volume += v;
     pv += typical * v;
     pv2 += typical * typical * v;
-    if (volume === 0) continue;
+    if (volume === 0 || d === cut) continue;
     const mean = pv / volume;
     out.vwap[i] = mean;
     if (mult === 0) continue;

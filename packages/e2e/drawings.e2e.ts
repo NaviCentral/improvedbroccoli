@@ -438,8 +438,10 @@ test("an alert on an indicator (decision 58, 186a): set from its legend line at 
   await expect(alert).toContainText('SMA 9: Price crossing MA (1m)');
   await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]).toMatchObject({ indicator: { kind: 'sma', params: { length: 9 }, interval: 1, view: 'yes', subject: { price: true }, against: { line: 'ma' } }, condition: 'crossing' });
 
-  // The chart at 5m: the alert reads the 1m bars itself. The minute now forming falls to 120, under the average: the next read fires it.
+  // The chart at 5m: the alert reads the 1m bars itself, starting afresh (its first read is where the price is). The minute now forming
+  // then falls to 120, under the average: the next read fires it.
   await active(page).getByTestId('perp-interval-5m').click();
+  await page.clock.fastForward(6_000);
   desk.core.perps.setBars(FAKE_COIN_PERP, 1, [...bars, { ...bars.at(-1)!, startMs: nowMs, endMs: nowMs + MINUTE, price: { open: 130_000, high: 130_000, low: 120_000, close: 120_000 } }]);
   await page.clock.fastForward(6_000);
   await expect(page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ })).toHaveText('alerts 1');

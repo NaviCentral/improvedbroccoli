@@ -14,8 +14,11 @@ import { defaultParams, indicatorDef, INDICATORS, paramsOf, type Bar, type Indic
 import { MAX_TAB_INDICATORS, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { slotTime, type ChartPoint } from './bar-grid';
 
-/** The chart's days for the indicators (VWAP's session): New York's, as the chart's 1d bars divide time, a perp's as an event's (Kalshi's perp daily candles end at New York's midnight). */
-export const CHART_DAYS: IndicatorContext = { dayOf: (time) => slotTime(time, 1440) };
+/**
+ * The chart's days for the indicators (VWAP's session): New York's, as the chart's 1d bars divide time, a perp's as an event's (Kalshi's
+ * perp daily candles end at New York's midnight); `from`, the first time its points cover.
+ */
+export const chartDays = (from: number): IndicatorContext => ({ dayOf: (time) => slotTime(time, 1440), from });
 
 /** A saved indicator as the chart draws it. */
 export interface ShownIndicator {
@@ -73,9 +76,9 @@ export interface LinePoint {
   value: number;
 }
 
-/** Each output's line over `bars`, by its key: a point at each bar where the output has a value. */
-export function outputLines(ind: ShownIndicator, bars: readonly Bar[]): Record<string, LinePoint[]> {
-  const series = ind.def.compute(bars, ind.params, CHART_DAYS);
+/** Each output's line over `bars` (the chart's points' from `from`), by its key: a point at each bar where the output has a value. */
+export function outputLines(ind: ShownIndicator, bars: readonly Bar[], from: number): Record<string, LinePoint[]> {
+  const series = ind.def.compute(bars, ind.params, chartDays(from));
   const out: Record<string, LinePoint[]> = {};
   for (const o of ind.def.outputs) {
     const values = series[o.key] ?? [];

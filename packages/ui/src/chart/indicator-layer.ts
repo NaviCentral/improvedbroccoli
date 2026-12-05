@@ -97,7 +97,7 @@ export class IndicatorLayer {
     if (this.held.size === 0) return;
     const bars = barsOf(points);
     for (const [id, h] of this.held) {
-      const lines = outputLines(h.ind, bars);
+      const lines = outputLines(h.ind, bars, points[0]?.time ?? 0);
       this.drawn.set(id, lines);
       for (const o of h.ind.def.outputs) {
         const line = lines[o.key] ?? [];

@@ -5,7 +5,7 @@
  */
 import type { ChartInterval, OwnerFill } from '@improvedbroccoli/protocol';
 import { MINUS } from '../theme/numbers';
-import { slotTime, type ChartPoint } from './bar-grid';
+import { slotEnd, slotTime, type ChartPoint } from './bar-grid';
 
 /** The six intervals, in the order of the buttons. */
 export const INTERVALS: readonly { value: ChartInterval; label: string }[] = [
@@ -39,6 +39,9 @@ export function lookback(interval: ChartInterval, nowSec: number): { fromTs: num
   const toTs = Math.floor(nowSec);
   return { fromTs: toTs - LOOKBACK_BARS * interval * 60, toTs };
 }
+
+/** New York's midnight that began the day holding `ts` (Unix seconds): VWAP's session's start (decision 58, 182a). */
+export const dayStartOf = (ts: number): number => slotEnd(slotTime(ts, 1440) - 86_400, 1440);
 
 // ---- The fit (lessons 5 and 6) ----------------------------------------------------------------------------------------
 

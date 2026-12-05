@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from './bar-grid';
 import { indicatorDef } from '@improvedbroccoli/detect';
-import { addIndicator, barsOf, canAdd, CHART_DAYS, colorSlots, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt, valueColor } from './indicator-model';
+import { addIndicator, barsOf, canAdd, chartDays, colorSlots, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt, valueColor } from './indicator-model';
 
 const sma = (id: number, length: number, more: Partial<WorkspaceIndicator> = {}): WorkspaceIndicator => ({ id, kind: 'sma', params: { length }, ...more });
 const point = (time: number, close?: number): ChartPoint => (close === undefined ? { time, volume: 0 } : { time, candle: { open: close, high: close, low: close, close }, volume: 2 });
@@ -25,7 +25,7 @@ describe("a tab's indicators on its chart", () => {
       [240, 8, 2],
     ]);
     const [ind] = shownIndicators([sma(1, 2)]);
-    const lines = outputLines(ind!, bars);
+    const lines = outputLines(ind!, bars, 0);
     expect(lines).toEqual({ ma: [{ time: 180, value: 2 }, { time: 240, value: 5.5 }] });
     expect(valueAt(lines.ma!, null)).toBe(5.5);
     expect(valueAt(lines.ma!, 180)).toBe(2);
@@ -60,7 +60,7 @@ describe("a tab's indicators on its chart", () => {
 describe("the chart's days for VWAP (decision 58, 182a)", () => {
   it("are New York's, as the chart's 1d bars (and Kalshi's perp daily candles) divide time: in December, from 05:00 UTC", () => {
     const utc = (iso: string) => Date.parse(iso) / 1000;
-    const day = (iso: string) => CHART_DAYS.dayOf(utc(iso));
+    const day = (iso: string) => chartDays(0).dayOf(utc(iso));
     expect(day('2026-12-03T05:00:00Z')).toBe(day('2026-12-04T04:59:00Z'));
     expect(day('2026-12-04T04:59:00Z')).not.toBe(day('2026-12-04T05:00:00Z'));
     // In July, New York is four hours behind: the day starts at 04:00 UTC.

@@ -5,6 +5,25 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: the batched review of slice 2's steps 1 to 4
+
+**What changed:**
+- **VWAP never shows a day it only partly holds.** On a 1m chart, the first 400 bars are under 7 hours, so the day's VWAP used to
+  start at the first bar loaded, which is wrong. Now that day is blank until the chart holds it back to New York's midnight: scroll
+  back past midnight and it appears. 5m and longer charts hold more than a day, so they're unchanged.
+- **An alert on a 1m VWAP reads the whole day itself,** back to midnight, so it fires on the real session VWAP.
+- **Switching the chart's interval no longer risks a false indicator alert.** The alert starts afresh on its new source of bars.
+
+**To try:**
+1. `pnpm start`, open a perp at **1m**, add Volume Weighted Average Price. If it's more than about 7 hours past New York's midnight,
+   the day's line isn't drawn yet. Scroll left past the day break: once the chart has read back that far, the line appears for the
+   whole day.
+2. Switch to 5m: the line is there at once.
+
+**Not done:**
+- The 1m chart doesn't read back to midnight by itself: doing that changed every 1m chart's first view, so it's left as a choice for
+  you.
+
 ### 2026-12-04: parity slice 2, step 4, open interest
 
 **What changed:**
