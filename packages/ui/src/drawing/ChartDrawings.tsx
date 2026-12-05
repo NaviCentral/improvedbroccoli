@@ -1,7 +1,8 @@
 /**
  * A chart's drawings (decision 57, 177a; docs/plan.md, "The parity phase, in detail", slice 1, steps 1 and 2): the hook the event chart
- * and the perp chart share, beside the indicators' and the detectors'. It reads the instrument's drawings from the core when the chart
- * shows it (`getDrawings`), saves them whole at each change (`saveDrawings`), and draws them on the candles (`DrawingLayer`).
+ * and the perp chart share, beside the indicators' and the detectors'. It takes the instrument's drawings and alerts from the page's one
+ * copy of them (`instrument-drawings.ts`: read from the core once, shared by every chart showing the instrument, decision 60's 198a),
+ * keeps each change there (saved whole, and told to the other charts), and draws them on the candles (`DrawingLayer`).
  *
  * - **The tools:** a column down the chart's left edge, as TradingView's: the cursor, the trend line, the ray, the horizontal line and
  *   ray, the vertical line, the parallel channel, the Fibonacci retracement, the anchored VWAP (slice 2, step 3: its line the bars',
@@ -63,14 +64,15 @@ import type { ChartPoint } from '../chart/bar-grid';
 import { lookback, timeAtLogical } from '../chart/candle-model';
 import { PanelSection } from '../shell/side-panel';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
-import { getDrawings, isCancelled, saveDrawings, type Pending } from '../data';
+import { isCancelled, type Pending } from '../data';
 import { CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf } from '../perp/perp-chart-model';
 import { canvasColors } from '../theme/theme';
 import { barsBetween, click, dragged, drawingWords, editKey, hideKey, magnetized, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
 import { AlertDialog, type AlertTarget } from './AlertDialog';
 import { alertAnswer, alertEditable, alertReadWindow, alertsStep, alertWords, canFire, ended, indicatorAlertsStep, indicatorRestarted, indicatorTarget, mergedPoints, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState, type IndicatorAlertsState } from './alert-model';
-import { setAlertWatched } from './alert-watch';
+import { holdAlertWatch } from './alert-watch';
+import { instrumentDrawings } from './instrument-drawings';
 import { getDrawingPrefs, setDrawingPref, useDrawingPrefs } from './drawing-prefs';
 import s from './ChartDrawings.module.css';
 
@@ -271,7 +273,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       const alerts = held.current.alerts.filter((a) => a.drawing === undefined || next.some((d) => d.id === a.drawing));
       held.current = { ...held.current, alerts };
       setAlerts(alerts);
-      saveDrawings(ticker, next, alerts).promise.then(
+      instrumentDrawings.keep(ticker, next, alerts).promise.then(
         () => setNote(null),
         (err: unknown) => {
           if (!isCancelled(err)) setNote(`couldn't save the drawings${reasonOf(err)}`);
@@ -287,7 +289,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     if (ticker === null) return;
     held.current = { ...held.current, alerts: next };
     setAlerts(next);
-    saveDrawings(ticker, held.current.drawings, next).promise.then(
+    instrumentDrawings.keep(ticker, held.current.drawings, next).promise.then(
       () => setNote(null),
       (err: unknown) => {
         if (!isCancelled(err)) setNote(`couldn't save the alerts${reasonOf(err)}`);
@@ -434,21 +436,27 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     setTool('cursor');
     select(null);
     if (ticker === null) return undefined;
-    const read = getDrawings(ticker);
-    read.promise.then(
-      (r) => {
-        held.current = { ticker, drawings: r.drawings, alerts: r.alerts };
-        setDrawings(r.drawings);
-        setAlerts(r.alerts);
-        if (r.notice) setNote(NOTICES[r.notice]);
+    // The page's one copy of the instrument's (decision 60, 198a), shared with every other chart showing it.
+    return instrumentDrawings.watch(ticker, (s) => {
+      if (s.kind === 'reading') return;
+      if (s.kind === 'failed') {
+        setNote(`couldn't read the drawings${s.reason}`);
+        return;
+      }
+      if (held.current.ticker !== ticker) {
+        held.current = { ticker, drawings: s.drawings, alerts: s.alerts };
+        setDrawings(s.drawings);
+        setAlerts(s.alerts);
+        if (s.notice) setNote(NOTICES[s.notice]);
         paint();
-      },
-      (err: unknown) => {
-        if (!isCancelled(err)) setNote(`couldn't read the drawings${reasonOf(err)}`);
-      },
-    );
-    return () => read.cancel();
-  }, [opts.ticker, paint, setTool, select]);
+        return;
+      }
+      // A change kept by this chart or another showing the instrument: its alerts, and its drawings (a selection gone with its drawing).
+      held.current = { ...held.current, alerts: s.alerts };
+      setAlerts(s.alerts);
+      hold(s.drawings);
+    });
+  }, [opts.ticker, paint, setTool, select, hold]);
 
   // The keys, while the tab is the one in view: Alt+H and Alt+T pick a tool, Escape gives one up or lets the selection go, Delete
   // removes the drawing selected, Ctrl+Z and Ctrl+Y undo and redo.
@@ -649,8 +657,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   useEffect(() => {
     const ticker = opts.ticker;
     if (ticker === null || !live) return undefined;
-    setAlertWatched(ticker, true);
-    return () => setAlertWatched(ticker, false);
+    return holdAlertWatch(ticker);
   }, [opts.ticker, live]);
 
   // The intervals and views the instrument's indicator alerts that can still fire are read at, other than the chart's own (whose

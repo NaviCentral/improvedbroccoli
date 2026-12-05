@@ -145,6 +145,10 @@ price-based types later (189a). What the screen is now is [screen.md](screen.md)
    open instrument still going to its first tab); the instrument's drawings and alerts held once in the page and shared by every tab
    showing it (198a: one read, one save, a change shown in all); the hidden-tab watch counted per tab; a detector switched on where
    another tab of the instrument at that interval has it told so (199a).
+   **The first part is in** (2026-12-05): the page's one copy of each instrument's drawings and alerts (`instrument-drawings.ts`:
+   read once for the first chart showing it, a change kept there told to every chart showing it and saved once, let go with the last
+   chart), the drawings hook watching it instead of reading for itself; the hidden-tab watch counted per chart (`holdAlertWatch`). The
+   duplicate tab and the workspace's two tabs of one instrument are the second part.
 2. **The grid** (193a, 194a): the layout's shape (one; two side by side or stacked; three; four) and the tabs in its cells, chosen from
    the open tabs; the cell last clicked the active tab, the side panel its; kept with the workspace.
 3. **Sync** (195a): crosshair and date range across the tabs in the grid, each a switch, off to start.
