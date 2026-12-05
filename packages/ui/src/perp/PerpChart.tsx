@@ -397,8 +397,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     volume.current = volumeSeries;
     quoteLines.current = { bid: bidSeries, ask: askSeries };
     dayLines.current = verticals;
-    // The type's series over the candles (decision 59), made after the lines so it is drawn over them.
-    display.current = new DisplaySeries(chart, () => priceFormatOf(now.current.spec));
+    // The type's series (decision 59), just under the see-through candles, so the lines, the marks and the drawings are drawn over it.
+    display.current = new DisplaySeries(chart, () => priceFormatOf(now.current.spec), () => candles.current);
     display.current.setType(now.current.chartType, canvasColors(), []);
     applyTheme();
     drawPositions();

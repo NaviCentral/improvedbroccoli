@@ -186,6 +186,9 @@ function favoritePerpsOf(v: unknown): WorkspaceFavoritePerp[] | null {
   return out;
 }
 
+/** A tab's chart type, read leniently as its indicators are (decision 59): one of CHART_TYPES but candles (the default) kept, anything else dropped. */
+const chartTypeOf = (v: unknown): { chartType?: ChartType } => (typeof v === 'string' && v !== 'candles' && CHART_TYPES.includes(v as ChartType) ? { chartType: v as ChartType } : {});
+
 /**
  * The workspace in `v` if every part is usable, else undefined (nothing is kept from a damaged one: a file's or the renderer's).
  * At most `MAX_WORKSPACE_TABS` tabs; tickers by the ticker rule; the interval one of the chart's six; a tab for an event already open is
@@ -199,9 +202,6 @@ function favoritePerpsOf(v: unknown): WorkspaceFavoritePerp[] | null {
  * Each tab's indicators and detectors (decision 55) and the side panel's state are read leniently (`indicatorsOf`, `detectorsOf`,
  * `panelOf`): a part not usable is dropped, never the workspace.
  */
-/** A tab's chart type, read leniently as its indicators are (decision 59): one of CHART_TYPES but candles (the default) kept, anything else dropped. */
-const chartTypeOf = (v: unknown): { chartType?: ChartType } => (typeof v === 'string' && v !== 'candles' && CHART_TYPES.includes(v as ChartType) ? { chartType: v as ChartType } : {});
-
 export function parseWorkspace(v: unknown): Workspace | undefined {
   if (!isObject(v) || v.version !== 1 || !Array.isArray(v.tabs) || v.tabs.length > MAX_WORKSPACE_TABS) return undefined;
   const tabs: WorkspaceTab[] = [];

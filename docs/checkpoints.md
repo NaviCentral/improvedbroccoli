@@ -5,6 +5,49 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 3's gate (step 4): chart types
+
+**What changed:**
+- **Slice 3's steps 1 to 3 are in:** the chart type select in each top bar, a perp's and an event market's, with TradingView's
+  thirteen time-based types. Bars, candles, hollow candles, volume candles, line, line with markers, step line, area, HLC area,
+  baseline, columns, high-low and Heikin Ashi. Each step's checkpoint is below.
+- **The gate** (docs/plan.md, slice 3, step 4): you switch a perp's chart and an event market's through each type; you see the
+  indicators, the detections and the drawings stay on the real bars; and a new tab starts with the type viewed last.
+- **The batched review of steps 1 to 3** fixed one blocking problem. The type's series was drawn over your drawings, the detections'
+  marks, the price lines and the indicators; Columns hid everything under each close. All of those now draw over it. Smaller fixes:
+  - the HLC area breaks at a slot with no candle;
+  - high-low's label shows the real close;
+  - hollow candles and columns follow a change of colours at once.
+
+**To try:**
+1. `pnpm start`, open a perp at 1h, add SMA and RSI, draw a horizontal line, and turn a detector on with Show.
+2. Go through the chart type select, all thirteen types. Each time:
+   - the SMA, RSI, the line and the detection marks stay exactly where they were, drawn over the type;
+   - the price axis's range stays the same.
+3. On **Heikin Ashi**, turn the magnet on and draw near a candle. The line lands on the real bar's open, high, low or close, not the
+   averaged candle's.
+4. Open an event market: the same select, and it works the same in the NO view.
+5. Pick **Area** on the perp, then open a new tab from the search: it starts on Area. Restart: each tab keeps its own type.
+
+**Not done:**
+- **The price-based types** (Renko, line break, Kagi, point & figure, range) come later (189a).
+- **Heikin Ashi's label** on the price axis shows the averaged close, as TradingView's does by default. Its setting to show the real
+  price there isn't built.
+- **A hollow last candle's label** on the axis has no fill.
+
+### 2026-12-04: the batched review of slice 3's steps 1 to 3
+
+**What changed:**
+- **The chart type no longer covers your drawings, indicators, marks or lines.** Before, Columns hid everything under each close.
+- **The HLC area breaks at a gap** in the bars; high-low's label is the real close; hollow candles and columns follow a change of
+  colours at once.
+
+**To try:**
+1. `pnpm start`, open a perp, draw a horizontal line, add SMA, pick **Columns**: the line and the SMA show over the columns.
+
+**Not done:**
+- The rest is the slice's gate, above.
+
 ### 2026-12-04: parity slice 3, step 3, the rest of the candle and bar families
 
 **What changed:**

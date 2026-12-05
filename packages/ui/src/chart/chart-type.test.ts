@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChartPoint } from './bar-grid';
 import { baselineLevel, candleStyle, CHART_TYPE_MENU, displayData, heikinAshi } from './chart-type';
+import { runsOf } from './hlc-area-series';
 import { volumeShare } from './volume-candle-series';
 
 const c = { up: 'U', down: 'D', accent: 'A' };
@@ -30,6 +31,31 @@ describe('a chart type draws (decision 59)', () => {
   });
 });
 
+describe("the rules told apart (the batched review of slice 3's steps 1 to 3)", () => {
+  // 1: 10 to 11; 2: 13 down to 12, above the close before (11); 3: 11 up to 11.5, under the close before (12); 4: a doji at 11.5, the close before's.
+  const told: ChartPoint[] = [bar(0, 10, 11, 10, 11), bar(60, 13, 13, 12, 12), bar(120, 11, 11.5, 11, 11.5), bar(180, 11.5, 11.5, 11.5, 11.5)];
+
+  it("hollow candles: hollow only when it closed above its own open, a doji filled; coloured by the close before, not its own open", () => {
+    const fills = displayData('hollowCandles', told, c).map((d) => ('color' in d ? [d.color, (d as { borderColor?: string }).borderColor] : null));
+    expect(fills).toEqual([['transparent', 'U'], ['U', 'U'], ['transparent', 'D'], ['U', 'U']]);
+  });
+
+  it('columns: rising at or above the close before, falling below it, whatever its own open', () => {
+    expect(displayData('columns', told, c).map((d) => ('color' in d ? d.color : null))).toEqual(['U', 'U', 'D', 'U']);
+  });
+
+  it("Heikin Ashi's extremes widened past the bar's: a gap up leaves its open, the candle before's mean, under the bar's low", () => {
+    const gap = heikinAshi([bar(0, 10, 12, 9, 11), bar(60, 20, 21, 19.5, 20.5)]);
+    // 1: 10.5 both; 2: close (20+21+19.5+20.5)/4 = 20.25, open (10.5+10.5)/2 = 10.5, under the low of 19.5: the low is the open.
+    expect(gap.get(60)).toEqual({ open: 10.5, high: 21, low: 10.5, close: 20.25 });
+  });
+
+  it("the HLC area's runs break where the bars' logical indexes skip (a slot with no candle, which the library leaves out)", () => {
+    expect(runsOf([{ time: 3 }, { time: 4 }, { time: 6 }, { time: 7 }, { time: 9 }]).map((r) => r.map((b) => b.time))).toEqual([[3, 4], [6, 7], [9]]);
+    expect(runsOf([])).toEqual([]);
+  });
+});
+
 describe('the candle and bar families (decision 59, step 3)', () => {
   it("Heikin Ashi, worked by hand: each close the four prices' mean, each open the candle before's mean, the extremes widened to them", () => {
     // 1: (10+12+9+11)/4 = 10.5, open (10+11)/2 = 10.5; 2: (11+13+10+10)/4 = 11, open (10.5+10.5)/2 = 10.5; 3 (after a blank slot): 47/4 = 11.75, open (10.5+11)/2 = 10.75.
@@ -51,7 +77,7 @@ describe('the candle and bar families (decision 59, step 3)', () => {
   });
 
   it("high-low from each bar's high to its low in the accent; volume candles with their volume, as wide as it among those in view", () => {
-    expect(displayData('highLow', points, c)[0]).toEqual({ time: 0, open: 12, high: 12, low: 9, close: 9, color: 'A', borderColor: 'A', wickColor: 'A' });
+    expect(displayData('highLow', points, c)[0]).toEqual({ time: 0, high: 12, low: 9, close: 11 }); // its last value the real close
     expect(displayData('volumeCandles', points, c)[0]).toEqual({ time: 0, open: 10, high: 12, low: 9, close: 11, volume: 1 });
     expect([volumeShare(10, 10), volumeShare(5, 10), volumeShare(0, 10), volumeShare(5, 0)]).toEqual([1, 0.575, 0.15, 0.15]);
   });

@@ -478,13 +478,16 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   the rest, later: 189a). The tab's own, as its interval (190a): saved with the workspace (candles, the
   default, aren't), and a new tab starts with the type of the chart tab viewed last. The candle series stays under any other type,
   see-through and with no last-value label, so the drawings, the detections' marks, the price lines and the axis's range stay on the
-  real bars (191a); the type's own series draws over it: bars from each bar's four prices; a line (with a dot at each close, or as steps),
+  real bars (191a); the type's own series draws just under it (so the drawings, the detections' and fills' marks, the price lines, the
+  indicators, the volume and the bid and ask lines all draw over the type): bars from each bar's four prices; a line (with a dot at each close, or as steps),
   an area or a baseline from the closes; the HLC area (a series of the app's own, `chart/hlc-area-series.ts`) the band from the highs to
-  the closes in the rising colour and from the closes to the lows in the falling one, faintly, the closes a line over them; hollow
+  the closes in the rising colour and from the closes to the lows in the falling one, faintly, the closes a line over them, broken at a
+  slot with no candle; hollow
   candles (one that closed above its open hollow, at or below it filled, coloured by the close before; a hollow last candle's label
   on the axis has no fill, the library colouring it as the candle); volume candles (each as wide as its volume among the bars in view,
-  `chart/volume-candle-series.ts`); high-low (a body from each high to its low, in the accent); Heikin Ashi (its averaged candles,
-  computed from the real bars, which stay under them for the rest) (the baseline's level midway between the lowest and the highest close held, the rising colour above, the falling below);
+  `chart/volume-candle-series.ts`); high-low (a body from each high to its low, in the accent, its last value the real close:
+  `chart/high-low-series.ts`); Heikin Ashi (its averaged candles, computed from the real bars, which stay under them for the rest; its
+  label on the axis the averaged close, as TradingView's by default: its setting for the real price there isn't built) (the baseline's level midway between the lowest and the highest close held, the rising colour above, the falling below);
   columns from the closes, coloured by the close before. Indicators, detectors and alerts read the real bars whatever the type.
 - **The marks' and the index's lines** (the parity phase's slice 2, step 7; decision 58, 185a; `perp/perp-marks.ts`): the Mark, Liq. and
   Index chips each draw a horizontal line at the settlement mark's, the liquidation mark's or the index's current value, from the

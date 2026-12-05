@@ -148,6 +148,16 @@ What the screen is now is [screen.md](screen.md) ("Alerts on an indicator", the 
    drawings' magnet still on the real bars: 191a). **In** (2026-12-04): hollow candles and high-low as the library's candles with each
    bar's own colours; Heikin Ashi computed (`heikinAshi`, a worked example by hand) and drawn as candles; volume candles a custom series
    (`volume-candle-series.ts`, the widths by `volumeShare`). A hollow last candle's label on the axis takes its see-through fill.
+   **The batched review of steps 1 to 3** (2026-12-04): its blocking finding made as it recommended: the type's series was drawn over
+   everything resting on the candle series (the drawings, the detections' and fills' marks, the price lines) and over the volume, the
+   indicators and the bid and ask lines, the library drawing a series' primitives and lines with it and a new series on top (Columns
+   hid all under each close): it is now put just under the see-through candles at each type change (`setSeriesOrder`), so all of them
+   draw over it. Its others: the HLC area broke at no slot (the library leaves out a slot with no candle), now at a skip in the bars'
+   logical indexes (`runsOf`, pure); high-low's last value was the low (drawn as candles), now a custom series of its own with the real
+   close (`high-low-series.ts`); hollow candles' and columns' colours, each bar's own, went stale at a change of the colours, now drawn
+   again with them; three tests that couldn't tell their rule from another made to (a bar closing above its open under the close before,
+   and the reverse, a doji, a Heikin Ashi gap). Its notes: the custom series' axis label in the accent; `parseWorkspace`'s comment put
+   back on it.
 4. **The slice's gate:** the owner switches a perp's chart and an event market's through each type, sees the indicators, the
    detections and the drawings stay on the real bars, and a new tab start with the type viewed last.
 

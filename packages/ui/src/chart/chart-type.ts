@@ -8,7 +8,8 @@
  * - **Hollow candles** (TradingView's): a candle that closed above its open drawn hollow (its outline only), one that closed at or below
  *   it filled; its colour the rising one when it closed at or above the bar before's close, else the falling one.
  * - **Volume candles:** the candles, each as wide as its volume among the bars in view (`volume-candle-series.ts`).
- * - **High-low:** a body from each bar's high to its low, in the accent (TradingView's look unverified).
+ * - **High-low:** a body from each bar's high to its low, in the accent (`high-low-series.ts`; TradingView's look unverified), its last
+ *   value the real close.
  * - **Heikin Ashi:** the averaged candles (`heikinAshi`), drawn as candles; the real bars stay under them for everything else (191a).
  * - **Line, line with markers, step line, area, baseline:** each bar's close (with a dot at each, or as steps, held until the next).
  *   The baseline's level is midway between the lowest and the highest close held
@@ -86,7 +87,7 @@ export function displayData(type: ChartType, points: readonly ChartPoint[], c: T
     if (type === 'bars') return { time: p.time, open, high, low, close };
     if (ha) return { time: p.time, ...ha.get(p.time)! };
     if (type === 'volumeCandles') return { time: p.time, open, high, low, close, volume: p.volume };
-    if (type === 'highLow') return { time: p.time, open: high, high, low, close: low, color: c.accent, borderColor: c.accent, wickColor: c.accent };
+    if (type === 'highLow') return { time: p.time, high, low, close };
     if (type === 'hollowCandles') {
       const colour = previous === null || close >= previous ? c.up : c.down;
       previous = close;

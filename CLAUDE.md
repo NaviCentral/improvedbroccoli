@@ -50,8 +50,8 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   **Slice 3, chart types** (decision 59, the owner's "all as recommended" on 2026-12-04): the time-based types, per tab, on both kinds
   of market, the indicators and the rest on the real bars. Step 1 is in (2026-12-04): the chart type select (bars, candles, line,
   area, baseline, columns), per tab. Step 2 is in (2026-12-04): line with markers, step line, HLC area. Step 3 is in (2026-12-04):
-  hollow candles, volume candles, high-low, Heikin Ashi. Next: a batched review of the slice, then its gate (step 4), the owner's to
-  try.
+  hollow candles, volume candles, high-low, Heikin Ashi. The batched review of steps 1 to 3 is in (2026-12-04), its fixes made. Next:
+  the slice's gate (step 4), the owner's to try.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

@@ -510,8 +510,8 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     quoteLines.current = { bid: bidSeries, ask: askSeries };
     lines.current = verticals;
     markers.current = createSeriesMarkers(candleSeries, []);
-    // The type's series over the candles (decision 59), made after the lines so it is drawn over them.
-    display.current = new DisplaySeries(chart, () => percentFormat);
+    // The type's series (decision 59), just under the see-through candles, so the lines, the marks and the drawings are drawn over it.
+    display.current = new DisplaySeries(chart, () => percentFormat, () => candles.current);
     display.current.setType(now.current.chartType, canvasColors(), []);
     applyTheme();
     attachIndicators(chart);
