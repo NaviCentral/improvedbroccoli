@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -377,16 +377,62 @@ export function parseDrawings(v: unknown): Drawing[] | undefined {
  * (`ALERT_CONDITIONS`), a known trigger, `interrupt` only as `true`, and `stopped` only as `true` and only on an only-once alert (the
  * one trigger that stops). Strict, as `parseDrawings` is.
  */
+/** How many of `keys` an object holds: the known fields of a side of an indicator alert, of which it holds exactly one (others dropped). */
+const heldOf = (v: Record<string, unknown>, keys: readonly string[]): number => keys.filter((k) => v[k] !== undefined).length;
+
+/** One side of an indicator alert: `{ line }` (a word) or `{ price: true }`, one of the two. */
+function operandOf(v: unknown): IndicatorOperand | undefined {
+  if (!isObject(v) || heldOf(v, ['line', 'price']) !== 1) return undefined;
+  if (v.line !== undefined) return typeof v.line === 'string' && INDICATOR_WORD.test(v.line) ? { line: v.line } : undefined;
+  return v.price === true ? { price: true } : undefined;
+}
+
+const sameOperand = (a: IndicatorOperand, b: IndicatorOperand): boolean => ('price' in a ? 'price' in b : 'line' in b && b.line === a.line);
+
+/**
+ * An indicator alert's indicator (decision 58, 186a), as the condition takes it: its kind and inputs by the word rule a tab's
+ * indicators are read by (at most MAX_INDICATOR_FIELDS, each a finite number), a chart's interval, a view; a line's condition
+ * against a value (not the price's: that is a price alert), the price or another line, never the line watched; entering or exiting
+ * between two lines, neither the one watched. Undefined when any of it isn't so.
+ */
+function indicatorOn(v: unknown, condition: AlertCondition): IndicatorAlertOn | undefined {
+  if (!isObject(v)) return undefined;
+  const { kind, params, interval, view, subject, against } = v;
+  if (typeof kind !== 'string' || !INDICATOR_WORD.test(kind) || !isObject(params)) return undefined;
+  const inputs = Object.entries(params);
+  if (inputs.length > MAX_INDICATOR_FIELDS || !inputs.every(([k, n]) => INDICATOR_WORD.test(k) && typeof n === 'number' && Number.isFinite(n))) return undefined;
+  if (!CHART_INTERVALS.includes(interval as ChartInterval) || (view !== 'yes' && view !== 'no')) return undefined;
+  const watched = operandOf(subject);
+  if (!watched || !isObject(against) || heldOf(against, ['value', 'line', 'price', 'lines']) !== 1) return undefined;
+  let vs: IndicatorAlertOn['against'] | undefined;
+  if (AREA_CONDITIONS.includes(condition)) {
+    const l = against.lines;
+    const ok = Array.isArray(l) && l.length === 2 && l.every((x) => typeof x === 'string' && INDICATOR_WORD.test(x)) && l[0] !== l[1];
+    vs = ok && !('line' in watched && l.includes(watched.line)) ? { lines: [l[0] as string, l[1] as string] } : undefined;
+  } else if (LINE_CONDITIONS.includes(condition)) {
+    if (against.value !== undefined) vs = typeof against.value === 'number' && Math.abs(against.value) <= MAX_DRAWING_PRICE && !('price' in watched) ? { value: against.value } : undefined;
+    else {
+      const other = operandOf(against);
+      vs = other && !sameOperand(other, watched) ? other : undefined;
+    }
+  }
+  return vs ? { kind, params: Object.fromEntries(inputs) as Record<string, number>, interval: interval as ChartInterval, view, subject: watched, against: vs } : undefined;
+}
+
 export function parseAlerts(v: unknown, drawings: readonly Drawing[]): DrawingAlert[] | undefined {
   if (!Array.isArray(v) || v.length > MAX_ALERTS) return undefined;
   const out: DrawingAlert[] = [];
   const ids = new Set<string>();
   for (const a of v) {
     if (!isObject(a) || typeof a.id !== 'string' || !DRAWING_ID.test(a.id) || ids.has(a.id)) return undefined;
-    const { drawing, price, condition, trigger, interrupt, stopped } = a;
+    const { drawing, price, indicator, condition, trigger, interrupt, stopped } = a;
     if (typeof condition !== 'string' || typeof trigger !== 'string' || !ALERT_TRIGGERS.includes(trigger as AlertTrigger)) return undefined;
-    let on: { drawing: string } | { price: number };
-    if (drawing !== undefined) {
+    let on: { drawing: string } | { price: number } | { indicator: IndicatorAlertOn };
+    if (indicator !== undefined) {
+      const i = drawing === undefined && price === undefined ? indicatorOn(indicator, condition as AlertCondition) : undefined;
+      if (!i) return undefined;
+      on = { indicator: i };
+    } else if (drawing !== undefined) {
       const d = drawings.find((x) => x.id === drawing);
       if (price !== undefined || !d || !ALERT_CONDITIONS[d.kind].includes(condition as AlertCondition)) return undefined;
       on = { drawing: d.id };

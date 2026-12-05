@@ -80,19 +80,38 @@ export const MAX_DRAWING_TEXT = 200;
 export const MAX_DRAWINGS = 200;
 /**
  * An alert on an instrument (decision 57, 178a and 179a; the parity phase's slice 1, step 5), kept with its drawings: on one of them
- * (`drawing`, its id) or on a price (`price`, in the drawings' terms), never both; its condition (TradingView's: crossing, crossing up
- * or down, greater or less than, for a price or a line, a ray or a horizontal one; entering or exiting, for a parallel channel or a
- * rectangle); its trigger (TradingView's: only once, once per bar as it happens, once per bar at its close); whether it interrupts
- * (a sound and a taskbar flash) or is quiet; and `stopped` once an only-once alert has fired.
+ * (`drawing`, its id), on a price (`price`, in the drawings' terms) or on an indicator (`indicator`; decision 58, 186a), one of the
+ * three; its condition (TradingView's: crossing, crossing up or down, greater or less than, for a price or a line, a ray or a
+ * horizontal one; entering or exiting, for a parallel channel or a rectangle; for an indicator, as its `against` takes); its trigger
+ * (TradingView's: only once, once per bar as it happens, once per bar at its close); whether it interrupts (a sound and a taskbar
+ * flash) or is quiet; and `stopped` once an only-once alert has fired.
  */
 export interface DrawingAlert {
   id: string;
   drawing?: string;
   price?: number;
+  indicator?: IndicatorAlertOn;
   condition: AlertCondition;
   trigger: AlertTrigger;
   interrupt?: true;
   stopped?: true;
+}
+/** One side of an indicator alert: one of the indicator's lines (an output's key), or the price (each bar's close). */
+export type IndicatorOperand = { line: string } | { price: true };
+/**
+ * An alert on an indicator (decision 58, 186a): the indicator (its kind and inputs, as a tab's `WorkspaceIndicator` keeps them: a kind
+ * this version doesn't have is kept and never fires), the interval it was set at and the view (an event market's YES or NO; a perp's
+ * 'yes'), both kept since the alert runs on that interval's bars in that view whatever the chart shows; the line watched (`subject`,
+ * one of its lines or the price); and what it is measured against: a value, the price or another of its lines, for a line's
+ * conditions, or two of its lines, the area between them, for entering and exiting.
+ */
+export interface IndicatorAlertOn {
+  kind: string;
+  params: Record<string, number>;
+  interval: ChartInterval;
+  view: 'yes' | 'no';
+  subject: IndicatorOperand;
+  against: IndicatorOperand | { value: number } | { lines: [string, string] };
 }
 export type AlertCondition = 'crossing' | 'crossingUp' | 'crossingDown' | 'greaterThan' | 'lessThan' | 'entering' | 'exiting';
 export type AlertTrigger = 'once' | 'perBar' | 'perBarClose';

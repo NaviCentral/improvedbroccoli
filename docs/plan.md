@@ -124,6 +124,11 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    the perp chart's poll, every 5 s with its tab in view, 30 s hidden), its indicator computed over them (`detect`'s own), and steps
    it as a drawing's alert is stepped (the triggers, the first reading where it is). The conditions on values are pure, tested on
    reference bars. In two parts: the alert's form and checks with the pure step; then the page's reads, the dialog and the list.
+   **The first part is in** (2026-12-04): the alert's form (`IndicatorAlertOn`: the indicator's kind and inputs, the interval, the
+   view, the line watched or the price, and a value, the price or a line against it, or two lines for entering and exiting), checked
+   where it enters the core (`parseAlerts`: a line against itself, the price against a value, a line among its own area's refused; a
+   kind this version lacks kept, never firing); the pure step (`indicatorAlertsStep`, its indicator computed by `detect`, the
+   conditions shared with the drawings' as `lineMet` and `areaMet`), its words and `canFire`, tested on reference bars.
 2. **VWAP with its bands** (182a): TradingView's (its source, hlc3; its bands' multipliers and which are shown, checked at the step),
    from the start of each of the chart's days.
 3. **Anchored VWAP** (183a): a drawing, one click on its first bar, its VWAP drawn from there on; kept with the drawings.

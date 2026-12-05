@@ -872,4 +872,48 @@ describe("an instrument's alerts (decision 57, 179a)", () => {
       [null],
     ]) expect(save(alerts), JSON.stringify(alerts)?.slice(0, 80)).toEqual({ ok: false, reason: 'drawings-save: bad alerts', id: 1 });
   });
+
+  // An alert on an indicator (decision 58, 186a): RSI 14 at 5m on its line against 70; the price entering Bollinger's bands; MACD
+  // against its signal.
+  const rsi = { kind: 'rsi', params: { length: 14 }, interval: 5, view: 'yes', subject: { line: 'rsi' }, against: { value: 70 } };
+  const onRsi = { id: 'a4', indicator: rsi, condition: 'crossingUp', trigger: 'perBarClose' };
+  const inBands = { id: 'a5', indicator: { kind: 'bb', params: { length: 20, mult: 2 }, interval: 60, view: 'no', subject: { price: true }, against: { lines: ['upper', 'lower'] } }, condition: 'entering', trigger: 'perBar' };
+  const macdSignal = { id: 'a6', indicator: { kind: 'macd', params: {}, interval: 1, view: 'yes', subject: { line: 'macd' }, against: { line: 'signal' } }, condition: 'crossing', trigger: 'once' };
+
+  it('accepts alerts on an indicator: a line against a value, the price or another line, the price between two lines; a kind this version lacks kept', () => {
+    const alerts = [{ ...onRsi, indicator: { ...rsi, extra: 1, subject: { line: 'rsi', more: 1 } } }, inBands, macdSignal, { ...macdSignal, id: 'a7', indicator: { ...macdSignal.indicator, kind: 'vwap', against: { price: true } } }];
+    const r = save(alerts);
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.message.type === 'drawings-save' ? r.message.alerts : null).toEqual([onRsi, inBands, macdSignal, alerts[3]]);
+  });
+
+  it("refuses an indicator alert not usable: its parts not so, the condition's other side wrong, a line against itself, with a drawing or a price", () => {
+    const on = (over: Record<string, unknown>, alert: Record<string, unknown> = {}) => [{ ...onRsi, ...alert, indicator: { ...rsi, ...over } }];
+    for (const alerts of [
+      on({ kind: 'RSI' }),
+      on({ kind: 7 }),
+      on({ params: { length: '14' } }),
+      on({ params: { length: Number.POSITIVE_INFINITY } }),
+      on({ params: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`p${i}`, i])) }),
+      on({ params: null }),
+      on({ interval: 2 }),
+      on({ view: 'maybe' }),
+      on({ subject: { line: 'rsi', price: true } }),
+      on({ subject: { price: false } }),
+      on({ subject: 'rsi' }),
+      on({ against: { value: 70, line: 'rsi' } }),
+      on({ against: { value: 1e12 + 1 } }),
+      on({ against: { line: 'rsi' } }), // against itself
+      on({ subject: { price: true }, against: { value: 70 } }), // a price against a value is a price alert
+      on({ subject: { price: true }, against: { price: true } }),
+      on({ against: { lines: ['upper', 'lower'] } }), // two lines for a line's condition
+      on({ against: { value: 70 } }, { condition: 'entering' }), // a value isn't entered
+      on({ against: { lines: ['upper', 'upper'] } }, { condition: 'entering' }),
+      on({ against: { lines: ['rsi', 'lower'] } }, { condition: 'exiting' }), // the line watched among its own area's
+      on({ against: { lines: ['upper'] } }, { condition: 'entering' }),
+      on({}, { drawing: 'd1' }),
+      on({}, { price: 120 }),
+      [{ ...onRsi, indicator: 'rsi' }],
+    ]) expect(save(alerts), JSON.stringify(alerts)?.slice(0, 120)).toEqual({ ok: false, reason: 'drawings-save: bad alerts', id: 1 });
+  });
 });

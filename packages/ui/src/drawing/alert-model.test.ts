@@ -1,7 +1,8 @@
 import { MAX_ALERTS, type Drawing, type DrawingAlert } from '@improvedbroccoli/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ChartPoint } from '../chart/bar-grid';
-import { alertAnswer, alertsStep, alertWords, areaAt, canFire, endsAt, lineAt, meets, nextAlertId, NO_ALERTS_STATE, readingsOf, restarted, stoppedAfter, viewedCondition, type AlertsInput, type AlertsState } from './alert-model';
+import type { IndicatorAlertOn } from '@improvedbroccoli/protocol';
+import { alertAnswer, alertsStep, alertWords, areaAt, canFire, endsAt, indicatorAlertsStep, indicatorRestarted, lineAt, meets, nextAlertId, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, viewedCondition, type AlertsInput, type AlertsState, type IndicatorAlertsState } from './alert-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const hline: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 100)] };
@@ -154,5 +155,72 @@ describe("the chart's readings, a stop, an alert that can't fire, a restart", ()
     expect(step(fired.state, 102).fired).toEqual([]);
     expect(step(restarted(fired.state, 'a1'), 102).fired.map((a) => a.id)).toEqual(['a1']);
     expect(restarted(fired.state, 'a9')).toBe(fired.state);
+  });
+});
+
+describe('alerts on an indicator (decision 58, 186a), on reference bars', () => {
+  /** A one-minute bar at a time, its open, high, low and close all `close`. */
+  const bar = (time: number, close: number): ChartPoint => ({ time, candle: { open: close, high: close, low: close, close }, volume: 1 });
+  const bars = (...closes: number[]) => closes.map((c, i) => bar(i * 60, c));
+  const sma3: Omit<IndicatorAlertOn, 'subject' | 'against'> = { kind: 'sma', params: { length: 3 }, interval: 1, view: 'yes' };
+  const alertOn = (id: string, on: Partial<IndicatorAlertOn>, condition: DrawingAlert['condition'], trigger: DrawingAlert['trigger']): DrawingAlert => ({ id, indicator: { ...sma3, subject: { price: true }, against: { line: 'ma' }, ...on }, condition, trigger });
+  /** Each reading's points, closed by its time: the alerts' ids fired at each. */
+  const run = (alerts: DrawingAlert[], readings: [ChartPoint[], number][], view: 'yes' | 'no' = 'yes') => {
+    let s: IndicatorAlertsState = NO_INDICATOR_ALERTS_STATE;
+    return readings.map(([points, closedBySec]) => {
+      const r = indicatorAlertsStep(s, { key: `K|1|${view}`, alerts, interval: 1, view, points, closedBySec });
+      s = r.state;
+      return r.fired.map((a) => a.id);
+    });
+  };
+
+  it('the price crossing up its SMA 3 as it happens: nothing at the first reading, then once in the bar for once per bar', () => {
+    // Closed 10, 10, 10; the bar forming at 180 at 9 (its SMA 9.67), then 12 (10.67, crossed), then 13 (in the same bar).
+    const up = alertOn('a1', {}, 'crossingUp', 'perBar');
+    expect(run([up], [[bars(10, 10, 10, 9), 180], [bars(10, 10, 10, 12), 180], [bars(10, 10, 10, 13), 180]])).toEqual([[], ['a1'], []]);
+    // Falling back under it and up again in the next bar fires again.
+    expect(run([up], [[bars(10, 10, 10, 9), 180], [bars(10, 10, 10, 12), 180], [bars(10, 10, 10, 12, 9), 240], [bars(10, 10, 10, 12, 14), 240]])).toEqual([[], ['a1'], [], ['a1']]);
+  });
+
+  it("its SMA 3 crossing up 11 at a bar's close: the bar closed against the one before, once, never on a bar still forming", () => {
+    const atClose = alertOn('a2', { subject: { line: 'ma' }, against: { value: 11 } }, 'crossingUp', 'perBarClose');
+    // SMA 10 at the bar of 120, 11 at the bar of 180 once it closes (at 240): it fires then, judged on that bar, not on the bar then
+    // forming at 240 (at 1, its SMA 8, under 11).
+    expect(run([atClose], [[bars(10, 10, 10, 13), 180], [bars(10, 10, 10, 13), 239], [bars(10, 10, 10, 13, 1), 240], [bars(10, 10, 10, 13, 1), 250]])).toEqual([[], [], ['a2'], []]);
+  });
+
+  it("the price exiting Bollinger's bands (3, 1) as it happens, and entering again", () => {
+    const bands = { kind: 'bb', params: { length: 3, mult: 1 }, interval: 1 as const, view: 'yes' as const, subject: { price: true as const }, against: { lines: ['upper', 'lower'] as [string, string] } };
+    const exiting: DrawingAlert = { id: 'a3', indicator: bands, condition: 'exiting', trigger: 'perBar' };
+    const entering: DrawingAlert = { id: 'a4', indicator: bands, condition: 'entering', trigger: 'perBar' };
+    // 10, 10, 10: the bands at 10, the price on them (inside); a forming 16 is above the upper band, outside; in the next bar, 13 between them.
+    expect(run([exiting, entering], [[bars(10, 10, 10), 120], [bars(10, 10, 16), 120], [bars(10, 10, 16, 13), 180]])).toEqual([[], ['a3'], ['a4']]);
+  });
+
+  it("steps only its own interval's and view's, never a stopped one or one this version can't draw; a new one's first reading is where it is", () => {
+    const up = alertOn('a1', {}, 'crossingUp', 'perBar');
+    const others = [{ ...up, id: 'a5', indicator: { ...up.indicator!, interval: 5 as const } }, { ...up, id: 'a6', indicator: { ...up.indicator!, view: 'no' as const } }, { ...up, id: 'a7', stopped: true as const }, { ...up, id: 'a8', indicator: { ...up.indicator!, kind: 'vwap' } }, { ...up, id: 'a9', indicator: { ...up.indicator!, against: { line: 'nope' } } }];
+    expect(run(others, [[bars(10, 10, 10, 9), 180], [bars(10, 10, 10, 12), 180]])).toEqual([[], []]);
+    expect([canFire(others[3]!, [], null), canFire(others[4]!, [], null), canFire(up, [], null)]).toEqual([false, false, true]);
+    // Added once the instrument was read: its first reading records it, its next can fire.
+    let s = indicatorAlertsStep(NO_INDICATOR_ALERTS_STATE, { key: 'K|1|yes', alerts: [], interval: 1, view: 'yes', points: bars(10, 10, 10, 9), closedBySec: 180 }).state;
+    const step = (closes: number[]) => {
+      const r = indicatorAlertsStep(s, { key: 'K|1|yes', alerts: [up], interval: 1, view: 'yes', points: bars(...closes), closedBySec: 180 });
+      s = r.state;
+      return r.fired.map((a) => a.id);
+    };
+    expect([step([10, 10, 10, 12]), step([10, 10, 10, 9]), step([10, 10, 10, 12])]).toEqual([[], [], ['a1']]);
+    // Restarted (edited) in the bar it fired in, it can fire again there.
+    s = indicatorRestarted(s, 'a1');
+    expect([step([10, 10, 10, 9]), step([10, 10, 10, 12])]).toEqual([[], ['a1']]);
+  });
+
+  it('in words, in its own terms; kept as asked, its way not turned over in the NO view', () => {
+    const fmt = (p: number) => p.toFixed(2);
+    expect(alertWords({ id: 'a1', indicator: { kind: 'rsi', params: { length: 14 }, interval: 5, view: 'yes', subject: { line: 'rsi' }, against: { value: 70 } }, condition: 'crossingUp', trigger: 'once' }, [], 'yes', fmt)).toBe('RSI 14: RSI crossing up 70 (5m)');
+    expect(alertWords({ id: 'a2', indicator: { kind: 'bb', params: {}, interval: 60, view: 'no', subject: { price: true }, against: { lines: ['upper', 'lower'] } }, condition: 'entering', trigger: 'once' }, [], 'yes', fmt)).toBe('BB 20 2: Price entering Upper and Lower (1h, NO)');
+    expect(alertWords({ id: 'a3', indicator: { ...sma3, subject: { line: 'ma' }, against: { value: 31 } }, condition: 'lessThan', trigger: 'once' }, [], 'no', fmt)).toBe('SMA 3: MA less than 31.00 (1m)');
+    const on: IndicatorAlertOn = { ...sma3, view: 'no', subject: { price: true }, against: { line: 'ma' } };
+    expect(alertAnswer([], { indicator: on, condition: 'crossingUp', trigger: 'once', interrupt: true }, 'no', null)).toEqual({ list: [{ id: 'a1', indicator: on, condition: 'crossingUp', trigger: 'once', interrupt: true }], id: 'a1' });
   });
 });

@@ -22,11 +22,20 @@
  *   (`shownPrice`) and so is a condition with a way (`viewedCondition`: NO up is YES down, NO greater is YES less); one set in the NO
  *   view means what it said there, and reads in each view in that view's terms.
  * - **An alert that can't fire:** one on a rectangle whose span ends before the latest bar (`canFire`); its area isn't there to
- *   enter or leave. It is said so in the dialog and the list, and a hidden tab doesn't read on for it.
+ *   enter or leave; one on an indicator this version doesn't have, or on a line it doesn't draw. It is said so in the dialog and the
+ *   list, and a hidden tab doesn't read on for it.
+ * - **An alert on an indicator** (decision 58, 186a; slice 2, step 1): on one of its lines or the price, against a value, the price or
+ *   another of its lines, or between two of its lines; stepped on the bars of the interval and view it was set at (`indicatorAlertsStep`),
+ *   its indicator computed over them as the chart computes it (`detect`'s), with the same conditions (`lineMet`, `areaMet`) and
+ *   triggers: as it happens, against its own values at the last reading (an average moves as its bar forms); at a bar's close, the
+ *   bar closed against the one before. A new alert's first reading is where it is, as an instrument's is.
  */
-import { MAX_ALERTS, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert } from '@improvedbroccoli/protocol';
+import { indicatorDef, paramsOf, type Series } from '@improvedbroccoli/detect';
+import { MAX_ALERTS, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from '../chart/bar-grid';
+import { intervalLabel } from '../chart/candle-model';
 import { closedBars } from '../chart/detection-model';
+import { barsOf, legendName } from '../chart/indicator-model';
 import { channelOffset, drawingWords, shownPrice } from './drawing-model';
 
 /** A reading of the price: a bar's time (its start, Unix seconds) and the price then, in the drawings' terms. */
@@ -70,6 +79,31 @@ export function areaAt(d: Drawing, time: number): { low: number; high: number } 
   return { low: Math.min(base, other), high: Math.max(base, other) };
 }
 
+/** A value watched (`x`: the price, or an indicator's line) and the line it is measured against (`at`) at a reading. */
+export interface Pair {
+  x: number;
+  at: number;
+}
+
+/**
+ * Whether a move meets a line's condition, `before` the last reading's pair and `now` this one's (null where the line, or the value,
+ * isn't there): crossing, from one side at the last reading to the other side or onto the line now (up, down, or either); greater or
+ * less than, beyond the line now, wherever it was.
+ */
+export function lineMet(condition: AlertCondition, before: Pair | null, now: Pair | null): boolean {
+  if (now === null) return false;
+  if (condition === 'greaterThan') return now.x > now.at;
+  if (condition === 'lessThan') return now.x < now.at;
+  if (before === null) return false;
+  const up = before.x < before.at && now.x >= now.at;
+  const down = before.x > before.at && now.x <= now.at;
+  return condition === 'crossingUp' ? up : condition === 'crossingDown' ? down : condition === 'crossing' && (up || down);
+}
+
+/** Whether a move meets an area's condition, inside the area (its edges counting) at the last reading and now: entering, or exiting. */
+export const areaMet = (condition: AlertCondition, wasInside: boolean, isInside: boolean): boolean =>
+  condition === 'entering' ? !wasInside && isInside : condition === 'exiting' && wasInside && !isInside;
+
 /** Whether the price's move from `before` to `now` meets the condition on the target (a drawing, or a price). */
 export function meets(condition: AlertCondition, target: Drawing | { price: number }, before: Reading, now: Reading): boolean {
   if (condition === 'entering' || condition === 'exiting') {
@@ -78,16 +112,13 @@ export function meets(condition: AlertCondition, target: Drawing | { price: numb
       const area = areaAt(target, r.time);
       return area !== null && r.price >= area.low && r.price <= area.high;
     };
-    return condition === 'entering' ? !inside(before) && inside(now) : inside(before) && !inside(now);
+    return areaMet(condition, inside(before), inside(now));
   }
-  const [was, is] = [lineAt(target, before.time), lineAt(target, now.time)];
-  if (is === null) return false;
-  if (condition === 'greaterThan') return now.price > is;
-  if (condition === 'lessThan') return now.price < is;
-  if (was === null) return false;
-  const up = before.price < was && now.price >= is;
-  const down = before.price > was && now.price <= is;
-  return condition === 'crossingUp' ? up : condition === 'crossingDown' ? down : up || down;
+  const pair = (r: Reading): Pair | null => {
+    const at = lineAt(target, r.time);
+    return at === null ? null : { x: r.price, at };
+  };
+  return lineMet(condition, pair(before), pair(now));
 }
 
 /** What the alerts were last read against: the chart they belong to, the last reading, the last closed bar, and each alert's bar it last fired in. */
@@ -179,9 +210,10 @@ export const ended = (d: Drawing, latestSec: number | null): boolean => {
   return end !== null && latestSec !== null && latestSec > end;
 };
 
-/** Whether an alert can still fire: not stopped, and on a price or on a drawing still there that hasn't ended (`ended`). */
+/** Whether an alert can still fire: not stopped; on a price, on a drawing still there that hasn't ended (`ended`), or on an indicator this version draws, each line it names one of its own. */
 export function canFire(a: DrawingAlert, drawings: readonly Drawing[], latestSec: number | null): boolean {
   if (a.stopped) return false;
+  if (a.indicator) return indicatorKnown(a.indicator);
   if (a.drawing === undefined) return true;
   const d = drawings.find((x) => x.id === a.drawing);
   return d !== undefined && !ended(d, latestSec);
@@ -193,34 +225,40 @@ export function viewedCondition(c: AlertCondition, view: 'yes' | 'no'): AlertCon
   return ({ crossingUp: 'crossingDown', crossingDown: 'crossingUp', greaterThan: 'lessThan', lessThan: 'greaterThan' } as Partial<Record<AlertCondition, AlertCondition>>)[c] ?? c;
 }
 
-/** The alert's dialog's answer: its target (a price as typed, as the chart shows it), its condition and trigger, and whether it interrupts. */
+/** The alert's dialog's answer: its target (a price as typed, as the chart shows it; an indicator, in its own view), its condition and trigger, and whether it interrupts. */
 export interface AlertDraft {
   drawing?: string;
   price?: number;
+  indicator?: IndicatorAlertOn;
   condition: AlertCondition;
   trigger: AlertTrigger;
   interrupt: boolean;
 }
 
 /**
- * The instrument's alerts with the dialog's answer kept, in the drawings' terms (the dialog's are the view's it was asked in): the
- * alert edited (`editing`, its id; restarted, so no longer stopped), or a new one added; 'full' when a new one would pass MAX_ALERTS.
+ * The instrument's alerts with the dialog's answer kept, in the drawings' terms (the dialog's are the view's it was asked in; an
+ * indicator's keep the view they were set in, so are as asked): the alert edited (`editing`, its id; restarted, so no longer stopped),
+ * or a new one added; 'full' when a new one would pass MAX_ALERTS.
  */
 export function alertAnswer(list: readonly DrawingAlert[], draft: AlertDraft, view: 'yes' | 'no', editing: string | null): { list: DrawingAlert[]; id: string } | 'full' {
   if (editing === null && list.length >= MAX_ALERTS) return 'full';
   const id = editing ?? nextAlertId(list);
   const made: DrawingAlert = {
     id,
-    ...(draft.drawing !== undefined ? { drawing: draft.drawing } : { price: shownPrice(draft.price ?? 0, view) }),
-    condition: viewedCondition(draft.condition, view),
+    ...(draft.drawing !== undefined ? { drawing: draft.drawing } : draft.indicator ? { indicator: draft.indicator } : { price: shownPrice(draft.price ?? 0, view) }),
+    condition: draft.indicator ? draft.condition : viewedCondition(draft.condition, view),
     trigger: draft.trigger,
     ...(draft.interrupt ? { interrupt: true as const } : {}),
   };
   return { list: editing === null ? [...list, made] : list.map((a) => (a.id === editing ? made : a)), id };
 }
 
-/** An alert in words, in the view's terms, its prices `format`ted: its condition, and its drawing's words or its price ("Crossing up Price 31"). */
+/**
+ * An alert in words, its prices `format`ted: its condition, and its drawing's words or its price, in the view's terms ("Crossing up
+ * Price 31"); an indicator's, in its own ("RSI 14: RSI crossing up 70 (5m)").
+ */
 export function alertWords(a: DrawingAlert, drawings: readonly Drawing[], view: 'yes' | 'no', format: (price: number) => string): string {
+  if (a.indicator) return indicatorAlertWords(a.indicator, a.condition, format);
   const d = drawings.find((x) => x.id === a.drawing);
   return `${conditionWords(viewedCondition(a.condition, view))} ${d ? drawingWords(d, view, format).text : `Price ${format(shownPrice(a.price ?? 0, view))}`}`;
 }
@@ -247,4 +285,120 @@ export function nextAlertId(list: readonly DrawingAlert[]): string {
     if (m) top = Math.max(top, Number(m[1]));
   }
   return `a${top + 1}`;
+}
+
+/** An indicator alert's indicator, if this version draws it with every line the alert names. */
+function indicatorKnown(on: IndicatorAlertOn): boolean {
+  const def = indicatorDef(on.kind);
+  if (!def) return false;
+  const a = on.against;
+  const named = [on.subject, ...('lines' in a ? a.lines.map((line) => ({ line })) : 'value' in a ? [] : [a])];
+  return named.every((o) => 'price' in o || def.outputs.some((x) => x.key === o.line));
+}
+
+/** An indicator alert in words ("RSI 14: RSI crossing up 70 (5m)", "BB 20 2: Price entering Upper and Lower (1h, NO)"), a price-valued line's value `format`ted. */
+export function indicatorAlertWords(on: IndicatorAlertOn, condition: AlertCondition, format: (price: number) => string): string {
+  const def = indicatorDef(on.kind);
+  const name = def ? legendName({ def, params: paramsOf(def, on.params) }) : on.kind;
+  const label = (o: IndicatorOperand) => ('price' in o ? 'Price' : (def?.outputs.find((x) => x.key === o.line)?.label ?? o.line));
+  const a = on.against;
+  const against = 'lines' in a ? `${label({ line: a.lines[0] })} and ${label({ line: a.lines[1] })}` : 'value' in a ? (def?.units === 'plain' ? String(a.value) : format(a.value)) : label(a);
+  return `${name}: ${label(on.subject)} ${conditionWords(condition).toLowerCase()} ${against} (${intervalLabel(on.interval)}${on.view === 'no' ? ', NO' : ''})`;
+}
+
+/** An indicator alert's sides at a bar: the value watched and what it is measured against (a line's value, or an area's span); null where either isn't there yet. */
+type Sides = Pair | { x: number; low: number; high: number } | null;
+
+function sidesAt(on: IndicatorAlertOn, lines: Readonly<Record<string, Series>>, bars: readonly { close: number }[], i: number): Sides {
+  const value = (o: IndicatorOperand): number | null => ('price' in o ? (bars[i]?.close ?? null) : (lines[o.line]?.[i] ?? null));
+  const x = value(on.subject);
+  if (x === null) return null;
+  const a = on.against;
+  if ('lines' in a) {
+    const [p, q] = [value({ line: a.lines[0] }), value({ line: a.lines[1] })];
+    return p === null || q === null ? null : { x, low: Math.min(p, q), high: Math.max(p, q) };
+  }
+  const at = 'value' in a ? a.value : value(a);
+  return at === null ? null : { x, at };
+}
+
+function sidesMet(condition: AlertCondition, before: Sides, now: Sides): boolean {
+  if (condition === 'entering' || condition === 'exiting') {
+    const inside = (s: Sides) => s !== null && 'low' in s && s.x >= s.low && s.x <= s.high;
+    return areaMet(condition, inside(before), inside(now));
+  }
+  const pair = (s: Sides): Pair | null => (s !== null && 'at' in s ? s : null);
+  return lineMet(condition, pair(before), pair(now));
+}
+
+/** What the indicator alerts of one interval and view were last read against: the readings' key, each alert's last reading (its bar's time and its sides), the last closed bar's time, and each alert's bar it last fired in. */
+export interface IndicatorAlertsState {
+  key: string;
+  last: Readonly<Record<string, { time: number; sides: Sides }>>;
+  closed: number | null;
+  firedIn: Readonly<Record<string, number>>;
+}
+
+export const NO_INDICATOR_ALERTS_STATE: IndicatorAlertsState = { key: '', last: {}, closed: null, firedIn: {} };
+
+export interface IndicatorAlertsInput {
+  /** The instrument, interval and view the points are of: a change starts afresh. */
+  key: string;
+  /** The instrument's alerts: those on an indicator at `interval` and `view` are stepped. */
+  alerts: readonly DrawingAlert[];
+  interval: ChartInterval;
+  view: 'yes' | 'no';
+  /** That interval's points, in that view's terms; the bars ended by `closedBySec` (Unix seconds) closed. */
+  points: readonly ChartPoint[];
+  closedBySec: number;
+}
+
+/**
+ * One step of the indicator alerts of an interval and view at a reading of its bars: those whose condition the move meets, as their
+ * trigger lets them fire (`fired`, in their order); an only-once one that fires is for the caller to stop. A stopped alert, or one
+ * on an indicator this version doesn't draw, never fires.
+ */
+export function indicatorAlertsStep(s: IndicatorAlertsState, i: IndicatorAlertsInput): { state: IndicatorAlertsState; fired: DrawingAlert[] } {
+  const fresh = i.key !== s.key;
+  const base = fresh ? { ...NO_INDICATOR_ALERTS_STATE, key: i.key } : s;
+  const bars = barsOf(i.points);
+  const closed = closedBars(i.points, i.interval, i.closedBySec).length;
+  const closedTime = closed > 0 ? bars[closed - 1]!.time : null;
+  const closedAnew = !fresh && base.closed !== null && closedTime !== null && closedTime > base.closed && closed >= 2;
+  const computed = new Map<string, Readonly<Record<string, Series>> | null>();
+  const last: Record<string, { time: number; sides: Sides }> = {};
+  const firedIn = { ...base.firedIn };
+  const fired: DrawingAlert[] = [];
+  for (const a of i.alerts) {
+    const on = a.indicator;
+    if (!on || on.interval !== i.interval || on.view !== i.view || a.stopped || bars.length === 0 || !indicatorKnown(on)) continue;
+    const key = JSON.stringify([on.kind, on.params]);
+    if (!computed.has(key)) {
+      const def = indicatorDef(on.kind)!;
+      computed.set(key, def.compute(bars, paramsOf(def, on.params)));
+    }
+    const lines = computed.get(key)!;
+    if (LIVE.includes(a.trigger)) {
+      const now = { time: bars[bars.length - 1]!.time, sides: sidesAt(on, lines, bars, bars.length - 1) };
+      const was = base.last[a.id];
+      last[a.id] = now;
+      // No reading of it yet (a new alert, or the readings started afresh): this one is where it is.
+      if (!was || (was.time === now.time && JSON.stringify(was.sides) === JSON.stringify(now.sides))) continue;
+      if (!sidesMet(a.condition, was.sides, now.sides)) continue;
+      if (a.trigger === 'perBar' && firedIn[a.id] === now.time) continue;
+      firedIn[a.id] = now.time;
+      fired.push(a);
+    } else if (closedAnew && sidesMet(a.condition, sidesAt(on, lines, bars, closed - 2), sidesAt(on, lines, bars, closed - 1))) {
+      fired.push(a);
+    }
+  }
+  return { state: { key: base.key, last, closed: closedTime ?? base.closed, firedIn }, fired };
+}
+
+/** The indicator alerts' state with the alert started afresh (edited, or a new one on a removed one's id): no reading of it, fired in no bar. */
+export function indicatorRestarted(s: IndicatorAlertsState, id: string): IndicatorAlertsState {
+  if (!(id in s.last) && !(id in s.firedIn)) return s;
+  const { [id]: _read, ...last } = s.last;
+  const { [id]: _fired, ...firedIn } = s.firedIn;
+  return { ...s, last, firedIn };
 }
