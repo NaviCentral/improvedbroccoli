@@ -63,7 +63,7 @@ start. Each phase has a gate and no time box.
 | **The cut** (decision 53; started and done 2026-12-02; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on the primary workstation, Kusanagi since decision 56, and shows a chart (passed 2026-12-03) |
 | **The chart-first window** (2026-12-02 to 12-03; decision 54; in brief below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen (passed 2026-12-03) |
 | **Detection** (2026-12-03 to 12-04; decision 55; in brief below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact (passed 2026-12-04) |
-| **Parity** (started by the owner on 2026-12-04; decisions 57 and 58; in detail below), one slice at a time | The owner tries each slice and approves |
+| **Parity** (started by the owner on 2026-12-04; decisions 57 to 59; in detail below), one slice at a time | The owner tries each slice and approves |
 | **The server** (decision 16, its data half): a local server on a Windows 11 x64 box, thin clients on any OS | From a client on another PC, through the box: the chart with its detections, live |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
 
@@ -130,7 +130,19 @@ order:
 What the screen is now is [screen.md](screen.md) ("Alerts on an indicator", the indicators, "The perp tab"); the steps' checks are in
 [checkpoints.md](checkpoints.md).
 
-**Slice 3: chart types** (175a): next, its steps to be proposed to the owner.
+**Slice 3: chart types** (175a; its shape is decision 59, 189a to 192a). In steps:
+1. **The frame and the plain types:** the chart type is the tab's (190a: `chartType` with the workspace's tab, read leniently as its
+   interval, a new tab taking the type of the chart tab viewed last), chosen from a menu in each top bar (TradingView's names), on a
+   perp's chart and an event market's alike (192a). A change swaps the chart's main series in place (the drawings, the detections'
+   marks, the position's and the marks' lines put back on the new one), the bars kept. The types the library draws as they are:
+   candles, bars, line, area, baseline and columns. What each draws from the chart's points is a pure module, tested.
+2. **The rest of the line family:** line with markers, step line, HLC area (the area between the highs and the lows, its close a line:
+   a custom series).
+3. **The rest of the candle and bar families:** hollow candles, volume candles (each candle as wide as its volume: a custom series),
+   high-low and Heikin Ashi (computed from the real bars, pure, tested against a worked example; indicators, detectors, alerts and the
+   drawings' magnet still on the real bars: 191a).
+4. **The slice's gate:** the owner switches a perp's chart and an event market's through each type, sees the indicators, the
+   detections and the drawings stay on the real bars, and a new tab start with the type viewed last.
 
 ## What the owner does by hand
 

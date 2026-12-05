@@ -1059,3 +1059,22 @@ and liquidation marks and the index only as they are now.
     KXBTCPERP, read 2026-12-04), so the chart's day, and VWAP's, is New York's on a perp as on an event market, as built. 188b: a 1m
     chart's first read reaches back to New York's midnight (up to 1,440 bars, 1,500 on the clock change's day; `MAX_PERP_CANDLE_BARS`
     raised to 1,500 for it) and opens on the newest 400 bars, so the day's VWAP shows from the first view.)
+
+## Parity slice 3's shape: chart types (2026-12-04)
+
+The owner, 2026-12-04, slice 2's gate passed, then on the four points put to them for slice 3 (189 to 192): "all as recommended".
+TradingView's chart types (its help page, "Chart types available on TradingView", read 2026-12-04): time-based, the line family (line,
+line with markers, step line, area, HLC area, baseline), the bar family (bars, high-low), the candle family (candles, hollow candles,
+volume candles, Heikin Ashi) and columns; price-based, Renko, line break, Kagi, point & figure and range.
+
+59. **Parity slice 3's shape** (189a to 192a):
+    - **The time-based types first** (189a): candles, hollow candles, volume candles, Heikin Ashi, bars, high-low, line, line with
+      markers, step line, area, HLC area, baseline and columns; the price-based ones later. Why: the chart library draws most of the
+      time-based ones, and the price-based ones give up the time axis the drawings, the detections and the alerts all rest on.
+    - **The chart type is the tab's** (190a), as its interval is: saved with the workspace, and a new tab starts with the type of the
+      chart tab viewed last. Why: TradingView keeps a chart's type with the chart, and the tabs already keep their interval so.
+    - **Indicators, detectors, alerts and drawings read the real bars** (191a), whatever the type: only what is drawn changes (Heikin
+      Ashi's averaged candles included). Why: an average is no price that traded, and a detection or an alert on one would fire on a
+      price that never was.
+    - **Both kinds of market** (192a): a perp's chart and an event market's take the types alike. Why: both draw the same candles, so
+      one switch serves both.
