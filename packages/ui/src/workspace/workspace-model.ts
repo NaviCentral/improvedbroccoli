@@ -11,6 +11,7 @@ import {
   MAX_FAVORITE_PERPS,
   MAX_FAVORITE_SERIES,
   MAX_SAVED_ITEMS,
+  MAX_SAVED_NAME,
   MAX_SERIES_SEEN,
   MAX_WORKSPACE_FAVORITES,
   MAX_WORKSPACE_HISTORY,
@@ -598,13 +599,14 @@ export function duplicateTab(ws: WorkspaceState, tabId: string): WorkspaceState 
 }
 
 /**
- * The detectors another tab of the tab's instrument (an event's on the same market) at its interval announces, on Auto (decision 60,
- * 199a): each tab announces its own, so one switched on in both would announce each hit twice, which its switch says.
+ * The detectors another tab of the tab's instrument (an event's on the same market, in the same view: detection reads the view's prices,
+ * so a NO tab's hits are YES's mirrored, not repeated) at its interval announces, on Auto (decision 60, 199a): each tab announces its own,
+ * so one switched on in both would announce each hit twice, which its switch says.
  */
 export function alsoAnnounced(ws: WorkspaceState, tabId: string): ReadonlySet<string> {
   const t = ws.tabs.find((x) => x.id === tabId);
   if (!t || t.kind === 'account') return new Set();
-  const twins = openTabs(ws).filter((x) => x.id !== tabId && keyOf(x) === keyOf(t) && x.interval === t.interval && x.selectedMarket === t.selectedMarket);
+  const twins = openTabs(ws).filter((x) => x.id !== tabId && keyOf(x) === keyOf(t) && x.interval === t.interval && x.selectedMarket === t.selectedMarket && x.view === t.view);
   return new Set(twins.flatMap((x) => x.detectors.filter((d) => d.on).map((d) => d.kind)));
 }
 
@@ -645,29 +647,34 @@ export const GRID_RECTS: Readonly<Record<GridShape, readonly { left: number; top
 const byRecent = (ws: WorkspaceState): Tab[] => [...openTabs(ws)].sort((a, b) => b.lastViewedSeq - a.lastViewedSeq);
 
 /**
- * The grid kept true after a change from `before` to `after`: one tab in view keeps no cells; else its cells hold only open tabs, the tab
- * in view (an event's or a perp's) among them, taking an empty cell (a tab opened while every open tab is shown), else the cell of the tab
- * that was in view before (else the last), and a cell left empty (a tab closed, the shape grown) takes the most recently viewed tab not
- * shown. The same state comes back when nothing changes.
+ * The grid kept true after a change from `before` to `after`: one tab in view keeps no cells; else each cell keeps its place and holds
+ * only an open tab, a tab gone (closed, or replaced by a pick) leaving a hole where it was, and the tab in view (an event's or a perp's)
+ * is among them: it takes the hole of the tab in view before (the one it replaced, or closed), else an empty cell (a tab opened while
+ * every open tab is shown), else the cell of the tab in view before (a tab picked from the strip), else the last. The holes left take the
+ * most recently viewed tabs not shown, in the cells' order; a hole nothing fills goes, the cells after it moving up. The same state comes
+ * back when nothing changes.
  */
 export function withGrid(before: WorkspaceState, after: WorkspaceState): WorkspaceState {
   const { shape } = after.grid;
   if (shape === 'one') return after.grid.cells.length === 0 ? after : { ...after, grid: { shape, cells: [] } };
+  const count = GRID_CELLS[shape];
   const open = new Set(openTabs(after).map((t) => t.id));
-  const cells = after.grid.cells.filter((id) => open.has(id)).slice(0, GRID_CELLS[shape]);
+  const cells: (string | null)[] = Array.from({ length: count }, (_, i) => {
+    const id = after.grid.cells[i];
+    return id !== undefined && open.has(id) ? id : null;
+  });
   const active = after.tabs.find((t) => t.id === after.activeId);
   if (active && active.kind !== 'account' && !cells.includes(active.id)) {
-    const at = cells.indexOf(before.activeId);
-    if (cells.length < GRID_CELLS[shape]) cells.push(active.id);
-    else if (at >= 0) cells[at] = active.id;
-    else cells[cells.length - 1] = active.id;
+    const was = after.grid.cells.indexOf(before.activeId);
+    const inRange = was >= 0 && was < count;
+    const hole = cells.indexOf(null);
+    cells[inRange && cells[was] === null ? was : hole >= 0 ? hole : inRange ? was : count - 1] = active.id;
   }
-  for (const t of byRecent(after)) {
-    if (cells.length >= GRID_CELLS[shape]) break;
-    if (!cells.includes(t.id)) cells.push(t.id);
-  }
-  const same = cells.length === after.grid.cells.length && cells.every((id, i) => id === after.grid.cells[i]);
-  return same ? after : { ...after, grid: { shape, cells } };
+  const waiting = byRecent(after).filter((t) => !cells.includes(t.id));
+  for (let i = 0; i < count && waiting.length > 0; i++) if (cells[i] === null) cells[i] = waiting.shift()!.id;
+  const kept = cells.filter((id): id is string => id !== null);
+  const same = kept.length === after.grid.cells.length && kept.every((id, i) => id === after.grid.cells[i]);
+  return same ? after : { ...after, grid: { shape, cells: kept } };
 }
 
 /** A sync switch turned on or off (decision 60, 195a). */
@@ -682,13 +689,29 @@ export function setGridShape(ws: WorkspaceState, shape: GridShape): WorkspaceSta
 
 // ---- Saved layouts (decision 60, 196a; the parity phase's slice 4, step 4) ----------------------------------------------------------
 
-/** The tabs a layout saved now holds: the grid's cells' in their order, or with one tab in view that tab alone (none for the Account tab). */
+/**
+ * The tabs a layout saved now holds: the grid's cells' in their order, or with one tab in view that tab alone; none with the Account tab
+ * in view, which shows alone, the grid behind it unseen.
+ */
 export function layoutTabs(ws: WorkspaceState): Tab[] {
-  if (ws.grid.shape !== 'one') return ws.grid.cells.flatMap((id) => ws.tabs.filter((t) => t.id === id));
-  return ws.tabs.filter((t) => t.id === ws.activeId && t.kind !== 'account');
+  const inView = ws.tabs.find((t) => t.id === ws.activeId);
+  if (!inView || inView.kind === 'account') return [];
+  return ws.grid.shape !== 'one' ? ws.grid.cells.flatMap((id) => ws.tabs.filter((t) => t.id === id)) : [inView];
 }
 
 const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** The saved name among `names` that `name` would replace (case aside), or undefined. */
+export const replacedName = (name: string, names: readonly string[]): string | undefined => names.find((n) => sameName(n, name.trim()));
+
+/** A name to suggest: `base` when no saved name is it (case aside), else `base 2`, `base 3` and on, `base` cut to keep within MAX_SAVED_NAME. */
+export function freeName(base: string, names: readonly string[]): string {
+  for (let n = 1; ; n++) {
+    const tail = n === 1 ? '' : ` ${n}`;
+    const name = `${base.slice(0, MAX_SAVED_NAME - tail.length).trim()}${tail}`;
+    if (replacedName(name, names) === undefined) return name;
+  }
+}
 
 /**
  * The layout in view saved under `name` (a name the protocol's `isSavedName` takes): the grid's shape and its cells' tabs, first in the

@@ -171,6 +171,10 @@ price-based types later (189a). What the screen is now is [screen.md](screen.md)
    Templates menu beside Indicators (apply one, Save indicators as template… by name, Delete a template with a question); a template
    picked replaces the tab's indicators (`fromTemplate`: ids from 1, a perp's own left out on an event market's chart); at most 20, a
    name used again replacing it.
+   **The batched review of steps 1 to 4 is in** (2026-12-05), its fixes made but one: the core's workspace store handed the page a
+   copy without the grid, the sync switches, the layouts and the templates, so none survived a restart; its fix (the store copying
+   the workspace whole) is a guarded change, waiting for the owner. Whether each alert of an instrument open in two tabs fires once,
+   not once a tab, is put to the owner.
 5. **The slice's gate:** the owner shows one perp at three intervals in a grid, draws on one and sees it on the others, syncs the
    crosshair and the scroll, saves the layout and reopens it, and applies an indicator template.
 

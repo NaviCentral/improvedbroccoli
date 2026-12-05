@@ -42,10 +42,12 @@ import {
   GRID_RECTS,
   deleteLayout,
   deleteTemplate,
+  freeName,
   layoutTabs,
   openLayout,
   saveLayout,
   saveTemplate,
+  replacedName,
   setGridShape,
   setSync,
   close,
@@ -586,7 +588,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
 
   // Rule 11's window keys. They place no order. While a dialog is open they wait, and while the series panel is open all but the field's.
   const handlers = useRef({ closeTab, dialog: false, panel: false });
-  handlers.current = { closeTab, dialog: confirm !== null || settingsOpen, panel: series !== null };
+  handlers.current = { closeTab, dialog: confirm !== null || savingLayout || settingsOpen, panel: series !== null };
   useEffect(() => {
     // The window keys move the main window's tabs: the pop-out has none to move.
     if (windowKind !== 'main') return undefined;
@@ -766,7 +768,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         <PromptDialog
           title="Save layout"
           label="Name"
-          initial={`Layout ${ws.layouts.length + 1}`}
+          initial={freeName('Layout', ws.layouts.map((l) => l.name))}
           confirmLabel="Save"
           validate={(text) => {
             const name = text.trim();
@@ -774,6 +776,10 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
             if (!isSavedName(name)) return `A name is at most ${MAX_SAVED_NAME} characters, with no control characters.`;
             if (ws.layouts.length >= MAX_SAVED_ITEMS && !ws.layouts.some((l) => l.name.toLowerCase() === name.toLowerCase())) return `${MAX_SAVED_ITEMS} layouts are saved: delete one first.`;
             return undefined;
+          }}
+          note={(text) => {
+            const old = replacedName(text, ws.layouts.map((l) => l.name));
+            return old === undefined ? undefined : `Replaces the saved layout “${old}”.`;
           }}
           onSubmit={(text) => {
             w.set(saveLayout(w.get(), text.trim()));

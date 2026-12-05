@@ -30,19 +30,23 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
   itself, as KaDesk's panels do. That also holds on a smaller screen.
 - **The layout: one tab in view, or up to four in a grid** (the parity phase's slice 4; decision 60, 194a), chosen from the layout
   menu at the strip's end: two side by side or stacked, three (one on the left, two stacked on the right) or four.
-  - Each cell shows an open tab. A tab opened goes to an empty cell, else a tab picked takes the cell of the tab in view, and a cell
-    freed (its tab closed, the shape grown) takes the most recently viewed tab not shown. A cell with no tab says a tab opened shows there.
+  - Each cell shows an open tab and keeps its place. A tab that replaces the tab in view (a pick), or comes into view as it closes,
+    takes its cell; else a tab opened goes to an empty cell, and a tab picked from the strip takes the cell of the tab in view. A cell
+    freed (its tab closed, the shape grown) takes the most recently viewed tab not shown, in place, the other charts staying put; one
+    nothing can fill goes, the cells after it moving up. A cell with no tab says a tab opened shows there.
   - A press in a cell makes its tab the one in view, outlined in the accent: its keys and the side panel's sections are its.
   - The Account tab shows alone; the grid comes back when another tab is picked.
   - **Sync** (195a), two switches in the layout menu, off to start. **Crosshair:** the pointer on one chart shows a crosshair on each
     other chart in view, at the bar holding its time (a 1h chart's 10:00 bar for a 5m chart's 10:30), at the same price on the same
-    instrument and view, else at that bar's close. **Date range:** a scroll or zoom of the owner's own shows the same span of time on
+    instrument and view, else (or pointed at in an indicator's pane) at that bar's close; none on a chart where that bar is out of
+    view. **Date range:** a scroll or zoom of the owner's own shows the same span of time on
     each other chart, as TradingView's date range sync does, so a 1h chart beside a 5m one shows the same hours in fewer, wider bars;
     each reads the older bars it lacks, as the owner's own scroll would. A chart's own fit (a new interval, a reload) is not followed:
     the others take its span at the next scroll.
   - **Saved layouts** (196a), in the layout menu: Save layout… keeps the grid's shape and its cells' tabs (one tab in view, that tab)
     under a name, each tab with its instrument, interval, chart type and indicators but not its detectors' switches; a name used again
-    replaces the layout; at most 20. Opening one puts its tabs in its grid, the first in view: an open tab showing the same chart (the
+    replaces the layout (the name box suggests one not yet used, and says when the name typed would replace one); at most 20. Save
+    layout… is off while the Account tab is in view. Opening one puts its tabs in its grid, the first in view: an open tab showing the same chart (the
     same instrument, market and view, interval, type and indicators) is used as it is, the others open as new tabs, and every open tab
     stays, so opening a layout twice opens nothing twice. When its new tabs don't fit under the cap, nothing opens and the note says
     so. Delete a layout asks first; its tabs stay open.
@@ -179,7 +183,9 @@ These are Kenning's decision 2's twelve rules.
      the same instrument (an event's with its market and view), interval, chart type and indicators, beside it and in view; its
      detectors' switches are its own (none to start). Two tabs of one instrument are both kept with the workspace, each label adding its
      interval to be told apart; a pick of the instrument goes to its first tab. They share the instrument's drawings and alerts: the page
-     holds them once (198a), so a line drawn in one shows in the other at once and is saved once; each tab's undo is its own. Each tab
+     holds them once (198a), so a line drawn in one shows in the other at once and is saved once. Each tab's undo is its own: its
+     changes since the other tab last changed the drawings (then its undo starts afresh, so it never brings back a list without the
+     other's work), and a drag under way when the other tab changes them is dropped. Each tab
      announces its own detections (199a): a detector another tab of the market has on Auto at the same interval says "on in another tab"
      in the Detections section, since each hit would be announced twice.
    - **Open event tabs:** 10 at first, raised once Kalshi's subscription limits are checked.
@@ -565,9 +571,10 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   event tab's indicators are its market chart's: while the candles area shows All outcomes, the button is off and `/` does nothing.
 - **Templates** (the parity phase's slice 4; decision 60, 197a): the Templates menu beside the Indicators button. A template is a
   tab's indicators with their settings (inputs, colours, hidden or shown) under a name, kept with the workspace, at most 20, a name
-  used again replacing it. Save indicators as template… names the tab's (the prompt suggests their short names). A template picked
-  replaces the tab's indicators, as TradingView's does; on an event market's chart a perp's own (the funding rate, the premium index)
-  is left out, as the Indicators dialog leaves them out. Delete a template asks first; the charts keep their indicators. While an
+  used again replacing it. Save indicators as template… names the tab's (the prompt suggests their short names, as a name not yet
+  used, and says when the name typed would replace one). A template picked replaces the tab's indicators, as TradingView's does; on
+  an event market's chart a perp's own (the funding rate, the premium index) is left out, as the Indicators dialog leaves them out,
+  and a template of only those is offered disabled there. Delete a template asks first; the charts keep their indicators. While an
   event tab's candles area shows All outcomes there is no Templates menu.
 - **Where it draws:** over the price, on the price's scale and in its format (SMA, EMA, Bollinger bands), or in a pane of its own below
   the price, a third of the price pane's height (RSI, MACD, ATR), the panes in the order added; a pane removed, those below it move up. It

@@ -161,7 +161,13 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   const hover = useRef<DrawingPoint | null>(null);
   /** The instrument's drawings and alerts, as read or last changed, and the instrument they are (null until read). */
   const held = useRef<{ ticker: string | null; drawings: readonly Drawing[]; alerts: readonly DrawingAlert[] }>({ ticker: null, drawings: [], alerts: [] });
+  /**
+   * This chart's undo and redo: whole lists from before its own changes, so they hold true only while no other chart changes the
+   * instrument's drawings; one that does clears them (below), and an undo never brings back a list without another tab's work.
+   */
   const history = useRef<History>(NO_HISTORY);
+  /** The instrument's drawings as last shared (read, or kept by any chart), to tell another chart's change from this one's or an alert's. */
+  const shared = useRef<readonly Drawing[] | null>(null);
   const drag = useRef<Drag | null>(null);
   const [drawings, setDrawings] = useState<readonly Drawing[]>([]);
   const toolRef = useRef<DrawingTool>('cursor');
@@ -270,6 +276,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       if (ticker === null) return;
       if (before !== null) history.current = recorded(history.current, before);
       hold(next);
+      shared.current = next;
       const alerts = held.current.alerts.filter((a) => a.drawing === undefined || next.some((d) => d.id === a.drawing));
       held.current = { ...held.current, alerts };
       setAlerts(alerts);
@@ -283,13 +290,16 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     [hold],
   );
 
-  /** Keeps the instrument's alerts as `next`: shown at once, then saved with the drawings; a refusal is told in the corner. */
+  /**
+   * Keeps the instrument's alerts as `next`: shown at once, then saved with the drawings as shared (not a drag's under way here, which is
+   * saved at its release); a refusal is told in the corner.
+   */
   const saveAlerts = useCallback((next: readonly DrawingAlert[]) => {
     const ticker = held.current.ticker;
     if (ticker === null) return;
     held.current = { ...held.current, alerts: next };
     setAlerts(next);
-    instrumentDrawings.keep(ticker, held.current.drawings, next).promise.then(
+    instrumentDrawings.keep(ticker, shared.current ?? held.current.drawings, next).promise.then(
       () => setNote(null),
       (err: unknown) => {
         if (!isCancelled(err)) setNote(`couldn't save the alerts${reasonOf(err)}`);
@@ -422,6 +432,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   useEffect(() => {
     const ticker = opts.ticker;
     held.current = { ticker: null, drawings: [], alerts: [] };
+    shared.current = null;
     history.current = NO_HISTORY;
     alertsState.current = NO_ALERTS_STATE;
     indicatorStates.current = new Map();
@@ -444,6 +455,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         return;
       }
       if (held.current.ticker !== ticker) {
+        shared.current = s.drawings;
         held.current = { ticker, drawings: s.drawings, alerts: s.alerts };
         setDrawings(s.drawings);
         setAlerts(s.alerts);
@@ -451,9 +463,15 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         paint();
         return;
       }
-      // A change kept by this chart or another showing the instrument: its alerts, and its drawings (a selection gone with its drawing).
+      // A change kept by this chart or another showing the instrument: its alerts, and, when another chart changed the drawings, those
+      // (a selection gone with its drawing). Then this chart's undo, from before them, would undo the other's work, so it starts afresh,
+      // and a drag under way here is dropped, its drawing back as shared: saved, it would have put back the list from before.
       held.current = { ...held.current, alerts: s.alerts };
       setAlerts(s.alerts);
+      if (s.drawings === shared.current) return;
+      shared.current = s.drawings;
+      history.current = NO_HISTORY;
+      if (drag.current) dropDrag.current();
       hold(s.drawings);
     });
   }, [opts.ticker, paint, setTool, select, hold]);

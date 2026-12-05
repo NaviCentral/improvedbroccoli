@@ -5,6 +5,51 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-05: parity slice 4's gate (step 5): layouts
+
+**What changed:**
+- **Slice 4's steps 1 to 4 are in:**
+  - Duplicate tab, by a tab's right-click.
+  - The grid of up to four tabs.
+  - Crosshair and date range sync.
+  - Saved layouts.
+  - Indicator templates.
+
+  Each step's checkpoint is below.
+- **The batched review of steps 1 to 4** found these, now fixed:
+  - **Undo across two tabs:** an undo in one tab of a perp brought back its list from before, without the other tab's drawings, and
+    dropped their alerts. A change from the other tab now starts this tab's undo afresh.
+  - **Grid cells moving:** closing or replacing a tab in a cell moved every chart after it one cell along. A freed cell is now filled in
+    place.
+  - **Crosshair on the wrong bar:**
+    - A synced crosshair stuck to a chart's edge when its time was off screen.
+    - It slid to the wrong bar when the chart scrolled.
+  - **Smaller fixes:**
+    - The save boxes' suggested name could quietly replace a saved layout or template. They now suggest a free name and say when a name
+      replaces one.
+    - Ctrl+W and Ctrl+Tab acted behind the Save layout box.
+    - A template of only perp indicators emptied an event chart.
+    - A failed read of a perp's drawings wasn't tried again.
+- **Not fixed yet, waiting for you:**
+  - **The grid, the sync switches, saved layouts and templates don't survive a restart** of the real app. The core hands the page a copy
+    of the workspace without them, and the next save erases them. The browser tests use the fake core, which keeps them. The fix is
+    one line in the core's workspace store, a guarded file, so it needs your approval.
+  - **An alert on a perp open in two tabs fires once in each tab** when its trigger is once per bar or once per bar close: two sounds
+    for one crossing. Only-once alerts fire once.
+
+**To try (the gate, docs/plan.md, slice 4, step 5):**
+1. `pnpm start`, open a perp at 1m, duplicate its tab twice, and set the copies to 5m and 1h. Pick **Three** in the layout menu: the
+   three charts show at once.
+2. Draw a horizontal line on one: it shows on the other two.
+3. Tick **Crosshair** and **Date range** in the layout menu. Point at one chart: the others show a crosshair on the bar holding that
+   time. Drag one back: the others show the same hours.
+4. **Save layout…**, name it. Close two of the tabs, then open the layout from the menu: the three come back in their places.
+5. Add an SMA and an RSI to one chart, **Templates → Save indicators as template…**, then apply it on another chart.
+6. Until the store fix is in, the layout, the template and the grid are gone after a restart.
+
+**Not done:**
+- Symbol and interval sync, and the other later parts of layouts.
+
 ### 2026-12-05: parity slice 4, step 4 (second part), indicator templates
 
 **What changed:**

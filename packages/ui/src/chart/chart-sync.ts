@@ -72,10 +72,10 @@ export function logicalAtTime(points: readonly { time: number }[], time: number,
   return i + (time - a) / (points[i + 1]!.time - a);
 }
 
-/** A crosshair as it crosses between charts: its instant, its price, and the instrument and view it is on (`instrumentKey`). */
+/** A crosshair as it crosses between charts: its instant, its price (null in an indicator's pane), and the instrument and view it is on (`instrumentKey`). */
 export interface CrosshairAt {
   instant: number;
-  price: number;
+  price: number | null;
   instrument: string;
 }
 
@@ -84,15 +84,16 @@ export const instrumentKey = (ticker: string, view: 'yes' | 'no'): string => `${
 
 /**
  * Where a chart shows a crosshair that is at `at` on another: on its point whose slot holds the instant (a 1h chart's 10:00 bar for a
- * 1m chart's 10:37), at the same price on the same instrument and view, else at that point's close, or the last close before it (a
- * quiet slot); null when the instant is outside its points, or no close is held at or before it.
+ * 1m chart's 10:37), at the same price on the same instrument and view, else (or with no price: pointed at in an indicator's pane) at
+ * that point's close, or the last close before it (a quiet slot); null when the instant is outside its points, or no close is held at
+ * or before it.
  */
 export function crosshairOn(points: readonly ChartPoint[], at: CrosshairAt, interval: ChartInterval, instrument: string): { time: number; price: number } | null {
   const slot = slotTime(at.instant, interval);
   const i = lastAtOrBefore(points, slot);
   if (i < 0 || slot > points[i]!.time) return null;
   const time = points[i]!.time;
-  if (at.instrument === instrument) return { time, price: at.price };
+  if (at.instrument === instrument && at.price !== null) return { time, price: at.price };
   for (let j = i; j >= 0; j--) {
     const c = points[j]!.candle;
     if (c) return { time, price: c.close };

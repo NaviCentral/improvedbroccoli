@@ -2,8 +2,9 @@
  * Each instrument's drawings and alerts, held once in the page (decision 60, 198a; the parity phase's slice 4, step 1) and shared by every
  * chart showing it, so an instrument open in two tabs is one set: read from the core once, when a first chart shows the instrument; a
  * change from any chart held at once, told to every chart showing it (the one that made it too), and saved once; let go when the last
- * chart stops showing it, so a later one reads afresh. A read's notice (a backup used) goes with the first change kept, as the core's
- * file is put back then.
+ * chart stops showing it, so a later one reads afresh. A read that failed is tried again when another chart comes to the instrument (a
+ * tab duplicated, or shown again), every chart showing it told how it went. A read's notice (a backup used) goes with the first change
+ * kept, as the core's file is put back then.
  */
 import type { Drawing, DrawingAlert } from '@improvedbroccoli/protocol';
 import { getDrawings, isCancelled, saveDrawings, type Pending } from '../data';
@@ -22,7 +23,10 @@ export interface InstrumentDrawingsIo {
 }
 
 export interface InstrumentDrawings {
-  /** Shows the instrument to `listener`: at once when it is held or failed, else when its read lands (the first watcher's starting it). Returns the letting go. */
+  /**
+   * Shows the instrument to `listener`: at once when it is held, else when its read lands (the first watcher's starting it, or a watcher
+   * coming to an instrument whose read failed starting it again). Returns the letting go.
+   */
   watch(ticker: string, listener: (s: InstrumentState) => void): () => void;
   /** Keeps the instrument's drawings and alerts as given, told to every chart showing it, then saved: the save's answer is the caller's. */
   keep(ticker: string, drawings: readonly Drawing[], alerts: readonly DrawingAlert[]): Pending<void>;
@@ -36,31 +40,35 @@ export function createInstrumentDrawings(io: InstrumentDrawingsIo): InstrumentDr
   const tell = (e: { state: InstrumentState; listeners: Set<(s: InstrumentState) => void> }) => {
     for (const l of [...e.listeners]) l(e.state);
   };
+  type Entry = { state: InstrumentState; listeners: Set<(s: InstrumentState) => void>; read: Pending<unknown> | null };
+  /** The instrument read (again), its answer told to every chart showing it. */
+  const start = (ticker: string, e: Entry) => {
+    e.state = { kind: 'reading' };
+    const read = io.read(ticker);
+    e.read = read;
+    read.promise.then(
+      (r) => {
+        e.read = null;
+        if (entries.get(ticker) !== e) return;
+        e.state = { kind: 'held', drawings: r.drawings, alerts: r.alerts, ...(r.notice ? { notice: r.notice } : {}) };
+        tell(e);
+      },
+      (err: unknown) => {
+        e.read = null;
+        if (isCancelled(err) || entries.get(ticker) !== e) return;
+        e.state = { kind: 'failed', reason: reasonOf(err) };
+        tell(e);
+      },
+    );
+  };
   return {
     watch(ticker, listener) {
-      let entry = entries.get(ticker);
-      if (!entry) {
-        const e = { state: { kind: 'reading' } as InstrumentState, listeners: new Set<(s: InstrumentState) => void>(), read: null as Pending<unknown> | null };
+      let e = entries.get(ticker);
+      if (!e) {
+        e = { state: { kind: 'reading' }, listeners: new Set(), read: null };
         entries.set(ticker, e);
-        const read = io.read(ticker);
-        e.read = read;
-        read.promise.then(
-          (r) => {
-            e.read = null;
-            if (entries.get(ticker) !== e) return;
-            e.state = { kind: 'held', drawings: r.drawings, alerts: r.alerts, ...(r.notice ? { notice: r.notice } : {}) };
-            tell(e);
-          },
-          (err: unknown) => {
-            e.read = null;
-            if (isCancelled(err) || entries.get(ticker) !== e) return;
-            e.state = { kind: 'failed', reason: reasonOf(err) };
-            tell(e);
-          },
-        );
-        entry = e;
-      }
-      const e = entry;
+        start(ticker, e);
+      } else if (e.state.kind === 'failed') start(ticker, e);
       e.listeners.add(listener);
       if (e.state.kind !== 'reading') listener(e.state);
       return () => {

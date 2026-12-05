@@ -76,4 +76,20 @@ describe("an instrument's drawings and alerts, held once in the page (decision 6
     await tick();
     expect(seen).toEqual([{ kind: 'failed', reason: ': the core is away' }]);
   });
+
+  // The batched review of slice 4 (2026-12-05): a failed read stayed failed for as long as any chart showed the instrument.
+  it('reads again when a chart comes to an instrument whose read failed, every chart told how it went', async () => {
+    const { store, reads } = io();
+    const a: InstrumentState[] = [];
+    const b: InstrumentState[] = [];
+    store.watch('KXA', (s) => a.push(s));
+    reads[0]!.fail(new Error('disk'));
+    await tick();
+    expect(a).toEqual([{ kind: 'failed', reason: ': disk' }]);
+    store.watch('KXA', (s) => b.push(s));
+    expect(reads).toHaveLength(2);
+    reads[1]!.land({ drawings: [line], alerts: [] });
+    await tick();
+    expect([a.at(-1), b]).toEqual([{ kind: 'held', drawings: [line], alerts: [] }, [{ kind: 'held', drawings: [line], alerts: [] }]]);
+  });
 });

@@ -13,6 +13,7 @@ import { indicatorDef, paramsOf, type IndicatorDef } from '@improvedbroccoli/det
 import { isSavedName, MAX_SAVED_ITEMS, MAX_SAVED_NAME, MAX_TAB_INDICATORS, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, ColorPicker, ConfirmDialog, DialogShell, PromptDialog, TextInput } from '../controls';
+import { freeName, replacedName } from '../workspace/workspace-model';
 import type { IndicatorActions } from './ChartIndicators';
 import { addIndicator, canAdd, colorSlots, fromTemplate, matchingKinds, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens } from './indicator-model';
 import { TemplatesMenu, useIndicatorTemplates } from './IndicatorTemplates';
@@ -71,6 +72,7 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
   const templates = (
     <TemplatesMenu
       templates={tpl.templates}
+      usable={(t) => fromTemplate(t.indicators, perp).length > 0}
       canSave={list.length > 0}
       onApply={(t) => change(fromTemplate(t.indicators, perp))}
       onSave={() => setOpen({ kind: 'save-template' })}
@@ -87,7 +89,7 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
       <PromptDialog
         title="Save indicator template"
         label="Name"
-        initial={list.map((i) => indicatorDef(i.kind)?.short ?? i.kind).join(', ').slice(0, MAX_SAVED_NAME)}
+        initial={freeName(list.map((i) => indicatorDef(i.kind)?.short ?? i.kind).join(', '), tpl.templates.map((t) => t.name))}
         confirmLabel="Save"
         validate={(text) => {
           const name = text.trim();
@@ -95,6 +97,10 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
           if (!isSavedName(name)) return `A name is at most ${MAX_SAVED_NAME} characters, with no control characters.`;
           if (tpl.templates.length >= MAX_SAVED_ITEMS && !tpl.templates.some((t) => t.name.toLowerCase() === name.toLowerCase())) return `${MAX_SAVED_ITEMS} templates are saved: delete one first.`;
           return undefined;
+        }}
+        note={(text) => {
+          const old = replacedName(text, tpl.templates.map((t) => t.name));
+          return old === undefined ? undefined : `Replaces the saved template “${old}”.`;
         }}
         onSubmit={(text) => {
           tpl.save(text.trim(), now.current.list);

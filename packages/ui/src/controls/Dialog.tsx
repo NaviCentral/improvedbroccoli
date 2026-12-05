@@ -108,13 +108,17 @@ export function DialogShell(props: DialogShellProps) {
   );
 }
 
-/** Asks for one line of text. `validate` gives the problem with it (shown under the box), or undefined if there is none. */
+/**
+ * Asks for one line of text. `validate` gives the problem with it (shown under the box), or undefined if there is none; `note`, a word about
+ * it that doesn't stop it (a name that replaces one saved), shown there when there is no problem.
+ */
 export function PromptDialog(props: {
   title: string;
   label: string;
   initial?: string;
   confirmLabel?: string;
   validate: (text: string) => string | undefined;
+  note?: (text: string) => string | undefined;
   onSubmit: (text: string) => void;
   onCancel: () => void;
 }) {
@@ -166,7 +170,7 @@ export function PromptDialog(props: {
         }}
       />
       <div className={s.problem} role="status">
-        {text.length > 0 ? problem : ''}
+        {text.length > 0 ? (problem ?? props.note?.(text) ?? '') : ''}
       </div>
     </DialogShell>
   );

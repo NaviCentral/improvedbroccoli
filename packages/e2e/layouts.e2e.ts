@@ -256,3 +256,33 @@ test("an indicator template (decision 60, 197a): a tab's indicators saved by nam
   ]);
 });
 
+// The batched review of slice 4 (2026-12-05): each chart's undo held whole lists from before its own changes, so an undo in one tab of an
+// instrument brought back a list without the other tab's drawings (and dropped their alerts). Another tab's change now clears its undo.
+test("an undo in one tab of an instrument never undoes the other tab's drawing", async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, bars(Date.now()));
+  await page.goto('/');
+  await desk.flush();
+  await openEvent(page, 'TOYCOIN', FAKE_COIN_PERP);
+  await active(page).getByTestId('perp-interval-1m').click();
+  const drawLine = async (fy: number) => {
+    const box = (await active(page).getByTestId('perp-chart').boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.keyboard.press('Alt+h');
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * fy);
+  };
+  await drawLine(0.4);
+  await expect.poll(() => desk.core.pageData.drawings.get(FAKE_COIN_PERP)?.length).toBe(1);
+
+  await coinTabs(page).click({ button: 'right' });
+  await page.getByTestId('tab-duplicate').click();
+  await drawLine(0.6);
+  await expect.poll(() => desk.core.pageData.drawings.get(FAKE_COIN_PERP)?.length).toBe(2);
+
+  await coinTabs(page).nth(0).click();
+  await expect(active(page).locator('[data-testid="chart-drawings"] li')).toHaveCount(2);
+  await page.keyboard.press('Control+z');
+  await desk.flush();
+  await expect(active(page).locator('[data-testid="chart-drawings"] li')).toHaveCount(2);
+  expect(desk.core.pageData.drawings.get(FAKE_COIN_PERP)).toHaveLength(2);
+});
+

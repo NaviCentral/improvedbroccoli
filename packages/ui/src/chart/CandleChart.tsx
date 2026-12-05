@@ -555,7 +555,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     const rangeChanged = () => {
       if (ownersMove(g.pressed, g.wheelMs, performance.now())) {
         data.current.history = armHistory(data.current.history);
-        syncMoved();
+        syncMoved(g.pressed, g.wheelMs);
       }
       checkHistory();
     };

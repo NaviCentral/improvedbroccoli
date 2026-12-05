@@ -52,6 +52,10 @@ describe("where a chart shows another's crosshair", () => {
     expect(crosshairOn(points, from('2026-12-04T11:37:00Z', 'KXSHAREPERP:yes'), 60, mine)).toEqual({ time: at('2026-12-04T11:00:00Z'), price: 101 });
   });
 
+  it('is at the bar\'s close on the same instrument too when pointed at in an indicator\'s pane (no price)', () => {
+    expect(crosshairOn(points, { ...from('2026-12-04T12:05:00Z', mine), price: null }, 60, mine)).toEqual({ time: at('2026-12-04T12:00:00Z'), price: 103 });
+  });
+
   it('is none outside the points, or with no close at or before', () => {
     expect(crosshairOn(points, from('2026-12-04T09:59:00Z', mine), 60, mine)).toBeNull();
     expect(crosshairOn(points, from('2026-12-04T13:30:00Z', mine), 60, mine)).toBeNull();

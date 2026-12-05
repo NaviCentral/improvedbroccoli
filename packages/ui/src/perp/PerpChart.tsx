@@ -442,7 +442,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     const rangeChanged = () => {
       if (ownersMove(gesture.pressed, gesture.wheelMs, performance.now())) {
         data.current.history = armHistory(data.current.history);
-        syncMoved();
+        syncMoved(gesture.pressed, gesture.wheelMs);
       }
       checkHistory();
     };

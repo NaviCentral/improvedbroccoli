@@ -22,10 +22,11 @@ export const IndicatorTemplatesContext = createContext<IndicatorTemplates>({ tem
 
 export const useIndicatorTemplates = (): IndicatorTemplates => useContext(IndicatorTemplatesContext);
 
-export function TemplatesMenu({ templates, canSave, onApply, onSave, onDelete }: { templates: readonly WorkspaceTemplate[]; canSave: boolean; onApply(t: WorkspaceTemplate): void; onSave(): void; onDelete(name: string): void }) {
+/** `usable`: whether a template has an indicator for this chart (on an event market's, not only a perp's own); one that hasn't is offered disabled. */
+export function TemplatesMenu({ templates, usable, canSave, onApply, onSave, onDelete }: { templates: readonly WorkspaceTemplate[]; usable(t: WorkspaceTemplate): boolean; canSave: boolean; onApply(t: WorkspaceTemplate): void; onSave(): void; onDelete(name: string): void }) {
   const items: MenuItem[] = [
     templates.length > 0
-      ? { kind: 'group', label: 'Apply a template', items: templates.map((t, i) => ({ label: t.name, testId: `templates-apply-${i}`, onSelect: () => onApply(t) })) }
+      ? { kind: 'group', label: 'Apply a template', items: templates.map((t, i) => ({ label: t.name, disabled: !usable(t), testId: `templates-apply-${i}`, onSelect: () => onApply(t) })) }
       : { kind: 'heading', label: 'No templates saved yet.', note: true },
     { kind: 'separator' },
     { label: 'Save indicators as template…', disabled: !canSave, testId: 'templates-save', onSelect: onSave },

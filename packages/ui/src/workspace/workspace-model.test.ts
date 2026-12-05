@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { alsoAnnounced, byIndex, close, deleteLayout, deleteTemplate, duplicateTab, saveTemplate, enterLabel, layoutTabs, openLayout, saveLayout, setGridShape, setSync, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
+import { alsoAnnounced, byIndex, close, deleteLayout, deleteTemplate, duplicateTab, freeName, replacedName, saveTemplate, enterLabel, layoutTabs, openLayout, saveLayout, setGridShape, setSync, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
@@ -486,6 +486,13 @@ describe('the perp tabs', () => {
     expect([...alsoAnnounced(ws, ws.tabs[3]!.id)]).toEqual(['engulfing']);
     expect([...alsoAnnounced(setTabState(ws, ws.tabs[3]!.id, { interval: 60 }), ws.tabs[3]!.id)]).toEqual([]);
     expect([...alsoAnnounced(ws, perpId)]).toEqual([]);
+    // An event market's YES tab and its NO tab announce mirrored hits, not the same ones: neither is told of the other's.
+    const a = ws.tabs[1]!.id;
+    let ev = setTabState(ws, a, { selectedMarket: 'A-1', detectors: [{ kind: 'engulfing', on: true }] });
+    ev = duplicateTab(ev, a);
+    const copy = ev.activeId;
+    expect([...alsoAnnounced(ev, copy)]).toEqual(['engulfing']);
+    expect([...alsoAnnounced(setTabState(ev, copy, { view: 'no' }), copy)]).toEqual([]);
     // The Account tab isn't duplicated; at the cap nothing is.
     expect(duplicateTab(ws, ws.tabs[0]!.id)).toBe(ws);
   });
@@ -586,6 +593,34 @@ describe('the perp tabs', () => {
     const kept = saveTemplate(ws, 'Copy', list);
     list[0]!.params.length = 50;
     expect(kept.templates[0]!.indicators[0]!.params.length).toBe(9);
+  });
+
+  // The batched review of slice 4 (2026-12-05): a tab gone from a cell closed the cells up, moving every chart after it.
+  it('fills a cell freed in its own place (decision 60, 194a): a tab replaced by a pick, or the tab in view closed, the other charts staying put', () => {
+    const five: Workspace = { version: 1, tabs: ['A', 'B', 'C', 'D', 'E'].map(eventTab), active: 1, grid: { shape: 'four', cells: [0, 1, 2, 3] } };
+    const ws = initialWorkspace(five);
+    const ids = ws.tabs.slice(1).map((t) => t.id);
+    expect(ws.grid.cells).toEqual(ids.slice(0, 4));
+    // B, in view, replaced by X: X in B's cell.
+    const replaced = pick(ws, { eventTicker: 'X', market: null }, 'replace', false, none).ws;
+    const x = replaced.activeId;
+    expect(withGrid(ws, replaced).grid.cells).toEqual([ids[0], x, ids[2], ids[3]]);
+    // B closed: C (to its right) in view in its own cell, and E, hidden, in B's.
+    expect(withGrid(ws, close(ws, ids[1]!)).grid.cells).toEqual([ids[0], ids[4], ids[2], ids[3]]);
+    // With nothing left to fill it, a freed cell goes and the cells after it move up.
+    const four = initialWorkspace({ ...five, tabs: five.tabs.slice(0, 4) });
+    const f = four.tabs.slice(1).map((t) => t.id);
+    expect(withGrid(four, close(four, f[1]!)).grid.cells).toEqual([f[0], f[2], f[3]]);
+    // With the Account tab in view, there is no layout to save: the grid behind it is unseen.
+    expect(layoutTabs(select(ws, ws.tabs[0]!.id))).toEqual([]);
+  });
+
+  // The batched review of slice 4 (2026-12-05): "Layout N" from the count, or the indicators' names, could be a saved one's, replaced unsaid.
+  it('suggests a name no saved one has (case aside), cut to fit, and tells which a name would replace', () => {
+    expect(freeName('Layout', ['Layout 2'])).toBe('Layout');
+    expect(freeName('Layout', ['layout', 'Layout 2'])).toBe('Layout 3');
+    expect(freeName('x'.repeat(70), ['x'.repeat(60)])).toBe(`${'x'.repeat(58)} 2`);
+    expect([replacedName(' sma, rsi ', ['SMA, RSI', 'Trend']), replacedName('New', ['Trend'])]).toEqual(['SMA, RSI', undefined]);
   });
 
   it('keeps the sync switches (decision 60, 195a), off to start, each saved only when on, whatever the shape', () => {
