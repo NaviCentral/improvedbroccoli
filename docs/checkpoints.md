@@ -5,7 +5,7 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
-### 2026-12-04: parity slice 3's gate (step 4): chart types
+### 2026-12-04: parity slice 3's gate (step 4): chart types; passed on 2026-12-05
 
 **What changed:**
 - **Slice 3's steps 1 to 3 are in:** the chart type select in each top bar, a perp's and an event market's, with TradingView's

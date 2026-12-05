@@ -130,36 +130,16 @@ order:
 What the screen is now is [screen.md](screen.md) ("Alerts on an indicator", the indicators, "The perp tab"); the steps' checks are in
 [checkpoints.md](checkpoints.md).
 
-**Slice 3: chart types** (175a; its shape is decision 59, 189a to 192a). In steps:
-1. **The frame and the plain types:** the chart type is the tab's (190a: `chartType` with the workspace's tab, read leniently as its
-   interval, a new tab taking the type of the chart tab viewed last), chosen from a menu in each top bar (TradingView's names), on a
-   perp's chart and an event market's alike (192a). A change swaps the chart's main series in place (the drawings, the detections'
-   marks, the position's and the marks' lines put back on the new one), the bars kept. The types the library draws as they are:
-   candles, bars, line, area, baseline and columns. What each draws from the chart's points is a pure module, tested. **In**
-   (2026-12-04): rather than swapping the main series, the candle series stays (see-through under any other type: `candleStyle`) with
-   all that rests on it, and a display series of the type draws over it (`display-series.ts`, `displayData`), taking no part in the
-   axis's range; the select in both top bars (`ChartTypeSelect`); `chartType` on the workspace's tabs (the protocol's lenient read,
-   the store unchanged), carried to a new tab and kept on a reopened one.
-2. **The rest of the line family:** line with markers, step line, HLC area (the area between the highs and the lows, its close a line:
-   a custom series). **In** (2026-12-04): line with markers and step line as the library's line (`pointMarkersVisible`,
-   `LineType.WithSteps`); the HLC area a custom series (`hlc-area-series.ts`), its bands broken at a slot with no candle.
-3. **The rest of the candle and bar families:** hollow candles, volume candles (each candle as wide as its volume: a custom series),
-   high-low and Heikin Ashi (computed from the real bars, pure, tested against a worked example; indicators, detectors, alerts and the
-   drawings' magnet still on the real bars: 191a). **In** (2026-12-04): hollow candles and high-low as the library's candles with each
-   bar's own colours; Heikin Ashi computed (`heikinAshi`, a worked example by hand) and drawn as candles; volume candles a custom series
-   (`volume-candle-series.ts`, the widths by `volumeShare`). A hollow last candle's label on the axis takes its see-through fill.
-   **The batched review of steps 1 to 3** (2026-12-04): its blocking finding made as it recommended: the type's series was drawn over
-   everything resting on the candle series (the drawings, the detections' and fills' marks, the price lines) and over the volume, the
-   indicators and the bid and ask lines, the library drawing a series' primitives and lines with it and a new series on top (Columns
-   hid all under each close): it is now put just under the see-through candles at each type change (`setSeriesOrder`), so all of them
-   draw over it. Its others: the HLC area broke at no slot (the library leaves out a slot with no candle), now at a skip in the bars'
-   logical indexes (`runsOf`, pure); high-low's last value was the low (drawn as candles), now a custom series of its own with the real
-   close (`high-low-series.ts`); hollow candles' and columns' colours, each bar's own, went stale at a change of the colours, now drawn
-   again with them; three tests that couldn't tell their rule from another made to (a bar closing above its open under the close before,
-   and the reverse, a doji, a Heikin Ashi gap). Its notes: the custom series' axis label in the accent; `parseWorkspace`'s comment put
-   back on it.
-4. **The slice's gate:** the owner switches a perp's chart and an event market's through each type, sees the indicators, the
-   detections and the drawings stay on the real bars, and a new tab start with the type viewed last.
+**Slice 3: chart types** (175a; decision 59, 189a to 192a; done 2026-12-05). TradingView's thirteen time-based types, a select in each
+top bar, the tab's own as its interval (190a), on both kinds of market (192a): the candle series stays under every type, see-through
+under the others, with all that rests on it (the drawings, the marks, the price lines, the axis's range), and a display series of the
+type draws just under it (`chart-type.ts`, `display-series.ts`; the HLC area, volume candles and high-low custom series of the app's
+own); indicators, detectors, alerts and the magnet read the real bars (191a; Heikin Ashi computed, pure). Its batched review's fixes
+made (the type was drawn over all that rests on the candles). The gate, passed by the owner on 2026-12-05 ("all good proceed"). The
+price-based types later (189a). What the screen is now is [screen.md](screen.md) ("The chart type"); the steps' checks are in
+[checkpoints.md](checkpoints.md).
+
+**Slice 4: layouts** (175a: multi-chart, sync, saved layouts and indicator templates): next, its steps to be proposed to the owner.
 
 ## What the owner does by hand
 
