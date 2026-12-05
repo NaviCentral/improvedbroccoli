@@ -49,7 +49,9 @@ export class IndicatorLayer {
   ) {}
 
   private formatOf(ind: ShownIndicator): PriceFormat {
-    return pricedValues(ind) ? this.opts.priceFormat() : PLAIN_FORMAT;
+    if (pricedValues(ind)) return this.opts.priceFormat();
+    const d = ind.def.decimals;
+    return d === undefined ? PLAIN_FORMAT : { type: 'price', precision: d, minMove: 10 ** -d };
   }
 
   /** The tab's indicators now, in the model's order; their lines are drawn again over the points last given. */

@@ -22,7 +22,7 @@ import type { Bar, Series } from './bar';
 import { macd, rsi } from './momentum';
 import { atr, bollinger } from './volatility';
 
-export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap' | 'oi';
+export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap' | 'oi' | 'funding';
 
 /**
  * What an indicator may read beyond its bars: the day a bar's time falls in (any number naming it), the chart's; and the first time
@@ -66,6 +66,10 @@ export interface IndicatorDef {
   units: 'price' | 'plain';
   /** Levels drawn across its pane (RSI's 70, 50 and 30); none for most. */
   levels?: readonly number[];
+  /** Decimals for its plain values, in the legend and on its pane's axis: 2 unless it says (the funding rate's 4). */
+  decimals?: number;
+  /** Offered only on a perp's chart: its values are a perp's own (an event market has no funding). */
+  perpOnly?: true;
   params: readonly ParamSpec[];
   outputs: readonly OutputSpec[];
   /** Each output's series over `bars`, by the output's key, given inputs `paramsOf` has read and the chart's days. */
@@ -176,6 +180,20 @@ export const INDICATORS: readonly IndicatorDef[] = [
     params: [],
     outputs: [{ key: 'oi', label: 'OI', style: 'line', color: '#ff9800' }],
     compute: (bars) => ({ oi: bars.map((b) => b.openInterest ?? null) }),
+  },
+  {
+    // A perp's funding rate (decision 58; slice 2, step 5), in percent: each bar's the last funding's at or before its open, held
+    // until the next (Kalshi pays every 8 hours), in a pane of its own; none before the first funding held.
+    kind: 'funding',
+    name: 'Funding Rate',
+    short: 'Funding',
+    place: 'pane',
+    units: 'plain',
+    decimals: 4,
+    perpOnly: true,
+    params: [],
+    outputs: [{ key: 'funding', label: 'Funding', style: 'line', color: '#e91e63' }],
+    compute: (bars) => ({ funding: bars.map((b) => b.funding ?? null) }),
   },
 ];
 

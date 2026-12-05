@@ -199,7 +199,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
 
   const tabMode = { view, error, selected, onSelect: select };
   // The indicators are the market chart's: while All outcomes shows, the button is off and `/` is not the tab's.
-  const indicatorDialogs = useIndicatorDialogs(indicators, (next) => onTabState({ indicators: next }), indicatorKey && candles === 'market');
+  const indicatorDialogs = useIndicatorDialogs(indicators, (next) => onTabState({ indicators: next }), indicatorKey && candles === 'market', false);
   const alertWatched = useAlertWatched(selected);
   const outcomes = (): ReactElement => {
     if (kind === 'ladder') return <LadderPanel tab={tabMode} />;

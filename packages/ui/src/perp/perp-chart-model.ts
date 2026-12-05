@@ -29,7 +29,7 @@
  *
  * The points have the event chart's shape (`ChartPoint`), so `quote-lines.ts`, `tailFrom` and the fit's rules apply as they are.
  */
-import type { ChartInterval, PerpBar } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, PerpFunding } from '@improvedbroccoli/protocol';
 import { barSlot, contractsOf, join, MAX_POINTS, nextSlot, slotTime, type ChartPoint } from '../chart/bar-grid';
 import { lookback, tailFrom } from '../chart/candle-model';
 import { answeredHistory, reloadWindow, type CandleWindow, type HistoryState } from '../chart/chart-history';
@@ -167,3 +167,54 @@ export function redrawFrom(prev: readonly ChartPoint[], next: readonly ChartPoin
   while (from > 0 && next[from - 1]!.time >= slot) from--;
   return from;
 }
+
+// ---- The funding rate (decision 58; the parity phase's slice 2, step 5) -------------------------------------------------------------
+
+/** The fundings held for a perp: the span read (Unix seconds; both 0 when none) and the fundings in it, oldest first. */
+export interface FundingsHeld {
+  fromTs: number;
+  toTs: number;
+  list: readonly PerpFunding[];
+}
+
+export const NO_FUNDINGS: FundingsHeld = { fromTs: 0, toTs: 0, list: [] };
+
+/** How often the chart looks whether to read fundings: the latest every FUNDING_FRESH_SEC, older ones when the bars reach back past them. */
+export const FUNDING_POLL_MS = 15_000;
+/** The latest fundings are read again after this long (Kalshi pays every 8 hours: a new one shows within 5 minutes). */
+export const FUNDING_FRESH_SEC = 300;
+/** The most one read may span, in seconds (`MAX_PERP_FUNDING_DAYS`). */
+const MAX_FUNDING_SPAN_SEC = 400 * 86_400;
+
+/**
+ * The fundings read next for bars that reach back to `barsFromTs`, at `nowSec`, given those held: none held, the bars' span (at most
+ * the most one read may span, its newest part); the bars reaching back past those held, the span between; those held older than
+ * FUNDING_FRESH_SEC, the latest, from an hour before their end (a funding written late is read again); else none.
+ */
+export function fundingWindow(held: FundingsHeld, barsFromTs: number, nowSec: number): { fromTs: number; toTs: number } | null {
+  const now = Math.floor(nowSec);
+  if (held.toTs === 0) return { fromTs: Math.max(Math.floor(barsFromTs), now - MAX_FUNDING_SPAN_SEC), toTs: now };
+  if (barsFromTs < held.fromTs) return { fromTs: Math.max(Math.floor(barsFromTs), held.fromTs - MAX_FUNDING_SPAN_SEC), toTs: held.fromTs };
+  if (now - held.toTs >= FUNDING_FRESH_SEC) return { fromTs: held.toTs - 3600, toTs: now };
+  return null;
+}
+
+/** The fundings held with a read of `w` merged in: the span grown to hold it, a funding read again replacing the one held, oldest first. */
+export function mergedFundings(held: FundingsHeld, w: { fromTs: number; toTs: number }, read: readonly PerpFunding[]): FundingsHeld {
+  const byTime = new Map<number, PerpFunding>();
+  for (const f of held.list) byTime.set(f.timeMs, f);
+  for (const f of read) byTime.set(f.timeMs, f);
+  return { fromTs: held.toTs === 0 ? w.fromTs : Math.min(held.fromTs, w.fromTs), toTs: Math.max(held.toTs, w.toTs), list: [...byTime.values()].sort((a, b) => a.timeMs - b.timeMs) };
+}
+
+/** The points with each one's funding rate, in percent: the last funding's at or before its time (a bar's open); none before the first held, or for a rate not a number. */
+export function withFunding(points: ChartPoint[], fundings: readonly PerpFunding[]): ChartPoint[] {
+  if (fundings.length === 0) return points;
+  let j = -1;
+  return points.map((p) => {
+    while (j + 1 < fundings.length && fundings[j + 1]!.timeMs / 1000 <= p.time) j++;
+    const rate = j < 0 ? Number.NaN : Number(fundings[j]!.rate) * 100;
+    return Number.isFinite(rate) ? { ...p, funding: rate } : p;
+  });
+}
+

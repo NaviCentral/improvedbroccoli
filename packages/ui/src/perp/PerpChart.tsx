@@ -28,7 +28,7 @@
  * (`chart/ChartDetections.ts`). A bar is closed as of the time the read that brought it was asked, not answered: a read asked before a
  * bar's close and answered after it brings the bar as it was then, not its close (171a).
  */
-import type { ChartInterval, PerpBar, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { ChartInterval, PerpBar, PerpFunding, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Pending } from '../data';
@@ -47,7 +47,7 @@ import { useQuotesShown } from '../chart/chart-quotes';
 import { appliedRangeOff, FIT_WAIT_MS, fitStep, logicalOf, lookback, MAX_REFITS, NOT_FITTED, REST_RETRY_MS, RIGHT_OFFSET_BARS, type FitEvent, type FitState } from '../chart/candle-model';
 import { armHistory, askedHistory, failedHistory, olderWindow, ownersMove, prependedCount, startHistory, type HistoryState } from '../chart/chart-history';
 import { quotePointAt, type QuotePoint, type QuoteSide } from '../chart/quote-lines';
-import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, latestWindow, mergePerpBars, redrawFrom, toPerpPoints, type Redraw } from './perp-chart-model';
+import { answeredPerpHistory, CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, FUNDING_POLL_MS, fundingWindow, latestWindow, mergedFundings, mergePerpBars, NO_FUNDINGS, redrawFrom, toPerpPoints, withFunding, type FundingsHeld, type Redraw } from './perp-chart-model';
 import type { PositionLine } from './perp-position-lines';
 import { crosshairText, formatNumber, type PerpPriceSpec } from './perp-price';
 import s from './PerpTab.module.css';
@@ -64,6 +64,8 @@ export interface PerpChartProps {
   /** The market read said there is no such perp: the chart says so instead of loading. */
   missing?: boolean;
   getCandles: GetPerpCandles;
+  /** The fundings paid in [fromTs, toTs), Unix seconds, oldest first (the Funding Rate indicator's; decision 58). */
+  getFunding(ticker: string, fromTs: number, toTs: number): Pending<PerpFunding[]>;
   /** The owner's open position in this perp, a line per subaccount. */
   positions: PositionLine[];
   /** The tab's indicators (decision 55, 170b), and what their legend's buttons do. */
@@ -89,7 +91,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, positions, indicators, indicatorActions, tabId, detectors, drawingKeys }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, getFunding, positions, indicators, indicatorActions, tabId, detectors, drawingKeys }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -125,8 +127,11 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     askedSec: 0,
   });
   const older = useRef<{ cancel?: () => void; retry?: ReturnType<typeof setTimeout> }>({});
-  const now = useRef({ ticker, interval, spec, shown, getCandles, quotesShown, positions });
-  now.current = { ticker, interval, spec, shown, getCandles, quotesShown, positions };
+  const now = useRef({ ticker, interval, spec, shown, getCandles, getFunding, quotesShown, positions });
+  now.current = { ticker, interval, spec, shown, getCandles, getFunding, quotesShown, positions };
+  /** The perp's fundings held (the Funding Rate indicator's; decision 58), and the perp they are: none for another. */
+  const fundings = useRef<{ ticker: string; held: FundingsHeld }>({ ticker: '', held: NO_FUNDINGS });
+  const fundingsOf = (t: string): readonly PerpFunding[] => (fundings.current.ticker === t ? fundings.current.held.list : []);
   const ind = useChartIndicators({
     indicators,
     priceFormat: () => priceFormatOf(now.current.spec),
@@ -149,7 +154,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       const { ticker: t, spec: sp, getCandles: read } = now.current;
       if (!sp) return null;
       const p = read(t, iv, fromTs, toTs);
-      return { promise: p.promise.then((bars) => toPerpPoints(bars, iv, sp, fromTs, toTs)), cancel: p.cancel };
+      return { promise: p.promise.then((bars) => withFunding(toPerpPoints(bars, iv, sp, fromTs, toTs), fundingsOf(t))), cancel: p.cancel };
     },
   });
   const onIndicatorAlert = (id: number) => {
@@ -246,7 +251,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
   const build = useCallback((): ChartPoint[] => {
     const held = data.current;
     const sp = now.current.spec;
-    return held.bars && sp ? toPerpPoints(held.bars, now.current.interval, sp, held.fromTs, held.toTs) : [];
+    return held.bars && sp ? withFunding(toPerpPoints(held.bars, now.current.interval, sp, held.fromTs, held.toTs), fundingsOf(now.current.ticker)) : [];
   }, []);
 
   const step = useCallback(
@@ -532,6 +537,43 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       pending?.cancel();
     };
   }, [ticker, interval, reading, pollMs, specKey, show, build, startOver]);
+
+  // The funding rate's fundings (decision 58), read while the tab has the Funding Rate indicator: the span the bars reach back to once
+  // they are held, then the latest every 5 minutes and older ones as history reaches back past them (`fundingWindow`); a read that
+  // lands draws the chart again, its points carrying each bar's rate (`withFunding`).
+  const wantsFunding = indicators.some((i) => i.kind === 'funding');
+  useEffect(() => {
+    if (!wantsFunding || !reading || status !== 'ready') return undefined;
+    if (fundings.current.ticker !== ticker) fundings.current = { ticker, held: NO_FUNDINGS };
+    let pending: Pending<PerpFunding[]> | undefined;
+    let live = true;
+    const tick = () => {
+      const held = data.current;
+      if (pending || held.bars === null) return;
+      const w = fundingWindow(fundings.current.held, held.fromTs, Date.now() / 1000);
+      if (!w) return;
+      const p = now.current.getFunding(ticker, w.fromTs, w.toTs);
+      pending = p;
+      p.promise.then(
+        (list) => {
+          pending = undefined;
+          if (!live || fundings.current.ticker !== ticker) return;
+          fundings.current = { ticker, held: mergedFundings(fundings.current.held, w, list) };
+          show(build(), 'all');
+        },
+        () => {
+          pending = undefined; // the next tick tries again
+        },
+      );
+    };
+    tick();
+    const timer = setInterval(tick, FUNDING_POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      pending?.cancel();
+    };
+  }, [ticker, wantsFunding, reading, status, show, build]);
 
   // The position's lines, drawn again when they change (a new list of the same lines draws nothing) or with the theme; a new chart draws
   // them as it is built.

@@ -191,6 +191,25 @@ test("Open Interest is drawn in a pane of its own, the legend giving the last ba
   await expect(tabInView(page).getByTestId('indicator-pane-legend-1').getByTestId('indicator-value-1-oi')).toHaveText('5399.00');
 });
 
+// The Funding Rate (the parity phase's slice 2, step 5; decision 58): a perp's own, in a pane, in percent with four decimals.
+test("the Funding Rate is drawn in a pane of its own, the legend giving the rate in percent", async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, INTERVAL, bars());
+  await openPerp(page, desk, FAKE_COIN_PERP);
+  await tabInView(page).getByTestId('perp-indicators').click();
+  const dialog = page.getByTestId('indicators-dialog');
+  await dialog.getByTestId('indicators-search').fill('funding');
+  await dialog.getByTestId('indicator-add-funding').click();
+  await dialog.getByTestId('indicators-close').click();
+  await expect(legend(page)).toHaveAttribute('data-panes', '2');
+  await offChart(page);
+  // The fake coin's rate is 0.0125% a funding, half to one and a half times it by the hour.
+  const value = tabInView(page).getByTestId('indicator-pane-legend-1').getByTestId('indicator-value-1-funding');
+  await expect(value).toHaveText(/^0\.0\d{3}$/);
+  const rate = Number(await value.textContent());
+  expect(rate >= 0.0062 && rate <= 0.0188).toBe(true);
+  expect(desk.core.perps.reads.some((r) => r.kind === 'funding' && r.ticker === FAKE_COIN_PERP)).toBe(true);
+});
+
 // The panes (step 2, and step 1's review): RSI and MACD each in a pane of their own below the price, in the order added, each legend at
 // its pane's top; RSI removed, its pane goes and MACD's moves up, its legend with it.
 test('RSI and MACD each take a pane below the price, their legends at their panes; removing the first moves the second up', async ({ page, desk }) => {

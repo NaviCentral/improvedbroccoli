@@ -43,7 +43,7 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   (2026-12-04): VWAP from the start of each New York day, with one pair of bands (182a's "00:00 UTC on a perp" was a mistaken fact:
   Kalshi's perp daily candles end at New York's midnight; the log's correction waits for the owner). Step 3 is in (2026-12-04):
   anchored VWAP, a drawing. Step 4 is in (2026-12-04): Open Interest, a pane. The batched review of steps 1 to 4 is in (2026-12-04),
-  its fixes made. Next: step 5, the funding rate.
+  its fixes made. Step 5 is in (2026-12-04): the Funding Rate, a perp's pane. Next: step 6, the premium index.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh

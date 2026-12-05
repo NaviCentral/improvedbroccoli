@@ -5,6 +5,22 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2, step 5, the funding rate
+
+**What changed:**
+- **Funding Rate** is in Indicators on a perp's chart (not on an event market's). It's a line in a pane of its own: the rate of each
+  8-hourly funding in percent, held until the next, with four decimals ("0.0150").
+- It takes alerts like the other indicators, for example the funding rate crossing 0.
+
+**To try:**
+1. `pnpm start`, open a perp at 1h, and add **Funding Rate** from Indicators. A pane opens with a stepped line; the legend gives the
+   rate now in effect, which is the last one paid.
+2. Scroll back a few days: earlier fundings fill in as the chart reads them.
+3. Open an event market's Indicators: Funding Rate isn't offered there.
+
+**Not done:**
+- The header's estimate of the next funding isn't drawn at the pane's end.
+
 ### 2026-12-04: the batched review of slice 2's steps 1 to 4
 
 **What changed:**

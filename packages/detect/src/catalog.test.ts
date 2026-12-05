@@ -27,7 +27,7 @@ describe('the indicator catalog', () => {
 
   it('finds an indicator by its kind, and none for a kind it does not have', () => {
     expect(indicatorDef('sma')?.short).toBe('SMA');
-    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr', 'vwap', 'oi']);
+    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr', 'vwap', 'oi', 'funding']);
     expect(indicatorDef('nope')).toBeUndefined();
     expect(indicatorDef('constructor')).toBeUndefined();
   });
@@ -79,6 +79,12 @@ describe('the indicator catalog', () => {
     expect(defaultParams(indicatorDef('vwap')!)).toEqual({ mult: 1 });
     // The bars covering a day only from part of the way through (from 60, the day starting at 0): that day blank, the next whole.
     expect(indicatorDef('vwap')!.compute(bars, { mult: 2 }, { ...DAYS, from: 60 }).vwap).toEqual([null, null, null, 20, null]);
+  });
+
+  it("the Funding Rate: each bar's, in percent, a perp's own, with four decimals", () => {
+    const def = indicatorDef('funding')!;
+    expect(def.compute([{ ...bar(60, 1), funding: 0.015 }, bar(120, 2)], {}, DAYS)).toEqual({ funding: [0.015, null] });
+    expect([def.perpOnly, def.decimals, indicatorDef('oi')!.perpOnly]).toEqual([true, 4, undefined]);
   });
 
   it("Open Interest: each bar's, none where a bar has none", () => {

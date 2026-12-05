@@ -79,6 +79,11 @@ describe("the indicators' legend", () => {
     ]);
     expect(legendRows(shown, (id) => lines[id] ?? {}, 180, price)[0]!.values[0]!.text).toBe('2.0 c');
     expect(legendRows(shown, (id) => lines[id] ?? {}, 60, price)[0]!.values[0]!.text).toBe('');
+    // A plain value with two decimals (RSI's), or its indicator's own (the funding rate's four, in percent).
+    const plain = shownIndicators([{ id: 3, kind: 'rsi', params: {} }, { id: 4, kind: 'funding', params: {} }]);
+    const plainLines: Record<number, Record<string, { time: number; value: number }[]>> = { 3: { rsi: [{ time: 60, value: 61.234 }] }, 4: { funding: [{ time: 60, value: 0.015 }] } };
+    const rows = legendRows(plain, (id) => plainLines[id] ?? {}, null, price);
+    expect(rows.map((r) => r.values[0]!.text)).toEqual(['61.23', '0.0150']);
   });
 });
 
@@ -94,10 +99,12 @@ describe("the indicators' dialogs", () => {
   });
 
   it('list every indicator for nothing typed, else those whose name or short name has it', () => {
-    expect(matchingKinds('').map((d) => d.kind)).toContain('sma');
-    expect(matchingKinds('simple').map((d) => d.kind)).toEqual(['sma']);
-    expect(matchingKinds(' SMA ').map((d) => d.kind)).toEqual(['sma']);
-    expect(matchingKinds('nothing like it')).toEqual([]);
+    expect(matchingKinds('', true).map((d) => d.kind)).toContain('sma');
+    expect(matchingKinds('simple', true).map((d) => d.kind)).toEqual(['sma']);
+    expect(matchingKinds(' SMA ', true).map((d) => d.kind)).toEqual(['sma']);
+    expect(matchingKinds('nothing like it', true)).toEqual([]);
+    // A perp's own (the funding rate) is offered on a perp's chart only; open interest on both.
+    expect([matchingKinds('funding', true).map((d) => d.kind), matchingKinds('funding', false), matchingKinds('open interest', false).map((d) => d.kind)]).toEqual([['funding'], [], ['oi']]);
   });
 
   it('open on `/` with no modifier, never when it is typed into a field', () => {

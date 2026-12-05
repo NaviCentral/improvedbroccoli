@@ -557,6 +557,13 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
 - **Open Interest** (slice 2, step 4): each bar's open interest at its end, in contracts, a line in a pane of its own; on a perp
   from Kalshi's candles (a bar built from several, the last that gives one), and on an event market too, whose bars carry it. Its
   values are written as an oscillator's, with two decimals and no grouping ("5399.00"). It takes alerts as the other indicators do.
+- **Funding Rate** (slice 2, step 5), a perp's only (the Indicators dialog offers it on a perp's chart, not an event market's): each
+  bar's rate in percent, four decimals ("0.0150"), the last funding's at or before the bar's open, held until the next (Kalshi pays
+  every 8 hours, at 05:00, 13:00 and 21:00 UTC), a line in a pane of its own; none before the first funding held. The chart reads the
+  fundings only while the tab has the indicator: the span its bars reach back to once they are held, the latest every 5 minutes (from
+  an hour before, so a funding written late is read again), and older ones as history reaches back. Kalshi's estimate of the next
+  funding stays in the tab's header. It takes alerts as the other indicators do (an alert's own reads carry the fundings the chart
+  holds).
 
 ## The detectors
 

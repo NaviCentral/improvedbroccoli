@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { askedHistory, startHistory } from '../chart/chart-history';
 import { quoteLine } from '../chart/quote-lines';
 import { closedBars } from '../chart/detection-model';
-import { answeredPerpHistory, closedAsOf, latestWindow, mergePerpBars, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints } from './perp-chart-model';
+import { answeredPerpHistory, closedAsOf, FUNDING_FRESH_SEC, fundingWindow, latestWindow, mergedFundings, mergePerpBars, NO_FUNDINGS, QUIET_HISTORY_END_SEC, redrawFrom, toPerpPoints, withFunding } from './perp-chart-model';
 import { perpPriceSpec } from './perp-price';
 
 const BTC = perpPriceSpec({ contractSize: 100, underlyingMultiplier: 1_000_000, tickSize: 100 })!;
@@ -115,3 +115,30 @@ describe('the perp chart points', () => {
     expect(closedBars(points, 1, closedAsOf(T0 + 123)).map((b) => b.time)).toEqual([T0, T0 + 60]);
   });
 });
+
+describe('the funding rate on the points (decision 58)', () => {
+  const H = 3600;
+  const f = (sec: number, rate: string) => ({ timeMs: sec * 1000, rate });
+
+  it("gives each point the rate of the last funding at or before its time, in percent; none before the first, or for a rate not a number", () => {
+    const points = [0, 1, 8, 9, 16].map((h) => ({ time: h * H, volume: 0 }));
+    const out = withFunding(points, [f(H, '0.00015'), f(8 * H, '-0.0001'), f(16 * H, 'x')]);
+    expect(out.map((p) => p.funding)).toEqual([undefined, 0.015, -0.01, -0.01, undefined]);
+    expect(withFunding(points, [])).toBe(points);
+  });
+
+  it('reads the bars span first, then older ones as the bars reach back, and the latest every five minutes from an hour before', () => {
+    const now = 1_000_000;
+    expect(fundingWindow(NO_FUNDINGS, now - 86_400, now)).toEqual({ fromTs: now - 86_400, toTs: now });
+    expect(fundingWindow(NO_FUNDINGS, now - 500 * 86_400, now)).toEqual({ fromTs: now - 400 * 86_400, toTs: now }); // the most one read spans
+    const held = mergedFundings(NO_FUNDINGS, { fromTs: now - 86_400, toTs: now }, [f(now - 3 * H, '0.0001')]);
+    expect(held).toEqual({ fromTs: now - 86_400, toTs: now, list: [f(now - 3 * H, '0.0001')] });
+    expect(fundingWindow(held, now - 86_400, now + 60)).toBeNull();
+    expect(fundingWindow(held, now - 2 * 86_400, now + 60)).toEqual({ fromTs: now - 2 * 86_400, toTs: now - 86_400 });
+    expect(fundingWindow(held, now - 86_400, now + FUNDING_FRESH_SEC)).toEqual({ fromTs: now - H, toTs: now + FUNDING_FRESH_SEC });
+    // A funding read again replaces the one held; the span grows; oldest first.
+    const more = mergedFundings(held, { fromTs: now - H, toTs: now + 600 }, [f(now - 3 * H, '0.0002'), f(now + 300, '0.0003')]);
+    expect(more).toEqual({ fromTs: now - 86_400, toTs: now + 600, list: [f(now - 3 * H, '0.0002'), f(now + 300, '0.0003')] });
+  });
+});
+

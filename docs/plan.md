@@ -163,7 +163,11 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    **The first part is in** (2026-12-04): the read (`perp-funding`, checked where it enters the core: a ticker, whole seconds, at most
    `MAX_PERP_FUNDING_DAYS`, 400 days; the service reads Kalshi's historical funding rates, the perp's own in the range, oldest first, each
    its time and its rate as exact decimal text; the fake core's, at its perps' funding hours). Kalshi pays every 8 hours, at 05:00,
-   13:00 and 21:00 UTC (its public history for KXBTCPERP, read 2026-12-04; its spec names no interval). The pane is the second part.
+   13:00 and 21:00 UTC (its public history for KXBTCPERP, read 2026-12-04; its spec names no interval). **The second part is in**
+   (2026-12-04): the Funding Rate indicator (`funding`, a perp's only: `perpOnly`, the dialog's `matchingKinds` keeping it off an event
+   market's; four decimals: `decimals`, for its legend and its pane's axis); each point's rate in percent (`withFunding`); the chart's
+   reads while the tab has it (`fundingWindow`, `mergedFundings`), a read that lands drawing again. The estimate of the next funding
+   stays in the header, not drawn at the pane's end.
 6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m.
 7. **The marks and the index** (185a): the settlement mark, the liquidation mark and the index as horizontal lines at their current
    values, each with its switch.

@@ -33,7 +33,7 @@ export interface IndicatorDialogs {
  * A tab's indicator dialogs over its list (`list`, changed through `onChange`). `active`: the tab is the one in view in the main window,
  * so `/` is its to take.
  */
-export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChange: (next: readonly WorkspaceIndicator[]) => void, active: boolean): IndicatorDialogs {
+export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChange: (next: readonly WorkspaceIndicator[]) => void, active: boolean, perp: boolean): IndicatorDialogs {
   const [open, setOpen] = useState<Open>(null);
   const now = useRef({ list, onChange });
   now.current = { list, onChange };
@@ -66,7 +66,7 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
   const editing = open?.kind === 'settings' ? list.find((i) => i.id === open.id) : undefined;
   const editingDef = editing ? indicatorDef(editing.kind) : undefined;
   let dialogs: ReactNode = null;
-  if (open?.kind === 'add') dialogs = <AddDialog list={list} onAdd={(kind) => change(addIndicator(now.current.list, kind))} onClose={() => setOpen(null)} />;
+  if (open?.kind === 'add') dialogs = <AddDialog list={list} perp={perp} onAdd={(kind) => change(addIndicator(now.current.list, kind))} onClose={() => setOpen(null)} />;
   else if (editing && editingDef)
     dialogs = (
       <SettingsDialog
@@ -82,11 +82,11 @@ export function useIndicatorDialogs(list: readonly WorkspaceIndicator[], onChang
   return { actions, openAdd: () => setOpen({ kind: 'add' }), dialogs, open: open !== null };
 }
 
-function AddDialog({ list, onAdd, onClose }: { list: readonly WorkspaceIndicator[]; onAdd(kind: string): void; onClose(): void }) {
+function AddDialog({ list, perp, onAdd, onClose }: { list: readonly WorkspaceIndicator[]; perp: boolean; onAdd(kind: string): void; onClose(): void }) {
   const [query, setQuery] = useState('');
   // The kinds added since the dialog opened: each once per opening.
   const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set());
-  const kinds = matchingKinds(query);
+  const kinds = matchingKinds(query, perp);
   const room = canAdd(list);
   const field = useRef<HTMLInputElement>(null);
   return (

@@ -14,6 +14,8 @@ export interface Bar {
   volume: number;
   /** Open interest at the bar's end, in contracts, where the market gives it (the Open Interest indicator's). */
   openInterest?: number;
+  /** A perp's funding rate in percent: the last funding's at or before the bar's open (the Funding Rate indicator's). */
+  funding?: number;
 }
 
 /** An indicator's output: one value per bar, at the bar's index, null where it has none (its first bars, before it has enough of them). */

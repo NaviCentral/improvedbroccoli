@@ -67,7 +67,7 @@ export function shownIndicators(list: readonly WorkspaceIndicator[]): ShownIndic
 /** The bars the indicators read: the points with a candle, in order. */
 export function barsOf(points: readonly ChartPoint[]): Bar[] {
   const out: Bar[] = [];
-  for (const p of points) if (p.candle) out.push({ time: p.time, ...p.candle, volume: p.volume, ...(p.openInterest === undefined ? {} : { openInterest: p.openInterest }) });
+  for (const p of points) if (p.candle) out.push({ time: p.time, ...p.candle, volume: p.volume, ...(p.openInterest === undefined ? {} : { openInterest: p.openInterest }), ...(p.funding === undefined ? {} : { funding: p.funding }) });
   return out;
 }
 
@@ -167,9 +167,10 @@ export function slashOpens(e: { key: string; ctrlKey: boolean; altKey: boolean; 
 }
 
 /** The kinds the Indicators dialog lists for what is typed: every one when nothing is, else those whose name or short name has it. */
-export function matchingKinds(query: string): IndicatorDef[] {
+/** The kinds the Indicators dialog offers for `query` on a chart: a perp's all of them, an event market's those not a perp's own (`perpOnly`). */
+export function matchingKinds(query: string, perp: boolean): IndicatorDef[] {
   const q = query.trim().toLowerCase();
-  return INDICATORS.filter((d) => q === '' || d.name.toLowerCase().includes(q) || d.short.toLowerCase().includes(q));
+  return INDICATORS.filter((d) => (perp || !d.perpOnly) && (q === '' || d.name.toLowerCase().includes(q) || d.short.toLowerCase().includes(q)));
 }
 
 // ---- The legend ------------------------------------------------------------------------------------------------------------------
@@ -184,8 +185,8 @@ export interface LegendRow {
   values: { key: string; text: string; color: string }[];
 }
 
-/** A plain value (RSI's): two decimals, as TradingView shows an oscillator's. */
-const plainText = (v: number): string => v.toFixed(2);
+/** A plain value (RSI's): two decimals, as TradingView shows an oscillator's, or its indicator's own (the funding rate's 4). */
+const plainText = (decimals: number) => (v: number): string => v.toFixed(decimals);
 
 /** The colour a value is drawn in: its output's, or for a histogram's bar below zero its below-zero colour. */
 export function valueColor(ind: Pick<ShownIndicator, 'colors'>, output: { key: string; belowColor?: string }, v: number): string {
@@ -200,7 +201,7 @@ export function valueColor(ind: Pick<ShownIndicator, 'colors'>, output: { key: s
 export function legendRows(shown: readonly ShownIndicator[], linesOf: (id: number) => Record<string, readonly LinePoint[]>, time: number | null, priceText: (v: number) => string): LegendRow[] {
   return shown.map((ind) => {
     const lines = linesOf(ind.id);
-    const text = pricedValues(ind) ? priceText : plainText;
+    const text = pricedValues(ind) ? priceText : plainText(ind.def.decimals ?? 2);
     const values = ind.hidden
       ? []
       : ind.def.outputs.map((o) => {
