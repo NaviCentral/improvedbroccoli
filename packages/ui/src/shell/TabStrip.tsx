@@ -29,6 +29,13 @@ export interface TabStripProps {
   /** The grid's sync switches (decision 60, 195a), in the layout menu under its shapes. */
   sync: { crosshair: boolean; range: boolean };
   onSync(which: 'crosshair' | 'range', on: boolean): void;
+  /** The saved layouts' names (decision 60, 196a), the latest saved first: each opened from the layout menu, or deleted from its submenu. */
+  layouts: readonly string[];
+  /** A layout can be saved: a tab is in view (not the Account tab alone). */
+  canSaveLayout: boolean;
+  onSaveLayout(): void;
+  onOpenLayout(name: string): void;
+  onDeleteLayout(name: string): void;
 }
 
 /** The selected market's ticker (the event's until a market is selected): what the tab is, and what the accessible name starts with. */
@@ -111,7 +118,7 @@ const SHAPES: readonly { shape: GridShape; name: string }[] = [
   { shape: 'four', name: 'Four' },
 ];
 
-export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate, shape, onShape, sync, onSync }: TabStripProps) {
+export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate, shape, onShape, sync, onSync, layouts, canSaveLayout, onSaveLayout, onOpenLayout, onDeleteLayout }: TabStripProps) {
   const twins = twinIds(tabs);
   // Re-render when a tab reports a summary or a stake, and when an alert changes a mark.
   useTabRegistry();
@@ -205,6 +212,17 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate, shape
             items: [
               { label: 'Crosshair', checked: sync.crosshair, keepOpen: true, testId: 'layout-sync-crosshair', onSelect: () => onSync('crosshair', !sync.crosshair) },
               { label: 'Date range', checked: sync.range, keepOpen: true, testId: 'layout-sync-range', onSelect: () => onSync('range', !sync.range) },
+            ],
+          },
+          {
+            kind: 'group',
+            label: 'Saved layouts',
+            items: [
+              ...layouts.map((name, i) => ({ label: name, testId: `layout-open-${i}`, onSelect: () => onOpenLayout(name) })),
+              { label: 'Save layout…', disabled: !canSaveLayout, testId: 'layout-save', onSelect: onSaveLayout },
+              ...(layouts.length > 0
+                ? [{ kind: 'submenu' as const, label: 'Delete a layout', testId: 'layout-delete', items: layouts.map((name, i) => ({ label: name, testId: `layout-delete-${i}`, onSelect: () => onDeleteLayout(name) })) }]
+                : []),
             ],
           },
         ]}

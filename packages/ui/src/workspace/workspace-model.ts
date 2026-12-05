@@ -10,6 +10,7 @@ import {
   MAX_EVENT_TITLE_LENGTH,
   MAX_FAVORITE_PERPS,
   MAX_FAVORITE_SERIES,
+  MAX_SAVED_ITEMS,
   MAX_SERIES_SEEN,
   MAX_WORKSPACE_FAVORITES,
   MAX_WORKSPACE_HISTORY,
@@ -30,6 +31,7 @@ import {
   type WorkspaceFavoritePerp,
   type WorkspaceFavoriteSeries,
   type WorkspaceIndicator,
+  type WorkspaceLayout,
   type WorkspaceTab,
 } from '@improvedbroccoli/protocol';
 import { fromSaved as panelFromSaved, toSaved as panelToSaved, type SidePanelState } from '../shell/side-panel-model';
@@ -78,6 +80,8 @@ export interface WorkspaceState {
   grid: { shape: GridShape; cells: readonly string[] };
   /** The grid's sync switches (decision 60, 195a): the crosshair's time and the span of time shown followed from chart to chart; off to start. */
   sync: { crosshair: boolean; range: boolean };
+  /** The saved layouts (decision 60, 196a), the latest saved first. */
+  layouts: readonly WorkspaceLayout[];
 }
 export type PickMode = 'replace' | 'new';
 /** What a pick opens: an event, with the market to select (null: none), or a perp. */
@@ -196,6 +200,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     panel: panelFromSaved(saved?.panel),
     grid: { shape: saved?.grid?.shape ?? 'one', cells: (saved?.grid?.cells ?? []).flatMap((i) => (opened[i] ? [opened[i].id] : [])) },
     sync: { crosshair: saved?.sync?.crosshair === true, range: saved?.sync?.range === true },
+    layouts: (saved?.layouts ?? []).slice(0, MAX_SAVED_ITEMS).map(copyLayout),
   };
   return withGrid(ws, ws);
 }
@@ -207,13 +212,22 @@ const copyIndicators = (list: readonly WorkspaceIndicator[]): WorkspaceIndicator
 /** A detector's switches as their own object. */
 const copyDetectors = (list: readonly WorkspaceDetector[]): WorkspaceDetector[] => list.map((d) => ({ ...d }));
 
-/** A tab's saved `indicators` and `detectors`: each absent when it has none, as in a file from before them. */
-const indicatorsField = (t: Tab): { indicators?: WorkspaceIndicator[]; detectors?: WorkspaceDetector[]; chartType?: ChartType } => ({
+/** A tab's saved `indicators` and `detectors` (none in a layout: `detectors` false): each absent when it has none, as in a file from before them. */
+const indicatorsField = (t: Tab, detectors: boolean): { indicators?: WorkspaceIndicator[]; detectors?: WorkspaceDetector[]; chartType?: ChartType } => ({
   ...(t.indicators.length > 0 ? { indicators: copyIndicators(t.indicators) } : {}),
-  ...(t.detectors.length > 0 ? { detectors: copyDetectors(t.detectors) } : {}),
+  ...(detectors && t.detectors.length > 0 ? { detectors: copyDetectors(t.detectors) } : {}),
   // Candles, the default, aren't saved (decision 59).
   ...(t.chartType !== 'candles' ? { chartType: t.chartType } : {}),
 });
+
+/** An event or perp tab as saved: in the workspace with its detectors, in a layout without them (each tab's switches are its own). */
+const savedTab = (t: Tab, detectors: boolean): WorkspaceTab =>
+  t.kind === 'perp'
+    ? { kind: 'perp', ticker: t.perpTicker as string, interval: t.interval, ...indicatorsField(t, detectors) }
+    : { eventTicker: t.eventTicker as string, selectedMarket: t.selectedMarket, view: t.view, interval: t.interval, ...indicatorsField(t, detectors) };
+
+/** A saved layout as its own object, its tabs' indicators too. */
+const copyLayout = (l: WorkspaceLayout): WorkspaceLayout => ({ name: l.name, shape: l.shape, tabs: l.tabs.map((t) => ({ ...t, ...(t.indicators ? { indicators: copyIndicators(t.indicators) } : {}) })) });
 
 /** The event and perp tabs in order (the Account tab is never saved), and the one in view among them (null: the Account tab). */
 export function toSaved(ws: WorkspaceState): Workspace {
@@ -222,12 +236,7 @@ export function toSaved(ws: WorkspaceState): Workspace {
   const panel = panelToSaved(ws.panel);
   return {
     version: 1,
-    tabs: open.map(
-      (t): WorkspaceTab =>
-        t.kind === 'perp'
-          ? { kind: 'perp', ticker: t.perpTicker as string, interval: t.interval, ...indicatorsField(t) }
-          : { eventTicker: t.eventTicker as string, selectedMarket: t.selectedMarket, view: t.view, interval: t.interval, ...indicatorsField(t) },
-    ),
+    tabs: open.map((t) => savedTab(t, true)),
     active: idx < 0 ? null : idx,
     // Absent when empty, as in a file from before Kenning's decision 58.
     ...(ws.history.length > 0 ? { history: ws.history.map((e) => ({ ...e })) } : {}),
@@ -243,6 +252,7 @@ export function toSaved(ws: WorkspaceState): Workspace {
     ...(ws.grid.shape !== 'one' ? { grid: { shape: ws.grid.shape, cells: ws.grid.cells.flatMap((id) => { const i = open.findIndex((t) => t.id === id); return i < 0 ? [] : [i]; }) } } : {}),
     // The sync switches, each only when on; kept whatever the shape, as TradingView keeps a layout's.
     ...(ws.sync.crosshair || ws.sync.range ? { sync: { ...(ws.sync.crosshair ? { crosshair: true as const } : {}), ...(ws.sync.range ? { range: true as const } : {}) } } : {}),
+    ...(ws.layouts.length > 0 ? { layouts: ws.layouts.map(copyLayout) } : {}),
   };
 }
 
@@ -662,3 +672,76 @@ export function setGridShape(ws: WorkspaceState, shape: GridShape): WorkspaceSta
   return withGrid(ws, { ...ws, grid: { shape, cells: ws.grid.cells } });
 }
 
+// ---- Saved layouts (decision 60, 196a; the parity phase's slice 4, step 4) ----------------------------------------------------------
+
+/** The tabs a layout saved now holds: the grid's cells' in their order, or with one tab in view that tab alone (none for the Account tab). */
+export function layoutTabs(ws: WorkspaceState): Tab[] {
+  if (ws.grid.shape !== 'one') return ws.grid.cells.flatMap((id) => ws.tabs.filter((t) => t.id === id));
+  return ws.tabs.filter((t) => t.id === ws.activeId && t.kind !== 'account');
+}
+
+const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The layout in view saved under `name` (a name the protocol's `isSavedName` takes): the grid's shape and its cells' tabs, first in the
+ * list; one of the same name (case aside) is replaced. Nothing changes with no tab to save, or with MAX_SAVED_ITEMS saved and the name new.
+ */
+export function saveLayout(ws: WorkspaceState, name: string): WorkspaceState {
+  const tabs = layoutTabs(ws);
+  const rest = ws.layouts.filter((l) => !sameName(l.name, name));
+  if (tabs.length === 0 || rest.length >= MAX_SAVED_ITEMS) return ws;
+  return { ...ws, layouts: [{ name, shape: ws.grid.shape, tabs: tabs.map((t) => savedTab(t, false)) }, ...rest] };
+}
+
+/** A saved layout deleted. */
+export function deleteLayout(ws: WorkspaceState, name: string): WorkspaceState {
+  const layouts = ws.layouts.filter((l) => l.name !== name);
+  return layouts.length === ws.layouts.length ? ws : { ...ws, layouts };
+}
+
+/** An indicator as compared: its kind, inputs, colours and whether it is hidden, its id aside. */
+const indicatorKey = (i: WorkspaceIndicator): string =>
+  JSON.stringify([i.kind, Object.entries(i.params).sort(), Object.entries(i.colors ?? {}).sort(), i.hidden === true]);
+
+/** Whether an open tab shows the chart a layout's tab saved: the same instrument (an event's market and view too), interval, type and indicators. */
+function sameChart(t: Tab, s: WorkspaceTab): boolean {
+  const instrument = s.kind === 'perp' ? t.kind === 'perp' && t.perpTicker === s.ticker : t.kind === 'event' && t.eventTicker === s.eventTicker && t.selectedMarket === s.selectedMarket && t.view === s.view;
+  const indicators = s.indicators ?? [];
+  return (
+    instrument &&
+    t.interval === s.interval &&
+    t.chartType === (s.chartType ?? 'candles') &&
+    t.indicators.length === indicators.length &&
+    t.indicators.every((x, i) => indicatorKey(x) === indicatorKey(indicators[i]!))
+  );
+}
+
+export type OpenLayoutOutcome = { kind: 'opened' } | { kind: 'no-room'; opens: number; fit: number };
+
+/**
+ * A saved layout opened (decision 60, 196a): its grid's shape, and in its cells its tabs: an open tab already showing the same chart
+ * (`sameChart`), else a new tab with the saved instrument, interval, type and indicators (its detectors' switches none), after the
+ * others. The open tabs all stay, so opening a layout twice opens no tab twice; the first cell's tab is the one in view. Past the cap of
+ * open tabs nothing changes (`no-room`: how many it would open, and how many fit).
+ */
+export function openLayout(ws: WorkspaceState, layout: WorkspaceLayout): { ws: WorkspaceState; outcome: OpenLayoutOutcome } {
+  let seq = ws.seq;
+  const cells: string[] = [];
+  const added: Tab[] = [];
+  for (const s of layout.tabs) {
+    const match = openTabs(ws).find((t) => !cells.includes(t.id) && sameChart(t, s));
+    if (match) {
+      cells.push(match.id);
+      continue;
+    }
+    seq += 1;
+    const own = { interval: s.interval, indicators: copyIndicators(s.indicators ?? []), ...(s.chartType !== undefined ? { chartType: s.chartType } : {}) };
+    const tab = s.kind === 'perp' ? makePerpTab(seq, { ticker: s.ticker, ...own }) : makeEventTab(seq, { eventTicker: s.eventTicker, selectedMarket: s.selectedMarket, view: s.view, ...own });
+    added.push(tab);
+    cells.push(tab.id);
+  }
+  const fit = MAX_EVENT_TABS - openTabs(ws).length;
+  if (added.length > fit) return { ws, outcome: { kind: 'no-room', opens: added.length, fit } };
+  const next = select({ ...ws, tabs: [...ws.tabs, ...added], seq, grid: { shape: layout.shape, cells: layout.shape === 'one' ? [] : cells } }, cells[0]!);
+  return { ws: withGrid(next, next), outcome: { kind: 'opened' } };
+}

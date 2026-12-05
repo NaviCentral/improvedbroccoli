@@ -15,7 +15,7 @@
 
 export { LONE_ASK_CAP, LONE_BID_FLOOR, ladderMid } from './ladder-mid';
 export { barEnd, barOpen, derivedBucket, easternMidnightAtOrBefore, isDerived, nextEasternMidnight, sourcePeriod } from './period';
-export { parseAlerts, parseDrawings, MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_PERP_PREMIUM_SEC, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
+export { parseAlerts, parseDrawings, MAX_PERP_BOOK_LEVELS, MAX_PERP_CANDLE_BARS, MAX_PERP_FUNDING_DAYS, MAX_PERP_PREMIUM_SEC, MAX_PERP_HITS, MAX_BOOK_LEVELS, MAX_WORKSPACE_TABS, MAX_WORKSPACE_HISTORY, MAX_WORKSPACE_FAVORITES, MAX_FAVORITE_SERIES, MAX_FAVORITE_PERPS, MAX_SERIES_SEEN, MAX_SERIES_PANEL_EVENTS, MAX_EVENT_TITLE_LENGTH, parseWorkspace, isSavedName, MAX_BROWSE_LIMIT, MAX_BROWSE_OFFSET, MAX_CATEGORY_LENGTH, MAX_EVENT_HISTORY_SLOTS, MAX_ROW_TICKERS, MAX_SEARCH_LENGTH, MAX_TICKER_LENGTH, MAX_NAME_LENGTH, isName, isTicker, parseSettings, parseUiMessage, type ParseResult } from './validate';
 
 export { DERIVED_PERIODS, NATIVE_PERIODS, PERIODS, type DerivedPeriod, type NativePeriod, type Period } from './periods';
 import type { Period } from './periods';
@@ -257,7 +257,21 @@ export interface Workspace {
   grid?: WorkspaceGrid;
   /** The grid's sync switches (decision 60, 195a), each kept only when on; absent when both are off, the start. */
   sync?: WorkspaceSync;
+  /** The saved layouts (decision 60, 196a), the latest saved first; absent when there are none. */
+  layouts?: WorkspaceLayout[];
 }
+/**
+ * A saved layout (decision 60, 196a): its name, its grid's shape, and the tabs in its cells in their order, each with its instrument,
+ * interval, chart type and indicators; no detectors, each tab's switches being its own.
+ */
+export interface WorkspaceLayout {
+  name: string;
+  shape: GridShape;
+  tabs: WorkspaceTab[];
+}
+/** The most saved layouts (and indicator templates), and a name's most characters. */
+export const MAX_SAVED_ITEMS = 20;
+export const MAX_SAVED_NAME = 60;
 /** What the charts in a grid follow from the one under the pointer: its crosshair's time, and the span of time it shows. */
 export interface WorkspaceSync {
   crosshair?: true;

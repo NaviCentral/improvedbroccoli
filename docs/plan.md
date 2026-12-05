@@ -164,6 +164,10 @@ price-based types later (189a). What the screen is now is [screen.md](screen.md)
    time on the others (TradingView's date range sync), each reading what it lacks of it as the owner's own scroll would.
 4. **Saved layouts and indicator templates** (196a, 197a): named, kept in the workspace file; a layout reopens its tabs in its grid,
    the open ones staying; a template replaces a tab's indicators.
+   **The saved layouts are in** (2026-12-05): the layout menu's Saved layouts group (each to open, Save layout… by name, Delete a
+   layout with a question); a layout holds its shape and its cells' tabs without their detectors, at most 20, a name used again
+   replacing it; opening one reuses an open tab showing the same chart (instrument, interval, type and indicators) and opens the rest,
+   or opens nothing and says so when they don't fit under the cap.
 5. **The slice's gate:** the owner shows one perp at three intervals in a grid, draws on one and sees it on the others, syncs the
    crosshair and the scroll, saves the layout and reopens it, and applies an indicator template.
 

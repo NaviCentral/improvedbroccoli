@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, GRID_CELLS, GRID_SHAPES, type ChartType, type GridShape, type WorkspaceGrid, type WorkspaceSync, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, GRID_CELLS, GRID_SHAPES, MAX_SAVED_ITEMS, MAX_SAVED_NAME, type ChartType, type GridShape, type WorkspaceGrid, type WorkspaceLayout, type WorkspaceSync, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -223,24 +223,9 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   if (!isObject(v) || v.version !== 1 || !Array.isArray(v.tabs) || v.tabs.length > MAX_WORKSPACE_TABS) return undefined;
   const tabs: WorkspaceTab[] = [];
   for (const t of v.tabs) {
-    if (!isObject(t)) return undefined;
-    // A perp's tab (the chart phase): its ticker, its interval, its indicators and detectors. Any other kind is refused.
-    if (t.kind === 'perp') {
-      const { ticker, interval } = t;
-      if (!isTicker(ticker) || !CHART_INTERVALS.includes(interval as ChartInterval)) return undefined;
-      const indicators = indicatorsOf(t.indicators);
-      const detectors = detectorsOf(t.detectors);
-      tabs.push({ kind: 'perp', ticker, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}), ...(detectors !== undefined ? { detectors } : {}), ...chartTypeOf(t.chartType) });
-      continue;
-    }
-    if (t.kind !== undefined || !isTicker(t.eventTicker)) return undefined;
-    const { selectedMarket, view, interval } = t;
-    if (selectedMarket !== null && !isTicker(selectedMarket)) return undefined;
-    if (view !== 'yes' && view !== 'no') return undefined;
-    if (!CHART_INTERVALS.includes(interval as ChartInterval)) return undefined;
-    const indicators = indicatorsOf(t.indicators);
-    const detectors = detectorsOf(t.detectors);
-    tabs.push({ eventTicker: t.eventTicker, selectedMarket, view, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}), ...(detectors !== undefined ? { detectors } : {}), ...chartTypeOf(t.chartType) });
+    const tab = tabOf(t, true);
+    if (tab === undefined) return undefined;
+    tabs.push(tab);
   }
   const { active } = v;
   if (active !== null && !isInt(active, 0, v.tabs.length - 1)) return undefined;
@@ -256,6 +241,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   const panel = panelOf(v.panel);
   const grid = gridOf(v.grid, tabs.length);
   const sync = syncOf(v.sync);
+  const layouts = layoutsOf(v.layouts);
   return {
     version: 1,
     tabs,
@@ -270,7 +256,56 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     ...(panel !== undefined ? { panel } : {}),
     ...(grid !== undefined ? { grid } : {}),
     ...(sync !== undefined ? { sync } : {}),
+    ...(layouts !== undefined ? { layouts } : {}),
   };
+}
+
+/**
+ * A saved tab: a perp's (`kind: 'perp'`, its ticker and interval) or an event's (no `kind`; its ticker, the market selected or null, the
+ * view and the interval), with its indicators, its detectors when `detectors` (a layout's tabs keep none) and its chart type, those read
+ * leniently; undefined when it isn't usable, or is of another kind.
+ */
+function tabOf(t: unknown, detectors: boolean): WorkspaceTab | undefined {
+  if (!isObject(t)) return undefined;
+  const own = () => {
+    const indicators = indicatorsOf(t.indicators);
+    const switches = detectors ? detectorsOf(t.detectors) : undefined;
+    return { ...(indicators !== undefined ? { indicators } : {}), ...(switches !== undefined ? { detectors: switches } : {}), ...chartTypeOf(t.chartType) };
+  };
+  if (t.kind === 'perp') {
+    const { ticker, interval } = t;
+    if (!isTicker(ticker) || !CHART_INTERVALS.includes(interval as ChartInterval)) return undefined;
+    return { kind: 'perp', ticker, interval: interval as ChartInterval, ...own() };
+  }
+  if (t.kind !== undefined || !isTicker(t.eventTicker)) return undefined;
+  const { selectedMarket, view, interval } = t;
+  if (selectedMarket !== null && !isTicker(selectedMarket)) return undefined;
+  if (view !== 'yes' && view !== 'no') return undefined;
+  if (!CHART_INTERVALS.includes(interval as ChartInterval)) return undefined;
+  return { eventTicker: t.eventTicker, selectedMarket, view, interval: interval as ChartInterval, ...own() };
+}
+
+/** A saved layout's or template's name: printable text, trimmed, of 1 to MAX_SAVED_NAME characters. */
+export const isSavedName = (n: unknown): n is string => typeof n === 'string' && n.length >= 1 && n.length <= MAX_SAVED_NAME && n.trim() === n && !/[\u0000-\u001f\u007f]/.test(n);
+
+/**
+ * The saved layouts (decision 60, 196a), read leniently as the grid is: a layout whose name isn't usable or repeats one before it (case
+ * aside), whose shape isn't known, or whose tabs aren't usable or outnumber its shape's cells is dropped, never the workspace; its tabs'
+ * detectors aren't kept. At most MAX_SAVED_ITEMS; undefined when none is left.
+ */
+function layoutsOf(v: unknown): WorkspaceLayout[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: WorkspaceLayout[] = [];
+  for (const l of v) {
+    if (out.length >= MAX_SAVED_ITEMS) break;
+    if (!isObject(l) || !isSavedName(l.name) || !GRID_SHAPES.includes(l.shape as GridShape) || !Array.isArray(l.tabs)) continue;
+    const name = l.name;
+    const shape = l.shape as GridShape;
+    if (out.some((x) => x.name.toLowerCase() === name.toLowerCase()) || l.tabs.length < 1 || l.tabs.length > GRID_CELLS[shape]) continue;
+    const tabs = l.tabs.map((t) => tabOf(t, false));
+    if (tabs.every((t): t is WorkspaceTab => t !== undefined)) out.push({ name, shape, tabs });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /**

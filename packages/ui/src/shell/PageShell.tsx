@@ -10,7 +10,7 @@
  * Detections. Its state is the workspace's and is saved with it.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { MAX_WORKSPACE_TABS, type DataPage, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
+import { isSavedName, MAX_SAVED_ITEMS, MAX_SAVED_NAME, MAX_WORKSPACE_TABS, type DataPage, type SeriesEventRow, type SeriesRef } from '@improvedbroccoli/protocol';
 import { useInView } from '../account/account-extras';
 import { AccountPanel } from '../account/AccountPanel';
 import { AccountTab, type AccountTabProps } from '../account-tab/AccountTab';
@@ -19,7 +19,7 @@ import { useAppSettings } from '../app-settings';
 import { readPanel } from '../bridge';
 import { chartSync } from '../chart/chart-sync';
 import { feedSnapshot, liveClient, subscribeChannel } from '../channel';
-import { ConfirmDialog } from '../controls/Dialog';
+import { ConfirmDialog, PromptDialog } from '../controls/Dialog';
 import { WindowEnvironment } from '../controls/WindowEnvironment';
 import { getMarket, getPerpBook, getPerpCandles, getPerpFunding, getPerpMarket, getPerpPremium } from '../data';
 import type { Timers } from '../data-port';
@@ -39,6 +39,10 @@ import {
   clearHistory,
   duplicateTab,
   GRID_RECTS,
+  deleteLayout,
+  layoutTabs,
+  openLayout,
+  saveLayout,
   setGridShape,
   setSync,
   close,
@@ -97,7 +101,8 @@ export interface PageShellProps {
 
 type Confirm =
   | { kind: 'close'; tabId: string; ticker: string; stake: string }
-  | { kind: 'make-room'; closeId: string; closeTicker: string; target: PickTarget; title: string };
+  | { kind: 'make-room'; closeId: string; closeTicker: string; target: PickTarget; title: string }
+  | { kind: 'delete-layout'; name: string };
 
 /** What a perp tab reads through: the data client's perp reads. */
 const perpData: PerpTabData = { getMarket: getPerpMarket, getCandles: getPerpCandles, getBook: getPerpBook, getFunding: getPerpFunding, getPremium: getPerpPremium };
@@ -163,6 +168,8 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   const mode: PickMode = replaceDefault === 'new' ? 'new' : 'replace';
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  /** The Save layout prompt is open (decision 60, 196a). */
+  const [savingLayout, setSavingLayout] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   // The series panel's series (Kenning's decision 63), and its layer, whose top is the tab strip's.
   const [series, setSeries] = useState<SeriesRef | null>(null);
@@ -389,6 +396,23 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   }, [watching, getWs, setWs]);
 
   /** The panel's Follow: follows or unfollows the series; at 20 a new one is refused with a note. */
+  /** A saved layout opened from the layout menu (decision 60, 196a); with too few tabs free, nothing opens and the note says so. */
+  const openSaved = useCallback(
+    (name: string): void => {
+      const layout = w.get().layouts.find((l) => l.name === name);
+      if (!layout) return;
+      const r = openLayout(w.get(), layout);
+      if (r.outcome.kind === 'no-room') {
+        const { opens, fit } = r.outcome;
+        setNote(`“${name}” opens ${opens} new tab${opens === 1 ? '' : 's'} and ${fit === 0 ? 'no more fit' : `only ${fit} more fit${fit === 1 ? 's' : ''}`}, so nothing opened. Close a tab first.`);
+        return;
+      }
+      setNote(null);
+      w.set(r.ws);
+    },
+    [w],
+  );
+
   const toggleSeries = useCallback(
     (ref: SeriesRef, title: string): void => {
       const r = toggleSeriesFollow(w.get(), { seriesTicker: ref.seriesTicker, title });
@@ -616,7 +640,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   const gridded = ws.grid.shape !== 'one' && activeTab?.kind !== 'account';
   // The sync switches (decision 60, 195a) given to the page's hub, which the charts in view join.
   useEffect(() => chartSync.set(ws.sync), [ws.sync]);
-  const keysHeld = confirm !== null || settingsOpen || series !== null;
+  const keysHeld = confirm !== null || savingLayout || settingsOpen || series !== null;
   /** A perp or event tab's component; `panelOnly` in the pop-out, where it draws only its side panel sections. */
   /** `active`: the tab last clicked (the keys and the side panel are its); `shown`: in view (a grid's cell, or the one in view), reading. */
   const tabView = (t: (typeof ws.tabs)[number], active: boolean, panelOnly: boolean, shown: boolean = active) =>
@@ -715,6 +739,39 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
             setConfirm(null);
           }}
           onCancel={() => setConfirm(null)}
+        />
+      ) : null}
+      {confirm?.kind === 'delete-layout' ? (
+        <ConfirmDialog
+          title="Delete this layout?"
+          message={`The layout “${confirm.name}” is deleted. Its tabs stay open.`}
+          confirmLabel="Delete"
+          danger
+          onConfirm={() => {
+            w.set(deleteLayout(w.get(), confirm.name));
+            setConfirm(null);
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      ) : null}
+      {savingLayout ? (
+        <PromptDialog
+          title="Save layout"
+          label="Name"
+          initial={`Layout ${ws.layouts.length + 1}`}
+          confirmLabel="Save"
+          validate={(text) => {
+            const name = text.trim();
+            if (name === '') return 'Give the layout a name.';
+            if (!isSavedName(name)) return `A name is at most ${MAX_SAVED_NAME} characters, with no control characters.`;
+            if (ws.layouts.length >= MAX_SAVED_ITEMS && !ws.layouts.some((l) => l.name.toLowerCase() === name.toLowerCase())) return `${MAX_SAVED_ITEMS} layouts are saved: delete one first.`;
+            return undefined;
+          }}
+          onSubmit={(text) => {
+            w.set(saveLayout(w.get(), text.trim()));
+            setSavingLayout(false);
+          }}
+          onCancel={() => setSavingLayout(false)}
         />
       ) : null}
       {confirm?.kind === 'make-room' ? (
@@ -821,6 +878,11 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
           onShape={(shape) => w.set(setGridShape(w.get(), shape))}
           sync={ws.sync}
           onSync={(which, on) => w.set(setSync(w.get(), which, on))}
+          layouts={ws.layouts.map((l) => l.name)}
+          canSaveLayout={layoutTabs(ws).length > 0}
+          onSaveLayout={() => setSavingLayout(true)}
+          onOpenLayout={openSaved}
+          onDeleteLayout={(name) => setConfirm({ kind: 'delete-layout', name })}
         />
         <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId} elsewhere={panelOut}>
           <div className={s.row} inert={panelOpen}>

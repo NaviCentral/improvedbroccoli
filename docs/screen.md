@@ -40,7 +40,14 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
     each other chart, as TradingView's date range sync does, so a 1h chart beside a 5m one shows the same hours in fewer, wider bars;
     each reads the older bars it lacks, as the owner's own scroll would. A chart's own fit (a new interval, a reload) is not followed:
     the others take its span at the next scroll.
-  - The shape, the cells' tabs and the sync switches are kept with the workspace. There are no per-tab layouts and no link groups.
+  - **Saved layouts** (196a), in the layout menu: Save layout… keeps the grid's shape and its cells' tabs (one tab in view, that tab)
+    under a name, each tab with its instrument, interval, chart type and indicators but not its detectors' switches; a name used again
+    replaces the layout; at most 20. Opening one puts its tabs in its grid, the first in view: an open tab showing the same chart (the
+    same instrument, market and view, interval, type and indicators) is used as it is, the others open as new tabs, and every open tab
+    stays, so opening a layout twice opens nothing twice. When its new tabs don't fit under the cap, nothing opens and the note says
+    so. Delete a layout asks first; its tabs stay open.
+  - The shape, the cells' tabs, the sync switches and the saved layouts are kept with the workspace. There are no per-tab layouts and
+    no link groups.
 
   What survives a restart is the open tabs, in order, each with a small state (see Settings), the grid and its sync switches.
 

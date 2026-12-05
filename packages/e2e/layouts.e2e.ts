@@ -2,7 +2,7 @@
  * Layouts (decision 60; the parity phase's slice 4), against the fake core: a tab duplicated by its right-click menu, so one instrument is
  * open in two tabs, their labels told apart by their intervals; the instrument's drawings held once in the page, so a line drawn in one
  * tab shows in the other; a detector on Auto in one tab said so in the other's Detections section at the same interval; the grid; the
- * crosshair and date range sync. Synthetic data only.
+ * crosshair and date range sync; saved layouts. Synthetic data only.
  */
 import type { PerpBar } from '@improvedbroccoli/protocol';
 import { FAKE_COIN_PERP, FAKE_SHARE_PERP } from '@improvedbroccoli/fake-core';
@@ -168,3 +168,45 @@ test('sync (decision 60, 195a): switched on, the crosshair in one cell shows in 
   await dragBack(() => older(FAKE_COIN_PERP, firstCoin.fromTs!) > 0);
   expect(older(FAKE_COIN_PERP, firstCoin.fromTs!)).toBe(1);
 });
+
+test('a saved layout (decision 60, 196a): saved by name from the layout menu, opened again after its tabs closed, the same charts not opened twice, deleted', async ({ page, desk }) => {
+  await page.goto('/');
+  await desk.flush();
+  await openEvent(page, 'TOYCOIN', FAKE_COIN_PERP);
+  await active(page).getByTestId('perp-interval-5m').click();
+  await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
+  await active(page).getByTestId('perp-interval-1h').click();
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-twoSide').click();
+
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-save').click();
+  await page.getByTestId('prompt-input').fill('Coin and share');
+  await page.getByTestId('prompt-ok').click();
+  await expect
+    .poll(() => desk.core.pageData.saved?.layouts)
+    .toEqual([{ name: 'Coin and share', shape: 'twoSide', tabs: [{ kind: 'perp', ticker: FAKE_SHARE_PERP, interval: 60 }, { kind: 'perp', ticker: FAKE_COIN_PERP, interval: 5 }] }]);
+
+  // Both tabs closed, then the layout opened: the two perps again, side by side, the coin at 5m.
+  for (const ticker of [FAKE_SHARE_PERP, FAKE_COIN_PERP]) await page.getByRole('button', { name: `Close ${ticker}` }).click();
+  await expect(page.locator('[data-cell]')).toHaveCount(0);
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-open-0').click();
+  await expect(page.locator('[data-cell]')).toHaveCount(2);
+  await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-cell="1"]').getByTestId('perp-interval-5m')).toHaveAttribute('aria-pressed', 'true');
+
+  // Opened again: no tab twice.
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-open-0').click();
+  await expect.poll(() => desk.core.pageData.saved?.tabs.length).toBe(2);
+
+  // Deleted, after the question; its tabs stay.
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-delete').click();
+  await page.getByTestId('layout-delete-0').click();
+  await page.getByTestId('confirm-ok').click();
+  await expect.poll(() => desk.core.pageData.saved?.layouts).toBeUndefined();
+  await expect(page.locator('[data-cell]')).toHaveCount(2);
+});
+

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { alsoAnnounced, byIndex, close, duplicateTab, enterLabel, setGridShape, setSync, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
+import { alsoAnnounced, byIndex, close, deleteLayout, duplicateTab, enterLabel, layoutTabs, openLayout, saveLayout, setGridShape, setSync, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
@@ -516,6 +516,56 @@ describe('the perp tabs', () => {
     expect(ws.grid.cells).toEqual([a, perp]);
     const opened = withGrid(ws, pickPerp(ws, 'KXNEWPERP', 'new').ws);
     expect(opened.grid.cells).toEqual([a, perp, opened.activeId]);
+  });
+
+  it("saves the layout in view under a name (decision 60, 196a): its shape and its cells' tabs without their detectors, first; the same name replaced; at most 20", () => {
+    let ws = setGridShape(initialWorkspace(mixed(1)), 'twoSide');
+    const perp = ws.tabs[2]!.id;
+    ws = setTabState(ws, perp, { chartType: 'line', indicators: [{ id: 3, kind: 'sma', params: { length: 9 } }], detectors: [{ kind: 'engulfing', on: true }] } as never);
+    expect(layoutTabs(ws).map((t) => t.id)).toEqual([perp, ws.tabs[3]!.id]);
+    ws = saveLayout(ws, 'Coin and B');
+    expect(ws.layouts).toEqual([{ name: 'Coin and B', shape: 'twoSide', tabs: [{ kind: 'perp', ticker: 'KXBTCPERP', interval: 60, chartType: 'line', indicators: [{ id: 3, kind: 'sma', params: { length: 9 } }] }, eventTab('B')] }]);
+    // One tab in view saves it alone; the same name (case aside) replaces the one before, which goes first.
+    ws = saveLayout(setGridShape(ws, 'one'), 'Just one');
+    ws = saveLayout(ws, 'coin AND b');
+    expect(ws.layouts.map((l) => [l.name, l.shape, l.tabs.length])).toEqual([['coin AND b', 'one', 1], ['Just one', 'one', 1]]);
+    // Kept through a save and a read; deleted by its name.
+    expect(initialWorkspace(toSaved(ws)).layouts).toEqual(ws.layouts);
+    expect(deleteLayout(ws, 'Just one').layouts.map((l) => l.name)).toEqual(['coin AND b']);
+    // The Account tab in view: nothing to save. At 20, a new name saves nothing, a name kept still replaces.
+    expect(saveLayout(select(ws, ws.tabs[0]!.id), 'Account')).toEqual(select(ws, ws.tabs[0]!.id));
+    let full = ws;
+    for (let i = 0; i < 18; i++) full = saveLayout(full, `L${i}`);
+    expect(full.layouts).toHaveLength(20);
+    expect(saveLayout(full, 'One more')).toBe(full);
+    expect(saveLayout(full, 'L0').layouts[0]!.name).toBe('L0');
+  });
+
+  it('opens a saved layout (decision 60, 196a): an open tab of the same chart reused, the others opened, the open tabs staying, none past the cap', () => {
+    // The perp at 5m and B, side by side, saved; then the perp set to 1h.
+    let ws = setGridShape(initialWorkspace(mixed(1)), 'twoSide');
+    const [a, perp, b] = [ws.tabs[1]!.id, ws.tabs[2]!.id, ws.tabs[3]!.id];
+    ws = setTabState(ws, perp, { interval: 5 });
+    ws = saveLayout(ws, 'Five and B');
+    ws = setGridShape(setTabState(ws, perp, { interval: 60 }), 'one');
+    ws = select(ws, a);
+
+    const r = openLayout(ws, ws.layouts[0]!);
+    expect(r.outcome).toEqual({ kind: 'opened' });
+    // B reused; the perp at 5m opened anew, after the others; every tab kept.
+    const opened = r.ws.tabs.at(-1)!;
+    expect([opened.kind, opened.perpTicker, opened.interval, opened.detectors]).toEqual(['perp', 'KXBTCPERP', 5, []]);
+    expect(r.ws.tabs.map((t) => t.id)).toEqual([...ws.tabs.map((t) => t.id), opened.id]);
+    expect(r.ws.grid).toEqual({ shape: 'twoSide', cells: [opened.id, b] });
+    expect(r.ws.activeId).toBe(opened.id);
+    // Opened again: nothing new.
+    expect(openLayout(r.ws, r.ws.layouts[0]!).ws.tabs).toHaveLength(r.ws.tabs.length);
+
+    // Nine open tabs, a layout of two new ones: no room for one of them, nothing changes.
+    let crowded = ws;
+    for (const t of ['C', 'D', 'E', 'F', 'G', 'H']) crowded = pick(crowded, { eventTicker: t, market: null }, 'new', false, none).ws;
+    const twoNew = { name: 'Two new', shape: 'twoStacked' as const, tabs: [perpTab('KXETHPERP'), perpTab('KXSOLPERP')] };
+    expect(openLayout(crowded, twoNew)).toEqual({ ws: crowded, outcome: { kind: 'no-room', opens: 2, fit: 1 } });
   });
 
   it('keeps the sync switches (decision 60, 195a), off to start, each saved only when on, whatever the shape', () => {

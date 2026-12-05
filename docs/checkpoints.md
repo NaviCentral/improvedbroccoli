@@ -5,6 +5,27 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-05: parity slice 4, step 4 (first part), saved layouts
+
+**What changed:**
+- **The layout menu has a Saved layouts group.**
+  - **Save layout…** asks for a name and keeps the tabs in view: the grid's shape and each tab's perp or market, interval, chart type
+    and indicators. Detectors aren't kept; each tab's switches are its own.
+  - **Each saved layout is listed;** pick one to open it. A tab already open on the same chart is used as it is, the rest open as new
+    tabs, and the tabs you have open all stay. Opening a layout twice doesn't open anything twice.
+  - **Delete a layout** asks first; its tabs stay open.
+- **If the layout's new tabs don't fit** under the 10-tab cap, nothing opens and the note under the toolbar says how many fit.
+
+**To try:**
+1. `pnpm start`, open two perps, set one to 5m, and pick **Two, side by side**.
+2. Layout menu, **Save layout…**, name it, Save. It appears in the menu.
+3. Close both tabs, then pick the layout from the menu: both perps come back side by side, the 5m one still at 5m.
+4. Pick it again: no new tabs open.
+5. **Delete a layout** → its name → Delete: it leaves the menu, and the tabs stay.
+
+**Not done:**
+- Indicator templates are the second part of this step.
+
 ### 2026-12-05: parity slice 4, step 3, sync
 
 **What changed:**

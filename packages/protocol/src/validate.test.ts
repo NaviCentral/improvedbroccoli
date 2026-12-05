@@ -567,6 +567,26 @@ describe('the workspace and the fills requests', () => {
     for (const s of [{ crosshair: false }, {}, 'both', null]) expect(sync(s)).toBeUndefined();
   });
 
+  it("keeps the saved layouts (decision 60, 196a) leniently: a bad, repeated or overfull layout dropped, never the workspace; no detectors kept", () => {
+    const layouts = (l: unknown) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [tab(1)], active: 0, layouts: l } }) as { workspace: { layouts?: unknown } }).workspace.layouts;
+    const perp = { kind: 'perp', ticker: 'KXBTCPERP', interval: 5, chartType: 'line', detectors: [{ kind: 'engulfing', on: true }] };
+    expect(layouts([{ name: 'Coin', shape: 'twoSide', tabs: [perp, tab(2)], more: 1 }])).toEqual([{ name: 'Coin', shape: 'twoSide', tabs: [{ kind: 'perp', ticker: 'KXBTCPERP', interval: 5, chartType: 'line' }, tab(2)] }]);
+    expect(
+      layouts([
+        { name: 'Kept', shape: 'one', tabs: [tab(1)] },
+        { name: 'KEPT', shape: 'one', tabs: [tab(2)] },
+        { name: ' padded', shape: 'one', tabs: [tab(1)] },
+        { name: 'x'.repeat(61), shape: 'one', tabs: [tab(1)] },
+        { name: 'Two in one', shape: 'one', tabs: [tab(1), tab(2)] },
+        { name: 'None', shape: 'four', tabs: [] },
+        { name: 'Bad tab', shape: 'twoSide', tabs: [tab(1), { ...tab(2), interval: 30 }] },
+        { name: 'Odd shape', shape: 'six', tabs: [tab(1)] },
+      ]),
+    ).toEqual([{ name: 'Kept', shape: 'one', tabs: [tab(1)] }]);
+    expect(layouts(Array.from({ length: 25 }, (_, i) => ({ name: `L${i}`, shape: 'one', tabs: [tab(i)] })))).toHaveLength(20);
+    for (const l of [[], 'all', null]) expect(layouts(l)).toBeUndefined();
+  });
+
   it('accepts a load, a save and a fills request, keeping only the known fields', () => {
     expect(ok({ type: 'workspace-load', id: 1 })).toEqual({ type: 'workspace-load', id: 1 });
     expect(ok({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [{ ...tab(1), extra: 1 }], active: 0, more: 1 } })).toEqual({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [tab(1)], active: 0 } });
