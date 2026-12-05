@@ -46,8 +46,9 @@ imported once at fluffyfiesta's tag `improvedbroccoli-import` (`5824c1d`); fluff
   its fixes made. Step 5 is in (2026-12-04): the Funding Rate, a perp's pane. Step 6 is in (2026-12-04): the Premium Index, on 1m and
   5m over 6 hours. Step 7 is in (2026-12-04): the marks and the index as lines, by chips in the perp's top bar. The batched review of
   steps 5 to 7 is in (2026-12-04), its fixes made. **Slice 2's gate passed on 2026-12-04** (the owner: "consider the gate passed"), with
-  187a (VWAP's day New York's on a perp too, decision 58 corrected) and 188b (a 1m chart reads back to New York's midnight). Next:
-  slice 3, chart types, its steps to be proposed to the owner.
+  187a (VWAP's day New York's on a perp too, decision 58 corrected) and 188b (a 1m chart reads back to New York's midnight).
+  **Slice 3, chart types** (decision 59, the owner's "all as recommended" on 2026-12-04): the time-based types, per tab, on both kinds
+  of market, the indicators and the rest on the real bars. Next: its step 1, the frame and the plain types.
 - **Kusanagi is the primary workstation** (decision 56; the owner, 2026-12-03: "kusanagi is now primary"), in place of tara.
   Development, the packaged checks and the checks in production run there, and the read-only key is made there. Its clone was
   brought up to date on 2026-12-03 (`2a673b1`, the suite green). The packaged app's first start there, on 2026-12-03, made a fresh
