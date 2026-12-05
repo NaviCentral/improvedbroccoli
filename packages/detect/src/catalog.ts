@@ -9,15 +9,25 @@
  *
  * The defaults are TradingView's built-in indicators': SMA and EMA 9; Bollinger bands 20 and 2; RSI 14 with its 70, 50 and 30 lines; MACD
  * 12, 26 and 9; ATR 14 (the step 1 research of 2026-12-03 found MACD's 12, 26 and 9 stated by StockCharts and not on TradingView's page:
- * unverified there). The colours are TradingView's where known (the MA and MACD blue, the signal's orange, RSI's purple), else the
- * app's own.
+ * unverified there); VWAP over hlc3 from the start of each of the chart's day (decision 58, 182a; its source and anchors from TradingView's
+ * help page), with one pair of bands at 1 deviation (TradingView offers three, at multipliers its page doesn't give: one pair, at 1,
+ * is the app's, 0 for none). The colours are TradingView's where known (the MA and MACD blue, the signal's orange, RSI's purple), else
+ * the app's own.
+ *
+ * `compute` takes the chart's day for a bar's time (`IndicatorContext`), so an indicator anchored to the session (VWAP) starts afresh
+ * where the chart's day does; the others don't read it.
  */
-import { ema, sma } from './average';
+import { ema, sma, vwap } from './average';
 import type { Bar, Series } from './bar';
 import { macd, rsi } from './momentum';
 import { atr, bollinger } from './volatility';
 
-export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr';
+export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap';
+
+/** What an indicator may read beyond its bars: the day a bar's time falls in (any number naming it), the chart's. */
+export interface IndicatorContext {
+  dayOf(time: number): number;
+}
 
 /** An input: a whole number (a length) or a decimal (a multiplier), within its bounds. */
 export interface ParamSpec {
@@ -53,8 +63,8 @@ export interface IndicatorDef {
   levels?: readonly number[];
   params: readonly ParamSpec[];
   outputs: readonly OutputSpec[];
-  /** Each output's series over `bars`, by the output's key, given inputs `paramsOf` has read. */
-  compute(bars: readonly Bar[], params: Readonly<Record<string, number>>): Readonly<Record<string, Series>>;
+  /** Each output's series over `bars`, by the output's key, given inputs `paramsOf` has read and the chart's days. */
+  compute(bars: readonly Bar[], params: Readonly<Record<string, number>>, ctx: IndicatorContext): Readonly<Record<string, Series>>;
 }
 
 const closes = (bars: readonly Bar[]): number[] => bars.map((b) => b.close);
@@ -136,6 +146,20 @@ export const INDICATORS: readonly IndicatorDef[] = [
     params: [length(14)],
     outputs: [{ key: 'atr', label: 'ATR', style: 'line', color: '#b71c1c' }],
     compute: (bars, p) => ({ atr: atr(bars, p.length!) }),
+  },
+  {
+    kind: 'vwap',
+    name: 'Volume Weighted Average Price',
+    short: 'VWAP',
+    place: 'price',
+    units: 'price',
+    params: [{ key: 'mult', label: 'Bands multiplier (0: none)', min: 0, max: 50, default: 1, integer: false }],
+    outputs: [
+      { key: 'vwap', label: 'VWAP', style: 'line', color: '#2962ff' },
+      { key: 'upper', label: 'Upper', style: 'line', color: '#4caf50' },
+      { key: 'lower', label: 'Lower', style: 'line', color: '#4caf50' },
+    ],
+    compute: (bars, p, ctx) => vwap(bars, ctx.dayOf, p.mult!),
   },
 ];
 

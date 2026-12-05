@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Bar } from './bar';
-import { defaultParams, indicatorDef, INDICATORS, paramsOf } from './catalog';
+import { defaultParams, indicatorDef, INDICATORS, paramsOf, type IndicatorContext } from './catalog';
+
+/** Days of 24 hours from the epoch, for the tests (the chart's are New York's). */
+const DAYS: IndicatorContext = { dayOf: (t) => Math.floor(t / 86_400) };
 
 /** A bar whose four prices differ, so an output that reads the wrong one is caught. */
 const bar = (time: number, close: number): Bar => ({ time, open: close - 1, high: close + 2, low: close - 2, close, volume: 1 });
@@ -24,7 +27,7 @@ describe('the indicator catalog', () => {
 
   it('finds an indicator by its kind, and none for a kind it does not have', () => {
     expect(indicatorDef('sma')?.short).toBe('SMA');
-    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr']);
+    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr', 'vwap']);
     expect(indicatorDef('nope')).toBeUndefined();
     expect(indicatorDef('constructor')).toBeUndefined();
   });
@@ -43,9 +46,9 @@ describe('the indicator catalog', () => {
     const bars = Array.from({ length: 300 }, (_, i) => bar(60 * (i + 1), 100 + Math.sin(i / 5) * 10 + (i % 7)));
     for (const d of INDICATORS) {
       const p = defaultParams(d);
-      const all = d.compute(bars, p);
+      const all = d.compute(bars, p, DAYS);
       for (const k of [1, 17, 150, 299]) {
-        const head = d.compute(bars.slice(0, k), p);
+        const head = d.compute(bars.slice(0, k), p, DAYS);
         for (const o of d.outputs) expect(head[o.key], `${d.kind} ${o.key} over ${k} bars`).toEqual(all[o.key]!.slice(0, k));
       }
     }
@@ -53,7 +56,26 @@ describe('the indicator catalog', () => {
 
   it("computes each output over the bars' closes", () => {
     const def = indicatorDef('sma')!;
-    const out = def.compute([bar(60, 1), bar(120, 2), bar(180, 6)], { length: 2 });
+    const out = def.compute([bar(60, 1), bar(120, 2), bar(180, 6)], { length: 2 }, DAYS);
     expect(out).toEqual({ ma: [null, 1.5, 4] });
+  });
+
+  it("VWAP (decision 58, 182a): each bar's typical price weighted by its volume, afresh each day; its bands at the volume-weighted deviation", () => {
+    const at = (time: number, high: number, low: number, close: number, volume: number): Bar => ({ time, open: close, high, low, close, volume });
+    const bars = [
+      at(60, 12, 8, 10, 1), // typical 10: the VWAP 10, no deviation yet
+      at(120, 14, 10, 12, 3), // typical 12: (10 + 36) / 4 = 11.5; (100 + 432) / 4 - 11.5² = 0.75, the deviation √0.75
+      at(180, 30, 0, 99, 0), // no volume: as it was
+      at(86_400 + 60, 21, 19, 20, 2), // the next day: afresh, at 20
+      at(2 * 86_400, 5, 5, 5, 0), // a day with no volume yet: none
+    ];
+    const out = indicatorDef('vwap')!.compute(bars, { mult: 2 }, DAYS);
+    const d = Math.sqrt(0.75);
+    expect(out.vwap).toEqual([10, 11.5, 11.5, 20, null]);
+    expect(out.upper!.map((v) => (v === null ? null : Number(v.toFixed(9))))).toEqual([10, Number((11.5 + 2 * d).toFixed(9)), Number((11.5 + 2 * d).toFixed(9)), 20, null]);
+    expect(out.lower![1]).toBeCloseTo(11.5 - 2 * d, 9);
+    // A multiplier of 0: no bands. The default is one pair at 1, over hlc3.
+    expect(indicatorDef('vwap')!.compute(bars, { mult: 0 }, DAYS).upper).toEqual([null, null, null, null, null]);
+    expect(defaultParams(indicatorDef('vwap')!)).toEqual({ mult: 1 });
   });
 });

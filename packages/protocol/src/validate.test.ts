@@ -881,7 +881,7 @@ describe("an instrument's alerts (decision 57, 179a)", () => {
   const macdSignal = { id: 'a6', indicator: { kind: 'macd', params: {}, interval: 1, view: 'yes', subject: { line: 'macd' }, against: { line: 'signal' } }, condition: 'crossing', trigger: 'once' };
 
   it('accepts alerts on an indicator: a line against a value, the price or another line, the price between two lines; a kind this version lacks kept', () => {
-    const alerts = [{ ...onRsi, indicator: { ...rsi, extra: 1, subject: { line: 'rsi', more: 1 } } }, inBands, macdSignal, { ...macdSignal, id: 'a7', indicator: { ...macdSignal.indicator, kind: 'vwap', against: { price: true } } }];
+    const alerts = [{ ...onRsi, indicator: { ...rsi, extra: 1, subject: { line: 'rsi', more: 1 } } }, inBands, macdSignal, { ...macdSignal, id: 'a7', indicator: { ...macdSignal.indicator, kind: 'later', against: { price: true } } }];
     const r = save(alerts);
     expect(r.ok).toBe(true);
     expect(r.ok && r.message.type === 'drawings-save' ? r.message.alerts : null).toEqual([onRsi, inBands, macdSignal, alerts[3]]);

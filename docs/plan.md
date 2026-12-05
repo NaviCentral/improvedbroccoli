@@ -134,7 +134,13 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    when it shows their interval and view, else on the hook's reads (each chart's own read, `readPoints`; `mergedPoints`); listed,
    edited on their own indicator and interval; a Playwright test of one set at 1m firing with the chart at 5m.
 2. **VWAP with its bands** (182a): TradingView's (its source, hlc3; its bands' multipliers and which are shown, checked at the step),
-   from the start of each of the chart's days.
+   from the start of each of the chart's days. **In** (2026-12-04): hlc3 and the session anchor from TradingView's help page; the
+   chart's day New York's for a perp too: 182a's "00:00 UTC on a perp" was a mistaken fact (Kalshi's perp daily candles end at New
+   York's midnight, 05:00 UTC in December, read from its public candles on 2026-12-04), so the chart's 1d bars and VWAP's day are
+   New York's on both kinds of market; the log's correction waits for the owner. One pair of bands (a multiplier, 1 to start, 0 for
+   none), since TradingView's help page gives neither its three pairs' multipliers nor which it shows; their measure, the typical
+   prices' volume-weighted deviation (Pine's `ta.vwap`), unverified. `compute` now takes the chart's days (`IndicatorContext`,
+   `CHART_DAYS`).
 3. **Anchored VWAP** (183a): a drawing, one click on its first bar, its VWAP drawn from there on; kept with the drawings.
 4. **Open interest** (perps): a pane, from each candle's open interest (the core passing it with the bars).
 5. **The funding rate** (perps): a pane, each funding's rate held until the next (`/margin/funding_rates/historical`), the estimate

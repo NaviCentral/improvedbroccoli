@@ -544,6 +544,13 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   2 deviations; the population's deviation), Relative Strength Index (RSI 14, Wilder's averages), MACD (12, 26 and 9: the line, its
   signal and their histogram) and Average True Range (ATR 14, Wilder's average of the true range). Each is tested against StockCharts
   ChartSchool's worked spreadsheets, and MACD against one worked by hand (`packages/detect/src/reference.test.ts`).
+- **VWAP** (the parity phase's slice 2, step 2; decision 58, 182a): Volume Weighted Average Price over the price, TradingView's source
+  (hlc3, each bar's typical price, weighted by its volume) and its session anchor: it starts afresh at each of the chart's days,
+  New York's (midnight to midnight, as the chart's 1d bars; Kalshi's perp daily candles end at New York's midnight too, 05:00 UTC in
+  winter, read 2026-12-04), so on a perp and an event market alike. One pair of bands, at a multiplier of the volume-weighted
+  deviation of the typical prices from the VWAP (1 to start; 0 for none). TradingView's VWAP offers three pairs, at multipliers its
+  help page doesn't give, and says its deviation is "of the all VWAP values since the last anchor": how its bands are measured, and
+  their defaults, are unverified. Null until the day has had volume. Tested on bars worked by hand (`catalog.test.ts`).
 
 ## The detectors
 

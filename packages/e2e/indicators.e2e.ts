@@ -157,6 +157,25 @@ test("an event tab's chart takes an indicator as a perp's does", async ({ page, 
   await expect.poll(() => desk.core.pageData.saved?.tabs?.[0]?.indicators).toEqual([{ id: 1, kind: 'sma', params: { length: 9 } }]);
 });
 
+// VWAP (the parity phase's slice 2, step 2; decision 58, 182a): over the price, its line and its pair of bands, its legend "VWAP 1".
+test('VWAP is drawn over the price with its pair of bands, its legend with its multiplier', async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, INTERVAL, bars());
+  await openPerp(page, desk, FAKE_COIN_PERP);
+  await tabInView(page).getByTestId('perp-indicators').click();
+  const dialog = page.getByTestId('indicators-dialog');
+  await dialog.getByTestId('indicators-search').fill('volume weighted');
+  await dialog.getByTestId('indicator-add-vwap').click();
+  await dialog.getByTestId('indicators-close').click();
+  await expect(row(page, 1)).toContainText('VWAP 1');
+  await expect(legend(page)).toHaveAttribute('data-series', '3');
+  await expect(legend(page)).toHaveAttribute('data-panes', '1');
+  await offChart(page);
+  // Flat at 62,500.00 but for the last bar (typical price 62,560.00): the VWAP of the New York day so far, between the two.
+  const value = Number((await row(page, 1).getByTestId('indicator-value-1-vwap').textContent())!.replace(/,/g, ''));
+  expect(value).toBeGreaterThan(62_500);
+  expect(value).toBeLessThanOrEqual(62_560);
+});
+
 // The panes (step 2, and step 1's review): RSI and MACD each in a pane of their own below the price, in the order added, each legend at
 // its pane's top; RSI removed, its pane goes and MACD's moves up, its legend with it.
 test('RSI and MACD each take a pane below the price, their legends at their panes; removing the first moves the second up', async ({ page, desk }) => {

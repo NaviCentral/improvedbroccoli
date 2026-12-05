@@ -2,7 +2,7 @@
  * Moving averages over a run of values (decision 55: TradingView's definitions). Each value at index i uses only the values up to i, so a
  * run over the first bars of a history gives the same values there as a run over all of it.
  */
-import type { Series } from './bar';
+import type { Bar, Series } from './bar';
 
 /**
  * The simple moving average (TradingView's `ta.sma`): the mean of the last `length` values, null for the first `length - 1`. Kept as a
@@ -56,3 +56,40 @@ export const ema = (values: Series | readonly number[], length: number): Series 
 
 /** Wilder's moving average (TradingView's `ta.rma`), weighing a new value 1 / length, started from the simple average of the first `length`: RSI's and ATR's. */
 export const rma = (values: Series | readonly number[], length: number): Series => smoothed(values, length, 1 / length);
+
+/**
+ * The volume-weighted average price (TradingView's VWAP, its anchor the session: decision 58, 182a), over each bar's typical price
+ * (hlc3, TradingView's default source), started afresh at each bar whose day (`dayOf`, any number naming it) differs from the bar
+ * before's; null until the day has had volume. Its bands at `mult` standard deviations each side, the deviation the typical prices'
+ * from the VWAP, weighted by volume, as Pine's `ta.vwap` gives its bands (TradingView's help page says only "the Standard Deviations of
+ * all VWAP values since the last anchor": how its bands are measured is unverified); none at a multiplier of 0.
+ */
+export function vwap(bars: readonly Bar[], dayOf: (time: number) => number, mult: number): { vwap: Series; upper: Series; lower: Series } {
+  const n = bars.length;
+  const out = { vwap: new Array<number | null>(n).fill(null), upper: new Array<number | null>(n).fill(null), lower: new Array<number | null>(n).fill(null) };
+  let day: number | null = null;
+  let volume = 0;
+  let pv = 0;
+  let pv2 = 0;
+  for (let i = 0; i < n; i++) {
+    const b = bars[i]!;
+    const d = dayOf(b.time);
+    if (d !== day) {
+      day = d;
+      volume = pv = pv2 = 0;
+    }
+    const v = Number.isFinite(b.volume) && b.volume > 0 ? b.volume : 0;
+    const typical = (b.high + b.low + b.close) / 3;
+    volume += v;
+    pv += typical * v;
+    pv2 += typical * typical * v;
+    if (volume === 0) continue;
+    const mean = pv / volume;
+    out.vwap[i] = mean;
+    if (mult === 0) continue;
+    const deviation = Math.sqrt(Math.max(0, pv2 / volume - mean * mean));
+    out.upper[i] = mean + mult * deviation;
+    out.lower[i] = mean - mult * deviation;
+  }
+  return out;
+}

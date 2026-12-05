@@ -35,7 +35,7 @@ import { MAX_ALERTS, parseAlerts, type AlertCondition, type AlertTrigger, type C
 import type { ChartPoint } from '../chart/bar-grid';
 import { intervalLabel } from '../chart/candle-model';
 import { closedBars } from '../chart/detection-model';
-import { barsOf, legendName } from '../chart/indicator-model';
+import { barsOf, CHART_DAYS, legendName } from '../chart/indicator-model';
 import { channelOffset, drawingWords, shownPrice } from './drawing-model';
 
 /** A reading of the price: a bar's time (its start, Unix seconds) and the price then, in the drawings' terms. */
@@ -375,7 +375,7 @@ export function indicatorAlertsStep(s: IndicatorAlertsState, i: IndicatorAlertsI
     const key = JSON.stringify([on.kind, on.params]);
     if (!computed.has(key)) {
       const def = indicatorDef(on.kind)!;
-      computed.set(key, def.compute(bars, paramsOf(def, on.params)));
+      computed.set(key, def.compute(bars, paramsOf(def, on.params), CHART_DAYS));
     }
     const lines = computed.get(key)!;
     if (LIVE.includes(a.trigger)) {
@@ -433,7 +433,7 @@ export function indicatorTarget(on: Pick<IndicatorAlertOn, 'kind' | 'params' | '
   if (!def) return null;
   const params = paramsOf(def, on.params);
   const bars = barsOf(points);
-  const computed = bars.length > 0 ? def.compute(bars, params) : {};
+  const computed = bars.length > 0 ? def.compute(bars, params, CHART_DAYS) : {};
   const latest: Record<string, number> = {};
   for (const o of def.outputs) {
     const v = [...(computed[o.key] ?? [])].reverse().find((x): x is number => x !== null);

@@ -5,6 +5,29 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2, step 2, VWAP with its bands
+
+**What changed:**
+- **Volume Weighted Average Price** is in Indicators. It's drawn over the price: each bar's typical price ((high + low + close) / 3),
+  weighted by its volume, from the start of the day.
+- **The day is New York's,** midnight to midnight, on a perp as on an event market. Kalshi's perp daily candles turn over at New
+  York's midnight too, 05:00 UTC in winter, not at 00:00 UTC as I told you for 182a.
+- **One pair of bands,** one volume-weighted deviation each side to start. Set the multiplier in its settings; 0 removes them.
+  TradingView offers three pairs; its help page doesn't say at what multipliers.
+- **VWAP takes alerts** as the other indicators do: the bell on its legend line. For example, the price crossing the VWAP, or entering
+  between its bands.
+
+**To try:**
+1. `pnpm start`, open a perp at 5m, and add **Volume Weighted Average Price** from Indicators. The legend reads "VWAP 1": a blue line
+   with a green band each side.
+2. Scroll back to the last day break, the chart's line at New York's midnight: the VWAP starts afresh there, at that bar's typical
+   price, and its bands start together.
+3. Open its settings and set the multiplier to 2: the bands widen. Set it to 0: they go.
+
+**Not done:**
+- No week or month anchor, and no "hide on 1D or above".
+- One pair of bands, where TradingView has three.
+
 ### 2026-12-04: parity slice 2, step 1, alerts on indicators
 
 **What changed:**

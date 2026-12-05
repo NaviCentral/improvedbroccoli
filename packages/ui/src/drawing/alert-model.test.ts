@@ -199,7 +199,7 @@ describe('alerts on an indicator (decision 58, 186a), on reference bars', () => 
 
   it("steps only its own interval's and view's, never a stopped one or one this version can't draw; a new one's first reading is where it is", () => {
     const up = alertOn('a1', {}, 'crossingUp', 'perBar');
-    const others = [{ ...up, id: 'a5', indicator: { ...up.indicator!, interval: 5 as const } }, { ...up, id: 'a6', indicator: { ...up.indicator!, view: 'no' as const } }, { ...up, id: 'a7', stopped: true as const }, { ...up, id: 'a8', indicator: { ...up.indicator!, kind: 'vwap' } }, { ...up, id: 'a9', indicator: { ...up.indicator!, against: { line: 'nope' } } }];
+    const others = [{ ...up, id: 'a5', indicator: { ...up.indicator!, interval: 5 as const } }, { ...up, id: 'a6', indicator: { ...up.indicator!, view: 'no' as const } }, { ...up, id: 'a7', stopped: true as const }, { ...up, id: 'a8', indicator: { ...up.indicator!, kind: 'later' } }, { ...up, id: 'a9', indicator: { ...up.indicator!, against: { line: 'nope' } } }];
     expect(run(others, [[bars(10, 10, 10, 9), 180], [bars(10, 10, 10, 12), 180]])).toEqual([[], []]);
     expect([canFire(others[3]!, [], null), canFire(others[4]!, [], null), canFire(up, [], null)]).toEqual([false, false, true]);
     // Added once the instrument was read: its first reading records it, its next can fire.
@@ -237,13 +237,13 @@ describe("an indicator alert's dialog and reads (decision 58, 186a)", () => {
     const macd = indicatorTarget({ kind: 'macd', params: {}, interval: 1, view: 'yes' }, [])!;
     expect([macd.on.params, macd.name, macd.over, macd.price]).toEqual([{ fast: 12, slow: 26, signal: 9 }, 'MACD 12 26 9 (1m)', false, null]);
     expect(indicatorStart(macd)).toEqual({ subject: { line: 'macd' }, against: { value: 0 } });
-    expect(indicatorTarget({ kind: 'vwap', params: {}, interval: 1, view: 'yes' }, points)).toBeNull();
+    expect(indicatorTarget({ kind: 'later', params: {}, interval: 1, view: 'yes' }, points)).toBeNull();
   });
 
   it("a draft is OK only as the core keeps it; an alert on a kind this version lacks can't be edited", () => {
     const on: IndicatorAlertOn = { kind: 'rsi', params: { length: 14 }, interval: 5, view: 'yes', subject: { line: 'rsi' }, against: { value: 70 } };
     expect([indicatorDraftOk(on, 'crossingUp'), indicatorDraftOk({ ...on, against: { value: Number.NaN } }, 'crossingUp'), indicatorDraftOk({ ...on, against: { line: 'rsi' } }, 'crossing'), indicatorDraftOk(on, 'entering')]).toEqual([true, false, false, false]);
-    expect([alertEditable({ id: 'a1', indicator: on, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', indicator: { ...on, kind: 'vwap' }, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', price: 1, condition: 'crossing', trigger: 'once' })]).toEqual([true, false, true]);
+    expect([alertEditable({ id: 'a1', indicator: on, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', indicator: { ...on, kind: 'later' }, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', price: 1, condition: 'crossing', trigger: 'once' })]).toEqual([true, false, true]);
   });
 
   it('the latest bars read over what is held: a bar read again replaces the one held, the newest kept', () => {

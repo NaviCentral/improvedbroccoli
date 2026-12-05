@@ -10,9 +10,12 @@
  * - **The bars:** each point with a candle, in the chart's values (a slot with no trade has none, `bar.ts`), the forming bar included:
  *   the chart shows the indicators on what it shows. The detectors take closed bars only (171a).
  */
-import { defaultParams, indicatorDef, INDICATORS, paramsOf, type Bar, type IndicatorDef, type ParamSpec } from '@improvedbroccoli/detect';
+import { defaultParams, indicatorDef, INDICATORS, paramsOf, type Bar, type IndicatorContext, type IndicatorDef, type ParamSpec } from '@improvedbroccoli/detect';
 import { MAX_TAB_INDICATORS, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
-import type { ChartPoint } from './bar-grid';
+import { slotTime, type ChartPoint } from './bar-grid';
+
+/** The chart's days for the indicators (VWAP's session): New York's, as the chart's 1d bars divide time, a perp's as an event's (Kalshi's perp daily candles end at New York's midnight). */
+export const CHART_DAYS: IndicatorContext = { dayOf: (time) => slotTime(time, 1440) };
 
 /** A saved indicator as the chart draws it. */
 export interface ShownIndicator {
@@ -72,7 +75,7 @@ export interface LinePoint {
 
 /** Each output's line over `bars`, by its key: a point at each bar where the output has a value. */
 export function outputLines(ind: ShownIndicator, bars: readonly Bar[]): Record<string, LinePoint[]> {
-  const series = ind.def.compute(bars, ind.params);
+  const series = ind.def.compute(bars, ind.params, CHART_DAYS);
   const out: Record<string, LinePoint[]> = {};
   for (const o of ind.def.outputs) {
     const values = series[o.key] ?? [];

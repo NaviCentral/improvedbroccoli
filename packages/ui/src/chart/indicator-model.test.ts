@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from './bar-grid';
 import { indicatorDef } from '@improvedbroccoli/detect';
-import { addIndicator, barsOf, canAdd, colorSlots, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt, valueColor } from './indicator-model';
+import { addIndicator, barsOf, canAdd, CHART_DAYS, colorSlots, legendName, legendRows, matchingKinds, outputLines, paramFromText, removeIndicator, setHidden, setSettings, shownIndicators, slashOpens, valueAt, valueColor } from './indicator-model';
 
 const sma = (id: number, length: number, more: Partial<WorkspaceIndicator> = {}): WorkspaceIndicator => ({ id, kind: 'sma', params: { length }, ...more });
 const point = (time: number, close?: number): ChartPoint => (close === undefined ? { time, volume: 0 } : { time, candle: { open: close, high: close, low: close, close }, volume: 2 });
@@ -54,6 +54,17 @@ describe("a tab's indicators on its chart", () => {
     expect(setSettings(list, 1, { length: 30 }, { ma: '#00ff00' })[0]).toEqual(sma(1, 30, { colors: { ma: '#00ff00' } }));
     // Back at the catalog's colour, the saved one goes; an input out of bounds takes the default.
     expect(setSettings([sma(1, 30, { colors: { ma: '#00ff00' } })], 1, { length: 0 }, { ma: '#2962ff' })[0]).toEqual(sma(1, 9));
+  });
+});
+
+describe("the chart's days for VWAP (decision 58, 182a)", () => {
+  it("are New York's, as the chart's 1d bars (and Kalshi's perp daily candles) divide time: in December, from 05:00 UTC", () => {
+    const utc = (iso: string) => Date.parse(iso) / 1000;
+    const day = (iso: string) => CHART_DAYS.dayOf(utc(iso));
+    expect(day('2026-12-03T05:00:00Z')).toBe(day('2026-12-04T04:59:00Z'));
+    expect(day('2026-12-04T04:59:00Z')).not.toBe(day('2026-12-04T05:00:00Z'));
+    // In July, New York is four hours behind: the day starts at 04:00 UTC.
+    expect(day('2026-07-04T03:59:00Z')).not.toBe(day('2026-07-04T04:00:00Z'));
   });
 });
 
