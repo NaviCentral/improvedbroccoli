@@ -147,32 +147,29 @@ function makePerpTab(seq: number, init: { ticker: string; interval?: ChartInterv
 
 /** What makes a tab one of a kind: its event, or its perp (an event and a perp never share a key, whatever their tickers). */
 const keyOf = (t: Pick<Tab, 'kind' | 'eventTicker' | 'perpTicker'>): string => (t.kind === 'perp' ? `perp:${t.perpTicker}` : t.kind === 'event' ? `event:${t.eventTicker}` : 'account');
-const savedKey = (t: WorkspaceTab): string => (t.kind === 'perp' ? `perp:${t.ticker}` : `event:${t.eventTicker}`);
 const targetKey = (p: { eventTicker: string } | { perpTicker: string }): string => ('perpTicker' in p ? `perp:${p.perpTicker}` : `event:${p.eventTicker}`);
 
 /**
- * The Account tab first, then the saved event and perp tabs in their order (one per event or perp, at most the cap); a saved `active`
- * points into the saved tabs, and one that points at no tab kept leaves the Account tab in view.
+ * The Account tab first, then the saved event and perp tabs in their order (two of one instrument both, a tab duplicated: decision 60,
+ * 193a; at most the cap); a saved `active` points into the saved tabs, and one that points at no tab kept leaves the Account tab in view.
  */
 export function initialWorkspace(saved: Workspace | null): WorkspaceState {
   const tabs: Tab[] = [accountTab()];
   let seq = 0;
-  /** Each saved tab's key to the tab it opened as. */
-  const byKey = new Map<string, Tab>();
+  /** The tab each saved tab opened as, in their order (those past the cap none). */
+  const opened: Tab[] = [];
   const all = saved?.tabs ?? [];
   for (const t of all) {
     if (tabs.length > MAX_EVENT_TABS) break;
-    const key = savedKey(t);
-    if (byKey.has(key)) continue;
     seq += 1;
     const own = { indicators: copyIndicators(t.indicators ?? []), detectors: copyDetectors(t.detectors ?? []), ...(t.chartType !== undefined ? { chartType: t.chartType } : {}) };
     const tab = t.kind === 'perp' ? makePerpTab(seq, { ticker: t.ticker, interval: t.interval, ...own }) : makeEventTab(seq, { ...t, ...own });
-    byKey.set(key, tab);
+    opened.push(tab);
     tabs.push(tab);
   }
   let activeId = ACCOUNT_ID;
   const given = saved?.active;
-  const chosen = typeof given === 'number' && Number.isInteger(given) && given >= 0 && given < all.length ? byKey.get(savedKey(all[given]!)) : undefined;
+  const chosen = typeof given === 'number' && Number.isInteger(given) && given >= 0 ? opened[given] : undefined;
   if (chosen) {
     seq += 1;
     chosen.lastViewedSeq = seq;
@@ -554,3 +551,36 @@ export function setTabState(ws: WorkspaceState, tabId: string, patch: TabPatch):
 
 /** What a tab may change of its own state. */
 export type TabPatch = Partial<Pick<Tab, 'selectedMarket' | 'view' | 'interval' | 'indicators' | 'detectors' | 'chartType'>>;
+
+/**
+ * A tab duplicated (decision 60, 193a): a new tab of the same instrument (an event's with its market and view), interval, chart type and
+ * indicators, after it and in view; its detectors' switches its own, so none (the owner, 2026-12-03). At the cap, nothing changes.
+ */
+export function duplicateTab(ws: WorkspaceState, tabId: string): WorkspaceState {
+  const i = ws.tabs.findIndex((x) => x.id === tabId);
+  const t = ws.tabs[i];
+  if (!t || t.kind === 'account' || openTabs(ws).length >= MAX_EVENT_TABS) return ws;
+  const seq = ws.seq + 1;
+  const own = { interval: t.interval, indicators: copyIndicators(t.indicators), chartType: t.chartType };
+  const copy = t.kind === 'perp' ? makePerpTab(seq, { ticker: t.perpTicker as string, ...own }) : makeEventTab(seq, { eventTicker: t.eventTicker as string, selectedMarket: t.selectedMarket, view: t.view, ...own });
+  return { ...ws, tabs: [...ws.tabs.slice(0, i + 1), copy, ...ws.tabs.slice(i + 1)], activeId: copy.id, seq };
+}
+
+/**
+ * The detectors another tab of the tab's instrument (an event's on the same market) at its interval announces, on Auto (decision 60,
+ * 199a): each tab announces its own, so one switched on in both would announce each hit twice, which its switch says.
+ */
+export function alsoAnnounced(ws: WorkspaceState, tabId: string): ReadonlySet<string> {
+  const t = ws.tabs.find((x) => x.id === tabId);
+  if (!t || t.kind === 'account') return new Set();
+  const twins = openTabs(ws).filter((x) => x.id !== tabId && keyOf(x) === keyOf(t) && x.interval === t.interval && x.selectedMarket === t.selectedMarket);
+  return new Set(twins.flatMap((x) => x.detectors.filter((d) => d.on).map((d) => d.kind)));
+}
+
+/** The tabs another tab shows the instrument of (an event's, its event): their labels add their interval, to be told apart. */
+export function twinIds(tabs: readonly Tab[]): ReadonlySet<string> {
+  const count = new Map<string, number>();
+  for (const t of tabs) if (t.kind !== 'account') count.set(keyOf(t), (count.get(keyOf(t)) ?? 0) + 1);
+  return new Set(tabs.filter((t) => t.kind !== 'account' && (count.get(keyOf(t)) ?? 0) > 1).map((t) => t.id));
+}
+

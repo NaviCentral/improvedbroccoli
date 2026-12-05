@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { byIndex, close, enterLabel, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
+import { alsoAnnounced, byIndex, close, duplicateTab, enterLabel, twinIds, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
@@ -422,10 +422,11 @@ describe('the perp tabs', () => {
     expect(toSaved(initialWorkspace(out))).toEqual(out);
   });
 
-  it('opens one tab per perp, keeps one of each when saved twice, and counts perps in the cap', () => {
-    const twice = initialWorkspace({ version: 1, tabs: [perpTab('P'), eventTab('P'), perpTab('P')], active: 2 });
-    expect(keys(twice)).toEqual([null, 'perp:P', 'P']);
+  it('opens a saved tab of each, two of one perp both (decision 60, 193a), and counts perps in the cap', () => {
+    const twice = initialWorkspace({ version: 1, tabs: [perpTab('P'), eventTab('P'), perpTab('P', 240)], active: 2 });
+    expect(keys(twice)).toEqual([null, 'perp:P', 'P', 'perp:P']);
     expect(inView(twice)).toBe('perp:P');
+    expect(twice.activeId).toBe(twice.tabs[3]!.id);
     const ten = initialWorkspace({ version: 1, tabs: [...Array.from({ length: 9 }, (_, i) => eventTab(`E${i}`)), perpTab('P1'), perpTab('P2')], active: 10 });
     expect(keys(ten)).toHaveLength(MAX_EVENT_TABS + 1);
     expect(keys(ten).at(-1)).toBe('perp:P1');
@@ -466,6 +467,27 @@ describe('the perp tabs', () => {
     // Closed and reopened, a tab keeps its own.
     const back = reopen(close(ws, ws.tabs[3]!.id));
     expect(back.tabs.at(-1)).toMatchObject({ eventTicker: 'B', chartType: 'bars' });
+  });
+
+  it('duplicates a tab (decision 60, 193a): beside it and in view, its instrument, interval, type and indicators, not its detectors; a pick still goes to the first', () => {
+    let ws = initialWorkspace(mixed(1));
+    const perpId = ws.tabs[2]!.id;
+    ws = setTabState(ws, perpId, { interval: 5, chartType: 'line', indicators: [{ id: 1, kind: 'sma', params: { length: 9 } }], detectors: [{ kind: 'engulfing', on: true }] });
+    ws = duplicateTab(ws, perpId);
+    expect(keys(ws)).toEqual([null, 'A', 'perp:KXBTCPERP', 'perp:KXBTCPERP', 'B']);
+    expect(ws.activeId).toBe(ws.tabs[3]!.id);
+    expect(ws.tabs[3]).toMatchObject({ kind: 'perp', interval: 5, chartType: 'line', indicators: [{ id: 1, kind: 'sma', params: { length: 9 } }], detectors: [] });
+    expect([...twinIds(ws.tabs)]).toEqual([perpId, ws.tabs[3]!.id]);
+    // Saved and read back, both stay.
+    expect(keys(initialWorkspace(toSaved(ws)))).toEqual(keys(ws));
+    // A pick of the perp goes to its first tab.
+    expect(pickPerp(ws, 'KXBTCPERP').outcome).toEqual({ kind: 'went-to', tabId: perpId });
+    // Each tab announces its own: the first's Auto is told to the second at the same interval, not at another.
+    expect([...alsoAnnounced(ws, ws.tabs[3]!.id)]).toEqual(['engulfing']);
+    expect([...alsoAnnounced(setTabState(ws, ws.tabs[3]!.id, { interval: 60 }), ws.tabs[3]!.id)]).toEqual([]);
+    expect([...alsoAnnounced(ws, perpId)]).toEqual([]);
+    // The Account tab isn't duplicated; at the cap nothing is.
+    expect(duplicateTab(ws, ws.tabs[0]!.id)).toBe(ws);
   });
 
   it('closes a perp tab like any tab and reopens it with its interval; its interval is kept with the tab', () => {

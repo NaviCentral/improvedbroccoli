@@ -191,10 +191,9 @@ const chartTypeOf = (v: unknown): { chartType?: ChartType } => (typeof v === 'st
 
 /**
  * The workspace in `v` if every part is usable, else undefined (nothing is kept from a damaged one: a file's or the renderer's).
- * At most `MAX_WORKSPACE_TABS` tabs; tickers by the ticker rule; the interval one of the chart's six; a tab for an event already open is
- * dropped (the first stays). A tab is an event's (no `kind`) or a perp's (`kind: 'perp'`, its ticker and interval; a perp already open is
- * dropped too); any other kind refuses the workspace; `active` is null or the index of a tab (counted after any drop: it follows its tab, and falls back to null
- * if its tab was the dropped one). The search history (at most 20) and the favorites (at most 50) are optional, kept only when given
+ * At most `MAX_WORKSPACE_TABS` tabs; tickers by the ticker rule; the interval one of the chart's six. A tab is an event's (no `kind`) or a
+ * perp's (`kind: 'perp'`, its ticker and interval); any other kind refuses the workspace; two tabs of one instrument are both kept (a tab
+ * duplicated: decision 60, 193a); `active` is null or the index of a tab. The search history (at most 20) and the favorites (at most 50) are optional, kept only when given
  * (Kenning's decision 58): a ticker, a title of printable text and, for a favorite, its status or null; a repeated event is dropped. So are the
  * followed series (at most 20, Kenning's decision 63): a ticker, a title, and the open events seen (at most 200 tickers) or null; and the
  * starred perps (at most 50, the owner, 2026-12-03): a ticker and a title, a repeated perp dropped. The two sort
@@ -205,19 +204,15 @@ const chartTypeOf = (v: unknown): { chartType?: ChartType } => (typeof v === 'st
 export function parseWorkspace(v: unknown): Workspace | undefined {
   if (!isObject(v) || v.version !== 1 || !Array.isArray(v.tabs) || v.tabs.length > MAX_WORKSPACE_TABS) return undefined;
   const tabs: WorkspaceTab[] = [];
-  const kept: number[] = []; // for each given tab, its index in `tabs`, or -1 when it was a duplicate
   for (const t of v.tabs) {
     if (!isObject(t)) return undefined;
-    // A perp's tab (the chart phase): its ticker, its interval, its indicators and detectors; a perp already open is dropped as an event is. Any other
-    // kind is refused.
+    // A perp's tab (the chart phase): its ticker, its interval, its indicators and detectors. Any other kind is refused.
     if (t.kind === 'perp') {
       const { ticker, interval } = t;
       if (!isTicker(ticker) || !CHART_INTERVALS.includes(interval as ChartInterval)) return undefined;
-      const repeat = tabs.some((x) => x.kind === 'perp' && x.ticker === ticker);
-      kept.push(repeat ? -1 : tabs.length);
       const indicators = indicatorsOf(t.indicators);
       const detectors = detectorsOf(t.detectors);
-      if (!repeat) tabs.push({ kind: 'perp', ticker, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}), ...(detectors !== undefined ? { detectors } : {}), ...chartTypeOf(t.chartType) });
+      tabs.push({ kind: 'perp', ticker, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}), ...(detectors !== undefined ? { detectors } : {}), ...chartTypeOf(t.chartType) });
       continue;
     }
     if (t.kind !== undefined || !isTicker(t.eventTicker)) return undefined;
@@ -225,11 +220,6 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     if (selectedMarket !== null && !isTicker(selectedMarket)) return undefined;
     if (view !== 'yes' && view !== 'no') return undefined;
     if (!CHART_INTERVALS.includes(interval as ChartInterval)) return undefined;
-    if (tabs.some((x) => x.kind === undefined && x.eventTicker === t.eventTicker)) {
-      kept.push(-1);
-      continue;
-    }
-    kept.push(tabs.length);
     const indicators = indicatorsOf(t.indicators);
     const detectors = detectorsOf(t.detectors);
     tabs.push({ eventTicker: t.eventTicker, selectedMarket, view, interval: interval as ChartInterval, ...(indicators !== undefined ? { indicators } : {}), ...(detectors !== undefined ? { detectors } : {}), ...chartTypeOf(t.chartType) });
@@ -249,7 +239,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   return {
     version: 1,
     tabs,
-    active: active === null ? null : kept[active] === -1 ? null : kept[active]!,
+    active,
     ...(history !== undefined ? { history } : {}),
     ...(favorites !== undefined ? { favorites } : {}),
     ...(favoriteSeries !== undefined ? { favoriteSeries } : {}),

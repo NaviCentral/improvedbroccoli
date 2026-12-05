@@ -24,6 +24,8 @@ export interface DetectionsSectionProps {
   onDetectors(next: readonly WorkspaceDetector[]): void;
   announced: readonly Announced[];
   onGoTo(hit: Announced): void;
+  /** The detectors another tab of the instrument at the same interval announces (decision 60, 199a): each hit would come twice, so their rows say so. */
+  alsoOn: ReadonlySet<string>;
 }
 
 const FAMILIES = [...new Set(DETECTORS.map((d) => d.family))];
@@ -34,7 +36,7 @@ const SWITCHES: { name: SwitchName; label: string; title: string }[] = [
   { name: 'shown', label: 'Show', title: 'Mark every hit on the chart' },
 ];
 
-export function DetectionsSection({ detectors, onDetectors, announced, onGoTo }: DetectionsSectionProps) {
+export function DetectionsSection({ detectors, onDetectors, announced, onGoTo, alsoOn }: DetectionsSectionProps) {
   const zone = useTimeZone();
   return (
     <div className={s.section} data-testid="panel-detections">
@@ -44,7 +46,7 @@ export function DetectionsSection({ detectors, onDetectors, announced, onGoTo }:
             <div key={family}>
               <div className={s.family}>{family}</div>
               {DETECTORS.filter((d) => d.family === family).map((d) => (
-                <DetectorRow key={d.kind} d={d} list={detectors} onChange={onDetectors} />
+                <DetectorRow key={d.kind} d={d} list={detectors} onChange={onDetectors} twinned={alsoOn.has(d.kind)} />
               ))}
             </div>
           ))}
@@ -72,12 +74,18 @@ export function DetectionsSection({ detectors, onDetectors, announced, onGoTo }:
   );
 }
 
-function DetectorRow({ d, list, onChange }: { d: DetectorDef; list: readonly WorkspaceDetector[]; onChange(next: readonly WorkspaceDetector[]): void }) {
+function DetectorRow({ d, list, onChange, twinned }: { d: DetectorDef; list: readonly WorkspaceDetector[]; onChange(next: readonly WorkspaceDetector[]): void; twinned: boolean }) {
   const on = switchesOf(list, d.kind);
   return (
     <div className={s.row} data-testid={`detector-${d.kind}`}>
       <span className={s.name} title={d.patterns.map((p) => p.name).join(', ')}>
         {d.name}
+        {twinned ? (
+          <span className={s.quiet} data-testid={`detector-${d.kind}-twin`} title="Another tab of this market at this interval has it on Auto: each tab announces its own, so each hit would come twice">
+            {' '}
+            · on in another tab
+          </span>
+        ) : null}
       </span>
       {SWITCHES.map((sw) => (
         <Button

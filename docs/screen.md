@@ -155,6 +155,13 @@ These are Kenning's decision 2's twelve rules.
    - **Marks:** ● for activity since the tab was last viewed, ! for an interrupting alert (rule 8), ⚠ for a stale feed. A ! clears when
      the tab is viewed, and the alert history keeps the entry.
    - **A ▾ at the end of the strip** lists every open tab, searchable.
+   - **A tab's right-click** offers Duplicate tab and Close tab (the parity phase's slice 4; decision 60, 193a). A duplicate is a tab of
+     the same instrument (an event's with its market and view), interval, chart type and indicators, beside it and in view; its
+     detectors' switches are its own (none to start). Two tabs of one instrument are both kept with the workspace, each label adding its
+     interval to be told apart; a pick of the instrument goes to its first tab. They share the instrument's drawings and alerts: the page
+     holds them once (198a), so a line drawn in one shows in the other at once and is saved once; each tab's undo is its own. Each tab
+     announces its own detections (199a): a detector another tab of the market has on Auto at the same interval says "on in another tab"
+     in the Detections section, since each hit would be announced twice.
    - **Open event tabs:** 10 at first, raised once Kalshi's subscription limits are checked.
    - **At the cap:** a new-tab pick offers to close the least recently viewed tab with nothing at stake. If every tab has something at
      stake, it says so and opens nothing.

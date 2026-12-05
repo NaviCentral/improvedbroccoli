@@ -33,8 +33,10 @@ import { PerpTab, type PerpTabData } from '../perp/PerpTab';
 import { SeriesPanel } from '../series/SeriesPanel';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import {
+  alsoAnnounced,
   byIndex,
   clearHistory,
+  duplicateTab,
   close,
   enterLabel,
   forgetOpened,
@@ -144,6 +146,9 @@ function AccountSection({ tab, onOpen, onOpenPerp }: { tab: Tab | undefined; onO
     </div>
   );
 }
+
+/** No detector kinds (the Account tab's twins). */
+const NO_KINDS: ReadonlySet<string> = new Set();
 
 export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellProps) {
   const w = useWorkspace(windowKind);
@@ -663,6 +668,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
           }}
           announced={announced}
           onGoTo={goToHit}
+          alsoOn={activeTab ? alsoAnnounced(ws, activeTab.id) : NO_KINDS}
         />
       </PanelSection>
     </>
@@ -796,7 +802,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
             onClear: () => w.set(clearHistory(w.get())),
           }}
         />
-        <TabStrip tabs={ws.tabs} activeId={ws.activeId} onSelect={(id) => w.set(select(w.get(), id))} onClose={closeTab} />
+        <TabStrip tabs={ws.tabs} activeId={ws.activeId} onSelect={(id) => w.set(select(w.get(), id))} onClose={closeTab} onDuplicate={(id) => w.set(duplicateTab(w.get(), id))} />
         <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId} elsewhere={panelOut}>
           <div className={s.row} inert={panelOpen}>
             <div className={s.host}>

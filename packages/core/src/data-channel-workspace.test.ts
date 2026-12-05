@@ -51,14 +51,14 @@ describe('the workspace on the data channel', () => {
     await idle(c);
   });
 
-  it('drops a repeated event on the way in: the save is answered and a load shows it dropped', async () => {
+  it('keeps two tabs of one event on the way in (a tab duplicated: decision 60, 193a): the save is answered and a load shows both', async () => {
     const c = make(open());
     const twice = ws(2);
     twice.tabs[1]!.eventTicker = twice.tabs[0]!.eventTicker;
     c.handle({ type: 'workspace-save', id: 1, workspace: twice });
     expect(await reply(1)).toEqual({ type: 'workspace-saved', id: 1 });
     c.handle({ type: 'workspace-load', id: 2 });
-    expect(((await reply(2)) as Extract<CoreToUi, { type: 'workspace' }>).workspace!.tabs).toHaveLength(1);
+    expect(((await reply(2)) as Extract<CoreToUi, { type: 'workspace' }>).workspace!.tabs).toHaveLength(2);
     await idle(c);
   });
 

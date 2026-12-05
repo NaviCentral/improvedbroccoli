@@ -7,8 +7,10 @@
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { marksOf, useAlerts } from '../alerts/alerts-store';
+import { intervalLabel } from '../chart/candle-model';
+import { ContextMenu } from '../controls';
 import { Signed, SideWords } from '../theme/semantic';
-import type { Tab } from '../workspace/workspace-model';
+import { twinIds, type Tab } from '../workspace/workspace-model';
 import { summaryOf, tabNameOf, useTabRegistry } from './tab-registry';
 import { contractsWords, eventWords, pnlWords } from './toolbar-model';
 import s from './TabStrip.module.css';
@@ -18,6 +20,8 @@ export interface TabStripProps {
   activeId: string;
   onSelect(tabId: string): void;
   onClose(tabId: string): void;
+  /** A right-click on a tab offers it duplicated (decision 60, 193a): a tab of the same instrument, beside it. */
+  onDuplicate(tabId: string): void;
 }
 
 /** The selected market's ticker (the event's until a market is selected): what the tab is, and what the accessible name starts with. */
@@ -91,7 +95,8 @@ function Marks({ tabId }: { tabId: string }) {
   );
 }
 
-export function TabStrip({ tabs, activeId, onSelect, onClose }: TabStripProps) {
+export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate }: TabStripProps) {
+  const twins = twinIds(tabs);
   // Re-render when a tab reports a summary or a stake, and when an alert changes a mark.
   useTabRegistry();
   useAlerts();
@@ -116,8 +121,10 @@ export function TabStrip({ tabs, activeId, onSelect, onClose }: TabStripProps) {
         const position = contractsWords(sum?.yes ?? null, sum?.no ?? null);
         const pnl = pnlWords(sum?.pnlMicro ?? null);
         const active = t.id === activeId;
-        const name = nameOf(t);
-        return (
+        const named = nameOf(t);
+        // Two tabs of one instrument are told apart by their intervals.
+        const name = twins.has(t.id) ? { ...named, tail: `${named.tail} · ${intervalLabel(t.interval)}` } : named;
+        const tab = (
           <div key={t.id} className={`${s.tab} ${active ? s.active : ''}`} data-active={active ? '' : undefined}>
             <button
               type="button"
@@ -148,6 +155,21 @@ export function TabStrip({ tabs, activeId, onSelect, onClose }: TabStripProps) {
               </button>
             ) : null}
           </div>
+        );
+        return t.kind === 'account' ? (
+          tab
+        ) : (
+          <ContextMenu
+            key={t.id}
+            ariaLabel="The tab's actions"
+            testId={`tab-actions-${t.id}`}
+            items={[
+              { label: 'Duplicate tab', onSelect: () => onDuplicate(t.id), testId: 'tab-duplicate' },
+              { label: 'Close tab', onSelect: () => onClose(t.id), testId: 'tab-close' },
+            ]}
+          >
+            {tab}
+          </ContextMenu>
         );
       })}
       <span className={s.spacer} />

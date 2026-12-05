@@ -104,16 +104,14 @@ describe('the workspace', () => {
     expect(await readdir(tmp.dir)).toEqual([]);
   });
 
-  it('drops a repeated event (the first stays) and the tab in view follows its tab', async () => {
+  it('keeps two tabs of one event (a tab duplicated: decision 60, 193a), the tab in view as given', async () => {
     const saved = await open().save(ws([tab(1, { interval: 5 }), tab(2), tab(1, { interval: 240 }), tab(3)], 3));
-    expect(saved.workspace).toEqual(ws([tab(1, { interval: 5 }), tab(2), tab(3)], 2));
-    const droppedActive = await open().save(ws([tab(1), tab(1, { view: 'no' })], 1));
-    expect(droppedActive.workspace).toEqual(ws([tab(1)], null)); // its tab was the dropped one: the Account tab
+    expect(saved.workspace).toEqual(ws([tab(1, { interval: 5 }), tab(2), tab(1, { interval: 240 }), tab(3)], 3));
   });
 
-  it('a file with a repeated event is read with it dropped: not damage', async () => {
+  it('a file with two tabs of one event is read with both: not damage', async () => {
     await writeFile(file('workspace.json'), JSON.stringify({ version: 1, workspace: ws([tab(1), tab(1), tab(2)], 2) }));
-    expect(await open().get()).toEqual({ workspace: ws([tab(1), tab(2)], 1) });
+    expect(await open().get()).toEqual({ workspace: ws([tab(1), tab(1), tab(2)], 2) });
     expect(await hasBad()).toBe(false);
   });
 });

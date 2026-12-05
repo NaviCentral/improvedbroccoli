@@ -5,6 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-05: parity slice 4, step 1, one instrument in two tabs
+
+**What changed:**
+- **Right-click a tab for Duplicate tab** (and Close tab). The copy shows the same perp or market, interval, chart type and
+  indicators, next to the original. Its detectors start off.
+- **Each tab's label adds its interval** when two tabs show the same instrument, for example "… · 1m" and "… · 1h".
+- **The two tabs share the drawings and alerts:** a line drawn in one is in the other at once.
+- **A detector on Auto in both tabs at the same interval** would announce each hit twice, so its row says "on in another tab".
+
+**To try:**
+1. `pnpm start`, open a perp at 1m, right-click its tab, and pick **Duplicate tab**. Set the copy to 1h.
+2. Draw a horizontal line in the 1h tab, then go back to the 1m tab: the line is there.
+3. Turn a detector on Auto in the 1m tab, then set the copy to 1m too: its row says "on in another tab".
+4. Restart: both tabs come back.
+
+**Not done:**
+- Showing the two tabs side by side is the next step, the grid.
+
 ### 2026-12-04: parity slice 3's gate (step 4): chart types; passed on 2026-12-05
 
 **What changed:**

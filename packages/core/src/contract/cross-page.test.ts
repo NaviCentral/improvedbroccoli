@@ -79,12 +79,12 @@ describe('the workspace requests, real core against the fake core', () => {
     await idle(r.channel);
   });
 
-  it('a repeated event is dropped alike', async () => {
+  it('two tabs of one event are kept alike (a tab duplicated: decision 60, 193a)', async () => {
     const r = rig();
     const twice = { ...ws, tabs: [tabOf(1), tabOf(2), { ...tabOf(1), view: 'no' as const }], active: 2 };
     await r.both({ type: 'workspace-save', id: 1, workspace: twice });
     const loaded = await r.both({ type: 'workspace-load', id: 2 });
-    expect(loaded.real).toEqual({ type: 'workspace', id: 2, workspace: { version: 1, tabs: [tabOf(1), tabOf(2)], active: null } });
+    expect(loaded.real).toEqual({ type: 'workspace', id: 2, workspace: { version: 1, tabs: [tabOf(1), tabOf(2), { ...tabOf(1), view: 'no' }], active: 2 } });
     expect(loaded.fake).toEqual(loaded.real);
     await idle(r.channel);
   });

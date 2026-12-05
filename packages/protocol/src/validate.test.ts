@@ -574,10 +574,9 @@ describe('the workspace and the fills requests', () => {
     ]) expect(save(w)).toEqual({ ok: false, reason: 'workspace-save: bad workspace', id: 1 });
   });
 
-  it('drops a repeated event and keeps the tab in view with its tab (or the Account tab if it was the dropped one)', () => {
+  it('keeps two tabs of one event (a tab duplicated: decision 60, 193a), the tab in view as given', () => {
     const w = (tabs: unknown[], active: number) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs, active } }) as { workspace: { tabs: unknown[]; active: number | null } }).workspace;
-    expect(w([tab(1), tab(2), tab(1, { view: 'no' }), tab(3)], 3)).toEqual({ version: 1, tabs: [tab(1), tab(2), tab(3)], active: 2 });
-    expect(w([tab(1), tab(1, { view: 'no' })], 1)).toEqual({ version: 1, tabs: [tab(1)], active: null });
+    expect(w([tab(1), tab(2), tab(1, { view: 'no' }), tab(3)], 3)).toEqual({ version: 1, tabs: [tab(1), tab(2), tab(1, { view: 'no' }), tab(3)], active: 3 });
   });
 
   it('keeps the search history and the favorites when given, and reads a workspace from before them without (Kenning\'s decision 58)', () => {
@@ -775,10 +774,9 @@ describe('the perp reads and the perp tab (the chart phase)', () => {
     expect(saved(JSON.parse(JSON.stringify(w)).tabs, 1)).toEqual(w);
   });
 
-  it('drops a repeated perp (the first stays) but not an event of the same ticker, and keeps the tab in view with its tab', () => {
+  it('keeps two tabs of one perp (decision 60, 193a) beside an event of the same ticker, the tab in view as given', () => {
     const same = { eventTicker: 'KXBTCPERP', selectedMarket: null, view: 'yes', interval: 60 };
-    expect(saved([perp('KXBTCPERP'), same, perp('KXBTCPERP', 1), perp('KXETHPERP')], 3)).toEqual({ version: 1, tabs: [perp('KXBTCPERP'), same, perp('KXETHPERP')], active: 2 });
-    expect(saved([perp('KXBTCPERP'), perp('KXBTCPERP', 1)], 1)).toEqual({ version: 1, tabs: [perp('KXBTCPERP')], active: null });
+    expect(saved([perp('KXBTCPERP'), same, perp('KXBTCPERP', 1), perp('KXETHPERP')], 3)).toEqual({ version: 1, tabs: [perp('KXBTCPERP'), same, perp('KXBTCPERP', 1), perp('KXETHPERP')], active: 3 });
   });
 
   it('refuses a perp tab with a bad ticker or interval, any other kind, and more than 10 tabs in all', () => {
