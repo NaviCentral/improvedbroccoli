@@ -63,7 +63,7 @@ start. Each phase has a gate and no time box.
 | **The cut** (decision 53; started and done 2026-12-02; in detail below) | No order code left: nothing in the tree sends, changes, cancels, groups or kills an order, moves money or holds a trading key; the read-only key, the chart, the data and the stores work as before; typecheck, the suite, Playwright, the links, stand-alone, the guarded check and the mutation static check pass; the packaged app starts on the primary workstation, Kusanagi since decision 56, and shows a chart (passed 2026-12-03) |
 | **The chart-first window** (2026-12-02 to 12-03; decision 54; in brief below) | The owner opens the app to a perps chart filling the window, switches symbol and timeframe from the top bar, sees their Kalshi position on it, and pops the side panel out to the second screen (passed 2026-12-03) |
 | **Detection** (2026-12-03 to 12-04; decision 55; in brief below) | The owner enables a detector and sees its hits marked as new bars arrive; picks one by hand and sees every hit in view; a replay of a recording marks the same hits live and after the fact (passed 2026-12-04) |
-| **Parity** (started by the owner on 2026-12-04; decision 57; in detail below), one slice at a time | The owner tries each slice and approves |
+| **Parity** (started by the owner on 2026-12-04; decisions 57 and 58; in detail below), one slice at a time | The owner tries each slice and approves |
 | **The server** (decision 16, its data half): a local server on a Windows 11 x64 box, thin clients on any OS | From a client on another PC, through the box: the chart with its detections, live |
 | **Later**, one line each | Event contracts beyond what is carried, with YES shown by default (decision 17); news: headlines and each publisher's own summary line from approved feeds, listed and marked on the chart, with no language model (decision 23) |
 
@@ -115,7 +115,29 @@ Left for later: the popped-out panel has no Alerts section; an undo brings a dra
 instrument (the layouts slice) will need their lists kept in step. What the screen is now is [screen.md](screen.md) ("The drawings");
 the steps' checks are in [checkpoints.md](checkpoints.md).
 
-**Slice 2: the rest of the indicators, with alerts on indicators** (175a): next, its steps to be proposed to the owner.
+**Slice 2: the rest of the indicators, with alerts on indicators** (175a; its shape is decision 58, 181a to 186a). In the owner's order:
+1. **Alerts on indicators** (186a): an alert on one of the chart's indicators, set from its line in the legend, on one of its lines
+   or the price, against a value, the price or another of its lines (crossing, crossing up or down, greater or less than), or
+   between two of its lines (entering, exiting). Kept with the instrument's alerts (177a), with the indicator's kind and settings,
+   the interval it was set at and, on an event market, the view, since an indicator's values in the NO view aren't its YES values
+   turned over. Run at that interval whatever the chart shows: the page reads that interval's bars for it (each read the latest, as
+   the perp chart's poll, every 5 s with its tab in view, 30 s hidden), its indicator computed over them (`detect`'s own), and steps
+   it as a drawing's alert is stepped (the triggers, the first reading where it is). The conditions on values are pure, tested on
+   reference bars. In two parts: the alert's form and checks with the pure step; then the page's reads, the dialog and the list.
+2. **VWAP with its bands** (182a): TradingView's (its source, hlc3; its bands' multipliers and which are shown, checked at the step),
+   from the start of each of the chart's days.
+3. **Anchored VWAP** (183a): a drawing, one click on its first bar, its VWAP drawn from there on; kept with the drawings.
+4. **Open interest** (perps): a pane, from each candle's open interest (the core passing it with the bars).
+5. **The funding rate** (perps): a pane, each funding's rate held until the next (`/margin/funding_rates/historical`), the estimate
+   of the next at its end.
+6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m.
+7. **The marks and the index** (185a): the settlement mark, the liquidation mark and the index as horizontal lines at their current
+   values, each with its switch.
+8. **The slice's gate:** the owner adds each new indicator on a perp; sets an alert on an indicator at another interval than the
+   chart's and sees it fire; places an anchored VWAP.
+
+Whether the perps' own panes (steps 4 to 6) take alerts as the other indicators do is settled at their steps, by what their reads
+allow.
 
 ## What the owner does by hand
 

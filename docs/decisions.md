@@ -1026,3 +1026,30 @@ The owner, 2026-12-04, "begin next phase", then on the six points put to them (1
     (Note, 2026-12-04, the owner's "as proposed" on step 1's commit and on the store's later ones: slice 1's commits to the drawings
     store (`packages/core/src/drawings-store.ts`, a guarded path) carry the owner's approval given in advance, each still with the
     fresh-eyes review at high effort and the mutation tests (`tools/mutation/mutate-drawings-store.py`), and each reported.)
+
+## Parity slice 2's shape (2026-12-04)
+
+The owner, 2026-12-04, slice 1's gate passed ("gate run is fine"), then on the six points put to them for slice 2 (181 to 186): "all
+as recommended". What Kalshi serves for the perps' own series is from its perps spec (`perps_openapi.yaml`), read in part through a
+summary: open interest on every candle; each funding's time, rate and mark (`/margin/funding_rates/historical`, which names no funding
+interval); the premium index's points at most an hour a read (`/margin/funding_rates/premium_index`, "informational"); the settlement
+and liquidation marks and the index only as they are now.
+
+58. **Parity slice 2's shape** (181a to 186a):
+    - **The order** (181a): alerts on indicators first; then VWAP with its bands; anchored VWAP; open interest; the funding rate; the
+      premium index; the marks and the index as lines; the gate. Why: alerts on indicators build on slice 1's alerts, and the six
+      indicators the chart has take alerts at once.
+    - **VWAP's session** (182a): from the start of each of the chart's days (00:00 UTC on a perp, TradingView's day for a market that
+      trades around the clock; midnight New York on an event market, as its 1d bars), with TradingView's bands, checked at the step.
+      Why: TradingView's default anchor is the session, and this one lines up with the chart's 1d bars.
+    - **Anchored VWAP is a drawing** (183a): one click picks its first bar, and it is kept with the instrument's drawings (177a). Why:
+      TradingView's is a drawing tool, and a start tied to a market event belongs to the instrument.
+    - **The premium index** (184a): a pane over its last 6 hours, on the 1m and 5m charts only. Why: Kalshi serves its points at most an
+      hour a read, so a longer chart would need hundreds of reads.
+    - **The marks and the index** (185a): horizontal lines at their current values, each with its switch, refreshed with the market's
+      read. Why: Kalshi serves no history of them, and recording one would be a new guarded store for a line that starts empty.
+    - **Alerts on indicators** (186a): kept with the instrument's alerts (177a), each with its indicator's settings and the interval it
+      was set at, and run at that interval whatever the chart shows, the page reading that interval's bars for it as a hidden tab
+      reads; TradingView's conditions: crossing, crossing up or down, greater or less than a value, the price or another of the
+      indicator's lines (RSI against 70, MACD against its signal), and entering or exiting between two lines (Bollinger bands, VWAP's
+      bands). Why: an alert keeps meaning what it meant when set, as TradingView's does, and an instrument's alerts stay together.
