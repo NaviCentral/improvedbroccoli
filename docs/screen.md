@@ -522,7 +522,19 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   RSI's with two decimals, with dashed lines at 70, 50 and 30. MACD's histogram is in one colour at or above zero and another below.
 - **The legend:** a line per indicator at the top left of its pane: its name and inputs ("SMA 20"), then each output's value in its colour
   at the crosshair's bar, or at the last bar when the crosshair is off the chart. Under the pointer or the focus, the line's buttons hide
-  or show it (a hidden one keeps its line, greyed, and its pane), open its settings, or remove it.
+  or show it (a hidden one keeps its line, greyed, and its pane), set an alert on it (the bell), open its settings, or remove it.
+- **Alerts on an indicator** (the parity phase's slice 2, step 1; decision 58, 186a): the legend's bell opens the alert dialog on the
+  indicator ("SMA 9 (1m)", with ", NO" on an event market's NO view): the line watched (one of its lines, or the price); a condition
+  (crossing, crossing up or down, greater or less than; with two lines or more, entering or exiting); against it, a value (starting
+  at the line's latest), the price or another of its lines, or for entering and exiting the two lines the area is between; the
+  trigger and Interrupt as a drawing's alert. It starts as TradingView's does: over the price, the price crossing the indicator's
+  first line; in a pane of its own, its first line (MACD's, not its histogram) crossing its latest value. OK only for an alert the
+  core keeps (a line against itself, or the price against a value, is refused). The alert is the instrument's, listed in the Alerts
+  section with the drawings' ("SMA 9: Price crossing MA (1m)"), to edit (on its own indicator and interval) or remove. It keeps the
+  indicator's inputs, the interval and the view it was set at, and runs on them whatever the chart shows: on the chart's own bars
+  when it shows them, else on the page's own reads of that interval (the chart's lookback, then its latest bars every 5 s with the
+  tab in view, 30 s hidden), its indicator computed as the chart computes it. An event market's alerts at another interval read the
+  REST bars only, so a bar forming may come late to them (whether Kalshi's event candles carry the bar in progress is unverified).
 - **Its settings:** a dialog with its inputs (a value outside an input's bounds is refused, OK greyed, with the bounds said) and each
   colour (each output's, and MACD's histogram below zero; the colour control); OK applies both. A colour left at the catalog's default
   isn't saved, so it follows the default.

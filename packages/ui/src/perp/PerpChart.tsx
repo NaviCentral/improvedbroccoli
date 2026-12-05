@@ -131,11 +131,31 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     indicators,
     priceFormat: () => priceFormatOf(now.current.spec),
     priceText: (v) => formatNumber(v, now.current.spec?.underlyingDecimals ?? 2),
-    actions: indicatorActions,
+    // The bell on an indicator's line: an alert on it (decision 58, 186a), by the drawings hook below.
+    actions: { ...indicatorActions, onAlert: (id) => onIndicatorAlert(id) },
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized, formatChanged: indicatorsFormatChanged } = ind;
   const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view: 'yes', detectors, shown, themeVersion });
-  const drw = useChartDrawings({ tabId, ticker, interval, view: 'yes', keys: drawingKeys, themeVersion });
+  const drw = useChartDrawings({
+    tabId,
+    ticker,
+    interval,
+    view: 'yes',
+    keys: drawingKeys,
+    shown,
+    themeVersion,
+    // An indicator alert's bars at its own interval, read as the chart reads its own (once the spec is known).
+    readPoints: (iv, _view, fromTs, toTs) => {
+      const { ticker: t, spec: sp, getCandles: read } = now.current;
+      if (!sp) return null;
+      const p = read(t, iv, fromTs, toTs);
+      return { promise: p.promise.then((bars) => toPerpPoints(bars, iv, sp, fromTs, toTs)), cancel: p.cancel };
+    },
+  });
+  const onIndicatorAlert = (id: number) => {
+    const i = indicators.find((x) => x.id === id);
+    if (i) drw.alertOnIndicator(i);
+  };
   const alertWatched = useAlertWatched(ticker);
   const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
   // A tab with a detector on reads its bars while hidden too (169a).

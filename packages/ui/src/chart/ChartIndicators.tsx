@@ -8,7 +8,7 @@
  *
  * The legend has its own small store, so a crosshair move redraws the legend and not the chart.
  */
-import { IconEye, IconEyeOff, IconSettings, IconX } from '@tabler/icons-react';
+import { IconBell, IconEye, IconEyeOff, IconSettings, IconX } from '@tabler/icons-react';
 import type { WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import type { AutoscaleInfo, IChartApi, MouseEventParams, PriceFormat, Time } from 'lightweight-charts';
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
@@ -23,6 +23,11 @@ export interface IndicatorActions {
   onHide(id: number, hidden: boolean): void;
   onSettings(id: number): void;
   onRemove(id: number): void;
+}
+
+/** The legend's buttons: the tab's, and the bell, which opens an alert on the indicator (decision 58, 186a; the chart's drawings hook). */
+export interface LegendActions extends IndicatorActions {
+  onAlert(id: number): void;
 }
 
 interface LegendState {
@@ -60,7 +65,7 @@ export function useChartIndicators(opts: {
   priceAutoscale?: (base: () => AutoscaleInfo | null) => AutoscaleInfo | null;
   /** A price as the chart writes it, for the legend. */
   priceText: (v: number) => string;
-  actions: IndicatorActions;
+  actions: LegendActions;
 }): ChartIndicators {
   const shown = useMemo(() => shownIndicators(opts.indicators), [opts.indicators]);
   const now = useRef({ shown, priceFormat: opts.priceFormat, priceText: opts.priceText, priceAutoscale: opts.priceAutoscale });
@@ -133,8 +138,8 @@ export function useChartIndicators(opts: {
   const snapshot = useCallback(() => store.current.state, []);
   const actions = useRef(opts.actions);
   actions.current = opts.actions;
-  const stableActions = useMemo<IndicatorActions>(
-    () => ({ onHide: (id, h) => actions.current.onHide(id, h), onSettings: (id) => actions.current.onSettings(id), onRemove: (id) => actions.current.onRemove(id) }),
+  const stableActions = useMemo<LegendActions>(
+    () => ({ onHide: (id, h) => actions.current.onHide(id, h), onSettings: (id) => actions.current.onSettings(id), onRemove: (id) => actions.current.onRemove(id), onAlert: (id) => actions.current.onAlert(id) }),
     [],
   );
 
@@ -152,7 +157,7 @@ export function useChartIndicators(opts: {
 interface LegendProps {
   subscribe(f: () => void): () => void;
   snapshot(): LegendState;
-  actions: IndicatorActions;
+  actions: LegendActions;
 }
 
 function PriceLegend({ subscribe, snapshot, actions }: LegendProps) {
@@ -189,7 +194,7 @@ function PaneLegends({ subscribe, snapshot, actions }: LegendProps) {
   );
 }
 
-function Row({ row, actions }: { row: LegendRow; actions: IndicatorActions }) {
+function Row({ row, actions }: { row: LegendRow; actions: LegendActions }) {
   return (
     <div className={`${s.row} ${row.hidden ? s.hidden : ''}`} data-testid={`indicator-legend-${row.id}`} data-hidden={row.hidden ? '' : undefined}>
       <span className={s.name}>{row.name}</span>
@@ -201,6 +206,9 @@ function Row({ row, actions }: { row: LegendRow; actions: IndicatorActions }) {
       <span className={s.buttons}>
         <button type="button" className={s.button} aria-label={row.hidden ? `Show ${row.name}` : `Hide ${row.name}`} title={row.hidden ? 'Show' : 'Hide'} data-testid={`indicator-hide-${row.id}`} onClick={() => actions.onHide(row.id, !row.hidden)}>
           <Icon icon={row.hidden ? IconEyeOff : IconEye} size={14} />
+        </button>
+        <button type="button" className={s.button} aria-label={`Add an alert on ${row.name}`} title="Add alert" data-testid={`indicator-alert-${row.id}`} onClick={() => actions.onAlert(row.id)}>
+          <Icon icon={IconBell} size={14} />
         </button>
         <button type="button" className={s.button} aria-label={`Settings of ${row.name}`} title="Settings" data-testid={`indicator-settings-${row.id}`} onClick={() => actions.onSettings(row.id)}>
           <Icon icon={IconSettings} size={14} />

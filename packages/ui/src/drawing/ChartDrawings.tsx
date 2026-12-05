@@ -37,6 +37,11 @@
  *   (`alert-watch.ts`). At most MAX_ALERTS an instrument. Editing an alert restarts it. The dialog's answer is taken in the view it was
  *   asked in (`alertAnswer`: on an event market's NO view, its price and its way turned over), and every alert is said in the view's
  *   terms (`alertWords`).
+ * - **Alerts on indicators** (slice 2, step 1; decision 58, 186a): the bell on an indicator's line in the legend sets one
+ *   (`alertOnIndicator`, the dialog starting as `indicatorStart` says), kept with the instrument's alerts with the indicator's inputs,
+ *   the chart's interval and view. Each is stepped on its interval's bars in its view (`indicatorAlertsStep`): the chart's own points
+ *   when the chart shows that interval and view, else the hook's reads of them (`readPoints`, the chart's own read: the lookback, then
+ *   the latest bars every 5 s with the tab in view, 30 s hidden, `mergedPoints`), so it fires whatever the chart shows.
  * - **The pointer's place** is the page's own (`paneSpot`), for the drawing under way and the measure as for clicks: the library's
  *   crosshair point is measured in whichever pane the pointer is over, so over an indicator's pane it would be read as a price. Delete or Backspace, or the column's
  *   Remove, removes the drawing selected. Ctrl+Z undoes the instrument's last change, Ctrl+Y or Ctrl+Shift+Z redoes it, back to when
@@ -47,21 +52,22 @@
  *   started with none, its file damaged or gone (until a drawing is saved, which puts a file back); or an instrument already has the
  *   most drawings it keeps (MAX_DRAWINGS), and the click draws nothing, so no save is refused for it.
  */
-import { ALERT_CONDITIONS, MAX_ALERTS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint } from '@improvedbroccoli/protocol';
+import { ALERT_CONDITIONS, MAX_ALERTS, MAX_DRAWING_TEXT, MAX_DRAWINGS, type ChartInterval, type Drawing, type DrawingAlert, type DrawingPoint, type WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { IconAlignJustified, IconArrowNarrowRight, IconArrowUpRight, IconBell, IconEye, IconEyeOff, IconLayoutRows, IconLetterT, IconLine, IconLock, IconLockOpen, IconMagnet, IconMinus, IconPointer, IconRectangle, IconRulerMeasure, IconSeparatorVertical, IconTrash } from '@tabler/icons-react';
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { reportPriceAlerts } from '../alerts/alerts-store';
 import type { ChartPoint } from '../chart/bar-grid';
-import { timeAtLogical } from '../chart/candle-model';
+import { lookback, LOOKBACK_BARS, timeAtLogical } from '../chart/candle-model';
 import { PanelSection } from '../shell/side-panel';
 import { Button, DialogShell, Icon, TextInput } from '../controls';
-import { getDrawings, isCancelled, saveDrawings } from '../data';
+import { getDrawings, isCancelled, saveDrawings, type Pending } from '../data';
+import { CANDLES_HIDDEN_POLL_MS, CANDLES_POLL_MS, closedAsOf, LATEST_BARS } from '../perp/perp-chart-model';
 import { canvasColors } from '../theme/theme';
 import { barsBetween, click, dragged, drawingWords, editKey, hideKey, magnetized, measureWords, movedPast, nextId, paneSpot, textAnswer, textOf, type Asking, NO_HISTORY, recorded, redone, shownPrice, toolForKey, TOOLS, undone, type DrawingTool, type History, type Placing } from './drawing-model';
 import { DrawingLayer } from './DrawingLayer';
 import { AlertDialog, type AlertTarget } from './AlertDialog';
-import { alertAnswer, alertsStep, alertWords, canFire, ended, NO_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState } from './alert-model';
+import { alertAnswer, alertEditable, alertsStep, alertWords, canFire, ended, indicatorAlertsStep, indicatorRestarted, indicatorTarget, mergedPoints, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, triggerWords, viewedCondition, type AlertDraft, type AlertsState, type IndicatorAlertsState } from './alert-model';
 import { setAlertWatched } from './alert-watch';
 import { getDrawingPrefs, setDrawingPref, useDrawingPrefs } from './drawing-prefs';
 import s from './ChartDrawings.module.css';
@@ -75,6 +81,10 @@ export interface ChartDrawingsOptions {
   view: 'yes' | 'no';
   /** The tab is the one in view in the main window, with no dialog open: the drawing keys are its to take. */
   keys: boolean;
+  /** The tab is the one in view: an indicator alert's reads of another interval are every 5 s, else 30 s. */
+  shown: boolean;
+  /** Reads the instrument's bars of [fromTs, toTs) (Unix seconds) at an interval as the chart's points in a view's terms; null while it can't. */
+  readPoints(interval: ChartInterval, view: 'yes' | 'no', fromTs: number, toTs: number): Pending<ChartPoint[]> | null;
   /** Changes with the theme, so the drawings take its colours. */
   themeVersion: number;
 }
@@ -97,6 +107,8 @@ export interface ChartDrawings {
   dialog: ReactNode;
   /** The tab's Alerts section, for the side panel. */
   panel: ReactNode;
+  /** Opens the alert dialog on one of the tab's indicators, at the chart's interval and view (the legend's bell). */
+  alertOnIndicator(ind: WorkspaceIndicator): void;
 }
 
 const ICONS = {
@@ -161,6 +173,8 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   /** The instrument's alerts as shown in the Alerts section, what they were last stepped against, and the alert's dialog (an alert edited, or a new one). */
   const [alerts, setAlerts] = useState<readonly DrawingAlert[]>([]);
   const alertsState = useRef<AlertsState>(NO_ALERTS_STATE);
+  /** The indicator alerts' states, one for each interval and view they are read at (`${interval}|${view}`). */
+  const indicatorStates = useRef(new Map<string, IndicatorAlertsState>());
   const [alerting, setAlerting] = useState<{ target: AlertTarget; editing: DrawingAlert | null; view: 'yes' | 'no' } | null>(null);
   /** The latest bar's time read (null: none yet), for whether an alert's drawing has ended (`canFire`). */
   const [latestSec, setLatestSec] = useState<number | null>(null);
@@ -398,6 +412,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     held.current = { ticker: null, drawings: [], alerts: [] };
     history.current = NO_HISTORY;
     alertsState.current = NO_ALERTS_STATE;
+    indicatorStates.current = new Map();
     dropDrag.current();
     setAsking(null);
     setAlerting(null);
@@ -561,27 +576,50 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     layer.current = undefined;
   }, []);
   /** The alerts stepped at a reading of the chart: those that fire are told on the tab, and an only-once one is stopped and saved. */
+  /** Alerts that fired: each told on the tab, quiet or interrupting as set, and an only-once one stopped and saved. */
+  const fire = useCallback(
+    (fired: readonly DrawingAlert[]) => {
+      if (fired.length === 0) return;
+      const o = now.current;
+      const { ticker, drawings, alerts: list } = held.current;
+      const format = (p: number) => seriesRef.current?.priceFormatter().format(p) ?? String(p);
+      reportPriceAlerts(
+        o.tabId,
+        fired.map((a) => ({ text: `${ticker}: ${alertWords(a, drawings, o.view, format)}`, interrupt: a.interrupt === true })),
+      );
+      const stopped = stoppedAfter(list, fired);
+      if (stopped) saveAlerts(stopped);
+    },
+    [saveAlerts],
+  );
+
+  /** The drawings' and prices' alerts stepped at a reading of the chart (`alertsStep`). */
   const runAlerts = useCallback(
     (closedBySec: number) => {
       const o = now.current;
       const { ticker, drawings, alerts: list } = held.current;
-      const series = seriesRef.current;
       // Stepped at every reading, with alerts or none, so an alert set now is read against the price before it at the next reading.
-      if (ticker === null || ticker !== o.ticker || !series) return;
+      if (ticker === null || ticker !== o.ticker || !seriesRef.current) return;
       const r = readingsOf(points.current, o.interval, o.view, closedBySec);
       setLatestSec(r.latest?.time ?? null);
       const step = alertsStep(alertsState.current, { key: `${ticker}|${o.interval}|${o.view}`, alerts: list, drawings, ...r });
       alertsState.current = step.state;
-      if (step.fired.length === 0) return;
-      const format = (p: number) => series.priceFormatter().format(p);
-      reportPriceAlerts(
-        o.tabId,
-        step.fired.map((a) => ({ text: `${ticker}: ${alertWords(a, drawings, o.view, format)}`, interrupt: a.interrupt === true })),
-      );
-      const stopped = stoppedAfter(list, step.fired);
-      if (stopped) saveAlerts(stopped);
+      fire(step.fired);
     },
-    [saveAlerts],
+    [fire],
+  );
+
+  /** The indicator alerts of an interval and view stepped at a reading of its points (`indicatorAlertsStep`). */
+  const stepIndicators = useCallback(
+    (interval: ChartInterval, view: 'yes' | 'no', pts: readonly ChartPoint[], closedBySec: number) => {
+      const ticker = held.current.ticker;
+      if (ticker === null || ticker !== now.current.ticker) return;
+      const pair = `${interval}|${view}`;
+      const r = indicatorAlertsStep(indicatorStates.current.get(pair) ?? NO_INDICATOR_ALERTS_STATE, { key: `${ticker}|${pair}`, alerts: held.current.alerts, interval, view, points: pts, closedBySec });
+      indicatorStates.current.set(pair, r.state);
+      fire(r.fired);
+    },
+    [fire],
   );
 
   const draw = useCallback(
@@ -589,8 +627,9 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       points.current = next;
       paint();
       runAlerts(closedBySec);
+      stepIndicators(now.current.interval, now.current.view, next, closedBySec);
     },
-    [paint, runAlerts],
+    [paint, runAlerts, stepIndicators],
   );
 
   // While the instrument has an alert that can still fire, its tab keeps reading when hidden; the alerts shown are the instrument's
@@ -602,6 +641,51 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     setAlertWatched(ticker, true);
     return () => setAlertWatched(ticker, false);
   }, [opts.ticker, live]);
+
+  // The intervals and views the instrument's indicator alerts that can still fire are read at, other than the chart's own (whose
+  // points `draw` steps them on): each read here, the lookback first, then its latest bars merged in, every 5 s in view and 30 s
+  // hidden; a read that brings bars steps its alerts.
+  const pairs = held.current.ticker === opts.ticker ? [...new Set(alerts.filter((a) => a.indicator && canFire(a, drawings, latestSec)).map((a) => `${a.indicator!.interval}|${a.indicator!.view}`))] : [];
+  const readKey = pairs.filter((p) => p !== `${opts.interval}|${opts.view}`).sort().join(',');
+  useEffect(() => {
+    if (opts.ticker === null || readKey === '') return undefined;
+    const stops = readKey.split(',').map((pair) => {
+      const interval = Number(pair.split('|')[0]) as ChartInterval;
+      const view = pair.split('|')[1] as 'yes' | 'no';
+      let had: ChartPoint[] = [];
+      let pending: Pending<ChartPoint[]> | null = null;
+      const tick = () => {
+        if (pending) return; // a slow read is not queued behind by the next tick
+        const asked = Date.now() / 1000;
+        const latestFrom = Math.floor(asked) - LATEST_BARS * interval * 60;
+        // Nothing held, or what is held ends before the latest bars (a sleep): the lookback again.
+        const full = had.length === 0 || had.at(-1)!.time < latestFrom - interval * 60;
+        const w = full ? lookback(interval, asked) : { fromTs: latestFrom, toTs: Math.floor(asked) };
+        const p = now.current.readPoints(interval, view, w.fromTs, w.toTs);
+        if (!p) return;
+        pending = p;
+        p.promise.then(
+          (pts) => {
+            pending = null;
+            had = full ? pts : mergedPoints(had, pts, LOOKBACK_BARS + LATEST_BARS);
+            stepIndicators(interval, view, had, closedAsOf(asked));
+          },
+          () => {
+            pending = null; // the next tick tries again
+          },
+        );
+      };
+      tick();
+      const timer = setInterval(tick, opts.shown ? CANDLES_POLL_MS : CANDLES_HIDDEN_POLL_MS);
+      return () => {
+        clearInterval(timer);
+        pending?.cancel();
+      };
+    });
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [opts.ticker, readKey, opts.shown, stepIndicators]);
 
   /** The alert's dialog: on the drawing selected when it takes alerts, else on a price (the latest, as the chart shows it, to start from). */
   /** A price as the chart's axis shows it. */
@@ -617,8 +701,21 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
     const last = [...points.current].reverse().find((p) => p.candle);
     setAlerting({ target: { price: last?.candle ? Number(last.candle.close.toPrecision(10)) : 0 }, editing: null, view });
   };
+  /** The legend's bell: the dialog on the indicator, at the chart's interval and view, its values the chart's latest. */
+  const alertOnIndicator = (ind: WorkspaceIndicator) => {
+    const o = now.current;
+    const t = held.current.ticker === o.ticker ? indicatorTarget({ kind: ind.kind, params: ind.params, interval: o.interval, view: o.view }, points.current) : null;
+    if (t) setAlerting({ target: { indicator: t }, editing: null, view: o.view });
+  };
   const editAlert = (a: DrawingAlert) => {
     const view = now.current.view;
+    if (a.indicator) {
+      // Its values the chart's latest only when the chart shows its interval and view.
+      const same = a.indicator.interval === now.current.interval && a.indicator.view === view;
+      const t = indicatorTarget(a.indicator, same ? points.current : []);
+      if (t) setAlerting({ target: { indicator: t, sides: { subject: a.indicator.subject, against: a.indicator.against } }, editing: a, view });
+      return;
+    }
     const d = held.current.drawings.find((x) => x.id === a.drawing);
     setAlerting({ target: d ? drawingTarget(d, view) : { price: Number(shownPrice(a.price ?? 0, view).toPrecision(10)) }, editing: a, view });
   };
@@ -633,6 +730,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
       return;
     }
     alertsState.current = restarted(alertsState.current, r.id);
+    for (const [pair, st] of indicatorStates.current) indicatorStates.current.set(pair, indicatorRestarted(st, r.id));
     saveAlerts(r.list);
   };
 
@@ -716,7 +814,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
   ) : alerting ? (
     <AlertDialog
       target={alerting.target}
-      {...(alerting.editing ? { initial: { condition: viewedCondition(alerting.editing.condition, alerting.view), trigger: alerting.editing.trigger, interrupt: alerting.editing.interrupt === true } } : {})}
+      {...(alerting.editing ? { initial: { condition: alerting.editing.indicator ? alerting.editing.condition : viewedCondition(alerting.editing.condition, alerting.view), trigger: alerting.editing.trigger, interrupt: alerting.editing.interrupt === true } } : {})}
       onOk={answerAlert}
       onCancel={() => setAlerting(null)}
     />
@@ -739,9 +837,11 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
                       {a.stopped ? ', fired: stopped' : canFire(a, drawings, latestSec) ? '' : ", can't fire: its drawing ends before the latest bar"}
                     </span>
                   </div>
-                  <Button variant="chip" small data-testid={`alert-${a.id}-edit`} onClick={() => editAlert(a)}>
-                    Edit
-                  </Button>
+                  {alertEditable(a) ? (
+                    <Button variant="chip" small data-testid={`alert-${a.id}-edit`} onClick={() => editAlert(a)}>
+                      Edit
+                    </Button>
+                  ) : null}
                   <Button variant="chip" small data-testid={`alert-${a.id}-remove`} onClick={() => saveAlerts(held.current.alerts.filter((x) => x.id !== a.id))}>
                     Remove
                   </Button>
@@ -752,7 +852,7 @@ export function useChartDrawings(opts: ChartDrawingsOptions): ChartDrawings {
         </div>
       </PanelSection>
     );
-  return { attach, detach, draw, toolbar, wordsList, note, dialog, panel };
+  return { attach, detach, draw, toolbar, wordsList, note, dialog, panel, alertOnIndicator };
 }
 
 /** The text's words: one line, OK with some words and not too many. */

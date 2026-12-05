@@ -31,7 +31,7 @@
  *   bar closed against the one before. A new alert's first reading is where it is, as an instrument's is.
  */
 import { indicatorDef, paramsOf, type Series } from '@improvedbroccoli/detect';
-import { MAX_ALERTS, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand } from '@improvedbroccoli/protocol';
+import { MAX_ALERTS, parseAlerts, type AlertCondition, type AlertTrigger, type ChartInterval, type Drawing, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand } from '@improvedbroccoli/protocol';
 import type { ChartPoint } from '../chart/bar-grid';
 import { intervalLabel } from '../chart/candle-model';
 import { closedBars } from '../chart/detection-model';
@@ -402,3 +402,67 @@ export function indicatorRestarted(s: IndicatorAlertsState, id: string): Indicat
   const { [id]: _fired, ...firedIn } = s.firedIn;
   return { ...s, last, firedIn };
 }
+
+/**
+ * An interval's points as an alert's reads hold them (decision 58, 186a): `incoming`, a read of the latest bars, over `held` from its
+ * first point on (a bar read again replaces the one held), the newest `max` kept.
+ */
+export function mergedPoints(held: readonly ChartPoint[], incoming: readonly ChartPoint[], max: number): ChartPoint[] {
+  const from = incoming[0]?.time;
+  return (from === undefined ? [...held] : [...held.filter((p) => p.time < from), ...incoming]).slice(-max);
+}
+
+/**
+ * What the alert dialog offers for an indicator: the indicator (its kind and every input, the interval and view), its name ("RSI 14
+ * (5m)"), its lines (each output, its label and whether it is a histogram), whether it is drawn over the price, its values' units, and
+ * the latest value of each line and of the price in `points` (the indicator's interval's and view's; none given, none known), to start
+ * a value from. Null for a kind this version doesn't draw.
+ */
+export interface IndicatorTarget {
+  on: Pick<IndicatorAlertOn, 'kind' | 'params' | 'interval' | 'view'>;
+  name: string;
+  lines: readonly { key: string; label: string; histogram: boolean }[];
+  over: boolean;
+  units: 'price' | 'plain';
+  latest: Readonly<Record<string, number>>;
+  price: number | null;
+}
+
+export function indicatorTarget(on: Pick<IndicatorAlertOn, 'kind' | 'params' | 'interval' | 'view'>, points: readonly ChartPoint[]): IndicatorTarget | null {
+  const def = indicatorDef(on.kind);
+  if (!def) return null;
+  const params = paramsOf(def, on.params);
+  const bars = barsOf(points);
+  const computed = bars.length > 0 ? def.compute(bars, params) : {};
+  const latest: Record<string, number> = {};
+  for (const o of def.outputs) {
+    const v = [...(computed[o.key] ?? [])].reverse().find((x): x is number => x !== null);
+    if (v !== undefined) latest[o.key] = v;
+  }
+  return {
+    on: { kind: on.kind, params, interval: on.interval, view: on.view },
+    name: `${legendName({ def, params })} (${intervalLabel(on.interval)}${on.view === 'no' ? ', NO' : ''})`,
+    lines: def.outputs.map((o) => ({ key: o.key, label: o.label, histogram: o.style === 'histogram' })),
+    over: def.place === 'price',
+    units: def.units,
+    latest,
+    price: bars.at(-1)?.close ?? null,
+  };
+}
+
+/**
+ * A new indicator alert's start, as TradingView's dialog starts: over the price, the price crossing its first line (an average, a
+ * band's basis); in a pane of its own, its first line that isn't a histogram crossing its latest value (RSI's, MACD's), 0 when unknown.
+ */
+export function indicatorStart(t: IndicatorTarget): Pick<IndicatorAlertOn, 'subject' | 'against'> {
+  const first = t.lines[0]!.key;
+  if (t.over) return { subject: { price: true }, against: { line: first } };
+  const line = (t.lines.find((l) => !l.histogram) ?? t.lines[0]!).key;
+  return { subject: { line }, against: { value: Number((t.latest[line] ?? 0).toPrecision(6)) } };
+}
+
+/** Whether an indicator alert as drafted is one the core keeps (`parseAlerts`, the same rules): its sides as its condition takes them. */
+export const indicatorDraftOk = (on: IndicatorAlertOn, condition: AlertCondition): boolean => parseAlerts([{ id: 'a1', indicator: on, condition, trigger: 'once' }], []) !== undefined;
+
+/** Whether an alert can be edited: any but one on an indicator this version doesn't draw (its dialog has nothing to offer). */
+export const alertEditable = (a: DrawingAlert): boolean => !a.indicator || indicatorDef(a.indicator.kind) !== undefined;

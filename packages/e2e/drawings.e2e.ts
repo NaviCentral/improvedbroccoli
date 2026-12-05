@@ -411,3 +411,45 @@ test("a hidden tab reads on while its instrument has an alert that can still fir
   await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`).getByRole('img', { name: 'needs attention', exact: true })).toBeVisible();
   await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
 });
+
+test("an alert on an indicator (decision 58, 186a): set from its legend line at 1m, it fires from that interval's bars with the chart at 5m", async ({ page, desk }) => {
+  const nowMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+  const bars = risingBars(nowMs); // closes rising to 130, above their average; the last a minute before `nowMs`
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, bars);
+  await page.clock.install({ time: nowMs + 5_000 });
+  await page.goto('/');
+  await desk.flush();
+  await openCoin(page);
+
+  // SMA 9 from the Indicators dialog; the bell on its legend line opens the alert on it: the price crossing its line, to start.
+  await active(page).getByTestId('perp-indicators').click();
+  const dialog = page.getByTestId('indicators-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId('indicators-search').fill('simple');
+  await dialog.getByTestId('indicator-add-sma').click();
+  await dialog.getByTestId('indicators-close').click();
+  const legendLine = active(page).getByTestId('indicator-legend-1');
+  await expect(legendLine).toContainText('SMA 9');
+  await legendLine.hover(); // the line's buttons show on hover, as TradingView's
+  await legendLine.getByTestId('indicator-alert-1').click();
+  await expect(page.getByTestId('drawing-alert-target')).toHaveText('SMA 9 (1m)');
+  await page.getByTestId('drawing-alert-ok').click();
+  const alert = page.getByTestId('panel-alerts').getByTestId('alert-a1');
+  await expect(alert).toContainText('SMA 9: Price crossing MA (1m)');
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]).toMatchObject({ indicator: { kind: 'sma', params: { length: 9 }, interval: 1, view: 'yes', subject: { price: true }, against: { line: 'ma' } }, condition: 'crossing' });
+
+  // The chart at 5m: the alert reads the 1m bars itself. The minute now forming falls to 120, under the average: the next read fires it.
+  await active(page).getByTestId('perp-interval-5m').click();
+  desk.core.perps.setBars(FAKE_COIN_PERP, 1, [...bars, { ...bars.at(-1)!, startMs: nowMs, endMs: nowMs + MINUTE, price: { open: 130_000, high: 130_000, low: 120_000, close: 120_000 } }]);
+  await page.clock.fastForward(6_000);
+  await expect(page.getByTestId('page-toolbar').getByRole('button', { name: /^alerts \d+$/ })).toHaveText('alerts 1');
+  await expect(alert).toContainText('fired: stopped');
+
+  // Edited from the list, with the chart at 5m: the dialog is on the alert's own indicator and interval; OK restarts it.
+  await alert.getByTestId('alert-a1-edit').click();
+  await expect(page.getByTestId('drawing-alert-target')).toHaveText('SMA 9 (1m)');
+  await page.getByTestId('drawing-alert-ok').click();
+  await expect(alert).not.toContainText('fired: stopped');
+  await expect.poll(() => desk.core.pageData.alerts.get(FAKE_COIN_PERP)?.[0]?.stopped).toBeUndefined();
+});
+

@@ -2,7 +2,7 @@ import { MAX_ALERTS, type Drawing, type DrawingAlert } from '@improvedbroccoli/p
 import { describe, expect, it } from 'vitest';
 import type { ChartPoint } from '../chart/bar-grid';
 import type { IndicatorAlertOn } from '@improvedbroccoli/protocol';
-import { alertAnswer, alertsStep, alertWords, areaAt, canFire, endsAt, indicatorAlertsStep, indicatorRestarted, lineAt, meets, nextAlertId, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, viewedCondition, type AlertsInput, type AlertsState, type IndicatorAlertsState } from './alert-model';
+import { alertAnswer, alertEditable, alertsStep, alertWords, areaAt, canFire, endsAt, indicatorAlertsStep, indicatorDraftOk, indicatorRestarted, indicatorStart, indicatorTarget, mergedPoints, lineAt, meets, nextAlertId, NO_ALERTS_STATE, NO_INDICATOR_ALERTS_STATE, readingsOf, restarted, stoppedAfter, viewedCondition, type AlertsInput, type AlertsState, type IndicatorAlertsState } from './alert-model';
 
 const at = (time: number, price: number) => ({ time, price });
 const hline: Drawing = { id: 'h', kind: 'horizontalLine', points: [at(600, 100)] };
@@ -224,3 +224,33 @@ describe('alerts on an indicator (decision 58, 186a), on reference bars', () => 
     expect(alertAnswer([], { indicator: on, condition: 'crossingUp', trigger: 'once', interrupt: true }, 'no', null)).toEqual({ list: [{ id: 'a1', indicator: on, condition: 'crossingUp', trigger: 'once', interrupt: true }], id: 'a1' });
   });
 });
+
+describe("an indicator alert's dialog and reads (decision 58, 186a)", () => {
+  const bar = (time: number, close: number): ChartPoint => ({ time, candle: { open: close, high: close, low: close, close }, volume: 1 });
+
+  it("the dialog's target: the name with the interval (and NO), the lines, the latest values; its start over the price or in a pane", () => {
+    const points = [10, 11, 12, 13].map((c, i) => bar(i * 60, c));
+    const sma = indicatorTarget({ kind: 'sma', params: { length: 3 }, interval: 5, view: 'no' }, points)!;
+    expect(sma).toMatchObject({ name: 'SMA 3 (5m, NO)', lines: [{ key: 'ma', label: 'MA', histogram: false }], over: true, units: 'price', latest: { ma: 12 }, price: 13 });
+    expect(indicatorStart(sma)).toEqual({ subject: { price: true }, against: { line: 'ma' } });
+    // MACD: its histogram comes first; the start watches its MACD line, against its latest (none from no bars: 0).
+    const macd = indicatorTarget({ kind: 'macd', params: {}, interval: 1, view: 'yes' }, [])!;
+    expect([macd.on.params, macd.name, macd.over, macd.price]).toEqual([{ fast: 12, slow: 26, signal: 9 }, 'MACD 12 26 9 (1m)', false, null]);
+    expect(indicatorStart(macd)).toEqual({ subject: { line: 'macd' }, against: { value: 0 } });
+    expect(indicatorTarget({ kind: 'vwap', params: {}, interval: 1, view: 'yes' }, points)).toBeNull();
+  });
+
+  it("a draft is OK only as the core keeps it; an alert on a kind this version lacks can't be edited", () => {
+    const on: IndicatorAlertOn = { kind: 'rsi', params: { length: 14 }, interval: 5, view: 'yes', subject: { line: 'rsi' }, against: { value: 70 } };
+    expect([indicatorDraftOk(on, 'crossingUp'), indicatorDraftOk({ ...on, against: { value: Number.NaN } }, 'crossingUp'), indicatorDraftOk({ ...on, against: { line: 'rsi' } }, 'crossing'), indicatorDraftOk(on, 'entering')]).toEqual([true, false, false, false]);
+    expect([alertEditable({ id: 'a1', indicator: on, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', indicator: { ...on, kind: 'vwap' }, condition: 'crossing', trigger: 'once' }), alertEditable({ id: 'a1', price: 1, condition: 'crossing', trigger: 'once' })]).toEqual([true, false, true]);
+  });
+
+  it('the latest bars read over what is held: a bar read again replaces the one held, the newest kept', () => {
+    const held = [bar(0, 1), bar(60, 2), bar(120, 3)];
+    expect(mergedPoints(held, [bar(120, 4), bar(180, 5)], 10).map((p) => [p.time, p.candle?.close])).toEqual([[0, 1], [60, 2], [120, 4], [180, 5]]);
+    expect(mergedPoints(held, [bar(120, 4), bar(180, 5)], 2).map((p) => p.time)).toEqual([120, 180]);
+    expect(mergedPoints(held, [], 10)).toEqual(held);
+  });
+});
+

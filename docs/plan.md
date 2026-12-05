@@ -128,7 +128,11 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    view, the line watched or the price, and a value, the price or a line against it, or two lines for entering and exiting), checked
    where it enters the core (`parseAlerts`: a line against itself, the price against a value, a line among its own area's refused; a
    kind this version lacks kept, never firing); the pure step (`indicatorAlertsStep`, its indicator computed by `detect`, the
-   conditions shared with the drawings' as `lineMet` and `areaMet`), its words and `canFire`, tested on reference bars.
+   conditions shared with the drawings' as `lineMet` and `areaMet`), its words and `canFire`, tested on reference bars. **The second
+   part is in** (2026-12-04): the bell on each legend line; the dialog's indicator fields (the line watched, the other side or the two
+   lines, OK only for an alert the core keeps, `indicatorDraftOk`), starting as TradingView's; the alerts stepped on the chart's points
+   when it shows their interval and view, else on the hook's reads (each chart's own read, `readPoints`; `mergedPoints`); listed,
+   edited on their own indicator and interval; a Playwright test of one set at 1m firing with the chart at 5m.
 2. **VWAP with its bands** (182a): TradingView's (its source, hlc3; its bands' multipliers and which are shown, checked at the step),
    from the start of each of the chart's days.
 3. **Anchored VWAP** (183a): a drawing, one click on its first bar, its VWAP drawn from there on; kept with the drawings.

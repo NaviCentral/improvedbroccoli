@@ -266,11 +266,31 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     priceFormat: () => percentFormat,
     priceText: formatScalePercent,
     priceAutoscale: (base) => (now.current.scaleMode === 'full' ? null : base()),
-    actions: indicatorActions,
+    // The bell on an indicator's line: an alert on it (decision 58, 186a), by the drawings hook below.
+    actions: { ...indicatorActions, onAlert: (id) => onIndicatorAlert(id) },
   });
   const { draw: drawIndicators, attach: attachIndicators, detach: detachIndicators, resized: indicatorsResized } = ind;
   const { draw: drawDetections, attach: attachDetections, detach: detachDetections, marksList } = useChartDetections({ tabId, ticker, interval, view, detectors, shown, themeVersion });
-  const drw = useChartDrawings({ tabId, ticker, interval, view, keys: drawingKeys, themeVersion });
+  const drw = useChartDrawings({
+    tabId,
+    ticker,
+    interval,
+    view,
+    keys: drawingKeys,
+    shown,
+    themeVersion,
+    // An indicator alert's bars at its own interval and view, read as the chart reads its own history (the REST bars).
+    readPoints: (iv, v, fromTs, toTs) => {
+      const t = now.current.ticker;
+      if (!t) return null;
+      const p = getCandles(t, iv, fromTs, toTs);
+      return { promise: p.promise.then((bars) => toChartPoints(bars, iv, v, fromTs, toTs)), cancel: p.cancel };
+    },
+  });
+  const onIndicatorAlert = (id: number) => {
+    const i = indicators.find((x) => x.id === id);
+    if (i) drw.alertOnIndicator(i);
+  };
   const { draw: drawDrawings, attach: attachDrawings, detach: detachDrawings } = drw;
 
   /** The theme's colours on the chart and its series. */

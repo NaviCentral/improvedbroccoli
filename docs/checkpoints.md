@@ -5,6 +5,32 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2, step 1, alerts on indicators
+
+**What changed:**
+- **A bell on each indicator's legend line** sets an alert on it. Hover the line to see its buttons.
+- **What you can alert on:**
+  - The price or one of the indicator's lines, crossing (up, down or either), greater than or less than a value, the price, or
+    another of its lines. For example: the price crossing an SMA, RSI crossing up 70, or MACD crossing its signal.
+  - With two lines or more, the price entering or exiting the area between two of them, such as Bollinger's bands.
+- **The alert keeps the interval it was set at.** One set on 1m RSI still runs on 1m bars when the chart shows 1h or the tab is
+  hidden. It's listed in the Alerts section with the drawings' alerts, for example "RSI 14: RSI crossing up 70 (1m)", to edit or
+  remove.
+
+**To try:**
+1. `$env:IMPROVEDBROCCOLI_SYNTHETIC = '1'; pnpm start`, and open **KXSYNBREAKPERP** at **1m**.
+2. Add **Moving Average Simple** from Indicators. Hover its legend line ("SMA 9") and click the bell. The dialog reads "SMA 9 (1m)",
+   with Price crossing MA. Choose **Once per bar**, leave Interrupt ticked, and click OK.
+3. Switch the chart to **15m**. When the 1m price crosses its 9-bar average, the alert fires: a sound and an entry in the toolbar's
+   alerts.
+4. Add **Relative Strength Index**, click the bell on its line: RSI crossing its latest value. Set the value a little above, and
+   click OK. It fires when RSI rises through it.
+
+**Not done:**
+- VWAP, anchored VWAP and the perps' own series are the slice's next steps.
+- On an event market, an alert at another interval than the chart's reads only the REST bars, so a bar still forming may reach it
+  late.
+
 ### 2026-12-04: an alert on a trend line follows it past its end (your choice at slice 1's gate)
 
 **What changed:**
