@@ -7,10 +7,11 @@
  * fills the rest of the tab.
  */
 import { IconMathFunction } from '@tabler/icons-react';
-import type { ChartInterval } from '@improvedbroccoli/protocol';
+import type { ChartInterval, ChartType } from '@improvedbroccoli/protocol';
 import { Fragment } from 'react';
 import { INTERVALS } from '../chart/candle-model';
 import { ScaleChips } from '../chart/CandleChart';
+import { ChartTypeSelect } from '../chart/ChartTypeSelect';
 import { QuotesChip } from '../chart/QuotesChip';
 import { Button } from '../controls/Button';
 import { Icon } from '../controls/Icon';
@@ -31,13 +32,16 @@ export interface EventTopBarProps {
   onInterval(i: ChartInterval): void;
   view: 'yes' | 'no';
   onView(v: 'yes' | 'no'): void;
+  /** The market chart's type, the tab's (decision 59), and its change. */
+  chartType: ChartType;
+  onChartType(t: ChartType): void;
   /** The Show choice: offered only for an event of more than one market; `choice` is what the candles area shows. */
   show: { offered: boolean; choice: CandlesChoice; onChoice(c: CandlesChoice): void };
   /** Opens the Indicators dialog (decision 55); absent while the candles area shows all the outcomes (the indicators are the market chart's). */
   onIndicators: (() => void) | undefined;
 }
 
-export function EventTopBar({ headline, status, starred, onToggleStar, interval, onInterval, view, onView, show, onIndicators }: EventTopBarProps) {
+export function EventTopBar({ headline, status, starred, onToggleStar, interval, onInterval, view, onView, chartType, onChartType, show, onIndicators }: EventTopBarProps) {
   return (
     <div className={s.header} data-testid="tab-header">
       {headline.map((part, i) => (
@@ -63,6 +67,8 @@ export function EventTopBar({ headline, status, starred, onToggleStar, interval,
           <span className={toneClass('no')}>NO</span>
         </Button>
       </div>
+      <div className={toolbar.divider} />
+      <ChartTypeSelect value={chartType} onChange={onChartType} testId="chart-type" />
       <div className={toolbar.divider} />
       <QuotesChip testId="chart-quotes" />
       <div className={toolbar.divider} />

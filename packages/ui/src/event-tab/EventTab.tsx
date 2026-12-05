@@ -17,7 +17,7 @@
  * The tab places no orders (decision 53): the chart shows the owner's position, fills and resting orders from the read-only account view,
  * and the owner trades on Kalshi's own site.
  */
-import type { AccountPosition, ChartInterval, EventGridMarket, EventLiveView, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { AccountPosition, ChartInterval, ChartType, EventGridMarket, EventLiveView, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { liveClient, feedSnapshot, subscribeChannel } from '../channel';
 import { CandleChart } from '../chart/CandleChart';
@@ -55,6 +55,8 @@ export interface EventTabProps {
   selectedMarket: string | null;
   view: 'yes' | 'no';
   interval: ChartInterval;
+  /** Its market chart's type (decision 59, 190a), changed through `onTabState`. */
+  chartType: ChartType;
   /** The tab's indicators (decision 55, 170b) on its market's chart, changed through `onTabState`. */
   indicators: readonly WorkspaceIndicator[];
   /** `/` opens this tab's Indicators dialog: it is in view in the main window and no dialog or panel holds the keys. */
@@ -85,7 +87,7 @@ function useClock(everyMs: number, on: boolean): number {
 
 const NO_MARKETS: EventGridMarket[] = [];
 
-export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, indicators, indicatorKey, detectors, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
+export function EventTab({ tabId, eventTicker, selectedMarket, view: side, interval, chartType, indicators, indicatorKey, detectors, active, onTabState, starred, onToggleStar, panelOnly = false }: EventTabProps) {
   const { view, state, error } = useTabEvent(eventTicker);
   const zone = useTimeZone();
   const now = useClock(5000, active);
@@ -234,6 +236,8 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
             onInterval={(i) => onTabState({ interval: i })}
             view={side}
             onView={(v) => onTabState({ view: v })}
+            chartType={chartType}
+            onChartType={(t) => onTabState({ chartType: t })}
             show={{ offered: offersOutcomes(outcomeCount), choice: candles, onChoice: setCandlesChoice }}
             onIndicators={candles === 'market' ? indicatorDialogs.openAdd : undefined}
           />
@@ -258,6 +262,7 @@ export function EventTab({ tabId, eventTicker, selectedMarket, view: side, inter
                   detectors={detectors}
                   shown={active && candles === 'market'}
                   drawingKeys={indicatorKey && candles === 'market' && !indicatorDialogs.open}
+                  chartType={chartType}
                 />
               </div>
               {candles === 'outcomes' && source && <OutcomesChart source={source} interval={interval} active={active} />}

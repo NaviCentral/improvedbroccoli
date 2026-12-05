@@ -15,6 +15,7 @@ import {
   MAX_WORKSPACE_HISTORY,
   MAX_WORKSPACE_TABS,
   type ChartInterval,
+  type ChartType,
   type FavoriteStatus,
   type FavoritesOnly,
   type FavoritesSort,
@@ -45,6 +46,8 @@ export interface Tab {
   indicators: readonly WorkspaceIndicator[];
   /** The tab's detectors' switches (decision 55), as saved; none on the Account tab. */
   detectors: readonly WorkspaceDetector[];
+  /** Its chart's type (decision 59, 190a); candles on the Account tab. */
+  chartType: ChartType;
   lastViewedSeq: number;
 }
 export interface WorkspaceState {
@@ -99,6 +102,7 @@ const accountTab = (): Tab => ({
   selectedMarket: null,
   view: 'yes',
   interval: DEFAULT_INTERVAL,
+  chartType: 'candles',
   indicators: [],
   detectors: [],
   lastViewedSeq: 0,
@@ -107,7 +111,7 @@ const accountTab = (): Tab => ({
 /** A new event tab; takes the next seq for both its id and its viewed stamp. */
 function makeEventTab(
   seq: number,
-  init: { eventTicker: string; selectedMarket: string | null; view?: 'yes' | 'no'; interval?: ChartInterval; indicators?: readonly WorkspaceIndicator[]; detectors?: readonly WorkspaceDetector[] },
+  init: { eventTicker: string; selectedMarket: string | null; view?: 'yes' | 'no'; interval?: ChartInterval; indicators?: readonly WorkspaceIndicator[]; detectors?: readonly WorkspaceDetector[]; chartType?: ChartType },
 ): Tab {
   return {
     id: `t${seq}`,
@@ -119,12 +123,13 @@ function makeEventTab(
     interval: init.interval ?? DEFAULT_INTERVAL,
     indicators: init.indicators ?? [],
     detectors: init.detectors ?? [],
+    chartType: init.chartType ?? 'candles',
     lastViewedSeq: seq,
   };
 }
 
 /** A new perp tab; takes the next seq for both its id and its viewed stamp. */
-function makePerpTab(seq: number, init: { ticker: string; interval?: ChartInterval; indicators?: readonly WorkspaceIndicator[]; detectors?: readonly WorkspaceDetector[] }): Tab {
+function makePerpTab(seq: number, init: { ticker: string; interval?: ChartInterval; indicators?: readonly WorkspaceIndicator[]; detectors?: readonly WorkspaceDetector[]; chartType?: ChartType }): Tab {
   return {
     id: `t${seq}`,
     kind: 'perp',
@@ -135,6 +140,7 @@ function makePerpTab(seq: number, init: { ticker: string; interval?: ChartInterv
     interval: init.interval ?? DEFAULT_INTERVAL,
     indicators: init.indicators ?? [],
     detectors: init.detectors ?? [],
+    chartType: init.chartType ?? 'candles',
     lastViewedSeq: seq,
   };
 }
@@ -159,7 +165,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     const key = savedKey(t);
     if (byKey.has(key)) continue;
     seq += 1;
-    const own = { indicators: copyIndicators(t.indicators ?? []), detectors: copyDetectors(t.detectors ?? []) };
+    const own = { indicators: copyIndicators(t.indicators ?? []), detectors: copyDetectors(t.detectors ?? []), ...(t.chartType !== undefined ? { chartType: t.chartType } : {}) };
     const tab = t.kind === 'perp' ? makePerpTab(seq, { ticker: t.ticker, interval: t.interval, ...own }) : makeEventTab(seq, { ...t, ...own });
     byKey.set(key, tab);
     tabs.push(tab);
@@ -196,9 +202,11 @@ const copyIndicators = (list: readonly WorkspaceIndicator[]): WorkspaceIndicator
 const copyDetectors = (list: readonly WorkspaceDetector[]): WorkspaceDetector[] => list.map((d) => ({ ...d }));
 
 /** A tab's saved `indicators` and `detectors`: each absent when it has none, as in a file from before them. */
-const indicatorsField = (t: Tab): { indicators?: WorkspaceIndicator[]; detectors?: WorkspaceDetector[] } => ({
+const indicatorsField = (t: Tab): { indicators?: WorkspaceIndicator[]; detectors?: WorkspaceDetector[]; chartType?: ChartType } => ({
   ...(t.indicators.length > 0 ? { indicators: copyIndicators(t.indicators) } : {}),
   ...(t.detectors.length > 0 ? { detectors: copyDetectors(t.detectors) } : {}),
+  // Candles, the default, aren't saved (decision 59).
+  ...(t.chartType !== 'candles' ? { chartType: t.chartType } : {}),
 });
 
 /** The event and perp tabs in order (the Account tab is never saved), and the one in view among them (null: the Account tab). */
@@ -420,11 +428,12 @@ export function enterLabel(ws: WorkspaceState, pick: { eventTicker: string } | {
 }
 
 /**
- * What a new tab takes from another: its interval (the owner, 2026-12-03) and its indicators (decision 55, 170b). Not its detectors'
- * switches: each tab's are its own, so an alert is never switched on by opening a tab (the owner, 2026-12-03).
+ * What a new tab takes from another: its interval (the owner, 2026-12-03), its indicators (decision 55, 170b) and its chart type
+ * (decision 59, 190a). Not its detectors' switches: each tab's are its own, so an alert is never switched on by opening a tab (the
+ * owner, 2026-12-03).
  */
-type Carried = Pick<Tab, 'interval' | 'indicators'>;
-const carriedFrom = (t: Tab): Carried => ({ interval: t.interval, indicators: t.indicators });
+type Carried = Pick<Tab, 'interval' | 'indicators' | 'chartType'>;
+const carriedFrom = (t: Tab): Carried => ({ interval: t.interval, indicators: t.indicators, chartType: t.chartType });
 
 /** What a new tab starts with: what the event or perp tab viewed last carries; nothing (the default interval) when there is none. */
 function inherited(ws: WorkspaceState): Partial<Carried> {
@@ -497,7 +506,7 @@ export function reopen(ws: WorkspaceState): WorkspaceState {
   const seq = ws.seq + 1;
   const tab =
     last.kind === 'perp'
-      ? makePerpTab(seq, { ticker: last.perpTicker as string, interval: last.interval, indicators: last.indicators, detectors: last.detectors })
+      ? makePerpTab(seq, { ticker: last.perpTicker as string, interval: last.interval, indicators: last.indicators, detectors: last.detectors, chartType: last.chartType })
       : makeEventTab(seq, {
           eventTicker: last.eventTicker as string,
           selectedMarket: last.selectedMarket,
@@ -505,6 +514,7 @@ export function reopen(ws: WorkspaceState): WorkspaceState {
           interval: last.interval,
           indicators: last.indicators,
           detectors: last.detectors,
+          chartType: last.chartType,
         });
   return { ...ws, tabs: [...ws.tabs, tab], activeId: tab.id, closed: rest, seq };
 }
@@ -536,10 +546,11 @@ export function setTabState(ws: WorkspaceState, tabId: string, patch: TabPatch):
         ...(patch.interval !== undefined ? { interval: patch.interval } : {}),
         ...(patch.indicators !== undefined ? { indicators: patch.indicators } : {}),
         ...(patch.detectors !== undefined ? { detectors: patch.detectors } : {}),
+        ...(patch.chartType !== undefined ? { chartType: patch.chartType } : {}),
       };
     }),
   };
 }
 
 /** What a tab may change of its own state. */
-export type TabPatch = Partial<Pick<Tab, 'selectedMarket' | 'view' | 'interval' | 'indicators' | 'detectors'>>;
+export type TabPatch = Partial<Pick<Tab, 'selectedMarket' | 'view' | 'interval' | 'indicators' | 'detectors' | 'chartType'>>;

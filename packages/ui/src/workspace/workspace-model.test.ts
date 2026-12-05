@@ -454,6 +454,20 @@ describe('the perp tabs', () => {
     expect(enterLabel(onPerp, { eventTicker: 'KXBTCPERP' }, 'new', false, none)).toBe('↵ new tab');
   });
 
+  it("keeps each tab's chart type (decision 59, 190a): saved but for candles, read back, carried to a new tab from the one viewed last, reopened", () => {
+    let ws = initialWorkspace({ ...mixed(1), tabs: [eventTab('A'), { ...perpTab('KXBTCPERP'), chartType: 'line' as const }, { ...eventTab('B'), chartType: 'bars' as const }] });
+    expect(ws.tabs.map((t) => t.chartType)).toEqual(['candles', 'candles', 'line', 'bars']);
+    expect(toSaved(ws).tabs.map((t) => t.chartType)).toEqual([undefined, 'line', 'bars']);
+    ws = setTabState(ws, ws.tabs[2]!.id, { chartType: 'area' });
+    expect(ws.tabs[2]!.chartType).toBe('area');
+    // A new tab takes the type of the tab viewed last (the perp, in view).
+    const opened = pickPerp(ws, 'KXETHPERP', 'new').ws;
+    expect(opened.tabs.at(-1)).toMatchObject({ perpTicker: 'KXETHPERP', chartType: 'area' });
+    // Closed and reopened, a tab keeps its own.
+    const back = reopen(close(ws, ws.tabs[3]!.id));
+    expect(back.tabs.at(-1)).toMatchObject({ eventTicker: 'B', chartType: 'bars' });
+  });
+
   it('closes a perp tab like any tab and reopens it with its interval; its interval is kept with the tab', () => {
     let ws = initialWorkspace(mixed(1));
     const perpId = ws.activeId;

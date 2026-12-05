@@ -612,6 +612,8 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         ticker={t.perpTicker as string}
         interval={t.interval}
         onInterval={(interval) => w.set(setTabState(w.get(), t.id, { interval }))}
+        chartType={t.chartType}
+        onChartType={(chartType) => w.set(setTabState(w.get(), t.id, { chartType }))}
         indicators={t.indicators}
         onIndicators={(indicators) => w.set(setTabState(w.get(), t.id, { indicators }))}
         indicatorKey={active && !panelOnly && !keysHeld}
@@ -630,6 +632,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         selectedMarket={t.selectedMarket}
         view={t.view}
         interval={t.interval}
+        chartType={t.chartType}
         indicators={t.indicators}
         indicatorKey={active && !panelOnly && !keysHeld}
         detectors={t.detectors}

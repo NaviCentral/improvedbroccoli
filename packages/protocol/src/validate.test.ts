@@ -546,6 +546,12 @@ describe('the workspace and the fills requests', () => {
   const tab = (n: number, over: Record<string, unknown> = {}) => ({ eventTicker: `KXE-${n}`, selectedMarket: null, view: 'yes', interval: 60, ...over });
   const save = (workspace: unknown) => parseUiMessage({ type: 'workspace-save', id: 1, workspace });
 
+  it("keeps a tab's chart type (decision 59) but for candles, the default, and drops one it doesn't know, on an event's tab and a perp's", () => {
+    const perp = { kind: 'perp', ticker: 'KXBTCPERP', interval: 60 };
+    const tabs = (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [tab(1, { chartType: 'line' }), tab(2, { chartType: 'candles' }), tab(3, { chartType: 'renko' }), { ...perp, chartType: 'columns' }], active: 0 } }) as { workspace: { tabs: { chartType?: string }[] } }).workspace.tabs;
+    expect(tabs.map((t) => t.chartType)).toEqual(['line', undefined, undefined, 'columns']);
+  });
+
   it('accepts a load, a save and a fills request, keeping only the known fields', () => {
     expect(ok({ type: 'workspace-load', id: 1 })).toEqual({ type: 'workspace-load', id: 1 });
     expect(ok({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [{ ...tab(1), extra: 1 }], active: 0, more: 1 } })).toEqual({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [tab(1)], active: 0 } });

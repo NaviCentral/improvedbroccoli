@@ -1,0 +1,81 @@
+/**
+ * A chart's type (decision 59; the parity phase's slice 3), pure: TradingView's names and menu order, and what each type draws from the
+ * chart's points. The candle series is always there under them (the drawings, the detections' marks, the price lines and the axis's
+ * range rest on it, on the real bars: 191a); for any type but candles it is drawn see-through (`candleStyle`) and a series of the type
+ * draws the points over it (`displayData`). Indicators, detectors and alerts read the real bars whatever the type.
+ *
+ * - **Bars:** each bar's open, high, low and close, its colour its direction's, as the candles'.
+ * - **Line, area, baseline:** each bar's close. The baseline's level is midway between the lowest and the highest close held
+ *   (TradingView's starts at 50% of the scale: unverified that its level is the closes'), above it in the rising colour, below in the
+ *   falling one.
+ * - **Columns:** each bar's close as a column from the axis's foot, in the rising colour when it closed at or above the bar before's
+ *   close, else the falling one (TradingView's columns colour by the close before: unverified).
+ * A slot with no candle draws nothing (a whitespace item, so the times stay as the candles').
+ */
+import type { ChartType } from '@improvedbroccoli/protocol';
+import type { ChartPoint } from './bar-grid';
+
+/** The types in TradingView's menu order, with its names. */
+export const CHART_TYPE_MENU: readonly { type: ChartType; name: string }[] = [
+  { type: 'bars', name: 'Bars' },
+  { type: 'candles', name: 'Candles' },
+  { type: 'line', name: 'Line' },
+  { type: 'area', name: 'Area' },
+  { type: 'baseline', name: 'Baseline' },
+  { type: 'columns', name: 'Columns' },
+];
+
+export const chartTypeName = (t: ChartType): string => CHART_TYPE_MENU.find((m) => m.type === t)?.name ?? t;
+
+/** The colours a type draws in: the theme's rising and falling ones, and its accent (a line's). */
+export interface TypeColours {
+  up: string;
+  down: string;
+  accent: string;
+}
+
+/** A display series' data item: a bar's prices, a value (a close, a column's coloured), or nothing (a slot with no candle). */
+export type DisplayItem = { time: number } | { time: number; open: number; high: number; low: number; close: number } | { time: number; value: number; color?: string };
+
+/** What the display series draws for `type` from the chart's points; none for candles (the candle series draws them). */
+export function displayData(type: ChartType, points: readonly ChartPoint[], c: TypeColours): DisplayItem[] {
+  if (type === 'candles') return [];
+  let previous: number | null = null;
+  return points.map((p): DisplayItem => {
+    if (!p.candle) return { time: p.time };
+    const { open, high, low, close } = p.candle;
+    if (type === 'bars') return { time: p.time, open, high, low, close };
+    if (type === 'columns') {
+      const up = previous === null || close >= previous;
+      previous = close;
+      return { time: p.time, value: close, color: up ? c.up : c.down };
+    }
+    return { time: p.time, value: close };
+  });
+}
+
+/** The baseline's level: midway between the lowest and the highest close held; null with none. */
+export function baselineLevel(points: readonly ChartPoint[]): number | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of points) {
+    if (!p.candle) continue;
+    lo = Math.min(lo, p.candle.close);
+    hi = Math.max(hi, p.candle.close);
+  }
+  return lo === Infinity ? null : (lo + hi) / 2;
+}
+
+/** The candle series' look: drawn as candles for the candles type; see-through, with no wicks nor last-value label, under any other. */
+export function candleStyle(type: ChartType, c: TypeColours): { upColor: string; downColor: string; wickUpColor: string; wickDownColor: string; wickVisible: boolean; lastValueVisible: boolean; priceLineVisible: boolean } {
+  const shown = type === 'candles';
+  return {
+    upColor: shown ? c.up : 'transparent',
+    downColor: shown ? c.down : 'transparent',
+    wickUpColor: shown ? c.up : 'transparent',
+    wickDownColor: shown ? c.down : 'transparent',
+    wickVisible: shown,
+    lastValueVisible: shown,
+    priceLineVisible: shown,
+  };
+}

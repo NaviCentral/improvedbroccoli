@@ -23,6 +23,13 @@ import type { Period } from './periods';
 /** The chart's six intervals, minutes (a subset of Period). */
 export type ChartInterval = 1 | 5 | 15 | 60 | 240 | 1440;
 export const CHART_INTERVALS: readonly ChartInterval[] = [1, 5, 15, 60, 240, 1440];
+/**
+ * A chart's type (decision 59; the parity phase's slice 3): TradingView's time-based ones, as they are built. Candles are the default,
+ * never saved (a tab without one shows candles).
+ */
+export type ChartType = 'candles' | 'bars' | 'line' | 'area' | 'baseline' | 'columns';
+export const CHART_TYPES: readonly ChartType[] = ['candles', 'bars', 'line', 'area', 'baseline', 'columns'];
+
 /** An event's saved tab. It has no `kind`: a file from before the perp tabs holds only these. */
 export interface WorkspaceEventTab {
   kind?: undefined;
@@ -36,6 +43,8 @@ export interface WorkspaceEventTab {
   indicators?: WorkspaceIndicator[];
   /** The tab's detectors switched on (decision 55, 170b); absent when none is, and in a file from before them. */
   detectors?: WorkspaceDetector[];
+  /** Its chart's type (decision 59, 190a); absent for candles, and in a file from before them. */
+  chartType?: ChartType;
 }
 /**
  * A detector's switches on a tab (decision 55; the detection phase's step 3): its kind (one of the detection package's; a kind this
@@ -160,6 +169,7 @@ export interface WorkspacePerpTab {
   /** As an event tab's. */
   indicators?: WorkspaceIndicator[];
   detectors?: WorkspaceDetector[];
+  chartType?: ChartType;
   eventTicker?: never;
   selectedMarket?: never;
   view?: never;

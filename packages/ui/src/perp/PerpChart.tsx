@@ -28,7 +28,9 @@
  * (`chart/ChartDetections.ts`). A bar is closed as of the time the read that brought it was asked, not answered: a read asked before a
  * bar's close and answered after it brings the bar as it was then, not its close (171a).
  */
-import type { ChartInterval, PerpBar, PerpFunding, PerpPremium, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { ChartInterval, ChartType, PerpBar, PerpFunding, PerpPremium, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import { candleStyle } from '../chart/chart-type';
+import { DisplaySeries } from '../chart/display-series';
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp, type LogicalRange } from 'lightweight-charts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Pending } from '../data';
@@ -73,6 +75,8 @@ export interface PerpChartProps {
   positions: PositionLine[];
   /** The marks' and the index's lines switched on, at their current values (decision 58, 185a: `perp-marks.ts`). */
   marks: readonly MarkLine[];
+  /** The chart's type (decision 59: `chart/chart-type.ts`), the tab's. */
+  chartType: ChartType;
   /** The tab's indicators (decision 55, 170b), and what their legend's buttons do. */
   indicators: readonly WorkspaceIndicator[];
   indicatorActions: IndicatorActions;
@@ -96,7 +100,7 @@ const priceFormatOf = (spec: PerpPriceSpec | null) => {
 /** The price axis's least width in CSS px, so a label that changes width doesn't shift the plot (as the event chart's). */
 const PRICE_AXIS_MIN_PX = 72;
 
-export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, getFunding, getPremium, positions, marks, indicators, indicatorActions, tabId, detectors, drawingKeys }: PerpChartProps) {
+export function PerpChart({ ticker, interval, spec, shown, missing = false, getCandles, getFunding, getPremium, positions, marks, chartType, indicators, indicatorActions, tabId, detectors, drawingKeys }: PerpChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -133,8 +137,10 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     askedSec: 0,
   });
   const older = useRef<{ cancel?: () => void; retry?: ReturnType<typeof setTimeout> }>({});
-  const now = useRef({ ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions, marks });
-  now.current = { ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions, marks };
+  const now = useRef({ ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions, marks, chartType });
+  now.current = { ticker, interval, spec, shown, getCandles, getFunding, getPremium, quotesShown, positions, marks, chartType };
+  /** The chart's type's series over the candles (none for candles: `display-series.ts`). */
+  const display = useRef<DisplaySeries | undefined>(undefined);
   /** The perp's fundings held (the Funding Rate indicator's; decision 58), and the perp they are: none for another. */
   const fundings = useRef<{ ticker: string; held: FundingsHeld }>({ ticker: '', held: NO_FUNDINGS });
   const fundingsOf = (t: string): readonly PerpFunding[] => (fundings.current.ticker === t ? fundings.current.held.list : []);
@@ -187,7 +193,8 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       rightPriceScale: { borderColor: c.border },
       timeScale: { borderColor: c.border },
     });
-    candles.current?.applyOptions({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
+    candles.current?.applyOptions(candleStyle(now.current.chartType, c));
+    display.current?.colours(c);
     quoteLines.current?.bid.applyOptions({ color: c.bid });
     quoteLines.current?.ask.applyOptions({ color: c.ask });
   }, []);
@@ -261,6 +268,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     drawIndicators(next);
     drawDetections(next, closedAsOf(held.askedSec));
     drawDrawings(next, closedAsOf(held.askedSec));
+    display.current?.setData(next, c);
     if (from === null) {
       candles.current?.setData(next.map(candleOf) as never);
       volume.current?.setData(next.map(volumeOf) as never);
@@ -389,6 +397,9 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     volume.current = volumeSeries;
     quoteLines.current = { bid: bidSeries, ask: askSeries };
     dayLines.current = verticals;
+    // The type's series over the candles (decision 59), made after the lines so it is drawn over them.
+    display.current = new DisplaySeries(chart, () => priceFormatOf(now.current.spec));
+    display.current.setType(now.current.chartType, canvasColors(), []);
     applyTheme();
     drawPositions();
     drawMarks();
@@ -448,7 +459,7 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
       detachDetections();
       detachDrawings();
       chart.remove();
-      chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = undefined as never;
+      chartRef.current = candles.current = volume.current = quoteLines.current = dayLines.current = display.current = undefined as never;
       positionLines.current = []; // they went with the chart
       markLines.current = [];
       data.current = { ...data.current, key: '', points: [], bars: null, fit: NOT_FITTED };
@@ -464,11 +475,19 @@ export function PerpChart({ ticker, interval, spec, shown, missing = false, getC
     });
   }, [themeVersion, zone, interval, applyTheme]);
 
+  // The chart's type (decision 59): the candles see-through under any other, and its series made afresh over them, the points kept.
+  useEffect(() => {
+    const c = canvasColors();
+    candles.current?.applyOptions(candleStyle(chartType, c));
+    display.current?.setType(chartType, c, data.current.points);
+  }, [chartType]);
+
   // The spec's decimals on the axis, and the points laid out again in its terms.
   const specKey = spec ? `${spec.contractSize}|${spec.underlyingMultiplier}|${spec.underlyingDecimals}|${spec.contractDecimals}` : '';
   useEffect(() => {
     const format = priceFormatOf(now.current.spec);
     candles.current?.applyOptions({ priceFormat: format });
+    display.current?.formatChanged();
     quoteLines.current?.bid.applyOptions({ priceFormat: format });
     quoteLines.current?.ask.applyOptions({ priceFormat: format });
     indicatorsFormatChanged();

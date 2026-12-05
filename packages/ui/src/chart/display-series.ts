@@ -1,0 +1,80 @@
+/**
+ * A chart's display series (decision 59; the parity phase's slice 3): the series of the chart's type, drawn over its candle series, which
+ * is see-through then (`candleStyle`); none for candles. What it draws is `chart-type.ts`'s (`displayData`); it takes no part in the
+ * price axis's range (the candles keep it, on the real bars), and its colours are the theme's: a line's and an area's the accent, the
+ * bars', the columns' and the baseline's the rising and falling ones.
+ */
+import type { ChartType } from '@improvedbroccoli/protocol';
+import { AreaSeries, BarSeries, BaselineSeries, HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type PriceFormat, type SeriesType } from 'lightweight-charts';
+import { withAlpha } from '../theme/theme';
+import type { ChartPoint } from './bar-grid';
+import { baselineLevel, displayData, type TypeColours } from './chart-type';
+
+/** The width of a line's, an area's and a baseline's line, px. */
+const LINE_PX = 2;
+
+export class DisplaySeries {
+  private series: ISeriesApi<SeriesType> | null = null;
+  private type: ChartType = 'candles';
+
+  constructor(
+    private readonly chart: IChartApi,
+    private readonly priceFormat: () => PriceFormat,
+  ) {}
+
+  /** Draws the chart as `type` (the series made afresh, the old one removed), over `points`; candles: none. */
+  setType(type: ChartType, c: TypeColours, points: readonly ChartPoint[]): void {
+    this.remove();
+    this.type = type;
+    if (type === 'candles') return;
+    const common = { priceFormat: this.priceFormat(), autoscaleInfoProvider: () => null };
+    this.series =
+      type === 'bars'
+        ? this.chart.addSeries(BarSeries, common)
+        : type === 'line'
+          ? this.chart.addSeries(LineSeries, { ...common, lineWidth: LINE_PX })
+          : type === 'area'
+            ? this.chart.addSeries(AreaSeries, { ...common, lineWidth: LINE_PX })
+            : type === 'baseline'
+              ? this.chart.addSeries(BaselineSeries, { ...common, lineWidth: LINE_PX })
+              : this.chart.addSeries(HistogramSeries, common);
+    this.colours(c);
+    this.setData(points, c);
+  }
+
+  /** The points drawn afresh (a column's colour reads the close before, and the baseline's level all of them). */
+  setData(points: readonly ChartPoint[], c: TypeColours): void {
+    const s = this.series;
+    if (!s) return;
+    s.setData(displayData(this.type, points, c) as never);
+    const level = this.type === 'baseline' ? baselineLevel(points) : null;
+    if (level !== null) s.applyOptions({ baseValue: { type: 'price', price: level } } as never);
+  }
+
+  /** The theme's colours. */
+  colours(c: TypeColours): void {
+    const s = this.series;
+    if (!s) return;
+    const options =
+      this.type === 'bars'
+        ? { upColor: c.up, downColor: c.down }
+        : this.type === 'line'
+          ? { color: c.accent }
+          : this.type === 'area'
+            ? { lineColor: c.accent, topColor: withAlpha(c.accent, 0.28), bottomColor: withAlpha(c.accent, 0.02) }
+            : this.type === 'baseline'
+              ? { topLineColor: c.up, topFillColor1: withAlpha(c.up, 0.28), topFillColor2: withAlpha(c.up, 0.05), bottomLineColor: c.down, bottomFillColor1: withAlpha(c.down, 0.05), bottomFillColor2: withAlpha(c.down, 0.28) }
+              : { color: c.up };
+    s.applyOptions(options as never);
+  }
+
+  /** The price axis's format changed (a perp's decimals). */
+  formatChanged(): void {
+    this.series?.applyOptions({ priceFormat: this.priceFormat() });
+  }
+
+  remove(): void {
+    if (this.series) this.chart.removeSeries(this.series);
+    this.series = null;
+  }
+}

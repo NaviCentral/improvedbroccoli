@@ -323,6 +323,32 @@ test('the perp chart draws the bid and ask over the candles in their own colours
   await expect.poll(async () => (await across()).bid, { message: 'the bid is shown again' }).toBeGreaterThan(200);
 });
 
+test('the chart type (decision 59): Line draws the closes over see-through candles, kept with the tab through a reload, and a new tab starts with it', async ({ page, desk }) => {
+  // Rising bodies, so the candles are drawn in the rising colour.
+  desk.core.perps.setBars(FAKE_COIN_PERP, DEFAULT_INTERVAL, bars(LOOKBACK_BARS, LOOKBACK_BARS));
+  await openPerp(page, desk);
+  await drawn(chart(page));
+  const type = header(page).getByTestId('perp-chart-type');
+  await expect(type).toContainText('Candles');
+  const plot = (await chart(page).locator('table').first().boundingBox())!;
+  const across = () => sides(chart(page), plot.x + plot.width * 0.1, plot.x + plot.width * 0.8);
+  await expect.poll(async () => (await across()).up, { message: 'the candles are drawn' }).toBeGreaterThan(300);
+  const candlesUp = (await across()).up;
+
+  await type.click();
+  await page.getByTestId('perp-chart-type-list').locator('[data-value="line"]').click();
+  await expect(type).toContainText('Line');
+  // The candles go see-through (the volume's columns keep their colour).
+  await expect.poll(async () => (await across()).up, { message: 'the candles are see-through' }).toBeLessThan(candlesUp / 2);
+  await expect.poll(() => desk.core.pageData.saved?.tabs).toEqual([{ kind: 'perp', ticker: FAKE_COIN_PERP, interval: DEFAULT_INTERVAL, chartType: 'line' }]);
+
+  await page.reload();
+  await expect(stripPerp(page, FAKE_COIN_PERP)).toHaveAttribute('aria-selected', 'true');
+  await expect(header(page).getByTestId('perp-chart-type')).toContainText('Line');
+  await openPerp(page, desk, FAKE_SHARE_PERP, { loaded: true, override: true });
+  await expect(header(page).getByTestId('perp-chart-type')).toContainText('Line');
+});
+
 test("the marks' and the index's chips draw their lines at the header's values, kept through a reload (decision 58, 185a)", async ({ page, desk }) => {
   desk.core.perps.setBars(FAKE_COIN_PERP, DEFAULT_INTERVAL, bars(LOOKBACK_BARS, LOOKBACK_BARS));
   await openPerp(page, desk);

@@ -135,7 +135,11 @@ What the screen is now is [screen.md](screen.md) ("Alerts on an indicator", the 
    interval, a new tab taking the type of the chart tab viewed last), chosen from a menu in each top bar (TradingView's names), on a
    perp's chart and an event market's alike (192a). A change swaps the chart's main series in place (the drawings, the detections'
    marks, the position's and the marks' lines put back on the new one), the bars kept. The types the library draws as they are:
-   candles, bars, line, area, baseline and columns. What each draws from the chart's points is a pure module, tested.
+   candles, bars, line, area, baseline and columns. What each draws from the chart's points is a pure module, tested. **In**
+   (2026-12-04): rather than swapping the main series, the candle series stays (see-through under any other type: `candleStyle`) with
+   all that rests on it, and a display series of the type draws over it (`display-series.ts`, `displayData`), taking no part in the
+   axis's range; the select in both top bars (`ChartTypeSelect`); `chartType` on the workspace's tabs (the protocol's lenient read,
+   the store unchanged), carried to a new tab and kept on a reopened one.
 2. **The rest of the line family:** line with markers, step line, HLC area (the area between the highs and the lows, its close a line:
    a custom series).
 3. **The rest of the candle and bar families:** hollow candles, volume candles (each candle as wide as its volume: a custom series),

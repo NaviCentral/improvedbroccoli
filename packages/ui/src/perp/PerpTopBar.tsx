@@ -4,10 +4,11 @@
  * button (decision 55), then the figures `perp-header.ts` returns in one wrapping row, each a label and a value, and the market read's
  * note. The chart below it fills the rest of the tab; the book is the side panel's.
  */
-import type { ChartInterval } from '@improvedbroccoli/protocol';
+import type { ChartInterval, ChartType } from '@improvedbroccoli/protocol';
 import { IconMathFunction } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { INTERVALS } from '../chart/candle-model';
+import { ChartTypeSelect } from '../chart/ChartTypeSelect';
 import { QuotesChip } from '../chart/QuotesChip';
 import { Button, Icon } from '../controls';
 import toolbar from '../controls/toolbar.module.css';
@@ -42,11 +43,14 @@ export interface PerpTopBarProps {
   onToggleStar(): void;
   interval: ChartInterval;
   onInterval(i: ChartInterval): void;
+  /** The chart's type, the tab's (decision 59), and its change. */
+  chartType: ChartType;
+  onChartType(t: ChartType): void;
   /** Opens the Indicators dialog (decision 55). */
   onIndicators(): void;
 }
 
-export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInterval, onIndicators }: PerpTopBarProps) {
+export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInterval, chartType, onChartType, onIndicators }: PerpTopBarProps) {
   return (
     <div className={s.topBar} data-testid="perp-topbar">
       <span className={s.title}>{model.title || model.ticker}</span>
@@ -60,6 +64,7 @@ export function PerpTopBar({ model, note, starred, onToggleStar, interval, onInt
           </Button>
         ))}
       </div>
+      <ChartTypeSelect value={chartType} onChange={onChartType} testId="perp-chart-type" />
       <div className={toolbar.divider} />
       <QuotesChip testId="perp-quotes" />
       <MarkChips />

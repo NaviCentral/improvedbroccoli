@@ -10,7 +10,7 @@
  * tab only reads. Its indicators (decision 55, 170b) are the tab's, saved with the workspace: the top bar's Indicators button or `/` adds
  * one, its legend line on the chart hides, sets or removes it (`chart/IndicatorDialogs.tsx`).
  */
-import type { ChartInterval, PerpBar, PerpBookView, PerpFunding, PerpPremium, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { ChartInterval, ChartType, PerpBar, PerpBookView, PerpFunding, PerpPremium, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { watching } from '../chart/detection-model';
 import { useAlertWatched } from '../drawing/alert-watch';
@@ -53,6 +53,9 @@ export interface PerpTabProps {
   ticker: string;
   interval: ChartInterval;
   onInterval(i: ChartInterval): void;
+  /** The chart's type, the tab's (decision 59, 190a), and its change. */
+  chartType: ChartType;
+  onChartType(t: ChartType): void;
   /** The tab's indicators (decision 55, 170b), and their change. */
   indicators: readonly WorkspaceIndicator[];
   onIndicators(next: readonly WorkspaceIndicator[]): void;
@@ -84,7 +87,7 @@ function useNow(shown: boolean, everyMs: number): number {
   return now;
 }
 
-export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onIndicators, indicatorKey, detectors, shown, data, onTitle, starred, onToggleStar, panelOnly = false }: PerpTabProps) {
+export function PerpTab({ tabId, ticker, interval, onInterval, chartType, onChartType, indicators, onIndicators, indicatorKey, detectors, shown, data, onTitle, starred, onToggleStar, panelOnly = false }: PerpTabProps) {
   const zone = useTimeZone();
   const nowMs = useNow(shown, 15_000);
   const readMarket = useCallback(() => data.getMarket(ticker), [data, ticker]);
@@ -132,6 +135,8 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
             onToggleStar={() => onToggleStar(title)}
             interval={interval}
             onInterval={onInterval}
+            chartType={chartType}
+            onChartType={onChartType}
             onIndicators={indicatorDialogs.openAdd}
           />
           <section className={`${s.section} ${s.chartArea}`}>
@@ -146,6 +151,7 @@ export function PerpTab({ tabId, ticker, interval, onInterval, indicators, onInd
               getPremium={getPremium}
               positions={positions}
               marks={marks}
+              chartType={chartType}
               indicators={indicators}
               indicatorActions={indicatorDialogs.actions}
               tabId={tabId}

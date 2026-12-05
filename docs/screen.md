@@ -57,7 +57,7 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
 - **The top row is the toolbar,** then the tab strip; **the bottom row is the status line** (Kenning's decision 50): the live feed at the far left, the other markers after it: the pause marker (Kalshi's exchange status), the keys chip (KEYS: READ-ONLY, KEYS: PUBLIC DATA ONLY, KEYS UNAVAILABLE or KEY STATUS UNKNOWN) and, in a simulated run, SIMULATED KALSHI. *(Until Kenning's decision 50 the top row was the status band.)* The KILL SWITCH button and its STOPPING chip and note, the order groups' chips (Kenning's decision 62), the TRADING / LOCKED and CAPS widgets (Kenning's decision 55), the ONE-CLICK marker and the tray: removed by decision 53 (2026-12-02).
 - **A tab is chart-first** (decision 54, the chart-first window's step 2, 2026-12-02): a top bar across the tab and the chart filling the
   rest of it. The event tab's top bar holds the headline (the title with the favorite star, Kalshi's sub-title when it adds words, the
-  close and the status), then the chart's controls: the interval chips, the YES/NO view, the Bid/Ask chip, the price axis's Fit / 0–100%
+  close and the status), then the chart's controls: the interval chips, the YES/NO view, the chart type, the Bid/Ask chip, the price axis's Fit / 0–100%
   and, for an event of more than one market, Show: "This market" or "All outcomes". The chart carries no controls of its own.
 - **The side panel** (decision 54) is a column at the right of the tab host holding what left the tabs, as sections: first the ones the
   active tab provides, in its order (an event tab's are Outcomes and Book; a perp tab's is Book), then the page's own on every tab
@@ -470,8 +470,16 @@ perps ticket of 5e-3 went with decision 53, 2026-12-02). Chart-first since the c
   is a section of the shell's side panel ("Book"), shown while the tab is active and fed by the tab's own reads.
 - **The top bar** (`perp/PerpTopBar.tsx`), in one line that wraps when the tab is narrow: the title and the ticker, with the favorite
   star after them (the owner, 2026-12-03; "Favorite perps" above); the interval chips,
-  the Bid/Ask chip, the Mark, Liq. and Index chips (below) and the Indicators button (the chart's controls, as the event tab's top bar has them); then the figures, compact (last, mark, liquidation
+  the chart type, the Bid/Ask chip, the Mark, Liq. and Index chips (below) and the Indicators button (the chart's controls, as the event tab's top bar has them); then the figures, compact (last, mark, liquidation
   mark, index, funding, leverage, 24-hour volume, open interest, status, hours), and the market read's note.
+- **The chart type** (the parity phase's slice 3; decision 59; `chart/chart-type.ts`, `chart/display-series.ts`), a select in a perp's
+  top bar and an event tab's, TradingView's names in its menu's order: Bars, Candles, Line, Area, Baseline, Columns (the rest of its
+  time-based types come in the slice's next steps). The tab's own, as its interval (190a): saved with the workspace (candles, the
+  default, aren't), and a new tab starts with the type of the chart tab viewed last. The candle series stays under any other type,
+  see-through and with no last-value label, so the drawings, the detections' marks, the price lines and the axis's range stay on the
+  real bars (191a); the type's own series draws over it: bars from each bar's four prices; a line, an area or a baseline from the
+  closes (the baseline's level midway between the lowest and the highest close held, the rising colour above, the falling below);
+  columns from the closes, coloured by the close before. Indicators, detectors and alerts read the real bars whatever the type.
 - **The marks' and the index's lines** (the parity phase's slice 2, step 7; decision 58, 185a; `perp/perp-marks.ts`): the Mark, Liq. and
   Index chips each draw a horizontal line at the settlement mark's, the liquidation mark's or the index's current value, from the
   market's read (every 5 s with the tab in view), titled on the price axis (Mark in the accent, Liq. mark in the falling colour, Index

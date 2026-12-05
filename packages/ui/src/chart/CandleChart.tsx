@@ -28,7 +28,9 @@
  * the same points as the candles, in the view shown; its detectors run over its closed bars and mark their hits on the candles
  * (`ChartDetections.ts`). A tab with a detector on keeps its live bars while hidden (the event tab's `live`, 169a).
  */
-import type { Bar, ChartInterval, OwnerFill, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import type { Bar, ChartInterval, ChartType, OwnerFill, WorkspaceDetector, WorkspaceIndicator } from '@improvedbroccoli/protocol';
+import { candleStyle } from './chart-type';
+import { DisplaySeries } from './display-series';
 import {
   CandlestickSeries,
   ColorType,
@@ -103,6 +105,8 @@ export interface CandleChartProps {
   shown: boolean;
   /** The tab is the one in view, its market's chart shown, with no dialog open: the drawing keys (Alt+H, Alt+T, Escape) are its to take. */
   drawingKeys: boolean;
+  /** The chart's type (decision 59: `chart-type.ts`), the tab's. */
+  chartType: ChartType;
 }
 
 /** How often the owner's fills are read again while the chart is live (there is no push for them). */
@@ -210,7 +214,7 @@ const PRICE_AXIS_MIN_PX = 64;
 /** The owner's lines faded while the account view is not available, as the account panel greys its last view (0.45). */
 const STALE_ALPHA = 0.45;
 
-export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market, indicators, indicatorActions, tabId, detectors, shown, drawingKeys }: CandleChartProps) {
+export function CandleChart({ ticker, interval, view, closeTs, openTs = null, live, owner = null, ownerStale = false, market, indicators, indicatorActions, tabId, detectors, shown, drawingKeys, chartType }: CandleChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const zone = useTimeZone();
   const themeVersion = useThemeVersion();
@@ -259,8 +263,10 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
   const older = useRef<{ cancel?: () => void; retry?: ReturnType<typeof setTimeout> }>({});
   const fills = useRef<OwnerFill[]>([]);
   /** What the effects read without being run again for it. */
-  const now = useRef({ ticker, interval, view, closeTs, openTs, live, scaleMode, quotesShown });
-  now.current = { ticker, interval, view, closeTs, openTs, live, scaleMode, quotesShown };
+  const now = useRef({ ticker, interval, view, closeTs, openTs, live, scaleMode, quotesShown, chartType });
+  now.current = { ticker, interval, view, closeTs, openTs, live, scaleMode, quotesShown, chartType };
+  /** The chart's type's series over the candles (none for candles: `display-series.ts`). */
+  const display = useRef<DisplaySeries | undefined>(undefined);
   // An indicator over the price takes part in the fitted axis, as TradingView's do, but never stretches the 0–100% one (step 1's review).
   const ind = useChartIndicators({
     indicators,
@@ -305,7 +311,8 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       rightPriceScale: { borderColor: c.border },
       timeScale: { borderColor: c.border },
     });
-    candles.current?.applyOptions({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
+    candles.current?.applyOptions(candleStyle(now.current.chartType, c));
+    display.current?.colours(c);
     quoteLines.current?.bid.applyOptions({ color: c.bid });
     quoteLines.current?.ask.applyOptions({ color: c.ask });
   }, []);
@@ -379,6 +386,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
           volume.current?.update(volumeOf(next[i]!) as never);
         }
       }
+      display.current?.setData(next, c);
       drawIndicators(next);
       drawDetections(next);
       drawDrawings(next);
@@ -502,6 +510,9 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     quoteLines.current = { bid: bidSeries, ask: askSeries };
     lines.current = verticals;
     markers.current = createSeriesMarkers(candleSeries, []);
+    // The type's series over the candles (decision 59), made after the lines so it is drawn over them.
+    display.current = new DisplaySeries(chart, () => percentFormat);
+    display.current.setType(now.current.chartType, canvasColors(), []);
     applyTheme();
     attachIndicators(chart);
     attachDetections(chart, candleSeries);
@@ -556,7 +567,7 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
       detachDetections();
       detachDrawings();
       chart.remove();
-      chartRef.current = candles.current = volume.current = markers.current = lines.current = quoteLines.current = undefined as never;
+      chartRef.current = candles.current = volume.current = markers.current = lines.current = quoteLines.current = display.current = undefined as never;
       data.current = { ...data.current, key: '', points: [], rest: null, live: new Map(), fit: NOT_FITTED };
     };
   }, [applyTheme, fit, checkHistory, resetHistory, attachIndicators, detachIndicators, indicatorsResized, attachDetections, detachDetections, attachDrawings, detachDrawings]);
@@ -687,6 +698,13 @@ export function CandleChart({ ticker, interval, view, closeTs, openTs = null, li
     if (held.key === '' || (held.rest === null && held.live.size === 0)) return;
     show(build());
   }, [view, show, build]);
+
+  // The chart's type (decision 59): the candles see-through under any other, and its series made afresh over them, the points kept.
+  useEffect(() => {
+    const c = canvasColors();
+    candles.current?.applyOptions(candleStyle(chartType, c));
+    display.current?.setType(chartType, c, data.current.points);
+  }, [chartType]);
 
   // The axis choice (fit or 0–100%): the series' options are applied again so the scale is worked out again.
   useEffect(() => {

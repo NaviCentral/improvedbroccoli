@@ -5,6 +5,24 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 3, step 1, the chart type
+
+**What changed:**
+- **A chart type select** in each top bar, a perp's and an event market's: Bars, Candles, Line, Area, Baseline, Columns. The rest of
+  TradingView's time-based types (hollow and volume candles, Heikin Ashi, high-low, line with markers, step line, HLC area) come next.
+- **The type is the tab's,** as its interval is: kept through a restart, and a new tab starts with the type of the tab you viewed
+  last.
+- **Indicators, detections, drawings and alerts stay on the real bars** whatever the type, and so does the price axis's range.
+
+**To try:**
+1. `pnpm start`, open a perp, and pick **Line**: the closes as a blue line, the candles gone from view.
+2. Try **Bars**, **Area**, **Baseline** (green above its middle level, red below) and **Columns**.
+3. Draw a horizontal line and add RSI: both stay where they were when you change the type.
+4. Open an event market: its top bar has the select too. Open a new tab: it starts with the type you picked last.
+
+**Not done:**
+- Hollow candles, volume candles, Heikin Ashi, high-low, line with markers, step line and HLC area are the slice's next steps.
+
 ### 2026-12-04: a 1m chart holds New York's day, so VWAP shows from the first view (your 188b)
 
 **What changed:**
