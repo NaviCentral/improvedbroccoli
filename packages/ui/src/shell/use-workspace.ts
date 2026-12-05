@@ -21,7 +21,7 @@ import type { Timers } from '../data-port';
 import { getPerpList, getWorkspace, isCancelled, saveWorkspace } from '../data';
 import type { Pending, WorkspaceReply } from '../data-client';
 import { appSettings } from '../app-settings';
-import { initialWorkspace, pick, toSaved, type WorkspaceState } from '../workspace/workspace-model';
+import { initialWorkspace, pick, toSaved, withGrid, type WorkspaceState } from '../workspace/workspace-model';
 import { windowLink, type LinkMessage } from './window-link';
 
 export const SAVE_DELAY_MS = 500;
@@ -181,7 +181,9 @@ export function useWorkspace(windowKind: DataPage = 'main'): WorkspaceHandle {
 
   const get = useCallback(() => latest.current, []);
   /** A change made in this window: kept, and posted to the other window once ready. */
-  const set = useCallback((next: WorkspaceState) => {
+  const set = useCallback((changed: WorkspaceState) => {
+    // The grid kept true at every change (decision 60: the tab in view among its cells, a closed one's cell filled).
+    const next = withGrid(latest.current, changed);
     latest.current = next;
     setState((s) => (s.ready ? { ws: next, ready: true } : s));
     if (ready.current) windowLink()?.post({ kind: 'workspace', ws: next });

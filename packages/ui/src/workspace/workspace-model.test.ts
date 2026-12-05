@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FavoriteStatus, Workspace } from '@improvedbroccoli/protocol';
-import { alsoAnnounced, byIndex, close, duplicateTab, enterLabel, twinIds, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
+import { alsoAnnounced, byIndex, close, duplicateTab, enterLabel, setGridShape, twinIds, withGrid, initialWorkspace, isFavoritePerp, isSeriesFollowed, MAX_EVENT_TABS, pick, recordOpened, removeFavoritePerps, removeFavoritesByStatus, removeFollowedSeries, reopen, select, setFavoriteStatuses, setFavoritesOnly, setFavoritesSort, setSeriesSeen, setSeriesSort, setTabState, step, toggleFavorite, toggleFavoritePerp, toggleSeriesFollow, setPanel, toSaved } from './workspace-model';
 import type { PickMode, WorkspaceState } from './workspace-model';
 import { defaultPanel, setWidth, toggleCollapsed, toggleSection } from '../shell/side-panel-model';
 
@@ -488,6 +488,34 @@ describe('the perp tabs', () => {
     expect([...alsoAnnounced(ws, perpId)]).toEqual([]);
     // The Account tab isn't duplicated; at the cap nothing is.
     expect(duplicateTab(ws, ws.tabs[0]!.id)).toBe(ws);
+  });
+
+  it("lays tabs in a grid (decision 60, 194a): the one in view and the most recent in its cells; a tab picked takes the cell of the one in view; a closed one's cell filled; saved and read back", () => {
+    // A, the perp (in view), B: the perp last viewed, then B (opened last), then A.
+    let ws = initialWorkspace(mixed(1));
+    ws = setGridShape(ws, 'twoSide');
+    const [a, perp, b] = [ws.tabs[1]!.id, ws.tabs[2]!.id, ws.tabs[3]!.id];
+    expect(ws.grid.cells).toEqual([perp, b]);
+    // A picked: it takes the cell of the perp, the tab in view before.
+    ws = withGrid(ws, select(ws, a));
+    expect(ws.grid.cells).toEqual([a, b]);
+    // Picking a tab already in a cell changes no cell.
+    expect(withGrid(ws, select(ws, b)).grid.cells).toEqual([a, b]);
+    // B closed: its cell takes the most recent tab not shown, the perp.
+    ws = withGrid(ws, close(ws, b));
+    expect(ws.grid.cells).toEqual([a, perp]);
+    // Saved and read back; one tab in view keeps no cells.
+    const back = initialWorkspace(toSaved(ws));
+    expect([back.grid.shape, back.grid.cells.map((id) => back.tabs.find((t) => t.id === id)!.kind)]).toEqual(['twoSide', ['event', 'perp']]);
+    expect(setGridShape(ws, 'one').grid).toEqual({ shape: 'one', cells: [] });
+    expect(toSaved(setGridShape(ws, 'one')).grid).toBeUndefined();
+    // The Account tab in view takes no cell.
+    expect(withGrid(ws, select(ws, ws.tabs[0]!.id)).grid.cells).toEqual([a, perp]);
+    // Four cells and two tabs (B closed above): each shown, two cells empty; a tab opened takes one, the others staying where they are.
+    ws = setGridShape(ws, 'four');
+    expect(ws.grid.cells).toEqual([a, perp]);
+    const opened = withGrid(ws, pickPerp(ws, 'KXNEWPERP', 'new').ws);
+    expect(opened.grid.cells).toEqual([a, perp, opened.activeId]);
   });
 
   it('closes a perp tab like any tab and reopens it with its interval; its interval is kept with the tab', () => {

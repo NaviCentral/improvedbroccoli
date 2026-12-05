@@ -153,6 +153,10 @@ price-based types later (189a). What the screen is now is [screen.md](screen.md)
    section's "on in another tab" (`alsoAnnounced`).
 2. **The grid** (193a, 194a): the layout's shape (one; two side by side or stacked; three; four) and the tabs in its cells, chosen from
    the open tabs; the cell last clicked the active tab, the side panel its; kept with the workspace.
+   **In** (2026-12-05): the strip's layout menu; the grid's state in the workspace model (`withGrid`, kept true at every change: a tab
+   opened takes an empty cell, else a tab picked takes the cell of the one in view, a cell freed takes the most recent tab not shown);
+   a press in a cell makes its tab the one in view; the Account tab shown alone; an empty cell's note; the shape and the cells' tabs (as
+   indexes) saved with the workspace and read leniently (`gridOf`).
 3. **Sync** (195a): crosshair and date range across the tabs in the grid, each a switch, off to start.
 4. **Saved layouts and indicator templates** (196a, 197a): named, kept in the workspace file; a layout reopens its tabs in its grid,
    the open ones staying; a template replaces a tab's indicators.

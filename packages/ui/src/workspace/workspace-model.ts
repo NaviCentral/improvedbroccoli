@@ -14,8 +14,10 @@ import {
   MAX_WORKSPACE_FAVORITES,
   MAX_WORKSPACE_HISTORY,
   MAX_WORKSPACE_TABS,
+  GRID_CELLS,
   type ChartInterval,
   type ChartType,
+  type GridShape,
   type FavoriteStatus,
   type FavoritesOnly,
   type FavoritesSort,
@@ -72,6 +74,8 @@ export interface WorkspaceState {
   favoritesOnly: FavoritesOnly | null;
   /** The side panel's state (decision 54): collapsed, its width, the sections folded shut. */
   panel: SidePanelState;
+  /** The layout's grid (decision 60, 193a, 194a): its shape, and the event and perp tabs in its cells in their order (none for one). */
+  grid: { shape: GridShape; cells: readonly string[] };
 }
 export type PickMode = 'replace' | 'new';
 /** What a pick opens: an event, with the market to select (null: none), or a perp. */
@@ -175,7 +179,7 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     chosen.lastViewedSeq = seq;
     activeId = chosen.id;
   }
-  return {
+  const ws: WorkspaceState = {
     tabs,
     activeId,
     closed: [],
@@ -188,7 +192,9 @@ export function initialWorkspace(saved: Workspace | null): WorkspaceState {
     seriesSort: saved?.seriesSort ?? DEFAULT_SERIES_SORT,
     favoritesOnly: saved?.favoritesOnly ?? null,
     panel: panelFromSaved(saved?.panel),
+    grid: { shape: saved?.grid?.shape ?? 'one', cells: (saved?.grid?.cells ?? []).flatMap((i) => (opened[i] ? [opened[i].id] : [])) },
   };
+  return withGrid(ws, ws);
 }
 
 /** An indicator as its own object, its inputs and colours too, so a saved or handed-out copy shares nothing with the state. */
@@ -230,6 +236,8 @@ export function toSaved(ws: WorkspaceState): Workspace {
     ...(ws.seriesSort !== DEFAULT_SERIES_SORT ? { seriesSort: ws.seriesSort } : {}),
     ...(ws.favoritesOnly !== null ? { favoritesOnly: ws.favoritesOnly } : {}),
     ...(panel !== undefined ? { panel } : {}),
+    // The grid's cells as the saved tabs' indexes; absent for one tab in view.
+    ...(ws.grid.shape !== 'one' ? { grid: { shape: ws.grid.shape, cells: ws.grid.cells.flatMap((id) => { const i = open.findIndex((t) => t.id === id); return i < 0 ? [] : [i]; }) } } : {}),
   };
 }
 
@@ -582,5 +590,65 @@ export function twinIds(tabs: readonly Tab[]): ReadonlySet<string> {
   const count = new Map<string, number>();
   for (const t of tabs) if (t.kind !== 'account') count.set(keyOf(t), (count.get(keyOf(t)) ?? 0) + 1);
   return new Set(tabs.filter((t) => t.kind !== 'account' && (count.get(keyOf(t)) ?? 0) > 1).map((t) => t.id));
+}
+
+// ---- The grid (decision 60, 193a and 194a; the parity phase's slice 4, step 2) ---------------------------------------------------
+
+/** Each cell's place in the tab host, in percent of it, by shape (three: one large on the left, two stacked on the right). */
+export const GRID_RECTS: Readonly<Record<GridShape, readonly { left: number; top: number; width: number; height: number }[]>> = {
+  one: [{ left: 0, top: 0, width: 100, height: 100 }],
+  twoSide: [
+    { left: 0, top: 0, width: 50, height: 100 },
+    { left: 50, top: 0, width: 50, height: 100 },
+  ],
+  twoStacked: [
+    { left: 0, top: 0, width: 100, height: 50 },
+    { left: 0, top: 50, width: 100, height: 50 },
+  ],
+  three: [
+    { left: 0, top: 0, width: 50, height: 100 },
+    { left: 50, top: 0, width: 50, height: 50 },
+    { left: 50, top: 50, width: 50, height: 50 },
+  ],
+  four: [
+    { left: 0, top: 0, width: 50, height: 50 },
+    { left: 50, top: 0, width: 50, height: 50 },
+    { left: 0, top: 50, width: 50, height: 50 },
+    { left: 50, top: 50, width: 50, height: 50 },
+  ],
+};
+
+/** The open event and perp tabs, most recently viewed first. */
+const byRecent = (ws: WorkspaceState): Tab[] => [...openTabs(ws)].sort((a, b) => b.lastViewedSeq - a.lastViewedSeq);
+
+/**
+ * The grid kept true after a change from `before` to `after`: one tab in view keeps no cells; else its cells hold only open tabs, the tab
+ * in view (an event's or a perp's) among them, taking an empty cell (a tab opened while every open tab is shown), else the cell of the tab
+ * that was in view before (else the last), and a cell left empty (a tab closed, the shape grown) takes the most recently viewed tab not
+ * shown. The same state comes back when nothing changes.
+ */
+export function withGrid(before: WorkspaceState, after: WorkspaceState): WorkspaceState {
+  const { shape } = after.grid;
+  if (shape === 'one') return after.grid.cells.length === 0 ? after : { ...after, grid: { shape, cells: [] } };
+  const open = new Set(openTabs(after).map((t) => t.id));
+  const cells = after.grid.cells.filter((id) => open.has(id)).slice(0, GRID_CELLS[shape]);
+  const active = after.tabs.find((t) => t.id === after.activeId);
+  if (active && active.kind !== 'account' && !cells.includes(active.id)) {
+    const at = cells.indexOf(before.activeId);
+    if (cells.length < GRID_CELLS[shape]) cells.push(active.id);
+    else if (at >= 0) cells[at] = active.id;
+    else cells[cells.length - 1] = active.id;
+  }
+  for (const t of byRecent(after)) {
+    if (cells.length >= GRID_CELLS[shape]) break;
+    if (!cells.includes(t.id)) cells.push(t.id);
+  }
+  const same = cells.length === after.grid.cells.length && cells.every((id, i) => id === after.grid.cells[i]);
+  return same ? after : { ...after, grid: { shape, cells } };
+}
+
+/** The layout's shape set (decision 60, 194a): its cells kept as far as they go, filled as `withGrid` fills them. */
+export function setGridShape(ws: WorkspaceState, shape: GridShape): WorkspaceState {
+  return withGrid(ws, { ...ws, grid: { shape, cells: ws.grid.cells } });
 }
 

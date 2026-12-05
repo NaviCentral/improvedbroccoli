@@ -31,6 +31,24 @@
   display: none;
 }
 
+/* A grid's cell (decision 60): its place set from the shape (`GRID_RECTS`), inset by a hairline so the cells read apart; the cell last
+   clicked (its keys and the side panel's sections) outlined in the accent. */
+.cell {
+  inset: auto;
+  border: 1px solid var(--improvedbroccoli-border);
+  box-sizing: border-box;
+}
+
+.focused {
+  border-color: var(--improvedbroccoli-accent);
+}
+
+/* A cell with no tab: its note in the middle. */
+.empty {
+  align-items: center;
+  justify-content: center;
+}
+
 /* The series panel's layer (Kenning's decision 63): from the tab strip's top to the shell's bottom, above the strip (z 15) and below the toolbar
    (z 20), whose field and pop-ups stay usable. Its top is set from the strip's position when the panel opens. */
 .seriesLayer {

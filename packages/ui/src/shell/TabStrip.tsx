@@ -4,11 +4,12 @@
  * A perp's tab is named by its title, then its ticker ("Bitcoin · KXBTCPERP"; the ticker alone until the title is read), and closes as any tab does.
  * The page decides what a click or a close does; this shows the strip.
  */
-import { IconChevronDown, IconX } from '@tabler/icons-react';
+import type { GridShape } from '@improvedbroccoli/protocol';
+import { IconChevronDown, IconLayoutGrid, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { marksOf, useAlerts } from '../alerts/alerts-store';
 import { intervalLabel } from '../chart/candle-model';
-import { ContextMenu } from '../controls';
+import { ContextMenu, Icon, Menu } from '../controls';
 import { Signed, SideWords } from '../theme/semantic';
 import { twinIds, type Tab } from '../workspace/workspace-model';
 import { summaryOf, tabNameOf, useTabRegistry } from './tab-registry';
@@ -22,6 +23,9 @@ export interface TabStripProps {
   onClose(tabId: string): void;
   /** A right-click on a tab offers it duplicated (decision 60, 193a): a tab of the same instrument, beside it. */
   onDuplicate(tabId: string): void;
+  /** The layout's grid (decision 60, 194a): how many tabs show at once, and how; its change. */
+  shape: GridShape;
+  onShape(shape: GridShape): void;
 }
 
 /** The selected market's ticker (the event's until a market is selected): what the tab is, and what the accessible name starts with. */
@@ -95,7 +99,16 @@ function Marks({ tabId }: { tabId: string }) {
   );
 }
 
-export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate }: TabStripProps) {
+/** The layout's shapes, in the menu's order. */
+const SHAPES: readonly { shape: GridShape; name: string }[] = [
+  { shape: 'one', name: 'One tab' },
+  { shape: 'twoSide', name: 'Two, side by side' },
+  { shape: 'twoStacked', name: 'Two, stacked' },
+  { shape: 'three', name: 'Three' },
+  { shape: 'four', name: 'Four' },
+];
+
+export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate, shape, onShape }: TabStripProps) {
   const twins = twinIds(tabs);
   // Re-render when a tab reports a summary or a stake, and when an alert changes a mark.
   useTabRegistry();
@@ -173,6 +186,16 @@ export function TabStrip({ tabs, activeId, onSelect, onClose, onDuplicate }: Tab
         );
       })}
       <span className={s.spacer} />
+      <Menu
+        label={<Icon icon={IconLayoutGrid} size={16} />}
+        ariaLabel="Layout"
+        title="Layout: how many tabs show at once"
+        testId="layout-menu"
+        variant="chip"
+        small
+        align="end"
+        items={SHAPES.map((m) => ({ label: m.name, checked: m.shape === shape, radio: true, testId: `layout-${m.shape}`, onSelect: () => onShape(m.shape) }))}
+      />
       <div ref={root} className={s.menuRoot}>
         <button
           type="button"

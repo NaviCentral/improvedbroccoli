@@ -2,7 +2,7 @@
  * Checks a message that arrived on the data channel, which the renderer controls and the core must not trust.
  * Hand-written on purpose: the messages are few, and a validator library would be a dependency for little.
  */
-import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, type ChartType, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
+import { DEFAULT_SETTINGS, FAIR_METHODS, MAX_OWNER_PROBABILITY, MAX_RECORDS_FILE_BYTES, MAX_PROBABILITY_VALUES, SETTINGS_LIMITS, CHART_INTERVALS, FAVORITE_STATUSES, FAVORITES_SORTS, SERIES_PANEL_SORTS, FAVORITES_ONLY, SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_SECTION_ID, MAX_SIDE_PANEL_CLOSED, SIDE_PANEL_MIN_WEIGHT, SIDE_PANEL_MAX_WEIGHT, MAX_TAB_INDICATORS, MAX_TAB_DETECTORS, MAX_INDICATOR_FIELDS, INDICATOR_WORD, DRAWING_ANCHORS, MAX_DRAWINGS, MAX_DRAWING_TEXT, ALERT_CONDITIONS, ALERT_TRIGGERS, CHART_TYPES, GRID_CELLS, GRID_SHAPES, type ChartType, type GridShape, type WorkspaceGrid, AREA_CONDITIONS, LINE_CONDITIONS, MAX_ALERTS, type AlertCondition, type AlertTrigger, type DrawingAlert, type IndicatorAlertOn, type IndicatorOperand, type Drawing, type DrawingKind, type DrawingPoint, type WorkspaceDetector, type WorkspaceIndicator, type WorkspacePanel, type FavoritesOnly, type FavoritesSort, type SeriesPanelSort, type AppSettings, type FavoriteStatus, type WorkspaceEventRef, type WorkspaceFavorite, type WorkspaceFavoriteSeries, type WorkspaceFavoritePerp, type BrowseClosing, type BrowseSort, type BrowseStatus, type EventHistoryPeriod, type FairMethod, type OwnerProbability, type Period, type UiToCore, type Workspace, type WorkspaceTab, type ChartInterval } from './index';
 import { PERIODS } from './periods';
 
 export type ParseResult =
@@ -186,6 +186,17 @@ function favoritePerpsOf(v: unknown): WorkspaceFavoritePerp[] | null {
   return out;
 }
 
+/**
+ * The layout's grid (decision 60), read leniently as the side panel's state is: a shape but one, and its cells' tabs (indexes of the
+ * workspace's tabs, each once, at most the shape's count); anything else dropped (one tab in view).
+ */
+function gridOf(v: unknown, tabCount: number): WorkspaceGrid | undefined {
+  if (!isObject(v) || typeof v.shape !== 'string' || v.shape === 'one' || !GRID_SHAPES.includes(v.shape as GridShape) || !Array.isArray(v.cells)) return undefined;
+  const shape = v.shape as GridShape;
+  const cells = v.cells.filter((c, i, all): c is number => isInt(c, 0, tabCount - 1) && all.indexOf(c) === i).slice(0, GRID_CELLS[shape]);
+  return { shape, cells };
+}
+
 /** A tab's chart type, read leniently as its indicators are (decision 59): one of CHART_TYPES but candles (the default) kept, anything else dropped. */
 const chartTypeOf = (v: unknown): { chartType?: ChartType } => (typeof v === 'string' && v !== 'candles' && CHART_TYPES.includes(v as ChartType) ? { chartType: v as ChartType } : {});
 
@@ -236,6 +247,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
   if (favoritesSort !== undefined && !FAVORITES_SORTS.includes(favoritesSort as FavoritesSort)) return undefined;
   if (seriesSort !== undefined && !SERIES_PANEL_SORTS.includes(seriesSort as SeriesPanelSort)) return undefined;
   const panel = panelOf(v.panel);
+  const grid = gridOf(v.grid, tabs.length);
   return {
     version: 1,
     tabs,
@@ -248,6 +260,7 @@ export function parseWorkspace(v: unknown): Workspace | undefined {
     ...(seriesSort !== undefined ? { seriesSort: seriesSort as SeriesPanelSort } : {}),
     ...(favoritesOnly !== undefined ? { favoritesOnly: favoritesOnly as FavoritesOnly } : {}),
     ...(panel !== undefined ? { panel } : {}),
+    ...(grid !== undefined ? { grid } : {}),
   };
 }
 

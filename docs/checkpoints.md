@@ -5,6 +5,27 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-05: parity slice 4, step 2, the grid
+
+**What changed:**
+- **The layout menu** (the four-squares icon at the end of the tab strip) shows one tab, or two side by side, two stacked, three or
+  four tabs at once.
+- **Each cell shows an open tab.** A tab you open fills an empty cell; a tab you pick from the strip takes the place of the one
+  outlined; a closed tab's cell takes the tab you viewed most recently.
+- **Click in a cell** to make it the one outlined in blue: the keys and the side panel's sections are its.
+- **The Account tab** shows on its own; pick another tab to get the grid back.
+- **The grid comes back** after a restart.
+
+**To try:**
+1. `pnpm start`, open two perps, and pick **Two, side by side** from the layout menu: both charts show, the one in view outlined.
+2. Click in the other chart: its outline turns blue, and the side panel's book and detections become its.
+3. Duplicate a tab and set it to 1h, then pick **Three**: all three show.
+4. Pick **Four**: the fourth cell says a tab opened shows there. Open another perp: it fills that cell, and the others stay put.
+5. Restart: the same grid and tabs come back. Pick **One tab** to go back.
+
+**Not done:**
+- The crosshair and the scroll don't follow from one cell to another yet; that is the next step, sync.
+
 ### 2026-12-05: parity slice 4, step 1, one instrument in two tabs
 
 **What changed:**

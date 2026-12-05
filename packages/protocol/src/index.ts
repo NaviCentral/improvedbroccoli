@@ -253,6 +253,17 @@ export interface Workspace {
   favoritesOnly?: FavoritesOnly;
   /** The side panel's state (decision 54); absent for the defaults, and in a file from before it. */
   panel?: WorkspacePanel;
+  /** The layout's grid (decision 60, 194a): its shape and the tabs in its cells (their indexes in `tabs`); absent for one tab in view. */
+  grid?: WorkspaceGrid;
+}
+/** A layout's shape: one tab in view; two side by side or stacked; three (one large and two); four (two by two). */
+export type GridShape = 'one' | 'twoSide' | 'twoStacked' | 'three' | 'four';
+export const GRID_SHAPES: readonly GridShape[] = ['one', 'twoSide', 'twoStacked', 'three', 'four'];
+/** How many tabs a shape shows. */
+export const GRID_CELLS: Readonly<Record<GridShape, number>> = { one: 1, twoSide: 2, twoStacked: 2, three: 3, four: 4 };
+export interface WorkspaceGrid {
+  shape: GridShape;
+  cells: number[];
 }
 export interface OwnerFill {
   /** Unix seconds (Kalshi's fill time). */

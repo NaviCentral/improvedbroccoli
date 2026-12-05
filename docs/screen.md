@@ -28,8 +28,15 @@ screens are 2560×1440, so a maximized window gives the page about 2560×1340.
   at the 1920×1000 inner size, and the packaged checks at the screen's own maximized size (see Testing the window).
 - **The window itself never scrolls.** A section whose content is longer than its space (a 40-strike ladder, say) scrolls inside
   itself, as KaDesk's panels do. That also holds on a smaller screen.
-- **The layout is fixed.** There are no user-arranged layouts, no per-tab layouts, no templates and no link groups (the plan's
-  non-goals). What survives a restart is the open tabs, in order, each with a small state (see Settings).
+- **The layout: one tab in view, or up to four in a grid** (the parity phase's slice 4; decision 60, 194a), chosen from the layout
+  menu at the strip's end: two side by side or stacked, three (one on the left, two stacked on the right) or four.
+  - Each cell shows an open tab. A tab opened goes to an empty cell, else a tab picked takes the cell of the tab in view, and a cell
+    freed (its tab closed, the shape grown) takes the most recently viewed tab not shown. A cell with no tab says a tab opened shows there.
+  - A press in a cell makes its tab the one in view, outlined in the accent: its keys and the side panel's sections are its.
+  - The Account tab shows alone; the grid comes back when another tab is picked.
+  - The shape and the cells' tabs are kept with the workspace. There are no per-tab layouts and no link groups.
+
+  What survives a restart is the open tabs, in order, each with a small state (see Settings), and the grid.
 
 ## The page
 

@@ -37,6 +37,8 @@ import {
   byIndex,
   clearHistory,
   duplicateTab,
+  GRID_RECTS,
+  setGridShape,
   close,
   enterLabel,
   forgetOpened,
@@ -608,9 +610,12 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
   const activeTab = ws.tabs.find((t) => t.id === ws.activeId);
 
   // `/` (the Indicators dialog, decision 55) waits as the window keys do: while a dialog or the series panel is open.
+  // The grid (decision 60): its cells' tabs in view, each in its place, a cell with no tab saying so; the Account tab in view shows alone.
+  const gridded = ws.grid.shape !== 'one' && activeTab?.kind !== 'account';
   const keysHeld = confirm !== null || settingsOpen || series !== null;
   /** A perp or event tab's component; `panelOnly` in the pop-out, where it draws only its side panel sections. */
-  const tabView = (t: (typeof ws.tabs)[number], active: boolean, panelOnly: boolean) =>
+  /** `active`: the tab last clicked (the keys and the side panel are its); `shown`: in view (a grid's cell, or the one in view), reading. */
+  const tabView = (t: (typeof ws.tabs)[number], active: boolean, panelOnly: boolean, shown: boolean = active) =>
     t.kind === 'perp' ? (
       <PerpTab
         tabId={t.id}
@@ -623,7 +628,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         onIndicators={(indicators) => w.set(setTabState(w.get(), t.id, { indicators }))}
         indicatorKey={active && !panelOnly && !keysHeld}
         detectors={t.detectors}
-        shown={active}
+        shown={shown}
         data={perpData}
         onTitle={(title) => reportTabName(t.id, title, [])}
         starred={isFavoritePerp(ws, t.perpTicker as string)}
@@ -641,7 +646,7 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
         indicators={t.indicators}
         indicatorKey={active && !panelOnly && !keysHeld}
         detectors={t.detectors}
-        active={active}
+        active={shown}
         onTabState={(patch) => w.set(setTabState(w.get(), t.id, patch))}
         starred={isFavorite(ws, t.eventTicker as string)}
         onToggleStar={(title) => toggleStar(t.eventTicker as string, title)}
@@ -802,24 +807,55 @@ export function PageShell({ account, feedLive, windowKind = 'main' }: PageShellP
             onClear: () => w.set(clearHistory(w.get())),
           }}
         />
-        <TabStrip tabs={ws.tabs} activeId={ws.activeId} onSelect={(id) => w.set(select(w.get(), id))} onClose={closeTab} onDuplicate={(id) => w.set(duplicateTab(w.get(), id))} />
+        <TabStrip
+          tabs={ws.tabs}
+          activeId={ws.activeId}
+          onSelect={(id) => w.set(select(w.get(), id))}
+          onClose={closeTab}
+          onDuplicate={(id) => w.set(duplicateTab(w.get(), id))}
+          shape={ws.grid.shape}
+          onShape={(shape) => w.set(setGridShape(w.get(), shape))}
+        />
         <PanelHostProvider registry={panelRegistry.current} activeTabId={ws.activeId} elsewhere={panelOut}>
           <div className={s.row} inert={panelOpen}>
             <div className={s.host}>
               {ws.tabs.map((t) => {
                 const active = t.id === ws.activeId;
+                const cell = gridded ? ws.grid.cells.indexOf(t.id) : active ? 0 : -1;
+                const rect = cell >= 0 ? (gridded ? GRID_RECTS[ws.grid.shape] : GRID_RECTS.one)[cell] : undefined;
                 return (
-                  <div key={t.id} className={s.pane} hidden={!active} data-tab-id={t.id} data-tab-active={active ? '' : undefined}>
+                  <div
+                    key={t.id}
+                    className={`${s.pane} ${gridded ? s.cell : ''} ${gridded && active ? s.focused : ''}`}
+                    hidden={rect === undefined}
+                    style={rect ? { left: `${rect.left}%`, top: `${rect.top}%`, width: `${rect.width}%`, height: `${rect.height}%` } : undefined}
+                    data-tab-id={t.id}
+                    data-tab-active={active ? '' : undefined}
+                    data-cell={gridded && cell >= 0 ? cell : undefined}
+                    // A press in another cell makes its tab the one last clicked: the keys and the side panel go to it.
+                    onPointerDownCapture={gridded && !active ? () => w.set(select(w.get(), t.id)) : undefined}
+                  >
                     <PanelTabScope tabId={t.id}>
                       {t.kind === 'account' ? (
                         <AccountTab {...account} onOpen={(ticker) => openMarket(ticker, false)} onOpenPerp={(ticker) => openPerp(ticker, false)} />
                       ) : (
-                        tabView(t, active, false)
+                        tabView(t, active, false, rect !== undefined)
                       )}
                     </PanelTabScope>
                   </div>
                 );
               })}
+              {gridded &&
+                GRID_RECTS[ws.grid.shape].slice(ws.grid.cells.length).map((r, i) => (
+                  <div
+                    key={`empty-${ws.grid.cells.length + i}`}
+                    className={`${s.pane} ${s.cell} ${s.empty}`}
+                    style={{ left: `${r.left}%`, top: `${r.top}%`, width: `${r.width}%`, height: `${r.height}%` }}
+                    data-testid="grid-empty"
+                  >
+                    <p className={s.quiet}>A tab opened shows here.</p>
+                  </div>
+                ))}
             </div>
             <SidePanel
               registry={panelRegistry.current}

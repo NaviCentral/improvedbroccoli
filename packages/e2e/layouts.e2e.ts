@@ -5,7 +5,7 @@
  * only.
  */
 import type { PerpBar } from '@improvedbroccoli/protocol';
-import { FAKE_COIN_PERP } from '@improvedbroccoli/fake-core';
+import { FAKE_COIN_PERP, FAKE_SHARE_PERP } from '@improvedbroccoli/fake-core';
 import type { Page } from '@playwright/test';
 import { expect, openEvent, test } from './fixtures';
 
@@ -57,3 +57,41 @@ test('a tab duplicated by its right-click shows the same perp; a line drawn in o
   await active(page).getByTestId('perp-interval-5m').click();
   await expect(page.getByTestId('detector-engulfing-twin')).toHaveCount(0);
 });
+
+test('a grid of two (decision 60, 194a): both tabs in view side by side, a press in a cell makes its tab the one in view, kept through a reload', async ({ page, desk }) => {
+  await page.goto('/');
+  await desk.flush();
+  await openEvent(page, 'TOYCOIN', FAKE_COIN_PERP);
+  await openEvent(page, 'TOYSHARE', FAKE_SHARE_PERP, { override: true });
+  await expect(page.getByTestId(`tab-perp-${FAKE_SHARE_PERP}`)).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-twoSide').click();
+  const cells = page.locator('[data-cell]');
+  await expect(cells).toHaveCount(2);
+  for (const c of [0, 1]) await expect(page.locator(`[data-cell="${c}"]`).getByTestId('perp-chart')).toBeVisible();
+  // Side by side: the second cell starts where the first ends.
+  const [left, right] = [(await page.locator('[data-cell="0"]').boundingBox())!, (await page.locator('[data-cell="1"]').boundingBox())!];
+  expect(Math.abs(left.x + left.width - right.x)).toBeLessThan(2);
+  expect(Math.abs(left.y - right.y)).toBeLessThan(2);
+
+  // A press in the coin's cell makes it the tab in view (its keys and the side panel's sections).
+  const coinCell = page.locator('[data-tab-id]').filter({ has: page.getByTestId('perp-chart') }).filter({ hasNot: page.locator('[data-tab-active]') });
+  await coinCell.first().click({ position: { x: 40, y: 10 } });
+  await expect(page.getByTestId(`tab-perp-${FAKE_COIN_PERP}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-cell]')).toHaveCount(2);
+
+  await expect.poll(() => desk.core.pageData.saved?.grid).toMatchObject({ shape: 'twoSide' });
+  await page.reload();
+  await expect(page.locator('[data-cell]')).toHaveCount(2);
+  // Four cells for two tabs: the two others say a tab opened shows there.
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-four').click();
+  await expect(page.locator('[data-cell]')).toHaveCount(2);
+  await expect(page.getByTestId('grid-empty')).toHaveCount(2);
+  await page.getByTestId('layout-menu').click();
+  await page.getByTestId('layout-one').click();
+  await expect(page.locator('[data-cell]')).toHaveCount(0);
+  await expect(page.getByTestId('grid-empty')).toHaveCount(0);
+});
+

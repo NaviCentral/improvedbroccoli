@@ -552,6 +552,14 @@ describe('the workspace and the fills requests', () => {
     expect(tabs.map((t) => t.chartType)).toEqual(['line', undefined, undefined, 'columns']);
   });
 
+  it("keeps the layout's grid (decision 60, 194a) leniently: a known shape but one, its cells the tabs' indexes, each once and in range, at most the shape's count", () => {
+    const grid = (g: unknown) => (ok({ type: 'workspace-save', id: 1, workspace: { version: 1, tabs: [tab(1), tab(2), tab(3)], active: 0, grid: g } }) as { workspace: { grid?: unknown } }).workspace.grid;
+    expect(grid({ shape: 'twoSide', cells: [2, 0] })).toEqual({ shape: 'twoSide', cells: [2, 0] });
+    expect(grid({ shape: 'twoStacked', cells: [0, 0, 5, -1, 1.5, '1', 2, 1] })).toEqual({ shape: 'twoStacked', cells: [0, 2] });
+    expect(grid({ shape: 'four', cells: [] })).toEqual({ shape: 'four', cells: [] });
+    for (const g of [{ shape: 'one', cells: [0] }, { shape: 'six', cells: [0] }, { shape: 'three' }, { cells: [0] }, 'four', null]) expect(grid(g)).toBeUndefined();
+  });
+
   it('accepts a load, a save and a fills request, keeping only the known fields', () => {
     expect(ok({ type: 'workspace-load', id: 1 })).toEqual({ type: 'workspace-load', id: 1 });
     expect(ok({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [{ ...tab(1), extra: 1 }], active: 0, more: 1 } })).toEqual({ type: 'workspace-save', id: 2, workspace: { version: 1, tabs: [tab(1)], active: 0 } });
