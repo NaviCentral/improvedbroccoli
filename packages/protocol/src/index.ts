@@ -1248,6 +1248,8 @@ export interface PerpBar {
   ask: PerpBarOhlc | null;
   /** 0.01 contracts. */
   volume: number;
+  /** Open interest at the bar's end, 0.01 contracts: the last of its candles that gives one; absent when none does. */
+  openInterest?: number;
 }
 
 /** A perp's book: each level `[price, count]` (micro-dollars, 0.01 contracts), each side best first (bids high to low, asks low to high), an empty side `[]`. */

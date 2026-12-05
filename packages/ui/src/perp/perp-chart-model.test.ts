@@ -35,6 +35,11 @@ describe('the perp chart points', () => {
     expect(quoteLine(points, 'ask').slice(0, 2)).toEqual([{ time: T0, value: 59_660 }, { time: T0 + 60, value: 59_660, gapAfter: true }]);
   });
 
+  it("carries each bar's open interest at its end, in whole contracts (the Open Interest indicator's)", () => {
+    const points = toPerpPoints([{ ...bar(T0, flat(5_960_000), null, null), openInterest: 527_250 }, bar(T0 + 60, flat(5_960_000), null, null)], 1, BTC, T0, T0 + 120);
+    expect(points.map((p) => p.openInterest)).toEqual([5272.5, undefined]);
+  });
+
   it('marks a bar with no trade, no volume and both sides empty as a bar, so the lines stop at it rather than carry over it', () => {
     const bars = [bar(T0, flat(5_960_000), 5_959_000, 5_961_000), bar(T0 + 60, null, 0, null, 0)]; // a $0 bid is no bid
     const points = toPerpPoints(bars, 1, BTC, T0, T0 + 180);

@@ -27,7 +27,7 @@ describe('the indicator catalog', () => {
 
   it('finds an indicator by its kind, and none for a kind it does not have', () => {
     expect(indicatorDef('sma')?.short).toBe('SMA');
-    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr', 'vwap']);
+    expect(INDICATORS.map((d) => d.kind)).toEqual(['sma', 'ema', 'bb', 'rsi', 'macd', 'atr', 'vwap', 'oi']);
     expect(indicatorDef('nope')).toBeUndefined();
     expect(indicatorDef('constructor')).toBeUndefined();
   });
@@ -77,5 +77,10 @@ describe('the indicator catalog', () => {
     // A multiplier of 0: no bands. The default is one pair at 1, over hlc3.
     expect(indicatorDef('vwap')!.compute(bars, { mult: 0 }, DAYS).upper).toEqual([null, null, null, null, null]);
     expect(defaultParams(indicatorDef('vwap')!)).toEqual({ mult: 1 });
+  });
+
+  it("Open Interest: each bar's, none where a bar has none", () => {
+    const out = indicatorDef('oi')!.compute([{ ...bar(60, 1), openInterest: 5272.5 }, bar(120, 2), { ...bar(180, 3), openInterest: 0 }], {}, DAYS);
+    expect(out).toEqual({ oi: [5272.5, null, 0] });
   });
 });

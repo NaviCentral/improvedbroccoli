@@ -34,10 +34,19 @@ function merge(parts: readonly PerpOhlc[]): PerpOhlc {
   return out;
 }
 
-/** One bar from its candles (sorted, all inside it); a single candle is Kalshi's own bar. */
+/** One bar from its candles (sorted, all inside it); a single candle is Kalshi's own bar. Its open interest is the last part's that has one, at the bar's end. */
 function barOf(parts: readonly PerpCandle[], startMs: number, endMs: number): PerpBar {
   const side = (pick: (c: PerpCandle) => PerpOhlc) => whole(merge(parts.map(pick)));
-  return { startMs, endMs, price: side((c) => c.price), bid: side((c) => c.bid), ask: side((c) => c.ask), volume: parts.reduce((n, c) => n + c.volume, 0) };
+  const openInterest = parts.findLast((c) => c.openInterest !== null)?.openInterest ?? null;
+  return {
+    startMs,
+    endMs,
+    price: side((c) => c.price),
+    bid: side((c) => c.bid),
+    ask: side((c) => c.ask),
+    volume: parts.reduce((n, c) => n + c.volume, 0),
+    ...(openInterest === null ? {} : { openInterest }),
+  };
 }
 
 /** One candle as a bar. */

@@ -5,13 +5,13 @@ import { dayBreaks, mergeLive, slotTime, toChartPoints, type ChartPoint } from '
 const utc = (s: string): number => Date.parse(s) / 1000;
 const NONE = { open: null, high: null, low: null, close: null };
 
-/** A bar with trades: prices in $0.0001 units (open, high, low, close); volume in 0.01 contracts. */
+/** A bar with trades: prices in $0.0001 units (open, high, low, close); volume in 0.01 contracts; no open interest (its own test gives one). */
 function traded(time: number, o: number, h: number, l: number, c: number, volume = 100): Bar {
-  return { time, open: o, high: h, low: l, close: c, previous: null, volume, bid: NONE, ask: NONE, openInterest: 0 };
+  return { time, open: o, high: h, low: l, close: c, previous: null, volume, bid: NONE, ask: NONE, openInterest: null };
 }
 /** A bar with no trade, with whatever the book carried. */
 function quiet(time: number, extra: Partial<Bar> = {}): Bar {
-  return { time, open: null, high: null, low: null, close: null, previous: null, volume: 0, bid: NONE, ask: NONE, openInterest: 0, ...extra };
+  return { time, open: null, high: null, low: null, close: null, previous: null, volume: 0, bid: NONE, ask: NONE, openInterest: null, ...extra };
 }
 const ascending = (pts: ChartPoint[]): boolean => pts.every((p, i) => Number.isInteger(p.time) && (i === 0 || p.time > pts[i - 1]!.time));
 
@@ -217,3 +217,14 @@ describe('dayBreaks', () => {
     expect(iso(dayBreaks(pts, 60, 'America/New_York'))).toEqual(['2026-06-11T05:00Z']);
   });
 });
+
+describe('open interest on the points (decision 58; the Open Interest indicator)', () => {
+  it("each bar's at its end, in whole contracts; a bar seen again (REST then live) takes the later's, or keeps the earlier's when the later has none", () => {
+    const pts = toChartPoints([{ ...traded(T0, 4000, 4200, 3900, 4100), openInterest: 527_250 }, quiet(T0 + 60, { openInterest: 0 })], 1, 'no', T0, T0 + 180);
+    expect(pts.map((p) => p.openInterest)).toEqual([5272.5, 0, undefined]);
+    const live = mergeLive(pts.slice(0, 1), { ...traded(T0, 4100, 4300, 4100, 4200), openInterest: 530_000 }, 1, 'yes');
+    expect(live[0]!.openInterest).toBe(5300);
+    expect(mergeLive(pts.slice(0, 1), traded(T0, 4100, 4300, 4100, 4200), 1, 'yes')[0]!.openInterest).toBe(5272.5);
+  });
+});
+

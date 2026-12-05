@@ -30,7 +30,7 @@
  * The points have the event chart's shape (`ChartPoint`), so `quote-lines.ts`, `tailFrom` and the fit's rules apply as they are.
  */
 import type { ChartInterval, PerpBar } from '@improvedbroccoli/protocol';
-import { barSlot, join, MAX_POINTS, nextSlot, slotTime, type ChartPoint } from '../chart/bar-grid';
+import { barSlot, contractsOf, join, MAX_POINTS, nextSlot, slotTime, type ChartPoint } from '../chart/bar-grid';
 import { lookback, tailFrom } from '../chart/candle-model';
 import { answeredHistory, reloadWindow, type CandleWindow, type HistoryState } from '../chart/chart-history';
 import { underlyingPrice, type PerpPriceSpec } from './perp-price';
@@ -69,8 +69,9 @@ function pointOf(bar: PerpBar, slot: number, spec: PerpPriceSpec): ChartPoint {
   const candle = candleOf(bar, spec);
   const bid = underlyingPrice(bar.bid?.close, spec);
   const ask = underlyingPrice(bar.ask?.close, spec);
+  const openInterest = contractsOf(bar.openInterest);
   const nothing = !candle && volume === 0 && bid === null && ask === null;
-  return { time: slot, ...(candle ? { candle } : {}), volume, ...(bid === null ? {} : { bid }), ...(ask === null ? {} : { ask }), ...(nothing ? { bar: true as const } : {}) };
+  return { time: slot, ...(candle ? { candle } : {}), volume, ...(bid === null ? {} : { bid }), ...(ask === null ? {} : { ask }), ...(openInterest === undefined ? {} : { openInterest }), ...(nothing ? { bar: true as const } : {}) };
 }
 
 /**

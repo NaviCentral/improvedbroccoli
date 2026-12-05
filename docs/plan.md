@@ -145,7 +145,10 @@ the steps' checks are in [checkpoints.md](checkpoints.md).
    (2026-12-04): a drawing kind of one anchor (`anchoredVwap`), its line the bars' from the one holding its anchor's time
    (`anchoredVwap`, pure; the scales carry the chart's points), its handle the line's start; the store unchanged (the protocol's
    `parseDrawings` takes the kind); no alert on it yet.
-4. **Open interest** (perps): a pane, from each candle's open interest (the core passing it with the bars).
+4. **Open interest** (perps): a pane, from each candle's open interest (the core passing it with the bars). **In** (2026-12-04): the
+   Open Interest indicator (`oi`); a perp bar carries its open interest (the last of its candles that gives one), the chart's points
+   and detect's bars carry it on both kinds of market (an event's bars already did), so it is offered on event markets too, and its
+   alerts come from step 1's.
 5. **The funding rate** (perps): a pane, each funding's rate held until the next (`/margin/funding_rates/historical`), the estimate
    of the next at its end.
 6. **The premium index** (184a): a pane over its last 6 hours, on 1m and 5m.

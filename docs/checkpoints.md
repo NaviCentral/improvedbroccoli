@@ -5,6 +5,21 @@ number is improvedbroccoli's. fluffyfiesta's and Kenning's follow as history, un
 
 ## improvedbroccoli's checkpoints
 
+### 2026-12-04: parity slice 2, step 4, open interest
+
+**What changed:**
+- **Open Interest** is in Indicators. It's a line in a pane of its own: each bar's open interest at its close, in contracts. It works
+  on perps and on event markets.
+- It takes alerts like the other indicators, for example open interest crossing a level you set.
+
+**To try:**
+1. `pnpm start`, open a perp at 1h, and add **Open Interest** from Indicators. A pane opens below the price; its legend gives the
+   last bar's figure, the same as the header's "Open interest".
+2. Click its legend's bell, set Crossing a value a little above the latest, and click OK. It fires when open interest rises through it.
+
+**Not done:**
+- The legend writes it with two decimals and no thousands separators ("5399.00").
+
 ### 2026-12-04: parity slice 2, step 3, anchored VWAP
 
 **What changed:**

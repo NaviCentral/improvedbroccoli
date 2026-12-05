@@ -36,6 +36,8 @@ export interface ChartPoint {
   bid?: number;
   /** The bar's closing ask, as `bid`. */
   ask?: number;
+  /** Open interest at the bar's end, whole contracts (the Open Interest indicator's; decision 58); absent when the bar didn't give it. */
+  openInterest?: number;
   /**
    * Set only on a bar's point that shows nothing else of its bar (no trade, no volume, both sides empty), so it is never read as a quiet
    * slot: the bid and ask lines carry on across a quiet slot and stop at an empty side (`quote-lines.ts`).
@@ -119,22 +121,25 @@ function quotesOf(bar: Bar, view: 'yes' | 'no'): Quotes {
 /** The quotes of a point, without absent sides. */
 const quotesIn = (p: ChartPoint): Quotes => ({ ...(p.bid === undefined ? {} : { bid: p.bid }), ...(p.ask === undefined ? {} : { ask: p.ask }) });
 
-/** A bar's point, marked a bar's (`bar`) when nothing else in it shows one. */
-function barPoint(time: number, candle: Candle | undefined, volume: number, quotes: Quotes): ChartPoint {
-  const p: ChartPoint = candle ? { time, candle, volume, ...quotes } : { time, volume, ...quotes };
+/** Open interest in whole contracts from 0.01-contract units, or undefined when there is none usable. */
+export const contractsOf = (units: number | null | undefined): number | undefined => (typeof units === 'number' && Number.isFinite(units) && units >= 0 ? units / 100 : undefined);
+
+/** A bar's point, marked a bar's (`bar`) when nothing else in it shows one (its open interest aside). */
+function barPoint(time: number, candle: Candle | undefined, volume: number, quotes: Quotes, openInterest: number | undefined): ChartPoint {
+  const p: ChartPoint = { time, ...(candle ? { candle } : {}), volume, ...quotes, ...(openInterest === undefined ? {} : { openInterest }) };
   return !candle && volume === 0 && p.bid === undefined && p.ask === undefined ? { ...p, bar: true } : p;
 }
 
 function pointOf(bar: Bar, slot: number, view: 'yes' | 'no'): ChartPoint {
   const volume = Number.isFinite(bar.volume) && bar.volume > 0 ? bar.volume / 100 : 0;
-  return barPoint(slot, candleOf(bar, view), volume, quotesOf(bar, view));
+  return barPoint(slot, candleOf(bar, view), volume, quotesOf(bar, view), contractsOf(bar.openInterest));
 }
 
 /**
  * `later` joins `earlier` in one slot: the candle opens where the earlier one opened, closes where the later one closed, and spans both
  * ranges. Volume adds for two different bars and takes the larger for the same bar seen twice (a forming bar's updates). The closing bid
- * and ask are the later one's, an absent side included (the slot closed with that side empty). The result is a bar's point (`bar`), even
- * where `earlier` was a quiet slot's (a live bar landing in the REST grid's last slot).
+ * and ask are the later one's, an absent side included (the slot closed with that side empty); the open interest the later one's, else the
+ * earlier's. The result is a bar's point (`bar`), even where `earlier` was a quiet slot's (a live bar landing in the REST grid's last slot).
  */
 export function join(earlier: ChartPoint, later: ChartPoint, sameBar: boolean): ChartPoint {
   const volume = sameBar ? Math.max(earlier.volume, later.volume) : earlier.volume + later.volume;
@@ -142,7 +147,7 @@ export function join(earlier: ChartPoint, later: ChartPoint, sameBar: boolean): 
   const a = earlier.candle;
   const b = later.candle;
   const candle = a && b ? { open: a.open, high: Math.max(a.high, b.high), low: Math.min(a.low, b.low), close: b.close } : (a ?? b);
-  return barPoint(earlier.time, candle, volume, quotes);
+  return barPoint(earlier.time, candle, volume, quotes, later.openInterest ?? earlier.openInterest);
 }
 
 /**

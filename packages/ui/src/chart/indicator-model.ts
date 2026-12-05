@@ -64,7 +64,7 @@ export function shownIndicators(list: readonly WorkspaceIndicator[]): ShownIndic
 /** The bars the indicators read: the points with a candle, in order. */
 export function barsOf(points: readonly ChartPoint[]): Bar[] {
   const out: Bar[] = [];
-  for (const p of points) if (p.candle) out.push({ time: p.time, ...p.candle, volume: p.volume });
+  for (const p of points) if (p.candle) out.push({ time: p.time, ...p.candle, volume: p.volume, ...(p.openInterest === undefined ? {} : { openInterest: p.openInterest }) });
   return out;
 }
 

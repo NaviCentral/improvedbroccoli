@@ -347,6 +347,8 @@ export class FakePerps {
       bid: shifted(-spread),
       ask: mod(slot, 11) === 5 ? null : shifted(spread),
       volume: quiet ? 0 : (1 + Math.floor(noise(h.seed, slot, 4) * 50)) * h.shape.lot * Math.ceil((through - start) / 600),
+      // Open interest at the bar's end, in 0.01 contracts, as the real core's bars carry it (decision 58; the Open Interest indicator).
+      openInterest: (5000 + Math.floor(noise(h.seed, slot, 5) * 500)) * 100,
     };
   }
 }

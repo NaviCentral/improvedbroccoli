@@ -22,7 +22,7 @@ import type { Bar, Series } from './bar';
 import { macd, rsi } from './momentum';
 import { atr, bollinger } from './volatility';
 
-export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap';
+export type IndicatorKind = 'sma' | 'ema' | 'bb' | 'rsi' | 'macd' | 'atr' | 'vwap' | 'oi';
 
 /** What an indicator may read beyond its bars: the day a bar's time falls in (any number naming it), the chart's. */
 export interface IndicatorContext {
@@ -160,6 +160,17 @@ export const INDICATORS: readonly IndicatorDef[] = [
       { key: 'lower', label: 'Lower', style: 'line', color: '#4caf50' },
     ],
     compute: (bars, p, ctx) => vwap(bars, ctx.dayOf, p.mult!),
+  },
+  {
+    // Open interest at each bar's end, as Kalshi gives it (decision 58; slice 2, step 4), in a pane of its own; none where a bar has none.
+    kind: 'oi',
+    name: 'Open Interest',
+    short: 'OI',
+    place: 'pane',
+    units: 'plain',
+    params: [],
+    outputs: [{ key: 'oi', label: 'OI', style: 'line', color: '#ff9800' }],
+    compute: (bars) => ({ oi: bars.map((b) => b.openInterest ?? null) }),
   },
 ];
 

@@ -176,6 +176,21 @@ test('VWAP is drawn over the price with its pair of bands, its legend with its m
   expect(value).toBeLessThanOrEqual(62_560);
 });
 
+// Open Interest (the parity phase's slice 2, step 4; decision 58): each bar's at its end, in a pane of its own.
+test("Open Interest is drawn in a pane of its own, the legend giving the last bar's", async ({ page, desk }) => {
+  desk.core.perps.setBars(FAKE_COIN_PERP, INTERVAL, bars().map((b, i) => ({ ...b, openInterest: 500_000 + i * 100 })));
+  await openPerp(page, desk, FAKE_COIN_PERP);
+  await tabInView(page).getByTestId('perp-indicators').click();
+  const dialog = page.getByTestId('indicators-dialog');
+  await dialog.getByTestId('indicators-search').fill('open interest');
+  await dialog.getByTestId('indicator-add-oi').click();
+  await dialog.getByTestId('indicators-close').click();
+  await expect(legend(page)).toHaveAttribute('data-panes', '2');
+  await offChart(page);
+  // The last of the 400 bars: 500,000 + 399 × 100 hundredths of a contract.
+  await expect(tabInView(page).getByTestId('indicator-pane-legend-1').getByTestId('indicator-value-1-oi')).toHaveText('5399.00');
+});
+
 // The panes (step 2, and step 1's review): RSI and MACD each in a pane of their own below the price, in the order added, each legend at
 // its pane's top; RSI removed, its pane goes and MACD's moves up, its legend with it.
 test('RSI and MACD each take a pane below the price, their legends at their panes; removing the first moves the second up', async ({ page, desk }) => {

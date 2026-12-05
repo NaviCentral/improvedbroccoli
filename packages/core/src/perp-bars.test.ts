@@ -35,6 +35,13 @@ describe("a perp's bars", () => {
     ]);
   });
 
+  it("gives a built bar the open interest at its end: its last candle's that has one; none when none does", () => {
+    const withOi = (c: PerpCandle, openInterest: number | null): PerpCandle => ({ ...c, openInterest });
+    const candles = [withOi(candle(T, 1, o(10, 10, 10, 10)), 500), withOi(candle(T + 3 * MIN, 1, o(11, 11, 11, 11)), 700), withOi(candle(T + 4 * MIN, 1, none), null), candle(T + 5 * MIN, 1, o(12, 12, 12, 12))];
+    expect(buildPerpBars(candles, 5).map((b) => b.openInterest)).toEqual([700, undefined]);
+    expect(buildPerpBars([withOi(candle(T, 60, o(1, 1, 1, 1)), 900)], 60)[0]).toMatchObject({ openInterest: 900 });
+  });
+
   it("gives Kalshi's 1-minute, hourly and daily candles as they are, ascending", () => {
     const day = Date.UTC(2026, 10, 24, 5); // Kalshi's daily candles end at New York midnight (05:00 UTC in winter), the event bars' grid
     expect(buildPerpBars([candle(day + 1440 * MIN, 1440, none, o(1, 2, 1, 2)), candle(day, 1440, o(3, 4, 2, 4), none, none, 9)], 1440)).toEqual([

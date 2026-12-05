@@ -551,6 +551,9 @@ detection package's (`packages/detect`: the catalog, each indicator's inputs, ou
   deviation of the typical prices from the VWAP (1 to start; 0 for none). TradingView's VWAP offers three pairs, at multipliers its
   help page doesn't give, and says its deviation is "of the all VWAP values since the last anchor": how its bands are measured, and
   their defaults, are unverified. Null until the day has had volume. Tested on bars worked by hand (`catalog.test.ts`).
+- **Open Interest** (slice 2, step 4): each bar's open interest at its end, in contracts, a line in a pane of its own; on a perp
+  from Kalshi's candles (a bar built from several, the last that gives one), and on an event market too, whose bars carry it. Its
+  values are written as an oscillator's, with two decimals and no grouping ("5399.00"). It takes alerts as the other indicators do.
 
 ## The detectors
 

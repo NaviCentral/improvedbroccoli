@@ -12,6 +12,8 @@ export interface Bar {
   low: number;
   close: number;
   volume: number;
+  /** Open interest at the bar's end, in contracts, where the market gives it (the Open Interest indicator's). */
+  openInterest?: number;
 }
 
 /** An indicator's output: one value per bar, at the bar's index, null where it has none (its first bars, before it has enough of them). */
